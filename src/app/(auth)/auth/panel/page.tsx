@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Logo } from "@/components/logo";
 import { AdvisorLoginForm } from "./panel-form";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,9 @@ export const metadata: Metadata = {
 
 export default async function PanelLoginPage() {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) redirect("/dashboard");
+
   const { data } = await supabase.rpc("get_registration_open");
   const registrationOpen = data ?? false;
 

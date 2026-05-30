@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Logo } from "@/components/logo";
 import { ClientLoginForm } from "./login-forms";
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
 
 export default async function LoginPage() {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) redirect("/dashboard");
 
   const { data: registrationOpen, error } = await supabase.rpc(
     "get_registration_open",
