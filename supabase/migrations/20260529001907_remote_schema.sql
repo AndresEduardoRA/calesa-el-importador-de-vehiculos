@@ -2995,7 +2995,7 @@ CREATE POLICY "quotes: insertar" ON "public"."quotes" FOR INSERT TO "authenticat
 
 
 
-CREATE POLICY "quotes: leer" ON "public"."quotes" FOR SELECT TO "authenticated" USING ((("created_by" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR (("lead_id" IS NOT NULL) AND "public"."can_access_lead"("lead_id"))));
+CREATE POLICY "quotes: leer" ON "public"."quotes" FOR SELECT TO "authenticated" USING (true);
 
 
 
