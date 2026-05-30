@@ -1,0 +1,307 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Check, Key, ExternalLink, Globe } from "lucide-react";
+import { Field } from "@/components/ui";
+import { cn, initials } from "@/lib/utils";
+import type { Profile } from "@/types/database";
+
+type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>;
+
+const HANDLE_RE = /^[a-z0-9_-]*$/;
+
+function useFormAction(action: ActionFn) {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(fd: FormData) {
+    setSaving(true);
+    setError(null);
+    setDone(false);
+    const res = await action(fd);
+    setSaving(false);
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
+    setDone(true);
+    router.refresh();
+    setTimeout(() => setDone(false), 3000);
+  }
+
+  return { saving, done, error, submit };
+}
+
+function FormFooter({
+  saving,
+  done,
+  error,
+  label = "Guardar cambios",
+}: {
+  saving: boolean;
+  done: boolean;
+  error: string | null;
+  label?: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 border-t border-(--color-line) pt-5 mt-6">
+      <button type="submit" disabled={saving} className="btn btn-copper">
+        {saving && <Loader2 size={14} className="animate-spin" />}
+        {label}
+      </button>
+      {done && (
+        <span className="flex items-center gap-1.5 text-sm text-pine">
+          <Check size={14} /> Guardado
+        </span>
+      )}
+      {error && <span className="text-sm text-(--color-rust)">{error}</span>}
+    </div>
+  );
+}
+
+function SocialField({
+  name,
+  label,
+  defaultValue,
+  prefix,
+  placeholder = "usuario",
+  hint,
+  rawUrl = false,
+}: {
+  name: string;
+  label: string;
+  defaultValue: string;
+  prefix: string;
+  placeholder?: string;
+  hint?: string;
+  rawUrl?: boolean;
+}) {
+  const [value, setValue] = useState(defaultValue);
+
+  const href = rawUrl
+    ? value.startsWith("http")
+      ? value
+      : `https://${value}`
+    : `https://${prefix}${value}`;
+  const display = rawUrl ? value : `${prefix}${value}`;
+
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <input
+        name={name}
+        className="input"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder={placeholder}
+      />
+      {hint && <p className="mt-1 text-xs text-(--color-ink-faint)">{hint}</p>}
+      {value && (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-1 flex w-fit max-w-full items-center gap-1 text-xs text-(--color-ink-faint) hover:text-(--color-copper) hover:underline"
+        >
+          <ExternalLink size={10} className="shrink-0" />
+          <span className="truncate">{display}</span>
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function ProfilePersonalForm({
+  profile,
+  action,
+  siteUrl,
+}: {
+  profile: Profile;
+  action: ActionFn;
+  siteUrl: string;
+}) {
+  const { saving, done, error, submit } = useFormAction(action);
+  const [avatar, setAvatar] = useState(profile.avatar_url ?? "");
+  const [handle, setHandle] = useState(profile.handle ?? "");
+  const [handleError, setHandleError] = useState<string | null>(null);
+
+  function onHandleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const val = e.target.value;
+    setHandle(val);
+    setHandleError(
+      val && !HANDLE_RE.test(val) ? "Solo minúsculas, números, _ o -" : null,
+    );
+  }
+
+  return (
+    <form action={submit} className="space-y-5">
+      <div className="flex items-center gap-4">
+        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-(--color-surface-2) flex items-center justify-center text-lg font-semibold text-(--color-ink-soft) ring-2 ring-(--color-line)">
+          {avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatar} alt="" className="h-full w-full object-cover" />
+          ) : (
+            initials(profile.full_name)
+          )}
+        </div>
+        <div className="flex-1">
+          <Field label="URL de foto de perfil">
+            <input
+              name="avatar_url"
+              className="input"
+              defaultValue={profile.avatar_url ?? ""}
+              onChange={(e) => setAvatar(e.target.value)}
+              placeholder="https://..."
+            />
+          </Field>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nombre completo *">
+          <input
+            name="full_name"
+            required
+            className="input"
+            defaultValue={profile.full_name}
+          />
+        </Field>
+        <Field
+          label="Teléfono"
+          hint="Incluye el código de país sin espacio, ej. +591 00000000"
+        >
+          <input
+            name="phone"
+            className="input"
+            defaultValue={profile.phone ?? ""}
+            placeholder="+591 00000000"
+          />
+        </Field>
+
+        {/* Handle — validación en tiempo real */}
+        <div>
+          <label className="label">Usuario (handle)</label>
+          <input
+            name="handle"
+            className={cn(
+              "input",
+              handleError && "outline-2 outline-(--color-rust)",
+            )}
+            value={handle}
+            onChange={onHandleChange}
+            placeholder="mi_usuario"
+          />
+          {handleError ? (
+            <p className="mt-1 text-xs text-(--color-rust)">{handleError}</p>
+          ) : handle ? (
+            <p className="mt-1 flex items-center gap-1 text-xs text-(--color-ink-faint)">
+              <Globe size={10} className="shrink-0" />
+              {siteUrl}/u/{handle}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-(--color-ink-faint)">
+              Solo minúsculas, números, _ o -
+            </p>
+          )}
+        </div>
+
+        <Field label="Dirección / Ubicación">
+          <input
+            name="address"
+            className="input"
+            defaultValue={profile.address ?? ""}
+            placeholder="Ciudad, País"
+          />
+        </Field>
+      </div>
+
+      <Field label="Bio">
+        <textarea
+          name="bio"
+          className="textarea min-h-20"
+          defaultValue={profile.bio ?? ""}
+          placeholder="Cuéntanos un poco sobre ti..."
+        />
+      </Field>
+
+      <FormFooter saving={saving} done={done} error={error} />
+    </form>
+  );
+}
+
+export function ProfileSocialForm({
+  profile,
+  action,
+}: {
+  profile: Profile;
+  action: ActionFn;
+}) {
+  const { saving, done, error, submit } = useFormAction(action);
+
+  return (
+    <form action={submit} className="space-y-4">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <SocialField
+          name="website"
+          label="Sitio web"
+          defaultValue={profile.website ?? ""}
+          prefix=""
+          placeholder="tusitio.com"
+          rawUrl
+        />
+        <SocialField
+          name="social_wa"
+          label="WhatsApp"
+          defaultValue={profile.social_wa ?? ""}
+          prefix="wa.me/"
+          placeholder="+59171234567"
+          hint="Solo número con código de país, ej. +59171234567 sin espacios ni guiones"
+        />
+        <SocialField
+          name="social_fb"
+          label="Facebook"
+          defaultValue={profile.social_fb ?? ""}
+          prefix="facebook.com/"
+          placeholder="usuario"
+        />
+        <SocialField
+          name="social_ig"
+          label="Instagram"
+          defaultValue={profile.social_ig ?? ""}
+          prefix="instagram.com/"
+          placeholder="usuario"
+        />
+        <SocialField
+          name="social_x"
+          label="X / Twitter"
+          defaultValue={profile.social_x ?? ""}
+          prefix="x.com/"
+          placeholder="usuario"
+        />
+        <SocialField
+          name="social_tiktok"
+          label="TikTok"
+          defaultValue={profile.social_tiktok ?? ""}
+          prefix="tiktok.com/@"
+          placeholder="usuario"
+        />
+        <SocialField
+          name="social_yt"
+          label="YouTube"
+          defaultValue={profile.social_yt ?? ""}
+          prefix="youtube.com/@"
+          placeholder="canal"
+        />
+      </div>
+      <FormFooter
+        saving={saving}
+        done={done}
+        error={error}
+        label="Guardar redes"
+      />
+    </form>
+  );
+}

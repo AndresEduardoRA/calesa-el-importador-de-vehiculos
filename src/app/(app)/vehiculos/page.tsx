@@ -1,0 +1,139 @@
+import Link from "next/link";
+import { Car, Plus, Gavel, Clock } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { PageHeader, StatePill, EmptyState } from "@/components/ui";
+import { FilterBar } from "@/components/filter-bar";
+import { PaginationBar } from "@/components/pagination";
+import { fmtUsd, fmtDateTime } from "@/lib/utils";
+import type { Vehicle, StateRow } from "@/types/database";
+
+export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 20;
+
+export default async function VehiclesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; estado?: string; subasta?: string; page?: string }>;
+}) {
+  const sp = await searchParams;
+  const page = Math.max(1, parseInt(sp.page ?? "1", 10) || 1);
+  const from = (page - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+  const supabase = await createClient();
+
+  const { data: states } = await supabase
+    .from("vehicle_states")
+    .select("*")
+    .order("sort_order");
+  const stateMap = new Map((states as StateRow[] | null)?.map((s) => [s.id, s]) ?? []);
+
+  let query = supabase
+    .from("vehicles")
+    .select("*", { count: "exact" })
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
+
+  if (sp.q) query = query.or(`name.ilike.%${sp.q}%,lot.ilike.%${sp.q}%,vin.ilike.%${sp.q}%`);
+  if (sp.estado) query = query.eq("current_state_id", sp.estado);
+  if (sp.subasta === "activa")
+    query = query.not("auction_end_at", "is", null).gt("auction_end_at", new Date().toISOString());
+
+  const { data: vehicles, count } = await query.range(from, to);
+  const list = (vehicles as Vehicle[] | null) ?? [];
+  const total = count ?? 0;
+
+  return (
+    <>
+      <PageHeader
+        kicker="Inventario"
+        title="Vehículos"
+        subtitle="Inventario de unidades importadas y en proceso."
+        action={
+          <Link href="/vehiculos/nuevo" className="btn btn-copper">
+            <Plus size={16} /> Nuevo vehículo
+          </Link>
+        }
+      />
+
+      <FilterBar
+        states={(states as StateRow[] | null)?.map((s) => ({ id: s.id, name: s.name, color: s.color }))}
+        placeholder="Buscar por nombre, lote o VIN…"
+      />
+
+      {list.length === 0 ? (
+        <EmptyState
+          icon={<Car size={32} />}
+          title="No hay vehículos"
+          description="Ajusta los filtros o registra un nuevo vehículo."
+          action={
+            <Link href="/vehiculos/nuevo" className="btn btn-primary">
+              <Plus size={16} /> Registrar vehículo
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {list.map((v) => {
+              const st = v.current_state_id ? stateMap.get(v.current_state_id) : null;
+              const auctionLive =
+                v.auction_end_at && new Date(v.auction_end_at) > new Date();
+              return (
+                <Link key={v.id} href={`/vehiculos/${v.id}`} className="group">
+                  <div className="card overflow-hidden transition-all group-hover:border-[var(--color-line-strong)] group-hover:shadow-md">
+                    <div className="relative aspect-[16/10] bg-[var(--color-surface-2)]">
+                      {v.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={v.image_url} alt={v.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-[var(--color-ink-faint)]">
+                          <Car size={36} />
+                        </div>
+                      )}
+                      {auctionLive && (
+                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-[var(--color-rust)] px-2 py-0.5 text-[0.65rem] font-semibold text-white">
+                          <Gavel size={11} /> En subasta
+                        </span>
+                      )}
+                      <span className="absolute right-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[0.65rem] font-medium text-white">
+                        Lote {v.lot}
+                      </span>
+                    </div>
+                    <div className="p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-semibold leading-tight">{v.name}</h3>
+                        <StatePill name={st?.name ?? null} color={st?.color} />
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 text-xs text-[var(--color-ink-faint)]">
+                        <span>{v.year ?? "—"}</span>
+                        {v.color && <span>· {v.color}</span>}
+                      </div>
+                      <div className="mt-3 flex items-center justify-between">
+                        <span className="tabular font-semibold text-[var(--color-copper)]">
+                          {fmtUsd(v.price)}
+                        </span>
+                        {auctionLive && (
+                          <span className="flex items-center gap-1 text-[0.65rem] text-[var(--color-rust)]">
+                            <Clock size={11} /> {fmtDateTime(v.auction_end_at)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+          <PaginationBar
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            searchParams={sp}
+            basePath="/vehiculos"
+          />
+        </>
+      )}
+    </>
+  );
+}

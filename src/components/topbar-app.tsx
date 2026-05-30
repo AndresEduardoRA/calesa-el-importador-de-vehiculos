@@ -1,0 +1,175 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Menu, LogOut, Sun, Moon } from "lucide-react";
+import { NotificationsBell } from "./notifications-bell";
+import { visibleNav } from "@/lib/nav";
+import { cn, roleLabel } from "@/lib/utils";
+import type { Profile } from "@/types/database";
+import Image from "next/image";
+import { ThemeToggle } from "./theme-toggle";
+
+export function TopbarApp({ profile }: { profile: Profile }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const sections = visibleNav(profile.role);
+
+  useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node))
+        setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  return (
+    <>
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
+        <button
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) lg:hidden"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Menú"
+        >
+          <Menu size={18} />
+        </button>
+
+        <div className="hidden lg:block" />
+
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <NotificationsBell userId={profile.id} />
+
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen((o) => !o)}
+              className="flex items-center gap-2 h-11 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1 pl-2 pr-3.5"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-copper-soft text-xs font-bold text-(--color-copper-dark)">
+                {profile.full_name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="hidden text-sm font-medium sm:block">
+                {profile.full_name.split(" ")[0]}
+              </span>
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded border border-(--color-line-strong) bg-(--color-surface) shadow-xl">
+                <div className="border-b border-(--color-line) px-4 py-3">
+                  <p className="truncate text-sm font-medium">
+                    {profile.full_name}
+                  </p>
+                  <p className="truncate text-xs text-(--color-ink-faint)">
+                    {profile.email}
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-(--color-copper)">
+                    {roleLabel[profile.role]}
+                  </p>
+                </div>
+                <Link
+                  href="/perfil"
+                  className="block px-4 py-2.5 text-sm hover:bg-(--color-surface-2)"
+                >
+                  Mi perfil
+                </Link>
+                <form action="/auth/signout" method="post">
+                  <button className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)">
+                    <LogOut size={15} /> Cerrar sesión
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setMobileOpen(false)}
+          />
+
+          <div className="absolute left-0 top-0 flex h-full w-72 flex-col overflow-hidden border-r border-(--color-line) bg-(--color-surface)">
+            <div className="flex px-5 py-8">
+              <Link href="/dashboard" onClick={() => setMobileOpen(false)}>
+                <Image
+                  className="mx-auto block dark:hidden"
+                  src="/img/logo-text.png"
+                  alt="Logo"
+                  width={150}
+                  height={40}
+                />
+                <Image
+                  className="mx-auto hidden dark:block"
+                  src="/img/logo-text-dark.png"
+                  alt="Logo"
+                  width={150}
+                  height={40}
+                />
+              </Link>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto px-5 pb-8">
+              {sections.map((section) => (
+                <div key={section.section} className="mb-4">
+                  <p className="mb-4 flex text-xs leading-5 uppercase text-(--color-ink-faint)">
+                    {section.section}
+                  </p>
+
+                  <ul className="space-y-1.5">
+                    {section.items.map((item) => {
+                      const active =
+                        pathname === item.href ||
+                        pathname.startsWith(`${item.href}/`);
+
+                      return (
+                        <li key={item.href}>
+                          <Link
+                            href={item.href}
+                            onClick={() => setMobileOpen(false)}
+                            className={cn(
+                              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                              active
+                                ? "bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400"
+                                : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90",
+                            )}
+                          >
+                            <item.icon size={20} className="shrink-0" />
+                            {item.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+
+            <div className="border-t border-(--color-line) p-3">
+              <div className="flex items-center gap-3 rounded px-2 py-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-copper-soft text-xs font-bold text-(--color-copper-dark)">
+                  {profile.full_name.slice(0, 1).toUpperCase()}
+                </div>
+
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">
+                    {profile.full_name}
+                  </p>
+                  <p className="text-xs text-(--color-ink-faint)">
+                    {roleLabel[profile.role]}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

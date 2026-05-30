@@ -1,0 +1,32 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import type { UserRole } from "@/types/database";
+
+export async function setUserRole(userId: string, role: UserRole) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_user_role", {
+    p_user_id: userId,
+    p_role: role,
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/usuarios");
+  return { ok: true };
+}
+
+export async function setUserBlocked(
+  userId: string,
+  blocked: boolean,
+  reason: string | null,
+) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_user_blocked", {
+    p_user_id: userId,
+    p_blocked: blocked,
+    p_reason: reason,
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/usuarios");
+  return { ok: true };
+}

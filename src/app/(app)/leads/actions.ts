@@ -1,0 +1,219 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import type { LeadPhones } from "@/types/database";
+
+function s(v: FormDataEntryValue | null): string | null {
+  const t = (v as string | null)?.trim();
+  return t ? t : null;
+}
+function n(v: FormDataEntryValue | null): number | null {
+  const t = s(v);
+  if (t == null) return null;
+  const num = Number(t);
+  return Number.isFinite(num) ? num : null;
+}
+
+type AuxPhoneInput = { id?: string; phone: string; label: string | null };
+
+async function syncAuxPhones(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  leadId: string,
+  phones: AuxPhoneInput[],
+) {
+  const { data: existing } = await supabase
+    .from("lead_phones")
+    .select("id")
+    .eq("lead_id", leadId);
+
+  const keepIds = new Set(phones.filter((p) => p.id).map((p) => p.id as string));
+  const toDelete = (existing ?? []).filter((p) => !keepIds.has(p.id)).map((p) => p.id);
+
+  if (toDelete.length > 0) {
+    await supabase.from("lead_phones").delete().in("id", toDelete);
+  }
+
+  const toInsert = phones
+    .filter((p) => !p.id && p.phone)
+    .map((p) => ({ lead_id: leadId, phone: p.phone, label: p.label }));
+
+  if (toInsert.length > 0) {
+    await supabase.from("lead_phones").insert(toInsert);
+  }
+}
+
+export async function createLead(formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/auth/login");
+
+  const { data, error } = await supabase
+    .from("leads")
+    .insert({
+      full_name: s(formData.get("full_name")) ?? "",
+      primary_phone: s(formData.get("primary_phone")) ?? "",
+      type: (s(formData.get("type")) ?? "prospect") as never,
+      address: s(formData.get("address")),
+      age: n(formData.get("age")),
+      notes: s(formData.get("notes")),
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (error) return { error: error.message };
+
+  const initialState = s(formData.get("current_state_id"));
+  if (initialState && data) {
+    await supabase.rpc("change_lead_state", {
+      p_lead_id: data.id,
+      p_to_state_id: initialState,
+      p_note: "Estado inicial",
+    });
+  }
+
+  const phonesJson = s(formData.get("phones_json"));
+  if (phonesJson) {
+    const phones = JSON.parse(phonesJson) as AuxPhoneInput[];
+    const toInsert = phones
+      .filter((p) => p.phone)
+      .map((p) => ({ lead_id: data!.id, phone: p.phone, label: p.label }));
+    if (toInsert.length > 0) {
+      await supabase.from("lead_phones").insert(toInsert);
+    }
+  }
+
+  revalidatePath("/leads");
+  redirect(`/leads/${data!.id}`);
+}
+
+export async function updateLead(id: string, formData: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("leads")
+    .update({
+      full_name: s(formData.get("full_name")) ?? "",
+      type: (s(formData.get("type")) ?? "prospect") as never,
+      address: s(formData.get("address")),
+      age: n(formData.get("age")),
+      notes: s(formData.get("notes")),
+    })
+    .eq("id", id);
+  if (error) return { error: error.message };
+
+  const phonesJson = s(formData.get("phones_json"));
+  if (phonesJson) {
+    const phones = JSON.parse(phonesJson) as AuxPhoneInput[];
+    await syncAuxPhones(supabase, id, phones);
+  }
+
+  revalidatePath(`/leads/${id}`);
+  return { ok: true };
+}
+
+export async function changeLeadState(
+  leadId: string,
+  toStateId: string,
+  note: string | null,
+) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("change_lead_state", {
+    p_lead_id: leadId,
+    p_to_state_id: toStateId,
+    p_note: note,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function addFollowUp(leadId: string, formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const isReminder = formData.get("is_reminder") === "on";
+  const { error } = await supabase.from("follow_ups").insert({
+    lead_id: leadId,
+    advisor_id: user.id,
+    type: (s(formData.get("type")) ?? "note") as never,
+    visibility: (s(formData.get("visibility")) ?? "private") as never,
+    summary: s(formData.get("summary")) ?? "",
+    detail: s(formData.get("detail")),
+    is_reminder: isReminder,
+    reminder_at: isReminder ? s(formData.get("reminder_at")) : null,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function addLeadPhone(leadId: string, formData: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("lead_phones").insert({
+    lead_id: leadId,
+    phone: s(formData.get("phone")) ?? "",
+    label: s(formData.get("label")),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function shareLead(leadId: string, advisorId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("share_lead", {
+    p_lead_id: leadId,
+    p_advisor_id: advisorId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function unshareLead(leadId: string, advisorId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("unshare_lead", {
+    p_lead_id: leadId,
+    p_advisor_id: advisorId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function acquireInactiveLead(leadId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("acquire_inactive_lead", {
+    p_lead_id: leadId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function rotatePortalPassword(leadId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("rotate_lead_portal_password", {
+    p_lead_id: leadId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true, password: data as unknown as string };
+}
+
+/** Returns primary phone + auxiliaries for a lead the caller has access to. */
+export async function getLeadPhones(leadId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_lead_phones", {
+    p_lead_id: leadId,
+  });
+  if (error) return { error: error.message };
+  return { ok: true, data: data as LeadPhones };
+}

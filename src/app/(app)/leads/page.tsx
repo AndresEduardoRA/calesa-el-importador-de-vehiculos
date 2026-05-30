@@ -1,0 +1,138 @@
+import Link from "next/link";
+import { Plus, Users, Phone, PhoneOff } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { requireProfile } from "@/lib/auth";
+import { PageHeader, Card, EmptyState, LeadTypeBadge, StatePill } from "@/components/ui";
+import { FilterBar } from "@/components/filter-bar";
+import { PaginationBar } from "@/components/pagination";
+import { fmtDate, relativeTime } from "@/lib/utils";
+import type { LeadSafe, StateRow } from "@/types/database";
+
+export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 20;
+
+export default async function LeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; estado?: string; tipo?: string; page?: string }>;
+}) {
+  const { q, estado, tipo, page: pageParam } = await searchParams;
+  const sp = { q, estado, tipo, page: pageParam };
+  const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
+  const from = (page - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+
+  await requireProfile();
+  const supabase = await createClient();
+
+  const { data: states } = await supabase
+    .from("lead_states")
+    .select("*")
+    .order("sort_order")
+    .returns<StateRow[]>();
+
+  let query = supabase
+    .from("leads_safe")
+    .select("*", { count: "exact" })
+    .order("last_follow_up_at", { ascending: false, nullsFirst: false });
+
+  if (q) query = query.ilike("full_name", `%${q}%`);
+  if (estado) query = query.eq("current_state_id", estado);
+  if (tipo) query = query.eq("type", tipo);
+
+  const { data: leads, count } = await query.range(from, to).returns<LeadSafe[]>();
+  const stateById = new Map((states ?? []).map((st) => [st.id, st]));
+  const total = count ?? 0;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        kicker="Cartera"
+        title="Leads"
+        subtitle="Prospectos y clientes. El teléfono se muestra solo si tienes acceso al lead."
+        action={
+          <Link href="/leads/nuevo" className="btn btn-copper btn-sm">
+            <Plus size={15} /> Nuevo lead
+          </Link>
+        }
+      />
+
+      <FilterBar
+        states={(states ?? []).map((st) => ({ id: st.id, name: st.name, color: st.color }))}
+        extraFilters={[
+          {
+            param: "tipo",
+            label: "Tipo",
+            options: [
+              { value: "prospect", label: "Prospecto" },
+              { value: "client", label: "Cliente" },
+            ],
+          },
+        ]}
+      />
+
+      {leads && leads.length > 0 ? (
+        <>
+          <div className="grid gap-3">
+            {leads.map((lead) => {
+              const st = lead.current_state_id ? stateById.get(lead.current_state_id) : null;
+              return (
+                <Link key={lead.id} href={`/leads/${lead.id}`}>
+                  <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-[var(--color-copper)]">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-semibold">{lead.full_name}</p>
+                        <LeadTypeBadge type={lead.type} />
+                      </div>
+                      <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
+                        {lead.phone_visible ? (
+                          <>
+                            <Phone size={13} /> {lead.primary_phone}
+                          </>
+                        ) : (
+                          <>
+                            <PhoneOff size={13} /> {lead.primary_phone ?? "Oculto"}
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      {st && <StatePill name={st.name} color={st.color} />}
+                      <div className="text-right">
+                        <p className="text-xs text-[var(--color-ink-faint)]">Último contacto</p>
+                        <p className="text-sm">
+                          {lead.last_follow_up_at
+                            ? relativeTime(lead.last_follow_up_at)
+                            : "Nunca"}
+                        </p>
+                      </div>
+                    </div>
+                  </Card>
+                </Link>
+              );
+            })}
+          </div>
+          <PaginationBar
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            searchParams={sp}
+            basePath="/leads"
+          />
+        </>
+      ) : (
+        <EmptyState
+          icon={<Users size={32} />}
+          title="Sin leads"
+          description="Registra tu primer prospecto o cliente para empezar a hacer seguimiento."
+          action={
+            <Link href="/leads/nuevo" className="btn btn-copper btn-sm">
+              <Plus size={15} /> Nuevo lead
+            </Link>
+          }
+        />
+      )}
+    </div>
+  );
+}

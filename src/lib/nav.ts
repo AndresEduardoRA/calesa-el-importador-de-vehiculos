@@ -1,0 +1,52 @@
+import type { UserRole } from "@/types/database";
+import {
+  LayoutDashboard,
+  Car,
+  Users,
+  Calculator,
+  CalendarDays,
+  Bell,
+  Settings,
+  UserCog,
+  BarChart3,
+  type LucideIcon,
+  BarChart2,
+  History,
+} from "lucide-react";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  roles?: UserRole[]; // if omitted, visible to all roles
+}
+
+export const NAV: { section: string; items: NavItem[] }[] = [
+  {
+    section: "Operación",
+    items: [
+      { href: "/dashboard", label: "Resumen", icon: LayoutDashboard },
+      { href: "/vehiculos", label: "Vehículos", icon: Car },
+      { href: "/leads", label: "Leads", icon: Users },
+      { href: "/cotizaciones", label: "Cotizaciones", icon: Calculator },
+      { href: "/agenda", label: "Agenda", icon: CalendarDays },
+      { href: "/notificaciones", label: "Notificaciones", icon: Bell },
+    ],
+  },
+  {
+    section: "Administración",
+    items: [
+      { href: "/actividad", label: "Actividad", icon: History, roles: ["owner"] },
+      { href: "/analiticas", label: "Analíticas", icon: BarChart3, roles: ["owner"] },
+      { href: "/usuarios", label: "Usuarios", icon: UserCog, roles: ["admin", "owner"] },
+      { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["owner"] },
+    ],
+  },
+];
+
+export function visibleNav(role: UserRole) {
+  return NAV.map((s) => ({
+    ...s,
+    items: s.items.filter((i) => !i.roles || i.roles.includes(role)),
+  })).filter((s) => s.items.length > 0);
+}

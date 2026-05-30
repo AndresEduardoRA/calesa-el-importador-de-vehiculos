@@ -1,0 +1,155 @@
+import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions";
+import type { ParsedUrl, ParseResult, VehicleValues } from "./types";
+
+export const MIN_YEAR = 2025;
+export const MAX_YEAR = 2026;
+
+// Words that indicate title type in the Copart URL slug, not vehicle name
+const TITLE_KEYWORDS = new Set([
+  "run", "and", "drive", "enhanced", "vehicle", "stationary",
+  "unit", "parts", "only", "pure", "sale",
+]);
+
+export function parseCopartUrl(raw: string): ParseResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, error: "Ingresa una URL." };
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "La URL no es válida." };
+  }
+
+  if (url.protocol !== "https:") {
+    return { ok: false, error: "La URL debe usar HTTPS." };
+  }
+
+  const host = url.hostname.replace(/^www\./, "");
+  if (host !== "copart.com") {
+    return { ok: false, error: "La URL debe ser de copart.com." };
+  }
+
+  const lotMatch = url.pathname.match(/^\/lot\/(\d+)(?:\/([a-z0-9-]*))?/i);
+  if (!lotMatch) {
+    return {
+      ok: false,
+      error: "La URL debe tener el formato https://copart.com/lot/{número}.",
+    };
+  }
+
+  const lot = lotMatch[1];
+  const slug = lotMatch[2] ?? "";
+  const parsed: ParsedUrl = { lot, name: "", year: "", location: "" };
+
+  // Year must be >= MIN_YEAR (business rule)
+  const yearStr = slug.match(/\b((?:19|20)\d{2})\b/)?.[1];
+  if (yearStr) {
+    const y = parseInt(yearStr, 10);
+    if (y < MIN_YEAR) {
+      return {
+        ok: false,
+        error: `El vehículo es del año ${y}. Solo se permiten vehículos ${MIN_YEAR} o más recientes.`,
+      };
+    }
+    if (y <= MAX_YEAR) parsed.year = String(y);
+  }
+
+  // US state abbreviation at end of slug (e.g. "-fl", "-ca")
+  const stateMatch = slug.match(/-([a-z]{2})$/i);
+  if (stateMatch) parsed.location = stateMatch[1].toUpperCase();
+
+  // Name: strip title-type prefixes and trailing state code
+  if (slug) {
+    const words = slug.split("-").filter(Boolean);
+    let start = 0;
+    while (start < words.length && TITLE_KEYWORDS.has(words[start].toLowerCase()))
+      start++;
+    const nameWords = words.slice(start);
+    if (nameWords.length > 2 && /^[a-z]{2}$/i.test(nameWords[nameWords.length - 1])) {
+      nameWords.pop();
+    }
+    if (nameWords.length >= 1) {
+      parsed.name = nameWords.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+    }
+  }
+
+  const normalizedUrl = `https://www.copart.com/lot/${lot}${slug ? "/" + slug : ""}`;
+  return { ok: true, data: parsed, normalizedUrl };
+}
+
+export function mergeData(
+  urlData: ParsedUrl,
+  scraped: CopartScrapedData | null,
+): VehicleValues {
+  return {
+    lot: urlData.lot,
+    // Prefer scraped name (more accurate); slug name only as last resort
+    name: scraped?.name ?? urlData.name ?? "",
+    price: scraped?.price != null ? String(scraped.price) : "",
+    year: scraped?.year != null ? String(scraped.year) : urlData.year,
+    transmission: scraped?.transmission ?? "",
+    color: scraped?.color ?? "",
+    vin: scraped?.vin ?? "",
+    // Scraped location is a full city; URL slug gives only a state code
+    location: scraped?.location ?? urlData.location,
+    image_url: scraped?.image_url ?? "",
+    auction_date: scraped?.auction_date ?? "",
+    auction_end_at: scraped?.auction_end_at ?? "",
+    auction_auto_state_id: "",
+    auction_note: "",
+    current_state_id: "",
+  };
+}
+
+export function validateVehicleForm(fd: FormData): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const g = (k: string) => (fd.get(k) as string | null)?.trim() ?? "";
+
+  if (!g("lot")) errors.lot = "El lote es obligatorio.";
+  if (!g("name")) errors.name = "El nombre es obligatorio.";
+
+  const yearStr = g("year");
+  if (yearStr) {
+    const y = parseInt(yearStr, 10);
+    if (!Number.isInteger(y) || y < MIN_YEAR || y > MAX_YEAR) {
+      errors.year = `El año debe estar entre ${MIN_YEAR} y ${MAX_YEAR}.`;
+    }
+  }
+
+  const priceStr = g("price");
+  if (priceStr) {
+    const p = parseFloat(priceStr);
+    if (!Number.isFinite(p) || p < 0) {
+      errors.price = "El precio debe ser mayor o igual a 0.";
+    }
+  }
+
+  const vin = g("vin");
+  if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(vin)) {
+    errors.vin =
+      "El VIN debe tener exactamente 17 caracteres alfanuméricos, sin I, O ni Q.";
+  }
+
+  const imgUrl = g("image_url");
+  if (imgUrl) {
+    try {
+      const u = new URL(imgUrl);
+      if (u.protocol !== "https:") errors.image_url = "La URL de imagen debe usar HTTPS.";
+    } catch {
+      errors.image_url = "La URL de imagen no es válida.";
+    }
+  }
+
+  const aDate = g("auction_date");
+  if (aDate && isNaN(new Date(aDate).getTime())) {
+    errors.auction_date = "Fecha de subasta inválida.";
+  }
+
+  const aEnd = g("auction_end_at");
+  if (aEnd && isNaN(new Date(aEnd).getTime())) {
+    errors.auction_end_at = "Fecha de fin de subasta inválida.";
+  }
+
+  return errors;
+}

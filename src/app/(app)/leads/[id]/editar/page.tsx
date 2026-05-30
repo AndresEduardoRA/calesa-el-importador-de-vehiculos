@@ -1,0 +1,44 @@
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { requireProfile } from "@/lib/auth";
+import { PageHeader, Card, BackLink } from "@/components/ui";
+import { LeadForm } from "@/components/lead-form";
+import { updateLead } from "../../actions";
+import type { LeadSafe, LeadPhones } from "@/types/database";
+
+export const dynamic = "force-dynamic";
+
+export default async function EditLeadPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  await requireProfile();
+  const supabase = await createClient();
+
+  const [{ data: lead }, { data: phonesRaw }] = await Promise.all([
+    supabase.from("leads_safe").select("*").eq("id", id).maybeSingle<LeadSafe>(),
+    supabase.rpc("get_lead_phones", { p_lead_id: id }),
+  ]);
+  const phones = (phonesRaw as LeadPhones | null)?.aux ?? [];
+
+  if (!lead) notFound();
+
+  const update = updateLead.bind(null, id);
+
+  return (
+    <div className="space-y-6">
+      <BackLink href={`/leads/${id}`} label={lead.full_name} />
+      <PageHeader kicker="Editar" title={lead.full_name} />
+      <Card className="max-w-3xl p-6">
+        <LeadForm
+          action={update}
+          initial={lead}
+          initialPhones={phones ?? []}
+          mode="edit"
+        />
+      </Card>
+    </div>
+  );
+}
