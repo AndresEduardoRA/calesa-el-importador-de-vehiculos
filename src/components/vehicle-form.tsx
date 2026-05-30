@@ -3,8 +3,31 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
-import { Card, Field } from "@/components/ui";
 import type { Vehicle } from "@/types/database";
+import {
+  VehicleFormCards,
+  type VehicleFormDefaults,
+} from "@/components/vehicle-form-cards";
+
+function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
+  if (!v) return {};
+  const toLocal = (iso?: string | null) =>
+    iso ? new Date(iso).toISOString().slice(0, 16) : "";
+  return {
+    lot: v.lot ?? "",
+    name: v.name ?? "",
+    price: v.price != null ? String(v.price) : "",
+    year: v.year != null ? String(v.year) : "",
+    transmission: v.transmission ?? "",
+    color: v.color ?? "",
+    vin: v.vin ?? "",
+    location: v.location ?? "",
+    image_url: v.image_url ?? "",
+    auction_date: v.auction_date ?? "",
+    auction_end_at: toLocal(v.auction_end_at),
+    auction_note: v.auction_note ?? "",
+  };
+}
 
 export function VehicleForm({
   action,
@@ -28,134 +51,9 @@ export function VehicleForm({
     }
   }
 
-  const toLocal = (iso?: string | null) =>
-    iso ? new Date(iso).toISOString().slice(0, 16) : "";
-
   return (
     <form action={onSubmit} className="space-y-6">
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold">Información del vehículo</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Lote *">
-            <input
-              name="lot"
-              required
-              defaultValue={defaults?.lot ?? ""}
-              className="input"
-            />
-          </Field>
-          <Field label="Nombre *">
-            <input
-              name="name"
-              required
-              defaultValue={defaults?.name ?? ""}
-              className="input"
-              placeholder="Toyota RAV4 2021"
-            />
-          </Field>
-          <Field
-            label="Precio (USD)"
-            hint="Se actualiza automáticamente con cada cotización"
-          >
-            <input
-              name="price"
-              type="number"
-              step="0.01"
-              defaultValue={defaults?.price ?? ""}
-              className="input"
-            />
-          </Field>
-          <Field label="Año">
-            <input
-              name="year"
-              type="number"
-              defaultValue={defaults?.year ?? ""}
-              className="input"
-            />
-          </Field>
-          <Field label="Transmisión">
-            <select
-              name="transmission"
-              defaultValue={defaults?.transmission ?? ""}
-              className="select"
-            >
-              <option value="">—</option>
-              <option value="automatic">Automática</option>
-              <option value="manual">Manual</option>
-              <option value="cvt">CVT</option>
-              <option value="other">Otra</option>
-            </select>
-          </Field>
-          <Field label="Color">
-            <input
-              name="color"
-              defaultValue={defaults?.color ?? ""}
-              className="input"
-            />
-          </Field>
-          <Field label="VIN">
-            <input
-              name="vin"
-              defaultValue={defaults?.vin ?? ""}
-              className="input"
-            />
-          </Field>
-          <Field label="Ubicación">
-            <input
-              name="location"
-              defaultValue={defaults?.location ?? ""}
-              className="input"
-              placeholder="Patio / Aduana / EE.UU."
-            />
-          </Field>
-          <div className="sm:col-span-2">
-            <Field label="URL de imagen">
-              <input
-                name="image_url"
-                type="url"
-                defaultValue={defaults?.image_url ?? ""}
-                className="input"
-                placeholder="https://…"
-              />
-            </Field>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold">Subasta</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Fecha de subasta">
-            <input
-              name="auction_date"
-              type="date"
-              defaultValue={defaults?.auction_date ?? ""}
-              className="input"
-            />
-          </Field>
-          <Field
-            label="Fin de subasta (fecha y hora)"
-            hint="El sistema procesa el fin automáticamente."
-          >
-            <input
-              name="auction_end_at"
-              type="datetime-local"
-              defaultValue={toLocal(defaults?.auction_end_at)}
-              className="input"
-            />
-          </Field>
-          <div className="sm:col-span-2">
-            <Field label="Nota de subasta">
-              <textarea
-                name="auction_note"
-                rows={2}
-                defaultValue={defaults?.auction_note ?? ""}
-                className="textarea"
-              />
-            </Field>
-          </div>
-        </div>
-      </Card>
+      <VehicleFormCards defaults={toDefaults(defaults)} />
 
       {error && (
         <p className="rounded border border-(--color-rust) bg-(--color-rust-soft) px-3 py-2 text-sm text-(--color-rust)">

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { StateRow } from "@/types/database";
 import {
   checkLotExists,
   scrapeCopartVehicle,
@@ -16,10 +15,8 @@ import { VehicleFormStep } from "@/components/vehicle-wizard/VehicleFormStep";
 import type { WizardStep, LoadingPhase, ParsedUrl, CopartScrapedData } from "@/components/vehicle-wizard/types";
 
 export function VehicleCreationWizard({
-  states,
   action,
 }: {
-  states: StateRow[];
   action: (fd: FormData) => Promise<void>;
 }) {
   const router = useRouter();
@@ -148,7 +145,6 @@ export function VehicleCreationWizard({
       {step === "form" && merged && (
         <VehicleFormStep
           merged={merged}
-          states={states}
           action={action}
           onBack={handleBack}
         />
