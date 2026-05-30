@@ -1,7 +1,7 @@
 import { fmtUsd, fmtBob } from "@/lib/utils";
 
 export type QuoteExportData = {
-  logoUrl?: string | null; // base64-encoded logo image, for inlining in the export (optional)
+  logoUrl?: string | null;
   quoteId: string;
   createdAt: string;
   createdByHandle: string | null;
@@ -43,6 +43,20 @@ const BORDER = "#dde3ea";
 const FONT = "Arial, Helvetica, sans-serif";
 const FONT_HEADING = "Georgia, 'Times New Roman', serif";
 
+// ── payment period accent colors ───────────────────────────────────────────
+// 2 días → amber (urgente, paralelo)
+const P2_COLOR = "#b45309"; // amber-700
+const P2_BG = "#fffbeb";
+const P2_BORDER = "#fcd34d";
+// 7 días → teal (paralelo)
+const P7_COLOR = "#0f766e"; // teal-700
+const P7_BG = "#f0fdfa";
+const P7_BORDER = "#5eead4";
+// póliza → dark navy (oficial)
+const PP_COLOR = DARK;
+const PP_BG = "#eff6ff";
+const PP_BORDER = "#93c5fd";
+
 function fmt(n: number | null | undefined): string {
   if (n == null || n === 0) return "—";
   return fmtUsd(n);
@@ -57,22 +71,74 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-function ColTitle({ children }: { children: string }) {
+/** Encabezado de columna con badge de plazo y tipo de cambio */
+function ColTitle({
+  children,
+  badge,
+  badgeBg,
+  badgeColor,
+  accentColor,
+  tcLabel,
+}: {
+  children: string;
+  badge: string;
+  badgeBg: string;
+  badgeColor: string;
+  accentColor: string;
+  tcLabel: string;
+}) {
   return (
     <div
       style={{
-        fontSize: 9,
-        fontWeight: 700,
-        letterSpacing: "0.1em",
-        textTransform: "uppercase",
-        color: "#8fa3b1",
         marginBottom: 10,
-        paddingBottom: 6,
-        borderBottom: "1px solid #e8ecf0",
-        fontFamily: FONT,
+        paddingBottom: 8,
+        borderBottom: `2px solid ${accentColor}`,
       }}
     >
-      {children}
+      {/* plazo badge */}
+      <span
+        style={{
+          display: "inline-block",
+          background: badgeBg,
+          color: badgeColor,
+          fontSize: 9,
+          fontWeight: 700,
+          letterSpacing: "0.08em",
+          textTransform: "uppercase",
+          padding: "2px 8px",
+          borderRadius: 10,
+          border: `1px solid ${accentColor}`,
+          fontFamily: FONT,
+          marginBottom: 5,
+        }}
+      >
+        {badge}
+      </span>
+      {/* col label */}
+      <div
+        style={{
+          fontSize: 9,
+          fontWeight: 700,
+          letterSpacing: "0.1em",
+          textTransform: "uppercase",
+          color: "#8fa3b1",
+          fontFamily: FONT,
+        }}
+      >
+        {children}
+      </div>
+      {/* tipo de cambio label */}
+      <div
+        style={{
+          fontSize: 9,
+          color: badgeColor,
+          fontWeight: 600,
+          fontFamily: FONT,
+          marginTop: 1,
+        }}
+      >
+        {tcLabel}
+      </div>
     </div>
   );
 }
@@ -179,13 +245,6 @@ function TotalBlock({
   );
 }
 
-/**
- * Default template for the exported quote image (horizontal, 960 px wide).
- * All styles are inline so html-to-image serializes them correctly.
- *
- * To create a custom template: copy this component, change the design,
- * and pass it as the `template` prop to QuoteDownloadButton.
- */
 export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
   const shortId = d.quoteId.slice(0, 8).toUpperCase();
   const date = new Date(d.createdAt).toLocaleDateString("es-BO", {
@@ -214,7 +273,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         border: `1px solid ${BORDER}`,
       }}
     >
-      {/* ── CLIENT BAR (shown only when lead is linked) ─────────────────── */}
+      {/* ── CLIENT BAR ──────────────────────────────────────────────────── */}
       {d.lead && (
         <div
           style={{
@@ -281,7 +340,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
 
       {/* ── TOP: vehicle photo + dark header panel ──────────────────────── */}
       <div style={{ display: "flex", height: 210 }}>
-        {/* Photo column — solo si hay imagen */}
         {d.vehicle?.image_url && (
           <div
             style={{
@@ -303,7 +361,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
                 opacity: 0.92,
               }}
             />
-            {/* right-edge gradient blend */}
             <div
               style={{
                 position: "absolute",
@@ -312,7 +369,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
                   "linear-gradient(90deg, transparent 55%, #1e3a5f 100%)",
               }}
             />
-            {/* lot badge */}
             <div
               style={{
                 position: "absolute",
@@ -335,7 +391,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           </div>
         )}
 
-        {/* Header panel — ocupa todo el ancho si no hay foto */}
         <div
           style={{
             flex: 1,
@@ -348,7 +403,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             overflow: "hidden",
           }}
         >
-          {/* decorative circles */}
           <div
             style={{
               position: "absolute",
@@ -372,7 +426,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             }}
           />
 
-          {/* Logo */}
           <div style={{ position: "relative" }}>
             <div
               style={{
@@ -383,10 +436,9 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
                 lineHeight: 0,
               }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               {d.logoUrl && (
                 <img
-                  src={d.logoUrl} // ya es base64, html-to-image lo maneja perfecto
+                  src={d.logoUrl}
                   alt="El Importador"
                   style={{ height: 30, display: "block", objectFit: "contain" }}
                 />
@@ -394,7 +446,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             </div>
           </div>
 
-          {/* Vehicle name */}
           <div style={{ position: "relative" }}>
             {vehicleLabel ? (
               <>
@@ -436,7 +487,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             )}
           </div>
 
-          {/* Meta pills */}
           <div
             style={{
               display: "flex",
@@ -475,7 +525,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             ))}
           </div>
 
-          {/* Quote ID */}
           <div
             style={{
               fontSize: 9,
@@ -491,67 +540,98 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         </div>
       </div>
 
-      {/* ── BODY: 3 columns ─────────────────────────────────────────────── */}
+      {/* ── BODY: 3 columns por plazo de pago ───────────────────────────── */}
       <div style={{ display: "flex", borderTop: `1px solid ${BORDER}` }}>
-        {/* Col 1: Costos USA */}
+        {/* ── Col 1: Pago en 2 días (paralelo) ────────────────────────── */}
         <div
           style={{
             flex: 1,
             padding: "14px 16px",
             borderRight: `1px solid ${BORDER}`,
+            background: "#fff",
           }}
         >
-          <ColTitle>Costos en USA</ColTitle>
+          <ColTitle
+            badge="Pago en 2 días"
+            badgeBg={P2_BG}
+            badgeColor={P2_COLOR}
+            accentColor={P2_BORDER}
+            tcLabel="T/C paralelo"
+          >
+            Compra en subasta
+          </ColTitle>
           <Row label="Remate / Subasta" value={fmt(d.auction)} />
           <Row label="Fees de subasta" value={fmt(d.computed_fees)} />
           <Row
-            label="Transferencia"
+            label="Transferencia a USA"
             value={fmt(d.computed_transfer_usa)}
           />
-          <Row label="Grúa al puerto" value={fmt(d.crane)} />
-          <Row label="Transporte USA–Chile" value={fmt(d.transport)} />
-          {d.hybrid_export_cost > 0 && (
-            <Row label="Recargo híbrido" value={fmt(d.hybrid_export_cost)} />
-          )}
         </div>
 
-        {/* Col 2: Importación Bolivia */}
+        {/* ── Col 2: Pago en 7 días (paralelo) ────────────────────────── */}
         <div
           style={{
             flex: 1,
             padding: "14px 16px",
             borderRight: `1px solid ${BORDER}`,
+            background: "#fff",
           }}
         >
-          <ColTitle>Importación Bolivia</ColTitle>
-          <Row
-            label="FOB / MSRP (base)"
-            value={fmt(d.fob_or_msrp || d.auction)}
-          />
-          <Row label="CIF (base imponible)" value={fmt(d.computed_cif)} />
-          <Row label="GA Gravamen Arancelario" value={fmt(d.computed_tax_ga)} />
-          <Row label="ICE" value={fmt(d.computed_tax_ice)} />
+          <ColTitle
+            badge="Pago en 7 días"
+            badgeBg={P7_BG}
+            badgeColor={P7_COLOR}
+            accentColor={P7_BORDER}
+            tcLabel="T/C paralelo"
+          >
+            Logística &amp; Servicios
+          </ColTitle>
+          <Row label="Grúa" value={fmt(d.crane)} />
+          <Row label="Transporte" value={fmt(d.transport)} />
+          {d.hybrid_export_cost > 0 && (
+            <Row label="Recargo híbrido" value={fmt(d.hybrid_export_cost)} />
+          )}
+          <Row label="Comisión de gestión" value={fmt(d.commission)} />
+          <Row label="Documentación (AP+IBM)" value={fmt(d.documentation)} />
+        </div>
+
+        {/* ── Col 3: Póliza — 4 a 4.5 meses (oficial) ─────────────────── */}
+        <div
+          style={{
+            flex: 1,
+            padding: "14px 16px",
+            background: "#fff",
+          }}
+        >
+          <ColTitle
+            badge="Póliza: 4 – 4½ meses"
+            badgeBg={PP_BG}
+            badgeColor={PP_COLOR}
+            accentColor={PP_BORDER}
+            tcLabel="T/C oficial"
+          >
+            Aduana &amp; Impuestos
+          </ColTitle>
+          <Row label="Seguro (CIF)" value={fmt(d.computed_cif)} />
+          <Row label="Póliza de despacho" value={fmt(d.computed_policy)} />
+          <Row label="GA (Gravamen Aduanero)" value={fmt(d.computed_tax_ga)} />
           <Row label="IVA" value={fmt(d.computed_tax_iva)} />
+          {d.computed_tax_ice != null && d.computed_tax_ice > 0 && (
+            <Row label="ICE" value={fmt(d.computed_tax_ice)} />
+          )}
           <Row
-            label="Impuestos totales"
+            label="Total impuestos"
             value={fmt(d.computed_tax_total)}
             highlight
           />
-          <Row label="Póliza y despacho" value={fmt(d.computed_policy)} />
-        </div>
 
-        {/* Col 3: Servicios + proceso */}
-        <div style={{ flex: 1, padding: "14px 16px" }}>
-          <ColTitle>Servicios &amp; Otros</ColTitle>
-          <Row label="Comisión de gestión" value={fmt(d.commission)} />
-          <Row label="Documentación (AP+IBM)" value={fmt(d.documentation)} />
-
+          {/* proceso info box — moved from col 2, slimmed down */}
           <div
             style={{
-              marginTop: 12,
+              marginTop: 10,
               background: LIGHT_BG,
               borderRadius: 6,
-              padding: "10px 12px",
+              padding: "8px 10px",
               borderLeft: `3px solid ${DARK}`,
             }}
           >
@@ -562,7 +642,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
                 color: DARK,
                 textTransform: "uppercase",
                 letterSpacing: "0.08em",
-                marginBottom: 4,
+                marginBottom: 3,
                 fontFamily: FONT,
               }}
             >
@@ -570,61 +650,13 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             </div>
             <div
               style={{
-                fontSize: 10,
-                color: "#4a5568",
-                lineHeight: 1.6,
+                fontSize: 9,
+                color: "#8fa3b1",
                 fontFamily: FONT,
               }}
             >
-              Incluye: Test Report · Ibmetro
-              <br />
-              Vice-ministerio · Despacho aduanero
-              <br />
-              <span style={{ color: "#8fa3b1" }}>No incluye reparaciones</span>
+              No incluye reparaciones
             </div>
-          </div>
-
-          <div style={{ marginTop: 10, display: "flex", gap: 6 }}>
-            {[
-              { label: "Pago", sub: "2 días" },
-              { label: "Tránsito", sub: "~60 días" },
-              { label: "Entrega", sub: "3½–4 meses" },
-            ].map((s, i) => (
-              <div
-                key={i}
-                style={{
-                  flex: 1,
-                  background: LIGHT_BG,
-                  border: `1px solid ${BORDER}`,
-                  borderRadius: 6,
-                  padding: "6px 8px",
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 9,
-                    color: "#8fa3b1",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.06em",
-                    fontFamily: FONT,
-                  }}
-                >
-                  {s.label}
-                </div>
-                <div
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    color: DARK,
-                    marginTop: 2,
-                    fontFamily: FONT,
-                  }}
-                >
-                  {s.sub}
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </div>
@@ -637,21 +669,16 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           background: LIGHT_BG,
         }}
       >
-        {/* Total USD (oficial) */}
         <TotalBlock
           label="Total USD"
           value={fmt(d.computed_total_usd)}
           sub="Dólares americanos (oficial)"
         />
-
-        {/* Total USD paralelo */}
         <TotalBlock
           label="Total USD paralelo"
           value={fmt(d.computed_total_usd_blue)}
           sub={`Al cambio paralelo ${d.blue_dollar} BOB`}
         />
-
-        {/* Total BOB */}
         <div
           style={{
             flex: 1,
@@ -696,7 +723,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           </div>
         </div>
 
-        {/* Advisor block */}
         <div
           style={{
             minWidth: 140,

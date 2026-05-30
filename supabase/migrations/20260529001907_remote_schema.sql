@@ -1445,7 +1445,7 @@ begin
     raise exception 'Vehículo no encontrado';
   end if;
 
-  if v_caller_role not in ('admin','owner') and v_creator <> auth.uid() then
+  if v_caller_role not in ('admin', 'owner', 'advisor') and v_creator <> auth.uid() then
     raise exception 'Sin permiso para editar este vehículo';
   end if;
 

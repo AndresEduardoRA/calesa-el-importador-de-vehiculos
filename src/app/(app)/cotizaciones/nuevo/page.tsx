@@ -3,12 +3,36 @@ import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card } from "@/components/ui";
 import { QuoteCalculator } from "@/components/quote-calculator";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
+import type { QuoteInputs } from "@/lib/quote";
 
 export const dynamic = "force-dynamic";
 
-export default async function CotizadorPage() {
+export default async function CotizadorPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   await requireProfile();
   const supabase = await createClient();
+  const sp = await searchParams;
+
+  const num = (k: string) => {
+    const v = Number(sp[k]);
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+  };
+  const overrides: Partial<QuoteInputs> = Object.fromEntries(
+    (
+      [
+        "auction", "fob_or_msrp", "crane", "transport",
+        "commission", "documentation", "hybrid_export_cost",
+        "blue_dollar", "official_dollar",
+      ] as const
+    )
+      .map((k) => [k, num(k)])
+      .filter(([, v]) => v !== undefined),
+  );
+  const initialVehicleId = sp.vehicle_id ?? "";
+  const initialLeadId = sp.lead_id ?? "";
 
   const [{ data: settings }, { data: vehicles }, { data: leads }] = await Promise.all([
     supabase.from("app_settings").select("*").eq("id", 1).maybeSingle<AppSettings>(),
@@ -37,6 +61,9 @@ export default async function CotizadorPage() {
           settings={settings}
           vehicles={vehicles ?? []}
           leads={leads ?? []}
+          overrides={overrides}
+          initialVehicleId={initialVehicleId}
+          initialLeadId={initialLeadId}
         />
       ) : (
         <Card className="p-6">

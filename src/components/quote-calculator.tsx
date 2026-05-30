@@ -22,15 +22,25 @@ export function QuoteCalculator({
   settings,
   vehicles,
   leads,
+  overrides,
+  initialVehicleId = "",
+  initialLeadId = "",
 }: {
   settings: AppSettings;
   vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
   leads: Pick<LeadSafe, "id" | "full_name">[];
+  overrides?: Partial<QuoteInputs>;
+  initialVehicleId?: string;
+  initialLeadId?: string;
 }) {
-  const defaults = useMemo(() => defaultInputs(settings), [settings]);
+  const defaults = useMemo(
+    () => ({ ...defaultInputs(settings), ...overrides }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings],
+  );
   const [inputs, setInputs] = useState<QuoteInputs>(defaults);
-  const [vehicleId, setVehicleId] = useState<string>("");
-  const [leadId, setLeadId] = useState<string>("");
+  const [vehicleId, setVehicleId] = useState<string>(initialVehicleId);
+  const [leadId, setLeadId] = useState<string>(initialLeadId);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<SaveResult | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);

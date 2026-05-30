@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
-import { QuoteListItem } from "@/components/quote-list-item";
+import { QuoteAccordionItem } from "@/components/quote-accordion";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 
 export const dynamic = "force-dynamic";
@@ -100,7 +100,7 @@ export default async function CotizacionesPage({
         <>
           <div className="grid gap-3">
             {quotes.map((qt) => (
-              <QuoteListItem key={qt.id} quote={qt} />
+              <QuoteAccordionItem key={qt.id} quote={qt} />
             ))}
           </div>
           {!lq && (
