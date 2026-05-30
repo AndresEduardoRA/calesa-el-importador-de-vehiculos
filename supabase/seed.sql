@@ -59,13 +59,13 @@ INSERT INTO public.app_settings (
 ) VALUES (
   1, true,  -- ← registration_open = true para que el trigger permita los INSERTs
   500, 700, 6.97,
-  10.50, 0.13, 0.04,
+  10.00, 0.13, 0.04,
   0.80, 0.02, 900,
   35, 200, 20,
   0.10, 0.1494, 0.15,
   100, 150,
   70, 300,
-  160, 250,
+  160, 0,
   now()
 )
 ON CONFLICT (id) DO UPDATE SET
