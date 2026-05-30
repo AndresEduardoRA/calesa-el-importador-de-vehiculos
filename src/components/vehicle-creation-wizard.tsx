@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   checkLotExists,
   scrapeCopartVehicle,
@@ -19,8 +18,6 @@ export function VehicleCreationWizard({
 }: {
   action: (fd: FormData) => Promise<void>;
 }) {
-  const router = useRouter();
-
   const [step, setStep] = useState<WizardStep>("url");
   const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("checking");
 
@@ -101,6 +98,14 @@ export function VehicleCreationWizard({
     setStep("url");
   }
 
+  // ── Skip URL → go directly to form with empty defaults ─────────────────────
+
+  function handleSkipUrl() {
+    setUrlData(null);
+    setScraped(null);
+    setStep("form");
+  }
+
   // ── Skip scraping → go directly to form ────────────────────────────────────
 
   function handleManualEntry() {
@@ -116,7 +121,8 @@ export function VehicleCreationWizard({
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const merged = urlData ? mergeData(urlData, scraped) : null;
+  const EMPTY_URL_DATA = { lot: "", name: "", year: "", location: "" };
+  const merged = mergeData(urlData ?? EMPTY_URL_DATA, scraped);
 
   return (
     <div className="space-y-6">
@@ -128,7 +134,7 @@ export function VehicleCreationWizard({
           urlError={urlError}
           onChange={(v) => { setUrlInput(v); setUrlError(null); }}
           onSubmit={handleUrlSubmit}
-          onCancel={() => router.back()}
+          onSkip={handleSkipUrl}
         />
       )}
 
@@ -142,7 +148,7 @@ export function VehicleCreationWizard({
         />
       )}
 
-      {step === "form" && merged && (
+      {step === "form" && (
         <VehicleFormStep
           merged={merged}
           action={action}

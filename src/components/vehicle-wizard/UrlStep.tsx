@@ -8,13 +8,13 @@ export function UrlStep({
   urlError,
   onChange,
   onSubmit,
-  onCancel,
+  onSkip,
 }: {
   urlInput: string;
   urlError: string | null;
   onChange: (value: string) => void;
   onSubmit: () => void;
-  onCancel: () => void;
+  onSkip: () => void;
 }) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -29,7 +29,7 @@ export function UrlStep({
           Pega la URL del vehículo en Copart para importar sus datos
           automáticamente.
         </p>
-        <Field label="URL *">
+        <Field label="URL">
           <input
             type="url"
             value={urlInput}
@@ -44,11 +44,11 @@ export function UrlStep({
         )}
       </Card>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="btn btn-ghost">
-          Cancelar
+        <button type="button" onClick={onSkip} className="btn btn-ghost">
+          Ingresar datos manualmente
         </button>
         <button type="submit" className="btn btn-copper">
-          Continuar
+          Importar datos
         </button>
       </div>
     </form>
