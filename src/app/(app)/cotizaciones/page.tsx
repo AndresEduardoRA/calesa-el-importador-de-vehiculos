@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Plus, FileText } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
@@ -35,10 +34,7 @@ export default async function CotizacionesPage({
   const { q, page: pageParam } = sp;
   const lq = q?.toLowerCase().trim() ?? "";
 
-  const profile = await requireProfile();
   const supabase = await createClient();
-
-  const isPrivileged = profile.role === "admin" || profile.role === "owner";
 
   let quotes: QuoteWithLinks[] | null;
   let total = 0;
@@ -53,15 +49,14 @@ export default async function CotizacionesPage({
       .order("created_at", { ascending: false })
       .limit(SEARCH_CAP);
 
-    if (!isPrivileged) query = query.eq("created_by", profile.id);
-
     const { data } = await query;
     const raw = data as QuoteWithLinks[] | null;
-    quotes = raw?.filter((qt) => {
-      const vehicle = qt.vehicle?.name?.toLowerCase() ?? "";
-      const lead = qt.lead?.full_name?.toLowerCase() ?? "";
-      return vehicle.includes(lq) || lead.includes(lq);
-    }) ?? null;
+    quotes =
+      raw?.filter((qt) => {
+        const vehicle = qt.vehicle?.name?.toLowerCase() ?? "";
+        const lead = qt.lead?.full_name?.toLowerCase() ?? "";
+        return vehicle.includes(lq) || lead.includes(lq);
+      }) ?? null;
     total = quotes?.length ?? 0;
   } else {
     // No search — full server-side pagination.
@@ -74,8 +69,6 @@ export default async function CotizacionesPage({
       .select(SELECT, { count: "exact" })
       .order("created_at", { ascending: false });
 
-    if (!isPrivileged) query = query.eq("created_by", profile.id);
-
     const { data, count } = await query.range(from, to);
     quotes = data as QuoteWithLinks[] | null;
     total = count ?? 0;
@@ -86,11 +79,7 @@ export default async function CotizacionesPage({
       <PageHeader
         kicker="Historial"
         title="Cotizaciones"
-        subtitle={
-          isPrivileged
-            ? "Todas las cotizaciones del sistema."
-            : "Tus cotizaciones de importación."
-        }
+        subtitle={"Todas las cotizaciones del sistema."}
         action={
           <Link href="/cotizaciones/nuevo" className="btn btn-copper btn-sm">
             <Plus size={15} /> Nueva cotización
@@ -102,7 +91,8 @@ export default async function CotizacionesPage({
 
       {lq && total >= SEARCH_CAP && (
         <p className="text-xs text-[var(--color-ink-faint)]">
-          Mostrando hasta {SEARCH_CAP} resultados. Usa términos más específicos para acotar.
+          Mostrando hasta {SEARCH_CAP} resultados. Usa términos más específicos
+          para acotar.
         </p>
       )}
 
