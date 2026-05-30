@@ -181,7 +181,7 @@ export default async function AdvisorProfilePage({
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Link
             href="/asesores"
-            className="inline-flex items-center gap-2 text-sm font-semibold transition hover:text-white"
+            className="inline-flex items-center gap-2 text-sm font-semibold transition"
           >
             <ChevronLeft className="h-4 w-4" />
             Volver a asesores
