@@ -2015,7 +2015,11 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "deleted_at" timestamp with time zone,
     "deleted_by" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "image_url_2" "text",
+    "image_url_3" "text",
+    "image_url_4" "text",
+    "image_url_5" "text"
 );
 
 
