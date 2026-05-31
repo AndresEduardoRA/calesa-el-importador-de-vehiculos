@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
-import { Pencil, Car, Wallet, History, MessageSquare } from "lucide-react";
+import { Pencil, Wallet, History, MessageSquare } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { Card, PageHeader, BackLink, EmptyState } from "@/components/ui";
@@ -26,6 +25,7 @@ import {
   followUpTypeLabel,
   paymentMethodLabel,
 } from "@/lib/utils";
+import { VehicleImageGallery } from "@/components/vehicle-image-gallery";
 import type {
   Vehicle,
   StateRow,
@@ -131,6 +131,14 @@ export default async function VehicleDetailPage({
     .filter((p) => p.is_confirmed)
     .reduce((a, p) => a + (p.amount_usd ?? 0), 0);
 
+  const vehicleImages = [
+    vehicle.image_url,
+    vehicle.image_url_2,
+    vehicle.image_url_3,
+    vehicle.image_url_4,
+    vehicle.image_url_5,
+  ].filter((u): u is string => !!u);
+
   return (
     <div className="space-y-6">
       <BackLink href="/vehiculos" label="Inventario" />
@@ -156,23 +164,11 @@ export default async function VehicleDetailPage({
         {/* Left column */}
         <div className="space-y-6 lg:col-span-2">
           <Card className="overflow-hidden">
-            <div className="relative aspect-[16/9] w-full bg-[var(--color-surface-2)]">
-              {vehicle.image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <Image
-                  src={vehicle.image_url}
-                  alt={vehicle.name}
-                  fill
-                  className="object-cover"
-                  sizes="(max-width: 1024px) 100vw, 66vw"
-                  unoptimized
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center text-[var(--color-ink-faint)]">
-                  <Car size={48} />
-                </div>
-              )}
-            </div>
+            <VehicleImageGallery
+              images={vehicleImages}
+              alt={vehicle.name}
+              containerClassName="aspect-[16/9] w-full"
+            />
             <div className="grid grid-cols-2 gap-px bg-[var(--color-line)] sm:grid-cols-4">
               <Spec label="Precio" value={fmtUsd(vehicle.price)} />
               <Spec label="Año" value={vehicle.year ?? "—"} />

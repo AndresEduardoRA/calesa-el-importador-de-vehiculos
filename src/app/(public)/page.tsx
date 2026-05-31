@@ -62,8 +62,11 @@ export default async function HomePage() {
       .select(
         "id, name, price, year, image_url, current_state_id, color, transmission, auction_end_at",
       )
-      .eq("current_state_id", auctionState.id)
       .is("deleted_at", null)
+      .is("auction_processed_at", null)
+      .not("auction_end_at", "is", null)
+      .gt("auction_end_at", new Date().toISOString())
+      .eq("current_state_id", auctionState.id)
       .order("auction_end_at", { ascending: true })
       .limit(6)
       .returns<Vehicle[]>();
@@ -71,7 +74,7 @@ export default async function HomePage() {
   }
 
   const waNumber = ""; // OwnerRow.social_wa;
-  
+
   return (
     <>
       {/* ── Hero ── */}

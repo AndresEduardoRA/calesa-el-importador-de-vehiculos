@@ -33,6 +33,10 @@ export async function createVehicle(formData: FormData) {
     location: s(formData.get("location")),
     auction_note: s(formData.get("auction_note")),
     image_url: s(formData.get("image_url")),
+    image_url_2: s(formData.get("image_url_2")),
+    image_url_3: s(formData.get("image_url_3")),
+    image_url_4: s(formData.get("image_url_4")),
+    image_url_5: s(formData.get("image_url_5")),
     auction_date: s(formData.get("auction_date")),
     auction_end_at: s(formData.get("auction_end_at")),
     auction_auto_state_id: s(formData.get("auction_auto_state_id")),
@@ -49,7 +53,6 @@ export async function createVehicle(formData: FormData) {
 
   const initialState = s(formData.get("current_state_id"));
   if (initialState && data) {
-    // Use the RPC so history + notifications are recorded correctly.
     await supabase.rpc("change_vehicle_state", {
       p_vehicle_id: data.id,
       p_to_state_id: initialState,
@@ -81,6 +84,10 @@ export async function updateVehicle(id: string, formData: FormData) {
       location: s(formData.get("location")),
       auction_note: s(formData.get("auction_note")),
       image_url: s(formData.get("image_url")),
+      image_url_2: s(formData.get("image_url_2")),
+      image_url_3: s(formData.get("image_url_3")),
+      image_url_4: s(formData.get("image_url_4")),
+      image_url_5: s(formData.get("image_url_5")),
       auction_date: s(formData.get("auction_date")),
       auction_end_at: s(formData.get("auction_end_at")),
       auction_auto_state_id: s(formData.get("auction_auto_state_id")),
@@ -198,6 +205,10 @@ export type CopartScrapedData = {
   price?: number;
   location?: string;
   image_url?: string;
+  image_url_2?: string;
+  image_url_3?: string;
+  image_url_4?: string;
+  image_url_5?: string;
   auction_date?: string;
   auction_end_at?: string;
 };
@@ -236,8 +247,6 @@ export async function scrapeCopartVehicle(
         headless: "html",
         geo: "United States",
         locale: "en-us",
-        // Pedimos el HTML crudo sin parse automático — lo parseamos nosotros
-        // porque los datos están en JSON embebido, no en DOM estático
       }),
       cache: "no-store",
     });
@@ -270,7 +279,6 @@ function parseDecodoResponse(raw: unknown): CopartScrapedData {
   // Estructura Decodo v2: { results: [{ content: { ... }, status_code: 200, ... }] }
   if (Array.isArray(r.results) && r.results.length > 0) {
     const first = r.results[0] as Record<string, unknown>;
-    // El HTML puede estar en content.body, content directamente, o body
     const content = first.content as Record<string, unknown> | undefined;
     if (content && typeof content.body === "string") {
       html = content.body;
@@ -297,30 +305,24 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
   const result: CopartScrapedData = {};
 
   // ── 1. FUENTE PRINCIPAL: cachedSolrLotDetailsStr ─────────────────────────
-  // Copart embebe todos los datos del vehículo en un JSON dentro de appInit
   const solrMatch = html.match(/cachedSolrLotDetailsStr\s*:\s*"((?:[^"\\]|\\.)*)"/);
   if (solrMatch) {
     try {
-      // El valor está escapado como string JSON dentro de otro JSON
       const solrJson = JSON.parse('"' + solrMatch[1] + '"');
       const solr = JSON.parse(solrJson) as Record<string, unknown>;
 
-      // Nombre completo del vehículo
       if (typeof solr.ld === "string" && solr.ld.trim()) {
         result.name = toTitleCase(solr.ld.trim());
       }
 
-      // VIN (parcialmente oculto con *** en la página pública)
       if (typeof solr.fv === "string" && solr.fv.length >= 10) {
         result.vin = solr.fv.toUpperCase();
       }
 
-      // Color exterior
       if (typeof solr.clr === "string") {
         result.color = toTitleCase(solr.clr);
       }
 
-      // Transmisión: "tsmn" = "AUTOMATIC" | "MANUAL" etc.
       if (typeof solr.tsmn === "string") {
         const t = solr.tsmn.toLowerCase();
         if (t.includes("auto")) result.transmission = "automatic";
@@ -329,30 +331,20 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
         else result.transmission = "other";
       }
 
-      // Precio: currentBid o buyTodayBid desde dynamicLotDetails
       const dynamic = solr.dynamicLotDetails as Record<string, unknown> | undefined;
       if (dynamic) {
         const bid = Number(dynamic.currentBid ?? dynamic.buyTodayBid ?? 0);
         if (bid > 0) result.price = bid;
       }
 
-      // Año: "lcy"
       if (typeof solr.lcy === "number" && solr.lcy > 1980) {
         result.year = solr.lcy;
       }
 
-      // Ubicación: "yn" = "FL - MIAMI SOUTH"
       if (typeof solr.yn === "string") {
         result.location = solr.yn;
       }
 
-      // Imagen thumbnail: "tims"
-      if (typeof solr.tims === "string" && solr.tims.startsWith("https://")) {
-        // Convertir _thb.jpg a _hrs.jpg para imagen de mayor resolución
-        result.image_url = solr.tims.replace("_thb.jpg", "_hrs.jpg");
-      }
-
-      // Fecha de subasta: "ad" es timestamp Unix en milisegundos
       if (typeof solr.ad === "number" && solr.ad > 0) {
         const d = new Date(solr.ad);
         if (!isNaN(d.getTime())) {
@@ -360,20 +352,49 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
           result.auction_end_at = d.toISOString().slice(0, 16);
         }
       }
+
+      // Collect gallery images from solr: tims = primary thumbnail,
+      // imgs/thumbnails may be arrays of additional images.
+      const thumbUrls: string[] = [];
+      if (typeof solr.tims === "string" && solr.tims.startsWith("https://")) {
+        thumbUrls.push(solr.tims);
+      }
+
+      // "imgs" is sometimes an array of image objects with a url/tims field
+      const rawImgs = solr.imgs ?? solr.thumbnails ?? solr.imageUrls;
+      if (Array.isArray(rawImgs)) {
+        for (const item of rawImgs) {
+          if (typeof item === "string" && item.startsWith("https://")) {
+            thumbUrls.push(item);
+          } else if (item && typeof item === "object") {
+            const obj = item as Record<string, unknown>;
+            const u = obj.url ?? obj.tims ?? obj.src ?? obj.href;
+            if (typeof u === "string" && u.startsWith("https://")) thumbUrls.push(u);
+          }
+        }
+      }
+
+      assignImageUrls(result, thumbUrls);
     } catch (e) {
       console.warn("Failed to parse cachedSolrLotDetailsStr:", e);
     }
   }
 
-  // ── 2. FALLBACK: JSON-LD estructurado ────────────────────────────────────
+  // ── 2. Scan raw HTML for additional Copart CDN thumbnail URLs ────────────
+  if (!result.image_url || countImages(result) < 5) {
+    const cdnUrls = extractCopartCdnUrls(html);
+    const existing = collectImageUrls(result);
+    const merged = deduplicateImageUrls([...existing, ...cdnUrls]);
+    assignImageUrls(result, merged);
+  }
+
+  // ── 3. FALLBACK: JSON-LD ─────────────────────────────────────────────────
   if (!result.name || !result.vin) {
     for (const m of html.matchAll(
       /<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
     )) {
       try {
         const obj = JSON.parse(m[1]) as Record<string, unknown>;
-        
-        // Buscar en @graph si existe
         const items = Array.isArray(obj["@graph"]) ? obj["@graph"] : [obj];
         for (const item of items as Record<string, unknown>[]) {
           if (!result.name && typeof item.name === "string" && item.name.trim()) {
@@ -388,13 +409,11 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
               result.image_url = img;
             }
           }
-          // Precio desde offers
           if (!result.price && item.offers) {
             const offers = item.offers as Record<string, unknown>;
             const p = Number(offers.price);
             if (p > 0) result.price = p;
           }
-          // Fecha desde el Event
           if (!result.auction_end_at && item["@type"] === "Event") {
             const end = item.endDate ?? item.startDate;
             if (typeof end === "string") {
@@ -412,17 +431,16 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
     }
   }
 
-  // ── 3. FALLBACK: <title> para el nombre ─────────────────────────────────
+  // ── 4. FALLBACK: <title> para el nombre ─────────────────────────────────
   if (!result.name) {
     const t = html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1];
     if (t) {
-      // "2016 BMW 328 XIGT SULEV | Run and Drive | May 26, 2026 | FL - MIAMI SOUTH | Copart"
       const cleaned = decodeEntities(t.split("|")[0]).trim();
       if (cleaned) result.name = toTitleCase(cleaned);
     }
   }
 
-  // ── 4. Año desde el nombre si no vino del solr ──────────────────────────
+  // ── 5. Año desde el nombre si no vino del solr ──────────────────────────
   if (!result.year && result.name) {
     const y = parseInt(result.name.match(/\b((?:19|20)\d{2})\b/)?.[1] ?? "", 10);
     const now = new Date().getFullYear();
@@ -432,12 +450,61 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
   return result;
 }
 
-function extractMeta(html: string, property: string): string | undefined {
-  const esc = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return (
-    html.match(new RegExp(`<meta[^>]+property=["']${esc}["'][^>]+content=["']([^"']+)["']`, "i"))?.[1] ??
-    html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+property=["']${esc}["']`, "i"))?.[1]
-  );
+// ─── Image URL helpers ────────────────────────────────────────────────────────
+
+const IMAGE_KEYS = [
+  "image_url",
+  "image_url_2",
+  "image_url_3",
+  "image_url_4",
+  "image_url_5",
+] as const;
+
+/** Convert a Copart CDN thumbnail URL to its high-resolution variant. */
+function toHighRes(url: string): string {
+  // _thb → _hrs, _ful → keep (full is fine), others stay as-is
+  return url.replace(/_thb(\.[a-z]+)$/i, "_hrs$1");
+}
+
+/** Scan raw HTML for Copart CDN thumbnail URLs. */
+function extractCopartCdnUrls(html: string): string[] {
+  // Copart CDN pattern: https://cs.copart.com/... ending with _thb, _hrs, or _ful extension
+  const re = /https:\/\/cs\.copart\.com\/[^\s"'\\<>]+?_(?:thb|hrs|ful)\.[a-z]{3,4}/gi;
+  const found: string[] = [];
+  for (const m of html.matchAll(re)) {
+    found.push(m[0]);
+  }
+  return found;
+}
+
+/** Remove duplicates, convert all to high-res, prefer _hrs over _thb for same base. */
+function deduplicateImageUrls(urls: string[]): string[] {
+  const bases = new Map<string, string>(); // base → best URL
+  for (const raw of urls) {
+    const hr = toHighRes(raw);
+    // base = URL with resolution suffix stripped for comparison
+    const base = hr.replace(/_(?:thb|hrs|ful)(\.[a-z]+)$/i, "$1");
+    if (!bases.has(base)) {
+      bases.set(base, hr);
+    }
+  }
+  return Array.from(bases.values());
+}
+
+function collectImageUrls(data: CopartScrapedData): string[] {
+  return IMAGE_KEYS.map((k) => data[k] ?? "").filter(Boolean) as string[];
+}
+
+function countImages(data: CopartScrapedData): number {
+  return IMAGE_KEYS.filter((k) => !!data[k]).length;
+}
+
+/** Assign up to 5 image URLs to the result object in order. */
+function assignImageUrls(result: CopartScrapedData, urls: string[]): void {
+  const deduped = deduplicateImageUrls(urls).slice(0, 5);
+  for (let i = 0; i < deduped.length; i++) {
+    result[IMAGE_KEYS[i]] = deduped[i];
+  }
 }
 
 function toTitleCase(s: string): string {

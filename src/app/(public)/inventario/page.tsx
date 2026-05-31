@@ -36,7 +36,7 @@ export default async function InventarioPublicoPage({
 
   let vehicles: Vehicle[] = [];
   let total = 0;
-
+  console.log("Auction state:", auctionState);
   if (auctionState) {
     let query = supabase
       .from("vehicles")
@@ -44,8 +44,11 @@ export default async function InventarioPublicoPage({
         "id, name, lot, price, year, image_url, current_state_id, transmission, color",
         { count: "exact" },
       )
-      .eq("current_state_id", auctionState.id)
-      .is("deleted_at", null);
+      .is("deleted_at", null)
+      .is("auction_processed_at", null)
+      .not("auction_end_at", "is", null)
+      .gt("auction_end_at", new Date().toISOString())
+      .eq("current_state_id", auctionState.id);
 
     if (q) query = query.ilike("name", `%${q}%`);
 

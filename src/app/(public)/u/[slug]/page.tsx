@@ -119,8 +119,11 @@ export default async function AdvisorProfilePage({
         { count: "exact" },
       )
       .eq("created_by", profile.id)
-      .eq("current_state_id", auctionState.id)
-      .is("deleted_at", null);
+      .is("deleted_at", null)
+      .is("auction_processed_at", null)
+      .not("auction_end_at", "is", null)
+      .gt("auction_end_at", new Date().toISOString())
+      .eq("current_state_id", auctionState.id);
 
     if (q) query = query.ilike("name", `%${q}%`);
 

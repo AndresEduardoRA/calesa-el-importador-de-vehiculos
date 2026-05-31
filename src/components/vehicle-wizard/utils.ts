@@ -94,6 +94,10 @@ export function mergeData(
     // Scraped location is a full city; URL slug gives only a state code
     location: scraped?.location ?? urlData.location,
     image_url: scraped?.image_url ?? "",
+    image_url_2: scraped?.image_url_2 ?? "",
+    image_url_3: scraped?.image_url_3 ?? "",
+    image_url_4: scraped?.image_url_4 ?? "",
+    image_url_5: scraped?.image_url_5 ?? "",
     auction_date: scraped?.auction_date ?? "",
     auction_end_at: scraped?.auction_end_at ?? "",
     auction_auto_state_id: "",
@@ -131,13 +135,16 @@ export function validateVehicleForm(fd: FormData): Record<string, string> {
       "El VIN debe tener exactamente 17 caracteres alfanuméricos, sin I, O ni Q.";
   }
 
-  const imgUrl = g("image_url");
-  if (imgUrl) {
-    try {
-      const u = new URL(imgUrl);
-      if (u.protocol !== "https:") errors.image_url = "La URL de imagen debe usar HTTPS.";
-    } catch {
-      errors.image_url = "La URL de imagen no es válida.";
+  const imgKeys = ["image_url", "image_url_2", "image_url_3", "image_url_4", "image_url_5"] as const;
+  for (const key of imgKeys) {
+    const imgUrl = g(key);
+    if (imgUrl) {
+      try {
+        const u = new URL(imgUrl);
+        if (u.protocol !== "https:") errors[key] = "La URL de imagen debe usar HTTPS.";
+      } catch {
+        errors[key] = "La URL de imagen no es válida.";
+      }
     }
   }
 

@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import { Car, ChevronLeft, Info, MessageCircle, UserCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { fmtUsd, initials } from "@/lib/utils";
 import { AuctionCountdown } from "./countdown";
+import { VehicleImageGallery } from "@/components/vehicle-image-gallery";
 import type { Vehicle, StateRow, Profile } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +82,14 @@ export default async function VehicleDetailPage({
 
   const vinMasked = vehicle.vin ? `****${vehicle.vin.slice(-4)}` : "—";
 
+  const vehicleImages = [
+    vehicle.image_url,
+    vehicle.image_url_2,
+    vehicle.image_url_3,
+    vehicle.image_url_4,
+    vehicle.image_url_5,
+  ].filter((u): u is string => !!u);
+
   const specs = [
     { label: "Año", value: vehicle.year ?? "—" },
     { label: "Color", value: vehicle.color ?? "—" },
@@ -137,27 +145,16 @@ export default async function VehicleDetailPage({
       <main className="-mt-20 pb-20 relative z-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-5">
-            {/* Image */}
+            {/* Gallery */}
             <div className="lg:col-span-3">
-              <div className="group relative aspect-4/3 overflow-hidden rounded-3xl border border-(--color-line) bg-(--color-surface-2) shadow-2xl">
-                {vehicle.image_url ? (
-                  <Image
-                    src={vehicle.image_url}
-                    alt={vehicle.name}
-                    fill
-                    unoptimized
-                    className="object-cover transition duration-700 group-hover:scale-105"
-                    sizes="(max-width: 1024px) 100vw, 60vw"
-                    priority
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-(--color-ink-faint)">
-                    <Car size={48} />
-                  </div>
-                )}
-
+              <VehicleImageGallery
+                images={vehicleImages}
+                alt={vehicle.name}
+                containerClassName="aspect-4/3 rounded-3xl border border-(--color-line) shadow-2xl group"
+              >
+                {/* Hover overlay */}
                 <div className="absolute inset-0 bg-linear-to-t from-black/40 via-transparent to-transparent opacity-0 transition duration-500 group-hover:opacity-100" />
-
+                {/* State badge */}
                 {stateRow && (
                   <span
                     className="absolute left-4 top-4 rounded-full px-3 py-1 text-sm font-semibold text-white shadow-lg"
@@ -166,7 +163,7 @@ export default async function VehicleDetailPage({
                     {stateRow.name}
                   </span>
                 )}
-              </div>
+              </VehicleImageGallery>
             </div>
 
             {/* Sidebar */}

@@ -44,10 +44,15 @@ export function VehicleCreationWizard({
     setUrlData(parsed.data);
     setNormalizedUrl(parsed.normalizedUrl);
     setStep("loading");
-    setLoadingPhase("checking");
+    setLoadingPhase("scraping");
 
-    // Duplicate check — before any scraping cost
-    const dup = await checkLotExists(parsed.data.lot);
+    // Run lot-existence check and scraping in parallel — lot check is a fast
+    // DB query while scraping takes several seconds; parallelizing saves ~1-2s.
+    const [dup, result] = await Promise.all([
+      checkLotExists(parsed.data.lot),
+      scrapeCopartVehicle(parsed.normalizedUrl),
+    ]);
+
     if (dup.error) {
       setUrlError(dup.error);
       setStep("url");
@@ -61,12 +66,6 @@ export function VehicleCreationWizard({
       return;
     }
 
-    // price, vin, color and transmission cannot come from the URL slug —
-    // always call Decodo so step 2 arrives pre-filled.
-    setLoadingPhase("scraping");
-    console.log("Scraping Copart for URL:", parsed.normalizedUrl);
-    const result = await scrapeCopartVehicle(parsed.normalizedUrl);
-    console.log("Scraping result:", result);
     if (result.error || !result.data) {
       setStep("scrape-error");
       return;

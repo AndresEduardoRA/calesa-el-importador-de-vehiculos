@@ -20,6 +20,10 @@ export interface VehicleValues {
   vin: string;
   location: string;
   image_url: string;
+  image_url_2: string;
+  image_url_3: string;
+  image_url_4: string;
+  image_url_5: string;
   auction_date: string;
   auction_end_at: string;
   auction_auto_state_id: string;

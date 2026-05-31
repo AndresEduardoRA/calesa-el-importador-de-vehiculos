@@ -98,6 +98,10 @@ export interface Vehicle {
   location: string | null;
   auction_note: string | null;
   image_url: string | null;
+  image_url_2: string | null;
+  image_url_3: string | null;
+  image_url_4: string | null;
+  image_url_5: string | null;
   auction_date: string | null;
   auction_end_at: string | null;
   auction_auto_state_id: string | null;
