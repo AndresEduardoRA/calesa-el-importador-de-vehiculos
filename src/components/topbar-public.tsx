@@ -79,22 +79,26 @@ export function TopbarPublic() {
       </div>
 
       {mobileOpen && (
-        <nav className="border-t border-(--color-line) bg-(--color-surface)/95 backdrop-blur-md px-4 py-3 lg:hidden">
-          <div className="flex flex-col gap-1">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={`btn btn-sm font-light w-full justify-start ${
-                  item.primary ? "btn-primary" : "btn-link"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-        </nav>
+        <div className="absolute inset-x-0 top-full mt-2 mx-3 lg:hidden">
+          <nav className="rounded-2xl border border-(--color-line) bg-(--color-surface)/95 backdrop-blur-md shadow-xl overflow-hidden">
+            <div className="flex flex-col gap-2 px-2 py-4">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
+                    item.primary
+                      ? "bg-brand-500 text-white hover:bg-brand-600"
+                      : "text-(--color-ink) hover:bg-(--color-surface-2)"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </nav>
+        </div>
       )}
     </header>
   );

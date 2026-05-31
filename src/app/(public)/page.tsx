@@ -78,15 +78,15 @@ export default async function HomePage() {
   return (
     <>
       {/* ── Hero ── */}
-      <section className="relative overflow-hidden bg-(--color-surface) pt-28 pb-20 lg:pt-40 lg:pb-32">
+      <section className="relative overflow-hidden bg-(--color-surface) pt-24 pb-16 sm:pt-28 sm:pb-20 lg:pt-40 lg:pb-32">
         {/* Decorative blobs */}
         <div className="pointer-events-none absolute -right-40 -top-40 h-[560px] w-[560px] rounded-full bg-brand-500/8 blur-3xl" />
         <div className="pointer-events-none absolute -left-32 bottom-0 h-[400px] w-[400px] rounded-full bg-brand-400/5 blur-3xl" />
 
         <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-center gap-14 lg:grid-cols-2">
+          <div className="grid items-center gap-10 lg:gap-14 lg:grid-cols-2">
             {/* Left: content */}
-            <div className="space-y-8 text-center lg:text-left">
+            <div className="space-y-6 sm:space-y-8 text-center lg:text-left">
               <div
                 className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-600 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-400"
                 style={{
@@ -98,7 +98,7 @@ export default async function HomePage() {
               </div>
 
               <h1
-                className="text-5xl font-bold leading-tight tracking-tight text-(--color-ink) md:text-6xl lg:text-7xl"
+                className="text-4xl font-bold leading-tight tracking-tight text-(--color-ink) sm:text-5xl md:text-6xl lg:text-7xl"
                 style={{
                   animation:
                     "fade-up 0.5s cubic-bezier(0.16,1,0.3,1) 80ms both",
@@ -113,7 +113,7 @@ export default async function HomePage() {
               </h1>
 
               <p
-                className="mx-auto max-w-xl text-lg leading-relaxed text-(--color-ink-soft) lg:mx-0"
+                className="mx-auto max-w-xl text-base sm:text-lg leading-relaxed text-(--color-ink-soft) lg:mx-0"
                 style={{
                   animation:
                     "fade-up 0.5s cubic-bezier(0.16,1,0.3,1) 160ms both",
@@ -125,7 +125,7 @@ export default async function HomePage() {
               </p>
 
               <div
-                className="flex flex-col items-center justify-center gap-4 pt-2 sm:flex-row lg:justify-start"
+                className="flex flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-center lg:justify-start"
                 style={{
                   animation:
                     "fade-up 0.5s cubic-bezier(0.16,1,0.3,1) 240ms both",
@@ -133,43 +133,43 @@ export default async function HomePage() {
               >
                 <Link
                   href="/inventario"
-                  className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 px-7 py-4 text-base font-bold text-white shadow-lg shadow-brand-500/25 transition hover:bg-brand-600 sm:w-auto"
+                  className="group flex items-center justify-center gap-2 rounded-2xl bg-brand-500 px-7 py-3.5 text-base font-bold text-white shadow-lg shadow-brand-500/25 transition hover:bg-brand-600 sm:w-auto"
                 >
                   Explorar Inventario
                   <ArrowRight className="h-5 w-5 transition group-hover:translate-x-1" />
                 </Link>
                 <Link
                   href="/asesores"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-(--color-line) bg-(--color-surface) px-7 py-4 text-base font-bold text-(--color-ink) transition hover:bg-(--color-surface-2) sm:w-auto"
+                  className="flex items-center justify-center gap-2 rounded-2xl border border-(--color-line) bg-(--color-surface) px-7 py-3.5 text-base font-bold text-(--color-ink) transition hover:bg-(--color-surface-2) sm:w-auto"
                 >
                   Contactar Asesor
                 </Link>
               </div>
 
               <div
-                className="flex items-center justify-center gap-10 pt-4 lg:justify-start"
+                className="flex flex-row items-center justify-center gap-6 pt-2 lg:justify-start"
                 style={{
                   animation:
                     "fade-up 0.5s cubic-bezier(0.16,1,0.3,1) 320ms both",
                 }}
               >
-                <div>
-                  <p className="text-3xl font-bold text-(--color-ink)">200+</p>
-                  <p className="text-sm text-(--color-ink-faint)">
+                <div className="text-center lg:text-left">
+                  <p className="text-2xl sm:text-3xl font-bold text-(--color-ink)">200+</p>
+                  <p className="text-xs sm:text-sm text-(--color-ink-faint)">
                     Autos en Subasta
                   </p>
                 </div>
                 <div className="h-10 w-px bg-(--color-line)" />
-                <div>
-                  <p className="text-3xl font-bold text-(--color-ink)">98%</p>
-                  <p className="text-sm text-(--color-ink-faint)">
+                <div className="text-center lg:text-left">
+                  <p className="text-2xl sm:text-3xl font-bold text-(--color-ink)">98%</p>
+                  <p className="text-xs sm:text-sm text-(--color-ink-faint)">
                     Éxito Importación
                   </p>
                 </div>
                 <div className="h-10 w-px bg-(--color-line)" />
-                <div>
-                  <p className="text-3xl font-bold text-(--color-ink)">60d</p>
-                  <p className="text-sm text-(--color-ink-faint)">
+                <div className="text-center lg:text-left">
+                  <p className="text-2xl sm:text-3xl font-bold text-(--color-ink)">60d</p>
+                  <p className="text-xs sm:text-sm text-(--color-ink-faint)">
                     Entrega Promedio
                   </p>
                 </div>
@@ -181,8 +181,8 @@ export default async function HomePage() {
               className="relative"
               style={{ animation: "fade-in 0.7s ease 200ms both" }}
             >
-              <div className="absolute inset-0 rounded-[2.5rem] bg-brand-500/10 blur-2xl" />
-              <div className="relative overflow-hidden rounded-[2.5rem] border-8 border-(--color-surface) shadow-2xl">
+              <div className="absolute inset-0 rounded-[2rem] bg-brand-500/10 blur-2xl" />
+              <div className="relative overflow-hidden rounded-[2rem] sm:rounded-[2.5rem] border-4 sm:border-8 border-(--color-surface) shadow-2xl">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/img/hero.jpg"
