@@ -1,0 +1,3 @@
+[db.seed]
+enabled = true
+sql_paths = ["./seed/01_base.sql", "./seed/02_test_data.sql"]
