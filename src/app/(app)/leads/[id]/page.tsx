@@ -1,6 +1,15 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Pencil, MessageSquare, History, Users2, Car, Share2, KeyRound, Phone } from "lucide-react";
+import {
+  Pencil,
+  MessageSquare,
+  History,
+  Users2,
+  Car,
+  Share2,
+  KeyRound,
+  Phone,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import {
@@ -59,13 +68,36 @@ export default async function LeadDetailPage({
 
   const hasAccess = lead.phone_visible || isAdmin;
 
+  // Check if advisor is the owner of this lead (access_type='owner' in lead_advisors).
+  let isAdvisorOwner = false;
+  if (profile.role === "advisor") {
+    const { data: ownerRow } = await supabase
+      .from("lead_advisors")
+      .select("id")
+      .eq("lead_id", id)
+      .eq("advisor_id", profile.id)
+      .eq("access_type", "owner")
+      .is("revoked_at", null)
+      .maybeSingle();
+    isAdvisorOwner = !!ownerRow;
+  }
+  const canShare = isAdmin || isAdvisorOwner;
+
   // States + transitions for leads.
   const [{ data: states }, { data: transitions }] = await Promise.all([
-    supabase.from("lead_states").select("*").order("sort_order").returns<StateRow[]>(),
-    supabase.from("lead_state_transitions").select("*").returns<StateTransition[]>(),
+    supabase
+      .from("lead_states")
+      .select("*")
+      .order("sort_order")
+      .returns<StateRow[]>(),
+    supabase
+      .from("lead_state_transitions")
+      .select("*")
+      .returns<StateTransition[]>(),
   ]);
   const allStates = states ?? [];
-  const currentState = allStates.find((st) => st.id === lead.current_state_id) ?? null;
+  const currentState =
+    allStates.find((st) => st.id === lead.current_state_id) ?? null;
 
   let targets: StateRow[] = [];
   if (currentState) {
@@ -77,7 +109,8 @@ export default async function LeadDetailPage({
     targets = allStates.filter((st) => st.is_initial);
   }
   targets = targets.filter(
-    (st) => st.allowed_roles.length === 0 || st.allowed_roles.includes(profile.role),
+    (st) =>
+      st.allowed_roles.length === 0 || st.allowed_roles.includes(profile.role),
   );
 
   // Follow-ups + history (visible per RLS).
@@ -97,10 +130,10 @@ export default async function LeadDetailPage({
       .returns<StateHistory[]>(),
   ]);
 
-  // Sharing data (admins/owners manage this).
+  // Sharing data (canShare = admin/owner OR advisor who owns this lead).
   let advisors: Pick<Profile, "id" | "full_name">[] = [];
   let sharedWith: { advisor_id: string; name: string }[] = [];
-  if (isAdmin) {
+  if (canShare) {
     const [{ data: profs }, { data: la }] = await Promise.all([
       supabase
         .from("profiles")
@@ -108,20 +141,27 @@ export default async function LeadDetailPage({
         .eq("is_active", true)
         .order("full_name")
         .returns<Pick<Profile, "id" | "full_name">[]>(),
+      // Fetch ALL active lead_advisors rows (owner + shared) so we can exclude
+      // every advisor with any active access from the picker candidates.
       supabase
         .from("lead_advisors")
         .select("*")
         .eq("lead_id", id)
-        .eq("access_type", "shared")
         .is("revoked_at", null)
         .returns<LeadAdvisor[]>(),
     ]);
-    advisors = profs ?? [];
+    const allActive = la ?? [];
     const nameById = new Map((profs ?? []).map((p) => [p.id, p.full_name]));
-    sharedWith = (la ?? []).map((row) => ({
-      advisor_id: row.advisor_id,
-      name: nameById.get(row.advisor_id) ?? "Asesor",
-    }));
+    // Only access_type='shared' rows are shown in the revoke list.
+    sharedWith = allActive
+      .filter((row) => row.access_type === "shared")
+      .map((row) => ({
+        advisor_id: row.advisor_id,
+        name: nameById.get(row.advisor_id) ?? "Asesor",
+      }));
+    // Pre-filter candidates: exclude every advisor with any active access record.
+    const activeIds = new Set(allActive.map((row) => row.advisor_id));
+    advisors = (profs ?? []).filter((p) => !activeIds.has(p.id));
   }
 
   // Linked vehicles + phones via RPC (respects RLS — no direct lead_phones read).
@@ -165,14 +205,21 @@ export default async function LeadDetailPage({
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 text-sm">
                       <Phone size={13} className="text-(--color-copper)" />
-                      <span className="tabular font-medium">{leadPhones.primary}</span>
+                      <span className="tabular font-medium">
+                        {leadPhones.primary}
+                      </span>
                     </div>
                     {leadPhones.aux.map((p) => (
-                      <div key={p.id} className="flex items-center gap-2 text-sm">
+                      <div
+                        key={p.id}
+                        className="flex items-center gap-2 text-sm"
+                      >
                         <Phone size={13} className="text-(--color-copper)" />
                         <span className="tabular font-medium">{p.phone}</span>
                         {p.label && (
-                          <span className="text-xs text-(--color-ink-faint)">({p.label})</span>
+                          <span className="text-xs text-(--color-ink-faint)">
+                            ({p.label})
+                          </span>
                         )}
                       </div>
                     ))}
@@ -193,14 +240,18 @@ export default async function LeadDetailPage({
             {lead.notes && (
               <div className="mt-4 border-t border-[var(--color-line)] pt-4">
                 <p className="label">Notas</p>
-                <p className="text-sm text-[var(--color-ink-soft)]">{lead.notes}</p>
+                <p className="text-sm text-[var(--color-ink-soft)]">
+                  {lead.notes}
+                </p>
               </div>
             )}
             {!hasAccess && (
               <div className="mt-4 rounded border border-dashed border-[var(--color-line-strong)] bg-[var(--color-surface-2)] p-3 text-sm text-[var(--color-ink-soft)]">
                 No tienes acceso a este lead.{" "}
                 <span className="block pt-2">
-                  <AcquireButton onAcquire={acquireInactiveLead.bind(null, id)} />
+                  <AcquireButton
+                    onAcquire={acquireInactiveLead.bind(null, id)}
+                  />
                 </span>
               </div>
             )}
@@ -210,7 +261,11 @@ export default async function LeadDetailPage({
           <Card className="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold">
-                <MessageSquare size={16} className="text-[var(--color-copper)]" /> Seguimiento
+                <MessageSquare
+                  size={16}
+                  className="text-[var(--color-copper)]"
+                />{" "}
+                Seguimiento
               </h2>
               {hasAccess && <AddFollowUp action={addFollowUp.bind(null, id)} />}
             </div>
@@ -229,7 +284,9 @@ export default async function LeadDetailPage({
                     </div>
                     <p className="mt-2 text-sm font-medium">{f.summary}</p>
                     {f.detail && (
-                      <p className="mt-1 text-sm text-[var(--color-ink-soft)]">{f.detail}</p>
+                      <p className="mt-1 text-sm text-[var(--color-ink-soft)]">
+                        {f.detail}
+                      </p>
                     )}
                     {f.is_reminder && f.reminder_at && (
                       <p className="mt-2 text-xs text-[var(--color-copper)]">
@@ -240,14 +297,17 @@ export default async function LeadDetailPage({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-[var(--color-ink-faint)]">Sin contactos registrados.</p>
+              <p className="text-sm text-[var(--color-ink-faint)]">
+                Sin contactos registrados.
+              </p>
             )}
           </Card>
 
           {/* Linked vehicles */}
           <Card className="p-5">
             <h2 className="mb-4 flex items-center gap-2 font-semibold">
-              <Car size={16} className="text-[var(--color-copper)]" /> Vehículos vinculados
+              <Car size={16} className="text-[var(--color-copper)]" /> Vehículos
+              vinculados
             </h2>
             {vehicles && vehicles.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -257,13 +317,17 @@ export default async function LeadDetailPage({
                     href={`/vehiculos/${v.id}`}
                     className="rounded border border-[var(--color-line)] bg-[var(--color-surface-2)] p-3 transition-colors hover:border-[var(--color-copper)]"
                   >
-                    <p className="text-xs text-[var(--color-ink-faint)]">Lote {v.lot}</p>
+                    <p className="text-xs text-[var(--color-ink-faint)]">
+                      Lote {v.lot}
+                    </p>
                     <p className="text-sm font-medium">{v.name}</p>
                   </Link>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-[var(--color-ink-faint)]">Ningún vehículo vinculado.</p>
+              <p className="text-sm text-[var(--color-ink-faint)]">
+                Ningún vehículo vinculado.
+              </p>
             )}
           </Card>
         </div>
@@ -285,10 +349,11 @@ export default async function LeadDetailPage({
             )}
           </Card>
 
-          {isAdmin && (
+          {canShare && (
             <Card className="p-5">
               <h2 className="mb-3 flex items-center gap-2 font-semibold">
-                <Share2 size={16} className="text-[var(--color-copper)]" /> Compartir acceso
+                <Share2 size={16} className="text-[var(--color-copper)]" />{" "}
+                Compartir acceso
               </h2>
               <ShareManager
                 advisors={advisors}
@@ -302,7 +367,8 @@ export default async function LeadDetailPage({
           {hasAccess && (
             <Card className="p-5">
               <h2 className="mb-3 flex items-center gap-2 font-semibold">
-                <KeyRound size={16} className="text-[var(--color-copper)]" /> Portal del cliente
+                <KeyRound size={16} className="text-[var(--color-copper)]" />{" "}
+                Portal del cliente
               </h2>
               <PortalPassword
                 onRotate={rotatePortalPassword.bind(null, id)}
@@ -314,7 +380,8 @@ export default async function LeadDetailPage({
 
           <Card className="p-5">
             <h2 className="mb-3 flex items-center gap-2 font-semibold">
-              <History size={16} className="text-[var(--color-copper)]" /> Historial de estados
+              <History size={16} className="text-[var(--color-copper)]" />{" "}
+              Historial de estados
             </h2>
             {history && history.length > 0 ? (
               <ol className="space-y-3">
@@ -326,20 +393,27 @@ export default async function LeadDetailPage({
                         <span className="text-[var(--color-ink-faint)]">
                           {stateName(h.from_state_id)}
                         </span>{" "}
-                        → <span className="font-medium">{stateName(h.to_state_id)}</span>
+                        →{" "}
+                        <span className="font-medium">
+                          {stateName(h.to_state_id)}
+                        </span>
                       </p>
                       <p className="text-xs text-[var(--color-ink-faint)]">
                         {fmtDateTime(h.changed_at)}
                       </p>
                       {h.note && (
-                        <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">{h.note}</p>
+                        <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">
+                          {h.note}
+                        </p>
                       )}
                     </div>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="text-sm text-[var(--color-ink-faint)]">Sin cambios de estado.</p>
+              <p className="text-sm text-[var(--color-ink-faint)]">
+                Sin cambios de estado.
+              </p>
             )}
           </Card>
         </div>

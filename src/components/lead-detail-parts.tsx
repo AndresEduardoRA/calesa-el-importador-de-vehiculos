@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus,
@@ -35,7 +35,8 @@ export function AddFollowUp({
     setSaving(true);
     setError(null);
     const ra = fd.get("reminder_at");
-    if (typeof ra === "string" && ra) fd.set("reminder_at", localInputToISO(ra) ?? ra);
+    if (typeof ra === "string" && ra)
+      fd.set("reminder_at", localInputToISO(ra) ?? ra);
     const res = await action(fd);
     setSaving(false);
     if (res.error) return setError(res.error);
@@ -90,15 +91,28 @@ export function AddFollowUp({
       </label>
       {reminder && (
         <Field label="Recordar el">
-          <input name="reminder_at" type="datetime-local" required className="input" />
+          <input
+            name="reminder_at"
+            type="datetime-local"
+            required
+            className="input"
+          />
         </Field>
       )}
       {error && <p className="text-xs text-[var(--color-rust)]">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost btn-sm">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="btn btn-ghost btn-sm"
+        >
           Cancelar
         </button>
-        <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
+        <button
+          type="submit"
+          disabled={saving}
+          className="btn btn-copper btn-sm"
+        >
           {saving && <Loader2 size={14} className="animate-spin" />} Guardar
         </button>
       </div>
@@ -109,8 +123,8 @@ export function AddFollowUp({
 /* ---------------- Share manager ---------------- */
 
 export function ShareManager({
-  advisors,
-  sharedWith,
+  advisors: initialAdvisors,
+  sharedWith: initialSharedWith,
   onShare,
   onUnshare,
 }: {
@@ -123,25 +137,68 @@ export function ShareManager({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [sharedWith, setSharedWith] = useState(initialSharedWith);
+  const [candidates, setCandidates] = useState(initialAdvisors);
 
-  const sharedIds = new Set(sharedWith.map((s) => s.advisor_id));
-  const candidates = advisors.filter((a) => !sharedIds.has(a.id));
+  // Only sync from server props on mount, not on every render.
+  // Syncing on every change fights the optimistic updates and causes the
+  // "add flickers then disappears" bug.
+  useEffect(() => {
+    setSharedWith(initialSharedWith);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setCandidates(initialAdvisors);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function share(id: string) {
+  async function share(advisorId: string) {
+    const picked = candidates.find((a) => a.id === advisorId);
+    if (!picked) return;
+    // Optimistic update
+    setSharedWith((prev) => [
+      ...prev,
+      { advisor_id: advisorId, name: picked.full_name },
+    ]);
+    setCandidates((prev) => prev.filter((a) => a.id !== advisorId));
     setBusy(true);
     setError(null);
-    const res = await onShare(id);
+    const res = await onShare(advisorId);
     setBusy(false);
-    if (res.error) return setError(res.error);
+    if (res.error) {
+      // Rollback
+      setSharedWith((prev) => prev.filter((s) => s.advisor_id !== advisorId));
+      setCandidates((prev) =>
+        [...prev, picked].sort((a, b) =>
+          a.full_name.localeCompare(b.full_name),
+        ),
+      );
+      return setError(res.error);
+    }
     setPicking(false);
+    // Refresh in background so the server state is up to date, but the
+    // useEffect deps are empty so it won't overwrite our local state.
     router.refresh();
   }
-  async function unshare(id: string) {
+
+  async function unshare(advisorId: string) {
+    const removed = sharedWith.find((s) => s.advisor_id === advisorId);
+    if (!removed) return;
+    // Optimistic update
+    setSharedWith((prev) => prev.filter((s) => s.advisor_id !== advisorId));
+    setCandidates((prev) =>
+      [...prev, { id: advisorId, full_name: removed.name }].sort((a, b) =>
+        a.full_name.localeCompare(b.full_name),
+      ),
+    );
     setBusy(true);
     setError(null);
-    const res = await onUnshare(id);
+    const res = await onUnshare(advisorId);
     setBusy(false);
-    if (res.error) return setError(res.error);
+    if (res.error) {
+      // Rollback
+      setSharedWith((prev) => [...prev, removed]);
+      setCandidates((prev) => prev.filter((a) => a.id !== advisorId));
+      return setError(res.error);
+    }
     router.refresh();
   }
 
@@ -167,11 +224,16 @@ export function ShareManager({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-[var(--color-ink-faint)]">No compartido con nadie.</p>
+        <p className="text-sm text-[var(--color-ink-faint)]">
+          No compartido con nadie.
+        </p>
       )}
 
       {!picking ? (
-        <button onClick={() => setPicking(true)} className="btn btn-ghost btn-sm">
+        <button
+          onClick={() => setPicking(true)}
+          className="btn btn-ghost btn-sm"
+        >
           <UserPlus size={14} /> Compartir
         </button>
       ) : (
@@ -224,7 +286,11 @@ export function PortalPassword({
   const [copied, setCopied] = useState(false);
 
   async function rotate() {
-    if (!confirm("Se generará una nueva contraseña para el portal del cliente. ¿Continuar?"))
+    if (
+      !confirm(
+        "Se generará una nueva contraseña para el portal del cliente. ¿Continuar?",
+      )
+    )
       return;
     setBusy(true);
     setError(null);
@@ -256,7 +322,11 @@ export function PortalPassword({
   return (
     <div className="space-y-2">
       <button onClick={rotate} disabled={busy} className="btn btn-ghost btn-sm">
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
+        {busy ? (
+          <Loader2 size={14} className="animate-spin" />
+        ) : (
+          <KeyRound size={14} />
+        )}
         Generar contraseña de portal
       </button>
       {pwd && (
@@ -264,7 +334,11 @@ export function PortalPassword({
           <code className="tabular text-sm font-semibold text-[var(--color-copper-dark)]">
             {pwd}
           </code>
-          <button onClick={copy} className="text-[var(--color-copper-dark)]" aria-label="Copiar">
+          <button
+            onClick={copy}
+            className="text-[var(--color-copper-dark)]"
+            aria-label="Copiar"
+          >
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
         </div>
@@ -311,10 +385,16 @@ export function AcquireButton({
 
   return (
     <div>
-      <button onClick={acquire} disabled={busy} className="btn btn-copper btn-sm">
+      <button
+        onClick={acquire}
+        disabled={busy}
+        className="btn btn-copper btn-sm"
+      >
         {busy && <Loader2 size={14} className="animate-spin" />} Tomar este lead
       </button>
-      {error && <p className="mt-1 text-xs text-[var(--color-rust)]">{error}</p>}
+      {error && (
+        <p className="mt-1 text-xs text-[var(--color-rust)]">{error}</p>
+      )}
     </div>
   );
 }
