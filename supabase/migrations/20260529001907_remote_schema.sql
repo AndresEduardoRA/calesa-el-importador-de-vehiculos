@@ -3928,48 +3928,39 @@ CREATE TRIGGER trg_block_signup_when_closed BEFORE INSERT ON auth.users FOR EACH
 CREATE TRIGGER trg_on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 
-  create policy "avatars: actualizar propio"
-  on "storage"."objects"
-  as permissive
-  for update
-  to authenticated
-using (((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
-
-
-
-  create policy "avatars: admin/owner eliminar cualquiera"
+  create policy "avatar_delete_own"
   on "storage"."objects"
   as permissive
   for delete
   to authenticated
-using (((bucket_id = 'profile-avatars'::text) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+using (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
 
 
 
-  create policy "avatars: eliminar propio"
-  on "storage"."objects"
-  as permissive
-  for delete
-  to authenticated
-using (((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
-
-
-
-  create policy "avatars: lectura pública"
-  on "storage"."objects"
-  as permissive
-  for select
-  to public
-using ((bucket_id = 'profile-avatars'::text));
-
-
-
-  create policy "avatars: subir propio"
+  create policy "avatar_insert_own"
   on "storage"."objects"
   as permissive
   for insert
   to authenticated
-with check (((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+with check (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+
+
+
+  create policy "avatar_select_public"
+  on "storage"."objects"
+  as permissive
+  for select
+  to public
+using ((bucket_id = 'avatars'::text));
+
+
+
+  create policy "avatar_update_own"
+  on "storage"."objects"
+  as permissive
+  for update
+  to authenticated
+using (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
 
 
 
