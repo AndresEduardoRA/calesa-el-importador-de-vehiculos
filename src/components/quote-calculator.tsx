@@ -205,7 +205,10 @@ export function QuoteCalculator({
             la cotización
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Precio subasta (USD)">
+            <Field
+              label="Precio subasta (USD)"
+              info="Precio estimado para ganar la subasta, basado en históricos y un margen de seguridad."
+            >
               <input
                 type="number"
                 className="input tabular input-yellow"
@@ -213,7 +216,10 @@ export function QuoteCalculator({
                 onChange={(e) => set("auction", e.target.value)}
               />
             </Field>
-            <Field label="FOB / MSRP (USD)">
+            <Field
+              label="FOB / MSRP (USD)"
+              info="Precio FOB (Free On Board) o MSRP (precio sugerido de fábrica). Se usa como base para calcular el valor CIF declarado ante la aduana boliviana."
+            >
               <input
                 type="number"
                 className="input tabular input-yellow"
@@ -221,7 +227,10 @@ export function QuoteCalculator({
                 onChange={(e) => set("fob_or_msrp", e.target.value)}
               />
             </Field>
-            <Field label="Grúa (USD)">
+            <Field
+              label="Grúa (USD)"
+              info="Costo del servicio de grúa para trasladar el vehículo desde la subasta hasta el puerto o depósito de exportación en EE.UU."
+            >
               <input
                 type="number"
                 className="input tabular input-green"
@@ -229,7 +238,10 @@ export function QuoteCalculator({
                 onChange={(e) => set("crane", e.target.value)}
               />
             </Field>
-            <Field label="Transporte USA (USD)">
+            <Field
+              label="Transporte USA (USD)"
+              info="Costo del transporte terrestre dentro de EE.UU., desde el depósito de la subasta hasta el puerto de embarque."
+            >
               <input
                 type="number"
                 className="input tabular input-green"
@@ -241,6 +253,7 @@ export function QuoteCalculator({
               <Field
                 label="Costo exportación híbrido (USD)"
                 hint="Recargo para híbridos al tipo de cambio paralelo."
+                info="Recargo adicional aplicable a vehículos híbridos para cubrir costos especiales de exportación (permisos, gestiones adicionales)."
               >
                 <input
                   type="number"
@@ -254,7 +267,10 @@ export function QuoteCalculator({
             {/* TIPOS DE CAMBIO */}
             <div className="sm:col-span-2">
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Dólar oficial (BOB/USD)">
+                <Field
+                  label="Dólar oficial (BOB/USD)"
+                  info="Tipo de cambio oficial del Banco Central de Bolivia (Bs por USD). Se usa para expresar el costo total en bolivianos al tipo oficial."
+                >
                   <input
                     type="number"
                     step="0.01"
@@ -263,7 +279,10 @@ export function QuoteCalculator({
                     onChange={(e) => set("official_dollar", e.target.value)}
                   />
                 </Field>
-                <Field label="Dólar paralelo (BOB/USD)">
+                <Field
+                  label="Dólar paralelo (BOB/USD)"
+                  info="Tipo de cambio del mercado paralelo (Bs por USD). Se usa para mostrar el precio total en dólares paralelos."
+                >
                   <input
                     type="number"
                     step="0.01"
@@ -306,7 +325,10 @@ export function QuoteCalculator({
                   Costos USA
                 </h3>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Comisión (USD)">
+                  <Field
+                    label="Comisión (USD)"
+                    info="Comisión cobrada por gestionar la compra del vehículo en la subasta y coordinar la exportación."
+                  >
                     <input
                       type="number"
                       className="input tabular input-green"
@@ -314,7 +336,10 @@ export function QuoteCalculator({
                       onChange={(e) => set("commission", e.target.value)}
                     />
                   </Field>
-                  <Field label="Documentación (USD)">
+                  <Field
+                    label="Documentación (USD)"
+                    info="Gastos de documentación y trámites en EE.UU."
+                  >
                     <input
                       type="number"
                       className="input tabular input-green"
@@ -322,7 +347,10 @@ export function QuoteCalculator({
                       onChange={(e) => set("documentation", e.target.value)}
                     />
                   </Field>
-                  <Field label="% Fees subasta">
+                  <Field
+                    label="% Fees subasta"
+                    info="Porcentaje aplicado sobre el precio de subasta para calcular las tarifas del portal (Copart, IAAI). Varía según el precio final del vehículo."
+                  >
                     <input
                       type="number"
                       step="0.001"
@@ -331,7 +359,10 @@ export function QuoteCalculator({
                       onChange={(e) => set("fees_percent", e.target.value)}
                     />
                   </Field>
-                  <Field label="% Transferencia/título">
+                  <Field
+                    label="% Transferencia"
+                    info="Porcentaje sobre el precio de subasta para calcular los costos de transferencia y registro del vehículo en EE.UU."
+                  >
                     <input
                       type="number"
                       step="0.001"
@@ -363,7 +394,7 @@ export function QuoteCalculator({
                       }
                     />
                   </Field>
-                  <Field label="% Seguro (sure)">
+                  <Field label="% Seguro">
                     <input
                       type="number"
                       step="0.001"

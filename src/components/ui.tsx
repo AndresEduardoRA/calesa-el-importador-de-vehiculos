@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { contrastText, cn } from "@/lib/utils";
 import type { LeadType, UserRole } from "@/types/database";
+import { InfoButton } from "@/components/info-button";
 
 export function Card({
   children,
@@ -168,14 +169,22 @@ export function Field({
   label,
   children,
   hint,
+  info,
 }: {
   label: string;
   children: React.ReactNode;
   hint?: string;
+  info?: string;
 }) {
   return (
     <div>
-      <label className="label">{label}</label>
+      <label
+        className="label"
+        style={info ? { display: "flex", alignItems: "center", gap: "4px" } : undefined}
+      >
+        {label}
+        {info && <InfoButton label={label} info={info} />}
+      </label>
       {children}
       {hint && <p className="mt-1 text-xs text-[var(--color-ink-faint)]">{hint}</p>}
     </div>
