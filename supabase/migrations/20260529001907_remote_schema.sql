@@ -759,6 +759,23 @@ $$;
 ALTER FUNCTION "public"."handle_new_user"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.lead_advisors
+    WHERE lead_id    = p_lead_id
+      AND advisor_id = auth.uid()
+      AND access_type = 'owner'
+      AND revoked_at IS NULL
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -2855,7 +2872,7 @@ CREATE POLICY "lead_advisors: admin/owner gestionar" ON "public"."lead_advisors"
 
 
 
-CREATE POLICY "lead_advisors: leer" ON "public"."lead_advisors" FOR SELECT TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+CREATE POLICY "lead_advisors: leer" ON "public"."lead_advisors" FOR SELECT TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."is_lead_owner"("lead_id")));
 
 
 
@@ -3396,6 +3413,12 @@ GRANT ALL ON FUNCTION "public"."get_registration_open"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "anon";
 GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "service_role";
 
 
 
