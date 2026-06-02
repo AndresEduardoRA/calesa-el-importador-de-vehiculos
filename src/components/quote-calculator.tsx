@@ -116,20 +116,31 @@ export function QuoteCalculator({
     value: string;
     muted?: boolean;
     dim?: boolean;
+    color?: "yellow" | "green";
   }[] = [
-    { label: "Subasta", value: fmtUsd(inputs.auction) },
+    { label: "Subasta", value: fmtUsd(inputs.auction), color: "yellow" },
     {
       label: `Fees (${(inputs.fees_percent * 100).toFixed(1)}%)`,
       value: fmtUsd(computed.computed_fees),
+      color: "yellow",
     },
     {
-      label: `Transferencia/título (${(inputs.transfer_percent * 100).toFixed(1)}%)`,
+      label: `Transferencia (${(inputs.transfer_percent * 100).toFixed(1)}%)`,
       value: fmtUsd(computed.computed_transfer_usa),
+      color: "yellow",
     },
-    { label: "Grúa", value: fmtUsd(inputs.crane) },
-    { label: "Transporte USA", value: fmtUsd(inputs.transport) },
-    { label: "Comisión", value: fmtUsd(inputs.commission) },
-    { label: "Documentación", value: fmtUsd(inputs.documentation) },
+    { label: "Grúa", value: fmtUsd(inputs.crane), color: "green" },
+    {
+      label: "Transporte USA",
+      value: fmtUsd(inputs.transport),
+      color: "green",
+    },
+    { label: "Comisión", value: fmtUsd(inputs.commission), color: "green" },
+    {
+      label: "Documentación",
+      value: fmtUsd(inputs.documentation),
+      color: "green",
+    },
     ...(inputs.hybrid_export_cost > 0
       ? [
           {
@@ -143,6 +154,7 @@ export function QuoteCalculator({
       label: "FOB dep. (×factor)",
       value: fmtUsd(computed.breakdown.fob_base),
       dim: true,
+      color: "yellow",
     },
     {
       label: "Flete marítimo",
@@ -166,13 +178,20 @@ export function QuoteCalculator({
       value: fmtUsd(computed.computed_tax_ga),
     },
     { label: "ICE", value: fmtUsd(computed.computed_tax_ice) },
-    { label: "IVA importación", value: fmtUsd(computed.computed_tax_iva) },
+    {
+      label: "IVA importación",
+      value: fmtUsd(computed.computed_tax_iva),
+    },
     {
       label: "Impuestos (total)",
       value: fmtUsd(computed.computed_tax_total),
       muted: true,
     },
-    { label: "Despacho / póliza", value: fmtUsd(computed.computed_policy) },
+    {
+      label: "Despacho / póliza",
+      value: fmtUsd(computed.computed_policy),
+      color: "green",
+    },
   ];
 
   return (
@@ -189,7 +208,7 @@ export function QuoteCalculator({
             <Field label="Precio subasta (USD)">
               <input
                 type="number"
-                className="input tabular"
+                className="input tabular input-yellow"
                 value={inputs.auction || ""}
                 onChange={(e) => set("auction", e.target.value)}
               />
@@ -197,7 +216,7 @@ export function QuoteCalculator({
             <Field label="FOB / MSRP (USD)">
               <input
                 type="number"
-                className="input tabular"
+                className="input tabular input-yellow"
                 value={inputs.fob_or_msrp || ""}
                 onChange={(e) => set("fob_or_msrp", e.target.value)}
               />
@@ -205,7 +224,7 @@ export function QuoteCalculator({
             <Field label="Grúa (USD)">
               <input
                 type="number"
-                className="input tabular"
+                className="input tabular input-green"
                 value={inputs.crane || ""}
                 onChange={(e) => set("crane", e.target.value)}
               />
@@ -213,7 +232,7 @@ export function QuoteCalculator({
             <Field label="Transporte USA (USD)">
               <input
                 type="number"
-                className="input tabular"
+                className="input tabular input-green"
                 value={inputs.transport || ""}
                 onChange={(e) => set("transport", e.target.value)}
               />
@@ -225,7 +244,7 @@ export function QuoteCalculator({
               >
                 <input
                   type="number"
-                  className="input tabular"
+                  className="input tabular input-green"
                   value={inputs.hybrid_export_cost || ""}
                   onChange={(e) => set("hybrid_export_cost", e.target.value)}
                 />
@@ -239,7 +258,7 @@ export function QuoteCalculator({
                   <input
                     type="number"
                     step="0.01"
-                    className="input tabular"
+                    className="input tabular input-yellow"
                     value={inputs.official_dollar}
                     onChange={(e) => set("official_dollar", e.target.value)}
                   />
@@ -248,7 +267,7 @@ export function QuoteCalculator({
                   <input
                     type="number"
                     step="0.01"
-                    className="input tabular"
+                    className="input tabular input-yellow"
                     value={inputs.blue_dollar}
                     onChange={(e) => set("blue_dollar", e.target.value)}
                   />
@@ -290,7 +309,7 @@ export function QuoteCalculator({
                   <Field label="Comisión (USD)">
                     <input
                       type="number"
-                      className="input tabular"
+                      className="input tabular input-green"
                       value={inputs.commission}
                       onChange={(e) => set("commission", e.target.value)}
                     />
@@ -298,7 +317,7 @@ export function QuoteCalculator({
                   <Field label="Documentación (USD)">
                     <input
                       type="number"
-                      className="input tabular"
+                      className="input tabular input-green"
                       value={inputs.documentation}
                       onChange={(e) => set("documentation", e.target.value)}
                     />
@@ -307,7 +326,7 @@ export function QuoteCalculator({
                     <input
                       type="number"
                       step="0.001"
-                      className="input tabular"
+                      className="input tabular input-yellow"
                       value={inputs.fees_percent}
                       onChange={(e) => set("fees_percent", e.target.value)}
                     />
@@ -316,7 +335,7 @@ export function QuoteCalculator({
                     <input
                       type="number"
                       step="0.001"
-                      className="input tabular"
+                      className="input tabular input-yellow"
                       value={inputs.transfer_percent}
                       onChange={(e) => set("transfer_percent", e.target.value)}
                     />
@@ -539,11 +558,17 @@ export function QuoteCalculator({
             {rows.map((r, i) => (
               <div
                 key={i}
-                className={`flex items-baseline justify-between gap-4 py-1 text-sm ${
+                className={`flex items-baseline justify-between gap-4 rounded px-1.5 py-1 text-sm ${
                   r.muted
                     ? "border-t border-(--color-line) pt-2 font-medium"
                     : ""
-                } ${r.dim ? "opacity-50" : ""}`}
+                } ${r.dim ? "opacity-50" : ""} ${
+                  r.color === "yellow"
+                    ? "bg-amber-50 dark:bg-amber-900/25"
+                    : r.color === "green"
+                      ? "bg-emerald-50 dark:bg-emerald-900/25"
+                      : ""
+                }`}
               >
                 <dt className="text-(--color-ink-soft)">{r.label}</dt>
                 <dd className="tabular">{r.value}</dd>

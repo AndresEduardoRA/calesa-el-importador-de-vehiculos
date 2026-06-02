@@ -258,6 +258,27 @@
     @apply border-gray-800 bg-gray-dark text-white/90;
   }
 
+  /* Input color variants — combined selector wins over .input specificity */
+  .input.input-yellow,
+  .select.input-yellow {
+    @apply bg-amber-50 border-amber-200;
+  }
+  .dark .input.input-yellow,
+  .dark .select.input-yellow {
+    @apply bg-amber-900/25 border-amber-700/50;
+  }
+
+  .input.input-green,
+  .select.input-green {
+    @apply bg-emerald-50 border-emerald-200;
+  }
+  .dark .input.input-green,
+  .dark .select.input-green {
+    @apply bg-emerald-900/25 border-emerald-700/50;
+  }
+
+  
+
   .label {
     @apply mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-gray-500;
   }
