@@ -1,17 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Check, Key, ExternalLink, Globe } from "lucide-react";
+import { Loader2, Check, Key, ExternalLink, Globe, Camera } from "lucide-react";
 import { Field } from "@/components/ui";
 import { cn, initials } from "@/lib/utils";
+import { resizeToWebp, uploadAvatar } from "@/lib/supabase/avatar";
 import type { Profile } from "@/types/database";
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>;
 
 const HANDLE_RE = /^[a-z0-9_-]*$/;
+const MAX_FILE = 10 * 1024 * 1024; // 10MB antes de comprimir
 
-function useFormAction(action: ActionFn) {
+function useFormAction(
+  action: ActionFn,
+  prepare?: (fd: FormData) => Promise<void>,
+) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -21,15 +26,21 @@ function useFormAction(action: ActionFn) {
     setSaving(true);
     setError(null);
     setDone(false);
-    const res = await action(fd);
-    setSaving(false);
-    if (res.error) {
-      setError(res.error);
-      return;
+    try {
+      if (prepare) await prepare(fd);
+      const res = await action(fd);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setDone(true);
+      router.refresh();
+      setTimeout(() => setDone(false), 3000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al guardar");
+    } finally {
+      setSaving(false);
     }
-    setDone(true);
-    router.refresh();
-    setTimeout(() => setDone(false), 3000);
   }
 
   return { saving, done, error, submit };
@@ -123,10 +134,63 @@ export function ProfilePersonalForm({
   action: ActionFn;
   siteUrl: string;
 }) {
-  const { saving, done, error, submit } = useFormAction(action);
-  const [avatar, setAvatar] = useState(profile.avatar_url ?? "");
+  const [preview, setPreview] = useState<string | null>(
+    profile.avatar_url ?? null,
+  );
+  const blobRef = useRef<Blob | null>(null);
+  const removedRef = useRef(false);
+  const objUrlRef = useRef<string | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
+
   const [handle, setHandle] = useState(profile.handle ?? "");
   const [handleError, setHandleError] = useState<string | null>(null);
+
+  // Corre antes del server action: sube y deja avatar_url listo en el FormData
+  async function prepare(fd: FormData) {
+    if (blobRef.current) {
+      fd.set("avatar_url", await uploadAvatar(blobRef.current, profile.id));
+    } else if (removedRef.current) {
+      fd.set("avatar_url", "");
+    } else {
+      fd.set("avatar_url", profile.avatar_url ?? "");
+    }
+  }
+
+  const { saving, done, error, submit } = useFormAction(action, prepare);
+
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // permite re-elegir el mismo archivo
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setPickError("El archivo no es una imagen");
+      return;
+    }
+    if (file.size > MAX_FILE) {
+      setPickError("La imagen supera los 10MB");
+      return;
+    }
+    try {
+      const blob = await resizeToWebp(file, 1024, 0.75);
+      blobRef.current = blob;
+      removedRef.current = false;
+      if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current);
+      objUrlRef.current = URL.createObjectURL(blob);
+      setPreview(objUrlRef.current);
+      setPickError(null);
+    } catch {
+      setPickError("No se pudo procesar la imagen");
+    }
+  }
+
+  function onRemove() {
+    blobRef.current = null;
+    removedRef.current = true;
+    if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current);
+    objUrlRef.current = null;
+    setPreview(null);
+    setPickError(null);
+  }
 
   function onHandleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
@@ -140,23 +204,42 @@ export function ProfilePersonalForm({
     <form action={submit} className="space-y-5">
       <div className="flex items-center gap-4">
         <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-(--color-surface-2) flex items-center justify-center text-lg font-semibold text-(--color-ink-soft) ring-2 ring-(--color-line)">
-          {avatar ? (
+          {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatar} alt="" className="h-full w-full object-cover" />
+            <img src={preview} alt="" className="h-full w-full object-cover" />
           ) : (
             initials(profile.full_name)
           )}
         </div>
-        <div className="flex-1">
-          <Field label="URL de foto de perfil">
-            <input
-              name="avatar_url"
-              className="input"
-              defaultValue={profile.avatar_url ?? ""}
-              onChange={(e) => setAvatar(e.target.value)}
-              placeholder="https://..."
-            />
-          </Field>
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-(--color-line) px-3 py-1.5 text-sm text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)">
+              <Camera size={14} />
+              Cambiar foto
+              <input
+                type="file"
+                accept="image/*"
+                onChange={onPick}
+                className="hidden"
+              />
+            </label>
+            {preview && (
+              <button
+                type="button"
+                onClick={onRemove}
+                className="rounded-lg px-3 py-1.5 text-sm text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
+              >
+                Quitar
+              </button>
+            )}
+          </div>
+          {pickError ? (
+            <p className="mt-1 text-xs text-(--color-rust)">{pickError}</p>
+          ) : (
+            <p className="mt-1 text-xs text-(--color-ink-faint)">
+              JPG, PNG o WEBP · se recorta a cuadrado, máx. 10MB
+            </p>
+          )}
         </div>
       </div>
 

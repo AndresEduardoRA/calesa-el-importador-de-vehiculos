@@ -8,6 +8,18 @@ function s(v: FormDataEntryValue | null): string | null {
   return t ? t : null;
 }
 
+function validateOwnAvatar(
+  url: string | null,
+  userId: string,
+): { value: string | null; error?: string } {
+  if (!url) return { value: null };
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const expected = `${base}/storage/v1/object/public/avatars/${userId}/avatar`;
+  if (!url.startsWith(expected))
+    return { value: null, error: "avatar_url inválido" };
+  return { value: url };
+}
+
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient();
   const {
@@ -15,19 +27,38 @@ export async function updateProfile(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return { error: "No autenticado" };
 
+  const { value: avatar, error: vErr } = validateOwnAvatar(
+    s(formData.get("avatar_url")),
+    user.id,
+  );
+  if (vErr) return { error: vErr };
+
+  // Estado actual para saber si hay que borrar el archivo
+  const { data: current } = await supabase
+    .from("profiles")
+    .select("avatar_url")
+    .eq("id", user.id)
+    .single();
+
   const { error } = await supabase
     .from("profiles")
     .update({
       full_name: s(formData.get("full_name")) ?? "",
       phone: s(formData.get("phone")),
       handle: s(formData.get("handle")),
-      avatar_url: s(formData.get("avatar_url")),
+      avatar_url: avatar,
       bio: s(formData.get("bio")),
       address: s(formData.get("address")),
     })
     .eq("id", user.id);
 
   if (error) return { error: error.message };
+
+  // Se quitó la foto y antes había una -> borrar del bucket
+  if (!avatar && current?.avatar_url) {
+    await supabase.storage.from("avatars").remove([`${user.id}/avatar`]);
+  }
+
   revalidatePath("/perfil");
   return { ok: true };
 }
