@@ -28,30 +28,9 @@ import type { ReactNode } from "react";
 
 export const dynamic = "force-dynamic";
 
-function SectionCard({
-  id,
-  // title,
-  // icon,
-  children,
-  // action,
-}: {
-  id?: string;
-  // title: string;
-  // icon: ReactNode;
-  children: ReactNode;
-  // action?: ReactNode;
-}) {
+function SectionCard({ id, children }: { id?: string; children: ReactNode }) {
   return (
     <Card className="overflow-hidden">
-      {/* <div className="flex items-center justify-between border-b border-(--color-line) px-6 py-4">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-copper-soft text-(--color-copper)">
-            {icon}
-          </span>
-          <h2 className="font-semibold text-(--color-ink)">{title}</h2>
-        </div>
-        {action}
-      </div> */}
       <div className="p-6" id={id}>
         {children}
       </div>
@@ -119,26 +98,16 @@ export default async function PerfilPage() {
         {/* Left column (col-span-2) */}
         <div className="space-y-6 lg:col-span-2">
           {/* Personal Info */}
-          <SectionCard
-            id="personal"
-            // title="Información personal"
-            // icon={<User size={15} />}
-          >
-            <ProfilePersonalForm profile={profile} action={updateProfile} siteUrl={process.env.NEXT_PUBLIC_SITE_URL!} />
+          <SectionCard id="personal">
+            <ProfilePersonalForm
+              profile={profile}
+              action={updateProfile}
+              siteUrl={process.env.NEXT_PUBLIC_SITE_URL!}
+            />
           </SectionCard>
 
           {/* Social Networks */}
-          <SectionCard
-          // title="Redes sociales"
-          // icon={<Globe size={15} />}
-          // action={
-          //   hasSocials ? (
-          //     <span className="rounded-full bg-(--color-pine-soft) px-2 py-0.5 text-xs font-medium text-pine">
-          //       Configuradas
-          //     </span>
-          //   ) : undefined
-          // }
-          >
+          <SectionCard>
             {hasSocials && (
               <div className="mb-6 grid gap-2 sm:grid-cols-2">
                 <SocialLink href={profile.website} icon={<Globe size={14} />} />
@@ -175,10 +144,7 @@ export default async function PerfilPage() {
         {/* Right column */}
         <div className="space-y-6">
           {/* Account Info */}
-          <SectionCard
-          // title="Información de cuenta"
-          // icon={<AtSign size={15} />}
-          >
+          <SectionCard>
             {/* Profile summary */}
             <div className="mb-4 flex items-center gap-3 border-b border-(--color-line) pb-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-(--color-surface-2) text-base font-bold text-(--color-ink-soft)">
