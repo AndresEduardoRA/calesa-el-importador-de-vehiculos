@@ -8,6 +8,7 @@
  */
 
 export type UserRole = "owner" | "admin" | "advisor";
+export type EventVisibility = "private" | "public" | "selected";
 export type TransmissionType = "automatic" | "manual" | "cvt" | "other";
 export type LeadType = "prospect" | "client";
 export type FollowUpType =
@@ -253,11 +254,19 @@ export interface EventRow {
   ends_at: string | null;
   location: string | null;
   status: FollowUpStatus;
+  visibility: EventVisibility;
   created_by: string;
   updated_by: string | null;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface EventRecipient {
+  id: string;
+  event_id: string;
+  advisor_id: string;
+  created_at: string;
 }
 
 export interface StateRow {

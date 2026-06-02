@@ -4,9 +4,9 @@ import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card, EmptyState } from "@/components/ui";
 import { PaginationBar } from "@/components/pagination";
 import { NewEventForm, EventActions } from "@/components/agenda-parts";
-import { createEvent, setEventStatus, deleteEvent } from "./actions";
+import { createEvent, setEventStatus } from "./actions";
 import { fmtDateTime } from "@/lib/utils";
-import type { EventRow } from "@/types/database";
+import type { EventRow, EventVisibility, Profile } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,12 @@ const statusLabel: Record<string, string> = {
   pending: "Pendiente",
   completed: "Completado",
   cancelled: "Cancelado",
+};
+
+const visibilityLabel: Record<EventVisibility, string> = {
+  private: "Privado",
+  public: "Todos",
+  selected: "Seleccionados",
 };
 
 export default async function AgendaPage({
@@ -31,6 +37,15 @@ export default async function AgendaPage({
   await requireProfile();
   const supabase = await createClient();
   const now = new Date().toISOString();
+
+  const { data: advisors } = await supabase
+    .from("profiles")
+    .select("id, full_name")
+    .eq("role", "advisor")
+    .eq("is_active", true)
+    .eq("is_blocked", false)
+    .order("full_name")
+    .returns<Pick<Profile, "id" | "full_name">[]>();
 
   const [upcomingResult, pastResult] = await Promise.all([
     supabase
@@ -64,7 +79,7 @@ export default async function AgendaPage({
         subtitle="Reuniones, visitas y compromisos del equipo."
       />
 
-      <NewEventForm action={createEvent} />
+      <NewEventForm action={createEvent} advisors={advisors ?? []} />
 
       <section className="space-y-3">
         <h2 className="kicker">Próximos</h2>
@@ -115,6 +130,7 @@ function EventCard({ event, dim }: { event: EventRow; dim?: boolean }) {
           {event.status !== "pending" && (
             <span className="badge text-xs">{statusLabel[event.status]}</span>
           )}
+          <span className="badge text-xs">{visibilityLabel[event.visibility ?? "private"]}</span>
         </div>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
           <CalendarClock size={13} /> {fmtDateTime(event.starts_at)}
@@ -133,7 +149,6 @@ function EventCard({ event, dim }: { event: EventRow; dim?: boolean }) {
         id={event.id}
         status={event.status}
         onStatus={setEventStatus}
-        onDelete={deleteEvent}
       />
     </Card>
   );
