@@ -15,10 +15,18 @@ const PAGE_SIZE = 20;
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; estado?: string; tipo?: string; page?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    estado?: string;
+    tipo?: string;
+    orden?: string;
+    frio?: string;
+    page?: string;
+  }>;
 }) {
-  const { q, estado, tipo, page: pageParam } = await searchParams;
-  const sp = { q, estado, tipo, page: pageParam };
+  const { q, estado, tipo, orden, frio, page: pageParam } =
+    await searchParams;
+  const sp = { q, estado, tipo, orden, frio, page: pageParam };
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
@@ -34,12 +42,53 @@ export default async function LeadsPage({
 
   let query = supabase
     .from("leads_safe")
-    .select("*", { count: "exact" })
-    .order("last_follow_up_at", { ascending: false, nullsFirst: false });
+    .select("*", { count: "exact" });
 
+  // ── Búsqueda ────────────────────────────────────────────────
   if (q) query = query.ilike("full_name", `%${q}%`);
   if (estado) query = query.eq("current_state_id", estado);
   if (tipo) query = query.eq("type", tipo);
+
+  // ── Filtro: leads fríos (sin contacto en N días) ────────────
+  if (frio) {
+    const days = parseInt(frio, 10);
+    if (!isNaN(days)) {
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - days);
+      query = query.or(
+        `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff.toISOString()}`
+      );
+    }
+  }
+
+  // ── Ordenamiento ─────────────────────────────────────────────
+  switch (orden) {
+    case "reciente":
+      query = query.order("created_at", { ascending: false });
+      break;
+    case "antiguo":
+      query = query.order("created_at", { ascending: true });
+      break;
+    case "ultimo_contacto":
+      query = query.order("last_follow_up_at", {
+        ascending: false,
+        nullsFirst: false,
+      });
+      break;
+    case "sin_contacto":
+      // Primero los que nunca se contactaron, luego los más fríos
+      query = query.order("last_follow_up_at", {
+        ascending: true,
+        nullsFirst: true,
+      });
+      break;
+    default:
+      // Default: último contacto descendente (comportamiento original)
+      query = query.order("last_follow_up_at", {
+        ascending: false,
+        nullsFirst: false,
+      });
+  }
 
   const { data: leads, count } = await query.range(from, to).returns<LeadSafe[]>();
   const stateById = new Map((states ?? []).map((st) => [st.id, st]));
@@ -67,6 +116,25 @@ export default async function LeadsPage({
             options: [
               { value: "prospect", label: "Prospecto" },
               { value: "client", label: "Cliente" },
+            ],
+          },
+          {
+            param: "orden",
+            label: "Ordenar por",
+            options: [
+              { value: "ultimo_contacto", label: "Último contacto" },
+              { value: "reciente", label: "Más reciente agregado" },
+              { value: "antiguo", label: "Más antiguo agregado" },
+              { value: "sin_contacto", label: "Sin contacto (más fríos)" },
+            ],
+          },
+          {
+            param: "frio",
+            label: "Sin seguimiento",
+            options: [
+              { value: "7", label: "+7 días sin contacto" },
+              { value: "15", label: "+15 días sin contacto" },
+              { value: "30", label: "+30 días sin contacto" },
             ],
           },
         ]}
