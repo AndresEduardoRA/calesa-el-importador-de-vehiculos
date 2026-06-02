@@ -59,6 +59,16 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
 
 
 
+CREATE TYPE "public"."event_visibility" AS ENUM (
+    'private',
+    'public',
+    'selected'
+);
+
+
+ALTER TYPE "public"."event_visibility" OWNER TO "postgres";
+
+
 CREATE TYPE "public"."follow_up_status" AS ENUM (
     'pending',
     'completed',
@@ -757,6 +767,34 @@ $$;
 
 
 ALTER FUNCTION "public"."handle_new_user"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."is_event_creator"("p_event_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.events
+    where id = p_event_id and created_by = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_event_creator"("p_event_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."is_event_recipient"("p_event_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.event_recipients
+    where event_id = p_event_id and advisor_id = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_event_recipient"("p_event_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") RETURNS boolean
@@ -1559,6 +1597,21 @@ ALTER SEQUENCE "public"."audit_logs_id_seq" OWNED BY "public"."audit_logs"."id";
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."event_recipients" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "event_id" "uuid" NOT NULL,
+    "advisor_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."event_recipients" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."event_recipients" IS 'Asesores destinatarios de un evento con visibility = selected';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."events" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "title" "text" NOT NULL,
@@ -1572,6 +1625,7 @@ CREATE TABLE IF NOT EXISTS "public"."events" (
     "deleted_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "visibility" "public"."event_visibility" DEFAULT 'private'::"public"."event_visibility" NOT NULL,
     CONSTRAINT "event_dates" CHECK ((("ends_at" IS NULL) OR ("ends_at" >= "starts_at")))
 );
 
@@ -1580,6 +1634,10 @@ ALTER TABLE "public"."events" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."events" IS 'Eventos del negocio (ferias, reuniones internas, etc.)';
+
+
+
+COMMENT ON COLUMN "public"."events"."visibility" IS 'private = creador + admin/owner; public = todos los asesores; selected = asesores en event_recipients';
 
 
 
@@ -2073,6 +2131,16 @@ ALTER TABLE ONLY "public"."audit_logs"
 
 
 
+ALTER TABLE ONLY "public"."event_recipients"
+    ADD CONSTRAINT "event_recipients_event_advisor_key" UNIQUE ("event_id", "advisor_id");
+
+
+
+ALTER TABLE ONLY "public"."event_recipients"
+    ADD CONSTRAINT "event_recipients_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."events"
     ADD CONSTRAINT "events_pkey" PRIMARY KEY ("id");
 
@@ -2226,6 +2294,14 @@ CREATE INDEX "idx_audit_created" ON "public"."audit_logs" USING "btree" ("create
 
 
 CREATE INDEX "idx_audit_target" ON "public"."audit_logs" USING "btree" ("target_table", "target_id");
+
+
+
+CREATE INDEX "idx_event_recipients_advisor" ON "public"."event_recipients" USING "btree" ("advisor_id");
+
+
+
+CREATE INDEX "idx_event_recipients_event" ON "public"."event_recipients" USING "btree" ("event_id");
 
 
 
@@ -2528,6 +2604,16 @@ ALTER TABLE ONLY "public"."audit_logs"
 
 
 
+ALTER TABLE ONLY "public"."event_recipients"
+    ADD CONSTRAINT "event_recipients_advisor_id_fkey" FOREIGN KEY ("advisor_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."event_recipients"
+    ADD CONSTRAINT "event_recipients_event_id_fkey" FOREIGN KEY ("event_id") REFERENCES "public"."events"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."events"
     ADD CONSTRAINT "events_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
 
@@ -2825,6 +2911,21 @@ CREATE POLICY "audit_logs: solo owner lee" ON "public"."audit_logs" FOR SELECT T
 
 
 
+ALTER TABLE "public"."event_recipients" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "event_recipients: eliminar" ON "public"."event_recipients" FOR DELETE TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."is_event_creator"("event_id")));
+
+
+
+CREATE POLICY "event_recipients: insertar" ON "public"."event_recipients" FOR INSERT TO "authenticated" WITH CHECK ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."is_event_creator"("event_id")));
+
+
+
+CREATE POLICY "event_recipients: leer" ON "public"."event_recipients" FOR SELECT TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."is_event_creator"("event_id")));
+
+
+
 ALTER TABLE "public"."events" ENABLE ROW LEVEL SECURITY;
 
 
@@ -2842,7 +2943,7 @@ CREATE POLICY "events: insertar" ON "public"."events" FOR INSERT TO "authenticat
 
 
 
-CREATE POLICY "events: leer" ON "public"."events" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND (("created_by" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])))));
+CREATE POLICY "events: leer" ON "public"."events" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND (("created_by" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("visibility" = 'public'::"public"."event_visibility") OR (("visibility" = 'selected'::"public"."event_visibility") AND "public"."is_event_recipient"("id")))));
 
 
 
@@ -3416,6 +3517,18 @@ GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."is_event_creator"("p_event_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."is_event_creator"("p_event_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_event_creator"("p_event_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."is_event_recipient"("p_event_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."is_event_recipient"("p_event_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_event_recipient"("p_event_id" "uuid") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."is_lead_owner"("p_lead_id" "uuid") TO "service_role";
@@ -3618,6 +3731,12 @@ GRANT ALL ON TABLE "public"."audit_logs" TO "service_role";
 GRANT ALL ON SEQUENCE "public"."audit_logs_id_seq" TO "anon";
 GRANT ALL ON SEQUENCE "public"."audit_logs_id_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."audit_logs_id_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."event_recipients" TO "anon";
+GRANT ALL ON TABLE "public"."event_recipients" TO "authenticated";
+GRANT ALL ON TABLE "public"."event_recipients" TO "service_role";
 
 
 
