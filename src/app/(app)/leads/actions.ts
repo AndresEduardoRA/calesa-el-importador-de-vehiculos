@@ -18,6 +18,21 @@ function n(v: FormDataEntryValue | null): number | null {
 
 type AuxPhoneInput = { id?: string; phone: string; label: string | null };
 
+type CreateLeadRPCResponse =
+  | { success: true; lead: { id: string } }
+  | {
+      success: false;
+      error: "duplicate_lead";
+      message: string;
+      existing_lead: { id: string; full_name: string; type: string };
+      creator: { id: string; full_name: string; phone: string | null; email: string };
+    };
+
+export type DuplicateLeadInfo = {
+  message: string;
+  creator: { full_name: string; phone: string | null; email: string };
+};
+
 async function syncAuxPhones(
   supabase: Awaited<ReturnType<typeof createClient>>,
   leadId: string,
@@ -44,33 +59,51 @@ async function syncAuxPhones(
   }
 }
 
-export async function createLead(formData: FormData) {
+export async function createLead(
+  formData: FormData,
+): Promise<{ error: string } | { duplicate: DuplicateLeadInfo } | void> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/auth/login");
 
-  const { data, error } = await supabase
-    .from("leads")
-    .insert({
-      full_name: s(formData.get("full_name")) ?? "",
-      primary_phone: s(formData.get("primary_phone")) ?? "",
-      type: (s(formData.get("type")) ?? "prospect") as never,
-      address: s(formData.get("address")),
-      age: n(formData.get("age")),
-      notes: s(formData.get("notes")),
-      created_by: user.id,
-    })
-    .select("id")
-    .single();
+  const addr = s(formData.get("address"));
+  const age = n(formData.get("age"));
+  const notes = s(formData.get("notes"));
 
-  if (error) return { error: error.message };
+  const { data: rpcData, error: rpcError } = await supabase.rpc("create_lead", {
+    p_full_name: s(formData.get("full_name")) ?? "",
+    p_primary_phone: s(formData.get("primary_phone")) ?? "",
+    p_type: (s(formData.get("type")) ?? "prospect") as "prospect" | "client",
+    ...(addr !== null ? { p_address: addr } : {}),
+    ...(age !== null ? { p_age: age } : {}),
+    ...(notes !== null ? { p_notes: notes } : {}),
+  });
+
+  if (rpcError) return { error: rpcError.message };
+
+  const result = rpcData as unknown as CreateLeadRPCResponse;
+
+  if (!result.success) {
+    return {
+      duplicate: {
+        message: result.message,
+        creator: {
+          full_name: result.creator.full_name,
+          phone: result.creator.phone,
+          email: result.creator.email,
+        },
+      },
+    };
+  }
+
+  const leadId = result.lead.id;
 
   const initialState = s(formData.get("current_state_id"));
-  if (initialState && data) {
+  if (initialState) {
     await supabase.rpc("change_lead_state", {
-      p_lead_id: data.id,
+      p_lead_id: leadId,
       p_to_state_id: initialState,
       p_note: "Estado inicial",
     });
@@ -81,14 +114,14 @@ export async function createLead(formData: FormData) {
     const phones = JSON.parse(phonesJson) as AuxPhoneInput[];
     const toInsert = phones
       .filter((p) => p.phone)
-      .map((p) => ({ lead_id: data!.id, phone: p.phone, label: p.label }));
+      .map((p) => ({ lead_id: leadId, phone: p.phone, label: p.label }));
     if (toInsert.length > 0) {
       await supabase.from("lead_phones").insert(toInsert);
     }
   }
 
   revalidatePath("/leads");
-  redirect(`/leads/${data!.id}`);
+  redirect(`/leads/${leadId}`);
 }
 
 export async function updateLead(id: string, formData: FormData) {

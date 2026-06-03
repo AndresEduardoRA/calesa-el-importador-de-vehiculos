@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { Field } from "@/components/ui";
 import type { LeadPhone, LeadType, StateRow } from "@/types/database";
+import type { DuplicateLeadInfo } from "@/app/(app)/leads/actions";
 
 type AuxPhone = { id?: string; phone: string; label: string; key: string };
 
@@ -23,7 +24,7 @@ export function LeadForm({
   initialPhones,
   mode,
 }: {
-  action: (fd: FormData) => Promise<{ error?: string } | void>;
+  action: (fd: FormData) => Promise<{ error: string } | { duplicate: DuplicateLeadInfo } | { ok: boolean } | void>;
   states?: StateRow[];
   initial?: LeadInitial;
   initialPhones?: Pick<LeadPhone, "id" | "phone" | "label">[];
@@ -32,6 +33,7 @@ export function LeadForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [duplicateCreator, setDuplicateCreator] = useState<DuplicateLeadInfo["creator"] | null>(null);
   const [typeError, setTypeError] = useState<string | null>(null);
   const [type, setType] = useState<LeadType>(initial?.type ?? "prospect");
   const [auxPhones, setAuxPhones] = useState<AuxPhone[]>(
@@ -66,6 +68,7 @@ export function LeadForm({
     e.preventDefault();
     setError(null);
     setPhoneError(null);
+    setDuplicateCreator(null);
     setTypeError(null);
 
     if (mode === "edit" && isClient && type === "prospect") {
@@ -88,17 +91,11 @@ export function LeadForm({
     const res = await action(fd);
     setSaving(false);
 
-    if (res && "error" in res && res.error) {
-      const msg = res.error;
-      const isPhoneDupe =
-        msg.includes("23505") ||
-        msg.includes("primary_phone") ||
-        msg.includes("idx_leads_primary_phone_active");
-      if (isPhoneDupe) {
-        setPhoneError("Ya existe un lead con este número de teléfono.");
-      } else {
-        setError(msg);
-      }
+    if (res && "duplicate" in res) {
+      setPhoneError(res.duplicate.message);
+      setDuplicateCreator(res.duplicate.creator);
+    } else if (res && "error" in res && res.error) {
+      setError(res.error);
     }
   }
 
@@ -125,7 +122,16 @@ export function LeadForm({
               />
             </Field>
             {phoneError && (
-              <p className="mt-1 text-sm text-(--color-rust)">{phoneError}</p>
+              <div className="mt-1 space-y-0.5">
+                <p className="text-sm text-(--color-rust)">{phoneError}</p>
+                {duplicateCreator && (
+                  <p className="text-xs text-(--color-ink-soft)">
+                    {duplicateCreator.full_name}
+                    {duplicateCreator.phone ? ` · ${duplicateCreator.phone}` : ""}
+                    {duplicateCreator.email ? ` · ${duplicateCreator.email}` : ""}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}
