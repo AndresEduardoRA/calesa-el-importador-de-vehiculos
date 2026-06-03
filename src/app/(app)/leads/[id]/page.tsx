@@ -209,6 +209,9 @@ export default async function LeadDetailPage({
                   </p>
                 </Field>
               )}
+              <Field label="ID">
+                <p className="font-mono text-sm text-(--color-ink-soft)">{lead.id.slice(0, 8)}</p>
+              </Field>
               <div>
                 <p className="label">Teléfono</p>
                 {leadPhones?.full_access ? (

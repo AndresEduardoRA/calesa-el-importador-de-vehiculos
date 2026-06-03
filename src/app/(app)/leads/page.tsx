@@ -46,7 +46,19 @@ export default async function LeadsPage({
     .select("*", { count: "exact" });
 
   // ── Búsqueda ────────────────────────────────────────────────
-  if (q) query = query.ilike("full_name", `%${q}%`);
+  if (q) {
+    const trimmedQ = q.trim();
+    const numericQ = parseInt(trimmedQ, 10);
+    const conditions = [
+      `full_name.ilike.%${trimmedQ}%`,
+      `id.ilike.%${trimmedQ}%`,
+      `primary_phone.ilike.%${trimmedQ}%`,
+    ];
+    if (!isNaN(numericQ) && String(numericQ) === trimmedQ) {
+      conditions.push(`creator_seq.eq.${numericQ}`);
+    }
+    query = query.or(conditions.join(","));
+  }
   if (estado) query = query.eq("current_state_id", estado);
   if (tipo) query = query.eq("type", tipo);
 
@@ -173,6 +185,9 @@ export default async function LeadsPage({
                               : `#${lead.creator_seq}`}
                           </span>
                         )}
+                        <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
+                          {lead.id.slice(0, 8)}
+                        </span>
                       </div>
                       <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
                         {lead.phone_visible ? (
