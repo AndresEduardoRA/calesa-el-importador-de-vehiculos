@@ -133,6 +133,7 @@ export default async function LeadDetailPage({
   // Sharing data (canShare = admin/owner OR advisor who owns this lead).
   let advisors: Pick<Profile, "id" | "full_name">[] = [];
   let sharedWith: { advisor_id: string; name: string }[] = [];
+  let profileNamesById: Map<string, string> = new Map();
   if (canShare) {
     const [{ data: profs }, { data: la }] = await Promise.all([
       supabase
@@ -151,13 +152,13 @@ export default async function LeadDetailPage({
         .returns<LeadAdvisor[]>(),
     ]);
     const allActive = la ?? [];
-    const nameById = new Map((profs ?? []).map((p) => [p.id, p.full_name]));
+    profileNamesById = new Map((profs ?? []).map((p) => [p.id, p.full_name]));
     // Only access_type='shared' rows are shown in the revoke list.
     sharedWith = allActive
       .filter((row) => row.access_type === "shared")
       .map((row) => ({
         advisor_id: row.advisor_id,
-        name: nameById.get(row.advisor_id) ?? "Asesor",
+        name: profileNamesById.get(row.advisor_id) ?? "Asesor",
       }));
     // Pre-filter candidates: exclude every advisor with any active access record.
     const activeIds = new Set(allActive.map((row) => row.advisor_id));
@@ -199,6 +200,15 @@ export default async function LeadDetailPage({
               <Field label="Tipo">
                 <LeadTypeBadge type={lead.type} />
               </Field>
+              {lead.creator_seq != null && (
+                <Field label="Número">
+                  <p className="font-mono text-sm">
+                    {isAdmin && lead.created_by !== profile.id
+                      ? `${profileNamesById.get(lead.created_by) ?? "—"} #${lead.creator_seq}`
+                      : `#${lead.creator_seq}`}
+                  </p>
+                </Field>
+              )}
               <div>
                 <p className="label">Teléfono</p>
                 {leadPhones?.full_access ? (

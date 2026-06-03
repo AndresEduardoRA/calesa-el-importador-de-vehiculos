@@ -148,6 +148,7 @@ export interface LeadSafe {
   last_follow_up_at: string | null;
   created_at: string;
   updated_at: string;
+  creator_seq: number | null;
 }
 
 export interface LeadPhone {

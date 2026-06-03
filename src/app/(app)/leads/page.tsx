@@ -6,7 +6,7 @@ import { PageHeader, Card, EmptyState, LeadTypeBadge, StatePill } from "@/compon
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { fmtDate, relativeTime } from "@/lib/utils";
-import type { LeadSafe, StateRow } from "@/types/database";
+import type { LeadSafe, StateRow, Profile } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,8 @@ export default async function LeadsPage({
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
 
-  await requireProfile();
+  const profile = await requireProfile();
+  const isAdmin = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
   const { data: states } = await supabase
@@ -82,6 +83,9 @@ export default async function LeadsPage({
         nullsFirst: true,
       });
       break;
+    case "numero":
+      query = query.order("creator_seq", { ascending: true });
+      break;
     default:
       // Default: último contacto descendente (comportamiento original)
       query = query.order("last_follow_up_at", {
@@ -93,6 +97,15 @@ export default async function LeadsPage({
   const { data: leads, count } = await query.range(from, to).returns<LeadSafe[]>();
   const stateById = new Map((states ?? []).map((st) => [st.id, st]));
   const total = count ?? 0;
+
+  let creatorNames: Map<string, string> = new Map();
+  if (isAdmin) {
+    const { data: profs } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .returns<Pick<Profile, "id" | "full_name">[]>();
+    creatorNames = new Map((profs ?? []).map((p) => [p.id, p.full_name]));
+  }
 
   return (
     <div className="space-y-6">
@@ -126,6 +139,7 @@ export default async function LeadsPage({
               { value: "reciente", label: "Más reciente agregado" },
               { value: "antiguo", label: "Más antiguo agregado" },
               { value: "sin_contacto", label: "Sin contacto (más fríos)" },
+              { value: "numero", label: "Número de lead" },
             ],
           },
           {
@@ -152,6 +166,13 @@ export default async function LeadsPage({
                       <div className="flex items-center gap-2">
                         <p className="truncate font-semibold">{lead.full_name}</p>
                         <LeadTypeBadge type={lead.type} />
+                        {lead.creator_seq != null && (
+                          <span className="shrink-0 font-mono text-xs text-[var(--color-ink-faint)]">
+                            {isAdmin && lead.created_by !== profile.id
+                              ? `${creatorNames.get(lead.created_by) ?? "?"} #${lead.creator_seq}`
+                              : `#${lead.creator_seq}`}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
                         {lead.phone_visible ? (
