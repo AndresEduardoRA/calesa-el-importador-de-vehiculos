@@ -246,6 +246,32 @@ $$;
 ALTER FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."assign_creator_seq"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+begin
+  if new.creator_seq is null then
+    -- Serializa la numeración por creador para evitar choques en concurrencia.
+    -- El lock se libera automáticamente al terminar la transacción.
+    perform pg_advisory_xact_lock(
+      hashtext('lead_creator_seq'),
+      hashtext(new.created_by::text)
+    );
+
+    select coalesce(max(creator_seq), 0) + 1
+      into new.creator_seq
+      from public.leads
+      where created_by = new.created_by;
+  end if;
+
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."assign_creator_seq"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."authenticate_lead"("p_phone" "text", "p_password" "text") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $_$
@@ -1906,7 +1932,8 @@ CREATE TABLE IF NOT EXISTS "public"."leads" (
     "last_follow_up_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "deleted_at" timestamp with time zone
+    "deleted_at" timestamp with time zone,
+    "creator_seq" integer
 );
 
 
@@ -1918,6 +1945,10 @@ COMMENT ON TABLE "public"."leads" IS 'Leads: prospectos y clientes';
 
 
 COMMENT ON COLUMN "public"."leads"."primary_phone" IS 'Teléfono principal. SIEMPRE usar leads_safe o get_lead_phone() en el cliente, nunca exponer directo.';
+
+
+
+COMMENT ON COLUMN "public"."leads"."creator_seq" IS 'Número secuencial del lead por asesor creador (created_by), por orden de creación. Estable; puede tener huecos si se borran leads.';
 
 
 
@@ -1936,7 +1967,8 @@ CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
     "created_by",
     "last_follow_up_at",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "creator_seq"
    FROM "public"."leads" "l"
   WHERE ("deleted_at" IS NULL);
 
@@ -2492,6 +2524,10 @@ CREATE INDEX "idx_leads_created" ON "public"."leads" USING "btree" ("created_by"
 
 
 
+CREATE UNIQUE INDEX "idx_leads_creator_seq" ON "public"."leads" USING "btree" ("created_by", "creator_seq");
+
+
+
 CREATE INDEX "idx_leads_inactivity" ON "public"."leads" USING "btree" ("last_follow_up_at");
 
 
@@ -2649,6 +2685,10 @@ CREATE INDEX "idx_vsh_vehicle" ON "public"."vehicle_state_history" USING "btree"
 
 
 CREATE OR REPLACE TRIGGER "trg_app_settings_upd" BEFORE UPDATE ON "public"."app_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_assign_creator_seq" BEFORE INSERT ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."assign_creator_seq"();
 
 
 
@@ -3570,6 +3610,12 @@ GRANT USAGE ON SCHEMA "public" TO "service_role";
 GRANT ALL ON FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."acquire_inactive_lead"("p_lead_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."assign_creator_seq"() TO "anon";
+GRANT ALL ON FUNCTION "public"."assign_creator_seq"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."assign_creator_seq"() TO "service_role";
 
 
 
