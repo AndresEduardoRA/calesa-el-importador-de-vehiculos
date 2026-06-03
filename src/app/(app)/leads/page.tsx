@@ -2,7 +2,13 @@ import Link from "next/link";
 import { Plus, Users, Phone, PhoneOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
-import { PageHeader, Card, EmptyState, LeadTypeBadge, StatePill } from "@/components/ui";
+import {
+  PageHeader,
+  Card,
+  EmptyState,
+  LeadTypeBadge,
+  StatePill,
+} from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { fmtDate, relativeTime } from "@/lib/utils";
@@ -24,8 +30,7 @@ export default async function LeadsPage({
     page?: string;
   }>;
 }) {
-  const { q, estado, tipo, orden, frio, page: pageParam } =
-    await searchParams;
+  const { q, estado, tipo, orden, frio, page: pageParam } = await searchParams;
   const sp = { q, estado, tipo, orden, frio, page: pageParam };
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
@@ -41,20 +46,17 @@ export default async function LeadsPage({
     .order("sort_order")
     .returns<StateRow[]>();
 
-  let query = supabase
-    .from("leads_safe")
-    .select("*", { count: "exact" });
+  let query = supabase.from("leads_safe").select("*", { count: "exact" });
 
   // ── Búsqueda ────────────────────────────────────────────────
   if (q) {
-    const trimmedQ = q.trim();
-    const numericQ = parseInt(trimmedQ, 10);
+    const trimmedQ = q.trim().replace(/[(),]/g, ""); // evita romper el parser del .or
     const conditions = [
       `full_name.ilike.%${trimmedQ}%`,
-      `id.ilike.%${trimmedQ}%`,
       `primary_phone.ilike.%${trimmedQ}%`,
     ];
-    if (!isNaN(numericQ) && String(numericQ) === trimmedQ) {
+    const numericQ = Number(trimmedQ);
+    if (Number.isInteger(numericQ) && String(numericQ) === trimmedQ) {
       conditions.push(`creator_seq.eq.${numericQ}`);
     }
     query = query.or(conditions.join(","));
@@ -69,7 +71,7 @@ export default async function LeadsPage({
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - days);
       query = query.or(
-        `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff.toISOString()}`
+        `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff.toISOString()}`,
       );
     }
   }
@@ -106,7 +108,9 @@ export default async function LeadsPage({
       });
   }
 
-  const { data: leads, count } = await query.range(from, to).returns<LeadSafe[]>();
+  const { data: leads, count } = await query
+    .range(from, to)
+    .returns<LeadSafe[]>();
   const stateById = new Map((states ?? []).map((st) => [st.id, st]));
   const total = count ?? 0;
 
@@ -133,7 +137,11 @@ export default async function LeadsPage({
       />
 
       <FilterBar
-        states={(states ?? []).map((st) => ({ id: st.id, name: st.name, color: st.color }))}
+        states={(states ?? []).map((st) => ({
+          id: st.id,
+          name: st.name,
+          color: st.color,
+        }))}
         extraFilters={[
           {
             param: "tipo",
@@ -147,10 +155,10 @@ export default async function LeadsPage({
             param: "orden",
             label: "Ordenar por",
             options: [
-              { value: "ultimo_contacto", label: "Último contacto" },
+              { value: "ultimo_contacto", label: "Último seguimiento" },
               { value: "reciente", label: "Más reciente agregado" },
               { value: "antiguo", label: "Más antiguo agregado" },
-              { value: "sin_contacto", label: "Sin contacto (más fríos)" },
+              { value: "sin_contacto", label: "Sin seguimiento (más fríos)" },
               { value: "numero", label: "Número de lead" },
             ],
           },
@@ -158,9 +166,9 @@ export default async function LeadsPage({
             param: "frio",
             label: "Sin seguimiento",
             options: [
-              { value: "7", label: "+7 días sin contacto" },
-              { value: "15", label: "+15 días sin contacto" },
-              { value: "30", label: "+30 días sin contacto" },
+              { value: "7", label: "+7 días sin seguimiento" },
+              { value: "15", label: "+15 días sin seguimiento" },
+              { value: "30", label: "+30 días sin seguimiento" },
             ],
           },
         ]}
@@ -170,13 +178,17 @@ export default async function LeadsPage({
         <>
           <div className="grid gap-3">
             {leads.map((lead) => {
-              const st = lead.current_state_id ? stateById.get(lead.current_state_id) : null;
+              const st = lead.current_state_id
+                ? stateById.get(lead.current_state_id)
+                : null;
               return (
                 <Link key={lead.id} href={`/leads/${lead.id}`}>
                   <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-[var(--color-copper)]">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="truncate font-semibold">{lead.full_name}</p>
+                        <p className="truncate font-semibold">
+                          {lead.full_name}
+                        </p>
                         <LeadTypeBadge type={lead.type} />
                         {lead.creator_seq != null && (
                           <span className="shrink-0 font-mono text-xs text-[var(--color-ink-faint)]">
@@ -196,7 +208,8 @@ export default async function LeadsPage({
                           </>
                         ) : (
                           <>
-                            <PhoneOff size={13} /> {lead.primary_phone ?? "Oculto"}
+                            <PhoneOff size={13} />{" "}
+                            {lead.primary_phone ?? "Oculto"}
                           </>
                         )}
                       </p>
@@ -204,7 +217,9 @@ export default async function LeadsPage({
                     <div className="flex items-center gap-4">
                       {st && <StatePill name={st.name} color={st.color} />}
                       <div className="text-right">
-                        <p className="text-xs text-[var(--color-ink-faint)]">Último contacto</p>
+                        <p className="text-xs text-[var(--color-ink-faint)]">
+                          Último contacto
+                        </p>
                         <p className="text-sm">
                           {lead.last_follow_up_at
                             ? relativeTime(lead.last_follow_up_at)
