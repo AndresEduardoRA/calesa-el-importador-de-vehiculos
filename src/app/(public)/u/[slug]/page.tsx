@@ -138,39 +138,56 @@ export default async function AdvisorProfilePage({
 
   type SocialLink = { label: string; url: string; Icon?: IconType };
   const socialLinks: SocialLink[] = [];
+
   if (profile.social_ig)
     socialLinks.push({
       label: "Instagram",
-      url: profile.social_ig,
+      url: `https://instagram.com/${profile.social_ig}`,
       Icon: FaInstagram,
     });
+
   if (profile.social_fb)
     socialLinks.push({
       label: "Facebook",
-      url: profile.social_fb,
+      url: `https://facebook.com/${profile.social_fb}`,
       Icon: FaFacebook,
     });
+
   if (profile.social_tiktok)
     socialLinks.push({
       label: "TikTok",
-      url: profile.social_tiktok,
+      url: `https://tiktok.com/@${profile.social_tiktok.replace(/^@/, "")}`,
       Icon: FaTiktok,
     });
+
   if (profile.social_x)
-    socialLinks.push({ label: "X", url: profile.social_x, Icon: FaXTwitter });
+    socialLinks.push({
+      label: "X",
+      url: `https://x.com/${profile.social_x}`,
+      Icon: FaXTwitter,
+    });
+
   if (profile.social_wa)
     socialLinks.push({
       label: "WhatsApp",
       url: `https://wa.me/${profile.social_wa.replace(/\D/g, "")}`,
       Icon: FaWhatsapp,
     });
+
   if (profile.social_yt)
     socialLinks.push({
       label: "YouTube",
-      url: profile.social_yt,
+      url: `https://youtube.com/@${profile.social_yt.replace(/^@/, "")}`,
       Icon: FaYoutube,
     });
-  if (profile.website) socialLinks.push({ label: "Web", url: profile.website });
+
+  if (profile.website)
+    socialLinks.push({
+      label: "Web",
+      url: /^https?:\/\//i.test(profile.website)
+        ? profile.website
+        : `https://${profile.website}`,
+    });
 
   const profileSlug = profile.handle ?? profile.id;
 
