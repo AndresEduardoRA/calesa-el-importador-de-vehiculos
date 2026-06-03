@@ -456,6 +456,74 @@ $$;
 ALTER FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare
+  v_caller    uuid := auth.uid();
+  v_caller_p  public.profiles;
+  v_existing  public.leads;
+  v_new_lead  public.leads;
+begin
+  if v_caller is null then
+    raise exception 'No autenticado';
+  end if;
+
+  -- Mismos controles que la política RLS de INSERT sobre leads
+  select * into v_caller_p from public.profiles where id = v_caller;
+  if not found then
+    raise exception 'Perfil no encontrado';
+  end if;
+  if coalesce(v_caller_p.is_blocked, false) then
+    raise exception 'Usuario bloqueado';
+  end if;
+  if v_caller_p.role not in ('advisor', 'admin', 'owner') then
+    raise exception 'Sin permisos para crear leads';
+  end if;
+
+  -- ¿Ya existe un lead ACTIVO con ese teléfono principal?
+  select * into v_existing
+  from public.leads
+  where primary_phone = p_primary_phone
+    and deleted_at is null
+  limit 1;
+
+  if found then
+    return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
+  end if;
+
+  -- No existe: crear normalmente (dispara prepare_lead, owner_advisor, logs)
+  begin
+    insert into public.leads
+      (full_name, primary_phone, type, address, age, notes, created_by)
+    values
+      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, v_caller)
+    returning * into v_new_lead;
+  exception
+    -- Carrera: otro asesor lo insertó entre el SELECT y el INSERT.
+    when unique_violation then
+      select * into v_existing
+      from public.leads
+      where primary_phone = p_primary_phone
+        and deleted_at is null
+      limit 1;
+      return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
+  end;
+
+  return jsonb_build_object(
+    'success', true,
+    'lead',
+      to_jsonb(v_new_lead)
+        - 'portal_password_hash'
+        - 'portal_password_expires_at'
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."create_lead_owner_advisor"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1110,6 +1178,73 @@ $$;
 
 
 ALTER FUNCTION "public"."notify_auctions_ending_soon"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare
+  v_existing  public.leads;
+  v_creator   public.profiles;
+  v_caller_p  public.profiles;
+begin
+  select * into v_existing from public.leads   where id = p_existing_lead_id;
+  select * into v_creator  from public.profiles where id = v_existing.created_by;
+  select * into v_caller_p from public.profiles where id = p_caller;
+
+  -- Notificar al creador original (no a uno mismo) con anti-spam de 30 min
+  if v_existing.created_by is distinct from p_caller then
+    if not exists (
+      select 1 from public.notifications
+      where recipient_id = v_existing.created_by
+        and ref_table    = 'leads'
+        and ref_id       = v_existing.id
+        and type         = 'general'
+        and created_at   > now() - interval '30 minutes'
+    ) then
+      insert into public.notifications
+        (recipient_id, type, title, body, ref_table, ref_id)
+      values (
+        v_existing.created_by,
+        'general',
+        'Alguien intentó registrar tu lead',
+        coalesce(v_caller_p.full_name, 'Un asesor')
+          || ' intentó registrar un lead con el teléfono de "'
+          || v_existing.full_name || '", que ya está a tu nombre.',
+        'leads',
+        v_existing.id
+      );
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'success', false,
+    'error',   'duplicate_lead',
+    'message',
+      'Este teléfono ya pertenece al lead "' || v_existing.full_name
+      || '", registrado por ' || coalesce(v_creator.full_name, 'otro asesor')
+      || case
+           when v_creator.phone is not null then ' (tel. ' || v_creator.phone || ')'
+           when v_creator.email is not null then ' (' || v_creator.email || ')'
+           else ''
+         end || '.',
+    'existing_lead', jsonb_build_object(
+      'id',        v_existing.id,
+      'full_name', v_existing.full_name,
+      'type',      v_existing.type
+    ),
+    'creator', jsonb_build_object(
+      'id',        v_creator.id,
+      'full_name', v_creator.full_name,
+      'phone',     v_creator.phone,
+      'email',     v_creator.email
+    )
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid", "p_from_state_id" "uuid", "p_to_state_id" "uuid") RETURNS "void"
@@ -3468,6 +3603,12 @@ GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_
 
 
 
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "anon";
 GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "service_role";
@@ -3592,6 +3733,10 @@ GRANT ALL ON FUNCTION "public"."notify_auction_ended"("p_vehicle_id" "uuid") TO 
 GRANT ALL ON FUNCTION "public"."notify_auctions_ending_soon"() TO "anon";
 GRANT ALL ON FUNCTION "public"."notify_auctions_ending_soon"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."notify_auctions_ending_soon"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") TO "service_role";
 
 
 
