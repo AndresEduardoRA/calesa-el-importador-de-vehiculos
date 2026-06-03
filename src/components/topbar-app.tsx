@@ -14,6 +14,7 @@ import { ThemeToggle } from "./theme-toggle";
 export function TopbarApp({ profile }: { profile: Profile }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signoutOpen, setSignoutOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const sections = visibleNav(profile.role);
@@ -72,20 +73,59 @@ export function TopbarApp({ profile }: { profile: Profile }) {
                 </div>
                 <Link
                   href="/perfil"
+                  onClick={() => setMenuOpen(false)}
                   className="block px-4 py-2.5 text-sm hover:bg-(--color-surface-2)"
                 >
                   Mi perfil
                 </Link>
-                <form action="/auth/signout" method="post">
-                  <button className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)">
-                    <LogOut size={15} /> Cerrar sesión
-                  </button>
-                </form>
+                <button
+                  type="button"
+                  onClick={() => { setMenuOpen(false); setSignoutOpen(true); }}
+                  className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)"
+                >
+                  <LogOut size={15} /> Cerrar sesión
+                </button>
               </div>
             )}
           </div>
         </div>
       </header>
+
+      {/* Signout confirmation modal */}
+      {signoutOpen && (
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={(e) => e.target === e.currentTarget && setSignoutOpen(false)}
+        >
+          <div className="mx-4 w-full max-w-sm rounded-xl border border-(--color-line) bg-(--color-surface) p-6 shadow-2xl">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-(--color-rust-soft)">
+              <LogOut size={20} className="text-(--color-rust)" />
+            </div>
+            <h2 className="text-base font-semibold">¿Cerrar sesión?</h2>
+            <p className="mt-1.5 text-sm text-(--color-ink-soft)">
+              Serás desconectado de tu cuenta.
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setSignoutOpen(false)}
+                className="flex-1 rounded-lg border border-(--color-line) px-4 py-2 text-sm font-medium transition-colors hover:bg-(--color-surface-2)"
+              >
+                Cancelar
+              </button>
+              <form action="/auth/signout" method="post" className="flex-1">
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-(--color-rust) px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                >
+                  <LogOut size={14} />
+                  Cerrar sesión
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile drawer */}
       {mobileOpen && (

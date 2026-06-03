@@ -50,24 +50,29 @@ function FormFooter({
   saving,
   done,
   error,
+  pristine = false,
   label = "Guardar cambios",
 }: {
   saving: boolean;
   done: boolean;
   error: string | null;
+  pristine?: boolean;
   label?: string;
 }) {
   return (
     <div className="flex items-center gap-3 border-t border-(--color-line) pt-5 mt-6">
-      <button type="submit" disabled={saving} className="btn btn-copper">
+      <button
+        type="submit"
+        disabled={saving || done || pristine}
+        className={cn(
+          "btn transition-all duration-200",
+          done ? "btn-pine" : "btn-copper",
+        )}
+      >
         {saving && <Loader2 size={14} className="animate-spin" />}
-        {label}
+        {done && <Check size={14} />}
+        {done ? "Guardado" : label}
       </button>
-      {done && (
-        <span className="flex items-center gap-1.5 text-sm text-pine">
-          <Check size={14} /> Guardado
-        </span>
-      )}
       {error && <span className="text-sm text-(--color-rust)">{error}</span>}
     </div>
   );
@@ -81,6 +86,7 @@ function SocialField({
   placeholder = "usuario",
   hint,
   rawUrl = false,
+  onDirty,
 }: {
   name: string;
   label: string;
@@ -89,6 +95,7 @@ function SocialField({
   placeholder?: string;
   hint?: string;
   rawUrl?: boolean;
+  onDirty?: () => void;
 }) {
   const [value, setValue] = useState(defaultValue);
 
@@ -106,7 +113,10 @@ function SocialField({
         name={name}
         className="input"
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+          if (e.target.value !== defaultValue) onDirty?.();
+        }}
         placeholder={placeholder}
       />
       {hint && <p className="mt-1 text-xs text-(--color-ink-faint)">{hint}</p>}
@@ -142,8 +152,16 @@ export function ProfilePersonalForm({
   const objUrlRef = useRef<string | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
 
+  const [processing, setProcessing] = useState(false);
+
   const [handle, setHandle] = useState(profile.handle ?? "");
   const [handleError, setHandleError] = useState<string | null>(null);
+
+  const [fieldsDirty, setFieldsDirty] = useState(false);
+  const [avatarDirty, setAvatarDirty] = useState(false);
+  const handleDirty = handle !== (profile.handle ?? "");
+  const isDirty = fieldsDirty || avatarDirty || handleDirty;
+  const markDirty = () => setFieldsDirty(true);
 
   // Corre antes del server action: sube y deja avatar_url listo en el FormData
   async function prepare(fd: FormData) {
@@ -170,6 +188,7 @@ export function ProfilePersonalForm({
       setPickError("La imagen supera los 10MB");
       return;
     }
+    setProcessing(true);
     try {
       const blob = await resizeToWebp(file, 1024, 0.75);
       blobRef.current = blob;
@@ -178,8 +197,11 @@ export function ProfilePersonalForm({
       objUrlRef.current = URL.createObjectURL(blob);
       setPreview(objUrlRef.current);
       setPickError(null);
+      setAvatarDirty(true);
     } catch {
       setPickError("No se pudo procesar la imagen");
+    } finally {
+      setProcessing(false);
     }
   }
 
@@ -190,6 +212,7 @@ export function ProfilePersonalForm({
     objUrlRef.current = null;
     setPreview(null);
     setPickError(null);
+    setAvatarDirty(!!profile.avatar_url);
   }
 
   function onHandleChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -203,41 +226,56 @@ export function ProfilePersonalForm({
   return (
     <form action={submit} className="space-y-5">
       <div className="flex items-center gap-4">
-        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-(--color-surface-2) flex items-center justify-center text-lg font-semibold text-(--color-ink-soft) ring-2 ring-(--color-line)">
-          {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="" className="h-full w-full object-cover" />
-          ) : (
-            initials(profile.full_name)
-          )}
-        </div>
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-(--color-line) px-3 py-1.5 text-sm text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)">
-              <Camera size={14} />
-              Cambiar foto
-              <input
-                type="file"
-                accept="image/*"
-                onChange={onPick}
-                className="hidden"
-              />
-            </label>
-            {preview && (
-              <button
-                type="button"
-                onClick={onRemove}
-                className="rounded-lg px-3 py-1.5 text-sm text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
-              >
-                Quitar
-              </button>
+        <label className="relative h-20 w-20 shrink-0 cursor-pointer group">
+          <div className="h-20 w-20 overflow-hidden rounded-full bg-(--color-surface-2) flex items-center justify-center text-xl font-semibold text-(--color-ink-soft) ring-2 ring-(--color-line)">
+            {preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt="" className="h-full w-full object-cover" />
+            ) : (
+              initials(profile.full_name)
             )}
           </div>
+          <div
+            className={cn(
+              "absolute inset-0 rounded-full flex items-center justify-center transition-colors",
+              processing ? "bg-black/50" : "bg-black/0 group-hover:bg-black/40",
+            )}
+          >
+            {processing ? (
+              <Loader2 size={20} className="text-white animate-spin" />
+            ) : (
+              <Camera
+                size={18}
+                className="text-white opacity-0 group-hover:opacity-100 transition-opacity"
+              />
+            )}
+          </div>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={onPick}
+            disabled={processing}
+            className="hidden"
+          />
+        </label>
+
+        <div className="space-y-1.5">
+          {preview && (
+            <button
+              type="button"
+              onClick={onRemove}
+              className="block rounded-lg border border-(--color-line) px-3 py-1.5 text-sm text-(--color-ink-soft) transition-colors hover:border-(--color-rust) hover:text-(--color-rust)"
+            >
+              Quitar foto
+            </button>
+          )}
           {pickError ? (
-            <p className="mt-1 text-xs text-(--color-rust)">{pickError}</p>
+            <p className="text-xs text-(--color-rust)">{pickError}</p>
           ) : (
-            <p className="mt-1 text-xs text-(--color-ink-faint)">
-              JPG, PNG o WEBP · se recorta a cuadrado, máx. 10MB
+            <p className="text-xs text-(--color-ink-faint)">
+              Clic en la foto para cambiarla
+              <br />
+              JPG, PNG o WEBP · máx. 10 MB
             </p>
           )}
         </div>
@@ -250,17 +288,19 @@ export function ProfilePersonalForm({
             required
             className="input"
             defaultValue={profile.full_name}
+            onChange={markDirty}
           />
         </Field>
         <Field
           label="Teléfono"
-          hint="Incluye el código de país sin espacio, ej. +591 00000000"
+          hint="Incluye el código de país sin espacio, ej. +59100000000"
         >
           <input
             name="phone"
             className="input"
             defaultValue={profile.phone ?? ""}
-            placeholder="+591 00000000"
+            placeholder="+59100000000"
+            onChange={markDirty}
           />
         </Field>
 
@@ -297,6 +337,7 @@ export function ProfilePersonalForm({
             className="input"
             defaultValue={profile.address ?? ""}
             placeholder="Ciudad, País"
+            onChange={markDirty}
           />
         </Field>
       </div>
@@ -307,10 +348,11 @@ export function ProfilePersonalForm({
           className="textarea min-h-20"
           defaultValue={profile.bio ?? ""}
           placeholder="Cuéntanos un poco sobre ti..."
+          onChange={markDirty}
         />
       </Field>
 
-      <FormFooter saving={saving} done={done} error={error} />
+      <FormFooter saving={saving} done={done} error={error} pristine={!isDirty} />
     </form>
   );
 }
@@ -323,6 +365,8 @@ export function ProfileSocialForm({
   action: ActionFn;
 }) {
   const { saving, done, error, submit } = useFormAction(action);
+  const [dirty, setDirty] = useState(false);
+  const markDirty = () => setDirty(true);
 
   return (
     <form action={submit} className="space-y-4">
@@ -334,6 +378,7 @@ export function ProfileSocialForm({
           prefix=""
           placeholder="tusitio.com"
           rawUrl
+          onDirty={markDirty}
         />
         <SocialField
           name="social_wa"
@@ -342,6 +387,7 @@ export function ProfileSocialForm({
           prefix="wa.me/"
           placeholder="+59171234567"
           hint="Solo número con código de país, ej. +59171234567 sin espacios ni guiones"
+          onDirty={markDirty}
         />
         <SocialField
           name="social_fb"
@@ -349,6 +395,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_fb ?? ""}
           prefix="facebook.com/"
           placeholder="usuario"
+          onDirty={markDirty}
         />
         <SocialField
           name="social_ig"
@@ -356,6 +403,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_ig ?? ""}
           prefix="instagram.com/"
           placeholder="usuario"
+          onDirty={markDirty}
         />
         <SocialField
           name="social_x"
@@ -363,6 +411,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_x ?? ""}
           prefix="x.com/"
           placeholder="usuario"
+          onDirty={markDirty}
         />
         <SocialField
           name="social_tiktok"
@@ -370,6 +419,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_tiktok ?? ""}
           prefix="tiktok.com/@"
           placeholder="usuario"
+          onDirty={markDirty}
         />
         <SocialField
           name="social_yt"
@@ -377,12 +427,14 @@ export function ProfileSocialForm({
           defaultValue={profile.social_yt ?? ""}
           prefix="youtube.com/@"
           placeholder="canal"
+          onDirty={markDirty}
         />
       </div>
       <FormFooter
         saving={saving}
         done={done}
         error={error}
+        pristine={!dirty}
         label="Guardar redes"
       />
     </form>
