@@ -1,24 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/session";
-import { verifyClientSessionToken } from "@/lib/client-session";
 
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-
-  // /cliente/* — verify JWT cookie, bypass Supabase auth
-  if (pathname.startsWith("/cliente")) {
-    if (pathname === "/cliente/logout") return NextResponse.next({ request });
-
-    const session = await verifyClientSessionToken(request);
-    if (!session) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/auth/login";
-      url.searchParams.set("reason", "expired");
-      return NextResponse.redirect(url);
-    }
-
-    return NextResponse.next({ request });
-  }
 
   // All other routes — Supabase session refresh + route gating
   return updateSession(request);

@@ -42,7 +42,7 @@ export default function NotFound() {
           La página que buscas no existe o fue movida a otra dirección.
         </p>
 
-        <Link href="/" className="btn btn-primary mt-8">
+        <Link href="/dashboard" className="btn btn-primary mt-8">
           Volver al inicio
         </Link>
       </div>
