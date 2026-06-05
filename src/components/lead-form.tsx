@@ -180,21 +180,40 @@ export function LeadForm({
         )}
 
         {mode === "edit" && isCreator && (
-          <Field label="Teléfono principal">
-            <div className="flex gap-2">
-              <CountryDialCodeSelect
-                value={editCountry.code}
-                onChange={setEditCountry}
-                className="w-40 shrink-0"
-              />
-              <input
-                className="input flex-1"
-                value={editLocalPhone}
-                onChange={(e) => setEditLocalPhone(e.target.value)}
-                placeholder="71234567"
-              />
-            </div>
-          </Field>
+          <div>
+            <Field label="Teléfono principal">
+              <div className="flex gap-2">
+                <CountryDialCodeSelect
+                  value={editCountry.code}
+                  onChange={setEditCountry}
+                  className="w-40 shrink-0"
+                />
+                <input
+                  className="input flex-1"
+                  value={editLocalPhone}
+                  onChange={(e) => setEditLocalPhone(e.target.value)}
+                  placeholder="71234567"
+                />
+              </div>
+            </Field>
+
+            {phoneError && (
+              <div className="mt-1 space-y-0.5">
+                <p className="text-sm text-(--color-rust)">{phoneError}</p>
+                {duplicateCreator && (
+                  <p className="text-xs text-(--color-ink-soft)">
+                    {duplicateCreator.full_name}
+                    {duplicateCreator.phone
+                      ? ` · ${duplicateCreator.phone}`
+                      : ""}
+                    {duplicateCreator.email
+                      ? ` · ${duplicateCreator.email}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         <div>

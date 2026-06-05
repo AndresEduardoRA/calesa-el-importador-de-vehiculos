@@ -25,7 +25,12 @@ type CreateLeadRPCResponse =
       error: "duplicate_lead";
       message: string;
       existing_lead: { id: string; full_name: string; type: string };
-      creator: { id: string; full_name: string; phone: string | null; email: string };
+      creator: {
+        id: string;
+        full_name: string;
+        phone: string | null;
+        email: string;
+      };
     };
 
 export type DuplicateLeadInfo = {
@@ -43,8 +48,12 @@ async function syncAuxPhones(
     .select("id")
     .eq("lead_id", leadId);
 
-  const keepIds = new Set(phones.filter((p) => p.id).map((p) => p.id as string));
-  const toDelete = (existing ?? []).filter((p) => !keepIds.has(p.id)).map((p) => p.id);
+  const keepIds = new Set(
+    phones.filter((p) => p.id).map((p) => p.id as string),
+  );
+  const toDelete = (existing ?? [])
+    .filter((p) => !keepIds.has(p.id))
+    .map((p) => p.id);
 
   if (toDelete.length > 0) {
     await supabase.from("lead_phones").delete().in("id", toDelete);
@@ -126,7 +135,8 @@ export async function createLead(
 
 export async function updateLead(id: string, formData: FormData) {
   const supabase = await createClient();
-  const primaryPhone = s(formData.get("primary_phone"));
+
+  // 1. Actualizar campos normales (sin primary_phone)
   const { error } = await supabase
     .from("leads")
     .update({
@@ -135,15 +145,32 @@ export async function updateLead(id: string, formData: FormData) {
       address: s(formData.get("address")),
       age: n(formData.get("age")),
       notes: s(formData.get("notes")),
-      ...(primaryPhone !== null ? { primary_phone: primaryPhone } : {}),
     })
     .eq("id", id);
+
   if (error) return { error: error.message };
 
+  // 2. Teléfono principal vía RPC (valida duplicados y permisos en DB)
+  const primaryPhone = s(formData.get("primary_phone"));
+  if (primaryPhone !== null) {
+    const { data, error: phoneErr } = await supabase.rpc("update_lead_phone", {
+      p_lead_id: id,
+      p_new_phone: primaryPhone,
+    });
+
+    if (phoneErr) return { error: phoneErr.message };
+    // notify_duplicate_lead_attempt devuelve el mismo shape que DuplicateLeadInfo
+    if (!data?.success) return { duplicate: data as DuplicateLeadInfo };
+  }
+
+  // 3. Teléfonos auxiliares
   const phonesJson = s(formData.get("phones_json"));
   if (phonesJson) {
-    const phones = JSON.parse(phonesJson) as AuxPhoneInput[];
-    await syncAuxPhones(supabase, id, phones);
+    await syncAuxPhones(
+      supabase,
+      id,
+      JSON.parse(phonesJson) as AuxPhoneInput[],
+    );
   }
 
   revalidatePath(`/leads/${id}`);
