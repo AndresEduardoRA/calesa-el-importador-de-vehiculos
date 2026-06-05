@@ -34,7 +34,7 @@ export function QuoteDownloadButton({
         const reader = new FileReader();
         reader.onloadend = () => setLogoBase64(reader.result as string);
         reader.readAsDataURL(blob);
-      });
+      }));
   }, []);
 
   const handleClick = useCallback(() => {
