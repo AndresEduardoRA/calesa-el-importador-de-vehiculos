@@ -6,6 +6,8 @@ import { Loader2, Check, Key, ExternalLink, Globe, Camera } from "lucide-react";
 import { Field } from "@/components/ui";
 import { cn, initials } from "@/lib/utils";
 import { resizeToWebp, uploadAvatar } from "@/lib/supabase/avatar";
+import { CountryDialCodeSelect, parseDialCode } from "./country-dial-code-select";
+import type { CountryItem } from "./country-dial-code-select";
 import type { Profile } from "@/types/database";
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>;
@@ -157,13 +159,16 @@ export function ProfilePersonalForm({
   const [handle, setHandle] = useState(profile.handle ?? "");
   const [handleError, setHandleError] = useState<string | null>(null);
 
+  const [phoneCountry, setPhoneCountry] = useState<CountryItem>(() => parseDialCode(profile.phone ?? "").country);
+  const [phoneLocal, setPhoneLocal] = useState<string>(() => parseDialCode(profile.phone ?? "").local);
+
   const [fieldsDirty, setFieldsDirty] = useState(false);
   const [avatarDirty, setAvatarDirty] = useState(false);
   const handleDirty = handle !== (profile.handle ?? "");
   const isDirty = fieldsDirty || avatarDirty || handleDirty;
   const markDirty = () => setFieldsDirty(true);
 
-  // Corre antes del server action: sube y deja avatar_url listo en el FormData
+  // Corre antes del server action: sube avatar y combina código de país + número
   async function prepare(fd: FormData) {
     if (blobRef.current) {
       fd.set("avatar_url", await uploadAvatar(blobRef.current, profile.id));
@@ -172,6 +177,8 @@ export function ProfilePersonalForm({
     } else {
       fd.set("avatar_url", profile.avatar_url ?? "");
     }
+    const local = phoneLocal.trim();
+    fd.set("phone", local ? phoneCountry.dialCode + local : "");
   }
 
   const { saving, done, error, submit } = useFormAction(action, prepare);
@@ -291,17 +298,20 @@ export function ProfilePersonalForm({
             onChange={markDirty}
           />
         </Field>
-        <Field
-          label="Teléfono"
-          hint="Incluye el código de país sin espacio, ej. +59100000000"
-        >
-          <input
-            name="phone"
-            className="input"
-            defaultValue={profile.phone ?? ""}
-            placeholder="+59100000000"
-            onChange={markDirty}
-          />
+        <Field label="Teléfono">
+          <div className="flex gap-2">
+            <CountryDialCodeSelect
+              value={phoneCountry.code}
+              onChange={(c) => { setPhoneCountry(c); markDirty(); }}
+              className="w-40 shrink-0"
+            />
+            <input
+              className="input flex-1"
+              value={phoneLocal}
+              onChange={(e) => { setPhoneLocal(e.target.value); markDirty(); }}
+              placeholder="71234567"
+            />
+          </div>
         </Field>
 
         {/* Handle — validación en tiempo real */}

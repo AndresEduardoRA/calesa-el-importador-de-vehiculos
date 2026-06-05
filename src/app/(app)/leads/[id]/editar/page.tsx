@@ -14,14 +14,15 @@ export default async function EditLeadPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireProfile();
+  const profile = await requireProfile();
   const supabase = await createClient();
 
   const [{ data: lead }, { data: phonesRaw }] = await Promise.all([
     supabase.from("leads_safe").select("*").eq("id", id).maybeSingle<LeadSafe>(),
     supabase.rpc("get_lead_phones", { p_lead_id: id }),
   ]);
-  const phones = (phonesRaw as LeadPhones | null)?.aux ?? [];
+  const leadsPhones = phonesRaw as LeadPhones | null;
+  const phones = leadsPhones?.aux ?? [];
 
   if (!lead) notFound();
 
@@ -36,6 +37,8 @@ export default async function EditLeadPage({
           action={update}
           initial={lead}
           initialPhones={phones ?? []}
+          initialPrimaryPhone={leadsPhones?.primary ?? null}
+          isCreator={profile.id === lead.created_by}
           mode="edit"
         />
       </Card>

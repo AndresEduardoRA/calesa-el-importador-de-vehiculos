@@ -126,6 +126,7 @@ export async function createLead(
 
 export async function updateLead(id: string, formData: FormData) {
   const supabase = await createClient();
+  const primaryPhone = s(formData.get("primary_phone"));
   const { error } = await supabase
     .from("leads")
     .update({
@@ -134,6 +135,7 @@ export async function updateLead(id: string, formData: FormData) {
       address: s(formData.get("address")),
       age: n(formData.get("age")),
       notes: s(formData.get("notes")),
+      ...(primaryPhone !== null ? { primary_phone: primaryPhone } : {}),
     })
     .eq("id", id);
   if (error) return { error: error.message };

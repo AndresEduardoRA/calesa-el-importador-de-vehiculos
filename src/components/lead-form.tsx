@@ -5,6 +5,8 @@ import { Loader2, Plus, X } from "lucide-react";
 import { Field } from "@/components/ui";
 import type { LeadPhone, LeadType, StateRow } from "@/types/database";
 import type { DuplicateLeadInfo } from "@/app/(app)/leads/actions";
+import { CountryDialCodeSelect, parseDialCode } from "./country-dial-code-select";
+import type { CountryItem } from "./country-dial-code-select";
 
 type AuxPhone = { id?: string; phone: string; label: string; key: string };
 
@@ -22,20 +24,36 @@ export function LeadForm({
   states,
   initial,
   initialPhones,
+  initialPrimaryPhone,
+  isCreator,
   mode,
 }: {
-  action: (fd: FormData) => Promise<{ error: string } | { duplicate: DuplicateLeadInfo } | { ok: boolean } | void>;
+  action: (
+    fd: FormData,
+  ) => Promise<
+    | { error: string }
+    | { duplicate: DuplicateLeadInfo }
+    | { ok: boolean }
+    | void
+  >;
   states?: StateRow[];
   initial?: LeadInitial;
   initialPhones?: Pick<LeadPhone, "id" | "phone" | "label">[];
+  initialPrimaryPhone?: string | null;
+  isCreator?: boolean;
   mode: "create" | "edit";
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [duplicateCreator, setDuplicateCreator] = useState<DuplicateLeadInfo["creator"] | null>(null);
+  const [duplicateCreator, setDuplicateCreator] = useState<
+    DuplicateLeadInfo["creator"] | null
+  >(null);
   const [typeError, setTypeError] = useState<string | null>(null);
   const [type, setType] = useState<LeadType>(initial?.type ?? "prospect");
+  const [country, setCountry] = useState<CountryItem>(() => parseDialCode("").country);
+  const [editCountry, setEditCountry] = useState<CountryItem>(() => parseDialCode(initialPrimaryPhone ?? "").country);
+  const [editLocalPhone, setEditLocalPhone] = useState<string>(() => parseDialCode(initialPrimaryPhone ?? "").local);
   const [auxPhones, setAuxPhones] = useState<AuxPhone[]>(
     (initialPhones ?? []).map((p) => ({
       id: p.id,
@@ -78,12 +96,25 @@ export function LeadForm({
 
     const fd = new FormData(e.currentTarget);
     fd.set("type", type);
+
+    if (mode === "create") {
+      const localPhone = ((fd.get("primary_phone_local") as string) ?? "").trim();
+      fd.set("primary_phone", country.dialCode + localPhone);
+      fd.delete("primary_phone_local");
+    } else if (isCreator) {
+      fd.set("primary_phone", editCountry.dialCode + editLocalPhone.trim());
+    }
+
     fd.set(
       "phones_json",
       JSON.stringify(
         auxPhones
           .filter((p) => p.phone.trim())
-          .map((p) => ({ id: p.id, phone: p.phone.trim(), label: p.label.trim() || null })),
+          .map((p) => ({
+            id: p.id,
+            phone: p.phone.trim(),
+            label: p.label.trim() || null,
+          })),
       ),
     );
 
@@ -110,31 +141,62 @@ export function LeadForm({
             defaultValue={initial?.full_name ?? ""}
           />
         </Field>
+
         {mode === "create" && (
           <div>
-            <Field label="Teléfono principal *" hint="No se podrá editar luego desde aquí.">
-              <input
-                name="primary_phone"
-                required
-                className="input"
-                defaultValue={initial?.primary_phone ?? ""}
-                placeholder="+591 7xxxxxxx"
-              />
+            <Field label="Teléfono principal *">
+              <div className="flex gap-2">
+                <CountryDialCodeSelect
+                  value={country.code}
+                  onChange={setCountry}
+                  className="w-40 shrink-0"
+                />
+                <input
+                  name="primary_phone_local"
+                  required
+                  className="input flex-1"
+                  placeholder="7xxxxxxx"
+                />
+              </div>
             </Field>
+
             {phoneError && (
               <div className="mt-1 space-y-0.5">
                 <p className="text-sm text-(--color-rust)">{phoneError}</p>
                 {duplicateCreator && (
                   <p className="text-xs text-(--color-ink-soft)">
                     {duplicateCreator.full_name}
-                    {duplicateCreator.phone ? ` · ${duplicateCreator.phone}` : ""}
-                    {duplicateCreator.email ? ` · ${duplicateCreator.email}` : ""}
+                    {duplicateCreator.phone
+                      ? ` · ${duplicateCreator.phone}`
+                      : ""}
+                    {duplicateCreator.email
+                      ? ` · ${duplicateCreator.email}`
+                      : ""}
                   </p>
                 )}
               </div>
             )}
           </div>
         )}
+
+        {mode === "edit" && isCreator && (
+          <Field label="Teléfono principal">
+            <div className="flex gap-2">
+              <CountryDialCodeSelect
+                value={editCountry.code}
+                onChange={setEditCountry}
+                className="w-40 shrink-0"
+              />
+              <input
+                className="input flex-1"
+                value={editLocalPhone}
+                onChange={(e) => setEditLocalPhone(e.target.value)}
+                placeholder="71234567"
+              />
+            </div>
+          </Field>
+        )}
+
         <div>
           <Field label="Tipo">
             <select
@@ -148,15 +210,18 @@ export function LeadForm({
               <option value="client">Cliente</option>
             </select>
           </Field>
+
           {type === "client" && !isClient && (
             <p className="mt-1 text-xs text-(--color-ink-soft)">
               Una vez convertido a cliente, no puede revertirse a prospecto.
             </p>
           )}
+
           {typeError && (
             <p className="mt-1 text-sm text-(--color-rust)">{typeError}</p>
           )}
         </div>
+
         <Field label="Edad">
           <input
             name="age"
@@ -165,9 +230,15 @@ export function LeadForm({
             defaultValue={initial?.age ?? ""}
           />
         </Field>
+
         <Field label="Dirección">
-          <input name="address" className="input" defaultValue={initial?.address ?? ""} />
+          <input
+            name="address"
+            className="input"
+            defaultValue={initial?.address ?? ""}
+          />
         </Field>
+
         {mode === "create" && states && states.length > 0 && (
           <Field label="Estado inicial">
             <select name="current_state_id" className="select" defaultValue="">
@@ -183,8 +254,14 @@ export function LeadForm({
           </Field>
         )}
       </div>
+
       <Field label="Notas">
-        <textarea name="notes" rows={3} className="textarea" defaultValue={initial?.notes ?? ""} />
+        <textarea
+          name="notes"
+          rows={3}
+          className="textarea"
+          defaultValue={initial?.notes ?? ""}
+        />
       </Field>
 
       <div>
@@ -219,7 +296,12 @@ export function LeadForm({
             ))}
           </div>
         )}
-        <button type="button" onClick={addPhone} className="btn btn-ghost btn-sm">
+
+        <button
+          type="button"
+          onClick={addPhone}
+          className="btn btn-ghost btn-sm"
+        >
           <Plus size={14} /> Agregar teléfono
         </button>
       </div>
