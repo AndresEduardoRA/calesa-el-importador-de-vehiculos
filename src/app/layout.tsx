@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Outfit, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
-import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import UpdateBanner from "@/components/UpdateBanner";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -39,7 +39,7 @@ export default function RootLayout({
   return (
     <html lang="es" className={`${outfit.variable} ${mono.variable}`}>
       <body>
-        <ServiceWorkerRegister />
+        <UpdateBanner />
         {children}
       </body>
     </html>
