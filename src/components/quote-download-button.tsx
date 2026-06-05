@@ -29,7 +29,7 @@ export function QuoteDownloadButton({
 
   useEffect(() => {
     fetch("/img/logo-text.png")
-      .then((r) => r.blob())
+      .then((r) => r.blob()
       .then((blob) => {
         const reader = new FileReader();
         reader.onloadend = () => setLogoBase64(reader.result as string);
