@@ -1,27 +1,56 @@
-import { Construction, Clock } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { requireProfile } from "@/lib/auth";
+import { PageHeader, Card } from "@/components/ui";
+import { QuoteWizard } from "@/components/quote-wizard/quote-wizard";
+import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
 
-export default function NuevoFlujoPage() {
+export const dynamic = "force-dynamic";
+
+export default async function NuevoFlujoPage() {
+  await requireProfile();
+  const supabase = await createClient();
+
+  const [{ data: settings }, { data: vehicles }, { data: leads }] =
+    await Promise.all([
+      supabase
+        .from("app_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle<AppSettings>(),
+      supabase
+        .from("vehicles")
+        .select("id, name, lot")
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false })
+        .returns<Pick<Vehicle, "id" | "name" | "lot">[]>(),
+      supabase
+        .from("leads_safe")
+        .select("id, full_name")
+        .order("full_name")
+        .returns<Pick<LeadSafe, "id" | "full_name">[]>(),
+    ]);
+
   return (
-    <main className="flex min-h-[70vh] items-center justify-center px-6">
-      <div className="max-w-md text-center">
-        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-border bg-muted">
-          <Construction className="h-10 w-10 text-amber-500 dark:text-amber-400" />
-        </div>
-
-        <h1 className="mb-3 text-3xl font-bold tracking-tight text-foreground">
-          Estamos construyendo esta funcionalidad
-        </h1>
-
-        <p className="mb-6 text-muted-foreground">
-          El nuevo flujo aún se encuentra en desarrollo. Estamos trabajando para
-          ofrecerte una experiencia más rápida y eficiente.
-        </p>
-
-        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-sm text-muted-foreground">
-          <Clock className="h-4 w-4" />
-          Próximamente disponible
-        </div>
-      </div>
-    </main>
+    <div className="space-y-6">
+      <PageHeader
+        kicker="Nuevo flujo"
+        title="Cotizador paso a paso"
+        subtitle="Calcula el costo de importación en 5 pasos. Todos los valores son editables antes de guardar."
+      />
+      {settings ? (
+        <QuoteWizard
+          settings={settings}
+          vehicles={vehicles ?? []}
+          leads={leads ?? []}
+        />
+      ) : (
+        <Card className="p-6">
+          <p className="text-sm text-(--color-ink-soft)">
+            No se encontró la configuración de costos. Pide al dueño que la
+            inicialice en Configuración.
+          </p>
+        </Card>
+      )}
+    </div>
   );
 }
