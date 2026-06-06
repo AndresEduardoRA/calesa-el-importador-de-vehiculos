@@ -16,11 +16,10 @@ function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
   return {
     lot: v.lot ?? "",
     name: v.name ?? "",
-    price: v.price != null ? String(v.price) : "",
     year: v.year != null ? String(v.year) : "",
     transmission: v.transmission ?? "",
     color: v.color ?? "",
-    vin: v.vin ?? "",
+    mileage: v.mileage != null ? String(v.mileage) : "",
     location: v.location ?? "",
     image_url: v.image_url ?? "",
     image_url_2: v.image_url_2 ?? "",

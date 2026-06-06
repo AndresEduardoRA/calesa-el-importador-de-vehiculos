@@ -1,17 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import {
-  checkLotExists,
-  scrapeCopartVehicle,
-} from "@/app/(app)/vehiculos/actions";
+import { useScrapingStore } from "@/lib/stores/scraping-store";
 import { parseCopartUrl, mergeData } from "@/components/vehicle-wizard/utils";
 import { StepIndicator } from "@/components/vehicle-wizard/StepIndicator";
 import { UrlStep } from "@/components/vehicle-wizard/UrlStep";
 import { LoadingCard } from "@/components/vehicle-wizard/LoadingCard";
-import { ScrapeErrorCard } from "@/components/vehicle-wizard/ScrapeErrorCard";
 import { VehicleFormStep } from "@/components/vehicle-wizard/VehicleFormStep";
-import type { WizardStep, LoadingPhase, ParsedUrl, CopartScrapedData } from "@/components/vehicle-wizard/types";
+import type { WizardStep, ParsedUrl } from "@/components/vehicle-wizard/types";
+import { checkLotExists } from "@/app/(app)/vehiculos/actions-copart";
 
 export function VehicleCreationWizard({
   action,
@@ -19,16 +16,13 @@ export function VehicleCreationWizard({
   action: (fd: FormData) => Promise<void>;
 }) {
   const [step, setStep] = useState<WizardStep>("url");
-  const [loadingPhase, setLoadingPhase] = useState<LoadingPhase>("checking");
 
-  // URL step state (kept in orchestrator so it survives loading ↔ url transitions)
   const [urlInput, setUrlInput] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
-
-  // Data extracted across steps
   const [urlData, setUrlData] = useState<ParsedUrl | null>(null);
-  const [normalizedUrl, setNormalizedUrl] = useState("");
-  const [scraped, setScraped] = useState<CopartScrapedData | null>(null);
+
+  const { status: scrapingStatus, data: scrapedData, startScraping, reset: resetScraping } =
+    useScrapingStore();
 
   // ── Step 1: process URL ─────────────────────────────────────────────────────
 
@@ -41,17 +35,9 @@ export function VehicleCreationWizard({
       return;
     }
 
-    setUrlData(parsed.data);
-    setNormalizedUrl(parsed.normalizedUrl);
     setStep("loading");
-    setLoadingPhase("scraping");
 
-    // Run lot-existence check and scraping in parallel — lot check is a fast
-    // DB query while scraping takes several seconds; parallelizing saves ~1-2s.
-    const [dup, result] = await Promise.all([
-      checkLotExists(parsed.data.lot),
-      scrapeCopartVehicle(parsed.normalizedUrl),
-    ]);
+    const dup = await checkLotExists(parsed.data.lot);
 
     if (dup.error) {
       setUrlError(dup.error);
@@ -66,34 +52,18 @@ export function VehicleCreationWizard({
       return;
     }
 
-    if (result.error || !result.data) {
-      setStep("scrape-error");
-      return;
-    }
-
-    setScraped(result.data);
+    setUrlData(parsed.data);
     setStep("form");
+    // Scraping in background — does not block the form
+    startScraping(parsed.normalizedUrl);
   }
 
-  // ── Retry scraping ──────────────────────────────────────────────────────────
+  // ── Back to step 1 from form ────────────────────────────────────────────────
 
-  async function handleRetry() {
-    if (!normalizedUrl) { setStep("url"); return; }
-    setStep("loading");
-    setLoadingPhase("scraping");
-    const result = await scrapeCopartVehicle(normalizedUrl);
-    if (result.error || !result.data) { setStep("scrape-error"); return; }
-    setScraped(result.data);
-    setStep("form");
-  }
-
-  // ── Try a different URL ─────────────────────────────────────────────────────
-
-  function handleTryAnotherUrl() {
+  function handleBack() {
     setUrlData(null);
-    setNormalizedUrl("");
-    setScraped(null);
     setUrlError(null);
+    resetScraping();
     setStep("url");
   }
 
@@ -101,27 +71,14 @@ export function VehicleCreationWizard({
 
   function handleSkipUrl() {
     setUrlData(null);
-    setScraped(null);
+    resetScraping();
     setStep("form");
-  }
-
-  // ── Skip scraping → go directly to form ────────────────────────────────────
-
-  function handleManualEntry() {
-    setScraped(null);
-    setStep("form");
-  }
-
-  // ── Back to step 1 from form ────────────────────────────────────────────────
-
-  function handleBack() {
-    handleTryAnotherUrl(); // same reset
   }
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
   const EMPTY_URL_DATA = { lot: "", name: "", year: "", location: "" };
-  const merged = mergeData(urlData ?? EMPTY_URL_DATA, scraped);
+  const merged = mergeData(urlData ?? EMPTY_URL_DATA, scrapedData);
 
   return (
     <div className="space-y-6">
@@ -137,21 +94,15 @@ export function VehicleCreationWizard({
         />
       )}
 
-      {step === "loading" && <LoadingCard phase={loadingPhase} />}
-
-      {step === "scrape-error" && (
-        <ScrapeErrorCard
-          onRetry={handleRetry}
-          onManualEntry={handleManualEntry}
-          onTryAnotherUrl={handleTryAnotherUrl}
-        />
-      )}
+      {step === "loading" && <LoadingCard />}
 
       {step === "form" && (
         <VehicleFormStep
+          key={scrapedData ? "scraped" : "url-only"}
           merged={merged}
           action={action}
           onBack={handleBack}
+          scrapingStatus={scrapingStatus}
         />
       )}
     </div>

@@ -95,6 +95,7 @@ export interface Vehicle {
   year: number | null;
   transmission: TransmissionType | null;
   color: string | null;
+  mileage: number | null;
   vin: string | null;
   location: string | null;
   auction_note: string | null;

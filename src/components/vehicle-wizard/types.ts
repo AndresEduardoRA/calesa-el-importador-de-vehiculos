@@ -1,7 +1,6 @@
-import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions";
+import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 
-export type WizardStep = "url" | "loading" | "scrape-error" | "form";
-export type LoadingPhase = "checking" | "scraping";
+export type WizardStep = "url" | "loading" | "form";
 
 export interface ParsedUrl {
   lot: string;
@@ -13,11 +12,10 @@ export interface ParsedUrl {
 export interface VehicleValues {
   lot: string;
   name: string;
-  price: string;
   year: string;
   transmission: string;
   color: string;
-  vin: string;
+  mileage: string;
   location: string;
   image_url: string;
   image_url_2: string;

@@ -17,11 +17,10 @@ import {
 export type VehicleFormDefaults = Partial<{
   lot: string;
   name: string;
-  price: string;
   year: string;
   transmission: string;
   color: string;
-  vin: string;
+  mileage: string;
   location: string;
   image_url: string;
   image_url_2: string;
@@ -42,6 +41,7 @@ interface Props {
   defaults?: VehicleFormDefaults;
   fieldErrors?: Record<string, string>;
   onClearError?: (key: string) => void;
+  showTimezoneNote?: boolean;
 }
 
 // ─── Image gallery ────────────────────────────────────────────────────────────
@@ -379,6 +379,7 @@ export function VehicleFormCards({
   defaults = {},
   fieldErrors = {},
   onClearError,
+  showTimezoneNote = false,
 }: Props) {
   const err = (key: string) => fieldErrors[key];
   const errCls = (key: string) =>
@@ -445,16 +446,6 @@ export function VehicleFormCards({
       <Card className="p-6">
         <h2 className="mb-4 font-semibold">Detalles técnicos</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="VIN">
-            <input
-              name="vin"
-              defaultValue={defaults.vin}
-              maxLength={17}
-              className={errCls("vin")}
-              onChange={clearOn("vin")}
-            />
-            <InlineError message={err("vin")} />
-          </Field>
           <Field label="Transmisión">
             <select
               name="transmission"
@@ -468,20 +459,18 @@ export function VehicleFormCards({
               <option value="other">Otra</option>
             </select>
           </Field>
-          <Field
-            label="Precio (USD)"
-            hint="Se actualiza automáticamente con cada cotización"
-          >
+          <Field label="Kilometraje">
             <input
-              name="price"
+              name="mileage"
               type="number"
-              step="0.01"
               min="0"
-              defaultValue={defaults.price}
-              className={errCls("price")}
-              onChange={clearOn("price")}
+              step="1"
+              defaultValue={defaults.mileage}
+              className={errCls("mileage")}
+              onChange={clearOn("mileage")}
+              placeholder="0"
             />
-            <InlineError message={err("price")} />
+            <InlineError message={err("mileage")} />
           </Field>
           <Field label="Ubicación">
             <input
@@ -507,6 +496,11 @@ export function VehicleFormCards({
               onChange={clearOn("auction_date")}
             />
             <InlineError message={err("auction_date")} />
+            {showTimezoneNote && defaults.auction_date && (
+              <p className="mt-1 text-xs text-(--color-text-muted)">
+                Hora convertida de EE.UU. a hora boliviana (UTC-4).
+              </p>
+            )}
           </Field>
           <Field
             label="Fin de subasta (fecha y hora)"
@@ -520,6 +514,11 @@ export function VehicleFormCards({
               onChange={clearOn("auction_end_at")}
             />
             <InlineError message={err("auction_end_at")} />
+            {showTimezoneNote && defaults.auction_end_at && (
+              <p className="mt-1 text-xs text-(--color-text-muted)">
+                Hora convertida de EE.UU. a hora boliviana (UTC-4).
+              </p>
+            )}
           </Field>
           <div className="sm:col-span-2">
             <Field label="Nota de subasta">

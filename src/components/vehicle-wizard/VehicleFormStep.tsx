@@ -1,19 +1,46 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Loader2, Save, ArrowLeft } from "lucide-react";
+import { Loader2, Save, ArrowLeft, CheckCircle, AlertCircle } from "lucide-react";
 import { VehicleFormCards } from "@/components/vehicle-form-cards";
 import { validateVehicleForm } from "./utils";
 import type { VehicleValues } from "./types";
+import type { ScrapingStatus } from "@/lib/stores/scraping-store";
+
+function ScrapingBanner({ status }: { status: ScrapingStatus }) {
+  if (status === "idle") return null;
+  if (status === "loading")
+    return (
+      <div className="flex items-center gap-2 rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-sm text-(--color-text-muted)">
+        <Loader2 size={14} className="animate-spin" />
+        Cargando datos de Copart…
+      </div>
+    );
+  if (status === "done")
+    return (
+      <div className="flex items-center gap-2 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400">
+        <CheckCircle size={14} />
+        Datos de Copart aplicados correctamente.
+      </div>
+    );
+  return (
+    <div className="flex items-center gap-2 rounded border border-(--color-rust) bg-(--color-rust-soft) px-3 py-2 text-sm text-(--color-rust)">
+      <AlertCircle size={14} />
+      No se pudieron cargar datos de Copart. Puedes completar el formulario manualmente.
+    </div>
+  );
+}
 
 export function VehicleFormStep({
   merged,
   action,
   onBack,
+  scrapingStatus = "idle",
 }: {
   merged: VehicleValues;
   action: (fd: FormData) => Promise<void>;
   onBack: () => void;
+  scrapingStatus?: ScrapingStatus;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
@@ -63,10 +90,13 @@ export function VehicleFormStep({
 
   return (
     <form ref={formRef} onSubmit={handleSave} className="space-y-6">
+      <ScrapingBanner status={scrapingStatus} />
+
       <VehicleFormCards
         defaults={merged}
         fieldErrors={fieldErrors}
         onClearError={clearFieldError}
+        showTimezoneNote={scrapingStatus === "done"}
       />
 
       {saveError && (

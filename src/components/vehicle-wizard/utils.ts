@@ -1,4 +1,4 @@
-import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions";
+import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 import type { ParsedUrl, ParseResult, VehicleValues } from "./types";
 
 export const MIN_YEAR = 2025;
@@ -82,22 +82,20 @@ export function mergeData(
   urlData: ParsedUrl,
   scraped: CopartScrapedData | null,
 ): VehicleValues {
+  const imgs = scraped?.images ?? [];
   return {
     lot: urlData.lot,
-    // Prefer scraped name (more accurate); slug name only as last resort
     name: scraped?.name ?? urlData.name ?? "",
-    price: scraped?.price != null ? String(scraped.price) : "",
     year: scraped?.year != null ? String(scraped.year) : urlData.year,
     transmission: scraped?.transmission ?? "",
     color: scraped?.color ?? "",
-    vin: scraped?.vin ?? "",
-    // Scraped location is a full city; URL slug gives only a state code
+    mileage: scraped?.mileage != null ? String(scraped.mileage) : "",
     location: scraped?.location ?? urlData.location,
-    image_url: scraped?.image_url ?? "",
-    image_url_2: scraped?.image_url_2 ?? "",
-    image_url_3: scraped?.image_url_3 ?? "",
-    image_url_4: scraped?.image_url_4 ?? "",
-    image_url_5: scraped?.image_url_5 ?? "",
+    image_url: imgs[0] ?? "",
+    image_url_2: imgs[1] ?? "",
+    image_url_3: imgs[2] ?? "",
+    image_url_4: imgs[3] ?? "",
+    image_url_5: imgs[4] ?? "",
     auction_date: scraped?.auction_date ?? "",
     auction_end_at: scraped?.auction_end_at ?? "",
     auction_auto_state_id: "",
@@ -121,18 +119,12 @@ export function validateVehicleForm(fd: FormData): Record<string, string> {
     }
   }
 
-  const priceStr = g("price");
-  if (priceStr) {
-    const p = parseFloat(priceStr);
-    if (!Number.isFinite(p) || p < 0) {
-      errors.price = "El precio debe ser mayor o igual a 0.";
+  const mileageStr = g("mileage");
+  if (mileageStr) {
+    const m = parseInt(mileageStr, 10);
+    if (!Number.isInteger(m) || m < 0) {
+      errors.mileage = "El kilometraje debe ser un número positivo.";
     }
-  }
-
-  const vin = g("vin");
-  if (vin && !/^[A-HJ-NPR-Z0-9]{17}$/i.test(vin)) {
-    errors.vin =
-      "El VIN debe tener exactamente 17 caracteres alfanuméricos, sin I, O ni Q.";
   }
 
   const imgKeys = ["image_url", "image_url_2", "image_url_3", "image_url_4", "image_url_5"] as const;
