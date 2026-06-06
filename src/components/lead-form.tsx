@@ -154,6 +154,7 @@ export function LeadForm({
                 <input
                   name="primary_phone_local"
                   required
+                  type="tel"
                   className="input flex-1"
                   placeholder="7xxxxxxx"
                 />
@@ -189,6 +190,7 @@ export function LeadForm({
                   className="w-40 shrink-0"
                 />
                 <input
+                  type="tel"
                   className="input flex-1"
                   value={editLocalPhone}
                   onChange={(e) => setEditLocalPhone(e.target.value)}
