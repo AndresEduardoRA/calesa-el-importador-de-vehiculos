@@ -10,6 +10,10 @@ export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(" ");
 }
 
+export function normalizeSearch(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 const USD = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",

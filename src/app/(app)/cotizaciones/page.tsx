@@ -6,6 +6,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { QuoteAccordionItem } from "@/components/quote-accordion";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
+import { normalizeSearch } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function CotizacionesPage({
 }) {
   const sp = await searchParams;
   const { q, page: pageParam } = sp;
-  const lq = q?.toLowerCase().trim() ?? "";
+  const lq = q ? normalizeSearch(q.trim()) : "";
 
   const supabase = await createClient();
 
@@ -53,8 +54,8 @@ export default async function CotizacionesPage({
     const raw = data as QuoteWithLinks[] | null;
     quotes =
       raw?.filter((qt) => {
-        const vehicle = qt.vehicle?.name?.toLowerCase() ?? "";
-        const lead = qt.lead?.full_name?.toLowerCase() ?? "";
+        const vehicle = normalizeSearch(qt.vehicle?.name ?? "");
+        const lead = normalizeSearch(qt.lead?.full_name ?? "");
         return vehicle.includes(lq) || lead.includes(lq);
       }) ?? null;
     total = quotes?.length ?? 0;

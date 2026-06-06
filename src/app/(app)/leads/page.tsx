@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
-import { fmtDate, relativeTime } from "@/lib/utils";
+import { fmtDate, relativeTime, normalizeSearch } from "@/lib/utils";
 import type { LeadSafe, StateRow, Profile } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ export default async function LeadsPage({
 
   // ── Búsqueda ────────────────────────────────────────────────
   if (q) {
-    const trimmedQ = q.trim().replace(/[(),]/g, ""); // evita romper el parser del .or
+    const trimmedQ = normalizeSearch(q.trim()).replace(/[(),]/g, ""); // evita romper el parser del .or
     const conditions = [
       `full_name.ilike.%${trimmedQ}%`,
       `primary_phone.ilike.%${trimmedQ}%`,

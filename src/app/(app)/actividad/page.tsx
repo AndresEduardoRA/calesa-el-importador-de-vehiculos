@@ -5,7 +5,7 @@ import { PageHeader, Card, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { AuditActionSelect, ACTION_LABELS } from "@/components/audit-action-select";
-import { fmtDateTime } from "@/lib/utils";
+import { fmtDateTime, normalizeSearch } from "@/lib/utils";
 import type { AuditLog, LogAction } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +80,7 @@ export default async function ActividadPage({
   await requireRole("owner");
   const sp = await searchParams;
   const { q, accion, page: pageParam } = sp;
-  const lq = q?.toLowerCase().trim() ?? "";
+  const lq = q ? normalizeSearch(q.trim()) : "";
   const supabase = await createClient();
 
   let rows: AuditLogRow[] | null = null;
@@ -104,10 +104,10 @@ export default async function ActividadPage({
     const all = data as AuditLogRow[] | null;
     rows = all?.filter(
       (r) =>
-        r.action.toLowerCase().includes(lq) ||
-        (r.target_table ?? "").toLowerCase().includes(lq) ||
-        (r.target_id ?? "").toLowerCase().includes(lq) ||
-        (r.actor?.full_name ?? "").toLowerCase().includes(lq),
+        normalizeSearch(r.action).includes(lq) ||
+        normalizeSearch(r.target_table ?? "").includes(lq) ||
+        normalizeSearch(r.target_id ?? "").includes(lq) ||
+        normalizeSearch(r.actor?.full_name ?? "").includes(lq),
     ) ?? null;
     total = rows?.length ?? 0;
   } else {

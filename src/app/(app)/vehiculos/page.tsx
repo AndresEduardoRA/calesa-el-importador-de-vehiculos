@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader, StatePill, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
-import { fmtUsd, fmtDateTime } from "@/lib/utils";
+import { fmtUsd, fmtDateTime, normalizeSearch } from "@/lib/utils";
 import type { Vehicle, StateRow } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,10 @@ export default async function VehiclesPage({
     .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
-  if (sp.q) query = query.or(`name.ilike.%${sp.q}%,lot.ilike.%${sp.q}%`);
+  if (sp.q) {
+    const nq = normalizeSearch(sp.q);
+    query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%`);
+  }
   if (sp.estado) query = query.eq("current_state_id", sp.estado);
   if (sp.subasta === "activa")
     query = query.not("auction_end_at", "is", null).gt("auction_end_at", new Date().toISOString());
