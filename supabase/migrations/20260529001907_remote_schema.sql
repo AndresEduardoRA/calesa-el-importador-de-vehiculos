@@ -1638,6 +1638,94 @@ $$;
 ALTER FUNCTION "public"."update_last_follow_up"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare
+  v_caller      uuid      := auth.uid();
+  v_caller_role user_role := public.get_my_role();
+  v_lead        public.leads;
+  v_conflict    public.leads;
+begin
+  -- 1. Autenticación básica
+  if v_caller is null then
+    raise exception 'No autenticado';
+  end if;
+
+  -- 2. Cargar el lead objetivo (también valida que exista y no esté borrado)
+  select * into v_lead
+  from public.leads
+  where id = p_lead_id and deleted_at is null;
+
+  if not found then
+    raise exception 'Lead no encontrado';
+  end if;
+
+  -- 3. Permiso: owner del lead, admin, owner del sistema
+  --    (mismo criterio que la política RLS de UPDATE en leads)
+  if v_caller_role not in ('admin', 'owner') then
+    if not exists (
+      select 1 from public.lead_advisors
+      where lead_id   = p_lead_id
+        and advisor_id = v_caller
+        and revoked_at is null
+    ) then
+      raise exception 'Sin acceso a este lead';
+    end if;
+  end if;
+
+  -- 4. Bloqueo del usuario
+  if (select coalesce(is_blocked, false) from public.profiles where id = v_caller) then
+    raise exception 'Usuario bloqueado';
+  end if;
+
+  -- 5. Teléfono sin cambio → noop limpio
+  if v_lead.primary_phone = p_new_phone then
+    return jsonb_build_object('success', true, 'changed', false);
+  end if;
+
+  -- 6. Detección de duplicado (mismo patrón que create_lead)
+  select * into v_conflict
+  from public.leads
+  where primary_phone = p_new_phone
+    and deleted_at is null
+    and id <> p_lead_id        -- excluir el propio lead
+  limit 1;
+
+  if found then
+    -- Reutiliza la misma lógica de notificación al creador del lead existente
+    return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);
+  end if;
+
+  -- 7. Actualizar
+  begin
+    update public.leads
+    set primary_phone = p_new_phone
+    where id = p_lead_id;
+  exception
+    -- Carrera: otro asesor lo insertó/actualizó entre el SELECT y el UPDATE
+    when unique_violation then
+      select * into v_conflict
+      from public.leads
+      where primary_phone = p_new_phone
+        and deleted_at is null
+        and id <> p_lead_id
+      limit 1;
+
+      return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);
+  end;
+
+  -- 8. El trigger trg_log_leads (log_lead_changes) ya registra el UPDATE
+  --    en audit_logs automáticamente, no hace falta insert manual aquí.
+
+  return jsonb_build_object('success', true, 'changed', true);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -2242,7 +2330,6 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "year" integer,
     "transmission" "public"."transmission_type",
     "color" "text",
-    "vin" "text",
     "location" "text",
     "auction_note" "text",
     "image_url" "text",
@@ -2261,7 +2348,9 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "image_url_2" "text",
     "image_url_3" "text",
     "image_url_4" "text",
-    "image_url_5" "text"
+    "image_url_5" "text",
+    "mileage" integer,
+    CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0)))
 );
 
 
@@ -2633,10 +2722,6 @@ CREATE UNIQUE INDEX "idx_vehicles_lot_active" ON "public"."vehicles" USING "btre
 
 
 CREATE INDEX "idx_vehicles_state" ON "public"."vehicles" USING "btree" ("current_state_id");
-
-
-
-CREATE UNIQUE INDEX "idx_vehicles_vin_active" ON "public"."vehicles" USING "btree" ("vin") WHERE (("vin" IS NOT NULL) AND ("deleted_at" IS NULL));
 
 
 
@@ -3877,6 +3962,12 @@ GRANT ALL ON FUNCTION "public"."unshare_lead"("p_lead_id" "uuid", "p_advisor_id"
 GRANT ALL ON FUNCTION "public"."update_last_follow_up"() TO "anon";
 GRANT ALL ON FUNCTION "public"."update_last_follow_up"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."update_last_follow_up"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") TO "service_role";
 
 
 
