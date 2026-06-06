@@ -1,13 +1,39 @@
-import { defaultInputs, QuoteInputs } from "@/lib/quote";
-import { AppSettings } from "@/types/database";
-import { WizardState } from "./types";
+import { defaultInputs, type QuoteInputs } from "@/lib/quote";
+import type { AppSettings } from "@/types/database";
+import type { WizardDefaults, WizardState } from "./types";
+
+export function makeDefaults(s: AppSettings): WizardDefaults {
+  const d = defaultInputs(s);
+  return {
+    fees_percent: d.fees_percent,
+    transfer_percent: d.transfer_percent,
+    commission: d.commission,
+    documentation: d.documentation,
+    hybrid_export_cost: d.hybrid_export_cost,
+    gasoline_dp_factor: d.gasoline_dp_factor,
+    flete: d.flete,
+    sure_percent: d.sure_percent,
+    gto_pto: d.gto_pto,
+    gto_garage: d.gto_garage,
+    utility: d.utility,
+    ga_percent: d.ga_percent,
+    iva_percent: d.iva_percent,
+    ice_percent: d.ice_percent,
+    policy_garage_invoice: d.policy_garage_invoice,
+    policy_agencia: d.policy_agencia,
+    policy_gas_and_sao: d.policy_gas_and_sao,
+    policy_sales_invoice: d.policy_sales_invoice,
+    policy_storage: d.policy_storage,
+    official_dollar: d.official_dollar,
+    blue_dollar: d.blue_dollar,
+  };
+}
 
 export function initState(s: AppSettings): WizardState {
   const d = defaultInputs(s);
   return {
     lotOrUrl: "",
     linkedVehicle: null,
-    leadId: "",
     auction: 0,
     fees_percent: d.fees_percent,
     transfer_percent: d.transfer_percent,
@@ -19,14 +45,14 @@ export function initState(s: AppSettings): WizardState {
     hybrid_export_cost: d.hybrid_export_cost,
     fob_or_msrp: 0,
     gasoline_dp_factor: d.gasoline_dp_factor,
-    ga_percent: d.ga_percent,
-    iva_percent: d.iva_percent,
-    ice_percent: d.ice_percent,
     flete: d.flete,
     sure_percent: d.sure_percent,
     gto_pto: d.gto_pto,
     gto_garage: d.gto_garage,
     utility: d.utility,
+    ga_percent: d.ga_percent,
+    iva_percent: d.iva_percent,
+    ice_percent: d.ice_percent,
     policy_garage_invoice: d.policy_garage_invoice,
     policy_agencia: d.policy_agencia,
     policy_gas_and_sao: d.policy_gas_and_sao,
@@ -34,6 +60,7 @@ export function initState(s: AppSettings): WizardState {
     policy_storage: d.policy_storage,
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
+    leadId: "",
   };
 }
 

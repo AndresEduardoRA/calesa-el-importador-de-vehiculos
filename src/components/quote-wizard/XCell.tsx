@@ -1,11 +1,15 @@
-import { cn, fmtUsd } from "@/lib/utils";
+"use client";
+
 import { useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { fmtUsd, cn } from "@/lib/utils";
 
 type XMode = "view" | "edit" | "formula";
 
 export function XCell({
   value,
   onChange,
+  defaultValue,
   format = "usd",
   className,
   formulaValue,
@@ -16,6 +20,7 @@ export function XCell({
 }: {
   value: number;
   onChange: (v: number) => void;
+  defaultValue?: number;
   format?: "usd" | "pct" | "raw";
   className?: string;
   formulaValue?: number;
@@ -53,34 +58,46 @@ export function XCell({
     );
   }
 
+  const isModified = defaultValue !== undefined && value !== defaultValue;
+
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className={cn(
-        "flex h-9 cursor-pointer select-none items-center justify-end rounded border border-(--color-line) px-3 font-mono text-sm transition-colors",
-        color === "yellow"
-          ? "bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/20 dark:hover:bg-amber-900/30"
-          : color === "green"
-            ? "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/30"
-            : "bg-(--color-surface) hover:bg-(--color-surface-2)",
-        "hover:border-(--color-copper) focus:outline-none focus:ring-1 focus:ring-(--color-copper)",
-        className,
-      )}
-      onClick={() => setMode("edit")}
-      onDoubleClick={onFormulaChange ? () => setMode("formula") : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === "F2") setMode("edit");
-      }}
-      title={
-        onFormulaChange && formulaHint
-          ? `${formulaHint} · doble clic para editar %`
-          : onFormulaChange
-            ? "clic: edita resultado · doble clic: edita %"
+    <div className={cn("flex items-center gap-0.5", className)}>
+      <div
+        role="button"
+        tabIndex={0}
+        className={cn(
+          "flex h-9 flex-1 cursor-pointer select-none items-center justify-end rounded border border-(--color-line) px-3 font-mono text-sm transition-colors",
+          color === "yellow"
+            ? "bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/20 dark:hover:bg-amber-900/30"
+            : color === "green"
+              ? "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/30"
+              : "bg-(--color-surface) hover:bg-(--color-surface-2)",
+          "hover:border-(--color-copper) focus:outline-none focus:ring-1 focus:ring-(--color-copper)",
+          isModified && "border-(--color-copper)/40",
+        )}
+        onClick={() => setMode("edit")}
+        onDoubleClick={onFormulaChange ? () => setMode("formula") : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === "F2") setMode("edit");
+        }}
+        title={
+          onFormulaChange
+            ? (formulaHint ?? "clic: edita resultado · doble clic: edita %")
             : undefined
-      }
-    >
-      {fmt(value)}
+        }
+      >
+        {fmt(value)}
+      </div>
+      {isModified && (
+        <button
+          type="button"
+          onClick={() => onChange(defaultValue!)}
+          title={`Revertir a ${fmt(defaultValue!)}`}
+          className="shrink-0 rounded p-1.5 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/5 hover:text-(--color-rust)"
+        >
+          <RotateCcw size={11} />
+        </button>
+      )}
     </div>
   );
 }

@@ -8,28 +8,59 @@ export interface LinkedVehicle {
 }
 
 export interface WizardState {
+  // Link
   lotOrUrl: string;
   linkedVehicle: LinkedVehicle | null;
-  leadId: string;
+  // Step 2
   auction: number;
   fees_percent: number;
   transfer_percent: number;
+  // Step 3
   vehicleType: VehicleType | null;
   crane: number;
   transport: number;
   commission: number;
   documentation: number;
   hybrid_export_cost: number;
+  // Step 4
   fob_or_msrp: number;
   gasoline_dp_factor: number;
-  ga_percent: number;
-  iva_percent: number;
-  ice_percent: number;
   flete: number;
   sure_percent: number;
   gto_pto: number;
   gto_garage: number;
   utility: number;
+  // Step 5
+  ga_percent: number;
+  iva_percent: number;
+  ice_percent: number;
+  policy_garage_invoice: number;
+  policy_agencia: number;
+  policy_gas_and_sao: number;
+  policy_sales_invoice: number;
+  policy_storage: number;
+  official_dollar: number;
+  blue_dollar: number;
+  // Final
+  leadId: string;
+}
+
+/** Settings-derived defaults used for XCell revert buttons. */
+export interface WizardDefaults {
+  fees_percent: number;
+  transfer_percent: number;
+  commission: number;
+  documentation: number;
+  hybrid_export_cost: number;
+  gasoline_dp_factor: number;
+  flete: number;
+  sure_percent: number;
+  gto_pto: number;
+  gto_garage: number;
+  utility: number;
+  ga_percent: number;
+  iva_percent: number;
+  ice_percent: number;
   policy_garage_invoice: number;
   policy_agencia: number;
   policy_gas_and_sao: number;
