@@ -1,0 +1,78 @@
+import { defaultInputs, QuoteInputs } from "@/lib/quote";
+import { AppSettings } from "@/types/database";
+import { WizardState } from "./types";
+
+export function initState(s: AppSettings): WizardState {
+  const d = defaultInputs(s);
+  return {
+    lotOrUrl: "",
+    linkedVehicle: null,
+    leadId: "",
+    auction: 0,
+    fees_percent: d.fees_percent,
+    transfer_percent: d.transfer_percent,
+    vehicleType: null,
+    crane: 0,
+    transport: 0,
+    commission: d.commission,
+    documentation: d.documentation,
+    hybrid_export_cost: d.hybrid_export_cost,
+    fob_or_msrp: 0,
+    gasoline_dp_factor: d.gasoline_dp_factor,
+    ga_percent: d.ga_percent,
+    iva_percent: d.iva_percent,
+    ice_percent: d.ice_percent,
+    flete: d.flete,
+    sure_percent: d.sure_percent,
+    gto_pto: d.gto_pto,
+    gto_garage: d.gto_garage,
+    utility: d.utility,
+    policy_garage_invoice: d.policy_garage_invoice,
+    policy_agencia: d.policy_agencia,
+    policy_gas_and_sao: d.policy_gas_and_sao,
+    policy_sales_invoice: d.policy_sales_invoice,
+    policy_storage: d.policy_storage,
+    official_dollar: d.official_dollar,
+    blue_dollar: d.blue_dollar,
+  };
+}
+
+export function toQuoteInputs(s: WizardState): QuoteInputs {
+  const hasDoc = s.vehicleType === "auto" || s.vehicleType === "hybrid";
+  const hasHybrid = s.vehicleType === "hybrid";
+  return {
+    auction: s.auction,
+    crane: s.crane,
+    transport: s.transport,
+    fob_or_msrp: s.fob_or_msrp,
+    hybrid_export_cost: hasHybrid ? s.hybrid_export_cost : 0,
+    commission: s.commission,
+    documentation: hasDoc ? s.documentation : 0,
+    blue_dollar: s.blue_dollar,
+    official_dollar: s.official_dollar,
+    fees_percent: s.fees_percent,
+    transfer_percent: s.transfer_percent,
+    gasoline_dp_factor: s.gasoline_dp_factor,
+    sure_percent: s.sure_percent,
+    flete: s.flete,
+    gto_pto: s.gto_pto,
+    gto_garage: s.gto_garage,
+    utility: s.utility,
+    ga_percent: s.ga_percent,
+    iva_percent: s.iva_percent,
+    ice_percent: s.ice_percent,
+    policy_garage_invoice: s.policy_garage_invoice,
+    policy_agencia: s.policy_agencia,
+    policy_gas_and_sao: s.policy_gas_and_sao,
+    policy_sales_invoice: s.policy_sales_invoice,
+    policy_storage: s.policy_storage,
+  };
+}
+
+export function extractLot(input: string): string {
+  const path = input.match(/\/lot\/(\d{6,})/);
+  if (path) return path[1];
+  const query = input.match(/[?&]lot(?:Number)?=(\d{6,})/i);
+  if (query) return query[1];
+  return input.trim();
+}
