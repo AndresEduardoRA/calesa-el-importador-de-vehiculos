@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, LogOut, Sun, Moon } from "lucide-react";
+import { Menu, LogOut, Sun, Moon, Plus } from "lucide-react";
 import { NotificationsBell } from "./notifications-bell";
 import { visibleNav } from "@/lib/nav";
 import { cn, roleLabel } from "@/lib/utils";
@@ -80,7 +80,10 @@ export function TopbarApp({ profile }: { profile: Profile }) {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => { setMenuOpen(false); setSignoutOpen(true); }}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setSignoutOpen(true);
+                  }}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)"
                 >
                   <LogOut size={15} /> Cerrar sesión
@@ -156,6 +159,13 @@ export function TopbarApp({ profile }: { profile: Profile }) {
             </div>
 
             <nav className="flex-1 overflow-y-auto px-5 pb-8">
+              <Link
+                href="/cotizaciones/nuevo-flujo"
+                className="btn btn-primary w-full mb-6"
+              >
+                <Plus size={16} /> Nueva cotización
+              </Link>
+
               {sections.map((section) => (
                 <div key={section.section} className="mb-4">
                   <p className="mb-4 flex text-xs leading-5 uppercase text-(--color-ink-faint)">

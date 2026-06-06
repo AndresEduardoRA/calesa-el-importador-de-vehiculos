@@ -6,6 +6,7 @@ import { visibleNav } from "@/lib/nav";
 import { cn, roleLabel } from "@/lib/utils";
 import type { Profile } from "@/types/database";
 import Image from "next/image";
+import { Plus } from "lucide-react";
 
 export function Sidebar({ profile }: { profile: Profile }) {
   const pathname = usePathname();
@@ -33,6 +34,10 @@ export function Sidebar({ profile }: { profile: Profile }) {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-5 pb-8">
+        <Link href="/cotizaciones/nuevo-flujo" className="btn btn-primary w-full mb-6">
+          <Plus size={16} /> Nueva cotización
+        </Link>
+
         {sections.map((section) => (
           <div key={section.section} className="mb-4">
             <p className="mb-4 text-xs uppercase flex leading-5 text-(--color-ink-faint)">
