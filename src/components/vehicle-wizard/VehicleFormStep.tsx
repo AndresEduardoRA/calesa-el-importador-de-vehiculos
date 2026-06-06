@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Loader2, Save, ArrowLeft, CheckCircle, AlertCircle } from "lucide-react";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { VehicleFormCards } from "@/components/vehicle-form-cards";
 import { validateVehicleForm } from "./utils";
 import type { VehicleValues } from "./types";
@@ -77,6 +78,7 @@ export function VehicleFormStep({
     try {
       await action(fd);
     } catch (err) {
+      if (isRedirectError(err)) throw err;
       const msg = err instanceof Error ? err.message : "Error al guardar.";
       const isDup = /duplicate|unique|lot/i.test(msg);
       setSaveError(

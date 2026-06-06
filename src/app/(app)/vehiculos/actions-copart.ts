@@ -13,7 +13,6 @@ export type CopartScrapedData = {
   transmission?: "automatic" | "manual" | "cvt" | "other";
   mileage?: number;
   location?: string;
-  vin?: string;
   images?: string[];
   // Fechas ya convertidas a hora de Bolivia (UTC-4)
   auction_date?: string; // YYYY-MM-DD
@@ -244,7 +243,6 @@ function extractJsonString(s: string): string {
 //   ld   = descripción del lote (nombre)      lcy = año
 //   mkn  = marca       lm = modelo            clr = color
 //   tsmn = transmisión yn  = yard (ubicación) orr = odómetro (millas)
-//   fv   = VIN         ad  = fecha de remate (epoch ms, UTC)
 // ──────────────────────────────────────────────────────────────────────────────
 
 function parseLotDetailsJson(
@@ -277,9 +275,6 @@ function parseLotDetailsJson(
 
   const odo = pickOdometer(lot);
   if (odo) result.mileage = odo;
-
-  const vin = str(lot.fv);
-  if (vin) result.vin = vin.toUpperCase();
 
   const ad = num(lot.ad);
   if (ad && ad > 0) {

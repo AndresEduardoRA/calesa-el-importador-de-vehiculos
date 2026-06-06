@@ -34,7 +34,7 @@ export default async function VehiclesPage({
     .is("deleted_at", null)
     .order("created_at", { ascending: false });
 
-  if (sp.q) query = query.or(`name.ilike.%${sp.q}%,lot.ilike.%${sp.q}%,vin.ilike.%${sp.q}%`);
+  if (sp.q) query = query.or(`name.ilike.%${sp.q}%,lot.ilike.%${sp.q}%`);
   if (sp.estado) query = query.eq("current_state_id", sp.estado);
   if (sp.subasta === "activa")
     query = query.not("auction_end_at", "is", null).gt("auction_end_at", new Date().toISOString());
@@ -58,7 +58,7 @@ export default async function VehiclesPage({
 
       <FilterBar
         states={(states as StateRow[] | null)?.map((s) => ({ id: s.id, name: s.name, color: s.color }))}
-        placeholder="Buscar por nombre, lote o VIN…"
+        placeholder="Buscar por nombre, lote…"
       />
 
       {list.length === 0 ? (

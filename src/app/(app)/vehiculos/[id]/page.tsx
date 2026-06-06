@@ -169,10 +169,9 @@ export default async function VehicleDetailPage({
               alt={vehicle.name}
               containerClassName="aspect-[16/9] w-full"
             />
-            <div className="grid grid-cols-2 gap-px bg-[var(--color-line)] sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-px bg-[var(--color-line)] sm:grid-cols-3">
               <Spec label="Precio" value={fmtUsd(vehicle.price)} />
               <Spec label="Año" value={vehicle.year ?? "—"} />
-              <Spec label="VIN" value={vehicle.vin ?? "—"} />
               <Spec
                 label="Fin subasta"
                 value={vehicle.auction_end_at ? fmtDateTime(vehicle.auction_end_at) : "—"}
