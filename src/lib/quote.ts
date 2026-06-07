@@ -54,6 +54,8 @@ export interface QuoteComputed {
   computed_total_usd: number;
   computed_total_bob: number;
   computed_total_usd_blue: number;
+  /** Separate charge (~15% of auction). NOT included in computed_total_usd. */
+  computed_participation_guarantee: number;
   breakdown: {
     fob_base: number;
     freight: number;
@@ -149,6 +151,9 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
   const totalUsdBlue =
     input.blue_dollar > 0 ? totalBob / input.blue_dollar : 0;
 
+  // Separate charge; not included in totals.
+  const participationGuarantee = input.auction * 0.15;
+
   const round = (n: number) => Math.round(n * 100) / 100;
 
   return {
@@ -163,6 +168,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
     computed_total_usd: round(totalUsd),
     computed_total_bob: round(totalBob),
     computed_total_usd_blue: round(totalUsdBlue),
+    computed_participation_guarantee: round(participationGuarantee),
     breakdown: {
       fob_base: round(fobBase),
       freight: round(freight),
@@ -221,6 +227,7 @@ export function quoteInsertRow(
     computed_total_usd: computed.computed_total_usd,
     computed_total_bob: computed.computed_total_bob,
     computed_total_usd_blue: computed.computed_total_usd_blue,
+    participation_guarantee: computed.computed_participation_guarantee,
     // JSONB snapshot of overridable constants
     constants_snapshot: computed.constants_snapshot,
     created_by: createdBy,

@@ -23,7 +23,7 @@ import type { VehicleType, WizardState } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
 import { LeadCombobox } from "./LeadCombobox";
 import { XCell } from "./XCell";
-import { DP_BY_YEAR } from "./const";
+import { DP_BY_YEAR, DP_BY_YEAR_MOTO } from "./const";
 
 const VEHICLE_TYPES: { key: VehicleType; label: string }[] = [
   { key: "moto", label: "Moto" },
@@ -43,7 +43,10 @@ export function QuoteWizard({
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings]);
   const [state, setState] = useState<WizardState>(() => initState(settings));
-  const [selectedLead, setSelectedLead] = useState<{ id: string; name: string } | null>(null);
+  const [selectedLead, setSelectedLead] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showScrapedModal, setShowScrapedModal] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -55,11 +58,12 @@ export function QuoteWizard({
   const computed = useMemo(() => computeQuote(toQuoteInputs(state)), [state]);
 
   function update(updates: Partial<WizardState>) {
-    setState(p => ({ ...p, ...updates }));
+    setState((p) => ({ ...p, ...updates }));
   }
 
   // ── Derived flags ──────────────────────────────────────────────────────────
-  const showDoc = state.vehicleType === "auto" || state.vehicleType === "hybrid";
+  const showDoc =
+    state.vehicleType === "auto" || state.vehicleType === "hybrid";
   const showHybrid = state.vehicleType === "hybrid";
   const showPolicy = state.vehicleType !== "usa_chile";
 
@@ -73,13 +77,12 @@ export function QuoteWizard({
     state.ga_percent !== defaults.ga_percent ||
     state.ice_percent !== defaults.ice_percent ||
     state.iva_percent !== defaults.iva_percent ||
-    (showPolicy && (
-      state.policy_garage_invoice !== defaults.policy_garage_invoice ||
-      state.policy_agencia !== defaults.policy_agencia ||
-      state.policy_gas_and_sao !== defaults.policy_gas_and_sao ||
-      state.policy_sales_invoice !== defaults.policy_sales_invoice ||
-      state.policy_storage !== defaults.policy_storage
-    ));
+    (showPolicy &&
+      (state.policy_garage_invoice !== defaults.policy_garage_invoice ||
+        state.policy_agencia !== defaults.policy_agencia ||
+        state.policy_gas_and_sao !== defaults.policy_gas_and_sao ||
+        state.policy_sales_invoice !== defaults.policy_sales_invoice ||
+        state.policy_storage !== defaults.policy_storage));
 
   function resetAdvanced() {
     update({
@@ -110,7 +113,10 @@ export function QuoteWizard({
     setLookupError(null);
     const res = await lookupVehicleByLot(lot);
     setLookupLoading(false);
-    if (res.error) { setLookupError(res.error); return; }
+    if (res.error) {
+      setLookupError(res.error);
+      return;
+    }
     if (res.vehicle) {
       update({ linkedVehicle: res.vehicle, lotOrUrl });
     } else if (lotOrUrl.includes("copart.com") || lotOrUrl.includes("/lot/")) {
@@ -118,7 +124,9 @@ export function QuoteWizard({
       scraping.startScraping(lotOrUrl);
       setLookupError("Vehículo no encontrado en BD. Importando desde Copart…");
     } else {
-      setLookupError("Vehículo no encontrado. Ingresa la URL de Copart para importarlo.");
+      setLookupError(
+        "Vehículo no encontrado. Ingresa la URL de Copart para importarlo.",
+      );
     }
   }
 
@@ -143,7 +151,6 @@ export function QuoteWizard({
 
   return (
     <div className="space-y-4">
-
       {/* ── Scraping banner ─────────────────────────────────────────────── */}
       {scrapingDone && (
         <button
@@ -155,7 +162,10 @@ export function QuoteWizard({
           <span className="text-sm font-medium text-(--color-copper)">
             Vehículo listo para revisar — clic para confirmar datos
           </span>
-          <ChevronRight size={14} className="ml-auto shrink-0 text-(--color-copper)" />
+          <ChevronRight
+            size={14}
+            className="ml-auto shrink-0 text-(--color-copper)"
+          />
         </button>
       )}
 
@@ -170,8 +180,8 @@ export function QuoteWizard({
             className="input flex-1"
             placeholder="Número de lote o URL de Copart…"
             value={state.lotOrUrl}
-            onChange={e => update({ lotOrUrl: e.target.value })}
-            onKeyDown={e => e.key === "Enter" && handleLookup(state.lotOrUrl)}
+            onChange={(e) => update({ lotOrUrl: e.target.value })}
+            onKeyDown={(e) => e.key === "Enter" && handleLookup(state.lotOrUrl)}
           />
           <button
             type="button"
@@ -179,7 +189,11 @@ export function QuoteWizard({
             disabled={lookupLoading || !state.lotOrUrl.trim()}
             className="btn btn-copper shrink-0 gap-1.5"
           >
-            {lookupLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+            {lookupLoading ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Search size={14} />
+            )}
             Buscar
           </button>
         </div>
@@ -211,7 +225,9 @@ export function QuoteWizard({
               <p className="truncate font-semibold leading-snug">
                 {state.linkedVehicle.name}
               </p>
-              <p className="text-sm text-(--color-ink-soft)">Lote {state.linkedVehicle.lot}</p>
+              <p className="text-sm text-(--color-ink-soft)">
+                Lote {state.linkedVehicle.lot}
+              </p>
             </div>
             <button
               type="button"
@@ -228,7 +244,6 @@ export function QuoteWizard({
       {/* ── Formulario principal ─────────────────────────────────────────── */}
       <div className="card p-5">
         <div className="grid gap-6 md:grid-cols-2">
-
           {/* Columna izquierda: referencia CIF */}
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
@@ -239,15 +254,23 @@ export function QuoteWizard({
             <div className="grid grid-cols-2 gap-3">
               {(
                 [
-                  { k: "official_dollar" as const, label: "Dólar oficial (Bs)", def: defaults.official_dollar },
-                  { k: "blue_dollar" as const, label: "Dólar paralelo (Bs)", def: defaults.blue_dollar },
+                  {
+                    k: "official_dollar" as const,
+                    label: "Dólar oficial (Bs)",
+                    def: defaults.official_dollar,
+                  },
+                  {
+                    k: "blue_dollar" as const,
+                    label: "Dólar paralelo (Bs)",
+                    def: defaults.blue_dollar,
+                  },
                 ] as const
               ).map(({ k, label, def }) => (
                 <XCell
                   key={k}
                   label={label}
                   value={state[k]}
-                  onChange={v => update({ [k]: v })}
+                  onChange={(v) => update({ [k]: v })}
                   defaultValue={def}
                   format="raw"
                   inputStep={0.01}
@@ -260,22 +283,29 @@ export function QuoteWizard({
             <XCell
               label="FOB / MSRP (USD)"
               value={state.fob_or_msrp}
-              onChange={v => update({ fob_or_msrp: v })}
+              onChange={(v) => update({ fob_or_msrp: v })}
               color="yellow"
             />
 
             {/* Factor DP */}
             <div>
               <XCell
-                label="Factor DP gasolina"
+                label={
+                  state.vehicleType === "moto"
+                    ? "Factor DP moto"
+                    : "Factor DP gasolina"
+                }
                 value={state.gasoline_dp_factor}
-                onChange={v => update({ gasoline_dp_factor: v })}
+                onChange={(v) => update({ gasoline_dp_factor: v })}
                 defaultValue={defaults.gasoline_dp_factor}
                 format="raw"
                 inputStep={0.01}
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {DP_BY_YEAR.map(({ year, factor }) => (
+                {(state.vehicleType === "moto"
+                  ? DP_BY_YEAR_MOTO
+                  : DP_BY_YEAR
+                ).map(({ year, factor }) => (
                   <button
                     key={year}
                     type="button"
@@ -305,7 +335,7 @@ export function QuoteWizard({
             <XCell
               label="Subasta (USD)"
               value={state.auction}
-              onChange={v => update({ auction: v })}
+              onChange={(v) => update({ auction: v })}
               color="yellow"
             />
 
@@ -313,12 +343,15 @@ export function QuoteWizard({
             <XCell
               label={`Fees (${(state.fees_percent * 100).toFixed(1)}%)`}
               value={fees}
-              onChange={v =>
-                update({ fees_percent: state.auction > 0 ? v / state.auction : state.fees_percent })
+              onChange={(v) =>
+                update({
+                  fees_percent:
+                    state.auction > 0 ? v / state.auction : state.fees_percent,
+                })
               }
               defaultValue={state.auction * defaults.fees_percent}
               formulaValue={state.fees_percent}
-              onFormulaChange={v => update({ fees_percent: v })}
+              onFormulaChange={(v) => update({ fees_percent: v })}
               formulaHint={`${(state.fees_percent * 100).toFixed(2)}% de la subasta`}
               rate={state.fees_percent}
               color="yellow"
@@ -328,13 +361,16 @@ export function QuoteWizard({
             <XCell
               label={`Transferencia (${(state.transfer_percent * 100).toFixed(1)}%)`}
               value={transfer}
-              onChange={v => {
+              onChange={(v) => {
                 const base = state.auction + fees;
-                update({ transfer_percent: base > 0 ? v / base : state.transfer_percent });
+                update({
+                  transfer_percent:
+                    base > 0 ? v / base : state.transfer_percent,
+                });
               }}
               defaultValue={(state.auction + fees) * defaults.transfer_percent}
               formulaValue={state.transfer_percent}
-              onFormulaChange={v => update({ transfer_percent: v })}
+              onFormulaChange={(v) => update({ transfer_percent: v })}
               formulaHint={`${(state.transfer_percent * 100).toFixed(2)}% de (subasta + fees)`}
               rate={state.transfer_percent}
               color="yellow"
@@ -353,8 +389,28 @@ export function QuoteWizard({
                     onClick={() => {
                       const nextHasDoc = key === "auto" || key === "hybrid";
                       const nextHasHybrid = key === "hybrid";
+                      const nextIsMoto = key === "moto";
+                      const prevIsMoto = state.vehicleType === "moto";
+                      let nextDpFactor = state.gasoline_dp_factor;
+                      if (nextIsMoto !== prevIsMoto) {
+                        const srcTable = prevIsMoto
+                          ? DP_BY_YEAR_MOTO
+                          : DP_BY_YEAR;
+                        const dstTable = nextIsMoto
+                          ? DP_BY_YEAR_MOTO
+                          : DP_BY_YEAR;
+                        const matched = srcTable.find(
+                          (e) => e.factor === state.gasoline_dp_factor,
+                        );
+                        const year = matched?.year;
+                        nextDpFactor =
+                          (year
+                            ? dstTable.find((e) => e.year === year)?.factor
+                            : undefined) ?? dstTable[0].factor;
+                      }
                       update({
                         vehicleType: key,
+                        gasoline_dp_factor: nextDpFactor,
                         ...(!nextHasDoc ? { documentation: 0 } : {}),
                         ...(!nextHasHybrid ? { hybrid_export_cost: 0 } : {}),
                       });
@@ -374,12 +430,22 @@ export function QuoteWizard({
 
             {/* Costos específicos del tipo */}
             <div className="grid grid-cols-2 gap-3">
-              <XCell label="Grúa" value={state.crane} onChange={v => update({ crane: v })} color="green" />
-              <XCell label="Transporte USA" value={state.transport} onChange={v => update({ transport: v })} color="green" />
+              <XCell
+                label="Grúa"
+                value={state.crane}
+                onChange={(v) => update({ crane: v })}
+                color="green"
+              />
+              <XCell
+                label="Transporte USA"
+                value={state.transport}
+                onChange={(v) => update({ transport: v })}
+                color="green"
+              />
               <XCell
                 label="Comisión"
                 value={state.commission}
-                onChange={v => update({ commission: v })}
+                onChange={(v) => update({ commission: v })}
                 defaultValue={defaults.commission}
                 color="green"
               />
@@ -387,7 +453,7 @@ export function QuoteWizard({
                 <XCell
                   label="Documentación"
                   value={state.documentation}
-                  onChange={v => update({ documentation: v })}
+                  onChange={(v) => update({ documentation: v })}
                   defaultValue={defaults.documentation}
                   color="green"
                 />
@@ -396,7 +462,7 @@ export function QuoteWizard({
                 <XCell
                   label="Costo híbrido"
                   value={state.hybrid_export_cost}
-                  onChange={v => update({ hybrid_export_cost: v })}
+                  onChange={(v) => update({ hybrid_export_cost: v })}
                   defaultValue={defaults.hybrid_export_cost}
                   color="green"
                 />
@@ -410,7 +476,7 @@ export function QuoteWizard({
       <div className="card overflow-hidden">
         <button
           type="button"
-          onClick={() => setAdvancedOpen(v => !v)}
+          onClick={() => setAdvancedOpen((v) => !v)}
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
           <span className="flex items-center gap-2 text-sm font-semibold">
@@ -425,7 +491,8 @@ export function QuoteWizard({
         {advancedOpen && (
           <div className="space-y-6 border-t border-(--color-line) p-5">
             <p className="text-xs text-(--color-ink-faint)">
-              Valores derivados de Configuración. Clic edita el monto · doble clic edita el %.
+              Valores derivados de Configuración. Clic edita el monto · doble
+              clic edita el %.
             </p>
 
             {/* CIF */}
@@ -434,15 +501,44 @@ export function QuoteWizard({
                 Componentes CIF
               </p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <XCell label="Flete marítimo (USD)" value={state.flete} onChange={v => update({ flete: v })} defaultValue={defaults.flete} />
-                <XCell label="% Seguro" value={state.sure_percent} onChange={v => update({ sure_percent: v })} defaultValue={defaults.sure_percent} format="pct" inputStep={0.001} />
-                <XCell label="Gastos PTO (USD)" value={state.gto_pto} onChange={v => update({ gto_pto: v })} defaultValue={defaults.gto_pto} />
-                <XCell label="Gastos garaje (USD)" value={state.gto_garage} onChange={v => update({ gto_garage: v })} defaultValue={defaults.gto_garage} />
-                <XCell label="Utilidad (USD)" value={state.utility} onChange={v => update({ utility: v })} defaultValue={defaults.utility} />
+                <XCell
+                  label="Flete marítimo (USD)"
+                  value={state.flete}
+                  onChange={(v) => update({ flete: v })}
+                  defaultValue={defaults.flete}
+                />
+                <XCell
+                  label="% Seguro"
+                  value={state.sure_percent}
+                  onChange={(v) => update({ sure_percent: v })}
+                  defaultValue={defaults.sure_percent}
+                  format="pct"
+                  inputStep={0.001}
+                />
+                <XCell
+                  label="Gastos PTO (USD)"
+                  value={state.gto_pto}
+                  onChange={(v) => update({ gto_pto: v })}
+                  defaultValue={defaults.gto_pto}
+                />
+                <XCell
+                  label="Gastos garaje (USD)"
+                  value={state.gto_garage}
+                  onChange={(v) => update({ gto_garage: v })}
+                  defaultValue={defaults.gto_garage}
+                />
+                <XCell
+                  label="Utilidad (USD)"
+                  value={state.utility}
+                  onChange={(v) => update({ utility: v })}
+                  defaultValue={defaults.utility}
+                />
               </div>
               <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
                 <span>CIF (base imponible)</span>
-                <span className="font-mono font-medium">{fmtUsd(computed.computed_cif)}</span>
+                <span className="font-mono font-medium">
+                  {fmtUsd(computed.computed_cif)}
+                </span>
               </div>
             </div>
 
@@ -452,14 +548,50 @@ export function QuoteWizard({
                 Impuestos bolivianos
               </p>
               <div className="grid grid-cols-3 gap-3">
-                <XCell label="GA %" value={state.ga_percent} onChange={v => update({ ga_percent: v })} defaultValue={defaults.ga_percent} format="pct" inputStep={0.001} />
-                <XCell label="ICE %" value={state.ice_percent} onChange={v => update({ ice_percent: v })} defaultValue={defaults.ice_percent} format="pct" inputStep={0.001} />
-                <XCell label="IVA %" value={state.iva_percent} onChange={v => update({ iva_percent: v })} defaultValue={defaults.iva_percent} format="pct" inputStep={0.001} />
+                <XCell
+                  label="GA %"
+                  value={state.ga_percent}
+                  onChange={(v) => update({ ga_percent: v })}
+                  defaultValue={defaults.ga_percent}
+                  format="pct"
+                  inputStep={0.001}
+                />
+                <XCell
+                  label="ICE %"
+                  value={state.ice_percent}
+                  onChange={(v) => update({ ice_percent: v })}
+                  defaultValue={defaults.ice_percent}
+                  format="pct"
+                  inputStep={0.001}
+                />
+                <XCell
+                  label="IVA %"
+                  value={state.iva_percent}
+                  onChange={(v) => update({ iva_percent: v })}
+                  defaultValue={defaults.iva_percent}
+                  format="pct"
+                  inputStep={0.001}
+                />
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
-                <span>GA: <span className="font-mono">{fmtUsd(computed.computed_tax_ga)}</span></span>
-                <span>ICE: <span className="font-mono">{fmtUsd(computed.computed_tax_ice)}</span></span>
-                <span>IVA: <span className="font-mono">{fmtUsd(computed.computed_tax_iva)}</span></span>
+                <span>
+                  GA:{" "}
+                  <span className="font-mono">
+                    {fmtUsd(computed.computed_tax_ga)}
+                  </span>
+                </span>
+                <span>
+                  ICE:{" "}
+                  <span className="font-mono">
+                    {fmtUsd(computed.computed_tax_ice)}
+                  </span>
+                </span>
+                <span>
+                  IVA:{" "}
+                  <span className="font-mono">
+                    {fmtUsd(computed.computed_tax_iva)}
+                  </span>
+                </span>
               </div>
             </div>
 
@@ -470,15 +602,42 @@ export function QuoteWizard({
                   Póliza / despacho
                 </p>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <XCell label="Factura garaje" value={state.policy_garage_invoice} onChange={v => update({ policy_garage_invoice: v })} defaultValue={defaults.policy_garage_invoice} />
-                  <XCell label="Agencia" value={state.policy_agencia} onChange={v => update({ policy_agencia: v })} defaultValue={defaults.policy_agencia} />
-                  <XCell label="Gas y SAO" value={state.policy_gas_and_sao} onChange={v => update({ policy_gas_and_sao: v })} defaultValue={defaults.policy_gas_and_sao} />
-                  <XCell label="Factura ventas" value={state.policy_sales_invoice} onChange={v => update({ policy_sales_invoice: v })} defaultValue={defaults.policy_sales_invoice} />
-                  <XCell label="Almacenaje" value={state.policy_storage} onChange={v => update({ policy_storage: v })} defaultValue={defaults.policy_storage} />
+                  <XCell
+                    label="Factura garaje"
+                    value={state.policy_garage_invoice}
+                    onChange={(v) => update({ policy_garage_invoice: v })}
+                    defaultValue={defaults.policy_garage_invoice}
+                  />
+                  <XCell
+                    label="Agencia"
+                    value={state.policy_agencia}
+                    onChange={(v) => update({ policy_agencia: v })}
+                    defaultValue={defaults.policy_agencia}
+                  />
+                  <XCell
+                    label="Gas y SAO"
+                    value={state.policy_gas_and_sao}
+                    onChange={(v) => update({ policy_gas_and_sao: v })}
+                    defaultValue={defaults.policy_gas_and_sao}
+                  />
+                  <XCell
+                    label="Factura ventas"
+                    value={state.policy_sales_invoice}
+                    onChange={(v) => update({ policy_sales_invoice: v })}
+                    defaultValue={defaults.policy_sales_invoice}
+                  />
+                  <XCell
+                    label="Almacenaje"
+                    value={state.policy_storage}
+                    onChange={(v) => update({ policy_storage: v })}
+                    defaultValue={defaults.policy_storage}
+                  />
                 </div>
                 <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
                   <span>Total póliza</span>
-                  <span className="font-mono font-medium">{fmtUsd(computed.computed_policy)}</span>
+                  <span className="font-mono font-medium">
+                    {fmtUsd(computed.computed_policy)}
+                  </span>
                 </div>
               </div>
             )}
@@ -500,16 +659,24 @@ export function QuoteWizard({
       {/* ── Total ────────────────────────────────────────────────────────── */}
       <div className="card overflow-hidden">
         <div className="bg-(--color-ink) p-5 text-(--color-paper)">
-          <p className="text-xs uppercase tracking-wide opacity-60">Costo total estimado</p>
-          <p className="mt-1 text-4xl font-bold tabular">{fmtUsd(computed.computed_total_usd)}</p>
+          <p className="text-xs uppercase tracking-wide opacity-60">
+            Costo total estimado
+          </p>
+          <p className="mt-1 text-4xl font-bold tabular">
+            {fmtUsd(computed.computed_total_usd)}
+          </p>
           <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
             <div>
               <p className="opacity-60">En Bs (oficial)</p>
-              <p className="tabular font-semibold">{fmtBob(computed.computed_total_bob)}</p>
+              <p className="tabular font-semibold">
+                {fmtBob(computed.computed_total_bob)}
+              </p>
             </div>
             <div>
               <p className="opacity-60">USD (paralelo)</p>
-              <p className="tabular font-semibold">{fmtUsd(computed.computed_total_usd_blue)}</p>
+              <p className="tabular font-semibold">
+                {fmtUsd(computed.computed_total_usd_blue)}
+              </p>
             </div>
           </div>
         </div>
@@ -522,15 +689,40 @@ export function QuoteWizard({
           </div>
           <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
             <span>Impuestos (GA + ICE + IVA)</span>
-            <span className="tabular">{fmtUsd(computed.computed_tax_total)}</span>
+            <span className="tabular">
+              {fmtUsd(computed.computed_tax_total)}
+            </span>
           </div>
           {showPolicy && (
             <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
-              <span>Póliza / despacho</span>
-              <span className="tabular">{fmtUsd(computed.computed_policy)}</span>
+              <span>Póliza / despacho + Impuestos</span>
+              <span className="tabular">
+                {fmtUsd(
+                  computed.computed_policy +
+                    computed.computed_tax_total +
+                    computed.computed_cif,
+                )}
+              </span>
             </div>
           )}
         </div>
+
+        {/* Garantía de participación — cargo separado, no incluido en el total */}
+        {computed.computed_participation_guarantee > 0 && (
+          <div className="flex items-center justify-between border-t border-amber-200 bg-amber-50 px-5 py-3 dark:border-amber-800/40 dark:bg-amber-900/20">
+            <div>
+              <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+                Garantía de participación
+              </p>
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                ≈ 15% del remate · cargo aparte, no incluido en el total
+              </p>
+            </div>
+            <span className="font-mono text-base font-bold text-amber-800 dark:text-amber-300">
+              {fmtUsd(computed.computed_participation_guarantee)}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ── Cliente y guardar ────────────────────────────────────────────── */}
@@ -538,7 +730,7 @@ export function QuoteWizard({
         <h2 className="font-semibold">Cliente / lead (opcional)</h2>
         <LeadCombobox
           value={selectedLead}
-          onChange={lead => {
+          onChange={(lead) => {
             setSelectedLead(lead);
             update({ leadId: lead?.id ?? "" });
           }}
@@ -549,10 +741,16 @@ export function QuoteWizard({
           disabled={saving}
           className="btn btn-copper w-full gap-1.5"
         >
-          {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+          {saving ? (
+            <Loader2 size={15} className="animate-spin" />
+          ) : (
+            <Save size={15} />
+          )}
           Guardar cotización
         </button>
-        {saveError && <p className="text-sm text-(--color-rust)">{saveError}</p>}
+        {saveError && (
+          <p className="text-sm text-(--color-rust)">{saveError}</p>
+        )}
       </div>
 
       {/* ── Modal vehículo scrapeado ─────────────────────────────────────── */}
@@ -560,7 +758,7 @@ export function QuoteWizard({
         <ScrapedVehicleModal
           lot={extractLot(state.lotOrUrl)}
           data={scraping.data}
-          onSave={vehicle => {
+          onSave={(vehicle) => {
             update({ linkedVehicle: vehicle });
             setShowScrapedModal(false);
             scraping.reset();

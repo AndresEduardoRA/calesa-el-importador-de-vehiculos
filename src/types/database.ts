@@ -240,6 +240,7 @@ export interface Quote {
   computed_total_usd: number | null;
   computed_total_bob: number | null;
   computed_total_usd_blue: number | null;
+  participation_guarantee: number;
   constants_snapshot: Record<string, unknown> | null;
   view_count: number;
   last_viewed_at: string | null;

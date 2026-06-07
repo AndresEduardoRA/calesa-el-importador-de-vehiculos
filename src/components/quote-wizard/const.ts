@@ -9,3 +9,15 @@ export const DP_BY_YEAR: { year: number; factor: number }[] = [
   { year: 2019, factor: 0.328 },
   { year: 2018, factor: 0.326 },
 ];
+
+export const DP_BY_YEAR_MOTO: { year: number; factor: number }[] = [
+  { year: 2026, factor: 5 },
+  { year: 2025, factor: 10 },
+  { year: 2024, factor: 20 },
+  { year: 2023, factor: 25 },
+  { year: 2022, factor: 30 },
+  { year: 2021, factor: 30 },
+  { year: 2020, factor: 30 },
+  { year: 2019, factor: 30 },
+  { year: 2018, factor: 30 },
+];
