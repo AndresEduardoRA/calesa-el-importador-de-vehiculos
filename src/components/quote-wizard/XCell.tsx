@@ -17,6 +17,8 @@ export function XCell({
   formulaHint,
   inputStep,
   color,
+  rate,
+  label,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -28,6 +30,10 @@ export function XCell({
   formulaHint?: string;
   inputStep?: number;
   color?: "yellow" | "green";
+  /** Tasa (0-1) mostrada como etiqueta diminuta junto al resultado. */
+  rate?: number;
+  /** Texto del concepto. Descansa dentro y flota al borde al enfocar/hover. */
+  label?: string;
 }) {
   const [mode, setMode] = useState<XMode>("view");
 
@@ -37,63 +43,91 @@ export function XCell({
     return String(n);
   }
 
-  if (mode !== "view") {
-    const isFormula = mode === "formula";
-    const val = isFormula ? (formulaValue ?? 0) : value;
-    const handleChange = isFormula ? (onFormulaChange ?? onChange) : onChange;
-    return (
-      <input
-        autoFocus
-        type="number"
-        className={cn("input tabular w-full text-right", className)}
-        value={val || ""}
-        onChange={(e) => handleChange(Number(e.target.value) || 0)}
-        onBlur={() => setMode("view")}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" || e.key === "Enter") setMode("view");
-        }}
-        step={isFormula ? 0.001 : (inputStep ?? 1)}
-        placeholder={isFormula ? "%" : ""}
-      />
-    );
-  }
-
   const isModified = defaultValue !== undefined && value !== defaultValue;
+  const editing = mode !== "view";
+  const isFormula = mode === "formula";
+  const editVal = isFormula ? (formulaValue ?? 0) : value;
+  const handleChange = isFormula ? (onFormulaChange ?? onChange) : onChange;
 
   return (
-    <div className={cn("flex items-center gap-0.5", className)}>
-      <div
-        role="button"
-        tabIndex={0}
-        className={cn(
-          "flex h-9 flex-1 cursor-pointer select-none items-center justify-end rounded border border-(--color-line) px-3 font-mono text-sm transition-colors",
-          color === "yellow"
-            ? "bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/20 dark:hover:bg-amber-900/30"
-            : color === "green"
-              ? "bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/30"
-              : "bg-(--color-surface) hover:bg-(--color-surface-2)",
-          "hover:border-(--color-copper) focus:outline-none focus:ring-1 focus:ring-(--color-copper)",
-          isModified && "border-(--color-copper)/40",
-        )}
-        onClick={() => setMode("edit")}
-        onDoubleClick={onFormulaChange ? () => setMode("formula") : undefined}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === "F2") setMode("edit");
-        }}
-        title={
-          onFormulaChange
-            ? (formulaHint ?? "clic: edita resultado · doble clic: edita %")
-            : undefined
-        }
-      >
-        {fmt(value)}
-      </div>
-      {isModified && (
+    <div
+      className={cn(
+        "group relative flex h-11 w-full items-center rounded-md border transition-colors",
+        color === "yellow"
+          ? "border-amber-300/70 bg-amber-50 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-900/25 dark:hover:bg-amber-900/35"
+          : color === "green"
+            ? "border-emerald-300/70 bg-emerald-50 hover:bg-emerald-100 dark:border-emerald-700/50 dark:bg-emerald-900/25 dark:hover:bg-emerald-900/35"
+            : "border-(--color-line) bg-(--color-surface) hover:bg-(--color-surface-2)",
+        "hover:border-(--color-copper) focus-within:border-(--color-copper) focus-within:ring-1 focus-within:ring-(--color-copper)",
+        isModified && "ring-1 ring-(--color-copper)/30",
+        className,
+      )}
+    >
+      {/* Floating label: descansa dentro a la izquierda y sube al borde al hover/focus */}
+      {label && (
+        <span
+          className={cn(
+            "pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out",
+            // reposo: dentro, junto al resultado
+            "top-1/2 max-w-[58%] -translate-y-1/2 text-sm text-(--color-ink-soft)",
+            // flotando: sobre el borde superior, con notch
+            "group-hover:top-0 group-hover:max-w-[88%] group-hover:-translate-y-1/2 group-hover:bg-(--color-surface) group-hover:px-1 group-hover:text-[11px] group-hover:font-medium group-hover:text-(--color-copper)",
+            "group-focus-within:top-0 group-focus-within:max-w-[88%] group-focus-within:-translate-y-1/2 group-focus-within:bg-(--color-surface) group-focus-within:px-1 group-focus-within:text-[11px] group-focus-within:font-medium group-focus-within:text-(--color-copper)",
+          )}
+        >
+          {label}
+        </span>
+      )}
+
+      {editing ? (
+        <input
+          autoFocus
+          type="number"
+          aria-label={label}
+          className="h-full w-full rounded-md bg-transparent px-3 text-right font-mono text-base font-semibold tabular-nums outline-none"
+          value={editVal || ""}
+          onChange={(e) => handleChange(Number(e.target.value) || 0)}
+          onBlur={() => setMode("view")}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" || e.key === "Enter") setMode("view");
+          }}
+          step={isFormula ? 0.001 : (inputStep ?? 1)}
+          placeholder={isFormula ? "%" : ""}
+        />
+      ) : (
+        <button
+          type="button"
+          aria-label={label}
+          className="flex h-full flex-1 cursor-pointer select-none items-center justify-end gap-1.5 rounded-md px-3 outline-none"
+          onClick={() => setMode("edit")}
+          onDoubleClick={onFormulaChange ? () => setMode("formula") : undefined}
+          onKeyDown={(e) => {
+            if (e.key === "F2") setMode("edit");
+          }}
+          title={
+            onFormulaChange
+              ? (formulaHint ?? "clic: edita resultado · doble clic: edita %")
+              : undefined
+          }
+        >
+          <span className="font-mono text-base font-semibold tabular-nums">
+            {fmt(value)}
+          </span>
+          {rate !== undefined && (
+            <span className="text-[10px] font-normal leading-none text-(--color-ink-faint)">
+              {(rate * 100).toFixed(1)}%
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Botón de reset, ahora dentro de la celda */}
+      {isModified && !editing && (
         <button
           type="button"
           onClick={() => onChange(defaultValue!)}
           title={`Revertir a ${fmt(defaultValue!)}`}
-          className="shrink-0 rounded p-1.5 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/5 hover:text-(--color-rust)"
+          className="mr-1.5 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
         >
           <RotateCcw size={11} />
         </button>
