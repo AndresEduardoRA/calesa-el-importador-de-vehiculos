@@ -35,7 +35,7 @@ export default async function NuevoFlujoPage() {
       <PageHeader
         kicker="Nuevo flujo"
         title="Cotizador paso a paso"
-        subtitle="Calcula el costo de importación en 5 pasos. Todos los valores son editables antes de guardar."
+        subtitle="Calcula el costo de. Todos los valores son editables antes de guardar."
       />
       {settings ? (
         <QuoteWizard

@@ -37,7 +37,7 @@ export function initState(s: AppSettings): WizardState {
     auction: 0,
     fees_percent: d.fees_percent,
     transfer_percent: d.transfer_percent,
-    vehicleType: null,
+    vehicleType: "auto",
     crane: 0,
     transport: 0,
     commission: d.commission,
@@ -67,6 +67,7 @@ export function initState(s: AppSettings): WizardState {
 export function toQuoteInputs(s: WizardState): QuoteInputs {
   const hasDoc = s.vehicleType === "auto" || s.vehicleType === "hybrid";
   const hasHybrid = s.vehicleType === "hybrid";
+  const hasPolicy = s.vehicleType !== "usa_chile";
   return {
     auction: s.auction,
     crane: s.crane,
@@ -88,11 +89,11 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
     ga_percent: s.ga_percent,
     iva_percent: s.iva_percent,
     ice_percent: s.ice_percent,
-    policy_garage_invoice: s.policy_garage_invoice,
-    policy_agencia: s.policy_agencia,
-    policy_gas_and_sao: s.policy_gas_and_sao,
-    policy_sales_invoice: s.policy_sales_invoice,
-    policy_storage: s.policy_storage,
+    policy_garage_invoice: hasPolicy ? s.policy_garage_invoice : 0,
+    policy_agencia: hasPolicy ? s.policy_agencia : 0,
+    policy_gas_and_sao: hasPolicy ? s.policy_gas_and_sao : 0,
+    policy_sales_invoice: hasPolicy ? s.policy_sales_invoice : 0,
+    policy_storage: hasPolicy ? s.policy_storage : 0,
   };
 }
 
