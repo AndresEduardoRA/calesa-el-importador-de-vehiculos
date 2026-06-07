@@ -2151,7 +2151,8 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "last_viewed_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "hybrid_export_cost" numeric(12,2) DEFAULT 0 NOT NULL
+    "hybrid_export_cost" numeric(12,2) DEFAULT 0 NOT NULL,
+    "participation_guarantee" numeric(12,2) DEFAULT 0 NOT NULL
 );
 
 
@@ -2163,6 +2164,10 @@ COMMENT ON TABLE "public"."quotes" IS 'Cotizaciones de importación de vehículo
 
 
 COMMENT ON COLUMN "public"."quotes"."hybrid_export_cost" IS 'Costo de exportación por vehículo híbrido aplicado en esta cotización (USD)';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."participation_guarantee" IS 'Monto cobrado por garantía de participación';
 
 
 
