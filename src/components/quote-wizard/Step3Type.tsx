@@ -43,7 +43,15 @@ export function Step3Type({
           <button
             key={key}
             type="button"
-            onClick={() => onUpdate({ vehicleType: key })}
+            onClick={() => {
+              const nextHasDoc = key === "auto" || key === "hybrid";
+              const nextHasHybrid = key === "hybrid";
+              onUpdate({
+                vehicleType: key,
+                ...(!nextHasDoc ? { documentation: 0 } : {}),
+                ...(!nextHasHybrid ? { hybrid_export_cost: 0 } : {}),
+              });
+            }}
             className={cn(
               "rounded-full border px-3 py-1 text-sm font-medium transition-colors",
               state.vehicleType === key
