@@ -281,7 +281,7 @@ export function QuoteWizard({
 
             {/* FOB / MSRP */}
             <XCell
-              label="FOB / MSRP (USD)"
+              label="VALOR TABLA (FOB o MSRP)"
               value={state.fob_or_msrp}
               onChange={(v) => update({ fob_or_msrp: v })}
               color="yellow"
@@ -292,8 +292,8 @@ export function QuoteWizard({
               <XCell
                 label={
                   state.vehicleType === "moto"
-                    ? "Factor DP moto"
-                    : "Factor DP gasolina"
+                    ? "FACTOR DP GASOLINA MOTO"
+                    : "FACTOR DP GASOLINA"
                 }
                 value={state.gasoline_dp_factor}
                 onChange={(v) => update({ gasoline_dp_factor: v })}
@@ -333,7 +333,7 @@ export function QuoteWizard({
 
             {/* Subasta */}
             <XCell
-              label="Subasta (USD)"
+              label="Remate Aproximado"
               value={state.auction}
               onChange={(v) => update({ auction: v })}
               color="yellow"
@@ -341,7 +341,7 @@ export function QuoteWizard({
 
             {/* Fees */}
             <XCell
-              label={`Fees (${(state.fees_percent * 100).toFixed(1)}%)`}
+              label={`Fees / Tarifa USA (${(state.fees_percent * 100).toFixed(1)}%)`}
               value={fees}
               onChange={(v) =>
                 update({
@@ -359,7 +359,7 @@ export function QuoteWizard({
 
             {/* Transferencia */}
             <XCell
-              label={`Transferencia (${(state.transfer_percent * 100).toFixed(1)}%)`}
+              label={`Transferencia a USA (${(state.transfer_percent * 100).toFixed(1)}%)`}
               value={transfer}
               onChange={(v) => {
                 const base = state.auction + fees;
@@ -437,7 +437,7 @@ export function QuoteWizard({
                 color="green"
               />
               <XCell
-                label="Transporte USA"
+                label="Transporte"
                 value={state.transport}
                 onChange={(v) => update({ transport: v })}
                 color="green"
@@ -451,7 +451,7 @@ export function QuoteWizard({
               />
               {showDoc && (
                 <XCell
-                  label="Documentación"
+                  label="Documentacion de ingreso"
                   value={state.documentation}
                   onChange={(v) => update({ documentation: v })}
                   defaultValue={defaults.documentation}
@@ -460,7 +460,7 @@ export function QuoteWizard({
               )}
               {showHybrid && (
                 <XCell
-                  label="Costo híbrido"
+                  label="Costo Export. Hybrid\electric"
                   value={state.hybrid_export_cost}
                   onChange={(v) => update({ hybrid_export_cost: v })}
                   defaultValue={defaults.hybrid_export_cost}
