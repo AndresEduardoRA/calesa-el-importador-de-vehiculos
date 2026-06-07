@@ -19,7 +19,7 @@ import { useScrapingStore } from "@/lib/stores/scraping-store";
 import { lookupVehicleByLot } from "@/app/(app)/cotizaciones/nuevo-flujo/actions";
 import { saveQuote } from "@/app/(app)/cotizaciones/nuevo/actions";
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
-import type { VehicleType, WizardState } from "./types";
+import type { VehicleType, WizardPrefill, WizardState } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
 import { LeadCombobox } from "./LeadCombobox";
 import { XCell } from "./XCell";
@@ -36,17 +36,22 @@ export function QuoteWizard({
   settings,
   vehicles: _vehicles,
   leads: _leads,
+  prefill,
 }: {
   settings: AppSettings;
   vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
   leads: Pick<LeadSafe, "id" | "full_name">[];
+  prefill?: WizardPrefill;
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings]);
-  const [state, setState] = useState<WizardState>(() => initState(settings));
+  const [state, setState] = useState<WizardState>(() => ({
+    ...initState(settings),
+    ...prefill?.state,
+  }));
   const [selectedLead, setSelectedLead] = useState<{
     id: string;
     name: string;
-  } | null>(null);
+  } | null>(prefill?.lead ?? null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showScrapedModal, setShowScrapedModal] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -137,6 +142,7 @@ export function QuoteWizard({
     await saveQuote(toQuoteInputs(state), {
       vehicle_id: state.linkedVehicle?.id ?? null,
       lead_id: state.leadId || null,
+      vehicle_type: state.vehicleType,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);

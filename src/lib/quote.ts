@@ -200,7 +200,7 @@ export function quoteInsertRow(
   input: QuoteInputs,
   computed: QuoteComputed,
   createdBy: string,
-  links: { vehicle_id?: string | null; lead_id?: string | null } = {},
+  links: { vehicle_id?: string | null; lead_id?: string | null; vehicle_type?: string | null } = {},
 ): Partial<Quote> {
   return {
     // Direct DB columns from input
@@ -228,8 +228,11 @@ export function quoteInsertRow(
     computed_total_bob: computed.computed_total_bob,
     computed_total_usd_blue: computed.computed_total_usd_blue,
     participation_guarantee: computed.computed_participation_guarantee,
-    // JSONB snapshot of overridable constants
-    constants_snapshot: computed.constants_snapshot,
+    // JSONB snapshot of overridable constants + classification fields
+    constants_snapshot: {
+      ...computed.constants_snapshot,
+      ...(links.vehicle_type != null ? { vehicle_type: links.vehicle_type } : {}),
+    },
     created_by: createdBy,
     vehicle_id: links.vehicle_id ?? null,
     lead_id: links.lead_id ?? null,

@@ -8,10 +8,32 @@ import { QuoteDownloadButton } from "@/components/quote-download-button";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import type { QuoteExportData } from "@/components/quote-export-card";
 
+const VEHICLE_TYPE_LABELS: Record<string, string> = {
+  auto: "Auto",
+  moto: "Moto",
+  hybrid: "Híbrido",
+  usa_chile: "USA → Chile",
+};
+
+function snapNum(snap: Record<string, unknown> | null, key: string): number | undefined {
+  const v = snap?.[key];
+  return typeof v === "number" ? v : undefined;
+}
+
+function snapStr(snap: Record<string, unknown> | null, key: string): string | undefined {
+  const v = snap?.[key];
+  return typeof v === "string" ? v : undefined;
+}
+
 export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
   const [open, setOpen] = useState(false);
 
-  const params = new URLSearchParams({
+  const snap = quote.constants_snapshot;
+  const vehicleTypeLabel = snapStr(snap, "vehicle_type")
+    ? VEHICLE_TYPE_LABELS[snapStr(snap, "vehicle_type")!] ?? snapStr(snap, "vehicle_type")
+    : undefined;
+
+  const prefillParams = new URLSearchParams({
     auction: String(quote.auction),
     fob_or_msrp: String(quote.fob_or_msrp),
     crane: String(quote.crane),
@@ -21,9 +43,34 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
     hybrid_export_cost: String(quote.hybrid_export_cost),
     blue_dollar: String(quote.blue_dollar),
     official_dollar: String(quote.official_dollar),
+    fees_percent: String(quote.fees_percent),
+    transfer_percent: String(quote.transfer_percent),
   });
-  if (quote.vehicle?.id) params.set("vehicle_id", quote.vehicle.id);
-  if (quote.lead?.id) params.set("lead_id", quote.lead.id);
+  // Advanced fields from constants_snapshot
+  const snapFields: Array<[string, string]> = [
+    "gasoline_dp_factor", "flete", "sure_percent",
+    "gto_pto", "gto_garage", "utility",
+    "ga_percent", "iva_percent", "ice_percent",
+    "policy_garage_invoice", "policy_agencia", "policy_gas_and_sao",
+    "policy_sales_invoice", "policy_storage",
+  ].flatMap(k => {
+    const v = snapNum(snap, k);
+    return v !== undefined ? [[k, String(v)] as [string, string]] : [];
+  });
+  for (const [k, v] of snapFields) prefillParams.set(k, v);
+  const vt = snapStr(snap, "vehicle_type");
+  if (vt) prefillParams.set("vehicle_type", vt);
+
+  if (quote.vehicle) {
+    prefillParams.set("vehicle_id", quote.vehicle.id);
+    prefillParams.set("vehicle_name", quote.vehicle.name);
+    prefillParams.set("vehicle_lot", quote.vehicle.lot);
+    if (quote.vehicle.image_url) prefillParams.set("vehicle_image", quote.vehicle.image_url);
+  }
+  if (quote.lead) {
+    prefillParams.set("lead_id", quote.lead.id);
+    prefillParams.set("lead_name", quote.lead.full_name);
+  }
 
   const exportData: QuoteExportData = {
     quoteId: quote.id,
@@ -85,20 +132,34 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-(--color-surface-2)"
+        className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-(--color-surface-2)"
       >
+        {/* Vehicle thumbnail */}
+        {quote.vehicle?.image_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={quote.vehicle.image_url}
+            alt=""
+            className="h-10 w-14 shrink-0 rounded object-cover"
+          />
+        ) : (
+          <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+            <Car size={16} className="text-(--color-ink-faint)" />
+          </div>
+        )}
+
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {quote.vehicle ? (
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Car size={14} className="shrink-0 text-(--color-ink-faint)" />
-                <span className="truncate font-semibold">{quote.vehicle.name}</span>
-                {quote.vehicle.year && (
-                  <span className="badge shrink-0">{quote.vehicle.year}</span>
-                )}
-              </div>
+              <span className="truncate font-semibold leading-snug">{quote.vehicle.name}</span>
             ) : (
               <span className="text-sm text-(--color-ink-faint) italic">Sin vehículo</span>
+            )}
+            {quote.vehicle?.year && (
+              <span className="badge shrink-0">{quote.vehicle.year}</span>
+            )}
+            {vehicleTypeLabel && (
+              <span className="badge badge-copper shrink-0 text-[11px]">{vehicleTypeLabel}</span>
             )}
             {quote.lead && (
               <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
@@ -107,7 +168,7 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
               </div>
             )}
           </div>
-          <p className="mt-1 text-xs text-(--color-ink-faint)">
+          <p className="mt-0.5 text-xs text-(--color-ink-faint)">
             {relativeTime(quote.created_at)}
           </p>
         </div>
@@ -211,7 +272,7 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
           {/* Actions */}
           <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
             <Link
-              href={`/cotizaciones/nuevo?${params.toString()}`}
+              href={`/cotizaciones/nuevo-flujo?${prefillParams.toString()}`}
               className="btn btn-copper btn-sm"
             >
               <Copy size={13} /> Cotizar de nuevo

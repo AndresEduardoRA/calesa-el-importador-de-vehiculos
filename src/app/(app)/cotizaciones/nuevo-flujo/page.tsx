@@ -3,11 +3,23 @@ import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card } from "@/components/ui";
 import { QuoteWizard } from "@/components/quote-wizard/quote-wizard";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
+import type { VehicleType, WizardPrefill } from "@/components/quote-wizard/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function NuevoFlujoPage() {
+function num(v: string | undefined): number | undefined {
+  if (!v) return undefined;
+  const n = Number(v);
+  return isNaN(n) ? undefined : n;
+}
+
+export default async function NuevoFlujoPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   await requireProfile();
+  const sp = await searchParams;
   const supabase = await createClient();
 
   const [{ data: settings }, { data: vehicles }, { data: leads }] =
@@ -30,6 +42,64 @@ export default async function NuevoFlujoPage() {
         .returns<Pick<LeadSafe, "id" | "full_name">[]>(),
     ]);
 
+  const VALID_VEHICLE_TYPES: VehicleType[] = ["auto", "moto", "hybrid", "usa_chile"];
+
+  // Build prefill from URL params (set by "Cotizar de nuevo")
+  const hasPrefill = !!sp.auction;
+  const prefill: WizardPrefill | undefined = hasPrefill
+    ? {
+        state: {
+          // Main inputs
+          auction: num(sp.auction) ?? 0,
+          fob_or_msrp: num(sp.fob_or_msrp) ?? 0,
+          crane: num(sp.crane) ?? 0,
+          transport: num(sp.transport) ?? 0,
+          commission: num(sp.commission),
+          documentation: num(sp.documentation),
+          hybrid_export_cost: num(sp.hybrid_export_cost) ?? 0,
+          blue_dollar: num(sp.blue_dollar),
+          official_dollar: num(sp.official_dollar),
+          fees_percent: num(sp.fees_percent),
+          transfer_percent: num(sp.transfer_percent),
+          // Classification (from constants_snapshot)
+          ...(sp.vehicle_type && VALID_VEHICLE_TYPES.includes(sp.vehicle_type as VehicleType)
+            ? { vehicleType: sp.vehicle_type as VehicleType }
+            : {}),
+          // Advanced CIF / tax / policy (from constants_snapshot)
+          gasoline_dp_factor: num(sp.gasoline_dp_factor),
+          flete: num(sp.flete),
+          sure_percent: num(sp.sure_percent),
+          gto_pto: num(sp.gto_pto),
+          gto_garage: num(sp.gto_garage),
+          utility: num(sp.utility),
+          ga_percent: num(sp.ga_percent),
+          iva_percent: num(sp.iva_percent),
+          ice_percent: num(sp.ice_percent),
+          policy_garage_invoice: num(sp.policy_garage_invoice),
+          policy_agencia: num(sp.policy_agencia),
+          policy_gas_and_sao: num(sp.policy_gas_and_sao),
+          policy_sales_invoice: num(sp.policy_sales_invoice),
+          policy_storage: num(sp.policy_storage),
+          // Linked vehicle
+          ...(sp.vehicle_id && sp.vehicle_name && sp.vehicle_lot
+            ? {
+                linkedVehicle: {
+                  id: sp.vehicle_id,
+                  name: sp.vehicle_name,
+                  lot: sp.vehicle_lot,
+                  image_url: sp.vehicle_image ?? null,
+                },
+                lotOrUrl: sp.vehicle_lot,
+              }
+            : {}),
+          ...(sp.lead_id ? { leadId: sp.lead_id } : {}),
+        },
+        lead: sp.lead_id && sp.lead_name
+          ? { id: sp.lead_id, name: sp.lead_name }
+          : undefined,
+      }
+    : undefined;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -42,6 +112,7 @@ export default async function NuevoFlujoPage() {
           settings={settings}
           vehicles={vehicles ?? []}
           leads={leads ?? []}
+          prefill={prefill}
         />
       ) : (
         <Card className="p-6">

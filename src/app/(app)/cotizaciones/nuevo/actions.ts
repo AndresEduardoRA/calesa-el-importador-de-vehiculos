@@ -7,7 +7,7 @@ import { computeQuote, quoteInsertRow, type QuoteInputs } from "@/lib/quote";
 
 export async function saveQuote(
   inputs: QuoteInputs,
-  links: { vehicle_id?: string | null; lead_id?: string | null },
+  links: { vehicle_id?: string | null; lead_id?: string | null; vehicle_type?: string | null },
 ) {
   const supabase = await createClient();
   const {

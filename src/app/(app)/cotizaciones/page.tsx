@@ -13,11 +13,11 @@ export const dynamic = "force-dynamic";
 const SELECT = [
   "id, created_at, created_by",
   "auction, fob_or_msrp, crane, transport, commission, documentation",
-  "blue_dollar, official_dollar",
+  "blue_dollar, official_dollar, fees_percent, transfer_percent",
   "computed_fees, computed_transfer_usa, computed_cif",
   "computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total",
   "computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue",
-  "hybrid_export_cost",
+  "hybrid_export_cost, constants_snapshot",
   "vehicle:vehicles(id, name, lot, year, image_url)",
   "lead:leads_safe(id, full_name)",
   "creator:profiles(handle, full_name)",

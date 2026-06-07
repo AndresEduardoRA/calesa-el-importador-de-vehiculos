@@ -45,6 +45,12 @@ export interface WizardState {
   leadId: string;
 }
 
+/** Optional prefill passed from "Cotizar de nuevo". */
+export interface WizardPrefill {
+  state?: Partial<WizardState>;
+  lead?: { id: string; name: string } | null;
+}
+
 /** Settings-derived defaults used for XCell revert buttons. */
 export interface WizardDefaults {
   fees_percent: number;

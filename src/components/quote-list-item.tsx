@@ -19,6 +19,8 @@ export type QuoteWithLinks = {
   hybrid_export_cost: number;
   blue_dollar: number;
   official_dollar: number;
+  fees_percent: number;
+  transfer_percent: number;
   computed_fees: number | null;
   computed_transfer_usa: number | null;
   computed_cif: number | null;
@@ -30,6 +32,7 @@ export type QuoteWithLinks = {
   computed_total_usd: number | null;
   computed_total_bob: number | null;
   computed_total_usd_blue: number | null;
+  constants_snapshot: Record<string, unknown> | null;
   vehicle: { id: string; name: string; lot: string; year: number | null; image_url: string | null } | null;
   lead: { id: string; full_name: string } | null;
   creator: { handle: string | null; full_name: string } | null;
