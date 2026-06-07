@@ -337,8 +337,14 @@ export function QuoteWizard({
             [
               { k: "crane" as const, label: "Grúa", show: true },
               {
+                k: "hybrid_export_cost" as const,
+                label: "Costo híbrido / eléctrico",
+                show: showHybrid,
+                def: defaults.hybrid_export_cost,
+              },
+              {
                 k: "transport" as const,
-                label: "Transporte USA",
+                label: "Transporte",
                 show: true,
               },
               {
@@ -352,12 +358,6 @@ export function QuoteWizard({
                 label: "Documentación de ingreso",
                 show: showDoc,
                 def: defaults.documentation,
-              },
-              {
-                k: "hybrid_export_cost" as const,
-                label: "Costo híbrido / eléctrico",
-                show: showHybrid,
-                def: defaults.hybrid_export_cost,
               },
             ] as {
               k: keyof WizardState;
