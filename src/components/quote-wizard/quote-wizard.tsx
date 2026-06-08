@@ -71,6 +71,7 @@ export function QuoteWizard({
     state.vehicleType === "auto" || state.vehicleType === "hybrid";
   const showHybrid = state.vehicleType === "hybrid";
   const showPolicy = state.vehicleType !== "usa_chile";
+  const isUsaChile = state.vehicleType === "usa_chile";
 
   // ── Advanced section ───────────────────────────────────────────────────────
   const advancedModified =
@@ -285,50 +286,54 @@ export function QuoteWizard({
               ))}
             </div>
 
-            {/* FOB / MSRP */}
-            <XCell
-              label="VALOR TABLA (FOB o MSRP)"
-              value={state.fob_or_msrp}
-              onChange={(v) => update({ fob_or_msrp: v })}
-              color="yellow"
-            />
-
-            {/* Factor DP */}
-            <div>
+            {/* FOB / MSRP — oculto para USA → Chile */}
+            {!isUsaChile && (
               <XCell
-                label={
-                  state.vehicleType === "moto"
-                    ? "FACTOR DP GASOLINA MOTO"
-                    : "FACTOR DP GASOLINA"
-                }
-                value={state.gasoline_dp_factor}
-                onChange={(v) => update({ gasoline_dp_factor: v })}
-                defaultValue={defaults.gasoline_dp_factor}
-                format="raw"
-                inputStep={0.01}
+                label="VALOR TABLA (FOB o MSRP)"
+                value={state.fob_or_msrp}
+                onChange={(v) => update({ fob_or_msrp: v })}
+                color="yellow"
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {(state.vehicleType === "moto"
-                  ? DP_BY_YEAR_MOTO
-                  : DP_BY_YEAR
-                ).map(({ year, factor }) => (
-                  <button
-                    key={year}
-                    type="button"
-                    onClick={() => update({ gasoline_dp_factor: factor })}
-                    className={cn(
-                      "rounded border px-2 py-0.5 text-xs transition-colors",
-                      state.gasoline_dp_factor === factor
-                        ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
-                        : "border-(--color-line) hover:border-(--color-copper)/50",
-                    )}
-                    title={`Factor ${factor}`}
-                  >
-                    {year}
-                  </button>
-                ))}
+            )}
+
+            {/* Factor DP — oculto para USA → Chile */}
+            {!isUsaChile && (
+              <div>
+                <XCell
+                  label={
+                    state.vehicleType === "moto"
+                      ? "FACTOR DP GASOLINA MOTO"
+                      : "FACTOR DP GASOLINA"
+                  }
+                  value={state.gasoline_dp_factor}
+                  onChange={(v) => update({ gasoline_dp_factor: v })}
+                  defaultValue={defaults.gasoline_dp_factor}
+                  format="raw"
+                  inputStep={0.01}
+                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(state.vehicleType === "moto"
+                    ? DP_BY_YEAR_MOTO
+                    : DP_BY_YEAR
+                  ).map(({ year, factor }) => (
+                    <button
+                      key={year}
+                      type="button"
+                      onClick={() => update({ gasoline_dp_factor: factor })}
+                      className={cn(
+                        "rounded border px-2 py-0.5 text-xs transition-colors",
+                        state.gasoline_dp_factor === factor
+                          ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
+                          : "border-(--color-line) hover:border-(--color-copper)/50",
+                      )}
+                      title={`Factor ${factor}`}
+                    >
+                      {year}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Columna derecha: remate y costos USA */}
@@ -669,19 +674,13 @@ export function QuoteWizard({
             Costo total estimado
           </p>
           <p className="mt-1 text-4xl font-bold tabular">
-            {fmtUsd(computed.computed_total_usd)}
+            {fmtUsd(computed.computed_total_usd_blue)}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
             <div>
-              <p className="opacity-60">En Bs (oficial)</p>
+              <p className="opacity-60">En Bs</p>
               <p className="tabular font-semibold">
                 {fmtBob(computed.computed_total_bob)}
-              </p>
-            </div>
-            <div>
-              <p className="opacity-60">USD (paralelo)</p>
-              <p className="tabular font-semibold">
-                {fmtUsd(computed.computed_total_usd_blue)}
               </p>
             </div>
           </div>

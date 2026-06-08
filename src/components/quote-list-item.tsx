@@ -75,7 +75,7 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
   const category = vehicleType
     ? (CATEGORIES[vehicleType] ?? "COTIZACIÓN")
     : "COTIZACIÓN";
-  const title = quote.vehicle?.name?.toUpperCase() ?? "SIN VEHÍCULO VINCULADO";
+  const title = quote.vehicle?.name?.toUpperCase() ?? "COTIZACIÓN PERSONALIZADA";
   const asesor = quote.creator?.full_name ?? quote.creator?.handle ?? "—";
   const date = new Date(quote.created_at).toLocaleDateString("es-BO", {
     weekday: "long",
@@ -89,14 +89,14 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
     {
       label: "Remate",
       value: quote.auction,
-      description: "Precio en subasta USA",
+      description: "Probabilidad de compra en subasta",
     },
     ...((quote.computed_fees ?? 0) > 0
       ? [
           {
             label: "Fees / Tarifa USA",
             value: quote.computed_fees!,
-            description: "Impuesto de subasta USA",
+            description: "Impuesto de Subasta USA",
           },
         ]
       : []),
@@ -105,7 +105,7 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
           {
             label: "Transferencia a USA",
             value: quote.computed_transfer_usa!,
-            description: `Comisión ${(quote.transfer_percent * 100).toFixed(1)}%`,
+            description: `Comisión ${(quote.transfer_percent * 100).toFixed(1)}%  (transferencia a USA)`,
           },
         ]
       : []),
@@ -127,7 +127,7 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
           {
             label: "Costo Export. Híbrido/Elect.",
             value: quote.hybrid_export_cost,
-            description: "Trámite de exportación en USA",
+            description: "Trámite en USA",
           },
         ]
       : []),
@@ -136,7 +136,10 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
           {
             label: "Transporte",
             value: quote.transport,
-            description: "USA - Chile / Chile - Bolivia",
+            description:
+              vehicleType === "usa_chile"
+                ? "USA - Chile"
+                : "USA - Chile / Chile - Bolivia (Cbba)",
           },
         ]
       : []),

@@ -68,11 +68,12 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
   const hasDoc = s.vehicleType === "auto" || s.vehicleType === "hybrid";
   const hasHybrid = s.vehicleType === "hybrid";
   const hasPolicy = s.vehicleType !== "usa_chile";
+  const isUsaChile = s.vehicleType === "usa_chile";
   return {
     auction: s.auction,
     crane: s.crane,
     transport: s.transport,
-    fob_or_msrp: s.fob_or_msrp,
+    fob_or_msrp: isUsaChile ? 0 : s.fob_or_msrp,
     hybrid_export_cost: hasHybrid ? s.hybrid_export_cost : 0,
     commission: s.commission,
     documentation: hasDoc ? s.documentation : 0,
@@ -80,15 +81,15 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
     official_dollar: s.official_dollar,
     fees_percent: s.fees_percent,
     transfer_percent: s.transfer_percent,
-    gasoline_dp_factor: s.gasoline_dp_factor,
+    gasoline_dp_factor: isUsaChile ? 0 : s.gasoline_dp_factor,
     sure_percent: s.sure_percent,
     flete: s.flete,
     gto_pto: s.gto_pto,
     gto_garage: s.gto_garage,
     utility: s.utility,
-    ga_percent: s.ga_percent,
-    iva_percent: s.iva_percent,
-    ice_percent: s.ice_percent,
+    ga_percent: isUsaChile ? 0 : s.ga_percent,
+    iva_percent: isUsaChile ? 0 : s.iva_percent,
+    ice_percent: isUsaChile ? 0 : s.ice_percent,
     policy_garage_invoice: hasPolicy ? s.policy_garage_invoice : 0,
     policy_agencia: hasPolicy ? s.policy_agencia : 0,
     policy_gas_and_sao: hasPolicy ? s.policy_gas_and_sao : 0,
