@@ -15,9 +15,9 @@ export function XCell({
   formulaValue,
   onFormulaChange,
   formulaHint,
+  formulaFormat,
   inputStep,
   color,
-  rate,
   label,
 }: {
   value: number;
@@ -28,11 +28,10 @@ export function XCell({
   formulaValue?: number;
   onFormulaChange?: (v: number) => void;
   formulaHint?: string;
+  /** Formato del valor secundario (clickeable para editar). */
+  formulaFormat?: "usd" | "pct" | "raw";
   inputStep?: number;
   color?: "yellow" | "green";
-  /** Tasa (0-1) mostrada como etiqueta diminuta junto al resultado. */
-  rate?: number;
-  /** Texto del concepto. Descansa dentro y flota al borde al enfocar/hover. */
   label?: string;
 }) {
   const [mode, setMode] = useState<XMode>("view");
@@ -43,11 +42,28 @@ export function XCell({
     return String(n);
   }
 
+  function fmtF(n: number) {
+    if (formulaFormat === "usd") return fmtUsd(n);
+    if (formulaFormat === "pct") return `${(n * 100).toFixed(2)}%`;
+    return String(n);
+  }
+
   const isModified = defaultValue !== undefined && value !== defaultValue;
   const editing = mode !== "view";
   const isFormula = mode === "formula";
-  const editVal = isFormula ? (formulaValue ?? 0) : value;
-  const handleChange = isFormula ? (onFormulaChange ?? onChange) : onChange;
+
+  // En modo formula con formato pct, mostramos y editamos el valor ×100
+  const formulaRaw = formulaValue ?? 0;
+  const editVal = isFormula
+    ? formulaFormat === "pct" ? formulaRaw * 100 : formulaRaw
+    : value;
+  const handleChange = isFormula
+    ? (v: number) => (onFormulaChange ?? onChange)(formulaFormat === "pct" ? v / 100 : v)
+    : onChange;
+
+  const step = isFormula
+    ? (formulaFormat === "pct" ? 0.1 : 1)
+    : (inputStep ?? 1);
 
   return (
     <div
@@ -63,14 +79,12 @@ export function XCell({
         className,
       )}
     >
-      {/* Floating label: descansa dentro a la izquierda y sube al borde al hover/focus */}
+      {/* Floating label */}
       {label && (
         <span
           className={cn(
             "pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out",
-            // reposo: dentro, junto al resultado
             "top-1/2 max-w-[58%] -translate-y-1/2 text-sm text-(--color-ink-soft)",
-            // flotando: sobre el borde superior, con notch
             "group-hover:top-0 group-hover:max-w-[88%] group-hover:-translate-y-1/2 group-hover:bg-(--color-surface) group-hover:px-1 group-hover:text-[11px] group-hover:font-medium group-hover:text-(--color-copper)",
             "group-focus-within:top-0 group-focus-within:max-w-[88%] group-focus-within:-translate-y-1/2 group-focus-within:bg-(--color-surface) group-focus-within:px-1 group-focus-within:text-[11px] group-focus-within:font-medium group-focus-within:text-(--color-copper)",
           )}
@@ -91,37 +105,39 @@ export function XCell({
           onKeyDown={(e) => {
             if (e.key === "Escape" || e.key === "Enter") setMode("view");
           }}
-          step={isFormula ? 0.001 : (inputStep ?? 1)}
-          placeholder={isFormula ? "%" : ""}
+          step={step}
         />
       ) : (
-        <button
-          type="button"
-          aria-label={label}
-          className="flex h-full flex-1 cursor-pointer select-none items-center justify-end gap-1.5 rounded-md px-3 outline-none"
-          onClick={() => setMode("edit")}
-          onDoubleClick={onFormulaChange ? () => setMode("formula") : undefined}
-          onKeyDown={(e) => {
-            if (e.key === "F2") setMode("edit");
-          }}
-          title={
-            onFormulaChange
-              ? (formulaHint ?? "clic: edita resultado · doble clic: edita %")
-              : undefined
-          }
-        >
-          <span className="font-mono text-base font-semibold tabular-nums">
-            {fmt(value)}
-          </span>
-          {rate !== undefined && (
-            <span className="text-[10px] font-normal leading-none text-(--color-ink-faint)">
-              {(rate * 100).toFixed(1)}%
+        <>
+          <button
+            type="button"
+            aria-label={label}
+            className="flex h-full flex-1 cursor-pointer select-none items-center justify-end gap-1.5 rounded-md px-3 outline-none"
+            onClick={() => setMode("edit")}
+            onKeyDown={(e) => {
+              if (e.key === "F2") setMode("edit");
+            }}
+          >
+            <span className="font-mono text-base font-semibold tabular-nums">
+              {fmt(value)}
             </span>
+          </button>
+
+          {/* Indicador secundario clickeable para editar el valor alternativo */}
+          {formulaValue !== undefined && onFormulaChange && (
+            <button
+              type="button"
+              onClick={() => setMode("formula")}
+              title={formulaHint ?? "Editar este valor"}
+              className="mr-1.5 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-(--color-ink-faint) transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
+            >
+              {fmtF(formulaRaw)}
+            </button>
           )}
-        </button>
+        </>
       )}
 
-      {/* Botón de reset, ahora dentro de la celda */}
+      {/* Botón de reset */}
       {isModified && !editing && (
         <button
           type="button"

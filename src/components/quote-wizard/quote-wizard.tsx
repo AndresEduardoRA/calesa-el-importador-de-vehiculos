@@ -351,7 +351,7 @@ export function QuoteWizard({
 
             {/* Fees */}
             <XCell
-              label={`Fees / Tarifa USA (${(state.fees_percent * 100).toFixed(1)}%)`}
+              label="Fees / Tarifa USA"
               value={fees}
               onChange={(v) =>
                 update({
@@ -362,14 +362,14 @@ export function QuoteWizard({
               defaultValue={state.auction * defaults.fees_percent}
               formulaValue={state.fees_percent}
               onFormulaChange={(v) => update({ fees_percent: v })}
-              formulaHint={`${(state.fees_percent * 100).toFixed(2)}% de la subasta`}
-              rate={state.fees_percent}
+              formulaHint={`Editar % · ahora: ${(state.fees_percent * 100).toFixed(2)}% de la subasta`}
+              formulaFormat="pct"
               color="yellow"
             />
 
             {/* Transferencia */}
             <XCell
-              label={`Transferencia a USA (${(state.transfer_percent * 100).toFixed(1)}%)`}
+              label="Transferencia a USA"
               value={transfer}
               onChange={(v) => {
                 const base = state.auction + fees;
@@ -381,8 +381,8 @@ export function QuoteWizard({
               defaultValue={(state.auction + fees) * defaults.transfer_percent}
               formulaValue={state.transfer_percent}
               onFormulaChange={(v) => update({ transfer_percent: v })}
-              formulaHint={`${(state.transfer_percent * 100).toFixed(2)}% de (subasta + fees)`}
-              rate={state.transfer_percent}
+              formulaHint={`Editar % · ahora: ${(state.transfer_percent * 100).toFixed(2)}% de (subasta + fees)`}
+              formulaFormat="pct"
               color="yellow"
             />
 
@@ -565,6 +565,12 @@ export function QuoteWizard({
                   defaultValue={defaults.ga_percent}
                   format="pct"
                   inputStep={0.001}
+                  formulaValue={computed.computed_tax_ga}
+                  onFormulaChange={(v) =>
+                    update({ ga_percent: computed.computed_cif > 0 ? v / computed.computed_cif : state.ga_percent })
+                  }
+                  formulaFormat="usd"
+                  formulaHint="Editar monto GA en USD (recalcula el %)"
                 />
                 <XCell
                   label="ICE %"
@@ -573,6 +579,13 @@ export function QuoteWizard({
                   defaultValue={defaults.ice_percent}
                   format="pct"
                   inputStep={0.001}
+                  formulaValue={computed.computed_tax_ice}
+                  onFormulaChange={(v) => {
+                    const base = computed.computed_cif + computed.computed_tax_ga;
+                    update({ ice_percent: base > 0 ? v / base : state.ice_percent });
+                  }}
+                  formulaFormat="usd"
+                  formulaHint="Editar monto ICE en USD (recalcula el %)"
                 />
                 <XCell
                   label="IVA %"
@@ -581,6 +594,13 @@ export function QuoteWizard({
                   defaultValue={defaults.iva_percent}
                   format="pct"
                   inputStep={0.001}
+                  formulaValue={computed.computed_tax_iva}
+                  onFormulaChange={(v) => {
+                    const base = computed.computed_cif + computed.computed_tax_ga;
+                    update({ iva_percent: base > 0 ? v / base : state.iva_percent });
+                  }}
+                  formulaFormat="usd"
+                  formulaHint="Editar monto IVA en USD (recalcula el %)"
                 />
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
