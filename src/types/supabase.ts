@@ -1,0 +1,2050 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  public: {
+    Tables: {
+      app_settings: {
+        Row: {
+          id: number
+          quote_blue_dollar: number
+          quote_commission: number
+          quote_documentation: number
+          quote_fees_percent: number
+          quote_flete: number
+          quote_ga_percent: number
+          quote_gasoline_dp_factor: number
+          quote_gto_garage: number
+          quote_gto_pto: number
+          quote_hybrid_export_cost: number
+          quote_ice_percent: number
+          quote_iva_percent: number
+          quote_official_dollar: number
+          quote_policy_agencia: number
+          quote_policy_garage_invoice: number
+          quote_policy_gas_and_sao: number
+          quote_policy_sales_invoice: number
+          quote_policy_storage: number
+          quote_sure_percent: number
+          quote_transfer_percent: number
+          quote_utility: number
+          registration_open: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: number
+          quote_blue_dollar?: number
+          quote_commission?: number
+          quote_documentation?: number
+          quote_fees_percent?: number
+          quote_flete?: number
+          quote_ga_percent?: number
+          quote_gasoline_dp_factor?: number
+          quote_gto_garage?: number
+          quote_gto_pto?: number
+          quote_hybrid_export_cost?: number
+          quote_ice_percent?: number
+          quote_iva_percent?: number
+          quote_official_dollar?: number
+          quote_policy_agencia?: number
+          quote_policy_garage_invoice?: number
+          quote_policy_gas_and_sao?: number
+          quote_policy_sales_invoice?: number
+          quote_policy_storage?: number
+          quote_sure_percent?: number
+          quote_transfer_percent?: number
+          quote_utility?: number
+          registration_open?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: number
+          quote_blue_dollar?: number
+          quote_commission?: number
+          quote_documentation?: number
+          quote_fees_percent?: number
+          quote_flete?: number
+          quote_ga_percent?: number
+          quote_gasoline_dp_factor?: number
+          quote_gto_garage?: number
+          quote_gto_pto?: number
+          quote_hybrid_export_cost?: number
+          quote_ice_percent?: number
+          quote_iva_percent?: number
+          quote_official_dollar?: number
+          quote_policy_agencia?: number
+          quote_policy_garage_invoice?: number
+          quote_policy_gas_and_sao?: number
+          quote_policy_sales_invoice?: number
+          quote_policy_storage?: number
+          quote_sure_percent?: number
+          quote_transfer_percent?: number
+          quote_utility?: number
+          registration_open?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      audit_logs: {
+        Row: {
+          action: Database["public"]["Enums"]["log_action"]
+          actor_id: string | null
+          actor_lead_id: string | null
+          created_at: string
+          id: number
+          ip_address: unknown
+          new_data: Json | null
+          old_data: Json | null
+          target_id: string | null
+          target_table: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          action: Database["public"]["Enums"]["log_action"]
+          actor_id?: string | null
+          actor_lead_id?: string | null
+          created_at?: string
+          id?: number
+          ip_address?: unknown
+          new_data?: Json | null
+          old_data?: Json | null
+          target_id?: string | null
+          target_table?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          action?: Database["public"]["Enums"]["log_action"]
+          actor_id?: string | null
+          actor_lead_id?: string | null
+          created_at?: string
+          id?: number
+          ip_address?: unknown
+          new_data?: Json | null
+          old_data?: Json | null
+          target_id?: string | null
+          target_table?: string | null
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_logs_actor_lead_id_fkey"
+            columns: ["actor_lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_logs_actor_lead_id_fkey"
+            columns: ["actor_lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_recipients: {
+        Row: {
+          advisor_id: string
+          created_at: string
+          event_id: string
+          id: string
+        }
+        Insert: {
+          advisor_id: string
+          created_at?: string
+          event_id: string
+          id?: string
+        }
+        Update: {
+          advisor_id?: string
+          created_at?: string
+          event_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_recipients_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "event_recipients_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      events: {
+        Row: {
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          description: string | null
+          ends_at: string | null
+          id: string
+          location: string | null
+          starts_at: string
+          status: Database["public"]["Enums"]["follow_up_status"]
+          title: string
+          updated_at: string
+          updated_by: string | null
+          visibility: Database["public"]["Enums"]["event_visibility"]
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          description?: string | null
+          ends_at?: string | null
+          id?: string
+          location?: string | null
+          starts_at: string
+          status?: Database["public"]["Enums"]["follow_up_status"]
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          visibility?: Database["public"]["Enums"]["event_visibility"]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          description?: string | null
+          ends_at?: string | null
+          id?: string
+          location?: string | null
+          starts_at?: string
+          status?: Database["public"]["Enums"]["follow_up_status"]
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          visibility?: Database["public"]["Enums"]["event_visibility"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "events_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      follow_ups: {
+        Row: {
+          advisor_id: string
+          created_at: string
+          deleted_at: string | null
+          detail: string | null
+          happened_at: string
+          id: string
+          is_reminder: boolean
+          lead_id: string
+          reminder_at: string | null
+          reminder_sent: boolean
+          status: Database["public"]["Enums"]["follow_up_status"]
+          summary: string
+          type: Database["public"]["Enums"]["follow_up_type"]
+          updated_at: string
+          visibility: Database["public"]["Enums"]["follow_up_visibility"]
+        }
+        Insert: {
+          advisor_id: string
+          created_at?: string
+          deleted_at?: string | null
+          detail?: string | null
+          happened_at?: string
+          id?: string
+          is_reminder?: boolean
+          lead_id: string
+          reminder_at?: string | null
+          reminder_sent?: boolean
+          status?: Database["public"]["Enums"]["follow_up_status"]
+          summary: string
+          type?: Database["public"]["Enums"]["follow_up_type"]
+          updated_at?: string
+          visibility?: Database["public"]["Enums"]["follow_up_visibility"]
+        }
+        Update: {
+          advisor_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          detail?: string | null
+          happened_at?: string
+          id?: string
+          is_reminder?: boolean
+          lead_id?: string
+          reminder_at?: string | null
+          reminder_sent?: boolean
+          status?: Database["public"]["Enums"]["follow_up_status"]
+          summary?: string
+          type?: Database["public"]["Enums"]["follow_up_type"]
+          updated_at?: string
+          visibility?: Database["public"]["Enums"]["follow_up_visibility"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "follow_ups_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "follow_ups_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "follow_ups_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_advisors: {
+        Row: {
+          access_type: string
+          acquired_at: string
+          advisor_id: string
+          id: string
+          lead_id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          shared_by: string | null
+        }
+        Insert: {
+          access_type: string
+          acquired_at?: string
+          advisor_id: string
+          id?: string
+          lead_id: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          shared_by?: string | null
+        }
+        Update: {
+          access_type?: string
+          acquired_at?: string
+          advisor_id?: string
+          id?: string
+          lead_id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          shared_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_advisors_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_advisors_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_advisors_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_advisors_revoked_by_fkey"
+            columns: ["revoked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_advisors_shared_by_fkey"
+            columns: ["shared_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_phones: {
+        Row: {
+          created_at: string
+          id: string
+          label: string | null
+          lead_id: string
+          phone: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          label?: string | null
+          lead_id: string
+          phone: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string | null
+          lead_id?: string
+          phone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_phones_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_phones_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_state_history: {
+        Row: {
+          changed_at: string
+          changed_by: string
+          from_state_id: string | null
+          id: string
+          lead_id: string
+          note: string | null
+          to_state_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by: string
+          from_state_id?: string | null
+          id?: string
+          lead_id: string
+          note?: string | null
+          to_state_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string
+          from_state_id?: string | null
+          id?: string
+          lead_id?: string
+          note?: string | null
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_state_history_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_state_history_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_state_history_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_state_history_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_state_history_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_state_transitions: {
+        Row: {
+          allowed_roles: Database["public"]["Enums"]["user_role"][] | null
+          created_at: string
+          created_by: string
+          from_state_id: string
+          id: string
+          to_state_id: string
+        }
+        Insert: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][] | null
+          created_at?: string
+          created_by: string
+          from_state_id: string
+          id?: string
+          to_state_id: string
+        }
+        Update: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][] | null
+          created_at?: string
+          created_by?: string
+          from_state_id?: string
+          id?: string
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_state_transitions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_state_transitions_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_state_transitions_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_states: {
+        Row: {
+          allowed_roles: Database["public"]["Enums"]["user_role"][]
+          color: string
+          created_at: string
+          created_by: string
+          description: string | null
+          icon: string | null
+          id: string
+          is_final: boolean
+          is_initial: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][]
+          color?: string
+          created_at?: string
+          created_by: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_final?: boolean
+          is_initial?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][]
+          color?: string
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_final?: boolean
+          is_initial?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_states_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_states_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leads: {
+        Row: {
+          address: string | null
+          age: number | null
+          created_at: string
+          created_by: string
+          creator_seq: number | null
+          current_state_id: string | null
+          deleted_at: string | null
+          full_name: string
+          id: string
+          last_follow_up_at: string | null
+          notes: string | null
+          portal_password_expires_at: string | null
+          portal_password_hash: string | null
+          primary_phone: string
+          type: Database["public"]["Enums"]["lead_type"]
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          age?: number | null
+          created_at?: string
+          created_by: string
+          creator_seq?: number | null
+          current_state_id?: string | null
+          deleted_at?: string | null
+          full_name: string
+          id?: string
+          last_follow_up_at?: string | null
+          notes?: string | null
+          portal_password_expires_at?: string | null
+          portal_password_hash?: string | null
+          primary_phone: string
+          type?: Database["public"]["Enums"]["lead_type"]
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          age?: number | null
+          created_at?: string
+          created_by?: string
+          creator_seq?: number | null
+          current_state_id?: string | null
+          deleted_at?: string | null
+          full_name?: string
+          id?: string
+          last_follow_up_at?: string | null
+          notes?: string | null
+          portal_password_expires_at?: string | null
+          portal_password_hash?: string | null
+          primary_phone?: string
+          type?: Database["public"]["Enums"]["lead_type"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_current_state_fk"
+            columns: ["current_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          id: string
+          is_read: boolean
+          read_at: string | null
+          recipient_id: string
+          ref_id: string | null
+          ref_table: string | null
+          title: string
+          type: Database["public"]["Enums"]["notification_type"]
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          read_at?: string | null
+          recipient_id: string
+          ref_id?: string | null
+          ref_table?: string | null
+          title: string
+          type?: Database["public"]["Enums"]["notification_type"]
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          read_at?: string | null
+          recipient_id?: string
+          ref_id?: string | null
+          ref_table?: string | null
+          title?: string
+          type?: Database["public"]["Enums"]["notification_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          address: string | null
+          avatar_url: string | null
+          bio: string | null
+          blocked_at: string | null
+          blocked_by: string | null
+          blocked_reason: string | null
+          created_at: string
+          email: string
+          full_name: string
+          handle: string | null
+          id: string
+          is_active: boolean
+          is_blocked: boolean
+          phone: string | null
+          role: Database["public"]["Enums"]["user_role"]
+          social_fb: string | null
+          social_ig: string | null
+          social_tiktok: string | null
+          social_wa: string | null
+          social_x: string | null
+          social_yt: string | null
+          updated_at: string
+          website: string | null
+        }
+        Insert: {
+          address?: string | null
+          avatar_url?: string | null
+          bio?: string | null
+          blocked_at?: string | null
+          blocked_by?: string | null
+          blocked_reason?: string | null
+          created_at?: string
+          email: string
+          full_name: string
+          handle?: string | null
+          id: string
+          is_active?: boolean
+          is_blocked?: boolean
+          phone?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+          social_fb?: string | null
+          social_ig?: string | null
+          social_tiktok?: string | null
+          social_wa?: string | null
+          social_x?: string | null
+          social_yt?: string | null
+          updated_at?: string
+          website?: string | null
+        }
+        Update: {
+          address?: string | null
+          avatar_url?: string | null
+          bio?: string | null
+          blocked_at?: string | null
+          blocked_by?: string | null
+          blocked_reason?: string | null
+          created_at?: string
+          email?: string
+          full_name?: string
+          handle?: string | null
+          id?: string
+          is_active?: boolean
+          is_blocked?: boolean
+          phone?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+          social_fb?: string | null
+          social_ig?: string | null
+          social_tiktok?: string | null
+          social_wa?: string | null
+          social_x?: string | null
+          social_yt?: string | null
+          updated_at?: string
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_blocked_by_fkey"
+            columns: ["blocked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quotes: {
+        Row: {
+          auction: number
+          blue_dollar: number
+          commission: number
+          computed_cif: number | null
+          computed_fees: number | null
+          computed_policy: number | null
+          computed_tax_ga: number | null
+          computed_tax_ice: number | null
+          computed_tax_iva: number | null
+          computed_tax_total: number | null
+          computed_total_bob: number | null
+          computed_total_usd: number | null
+          computed_total_usd_blue: number | null
+          computed_transfer_usa: number | null
+          constants_snapshot: Json | null
+          crane: number
+          created_at: string
+          created_by: string
+          documentation: number
+          fees_percent: number
+          fob_or_msrp: number
+          hybrid_export_cost: number
+          id: string
+          last_viewed_at: string | null
+          lead_id: string | null
+          official_dollar: number
+          participation_guarantee: number
+          transfer_percent: number
+          transport: number
+          updated_at: string
+          vehicle_id: string | null
+          view_count: number
+        }
+        Insert: {
+          auction?: number
+          blue_dollar?: number
+          commission?: number
+          computed_cif?: number | null
+          computed_fees?: number | null
+          computed_policy?: number | null
+          computed_tax_ga?: number | null
+          computed_tax_ice?: number | null
+          computed_tax_iva?: number | null
+          computed_tax_total?: number | null
+          computed_total_bob?: number | null
+          computed_total_usd?: number | null
+          computed_total_usd_blue?: number | null
+          computed_transfer_usa?: number | null
+          constants_snapshot?: Json | null
+          crane?: number
+          created_at?: string
+          created_by: string
+          documentation?: number
+          fees_percent?: number
+          fob_or_msrp?: number
+          hybrid_export_cost?: number
+          id?: string
+          last_viewed_at?: string | null
+          lead_id?: string | null
+          official_dollar?: number
+          participation_guarantee?: number
+          transfer_percent?: number
+          transport?: number
+          updated_at?: string
+          vehicle_id?: string | null
+          view_count?: number
+        }
+        Update: {
+          auction?: number
+          blue_dollar?: number
+          commission?: number
+          computed_cif?: number | null
+          computed_fees?: number | null
+          computed_policy?: number | null
+          computed_tax_ga?: number | null
+          computed_tax_ice?: number | null
+          computed_tax_iva?: number | null
+          computed_tax_total?: number | null
+          computed_total_bob?: number | null
+          computed_total_usd?: number | null
+          computed_total_usd_blue?: number | null
+          computed_transfer_usa?: number | null
+          constants_snapshot?: Json | null
+          crane?: number
+          created_at?: string
+          created_by?: string
+          documentation?: number
+          fees_percent?: number
+          fob_or_msrp?: number
+          hybrid_export_cost?: number
+          id?: string
+          last_viewed_at?: string | null
+          lead_id?: string | null
+          official_dollar?: number
+          participation_guarantee?: number
+          transfer_percent?: number
+          transport?: number
+          updated_at?: string
+          vehicle_id?: string | null
+          view_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_follow_ups: {
+        Row: {
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          detail: string | null
+          happened_at: string
+          id: string
+          is_reminder: boolean
+          reminder_at: string | null
+          reminder_sent: boolean
+          status: Database["public"]["Enums"]["follow_up_status"]
+          summary: string
+          type: Database["public"]["Enums"]["follow_up_type"]
+          updated_at: string
+          vehicle_id: string
+          visibility: Database["public"]["Enums"]["follow_up_visibility"]
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          detail?: string | null
+          happened_at?: string
+          id?: string
+          is_reminder?: boolean
+          reminder_at?: string | null
+          reminder_sent?: boolean
+          status?: Database["public"]["Enums"]["follow_up_status"]
+          summary: string
+          type?: Database["public"]["Enums"]["follow_up_type"]
+          updated_at?: string
+          vehicle_id: string
+          visibility?: Database["public"]["Enums"]["follow_up_visibility"]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          detail?: string | null
+          happened_at?: string
+          id?: string
+          is_reminder?: boolean
+          reminder_at?: string | null
+          reminder_sent?: boolean
+          status?: Database["public"]["Enums"]["follow_up_status"]
+          summary?: string
+          type?: Database["public"]["Enums"]["follow_up_type"]
+          updated_at?: string
+          vehicle_id?: string
+          visibility?: Database["public"]["Enums"]["follow_up_visibility"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_follow_ups_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_follow_ups_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_interests: {
+        Row: {
+          advisor_id: string
+          created_at: string
+          id: string
+          is_active: boolean
+          lead_id: string
+          note: string | null
+          updated_at: string
+          vehicle_id: string
+        }
+        Insert: {
+          advisor_id: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          lead_id: string
+          note?: string | null
+          updated_at?: string
+          vehicle_id: string
+        }
+        Update: {
+          advisor_id?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          lead_id?: string
+          note?: string | null
+          updated_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_interests_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_interests_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_interests_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_interests_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_leads: {
+        Row: {
+          id: string
+          is_active: boolean
+          lead_id: string
+          linked_at: string
+          linked_by: string
+          notes: string | null
+          unlinked_at: string | null
+          unlinked_by: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          id?: string
+          is_active?: boolean
+          lead_id: string
+          linked_at?: string
+          linked_by: string
+          notes?: string | null
+          unlinked_at?: string | null
+          unlinked_by?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          id?: string
+          is_active?: boolean
+          lead_id?: string
+          linked_at?: string
+          linked_by?: string
+          notes?: string | null
+          unlinked_at?: string | null
+          unlinked_by?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_leads_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_leads_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_leads_linked_by_fkey"
+            columns: ["linked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_leads_unlinked_by_fkey"
+            columns: ["unlinked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_leads_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_payments: {
+        Row: {
+          amount_bob: number | null
+          amount_usd: number | null
+          concept: string
+          confirmed_at: string | null
+          confirmed_by: string | null
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          id: string
+          is_confirmed: boolean
+          lead_id: string
+          note: string | null
+          payment_date: string
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          reference: string | null
+          updated_at: string
+          updated_by: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          amount_bob?: number | null
+          amount_usd?: number | null
+          concept: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          id?: string
+          is_confirmed?: boolean
+          lead_id: string
+          note?: string | null
+          payment_date?: string
+          payment_method?: Database["public"]["Enums"]["payment_method"]
+          reference?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          amount_bob?: number | null
+          amount_usd?: number | null
+          concept?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          id?: string
+          is_confirmed?: boolean
+          lead_id?: string
+          note?: string | null
+          payment_date?: string
+          payment_method?: Database["public"]["Enums"]["payment_method"]
+          reference?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_payments_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_payments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_payments_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_payments_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_payments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_payments_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_state_history: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          from_state_id: string | null
+          id: string
+          note: string | null
+          to_state_id: string
+          vehicle_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          from_state_id?: string | null
+          id?: string
+          note?: string | null
+          to_state_id: string
+          vehicle_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          from_state_id?: string | null
+          id?: string
+          note?: string | null
+          to_state_id?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_state_history_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_state_history_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_state_history_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_state_history_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_state_transitions: {
+        Row: {
+          allowed_roles: Database["public"]["Enums"]["user_role"][] | null
+          created_at: string
+          created_by: string
+          from_state_id: string
+          id: string
+          to_state_id: string
+        }
+        Insert: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][] | null
+          created_at?: string
+          created_by: string
+          from_state_id: string
+          id?: string
+          to_state_id: string
+        }
+        Update: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][] | null
+          created_at?: string
+          created_by?: string
+          from_state_id?: string
+          id?: string
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_state_transitions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_state_transitions_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_state_transitions_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_states"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_states: {
+        Row: {
+          allowed_roles: Database["public"]["Enums"]["user_role"][]
+          color: string
+          created_at: string
+          created_by: string
+          description: string | null
+          icon: string | null
+          id: string
+          is_final: boolean
+          is_initial: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][]
+          color?: string
+          created_at?: string
+          created_by: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_final?: boolean
+          is_initial?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          allowed_roles?: Database["public"]["Enums"]["user_role"][]
+          color?: string
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_final?: boolean
+          is_initial?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_states_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_states_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicles: {
+        Row: {
+          auction_auto_state_id: string | null
+          auction_date: string | null
+          auction_end_at: string | null
+          auction_note: string | null
+          auction_processed_at: string | null
+          color: string | null
+          created_at: string
+          created_by: string
+          current_lead_id: string | null
+          current_state_id: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          image_url: string | null
+          image_url_2: string | null
+          image_url_3: string | null
+          image_url_4: string | null
+          image_url_5: string | null
+          location: string | null
+          lot: string
+          mileage: number | null
+          name: string
+          price: number | null
+          transmission: Database["public"]["Enums"]["transmission_type"] | null
+          updated_at: string
+          updated_by: string | null
+          year: number | null
+        }
+        Insert: {
+          auction_auto_state_id?: string | null
+          auction_date?: string | null
+          auction_end_at?: string | null
+          auction_note?: string | null
+          auction_processed_at?: string | null
+          color?: string | null
+          created_at?: string
+          created_by: string
+          current_lead_id?: string | null
+          current_state_id?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          image_url?: string | null
+          image_url_2?: string | null
+          image_url_3?: string | null
+          image_url_4?: string | null
+          image_url_5?: string | null
+          location?: string | null
+          lot: string
+          mileage?: number | null
+          name: string
+          price?: number | null
+          transmission?: Database["public"]["Enums"]["transmission_type"] | null
+          updated_at?: string
+          updated_by?: string | null
+          year?: number | null
+        }
+        Update: {
+          auction_auto_state_id?: string | null
+          auction_date?: string | null
+          auction_end_at?: string | null
+          auction_note?: string | null
+          auction_processed_at?: string | null
+          color?: string | null
+          created_at?: string
+          created_by?: string
+          current_lead_id?: string | null
+          current_state_id?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          image_url?: string | null
+          image_url_2?: string | null
+          image_url_3?: string | null
+          image_url_4?: string | null
+          image_url_5?: string | null
+          location?: string | null
+          lot?: string
+          mileage?: number | null
+          name?: string
+          price?: number | null
+          transmission?: Database["public"]["Enums"]["transmission_type"] | null
+          updated_at?: string
+          updated_by?: string | null
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicles_auction_auto_state_fk"
+            columns: ["auction_auto_state_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_current_lead_fk"
+            columns: ["current_lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_current_lead_fk"
+            columns: ["current_lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_current_state_fk"
+            columns: ["current_state_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_deleted_by_fkey"
+            columns: ["deleted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      leads_safe: {
+        Row: {
+          address: string | null
+          age: number | null
+          created_at: string | null
+          created_by: string | null
+          creator_seq: number | null
+          current_state_id: string | null
+          full_name: string | null
+          id: string | null
+          last_follow_up_at: string | null
+          notes: string | null
+          phone_visible: boolean | null
+          primary_phone: string | null
+          type: Database["public"]["Enums"]["lead_type"] | null
+          updated_at: string | null
+        }
+        Insert: {
+          address?: string | null
+          age?: number | null
+          created_at?: string | null
+          created_by?: string | null
+          creator_seq?: number | null
+          current_state_id?: string | null
+          full_name?: string | null
+          id?: string | null
+          last_follow_up_at?: string | null
+          notes?: string | null
+          phone_visible?: never
+          primary_phone?: never
+          type?: Database["public"]["Enums"]["lead_type"] | null
+          updated_at?: string | null
+        }
+        Update: {
+          address?: string | null
+          age?: number | null
+          created_at?: string | null
+          created_by?: string | null
+          creator_seq?: number | null
+          current_state_id?: string | null
+          full_name?: string | null
+          id?: string | null
+          last_follow_up_at?: string | null
+          notes?: string | null
+          phone_visible?: never
+          primary_phone?: never
+          type?: Database["public"]["Enums"]["lead_type"] | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_current_state_fk"
+            columns: ["current_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Functions: {
+      acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
+      authenticate_lead: {
+        Args: { p_password: string; p_phone: string }
+        Returns: string
+      }
+      can_access_lead: { Args: { p_lead_id: string }; Returns: boolean }
+      change_lead_state: {
+        Args: { p_lead_id: string; p_note?: string; p_to_state_id: string }
+        Returns: undefined
+      }
+      change_vehicle_state: {
+        Args: { p_note?: string; p_to_state_id: string; p_vehicle_id: string }
+        Returns: undefined
+      }
+      create_lead: {
+        Args: {
+          p_address?: string
+          p_age?: number
+          p_full_name: string
+          p_notes?: string
+          p_primary_phone: string
+          p_type?: Database["public"]["Enums"]["lead_type"]
+        }
+        Returns: Json
+      }
+      get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
+      get_lead_phone: { Args: { p_lead_id: string }; Returns: string }
+      get_lead_phones: { Args: { p_lead_id: string }; Returns: Json }
+      get_my_role: {
+        Args: never
+        Returns: Database["public"]["Enums"]["user_role"]
+      }
+      get_owner_id: { Args: never; Returns: string }
+      get_registration_open: { Args: never; Returns: boolean }
+      is_event_creator: { Args: { p_event_id: string }; Returns: boolean }
+      is_event_recipient: { Args: { p_event_id: string }; Returns: boolean }
+      is_lead_owner: { Args: { p_lead_id: string }; Returns: boolean }
+      link_vehicle_to_lead: {
+        Args: { p_lead_id: string; p_notes?: string; p_vehicle_id: string }
+        Returns: undefined
+      }
+      mark_all_notifications_read: { Args: never; Returns: undefined }
+      mark_notification_read: {
+        Args: { p_notification_id: string }
+        Returns: undefined
+      }
+      mask_phone: { Args: { p_phone: string }; Returns: string }
+      notify_auction_ended: {
+        Args: { p_vehicle_id: string }
+        Returns: undefined
+      }
+      notify_auctions_ending_soon: { Args: never; Returns: undefined }
+      notify_duplicate_lead_attempt: {
+        Args: { p_caller: string; p_existing_lead_id: string }
+        Returns: Json
+      }
+      notify_vehicle_state_change: {
+        Args: {
+          p_from_state_id: string
+          p_to_state_id: string
+          p_vehicle_id: string
+        }
+        Returns: undefined
+      }
+      process_ended_auctions: { Args: never; Returns: undefined }
+      rotate_lead_portal_password: {
+        Args: { p_lead_id: string }
+        Returns: string
+      }
+      set_user_blocked: {
+        Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
+        Returns: undefined
+      }
+      set_user_role: {
+        Args: {
+          p_role: Database["public"]["Enums"]["user_role"]
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      share_lead: {
+        Args: { p_advisor_id: string; p_lead_id: string }
+        Returns: undefined
+      }
+      unaccent: { Args: { "": string }; Returns: string }
+      unlink_vehicle_from_lead: {
+        Args: { p_notes?: string; p_vehicle_id: string }
+        Returns: undefined
+      }
+      unshare_lead: {
+        Args: { p_advisor_id: string; p_lead_id: string }
+        Returns: undefined
+      }
+      update_lead_phone: {
+        Args: { p_lead_id: string; p_new_phone: string }
+        Returns: Json
+      }
+      update_vehicle_price: {
+        Args: { p_price: number; p_vehicle_id: string }
+        Returns: undefined
+      }
+    }
+    Enums: {
+      event_visibility: "private" | "public" | "selected"
+      follow_up_status: "pending" | "completed" | "cancelled"
+      follow_up_type:
+        | "meeting"
+        | "call"
+        | "whatsapp"
+        | "email"
+        | "visit"
+        | "note"
+        | "other"
+      follow_up_visibility: "private" | "public"
+      lead_type: "prospect" | "client"
+      log_action:
+        | "lead_created"
+        | "lead_updated"
+        | "lead_deleted"
+        | "lead_transferred"
+        | "lead_shared"
+        | "lead_unshared"
+        | "lead_state_changed"
+        | "lead_password_changed"
+        | "lead_viewed_profile"
+        | "follow_up_created"
+        | "follow_up_updated"
+        | "follow_up_deleted"
+        | "vehicle_created"
+        | "vehicle_updated"
+        | "vehicle_deleted"
+        | "vehicle_state_changed"
+        | "vehicle_lead_linked"
+        | "vehicle_lead_unlinked"
+        | "vehicle_payment_created"
+        | "vehicle_payment_updated"
+        | "vehicle_payment_deleted"
+        | "quote_created"
+        | "quote_viewed"
+        | "state_created"
+        | "state_updated"
+        | "state_deleted"
+        | "transition_created"
+        | "transition_deleted"
+        | "event_created"
+        | "event_updated"
+        | "event_deleted"
+        | "user_blocked"
+        | "user_unblocked"
+        | "user_role_changed"
+        | "profile_updated"
+        | "login"
+        | "logout"
+        | "quote_constants_updated"
+      notification_type:
+        | "auction_ended"
+        | "auction_ending_soon"
+        | "vehicle_state_changed"
+        | "lead_state_changed"
+        | "lead_inactive"
+        | "payment_confirmed"
+        | "follow_up_reminder"
+        | "lead_shared"
+        | "general"
+      payment_method: "cash" | "transfer" | "card" | "check" | "other"
+      transmission_type: "automatic" | "manual" | "cvt" | "other"
+      user_role: "owner" | "admin" | "advisor"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      event_visibility: ["private", "public", "selected"],
+      follow_up_status: ["pending", "completed", "cancelled"],
+      follow_up_type: [
+        "meeting",
+        "call",
+        "whatsapp",
+        "email",
+        "visit",
+        "note",
+        "other",
+      ],
+      follow_up_visibility: ["private", "public"],
+      lead_type: ["prospect", "client"],
+      log_action: [
+        "lead_created",
+        "lead_updated",
+        "lead_deleted",
+        "lead_transferred",
+        "lead_shared",
+        "lead_unshared",
+        "lead_state_changed",
+        "lead_password_changed",
+        "lead_viewed_profile",
+        "follow_up_created",
+        "follow_up_updated",
+        "follow_up_deleted",
+        "vehicle_created",
+        "vehicle_updated",
+        "vehicle_deleted",
+        "vehicle_state_changed",
+        "vehicle_lead_linked",
+        "vehicle_lead_unlinked",
+        "vehicle_payment_created",
+        "vehicle_payment_updated",
+        "vehicle_payment_deleted",
+        "quote_created",
+        "quote_viewed",
+        "state_created",
+        "state_updated",
+        "state_deleted",
+        "transition_created",
+        "transition_deleted",
+        "event_created",
+        "event_updated",
+        "event_deleted",
+        "user_blocked",
+        "user_unblocked",
+        "user_role_changed",
+        "profile_updated",
+        "login",
+        "logout",
+        "quote_constants_updated",
+      ],
+      notification_type: [
+        "auction_ended",
+        "auction_ending_soon",
+        "vehicle_state_changed",
+        "lead_state_changed",
+        "lead_inactive",
+        "payment_confirmed",
+        "follow_up_reminder",
+        "lead_shared",
+        "general",
+      ],
+      payment_method: ["cash", "transfer", "card", "check", "other"],
+      transmission_type: ["automatic", "manual", "cvt", "other"],
+      user_role: ["owner", "admin", "advisor"],
+    },
+  },
+} as const
+
