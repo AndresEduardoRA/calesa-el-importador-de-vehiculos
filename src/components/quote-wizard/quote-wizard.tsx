@@ -422,8 +422,8 @@ export function QuoteWizard({
                       update({
                         vehicleType: key,
                         gasoline_dp_factor: nextDpFactor,
-                        ...(!nextHasDoc ? { documentation: 0 } : {}),
-                        ...(!nextHasHybrid ? { hybrid_export_cost: 0 } : {}),
+                        documentation: nextHasDoc ? defaults.documentation : 0,
+                        hybrid_export_cost: nextHasHybrid ? defaults.hybrid_export_cost : 0,
                       });
                     }}
                     className={cn(
