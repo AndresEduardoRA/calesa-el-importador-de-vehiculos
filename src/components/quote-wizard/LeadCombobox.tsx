@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ChevronDown, Loader2, Search, UserRound, X } from "lucide-react";
-import { searchLeads } from "@/app/(app)/cotizaciones/nuevo-flujo/actions";
+import { searchLeads } from "@/app/(app)/cotizaciones/nuevo/actions";
 
 type Lead = { id: string; full_name: string };
 

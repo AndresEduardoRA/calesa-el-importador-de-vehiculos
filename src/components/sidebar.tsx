@@ -34,7 +34,7 @@ export function Sidebar({ profile }: { profile: Profile }) {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-5 pb-8">
-        <Link href="/cotizaciones/nuevo-flujo" className="btn btn-primary w-full mb-6">
+        <Link href="/cotizaciones/nuevo" className="btn btn-primary w-full mb-6">
           <Plus size={16} /> Nueva cotización
         </Link>
 

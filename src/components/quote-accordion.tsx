@@ -243,7 +243,7 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
           {/* Actions */}
           <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
             <Link
-              href={`/cotizaciones/nuevo-flujo?${prefillParams.toString()}`}
+              href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
               className="btn btn-copper btn-sm"
             >
               <Copy size={13} /> Cotizar de nuevo

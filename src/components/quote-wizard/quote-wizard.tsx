@@ -16,8 +16,7 @@ import { computeQuote } from "@/lib/quote";
 import { fmtUsd, fmtBob, cn } from "@/lib/utils";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
 import { useScrapingStore } from "@/lib/stores/scraping-store";
-import { lookupVehicleByLot } from "@/app/(app)/cotizaciones/nuevo-flujo/actions";
-import { saveQuote } from "@/app/(app)/cotizaciones/nuevo/actions";
+import { lookupVehicleByLot, saveQuote } from "@/app/(app)/cotizaciones/nuevo/actions";
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
 import type { VehicleType, WizardPrefill, WizardState } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
@@ -720,7 +719,7 @@ export function QuoteWizard({
                 Garantía de participación
               </p>
               <p className="text-xs text-amber-600 dark:text-amber-400">
-                ≈ 15% del remate · cargo aparte, no incluido en el total
+                ≈ 15% del remate
               </p>
             </div>
             <span className="font-mono text-base font-bold text-amber-800 dark:text-amber-300">

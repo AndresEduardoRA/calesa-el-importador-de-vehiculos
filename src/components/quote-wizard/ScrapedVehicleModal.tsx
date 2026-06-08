@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Check, Loader2, X, ChevronLeft, ChevronRight } from "lucide-react";
 import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
-import { createVehicleFromScrapedData } from "@/app/(app)/cotizaciones/nuevo-flujo/actions";
+import { createVehicleFromScrapedData } from "@/app/(app)/cotizaciones/nuevo/actions";
 import type { LinkedVehicle } from "./types";
 
 export function ScrapedVehicleModal({

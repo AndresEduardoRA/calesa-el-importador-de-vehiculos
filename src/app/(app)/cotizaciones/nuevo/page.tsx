@@ -1,75 +1,119 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card } from "@/components/ui";
-import { QuoteCalculator } from "@/components/quote-calculator";
+import { QuoteWizard } from "@/components/quote-wizard/quote-wizard";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
-import type { QuoteInputs } from "@/lib/quote";
+import type { VehicleType, WizardPrefill } from "@/components/quote-wizard/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function CotizadorPage({
+function num(v: string | undefined): number | undefined {
+  if (!v) return undefined;
+  const n = Number(v);
+  return isNaN(n) ? undefined : n;
+}
+
+export default async function NuevoPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   await requireProfile();
-  const supabase = await createClient();
   const sp = await searchParams;
+  const supabase = await createClient();
 
-  const num = (k: string) => {
-    const v = Number(sp[k]);
-    return Number.isFinite(v) && v > 0 ? v : undefined;
-  };
-  const overrides: Partial<QuoteInputs> = Object.fromEntries(
-    (
-      [
-        "auction", "fob_or_msrp", "crane", "transport",
-        "commission", "documentation", "hybrid_export_cost",
-        "blue_dollar", "official_dollar",
-      ] as const
-    )
-      .map((k) => [k, num(k)])
-      .filter(([, v]) => v !== undefined),
-  );
-  const initialVehicleId = sp.vehicle_id ?? "";
-  const initialLeadId = sp.lead_id ?? "";
+  const [{ data: settings }, { data: vehicles }, { data: leads }] =
+    await Promise.all([
+      supabase
+        .from("app_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle<AppSettings>(),
+      supabase
+        .from("vehicles")
+        .select("id, name, lot")
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false })
+        .returns<Pick<Vehicle, "id" | "name" | "lot">[]>(),
+      supabase
+        .from("leads_safe")
+        .select("id, full_name")
+        .order("full_name")
+        .returns<Pick<LeadSafe, "id" | "full_name">[]>(),
+    ]);
 
-  const [{ data: settings }, { data: vehicles }, { data: leads }] = await Promise.all([
-    supabase.from("app_settings").select("*").eq("id", 1).maybeSingle<AppSettings>(),
-    supabase
-      .from("vehicles")
-      .select("id, name, lot")
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .returns<Pick<Vehicle, "id" | "name" | "lot">[]>(),
-    supabase
-      .from("leads_safe")
-      .select("id, full_name")
-      .order("full_name")
-      .returns<Pick<LeadSafe, "id" | "full_name">[]>(),
-  ]);
+  const VALID_VEHICLE_TYPES: VehicleType[] = ["auto", "moto", "hybrid", "usa_chile"];
+
+  const hasPrefill = !!sp.auction;
+  const prefill: WizardPrefill | undefined = hasPrefill
+    ? {
+        state: {
+          auction: num(sp.auction) ?? 0,
+          fob_or_msrp: num(sp.fob_or_msrp) ?? 0,
+          crane: num(sp.crane) ?? 0,
+          transport: num(sp.transport) ?? 0,
+          commission: num(sp.commission),
+          documentation: num(sp.documentation),
+          hybrid_export_cost: num(sp.hybrid_export_cost) ?? 0,
+          blue_dollar: num(sp.blue_dollar),
+          official_dollar: num(sp.official_dollar),
+          fees_percent: num(sp.fees_percent),
+          transfer_percent: num(sp.transfer_percent),
+          ...(sp.vehicle_type && VALID_VEHICLE_TYPES.includes(sp.vehicle_type as VehicleType)
+            ? { vehicleType: sp.vehicle_type as VehicleType }
+            : {}),
+          gasoline_dp_factor: num(sp.gasoline_dp_factor),
+          flete: num(sp.flete),
+          sure_percent: num(sp.sure_percent),
+          gto_pto: num(sp.gto_pto),
+          gto_garage: num(sp.gto_garage),
+          utility: num(sp.utility),
+          ga_percent: num(sp.ga_percent),
+          iva_percent: num(sp.iva_percent),
+          ice_percent: num(sp.ice_percent),
+          policy_garage_invoice: num(sp.policy_garage_invoice),
+          policy_agencia: num(sp.policy_agencia),
+          policy_gas_and_sao: num(sp.policy_gas_and_sao),
+          policy_sales_invoice: num(sp.policy_sales_invoice),
+          policy_storage: num(sp.policy_storage),
+          ...(sp.vehicle_id && sp.vehicle_name && sp.vehicle_lot
+            ? {
+                linkedVehicle: {
+                  id: sp.vehicle_id,
+                  name: sp.vehicle_name,
+                  lot: sp.vehicle_lot,
+                  image_url: sp.vehicle_image ?? null,
+                },
+                lotOrUrl: sp.vehicle_lot,
+              }
+            : {}),
+          ...(sp.lead_id ? { leadId: sp.lead_id } : {}),
+        },
+        lead: sp.lead_id && sp.lead_name
+          ? { id: sp.lead_id, name: sp.lead_name }
+          : undefined,
+      }
+    : undefined;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        kicker="Herramienta"
+        kicker="Nueva cotización"
         title="Cotizador de importación"
-        subtitle="Calcula el costo total de importar un vehículo a Bolivia. Los resultados se actualizan en tiempo real."
+        subtitle="Calcula el costo total de importar un vehículo. Todos los valores son editables antes de guardar."
       />
       {settings ? (
-        <QuoteCalculator
+        <QuoteWizard
           settings={settings}
           vehicles={vehicles ?? []}
           leads={leads ?? []}
-          overrides={overrides}
-          initialVehicleId={initialVehicleId}
-          initialLeadId={initialLeadId}
+          prefill={prefill}
         />
       ) : (
         <Card className="p-6">
           <p className="text-sm text-(--color-ink-soft)">
-            No se encontró la configuración de costos. Pide al dueño que la inicialice en
-            Configuración.
+            No se encontró la configuración de costos. Pide al dueño que la
+            inicialice en Configuración.
           </p>
         </Card>
       )}
