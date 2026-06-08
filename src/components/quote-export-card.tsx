@@ -1,805 +1,462 @@
-import { fmtUsd, fmtBob } from "@/lib/utils";
+import type { CSSProperties } from "react";
 
-export type QuoteExportData = {
-  logoUrl?: string | null;
-  quoteId: string;
-  createdAt: string;
-  createdByHandle: string | null;
-  createdByName: string | null;
-  vehicle: {
-    name: string;
-    lot: string;
-    year: number | null;
-    image_url: string | null;
-  } | null;
-  lead: { full_name: string } | null;
-  auction: number;
-  fob_or_msrp: number;
-  crane: number;
-  transport: number;
-  commission: number;
-  documentation: number;
-  hybrid_export_cost: number;
-  blue_dollar: number;
-  official_dollar: number;
-  computed_fees: number | null;
-  computed_transfer_usa: number | null;
-  computed_cif: number | null;
-  computed_tax_ga: number | null;
-  computed_tax_iva: number | null;
-  computed_tax_ice: number | null;
-  computed_tax_total: number | null;
-  computed_policy: number | null;
-  computed_total_usd: number | null;
-  computed_total_bob: number | null;
-  computed_total_usd_blue: number | null;
+// ─────────────────────────────────────────────────────────────────────────
+// TIPOS DE DATOS  (CRUD completo: edita / agrega / quita ítems y grupos)
+// ─────────────────────────────────────────────────────────────────────────
+export type QuoteLineItem = {
+  /** Concepto (columna izquierda) */
+  label: string;
+  /** Monto en USD */
+  value: number;
+  /** Descripción (columna teal) */
+  description: string;
+  /** Color de la celda de valor; si omitido usa defaultValueAccent del grupo */
+  valueAccent?: "yellow" | "green" | "orange";
 };
 
-// ── shared style tokens ────────────────────────────────────────────────────
-const DARK = "#1e3a5f";
-const GOLD = "#c8a002";
-const LIGHT_BG = "#f7f9fb";
-const BORDER = "#dde3ea";
+export type QuoteGroup = {
+  items: QuoteLineItem[];
+  /** "Paralelo" | "Oficial" */
+  tipoCambio: string;
+  /** Tipo de cambio numérico, ej. 9.6 / 6.97 */
+  rate: number;
+  /** Plazo de pago, ej. "2 días" / "7 días" / "3½ a 4 meses" */
+  plazo: string;
+  /** Acento de color para las celdas de cambio/plazo */
+  accent: "parallel" | "official";
+  /** Color por defecto para celdas de valor en el grupo */
+  defaultValueAccent?: "yellow" | "green" | "orange";
+  /** Color de las celdas de tipo de cambio (solo relevante para accent "parallel") */
+  exchangeColor?: "yellow" | "green";
+  /** Color de la celda de plazo (solo relevante para accent "parallel") */
+  plazoColor?: "yellow" | "green";
+};
+
+export type QuoteExportData = {
+  /** Para nombre del archivo descargado */
+  quoteId: string;
+  logoUrl?: string | null;
+  /** Foto del vehículo — se muestra como banner superior si se provee */
+  vehicleImageUrl?: string | null;
+  /** Fecha ya formateada, ej. "Sunday, June 07, 2026" */
+  date: string;
+  /** Título superior centrado, ej. "COTIZACIÓN HÍBRIDOS Y ELÉCTRICOS" */
+  category: string;
+  /** Título del vehículo, ej. "2025 TOYOTA COROLLA LE (HIBRIDO)" */
+  title: string;
+  /** Iniciales / nombre del asesor, ej. "D.B." */
+  asesor: string;
+  groups: QuoteGroup[];
+  /** Total en dólares, ej. 25720 */
+  totalUsd: number;
+  /** Total en bolivianos, ej. 246910 */
+  totalBob: number;
+  /** Nota junto al total, ej. "Todo con papeles, fuera de Aduana Nacional (No incluye reparación)" */
+  totalNote: string;
+  /** Nota referencial inferior */
+  disclaimer: string;
+  /** Etiqueta de garantía, ej. "15% GARANTIA PARA PARTICIPACION:" */
+  garantiaLabel: string;
+  /** Monto de garantía en USD, ej. 1500 */
+  garantiaValue: number;
+};
+
+// ─────────────────────────────────────────────────────────────────────────
+// PALETA (extraída de la imagen)
+// ─────────────────────────────────────────────────────────────────────────
+const NAVY = "#1e3a5f";
+const ORANGE = "#f5a623"; // celdas de monto y cambio "Oficial"
+const TEAL = "#31869B"; // celdas de descripción
+const GREEN = "#92D050"; // cambio/plazo "Paralelo"
+const RED = "#C0504D"; // header "Tipo $ Cambio"
+const YELLOW_DARK = "#FFFF00"; // header "Plazos Pagos" — amarillo acentuado
+const YELLOW = "#ffff99"; // celdas paralelo
+const NOTE_BG = "#1F497D"; // barra de nota
+const GRID = "#1a1a1a"; // líneas de la planilla
 const FONT = "Arial, Helvetica, sans-serif";
-const FONT_HEADING = "Georgia, 'Times New Roman', serif";
 
-// ── payment period accent colors ───────────────────────────────────────────
-// 2 días → amber (urgente, paralelo)
-const P2_COLOR = "#b45309"; // amber-700
-const P2_BG = "#fffbeb";
-const P2_BORDER = "#fcd34d";
-// 7 días → teal (paralelo)
-const P7_COLOR = "#0f766e"; // teal-700
-const P7_BG = "#f0fdfa";
-const P7_BORDER = "#5eead4";
-// póliza → dark navy (oficial)
-const PP_COLOR = DARK;
-const PP_BG = "#eff6ff";
-const PP_BORDER = "#93c5fd";
+// anchos de columna (suman 960)
+const COLS = [270, 110, 290, 95, 70, 125];
 
-function fmt(n: number | null | undefined): string {
-  if (n == null || n === 0) return "—";
-  return fmtUsd(n);
+// ─────────────────────────────────────────────────────────────────────────
+// FORMATO DE NÚMEROS  (a la usanza de la imagen)
+// ─────────────────────────────────────────────────────────────────────────
+const n = (v: number) => Math.round(v).toLocaleString("en-US");
+const fmtItem = (v: number) => `${n(v)} $`; // "10,000 $"
+const fmtUsd = (v: number) => `$${n(v)}`; // "$25,720"
+const fmtBob = (v: number) => `Bs${n(v)}`; // "Bs246,910"
+
+// ─────────────────────────────────────────────────────────────────────────
+// ESTILOS DE CELDA
+// ─────────────────────────────────────────────────────────────────────────
+const base: CSSProperties = {
+  border: `1px solid ${GRID}`,
+  padding: "5px 10px",
+  fontFamily: FONT,
+  verticalAlign: "middle",
+};
+
+const headerCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  fontWeight: 700,
+  fontSize: 15,
+  color: "#111",
+  whiteSpace: "nowrap",
+};
+
+const titleCell: CSSProperties = {
+  ...base,
+  background: NAVY,
+  color: "#ffffff",
+  fontWeight: 900,
+  fontSize: 24,
+  letterSpacing: "0.01em",
+  padding: "8px 14px",
+};
+
+const tipoCambioHeader: CSSProperties = {
+  ...base,
+  background: RED,
+  color: "#ffffff",
+  fontWeight: 800,
+  fontSize: 13,
+  textAlign: "center",
+};
+
+const plazosHeader: CSSProperties = {
+  ...base,
+  background: YELLOW_DARK,
+  color: "#1a1a1a",
+  fontWeight: 800,
+  fontSize: 13,
+  textAlign: "center",
+};
+
+const labelCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 17,
+  fontWeight: 400,
+};
+
+function valueCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
+  return {
+    ...base,
+    background: accent === "yellow" ? YELLOW : accent === "green" ? GREEN : ORANGE,
+    color: "#1a1a1a",
+    fontSize: 16,
+    fontWeight: 700,
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+  };
 }
 
-function initials(name: string): string {
-  return name
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
+const descCell: CSSProperties = {
+  ...base,
+  background: TEAL,
+  color: "#ffffff",
+  fontSize: 12.5,
+  fontWeight: 700,
+};
+
+function exchangeCell(accent: QuoteGroup["accent"], exchangeColor?: "yellow" | "green"): CSSProperties {
+  return {
+    ...base,
+    background: accent === "official" ? ORANGE : exchangeColor === "green" ? GREEN : YELLOW,
+    color: "#1a1a1a",
+    fontSize: 14,
+    fontWeight: 800,
+    textAlign: "center",
+  };
 }
 
-/** Encabezado de columna con badge de plazo y tipo de cambio */
-function ColTitle({
-  children,
-  badge,
-  badgeBg,
-  badgeColor,
-  accentColor,
-  tcLabel,
-}: {
-  children: string;
-  badge: string;
-  badgeBg: string;
-  badgeColor: string;
-  accentColor: string;
-  tcLabel: string;
-}) {
+function plazoCellStyle(accent: QuoteGroup["accent"], plazoColor?: "yellow" | "green"): CSSProperties {
+  return {
+    ...base,
+    background: accent === "official" ? ORANGE : plazoColor === "yellow" ? YELLOW : GREEN,
+    color: "#1a1a1a",
+    fontSize: 13,
+    fontWeight: 800,
+    textAlign: "center",
+  };
+}
+
+const totalLabelCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 19,
+  fontWeight: 900,
+  textAlign: "center",
+  padding: "14px 10px",
+};
+
+const totalValueCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 19,
+  fontWeight: 900,
+  textAlign: "center",
+  fontVariantNumeric: "tabular-nums",
+};
+
+const totalNoteCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 14,
+  fontWeight: 700,
+  textAlign: "center",
+  lineHeight: 1.25,
+};
+
+const logoCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  textAlign: "center",
+};
+
+const noteCell: CSSProperties = {
+  ...base,
+  background: NOTE_BG,
+  color: "#ffffff",
+  fontSize: 12.5,
+  fontWeight: 700,
+  lineHeight: 1.35,
+};
+
+const bobLabelCell: CSSProperties = {
+  ...base,
+  background: "#fde9c8",
+  color: "#1a1a1a",
+  fontSize: 14,
+  fontWeight: 900,
+  textAlign: "center",
+};
+
+const bobValueCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 16,
+  fontWeight: 900,
+  textAlign: "center",
+  fontVariantNumeric: "tabular-nums",
+};
+
+const garantiaLabelCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 13,
+  fontWeight: 800,
+  textAlign: "center",
+};
+
+const garantiaValueCell: CSSProperties = {
+  ...base,
+  background: "#ffffff",
+  color: "#111",
+  fontSize: 16,
+  fontWeight: 900,
+  textAlign: "center",
+  fontVariantNumeric: "tabular-nums",
+};
+
+// ─────────────────────────────────────────────────────────────────────────
+// LOGO (fallback de marca si no se pasa logoUrl)
+// ─────────────────────────────────────────────────────────────────────────
+function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
+  if (logoUrl) {
+    return (
+      <img
+        src={logoUrl}
+        alt="El Importador"
+        style={{ height: 54, objectFit: "contain", display: "inline-block" }}
+      />
+    );
+  }
   return (
     <div
       style={{
-        marginBottom: 10,
-        paddingBottom: 8,
-        borderBottom: `2px solid ${accentColor}`,
+        display: "inline-block",
+        border: `2px solid ${NAVY}`,
+        borderRadius: 4,
+        padding: "4px 12px 6px",
+        background: "#ffffff",
+        textAlign: "center",
+        lineHeight: 1,
       }}
     >
-      {/* plazo badge */}
-      <span
-        style={{
-          display: "inline-block",
-          background: badgeBg,
-          color: badgeColor,
-          fontSize: 9,
-          fontWeight: 700,
-          letterSpacing: "0.08em",
-          textTransform: "uppercase",
-          padding: "2px 8px",
-          borderRadius: 10,
-          border: `1px solid ${accentColor}`,
-          fontFamily: FONT,
-          marginBottom: 5,
-        }}
-      >
-        {badge}
-      </span>
-      {/* col label */}
-      <div
-        style={{
-          fontSize: 9,
-          fontWeight: 700,
-          letterSpacing: "0.1em",
-          textTransform: "uppercase",
-          color: "#8fa3b1",
-          fontFamily: FONT,
-        }}
-      >
-        {children}
-      </div>
-      {/* tipo de cambio label */}
-      <div
-        style={{
-          fontSize: 9,
-          color: badgeColor,
-          fontWeight: 600,
-          fontFamily: FONT,
-          marginTop: 1,
-        }}
-      >
-        {tcLabel}
-      </div>
-    </div>
-  );
-}
-
-function Row({
-  label,
-  value,
-  highlight = false,
-}: {
-  label: string;
-  value: string;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "baseline",
-        padding: "4px 0",
-        borderBottom: "1px solid #f0f3f5",
-      }}
-    >
-      <span
-        style={{
-          fontSize: 11,
-          color: highlight ? "#1a202c" : "#4a5568",
-          fontWeight: highlight ? 700 : 400,
-          fontFamily: FONT,
-        }}
-      >
-        {label}
-      </span>
-      <span
-        style={{
-          fontSize: 11,
-          color: highlight ? DARK : "#1a202c",
-          fontWeight: 700,
-          fontVariantNumeric: "tabular-nums",
-          fontFamily: FONT,
-        }}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function TotalBlock({
-  label,
-  value,
-  sub,
-  gold = false,
-}: {
-  label: string;
-  value: string;
-  sub: string;
-  gold?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        flex: 1,
-        padding: "14px 18px",
-        borderRight: `1px solid ${BORDER}`,
-      }}
-    >
-      <div
-        style={{
-          fontSize: 9,
-          fontWeight: 700,
-          textTransform: "uppercase",
-          letterSpacing: "0.1em",
-          color: "#8fa3b1",
-          marginBottom: 3,
-          fontFamily: FONT,
-        }}
-      >
-        {label}
-      </div>
-      <div
-        style={{
-          fontSize: 22,
-          fontWeight: 900,
-          color: gold ? GOLD : DARK,
-          lineHeight: 1,
-          fontFamily: FONT_HEADING,
-          fontVariantNumeric: "tabular-nums",
-        }}
-      >
-        {value}
-      </div>
-      <div
-        style={{
-          fontSize: 9,
-          color: "#8fa3b1",
-          marginTop: 3,
-          fontFamily: FONT,
-        }}
-      >
-        {sub}
-      </div>
-    </div>
-  );
-}
-
-export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
-  const shortId = d.quoteId.slice(0, 8).toUpperCase();
-  const date = new Date(d.createdAt).toLocaleDateString("es-BO", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-
-  const vehicleLabel = d.vehicle
-    ? `${d.vehicle.name}${d.vehicle.year ? ` (${d.vehicle.year})` : ""}`
-    : null;
-
-  const advisorLine = d.createdByHandle
-    ? `@${d.createdByHandle}`
-    : (d.createdByName ?? "Asesor");
-
-  return (
-    <div
-      style={{
-        width: 960,
-        backgroundColor: "#ffffff",
-        fontFamily: FONT,
-        color: "#1a1a1a",
-        borderRadius: 12,
-        overflow: "hidden",
-        border: `1px solid ${BORDER}`,
-      }}
-    >
-      {/* ── CLIENT BAR ──────────────────────────────────────────────────── */}
-      {d.lead && (
-        <div
-          style={{
-            background: "#eef4fa",
-            borderBottom: `1px solid ${BORDER}`,
-            padding: "7px 18px",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: "50%",
-              background: DARK,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 10,
-              fontWeight: 700,
-              color: "#f5c842",
-              flexShrink: 0,
-              fontFamily: FONT,
-            }}
-          >
-            {initials(d.lead.full_name)}
-          </div>
-          <div>
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: DARK,
-                fontFamily: FONT,
-              }}
-            >
-              {d.lead.full_name}
-            </div>
-            <div style={{ fontSize: 9, color: "#8fa3b1", fontFamily: FONT }}>
-              Cliente · Cotización personalizada
-            </div>
-          </div>
-          <div style={{ marginLeft: "auto" }}>
-            <span
-              style={{
-                background: "#dce8f5",
-                color: DARK,
-                fontSize: 9,
-                fontWeight: 700,
-                padding: "2px 8px",
-                borderRadius: 10,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                fontFamily: FONT,
-              }}
-            >
-              Cotización referencial
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* ── TOP: vehicle photo + dark header panel ──────────────────────── */}
-      <div style={{ display: "flex", height: 210 }}>
-        {d.vehicle?.image_url && (
-          <div
-            style={{
-              width: 300,
-              flexShrink: 0,
-              position: "relative",
-              overflow: "hidden",
-              background: "linear-gradient(135deg, #1a1a2e, #16213e)",
-            }}
-          >
-            <img
-              src={d.vehicle.image_url}
-              alt={vehicleLabel ?? "Vehículo"}
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                display: "block",
-                opacity: 0.92,
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                background:
-                  "linear-gradient(90deg, transparent 55%, #1e3a5f 100%)",
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                top: 10,
-                left: 10,
-                background: "rgba(0,0,0,0.6)",
-                color: "#f5c842",
-                fontSize: 9,
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                padding: "3px 8px",
-                borderRadius: 4,
-                border: "1px solid rgba(245,200,66,0.35)",
-                fontFamily: FONT,
-              }}
-            >
-              Lote #{d.vehicle.lot}
-            </div>
-          </div>
-        )}
-
-        <div
-          style={{
-            flex: 1,
-            background: `linear-gradient(135deg, ${DARK} 0%, #0d2137 100%)`,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            padding: "18px 24px",
-            position: "relative",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              position: "absolute",
-              right: -20,
-              top: -20,
-              width: 140,
-              height: 140,
-              borderRadius: "50%",
-              background: "rgba(255,255,255,0.04)",
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              right: 30,
-              bottom: -30,
-              width: 90,
-              height: 90,
-              borderRadius: "50%",
-              background: "rgba(255,255,255,0.03)",
-            }}
-          />
-
-          <div style={{ position: "relative" }}>
-            <div
-              style={{
-                display: "inline-block",
-                background: "#ffffff",
-                borderRadius: 6,
-                padding: "5px 10px",
-                lineHeight: 0,
-              }}
-            >
-              {d.logoUrl && (
-                <img
-                  src={d.logoUrl}
-                  alt="El Importador"
-                  style={{ height: 30, display: "block", objectFit: "contain" }}
-                />
-              )}
-            </div>
-          </div>
-
-          <div style={{ position: "relative" }}>
-            {vehicleLabel ? (
-              <>
-                <div
-                  style={{
-                    fontSize: 26,
-                    fontWeight: 900,
-                    color: "#ffffff",
-                    lineHeight: 1.1,
-                    letterSpacing: "-0.02em",
-                    fontFamily: FONT_HEADING,
-                  }}
-                >
-                  {vehicleLabel}
-                </div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: "rgba(255,255,255,0.45)",
-                    marginTop: 3,
-                    fontFamily: FONT,
-                    fontWeight: 300,
-                  }}
-                >
-                  Importación USA → Bolivia
-                </div>
-              </>
-            ) : (
-              <div
-                style={{
-                  fontSize: 20,
-                  fontWeight: 700,
-                  color: "#ffffff",
-                  fontFamily: FONT_HEADING,
-                }}
-              >
-                Cotización de importación
-              </div>
-            )}
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              gap: 8,
-              flexWrap: "wrap",
-              position: "relative",
-            }}
-          >
-            {[
-              { icon: "📅", label: date },
-              ...(d.blue_dollar > 0
-                ? [{ icon: "🇺🇸", label: `Paralelo: ${d.blue_dollar} BOB` }]
-                : []),
-              ...(d.official_dollar > 0
-                ? [{ icon: "🏦", label: `Oficial: ${d.official_dollar} BOB` }]
-                : []),
-            ].map((p, i) => (
-              <div
-                key={i}
-                style={{
-                  background: "rgba(255,255,255,0.08)",
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  borderRadius: 20,
-                  padding: "3px 10px",
-                  fontSize: 10,
-                  color: "rgba(255,255,255,0.75)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 5,
-                  fontFamily: FONT,
-                }}
-              >
-                <span>{p.icon}</span>
-                <span>{p.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <div
-            style={{
-              fontSize: 9,
-              color: "rgba(255,255,255,0.3)",
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              fontFamily: FONT,
-              position: "relative",
-            }}
-          >
-            Cotización #{shortId} · Referencial
-          </div>
-        </div>
-      </div>
-
-      {/* ── BODY: 3 columns por plazo de pago ───────────────────────────── */}
-      <div style={{ display: "flex", borderTop: `1px solid ${BORDER}` }}>
-        {/* ── Col 1: Pago en 2 días (paralelo) ────────────────────────── */}
-        <div
-          style={{
-            flex: 1,
-            padding: "14px 16px",
-            borderRight: `1px solid ${BORDER}`,
-            background: "#fff",
-          }}
-        >
-          <ColTitle
-            badge="Pago en 2 días"
-            badgeBg={P2_BG}
-            badgeColor={P2_COLOR}
-            accentColor={P2_BORDER}
-            tcLabel="T/C paralelo"
-          >
-            Compra en subasta
-          </ColTitle>
-          <Row label="Remate / Subasta" value={fmt(d.auction)} />
-          <Row label="Fees de subasta" value={fmt(d.computed_fees)} />
-          <Row
-            label="Transferencia a USA"
-            value={fmt(d.computed_transfer_usa)}
-          />
-        </div>
-
-        {/* ── Col 2: Pago en 7 días (paralelo) ────────────────────────── */}
-        <div
-          style={{
-            flex: 1,
-            padding: "14px 16px",
-            borderRight: `1px solid ${BORDER}`,
-            background: "#fff",
-          }}
-        >
-          <ColTitle
-            badge="Pago en 7 días"
-            badgeBg={P7_BG}
-            badgeColor={P7_COLOR}
-            accentColor={P7_BORDER}
-            tcLabel="T/C paralelo"
-          >
-            Logística &amp; Servicios
-          </ColTitle>
-          <Row label="Grúa" value={fmt(d.crane)} />
-          <Row label="Transporte" value={fmt(d.transport)} />
-          {d.hybrid_export_cost > 0 && (
-            <Row label="Recargo híbrido" value={fmt(d.hybrid_export_cost)} />
-          )}
-          <Row label="Comisión de gestión" value={fmt(d.commission)} />
-          <Row label="Documentación (AP+IBM)" value={fmt(d.documentation)} />
-        </div>
-
-        {/* ── Col 3: Póliza — 4 a 4.5 meses (oficial) ─────────────────── */}
-        <div
-          style={{
-            flex: 1,
-            padding: "14px 16px",
-            background: "#fff",
-          }}
-        >
-          <ColTitle
-            badge="Póliza: 4 – 4½ meses"
-            badgeBg={PP_BG}
-            badgeColor={PP_COLOR}
-            accentColor={PP_BORDER}
-            tcLabel="T/C oficial"
-          >
-            Aduana &amp; Impuestos
-          </ColTitle>
-          <Row label="Seguro (CIF)" value={fmt(d.computed_cif)} />
-          <Row label="Póliza de despacho" value={fmt(d.computed_policy)} />
-          <Row label="GA (Gravamen Aduanero)" value={fmt(d.computed_tax_ga)} />
-          <Row label="IVA" value={fmt(d.computed_tax_iva)} />
-          {d.computed_tax_ice != null && d.computed_tax_ice > 0 && (
-            <Row label="ICE" value={fmt(d.computed_tax_ice)} />
-          )}
-          <Row
-            label="Total impuestos"
-            value={fmt(d.computed_tax_total)}
-            highlight
-          />
-
-          {/* proceso info box — moved from col 2, slimmed down */}
-          <div
-            style={{
-              marginTop: 10,
-              background: LIGHT_BG,
-              borderRadius: 6,
-              padding: "8px 10px",
-              borderLeft: `3px solid ${DARK}`,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 9,
-                fontWeight: 700,
-                color: DARK,
-                textTransform: "uppercase",
-                letterSpacing: "0.08em",
-                marginBottom: 3,
-                fontFamily: FONT,
-              }}
-            >
-              ✓ Todo con papeles — Fuera de Aduana
-            </div>
-            <div
-              style={{
-                fontSize: 9,
-                color: "#8fa3b1",
-                fontFamily: FONT,
-              }}
-            >
-              No incluye reparaciones
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── FOOTER: totals + advisor ─────────────────────────────────────── */}
       <div
         style={{
           display: "flex",
-          borderTop: `2px solid ${DARK}`,
-          background: LIGHT_BG,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 5,
+          marginBottom: 3,
         }}
       >
-        <TotalBlock
-          label="Total USD"
-          value={fmt(d.computed_total_usd)}
-          sub="Dólares americanos (oficial)"
-        />
-        <TotalBlock
-          label="Total USD paralelo"
-          value={fmt(d.computed_total_usd_blue)}
-          sub={`Al cambio paralelo ${d.blue_dollar} BOB`}
-        />
-        <div
+        {/* bandera Bolivia */}
+        <span style={{ display: "inline-flex", border: "1px solid #999" }}>
+          <span style={{ width: 8, height: 9, background: "#d52b1e" }} />
+          <span style={{ width: 8, height: 9, background: "#f9e300" }} />
+          <span style={{ width: 8, height: 9, background: "#007a33" }} />
+        </span>
+        <span
           style={{
-            flex: 1,
-            padding: "14px 18px",
-            borderRight: `1px solid ${BORDER}`,
+            fontFamily: FONT,
+            fontSize: 8,
+            fontWeight: 700,
+            letterSpacing: "0.12em",
+            color: "#444",
           }}
         >
-          <div
-            style={{
-              fontSize: 9,
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.1em",
-              color: "#8fa3b1",
-              marginBottom: 3,
-              fontFamily: FONT,
-            }}
-          >
-            Total BOB
-          </div>
-          <div
-            style={{
-              fontSize: 22,
-              fontWeight: 900,
-              color: GOLD,
-              lineHeight: 1,
-              fontFamily: FONT_HEADING,
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {fmtBob(d.computed_total_bob)}
-          </div>
-          <div
-            style={{
-              fontSize: 9,
-              color: "#8fa3b1",
-              marginTop: 3,
-              fontFamily: FONT,
-            }}
-          >
-            Bolivianos · cambio paralelo {d.blue_dollar}
-          </div>
-        </div>
-
-        <div
-          style={{
-            minWidth: 140,
-            padding: "14px 18px",
-            background: DARK,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "flex-end",
-            gap: 2,
-          }}
-        >
-          <div
-            style={{
-              fontSize: 9,
-              color: "rgba(255,255,255,0.45)",
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              fontFamily: FONT,
-            }}
-          >
-            Asesor
-          </div>
-          <div
-            style={{
-              fontSize: 17,
-              fontWeight: 900,
-              color: "#f5c842",
-              letterSpacing: "0.02em",
-              fontFamily: FONT_HEADING,
-              textAlign: "right",
-            }}
-          >
-            {advisorLine}
-          </div>
-          {d.createdByHandle && d.createdByName && (
-            <div
-              style={{
-                fontSize: 10,
-                color: "rgba(255,255,255,0.5)",
-                fontFamily: FONT,
-                textAlign: "right",
-              }}
-            >
-              {d.createdByName}
-            </div>
-          )}
-          <div
-            style={{
-              fontSize: 9,
-              color: "rgba(255,255,255,0.25)",
-              fontFamily: FONT,
-              marginTop: 4,
-              textAlign: "right",
-            }}
-          >
-            El Importador de vehículos · Bolivia
-          </div>
-        </div>
+          BOLIVIA
+        </span>
       </div>
-
-      {/* ── DISCLAIMER ──────────────────────────────────────────────────── */}
       <div
         style={{
-          background: "#eef2f6",
-          borderTop: `1px solid ${BORDER}`,
-          padding: "6px 18px",
-          fontSize: 9,
-          color: "#8fa3b1",
-          lineHeight: 1.5,
-          fontFamily: FONT,
+          fontFamily: "Georgia, 'Times New Roman', serif",
+          fontSize: 20,
+          fontWeight: 700,
+          fontStyle: "italic",
+          color: NAVY,
         }}
       >
-        ⓘ Cotización referencial generada el {date}. Los valores dependen del
-        resultado final de la subasta y el tipo de cambio vigente al momento del
-        pago. No incluye reparaciones ni modificaciones.
+        El Importador
       </div>
+      <div
+        style={{
+          fontFamily: FONT,
+          fontSize: 9,
+          fontWeight: 600,
+          letterSpacing: "0.3em",
+          color: "#c0392b",
+        }}
+      >
+        de vehículos
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// COMPONENTE
+// ─────────────────────────────────────────────────────────────────────────
+export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
+  return (
+    <div style={{ width: 960, fontFamily: FONT, background: "#ffffff" }}>
+      {d.vehicleImageUrl && (
+        <img
+          src={d.vehicleImageUrl}
+          alt=""
+          style={{ width: "100%", height: 380, objectFit: "cover", display: "block" }}
+        />
+      )}
+    <table
+      style={{
+        width: 960,
+        borderCollapse: "collapse",
+        background: "#ffffff",
+        tableLayout: "fixed",
+        fontFamily: FONT,
+      }}
+    >
+      <colgroup>
+        {COLS.map((w, i) => (
+          <col key={i} style={{ width: w }} />
+        ))}
+      </colgroup>
+
+      <tbody>
+        {/* ── Fila 1: fecha / categoría / asesor ──────────────────────── */}
+        <tr>
+          <td style={headerCell}>{d.date}</td>
+          <td
+            colSpan={2}
+            style={{ ...headerCell, textAlign: "center", fontSize: 16 }}
+          >
+            {d.category}
+          </td>
+          <td style={{ ...headerCell, textAlign: "right" }}>Asesor:</td>
+          <td
+            colSpan={2}
+            style={{ ...headerCell, textAlign: "center", fontSize: 18 }}
+          >
+            {d.asesor}
+          </td>
+        </tr>
+
+        {/* ── Fila 2: título vehículo + headers de cambio/plazo ───────── */}
+        <tr>
+          <td colSpan={3} style={titleCell}>
+            {d.title}
+          </td>
+          <td colSpan={2} style={tipoCambioHeader}>
+            Tipo $ Cambio
+          </td>
+          <td style={plazosHeader}>Plazos Pagos</td>
+        </tr>
+
+        {/* ── Filas de ítems agrupadas ─────────────────────────────────── */}
+        {d.groups.map((g, gi) =>
+          g.items.map((it, ii) => (
+            <tr key={`${gi}-${ii}`}>
+              <td style={labelCell}>{it.label}</td>
+              <td style={valueCellStyle(it.valueAccent ?? g.defaultValueAccent)}>{fmtItem(it.value)}</td>
+              <td style={descCell}>{it.description}</td>
+              {ii === 0 && (
+                <>
+                  <td rowSpan={g.items.length} style={exchangeCell(g.accent, g.exchangeColor)}>
+                    {g.tipoCambio}
+                  </td>
+                  <td rowSpan={g.items.length} style={exchangeCell(g.accent, g.exchangeColor)}>
+                    {g.rate.toFixed(2)}
+                  </td>
+                  <td rowSpan={g.items.length} style={plazoCellStyle(g.accent, g.plazoColor)}>
+                    {g.plazo}
+                  </td>
+                </>
+              )}
+            </tr>
+          )),
+        )}
+
+        {/* ── Total dólares + nota + logo ──────────────────────────────── */}
+        <tr>
+          <td style={totalLabelCell}>TOTAL DOLARES:</td>
+          <td style={totalValueCell}>{fmtUsd(d.totalUsd)}</td>
+          <td style={totalNoteCell}>{d.totalNote}</td>
+          <td colSpan={3} style={logoCell}>
+            <BrandLogo logoUrl={d.logoUrl} />
+          </td>
+        </tr>
+
+        {/* ── Nota referencial ─────────────────────────────────────────── */}
+        <tr>
+          <td colSpan={6} style={noteCell}>
+            {d.disclaimer}
+          </td>
+        </tr>
+
+        {/* ── Total bolivianos + garantía ──────────────────────────────── */}
+        <tr>
+          <td style={bobLabelCell}>TOTAL APROX. BOLIVIANOS:</td>
+          <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
+          <td colSpan={2} style={garantiaLabelCell}>
+            {d.garantiaLabel}
+          </td>
+          <td colSpan={2} style={garantiaValueCell}>
+            {fmtUsd(d.garantiaValue)}
+          </td>
+        </tr>
+      </tbody>
+    </table>
     </div>
   );
 }

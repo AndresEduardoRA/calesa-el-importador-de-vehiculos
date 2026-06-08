@@ -5,8 +5,8 @@ import Link from "next/link";
 import { Car, User2, ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
+import { buildExportData } from "@/components/quote-list-item";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
-import type { QuoteExportData } from "@/components/quote-export-card";
 
 const VEHICLE_TYPE_LABELS: Record<string, string> = {
   auto: "Auto",
@@ -72,36 +72,7 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
     prefillParams.set("lead_name", quote.lead.full_name);
   }
 
-  const exportData: QuoteExportData = {
-    quoteId: quote.id,
-    createdAt: quote.created_at,
-    createdByHandle: quote.creator?.handle ?? null,
-    createdByName: quote.creator?.full_name ?? null,
-    vehicle: quote.vehicle
-      ? { name: quote.vehicle.name, lot: quote.vehicle.lot, year: quote.vehicle.year, image_url: quote.vehicle.image_url }
-      : null,
-    lead: quote.lead ? { full_name: quote.lead.full_name } : null,
-    auction: quote.auction,
-    fob_or_msrp: quote.fob_or_msrp,
-    crane: quote.crane,
-    transport: quote.transport,
-    commission: quote.commission,
-    documentation: quote.documentation,
-    hybrid_export_cost: quote.hybrid_export_cost,
-    blue_dollar: quote.blue_dollar,
-    official_dollar: quote.official_dollar,
-    computed_fees: quote.computed_fees,
-    computed_transfer_usa: quote.computed_transfer_usa,
-    computed_cif: quote.computed_cif,
-    computed_tax_ga: quote.computed_tax_ga,
-    computed_tax_iva: quote.computed_tax_iva,
-    computed_tax_ice: quote.computed_tax_ice,
-    computed_tax_total: quote.computed_tax_total,
-    computed_policy: quote.computed_policy,
-    computed_total_usd: quote.computed_total_usd,
-    computed_total_bob: quote.computed_total_bob,
-    computed_total_usd_blue: quote.computed_total_usd_blue,
-  };
+  const exportData = buildExportData(quote);
 
   const inputRows: [string, string][] = [
     ["Subasta", fmtUsd(quote.auction)],
