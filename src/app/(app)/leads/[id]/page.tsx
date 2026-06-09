@@ -4,11 +4,11 @@ import {
   Pencil,
   MessageSquare,
   History,
-  Users2,
   Car,
   Share2,
   KeyRound,
   Phone,
+  Target,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
@@ -19,20 +19,21 @@ import {
   LeadTypeBadge,
   Field,
 } from "@/components/ui";
-import { StateChanger } from "@/components/state-changer";
 import {
   AddFollowUp,
   ShareManager,
   PortalPassword,
   AcquireButton,
+  OpportunitiesPanel,
 } from "@/components/lead-detail-parts";
 import {
-  changeLeadState,
   addFollowUp,
   shareLead,
   unshareLead,
   acquireInactiveLead,
   rotatePortalPassword,
+  createOpportunity,
+  changeOpportunityState,
 } from "../actions";
 import { fmtDateTime, fmtDate, followUpTypeLabel } from "@/lib/utils";
 import type {
@@ -44,6 +45,7 @@ import type {
   StateHistory,
   LeadAdvisor,
   Profile,
+  Opportunity,
 } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -96,25 +98,9 @@ export default async function LeadDetailPage({
       .returns<StateTransition[]>(),
   ]);
   const allStates = states ?? [];
-  const currentState =
-    allStates.find((st) => st.id === lead.current_state_id) ?? null;
 
-  let targets: StateRow[] = [];
-  if (currentState) {
-    const allowed = (transitions ?? [])
-      .filter((t) => t.from_state_id === currentState.id)
-      .map((t) => t.to_state_id);
-    targets = allStates.filter((st) => allowed.includes(st.id));
-  } else {
-    targets = allStates.filter((st) => st.is_initial);
-  }
-  targets = targets.filter(
-    (st) =>
-      st.allowed_roles.length === 0 || st.allowed_roles.includes(profile.role),
-  );
-
-  // Follow-ups + history (visible per RLS).
-  const [{ data: followUps }, { data: history }] = await Promise.all([
+  // Follow-ups + history + opportunities (visible per RLS).
+  const [{ data: followUps }, { data: history }, { data: oppsRaw }] = await Promise.all([
     supabase
       .from("follow_ups")
       .select("*")
@@ -128,7 +114,19 @@ export default async function LeadDetailPage({
       .eq("lead_id", id)
       .order("changed_at", { ascending: false })
       .returns<StateHistory[]>(),
+    supabase
+      .from("opportunities")
+      .select("*")
+      .eq("lead_id", id)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .returns<Opportunity[]>(),
   ]);
+
+  const opportunities = (oppsRaw ?? []).map((opp) => {
+    const st = opp.current_state_id ? allStates.find((s) => s.id === opp.current_state_id) : null;
+    return { ...opp, stateName: st?.name, stateColor: st?.color };
+  });
 
   // Sharing data (canShare = admin/owner OR advisor who owns this lead).
   let advisors: Pick<Profile, "id" | "full_name">[] = [];
@@ -249,6 +247,20 @@ export default async function LeadDetailPage({
               <Field label="Dirección">
                 <p className="text-sm">{lead.address ?? "—"}</p>
               </Field>
+              {(lead.city || lead.country) && (
+                <Field label="Ubicación">
+                  <p className="text-sm">
+                    {[lead.city, lead.country].filter(Boolean).join(", ")}
+                  </p>
+                </Field>
+              )}
+              {lead.gender && (
+                <Field label="Género">
+                  <p className="text-sm capitalize">
+                    {{ female: "Femenino", male: "Masculino", other: "Otro", unspecified: "Prefiere no decir" }[lead.gender] ?? lead.gender}
+                  </p>
+                </Field>
+              )}
             </div>
             {lead.notes && (
               <div className="mt-4 border-t border-[var(--color-line)] pt-4">
@@ -316,6 +328,22 @@ export default async function LeadDetailPage({
             )}
           </Card>
 
+          {/* Oportunidades */}
+          <Card className="p-5">
+            <h2 className="mb-4 flex items-center gap-2 font-semibold">
+              <Target size={16} className="text-(--color-copper)" /> Oportunidades
+            </h2>
+            <OpportunitiesPanel
+              leadId={id}
+              opportunities={opportunities}
+              states={allStates}
+              transitions={transitions ?? []}
+              role={profile.role}
+              onCreateOpportunity={createOpportunity.bind(null, id)}
+              onChangeState={changeOpportunityState.bind(null, id)}
+            />
+          </Card>
+
           {/* Linked vehicles */}
           <Card className="p-5">
             <h2 className="mb-4 flex items-center gap-2 font-semibold">
@@ -347,20 +375,6 @@ export default async function LeadDetailPage({
 
         {/* Sidebar */}
         <div className="space-y-6">
-          <Card className="p-5">
-            <p className="kicker mb-3">Estado</p>
-            {hasAccess ? (
-              <StateChanger
-                current={currentState}
-                targets={targets}
-                onChange={changeLeadState.bind(null, id)}
-              />
-            ) : (
-              <p className="text-sm text-[var(--color-ink-faint)]">
-                {currentState?.name ?? "Sin estado"}
-              </p>
-            )}
-          </Card>
 
           {canShare && (
             <Card className="p-5">

@@ -9,7 +9,13 @@ import type { LeadSafe, Vehicle } from "@/types/database";
 
 export async function saveQuote(
   inputs: QuoteInputs,
-  links: { vehicle_id?: string | null; lead_id?: string | null; vehicle_type?: string | null },
+  links: {
+    vehicle_id?: string | null;
+    lead_id?: string | null;
+    vehicle_type?: string | null;
+    reference_url?: string | null;
+    kind?: string | null;
+  },
 ) {
   const supabase = await createClient();
   const {

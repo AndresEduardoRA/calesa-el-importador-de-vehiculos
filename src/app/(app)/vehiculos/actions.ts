@@ -94,6 +94,7 @@ export async function updateVehicle(id: string, formData: FormData) {
       auction_date: s(formData.get("auction_date")),
       auction_end_at: s(formData.get("auction_end_at")),
       auction_auto_state_id: s(formData.get("auction_auto_state_id")),
+      source_url: s(formData.get("source_url")),
       updated_by: user.id,
     })
     .eq("id", id);
@@ -101,6 +102,14 @@ export async function updateVehicle(id: string, formData: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath(`/vehiculos/${id}`);
   redirect(`/vehiculos/${id}`);
+}
+
+export async function deleteVehicle(id: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_vehicle", { p_vehicle_id: id });
+  if (error) return { error: error.message };
+  revalidatePath("/vehiculos");
+  return { ok: true };
 }
 
 // ─── State & lead linking ─────────────────────────────────────────────────────

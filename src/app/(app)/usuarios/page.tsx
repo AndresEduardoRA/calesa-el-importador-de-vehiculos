@@ -1,9 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, Card } from "@/components/ui";
 import { UserRow } from "@/components/user-row";
-import { setUserRole, setUserBlocked } from "./actions";
-import type { Profile } from "@/types/database";
+import { AdvisorReassignPanel } from "@/components/advisor-reassign";
+import { setUserRole, setUserBlocked, reassignAdvisor, setImporterProfile } from "./actions";
+import type { Profile, AppSettings } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -11,17 +12,25 @@ export default async function UsuariosPage() {
   const profile = await requireRole("admin", "owner");
   const supabase = await createClient();
 
-  const { data: users } = await supabase
-    .from("profiles")
-    .select("*")
-    .order("created_at", { ascending: true })
-    .returns<Profile[]>();
+  const [{ data: users }, { data: settings }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("*")
+      .order("created_at", { ascending: true })
+      .returns<Profile[]>(),
+    supabase
+      .from("app_settings")
+      .select("importer_profile_id")
+      .eq("id", 1)
+      .maybeSingle<Pick<AppSettings, "importer_profile_id">>(),
+  ]);
 
-  // Only owners may change roles / block. Admins can view.
+  // Only owners may change roles / block / reassign. Admins can view.
   const canManage = profile.role === "owner";
+  const allAdvisors = (users ?? []).filter((u) => u.is_active && !u.is_blocked);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
         kicker="Equipo"
         title="Usuarios"
@@ -31,6 +40,7 @@ export default async function UsuariosPage() {
             : "Listado del equipo. Solo el dueño puede cambiar roles."
         }
       />
+
       <div className="space-y-3">
         {(users ?? []).map((u) => (
           <UserRow
@@ -43,6 +53,20 @@ export default async function UsuariosPage() {
           />
         ))}
       </div>
+
+      {canManage && (
+        <section className="space-y-4">
+          <h2 className="kicker">Reasignación de asesores</h2>
+          <Card className="p-5">
+            <AdvisorReassignPanel
+              advisors={allAdvisors.map((u) => ({ id: u.id, full_name: u.full_name }))}
+              currentImporterId={settings?.importer_profile_id ?? null}
+              onReassign={reassignAdvisor}
+              onSetImporter={setImporterProfile}
+            />
+          </Card>
+        </section>
+      )}
     </div>
   );
 }

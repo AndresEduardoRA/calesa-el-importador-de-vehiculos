@@ -81,6 +81,10 @@ export async function createLead(
   const age = n(formData.get("age"));
   const notes = s(formData.get("notes"));
 
+  const city    = s(formData.get("city"));
+  const country = s(formData.get("country")) ?? "Bolivia";
+  const gender  = s(formData.get("gender"));
+
   const { data: rpcData, error: rpcError } = await supabase.rpc("create_lead", {
     p_full_name: s(formData.get("full_name")) ?? "",
     p_primary_phone: s(formData.get("primary_phone")) ?? "",
@@ -88,6 +92,9 @@ export async function createLead(
     ...(addr !== null ? { p_address: addr } : {}),
     ...(age !== null ? { p_age: age } : {}),
     ...(notes !== null ? { p_notes: notes } : {}),
+    ...(city !== null ? { p_city: city } : {}),
+    p_country: country,
+    ...(gender !== null ? { p_gender: gender } : {}),
   });
 
   if (rpcError) return { error: rpcError.message };
@@ -145,6 +152,9 @@ export async function updateLead(id: string, formData: FormData) {
       address: s(formData.get("address")),
       age: n(formData.get("age")),
       notes: s(formData.get("notes")),
+      city: s(formData.get("city")),
+      country: s(formData.get("country")) ?? "Bolivia",
+      gender: (s(formData.get("gender")) || null) as never,
     })
     .eq("id", id);
 
@@ -278,4 +288,51 @@ export async function getLeadPhones(leadId: string) {
   });
   if (error) return { error: error.message };
   return { ok: true, data: data as LeadPhones };
+}
+
+export async function createOpportunity(
+  leadId: string,
+  vehicleId: string | null,
+  title: string | null,
+  notes: string | null,
+) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_opportunity", {
+    p_lead_id: leadId,
+    ...(vehicleId ? { p_vehicle_id: vehicleId } : {}),
+    ...(title ? { p_title: title } : {}),
+    ...(notes ? { p_notes: notes } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true, id: data as string };
+}
+
+export async function changeOpportunityState(
+  leadId: string,
+  opportunityId: string,
+  toStateId: string,
+  note: string | null,
+) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("change_opportunity_state", {
+    p_opportunity_id: opportunityId,
+    p_to_state_id: toStateId,
+    ...(note ? { p_note: note } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/oportunidades");
+  return { ok: true };
+}
+
+export async function reportQuote(quoteId: string, reason: string | null) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("report_quote", {
+    p_quote_id: quoteId,
+    ...(reason ? { p_reason: reason } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/cotizaciones");
+  return { ok: true };
 }

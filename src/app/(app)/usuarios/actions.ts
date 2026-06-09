@@ -30,3 +30,25 @@ export async function setUserBlocked(
   revalidatePath("/usuarios");
   return { ok: true };
 }
+
+export async function reassignAdvisor(advisorId: string, toAdvisorId: string | null) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("reassign_advisor", {
+    p_advisor_id: advisorId,
+    ...(toAdvisorId ? { p_to_advisor_id: toAdvisorId } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/usuarios");
+  return { ok: true, result: data as { leads_transferred: number; importer_id: string } };
+}
+
+export async function setImporterProfile(profileId: string | null) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("app_settings")
+    .update({ importer_profile_id: profileId })
+    .eq("id", 1);
+  if (error) return { error: error.message };
+  revalidatePath("/usuarios");
+  return { ok: true };
+}

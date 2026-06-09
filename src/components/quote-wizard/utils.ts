@@ -61,6 +61,7 @@ export function initState(s: AppSettings): WizardState {
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
     leadId: "",
+    kind: "preliminary",
   };
 }
 

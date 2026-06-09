@@ -139,10 +139,18 @@ export function QuoteWizard({
   async function handleSave() {
     setSaving(true);
     setSaveError(null);
+    // When no DB vehicle is linked but a Copart URL was entered, save it as
+    // reference_url so the quote retains its origin link.
+    const referenceUrl =
+      !state.linkedVehicle && state.lotOrUrl.includes("://")
+        ? state.lotOrUrl
+        : null;
     await saveQuote(toQuoteInputs(state), {
       vehicle_id: state.linkedVehicle?.id ?? null,
       lead_id: state.leadId || null,
       vehicle_type: state.vehicleType,
+      reference_url: referenceUrl,
+      kind: state.kind,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);
@@ -759,6 +767,36 @@ export function QuoteWizard({
             update({ leadId: lead?.id ?? "" });
           }}
         />
+
+        {/* Tipo de cotización */}
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft)">
+            Tipo de cotización
+          </p>
+          <div className="flex gap-2">
+            {(
+              [
+                { key: "preliminary" as const, label: "Preventa" },
+                { key: "final" as const, label: "Final (con invoice)" },
+              ] as const
+            ).map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => update({ kind: key })}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-sm font-medium transition-colors",
+                  state.kind === key
+                    ? "border-(--color-copper) bg-(--color-copper) text-white"
+                    : "border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <button
           type="button"
           onClick={handleSave}

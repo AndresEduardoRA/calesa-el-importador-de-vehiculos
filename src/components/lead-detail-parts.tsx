@@ -10,11 +10,13 @@ import {
   X,
   Copy,
   Check,
+  Target,
+  ChevronRight,
 } from "lucide-react";
 import { Field } from "@/components/ui";
 import { followUpTypeLabel } from "@/lib/utils";
 import { localInputToISO } from "@/lib/dates";
-import type { Profile } from "@/types/database";
+import type { Profile, Opportunity, StateRow, StateTransition, OpportunityStatus } from "@/types/database";
 
 type ActionResult = { ok?: boolean; error?: string };
 
@@ -394,6 +396,228 @@ export function AcquireButton({
       </button>
       {error && (
         <p className="mt-1 text-xs text-[var(--color-rust)]">{error}</p>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Opportunities Panel ---------------- */
+
+const STATUS_LABEL: Record<OpportunityStatus, string> = {
+  open: "Abierta",
+  won: "Ganada",
+  lost: "Perdida",
+  cancelled: "Cancelada",
+};
+const STATUS_CLASS: Record<OpportunityStatus, string> = {
+  open: "badge",
+  won: "badge badge-pine",
+  lost: "badge badge-rust",
+  cancelled: "badge",
+};
+
+type OppWithState = Opportunity & { stateName?: string; stateColor?: string };
+
+export function OpportunitiesPanel({
+  leadId,
+  opportunities,
+  states,
+  transitions,
+  role,
+  onCreateOpportunity,
+  onChangeState,
+}: {
+  leadId: string;
+  opportunities: OppWithState[];
+  states: StateRow[];
+  transitions: StateTransition[];
+  role: string;
+  onCreateOpportunity: (
+    vehicleId: string | null,
+    title: string | null,
+    notes: string | null,
+  ) => Promise<{ ok?: boolean; id?: string; error?: string }>;
+  onChangeState: (
+    opportunityId: string,
+    toStateId: string,
+    note: string | null,
+  ) => Promise<{ ok?: boolean; error?: string }>;
+}) {
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+  const [createTitle, setCreateTitle] = useState("");
+  const [createNotes, setCreateNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [changingOpp, setChangingOpp] = useState<string | null>(null);
+  const [changeNote, setChangeNote] = useState("");
+  const [changeError, setChangeError] = useState<string | null>(null);
+
+  async function handleCreate() {
+    setSaving(true);
+    setError(null);
+    const res = await onCreateOpportunity(null, createTitle || null, createNotes || null);
+    setSaving(false);
+    if (res.error) { setError(res.error); return; }
+    setCreating(false);
+    setCreateTitle("");
+    setCreateNotes("");
+    router.refresh();
+  }
+
+  async function handleChangeState(oppId: string, toStateId: string) {
+    setChangeError(null);
+    const res = await onChangeState(oppId, toStateId, changeNote || null);
+    if (res.error) { setChangeError(res.error); return; }
+    setChangingOpp(null);
+    setChangeNote("");
+    router.refresh();
+  }
+
+  function getTargets(opp: OppWithState): StateRow[] {
+    if (opp.current_state_id) {
+      const allowed = transitions
+        .filter((t) => t.from_state_id === opp.current_state_id)
+        .map((t) => t.to_state_id);
+      return states
+        .filter((st) => allowed.includes(st.id))
+        .filter((st) => st.allowed_roles.length === 0 || st.allowed_roles.includes(role as never));
+    }
+    return states.filter((st) => st.is_initial);
+  }
+
+  return (
+    <div className="space-y-3">
+      {opportunities.length === 0 ? (
+        <p className="text-sm text-(--color-ink-faint)">Sin oportunidades registradas.</p>
+      ) : (
+        <div className="space-y-2">
+          {opportunities.map((opp) => {
+            const targets = getTargets(opp);
+            const isChanging = changingOpp === opp.id;
+            const status = (opp.status as OpportunityStatus) ?? "open";
+            return (
+              <div
+                key={opp.id}
+                className="rounded border border-(--color-line) bg-(--color-surface-2) p-3"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={STATUS_CLASS[status]}>{STATUS_LABEL[status]}</span>
+                  {opp.stateName && (
+                    <span
+                      className="rounded px-2 py-0.5 text-xs font-medium text-white"
+                      style={{ background: opp.stateColor ?? "var(--color-ink-faint)" }}
+                    >
+                      {opp.stateName}
+                    </span>
+                  )}
+                  {opp.title && (
+                    <span className="text-sm font-medium">{opp.title}</span>
+                  )}
+                  <span className="ml-auto font-mono text-xs text-(--color-ink-faint)">
+                    {opp.id.slice(0, 8)}
+                  </span>
+                </div>
+                {opp.notes && (
+                  <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.notes}</p>
+                )}
+
+                {/* Cambiar estado */}
+                {targets.length > 0 && !isChanging && (
+                  <button
+                    type="button"
+                    onClick={() => { setChangingOpp(opp.id); setChangeNote(""); setChangeError(null); }}
+                    className="mt-2 flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
+                  >
+                    <ChevronRight size={12} /> Cambiar etapa
+                  </button>
+                )}
+
+                {isChanging && (
+                  <div className="mt-2 space-y-2 border-t border-(--color-line) pt-2">
+                    <div className="flex flex-wrap gap-1">
+                      {targets.map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => handleChangeState(opp.id, st.id)}
+                          className="rounded px-2 py-1 text-xs font-medium text-white transition-opacity hover:opacity-80"
+                          style={{ background: st.color ?? "var(--color-copper)" }}
+                        >
+                          {st.name}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      className="input text-xs"
+                      placeholder="Nota opcional…"
+                      value={changeNote}
+                      onChange={(e) => setChangeNote(e.target.value)}
+                    />
+                    {changeError && (
+                      <p className="text-xs text-(--color-rust)">{changeError}</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setChangingOpp(null)}
+                      className="btn btn-ghost btn-sm text-xs"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Crear nueva oportunidad */}
+      {!creating ? (
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="btn btn-ghost btn-sm"
+        >
+          <Plus size={13} /> Nueva oportunidad
+        </button>
+      ) : (
+        <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+          <p className="text-sm font-medium">Nueva oportunidad</p>
+          <input
+            type="text"
+            className="input"
+            placeholder="Título (opcional)"
+            value={createTitle}
+            onChange={(e) => setCreateTitle(e.target.value)}
+          />
+          <textarea
+            className="textarea"
+            rows={2}
+            placeholder="Notas (opcional)"
+            value={createNotes}
+            onChange={(e) => setCreateNotes(e.target.value)}
+          />
+          {error && <p className="text-xs text-(--color-rust)">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={saving}
+              className="btn btn-copper btn-sm"
+            >
+              {saving && <Loader2 size={13} className="animate-spin" />} Crear
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCreating(false); setError(null); }}
+              className="btn btn-ghost btn-sm"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

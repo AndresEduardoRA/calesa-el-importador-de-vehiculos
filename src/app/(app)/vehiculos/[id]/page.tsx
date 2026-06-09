@@ -9,6 +9,7 @@ import {
   AddVehicleFollowUp,
   AddPayment,
   LeadLinker,
+  DeleteVehicleButton,
 } from "@/components/vehicle-detail-parts";
 import {
   changeVehicleState,
@@ -16,6 +17,7 @@ import {
   unlinkVehicleFromLead,
   addVehiclePayment,
   addVehicleFollowUp,
+  deleteVehicle,
 } from "../actions";
 import {
   fmtUsd,
@@ -154,9 +156,14 @@ export default async function VehicleDetailPage({
           .filter(Boolean)
           .join(" · ")}
         action={
-          <Link href={`/vehiculos/${id}/editar`} className="btn btn-ghost btn-sm">
-            <Pencil size={14} /> Editar
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href={`/vehiculos/${id}/editar`} className="btn btn-ghost btn-sm">
+              <Pencil size={14} /> Editar
+            </Link>
+            {(isOwner || profile.role === "admin" || profile.id === vehicle.created_by) && (
+              <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
+            )}
+          </div>
         }
       />
 
@@ -183,6 +190,20 @@ export default async function VehicleDetailPage({
             <Card className="p-5">
               <p className="kicker mb-2">Nota de subasta</p>
               <p className="text-sm text-[var(--color-ink-soft)]">{vehicle.auction_note}</p>
+            </Card>
+          )}
+
+          {vehicle.source_url && (
+            <Card className="p-5">
+              <p className="kicker mb-1">Origen</p>
+              <a
+                href={vehicle.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="break-all text-sm text-(--color-copper) hover:underline"
+              >
+                {vehicle.source_url}
+              </a>
             </Card>
           )}
 

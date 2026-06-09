@@ -7,16 +7,37 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
   public: {
     Tables: {
       app_settings: {
         Row: {
           id: number
+          importer_profile_id: string | null
           quote_blue_dollar: number
           quote_commission: number
           quote_documentation: number
@@ -44,6 +65,7 @@ export type Database = {
         }
         Insert: {
           id?: number
+          importer_profile_id?: string | null
           quote_blue_dollar?: number
           quote_commission?: number
           quote_documentation?: number
@@ -71,6 +93,7 @@ export type Database = {
         }
         Update: {
           id?: number
+          importer_profile_id?: string | null
           quote_blue_dollar?: number
           quote_commission?: number
           quote_documentation?: number
@@ -97,6 +120,13 @@ export type Database = {
           updated_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "app_settings_importer_profile_id_fkey"
+            columns: ["importer_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "app_settings_updated_by_fkey"
             columns: ["updated_by"]
@@ -635,12 +665,15 @@ export type Database = {
         Row: {
           address: string | null
           age: number | null
+          city: string | null
+          country: string | null
           created_at: string
           created_by: string
           creator_seq: number | null
           current_state_id: string | null
           deleted_at: string | null
           full_name: string
+          gender: string | null
           id: string
           last_follow_up_at: string | null
           notes: string | null
@@ -653,12 +686,15 @@ export type Database = {
         Insert: {
           address?: string | null
           age?: number | null
+          city?: string | null
+          country?: string | null
           created_at?: string
           created_by: string
           creator_seq?: number | null
           current_state_id?: string | null
           deleted_at?: string | null
           full_name: string
+          gender?: string | null
           id?: string
           last_follow_up_at?: string | null
           notes?: string | null
@@ -671,12 +707,15 @@ export type Database = {
         Update: {
           address?: string | null
           age?: number | null
+          city?: string | null
+          country?: string | null
           created_at?: string
           created_by?: string
           creator_seq?: number | null
           current_state_id?: string | null
           deleted_at?: string | null
           full_name?: string
+          gender?: string | null
           id?: string
           last_follow_up_at?: string | null
           notes?: string | null
@@ -746,6 +785,156 @@ export type Database = {
             columns: ["recipient_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      opportunities: {
+        Row: {
+          advisor_id: string
+          created_at: string
+          created_by: string
+          current_state_id: string | null
+          deleted_at: string | null
+          id: string
+          last_activity_at: string | null
+          lead_id: string
+          notes: string | null
+          status: string
+          title: string | null
+          updated_at: string
+          vehicle_id: string | null
+        }
+        Insert: {
+          advisor_id: string
+          created_at?: string
+          created_by: string
+          current_state_id?: string | null
+          deleted_at?: string | null
+          id?: string
+          last_activity_at?: string | null
+          lead_id: string
+          notes?: string | null
+          status?: string
+          title?: string | null
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          advisor_id?: string
+          created_at?: string
+          created_by?: string
+          current_state_id?: string | null
+          deleted_at?: string | null
+          id?: string
+          last_activity_at?: string | null
+          lead_id?: string
+          notes?: string | null
+          status?: string
+          title?: string | null
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunities_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_current_state_id_fkey"
+            columns: ["current_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      opportunity_state_history: {
+        Row: {
+          changed_at: string
+          changed_by: string
+          from_state_id: string | null
+          id: string
+          note: string | null
+          opportunity_id: string
+          to_state_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by: string
+          from_state_id?: string | null
+          id?: string
+          note?: string | null
+          opportunity_id: string
+          to_state_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string
+          from_state_id?: string | null
+          id?: string
+          note?: string | null
+          opportunity_id?: string
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_state_history_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunity_state_history_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunity_state_history_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunity_state_history_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "lead_states"
             referencedColumns: ["id"]
           },
         ]
@@ -861,10 +1050,20 @@ export type Database = {
           fob_or_msrp: number
           hybrid_export_cost: number
           id: string
+          invoice_amount_usd: number | null
+          invoice_date: string | null
+          invoice_number: string | null
+          invoice_url: string | null
+          kind: string
           last_viewed_at: string | null
           lead_id: string | null
           official_dollar: number
           participation_guarantee: number
+          reference_url: string | null
+          report_reason: string | null
+          reported_at: string | null
+          reported_by: string | null
+          status: string
           transfer_percent: number
           transport: number
           updated_at: string
@@ -895,10 +1094,20 @@ export type Database = {
           fob_or_msrp?: number
           hybrid_export_cost?: number
           id?: string
+          invoice_amount_usd?: number | null
+          invoice_date?: string | null
+          invoice_number?: string | null
+          invoice_url?: string | null
+          kind?: string
           last_viewed_at?: string | null
           lead_id?: string | null
           official_dollar?: number
           participation_guarantee?: number
+          reference_url?: string | null
+          report_reason?: string | null
+          reported_at?: string | null
+          reported_by?: string | null
+          status?: string
           transfer_percent?: number
           transport?: number
           updated_at?: string
@@ -929,10 +1138,20 @@ export type Database = {
           fob_or_msrp?: number
           hybrid_export_cost?: number
           id?: string
+          invoice_amount_usd?: number | null
+          invoice_date?: string | null
+          invoice_number?: string | null
+          invoice_url?: string | null
+          kind?: string
           last_viewed_at?: string | null
           lead_id?: string | null
           official_dollar?: number
           participation_guarantee?: number
+          reference_url?: string | null
+          report_reason?: string | null
+          reported_at?: string | null
+          reported_by?: string | null
+          status?: string
           transfer_percent?: number
           transport?: number
           updated_at?: string
@@ -959,6 +1178,13 @@ export type Database = {
             columns: ["lead_id"]
             isOneToOne: false
             referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_reported_by_fkey"
+            columns: ["reported_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -1475,6 +1701,7 @@ export type Database = {
           mileage: number | null
           name: string
           price: number | null
+          source_url: string | null
           transmission: Database["public"]["Enums"]["transmission_type"] | null
           updated_at: string
           updated_by: string | null
@@ -1504,6 +1731,7 @@ export type Database = {
           mileage?: number | null
           name: string
           price?: number | null
+          source_url?: string | null
           transmission?: Database["public"]["Enums"]["transmission_type"] | null
           updated_at?: string
           updated_by?: string | null
@@ -1533,6 +1761,7 @@ export type Database = {
           mileage?: number | null
           name?: string
           price?: number | null
+          source_url?: string | null
           transmission?: Database["public"]["Enums"]["transmission_type"] | null
           updated_at?: string
           updated_by?: string | null
@@ -1596,11 +1825,14 @@ export type Database = {
         Row: {
           address: string | null
           age: number | null
+          city: string | null
+          country: string | null
           created_at: string | null
           created_by: string | null
           creator_seq: number | null
           current_state_id: string | null
           full_name: string | null
+          gender: string | null
           id: string | null
           last_follow_up_at: string | null
           notes: string | null
@@ -1612,11 +1844,14 @@ export type Database = {
         Insert: {
           address?: string | null
           age?: number | null
+          city?: string | null
+          country?: string | null
           created_at?: string | null
           created_by?: string | null
           creator_seq?: number | null
           current_state_id?: string | null
           full_name?: string | null
+          gender?: string | null
           id?: string | null
           last_follow_up_at?: string | null
           notes?: string | null
@@ -1628,11 +1863,14 @@ export type Database = {
         Update: {
           address?: string | null
           age?: number | null
+          city?: string | null
+          country?: string | null
           created_at?: string | null
           created_by?: string | null
           creator_seq?: number | null
           current_state_id?: string | null
           full_name?: string | null
+          gender?: string | null
           id?: string | null
           last_follow_up_at?: string | null
           notes?: string | null
@@ -1670,6 +1908,14 @@ export type Database = {
         Args: { p_lead_id: string; p_note?: string; p_to_state_id: string }
         Returns: undefined
       }
+      change_opportunity_state: {
+        Args: {
+          p_note?: string
+          p_opportunity_id: string
+          p_to_state_id: string
+        }
+        Returns: undefined
+      }
       change_vehicle_state: {
         Args: { p_note?: string; p_to_state_id: string; p_vehicle_id: string }
         Returns: undefined
@@ -1678,13 +1924,26 @@ export type Database = {
         Args: {
           p_address?: string
           p_age?: number
+          p_city?: string
+          p_country?: string
           p_full_name: string
+          p_gender?: string
           p_notes?: string
           p_primary_phone: string
           p_type?: Database["public"]["Enums"]["lead_type"]
         }
         Returns: Json
       }
+      create_opportunity: {
+        Args: {
+          p_lead_id: string
+          p_notes?: string
+          p_title?: string
+          p_vehicle_id?: string
+        }
+        Returns: string
+      }
+      delete_vehicle: { Args: { p_vehicle_id: string }; Returns: undefined }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       get_lead_phone: { Args: { p_lead_id: string }; Returns: string }
       get_lead_phones: { Args: { p_lead_id: string }; Returns: Json }
@@ -1725,6 +1984,14 @@ export type Database = {
         Returns: undefined
       }
       process_ended_auctions: { Args: never; Returns: undefined }
+      reassign_advisor: {
+        Args: { p_advisor_id: string; p_to_advisor_id?: string }
+        Returns: Json
+      }
+      report_quote: {
+        Args: { p_quote_id: string; p_reason?: string }
+        Returns: undefined
+      }
       rotate_lead_portal_password: {
         Args: { p_lead_id: string }
         Returns: string
@@ -1952,6 +2219,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       event_visibility: ["private", "public", "selected"],
@@ -2024,3 +2294,4 @@ export const Constants = {
     },
   },
 } as const
+

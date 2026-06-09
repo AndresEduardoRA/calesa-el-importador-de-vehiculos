@@ -10,8 +10,8 @@ import {
   UserCog,
   BarChart3,
   type LucideIcon,
-  BarChart2,
   History,
+  Target,
 } from "lucide-react";
 
 export interface NavItem {
@@ -28,6 +28,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/dashboard", label: "Resumen", icon: LayoutDashboard },
       { href: "/vehiculos", label: "Vehículos", icon: Car },
       { href: "/leads", label: "Leads", icon: Users },
+      { href: "/oportunidades", label: "Oportunidades", icon: Target },
       { href: "/cotizaciones", label: "Cotizaciones", icon: Calculator },
       { href: "/agenda", label: "Agenda", icon: CalendarDays },
       { href: "/notificaciones", label: "Notificaciones", icon: Bell },

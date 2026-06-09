@@ -114,6 +114,21 @@ export default async function LeadsPage({
   const stateById = new Map((states ?? []).map((st) => [st.id, st]));
   const total = count ?? 0;
 
+  // Conteo de oportunidades abiertas por lead
+  const leadIds = (leads ?? []).map((l) => l.id);
+  let oppCountMap: Map<string, number> = new Map();
+  if (leadIds.length > 0) {
+    const { data: oppCounts } = await supabase
+      .from("opportunities")
+      .select("lead_id")
+      .in("lead_id", leadIds)
+      .eq("status", "open")
+      .is("deleted_at", null);
+    for (const row of oppCounts ?? []) {
+      oppCountMap.set(row.lead_id, (oppCountMap.get(row.lead_id) ?? 0) + 1);
+    }
+  }
+
   let creatorNames: Map<string, string> = new Map();
   if (isAdmin) {
     const { data: profs } = await supabase
@@ -181,17 +196,23 @@ export default async function LeadsPage({
               const st = lead.current_state_id
                 ? stateById.get(lead.current_state_id)
                 : null;
+              const openOpps = oppCountMap.get(lead.id) ?? 0;
               return (
                 <Link key={lead.id} href={`/leads/${lead.id}`}>
-                  <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-[var(--color-copper)]">
+                  <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-(--color-copper)">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate font-semibold">
                           {lead.full_name}
                         </p>
                         <LeadTypeBadge type={lead.type} />
+                        {openOpps > 0 && (
+                          <span className="badge badge-copper shrink-0">
+                            {openOpps} oport.
+                          </span>
+                        )}
                         {lead.creator_seq != null && (
-                          <span className="shrink-0 font-mono text-xs text-[var(--color-ink-faint)]">
+                          <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                             {isAdmin && lead.created_by !== profile.id
                               ? `${creatorNames.get(lead.created_by) ?? "?"} #${lead.creator_seq}`
                               : `#${lead.creator_seq}`}
@@ -201,7 +222,7 @@ export default async function LeadsPage({
                           {lead.id.slice(0, 8)}
                         </span>
                       </div>
-                      <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
+                      <p className="mt-1 flex items-center gap-1.5 text-sm text-(--color-ink-soft)">
                         {lead.phone_visible ? (
                           <>
                             <Phone size={13} /> {lead.primary_phone}
@@ -212,12 +233,17 @@ export default async function LeadsPage({
                             {lead.primary_phone ?? "Oculto"}
                           </>
                         )}
+                        {(lead.city || lead.country) && (
+                          <span className="text-(--color-ink-faint)">
+                            · {[lead.city, lead.country].filter(Boolean).join(", ")}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-4">
                       {st && <StatePill name={st.name} color={st.color} />}
                       <div className="text-right">
-                        <p className="text-xs text-[var(--color-ink-faint)]">
+                        <p className="text-xs text-(--color-ink-faint)">
                           Último contacto
                         </p>
                         <p className="text-sm">

@@ -17,6 +17,9 @@ type LeadInitial = {
   address?: string | null;
   age?: number | null;
   notes?: string | null;
+  city?: string | null;
+  country?: string | null;
+  gender?: string | null;
 };
 
 export function LeadForm({
@@ -258,6 +261,33 @@ export function LeadForm({
             className="input"
             defaultValue={initial?.address ?? ""}
           />
+        </Field>
+
+        <Field label="Ciudad">
+          <input
+            name="city"
+            className="input"
+            defaultValue={initial?.city ?? ""}
+            placeholder="Santa Cruz, La Paz…"
+          />
+        </Field>
+
+        <Field label="País">
+          <input
+            name="country"
+            className="input"
+            defaultValue={initial?.country ?? "Bolivia"}
+          />
+        </Field>
+
+        <Field label="Género">
+          <select name="gender" className="select" defaultValue={initial?.gender ?? ""}>
+            <option value="">— Sin especificar —</option>
+            <option value="female">Femenino</option>
+            <option value="male">Masculino</option>
+            <option value="other">Otro</option>
+            <option value="unspecified">Prefiere no decir</option>
+          </select>
         </Field>
 
         {mode === "create" && states && states.length > 0 && (

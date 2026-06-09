@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Car, User2, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Car, User2, ChevronDown, ChevronUp, Copy, Flag, ExternalLink, EyeOff, ShieldX, Trash2 } from "lucide-react";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
 import { buildExportData } from "@/components/quote-list-item";
@@ -25,8 +25,83 @@ function snapStr(snap: Record<string, unknown> | null, key: string): string | un
   return typeof v === "string" ? v : undefined;
 }
 
-export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
+const STATUS_CLASS: Record<string, string> = {
+  active: "badge",
+  reported: "badge badge-rust",
+  hidden: "badge",
+  invalid: "badge badge-rust",
+};
+const STATUS_LABEL: Record<string, string> = {
+  active: "Activa",
+  reported: "Reportada",
+  hidden: "Oculta",
+  invalid: "Inválida",
+};
+const KIND_LABEL: Record<string, string> = {
+  preliminary: "Preventa",
+  final: "Final",
+};
+
+type ActionResult = Promise<{ ok?: boolean; error?: string }>;
+
+export function QuoteAccordionItem({
+  quote,
+  currentUserId,
+  currentUserRole,
+  onReport,
+  onHide,
+  onInvalidate,
+  onDelete,
+}: {
+  quote: QuoteWithLinks;
+  currentUserId?: string;
+  currentUserRole?: string;
+  onReport?: (quoteId: string, reason: string | null) => ActionResult;
+  onHide?: (quoteId: string) => ActionResult;
+  onInvalidate?: (quoteId: string) => ActionResult;
+  onDelete?: (quoteId: string) => ActionResult;
+}) {
   const [open, setOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportSaving, setReportSaving] = useState(false);
+  const [confirming, setConfirming] = useState<"hide" | "invalidate" | "delete" | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSaving, setActionSaving] = useState(false);
+
+  const isAdminOrOwner = currentUserRole === "owner" || currentUserRole === "admin";
+  const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
+
+  async function handleConfirm() {
+    if (!confirming) return;
+    setActionSaving(true);
+    setActionError(null);
+    let res: { ok?: boolean; error?: string } | undefined;
+    if (confirming === "hide" && onHide) res = await onHide(quote.id);
+    else if (confirming === "invalidate" && onInvalidate) res = await onInvalidate(quote.id);
+    else if (confirming === "delete" && onDelete) res = await onDelete(quote.id);
+    setActionSaving(false);
+    if (res?.error) { setActionError(res.error); return; }
+    setConfirming(null);
+  }
+
+  function openConfirm(action: "hide" | "invalidate" | "delete") {
+    setConfirming(action);
+    setReporting(false);
+    setActionError(null);
+  }
+
+  async function handleReport() {
+    if (!onReport) return;
+    setReportSaving(true);
+    setReportError(null);
+    const res = await onReport(quote.id, reportReason || null);
+    setReportSaving(false);
+    if (res.error) { setReportError(res.error); return; }
+    setReporting(false);
+    setReportReason("");
+  }
 
   const snap = quote.constants_snapshot;
   const vehicleTypeLabel = snapStr(snap, "vehicle_type")
@@ -131,6 +206,14 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
             )}
             {vehicleTypeLabel && (
               <span className="badge badge-copper shrink-0 text-[11px]">{vehicleTypeLabel}</span>
+            )}
+            <span className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}>
+              {STATUS_LABEL[quote.status] ?? quote.status}
+            </span>
+            {quote.kind === "final" && (
+              <span className="badge badge-pine shrink-0 text-[11px]">
+                {KIND_LABEL[quote.kind]}
+              </span>
             )}
             {quote.lead && (
               <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
@@ -240,6 +323,19 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
             </p>
           )}
 
+          {/* reference_url */}
+          {quote.reference_url && (
+            <a
+              href={quote.reference_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink size={12} /> Ver referencia
+            </a>
+          )}
+
           {/* Actions */}
           <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
             <Link
@@ -249,7 +345,106 @@ export function QuoteAccordionItem({ quote }: { quote: QuoteWithLinks }) {
               <Copy size={13} /> Cotizar de nuevo
             </Link>
             <QuoteDownloadButton data={exportData} />
+            {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
+              <button
+                type="button"
+                onClick={() => { setReporting((v) => !v); setReportError(null); setConfirming(null); }}
+                className="btn btn-ghost btn-sm text-(--color-rust)"
+              >
+                <Flag size={13} /> Reportar
+              </button>
+            )}
+            {onHide && isAdminOrOwner && quote.status !== "hidden" && (
+              <button
+                type="button"
+                onClick={() => openConfirm("hide")}
+                className="btn btn-ghost btn-sm"
+              >
+                <EyeOff size={13} /> Ocultar
+              </button>
+            )}
+            {onInvalidate && isAdminOrOwner && quote.status !== "invalid" && (
+              <button
+                type="button"
+                onClick={() => openConfirm("invalidate")}
+                className="btn btn-ghost btn-sm"
+              >
+                <ShieldX size={13} /> Invalidar
+              </button>
+            )}
+            {onDelete && canDelete && (
+              <button
+                type="button"
+                onClick={() => openConfirm("delete")}
+                className="btn btn-ghost btn-sm text-(--color-rust)"
+              >
+                <Trash2 size={13} /> Eliminar
+              </button>
+            )}
           </div>
+
+          {/* Hide / Invalidate / Delete confirmation */}
+          {confirming && (
+            <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+              <p className="text-sm font-medium">
+                {confirming === "hide" && "¿Ocultar esta cotización?"}
+                {confirming === "invalidate" && "¿Marcar esta cotización como inválida?"}
+                {confirming === "delete" && "¿Eliminar esta cotización? Esta acción no se puede deshacer."}
+              </p>
+              {actionError && <p className="text-xs text-(--color-rust)">{actionError}</p>}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirm}
+                  disabled={actionSaving}
+                  className="btn btn-sm"
+                  style={confirming === "delete" ? { background: "var(--color-rust)", color: "#fff" } : undefined}
+                >
+                  {actionSaving ? "…" : "Confirmar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setConfirming(null); setActionError(null); }}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Report form */}
+          {reporting && (
+            <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+              <p className="text-sm font-medium text-(--color-rust)">Reportar cotización</p>
+              <input
+                type="text"
+                className="input text-sm"
+                placeholder="Motivo (opcional)"
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+              />
+              {reportError && <p className="text-xs text-(--color-rust)">{reportError}</p>}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleReport}
+                  disabled={reportSaving}
+                  className="btn btn-sm"
+                  style={{ background: "var(--color-rust)", color: "#fff" }}
+                >
+                  Confirmar reporte
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setReporting(false); setReportError(null); }}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

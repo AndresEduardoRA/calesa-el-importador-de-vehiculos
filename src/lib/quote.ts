@@ -200,7 +200,13 @@ export function quoteInsertRow(
   input: QuoteInputs,
   computed: QuoteComputed,
   createdBy: string,
-  links: { vehicle_id?: string | null; lead_id?: string | null; vehicle_type?: string | null } = {},
+  links: {
+    vehicle_id?: string | null;
+    lead_id?: string | null;
+    vehicle_type?: string | null;
+    reference_url?: string | null;
+    kind?: string | null;
+  } = {},
 ): Partial<Quote> {
   return {
     // Direct DB columns from input
@@ -236,5 +242,7 @@ export function quoteInsertRow(
     created_by: createdBy,
     vehicle_id: links.vehicle_id ?? null,
     lead_id: links.lead_id ?? null,
+    reference_url: links.reference_url ?? null,
+    ...(links.kind ? { kind: links.kind } : {}),
   };
 }

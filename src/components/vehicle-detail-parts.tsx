@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, Link2, Unlink } from "lucide-react";
+import { Plus, Loader2, Link2, Unlink, Trash2 } from "lucide-react";
 import { Field } from "@/components/ui";
 import { localInputToISO } from "@/lib/dates";
 import type { LeadSafe } from "@/types/database";
@@ -250,6 +250,68 @@ export function LeadLinker({
         </div>
       )}
       {error && <p className="text-xs text-[var(--color-rust)]">{error}</p>}
+    </div>
+  );
+}
+
+/* ---------------- Delete vehicle button ---------------- */
+
+export function DeleteVehicleButton({
+  onDelete,
+}: {
+  onDelete: () => Promise<{ ok?: boolean; error?: string }>;
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    setBusy(true);
+    setError(null);
+    const res = await onDelete();
+    setBusy(false);
+    if (res.error) { setError(res.error); setConfirming(false); return; }
+    router.push("/vehiculos");
+    router.refresh();
+  }
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="btn btn-ghost btn-sm text-(--color-rust)"
+      >
+        <Trash2 size={14} /> Eliminar
+      </button>
+    );
+  }
+
+  return (
+    <div className="space-y-2 rounded border border-(--color-rust)/40 bg-(--color-rust)/5 p-3">
+      <p className="text-sm font-medium text-(--color-rust)">
+        ¿Eliminar este vehículo? Esta acción no se puede deshacer.
+      </p>
+      {error && <p className="text-xs text-(--color-rust)">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleDelete}
+          disabled={busy}
+          className="btn btn-sm"
+          style={{ background: "var(--color-rust)", color: "#fff" }}
+        >
+          {busy && <Loader2 size={13} className="animate-spin" />} Confirmar eliminación
+        </button>
+        <button
+          type="button"
+          onClick={() => { setConfirming(false); setError(null); }}
+          className="btn btn-ghost btn-sm"
+        >
+          Cancelar
+        </button>
+      </div>
     </div>
   );
 }

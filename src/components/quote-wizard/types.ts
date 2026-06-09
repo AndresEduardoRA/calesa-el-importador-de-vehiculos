@@ -43,6 +43,7 @@ export interface WizardState {
   blue_dollar: number;
   // Final
   leadId: string;
+  kind: "preliminary" | "final";
 }
 
 /** Optional prefill passed from "Cotizar de nuevo". */

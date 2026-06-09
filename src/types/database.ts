@@ -43,6 +43,9 @@ export type Quote = Omit<Tables<"quotes">, "constants_snapshot"> & {
   constants_snapshot: Record<string, unknown> | null;
 };
 
+export type Opportunity             = Tables<"opportunities">;
+export type OpportunityStateHistory = Tables<"opportunity_state_history">;
+
 // AuditLog: old_data/new_data se usan como Record (Object.keys, indexación)
 export type AuditLog = Omit<Tables<"audit_logs">, "old_data" | "new_data"> & {
   old_data: Record<string, unknown> | null;
@@ -64,6 +67,9 @@ export type LeadSafe = Omit<
   updated_at: string;
 };
 
+// ── Tipo de estado de oportunidad ─────────────────────────────────────────────
+export type OpportunityStatus = "open" | "won" | "lost" | "cancelled";
+
 // ── Tipos RPC (no están en el esquema) ───────────────────────────────────────
 export type LeadPhones = {
   primary: string;
@@ -75,6 +81,8 @@ export interface Analytics {
   period: { from: string; to: string };
   leads: { total: number; prospects: number; clients: number; new: number };
   leads_by_state: { state_id: string; state_name: string; color: string; count: number }[] | null;
+  opportunities: { total: number; open: number; won: number; lost: number; new: number };
+  opportunities_by_state: { state_id: string; state_name: string; color: string; count: number }[] | null;
   vehicles: { total: number; with_lead: number; new: number };
   vehicles_by_state: { state_id: string; state_name: string; color: string; count: number }[] | null;
   payments: { count: number; total_usd: number; total_bob: number; confirmed: number; pending: number };
