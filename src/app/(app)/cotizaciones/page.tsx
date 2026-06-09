@@ -34,10 +34,10 @@ const SEARCH_CAP = 500;
 export default async function CotizacionesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; status?: string; owner?: string }>;
 }) {
   const sp = await searchParams;
-  const { q, page: pageParam, status: statusFilter } = sp;
+  const { q, page: pageParam, status: statusFilter, owner: ownerFilter } = sp;
   const lq = q ? normalizeSearch(q.trim()) : "";
 
   const profile = await requireProfile();
@@ -58,6 +58,7 @@ export default async function CotizacionesPage({
       .limit(SEARCH_CAP);
 
     if (statusFilter) query = query.eq("status", statusFilter);
+    if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
 
     const { data, error } = await query;
     if (error) {
@@ -84,6 +85,7 @@ export default async function CotizacionesPage({
       .order("created_at", { ascending: false });
 
     if (statusFilter) query = query.eq("status", statusFilter);
+    if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
 
     const { data, count, error } = await query.range(from, to);
     if (error) {
@@ -110,6 +112,13 @@ export default async function CotizacionesPage({
       <FilterBar
         placeholder="Buscar por vehículo o cliente…"
         extraFilters={[
+          {
+            param: "owner",
+            label: "Ver",
+            options: [
+              { value: "mine", label: "Mis cotizaciones" },
+            ],
+          },
           {
             param: "status",
             label: "Estado",
