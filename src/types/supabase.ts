@@ -1923,6 +1923,7 @@ export type Database = {
         }
         Returns: string
       }
+      delete_quote: { Args: { p_quote_id: string }; Returns: undefined }
       delete_vehicle: { Args: { p_vehicle_id: string }; Returns: undefined }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       get_lead_phone: { Args: { p_lead_id: string }; Returns: string }
@@ -1975,6 +1976,10 @@ export type Database = {
       rotate_lead_portal_password: {
         Args: { p_lead_id: string }
         Returns: string
+      }
+      set_quote_status: {
+        Args: { p_quote_id: string; p_status: string }
+        Returns: undefined
       }
       set_user_blocked: {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
