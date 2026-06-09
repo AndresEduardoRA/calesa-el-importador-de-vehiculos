@@ -12,13 +12,31 @@ import {
   Check,
   Target,
   ChevronRight,
+  Trash2,
+  Phone,
+  MessageSquare,
+  Mail,
+  Users,
+  MapPin,
+  FileText,
+  Clock,
 } from "lucide-react";
 import { Field } from "@/components/ui";
 import { followUpTypeLabel } from "@/lib/utils";
 import { localInputToISO } from "@/lib/dates";
-import type { Profile, Opportunity, StateRow, StateTransition, OpportunityStatus } from "@/types/database";
+import type { Profile, Opportunity, StateRow, StateTransition, OpportunityStatus, FollowUpType } from "@/types/database";
 
 type ActionResult = { ok?: boolean; error?: string };
+
+const FOLLOW_UP_ICON: Record<FollowUpType, React.ReactNode> = {
+  call:      <Phone size={13} />,
+  whatsapp:  <MessageSquare size={13} />,
+  email:     <Mail size={13} />,
+  meeting:   <Users size={13} />,
+  visit:     <MapPin size={13} />,
+  note:      <FileText size={13} />,
+  other:     <Clock size={13} />,
+};
 
 /* ---------------- Add follow-up ---------------- */
 
@@ -32,10 +50,14 @@ export function AddFollowUp({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reminder, setReminder] = useState(false);
+  const [selectedType, setSelectedType] = useState<FollowUpType>("call");
 
-  async function submit(fd: FormData) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     setSaving(true);
     setError(null);
+    const fd = new FormData(e.currentTarget);
+    fd.set("type", selectedType);
     const ra = fd.get("reminder_at");
     if (typeof ra === "string" && ra)
       fd.set("reminder_at", localInputToISO(ra) ?? ra);
@@ -44,55 +66,93 @@ export function AddFollowUp({
     if (res.error) return setError(res.error);
     setOpen(false);
     setReminder(false);
+    setSelectedType("call");
     router.refresh();
+  }
+
+  function close() {
+    setOpen(false);
+    setReminder(false);
+    setSelectedType("call");
+    setError(null);
   }
 
   if (!open)
     return (
-      <button onClick={() => setOpen(true)} className="btn btn-ghost btn-sm">
+      <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">
         <Plus size={14} /> Registrar contacto
       </button>
     );
 
   return (
     <form
-      action={submit}
-      className="space-y-3 rounded border border-[var(--color-line)] bg-[var(--color-surface-2)] p-4"
+      onSubmit={submit}
+      className="mt-4 rounded-lg border border-(--color-line) bg-(--color-surface) p-4 space-y-4 shadow-sm"
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Tipo">
-          <select name="type" className="select" defaultValue="call">
-            {Object.entries(followUpTypeLabel).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Visibilidad">
-          <select name="visibility" className="select" defaultValue="private">
-            <option value="private">Privada</option>
-            <option value="public">Pública</option>
-          </select>
-        </Field>
+      {/* Tipo — botones visuales */}
+      <div>
+        <p className="label mb-2">Tipo de contacto</p>
+        <div className="flex flex-wrap gap-2">
+          {(Object.entries(followUpTypeLabel) as [FollowUpType, string][]).map(([v, l]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setSelectedType(v)}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
+                selectedType === v
+                  ? "border-(--color-copper) bg-(--color-copper) text-white"
+                  : "border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) hover:border-(--color-copper)"
+              }`}
+            >
+              {FOLLOW_UP_ICON[v]} {l}
+            </button>
+          ))}
+        </div>
       </div>
+
       <Field label="Resumen *">
-        <input name="summary" required className="input" />
-      </Field>
-      <Field label="Detalle">
-        <textarea name="detail" rows={2} className="textarea" />
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
         <input
-          type="checkbox"
-          name="is_reminder"
-          checked={reminder}
-          onChange={(e) => setReminder(e.target.checked)}
+          name="summary"
+          required
+          className="input"
+          placeholder="¿Qué pasó en este contacto?"
+          autoFocus
         />
-        Crear recordatorio
-      </label>
+      </Field>
+
+      <Field label="Detalle (opcional)">
+        <textarea
+          name="detail"
+          rows={2}
+          className="textarea"
+          placeholder="Información adicional, compromisos, próximos pasos…"
+        />
+      </Field>
+
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Field label="Visibilidad">
+            <select name="visibility" className="select" defaultValue="private">
+              <option value="private">Privada</option>
+              <option value="public">Pública</option>
+            </select>
+          </Field>
+
+          <label className="flex items-center gap-2 text-sm cursor-pointer pt-5">
+            <input
+              type="checkbox"
+              name="is_reminder"
+              checked={reminder}
+              onChange={(e) => setReminder(e.target.checked)}
+              className="rounded"
+            />
+            <span>Recordatorio</span>
+          </label>
+        </div>
+      </div>
+
       {reminder && (
-        <Field label="Recordar el">
+        <Field label="Fecha y hora del recordatorio">
           <input
             name="reminder_at"
             type="datetime-local"
@@ -101,21 +161,23 @@ export function AddFollowUp({
           />
         </Field>
       )}
-      {error && <p className="text-xs text-[var(--color-rust)]">{error}</p>}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="btn btn-ghost btn-sm"
-        >
-          Cancelar
-        </button>
+
+      {error && <p className="text-sm text-(--color-rust)">{error}</p>}
+
+      <div className="flex gap-2 border-t border-(--color-line) pt-3">
         <button
           type="submit"
           disabled={saving}
           className="btn btn-copper btn-sm"
         >
           {saving && <Loader2 size={14} className="animate-spin" />} Guardar
+        </button>
+        <button
+          type="button"
+          onClick={close}
+          className="btn btn-ghost btn-sm"
+        >
+          Cancelar
         </button>
       </div>
     </form>
@@ -142,9 +204,6 @@ export function ShareManager({
   const [sharedWith, setSharedWith] = useState(initialSharedWith);
   const [candidates, setCandidates] = useState(initialAdvisors);
 
-  // Only sync from server props on mount, not on every render.
-  // Syncing on every change fights the optimistic updates and causes the
-  // "add flickers then disappears" bug.
   useEffect(() => {
     setSharedWith(initialSharedWith);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -155,36 +214,26 @@ export function ShareManager({
   async function share(advisorId: string) {
     const picked = candidates.find((a) => a.id === advisorId);
     if (!picked) return;
-    // Optimistic update
-    setSharedWith((prev) => [
-      ...prev,
-      { advisor_id: advisorId, name: picked.full_name },
-    ]);
+    setSharedWith((prev) => [...prev, { advisor_id: advisorId, name: picked.full_name }]);
     setCandidates((prev) => prev.filter((a) => a.id !== advisorId));
     setBusy(true);
     setError(null);
     const res = await onShare(advisorId);
     setBusy(false);
     if (res.error) {
-      // Rollback
       setSharedWith((prev) => prev.filter((s) => s.advisor_id !== advisorId));
       setCandidates((prev) =>
-        [...prev, picked].sort((a, b) =>
-          a.full_name.localeCompare(b.full_name),
-        ),
+        [...prev, picked].sort((a, b) => a.full_name.localeCompare(b.full_name)),
       );
       return setError(res.error);
     }
     setPicking(false);
-    // Refresh in background so the server state is up to date, but the
-    // useEffect deps are empty so it won't overwrite our local state.
     router.refresh();
   }
 
   async function unshare(advisorId: string) {
     const removed = sharedWith.find((s) => s.advisor_id === advisorId);
     if (!removed) return;
-    // Optimistic update
     setSharedWith((prev) => prev.filter((s) => s.advisor_id !== advisorId));
     setCandidates((prev) =>
       [...prev, { id: advisorId, full_name: removed.name }].sort((a, b) =>
@@ -196,7 +245,6 @@ export function ShareManager({
     const res = await onUnshare(advisorId);
     setBusy(false);
     if (res.error) {
-      // Rollback
       setSharedWith((prev) => [...prev, removed]);
       setCandidates((prev) => prev.filter((a) => a.id !== advisorId));
       return setError(res.error);
@@ -211,13 +259,13 @@ export function ShareManager({
           {sharedWith.map((s) => (
             <li
               key={s.advisor_id}
-              className="flex items-center justify-between rounded border border-[var(--color-line)] bg-[var(--color-surface-2)] px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-sm"
             >
               {s.name}
               <button
                 onClick={() => unshare(s.advisor_id)}
                 disabled={busy}
-                className="text-[var(--color-ink-faint)] hover:text-[var(--color-rust)]"
+                className="text-(--color-ink-faint) hover:text-(--color-rust)"
                 aria-label="Quitar acceso"
               >
                 <X size={14} />
@@ -226,23 +274,18 @@ export function ShareManager({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-[var(--color-ink-faint)]">
-          No compartido con nadie.
-        </p>
+        <p className="text-sm text-(--color-ink-faint)">No compartido con nadie.</p>
       )}
 
       {!picking ? (
-        <button
-          onClick={() => setPicking(true)}
-          className="btn btn-ghost btn-sm"
-        >
-          <UserPlus size={14} /> Compartir
+        <button onClick={() => setPicking(true)} className="btn btn-ghost btn-sm">
+          <UserPlus size={14} /> Compartir con asesor
         </button>
       ) : (
-        <div className="rounded border border-[var(--color-line)] bg-[var(--color-surface)] p-2">
+        <div className="rounded border border-(--color-line) bg-(--color-surface) p-2">
           <div className="max-h-48 overflow-y-auto">
             {candidates.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-[var(--color-ink-faint)]">
+              <p className="px-2 py-3 text-sm text-(--color-ink-faint)">
                 No hay más asesores disponibles.
               </p>
             ) : (
@@ -251,7 +294,7 @@ export function ShareManager({
                   key={a.id}
                   onClick={() => share(a.id)}
                   disabled={busy}
-                  className="block w-full rounded px-2 py-2 text-left text-sm hover:bg-[var(--color-surface-2)]"
+                  className="block w-full rounded px-2 py-2 text-left text-sm hover:bg-(--color-surface-2)"
                 >
                   {a.full_name}
                 </button>
@@ -260,13 +303,13 @@ export function ShareManager({
           </div>
           <button
             onClick={() => setPicking(false)}
-            className="mt-1 w-full text-center text-xs text-[var(--color-ink-faint)] hover:underline"
+            className="mt-1 w-full text-center text-xs text-(--color-ink-faint) hover:underline"
           >
             Cancelar
           </button>
         </div>
       )}
-      {error && <p className="text-xs text-[var(--color-rust)]">{error}</p>}
+      {error && <p className="text-xs text-(--color-rust)">{error}</p>}
     </div>
   );
 }
@@ -288,11 +331,7 @@ export function PortalPassword({
   const [copied, setCopied] = useState(false);
 
   async function rotate() {
-    if (
-      !confirm(
-        "Se generará una nueva contraseña para el portal del cliente. ¿Continuar?",
-      )
-    )
+    if (!confirm("Se generará una nueva contraseña para el portal del cliente. ¿Continuar?"))
       return;
     setBusy(true);
     setError(null);
@@ -324,54 +363,35 @@ export function PortalPassword({
   return (
     <div className="space-y-2">
       <button onClick={rotate} disabled={busy} className="btn btn-ghost btn-sm">
-        {busy ? (
-          <Loader2 size={14} className="animate-spin" />
-        ) : (
-          <KeyRound size={14} />
-        )}
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
         Generar contraseña de portal
       </button>
       {pwd && (
-        <div className="flex items-center gap-2 rounded border border-[var(--color-copper)] bg-[var(--color-copper-soft)] px-3 py-2">
-          <code className="tabular text-sm font-semibold text-[var(--color-copper-dark)]">
-            {pwd}
-          </code>
-          <button
-            onClick={copy}
-            className="text-[var(--color-copper-dark)]"
-            aria-label="Copiar"
-          >
+        <div className="flex items-center gap-2 rounded border border-(--color-copper) bg-copper-soft px-3 py-2">
+          <code className="tabular text-sm font-semibold text-(--color-copper-dark)">{pwd}</code>
+          <button onClick={copy} className="text-(--color-copper-dark)" aria-label="Copiar">
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
         </div>
       )}
       {pwd && (
-        <p className="text-xs text-[var(--color-ink-faint)]">
+        <p className="text-xs text-(--color-ink-faint)">
           Cópiala ahora: por seguridad no se vuelve a mostrar.
         </p>
       )}
       {pwd && waUrl && (
-        <a
-          href={waUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn btn-ghost btn-sm w-full"
-        >
+        <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm w-full">
           Enviar por WhatsApp
         </a>
       )}
-      {error && <p className="text-xs text-[var(--color-rust)]">{error}</p>}
+      {error && <p className="text-xs text-(--color-rust)">{error}</p>}
     </div>
   );
 }
 
 /* ---------------- Acquire inactive lead ---------------- */
 
-export function AcquireButton({
-  onAcquire,
-}: {
-  onAcquire: () => Promise<ActionResult>;
-}) {
+export function AcquireButton({ onAcquire }: { onAcquire: () => Promise<ActionResult> }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -387,16 +407,10 @@ export function AcquireButton({
 
   return (
     <div>
-      <button
-        onClick={acquire}
-        disabled={busy}
-        className="btn btn-copper btn-sm"
-      >
+      <button onClick={acquire} disabled={busy} className="btn btn-copper btn-sm">
         {busy && <Loader2 size={14} className="animate-spin" />} Tomar este lead
       </button>
-      {error && (
-        <p className="mt-1 text-xs text-[var(--color-rust)]">{error}</p>
-      )}
+      {error && <p className="mt-1 text-xs text-(--color-rust)">{error}</p>}
     </div>
   );
 }
@@ -419,7 +433,6 @@ const STATUS_CLASS: Record<OpportunityStatus, string> = {
 type OppWithState = Opportunity & { stateName?: string; stateColor?: string };
 
 export function OpportunitiesPanel({
-  leadId,
   opportunities,
   states,
   transitions,
@@ -452,6 +465,7 @@ export function OpportunitiesPanel({
   const [changingOpp, setChangingOpp] = useState<string | null>(null);
   const [changeNote, setChangeNote] = useState("");
   const [changeError, setChangeError] = useState<string | null>(null);
+  const [deletingOpp, setDeletingOpp] = useState<string | null>(null);
 
   async function handleCreate() {
     setSaving(true);
@@ -495,6 +509,7 @@ export function OpportunitiesPanel({
           {opportunities.map((opp) => {
             const targets = getTargets(opp);
             const isChanging = changingOpp === opp.id;
+            const isDeleting = deletingOpp === opp.id;
             const status = (opp.status as OpportunityStatus) ?? "open";
             return (
               <div
@@ -522,7 +537,6 @@ export function OpportunitiesPanel({
                   <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.notes}</p>
                 )}
 
-                {/* Cambiar estado */}
                 {targets.length > 0 && !isChanging && (
                   <button
                     type="button"
@@ -573,7 +587,6 @@ export function OpportunitiesPanel({
         </div>
       )}
 
-      {/* Crear nueva oportunidad */}
       {!creating ? (
         <button
           type="button"

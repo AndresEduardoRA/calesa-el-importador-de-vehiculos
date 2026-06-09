@@ -134,232 +134,253 @@ export function LeadForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Nombre completo *">
-          <input
-            name="full_name"
-            required
-            className="input"
-            defaultValue={initial?.full_name ?? ""}
-          />
-        </Field>
+    <form onSubmit={handleSubmit} className="space-y-8">
 
-        {mode === "create" && (
-          <div>
-            <Field label="Teléfono principal *">
-              <div className="flex gap-2">
-                <CountryDialCodeSelect
-                  value={country.code}
-                  onChange={setCountry}
-                  className="w-40 shrink-0"
-                />
-                <input
-                  name="primary_phone_local"
-                  required
-                  type="tel"
-                  className="input flex-1"
-                  placeholder="7xxxxxxx"
-                />
-              </div>
-            </Field>
-
-            {phoneError && (
-              <div className="mt-1 space-y-0.5">
-                <p className="text-sm text-(--color-rust)">{phoneError}</p>
-                {duplicateCreator && (
-                  <p className="text-xs text-(--color-ink-soft)">
-                    {duplicateCreator.full_name}
-                    {duplicateCreator.phone
-                      ? ` · ${duplicateCreator.phone}`
-                      : ""}
-                    {duplicateCreator.email
-                      ? ` · ${duplicateCreator.email}`
-                      : ""}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {mode === "edit" && isCreator && (
-          <div>
-            <Field label="Teléfono principal">
-              <div className="flex gap-2">
-                <CountryDialCodeSelect
-                  value={editCountry.code}
-                  onChange={setEditCountry}
-                  className="w-40 shrink-0"
-                />
-                <input
-                  type="tel"
-                  className="input flex-1"
-                  value={editLocalPhone}
-                  onChange={(e) => setEditLocalPhone(e.target.value)}
-                  placeholder="71234567"
-                />
-              </div>
-            </Field>
-
-            {phoneError && (
-              <div className="mt-1 space-y-0.5">
-                <p className="text-sm text-(--color-rust)">{phoneError}</p>
-                {duplicateCreator && (
-                  <p className="text-xs text-(--color-ink-soft)">
-                    {duplicateCreator.full_name}
-                    {duplicateCreator.phone
-                      ? ` · ${duplicateCreator.phone}`
-                      : ""}
-                    {duplicateCreator.email
-                      ? ` · ${duplicateCreator.email}`
-                      : ""}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div>
-          <Field label="Tipo">
-            <select
-              name="type"
-              className="select"
-              value={type}
-              onChange={(e) => setType(e.target.value as LeadType)}
-              disabled={isClient}
-            >
-              <option value="prospect">Prospecto</option>
-              <option value="client">Cliente</option>
-            </select>
+      {/* Datos de contacto */}
+      <section className="space-y-4">
+        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
+          Contacto
+        </h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nombre completo *">
+            <input
+              name="full_name"
+              required
+              className="input"
+              defaultValue={initial?.full_name ?? ""}
+              placeholder="Ej. Juan Pérez"
+            />
           </Field>
 
-          {type === "client" && !isClient && (
-            <p className="mt-1 text-xs text-(--color-ink-soft)">
-              Una vez convertido a cliente, no puede revertirse a prospecto.
-            </p>
+          {mode === "create" && (
+            <div>
+              <Field label="Teléfono principal *">
+                <div className="flex gap-2">
+                  <CountryDialCodeSelect
+                    value={country.code}
+                    onChange={setCountry}
+                    className="w-40 shrink-0"
+                  />
+                  <input
+                    name="primary_phone_local"
+                    required
+                    type="tel"
+                    className="input flex-1"
+                    placeholder="7xxxxxxx"
+                  />
+                </div>
+              </Field>
+              {phoneError && (
+                <div className="mt-1.5 space-y-1">
+                  <p className="text-sm text-(--color-rust)">{phoneError}</p>
+                  {duplicateCreator && (
+                    <p className="text-xs text-(--color-ink-soft)">
+                      Asesor: {duplicateCreator.full_name}
+                      {duplicateCreator.phone ? ` · ${duplicateCreator.phone}` : ""}
+                      {duplicateCreator.email ? ` · ${duplicateCreator.email}` : ""}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
-          {typeError && (
-            <p className="mt-1 text-sm text-(--color-rust)">{typeError}</p>
+          {mode === "edit" && isCreator && (
+            <div>
+              <Field label="Teléfono principal">
+                <div className="flex gap-2">
+                  <CountryDialCodeSelect
+                    value={editCountry.code}
+                    onChange={setEditCountry}
+                    className="w-40 shrink-0"
+                  />
+                  <input
+                    type="tel"
+                    className="input flex-1"
+                    value={editLocalPhone}
+                    onChange={(e) => setEditLocalPhone(e.target.value)}
+                    placeholder="71234567"
+                  />
+                </div>
+              </Field>
+              {phoneError && (
+                <div className="mt-1.5 space-y-1">
+                  <p className="text-sm text-(--color-rust)">{phoneError}</p>
+                  {duplicateCreator && (
+                    <p className="text-xs text-(--color-ink-soft)">
+                      Asesor: {duplicateCreator.full_name}
+                      {duplicateCreator.phone ? ` · ${duplicateCreator.phone}` : ""}
+                      {duplicateCreator.email ? ` · ${duplicateCreator.email}` : ""}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
 
-        <Field label="Edad">
-          <input
-            name="age"
-            type="number"
-            className="input"
-            defaultValue={initial?.age ?? ""}
-          />
-        </Field>
+        {/* Teléfonos adicionales */}
+        <div>
+          <p className="label mb-2">Teléfonos adicionales</p>
+          {auxPhones.length > 0 && (
+            <div className="mb-2 space-y-2">
+              {auxPhones.map((p) => (
+                <div key={p.key} className="flex gap-2">
+                  <input
+                    type="text"
+                    className="input flex-1"
+                    value={p.phone}
+                    onChange={(e) => updatePhone(p.key, "phone", e.target.value)}
+                    placeholder="+591 7xxxxxxx"
+                  />
+                  <input
+                    type="text"
+                    className="input w-32"
+                    value={p.label}
+                    onChange={(e) => updatePhone(p.key, "label", e.target.value)}
+                    placeholder="Etiqueta"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removePhone(p.key)}
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Eliminar teléfono"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={addPhone}
+            className="btn btn-ghost btn-sm"
+          >
+            <Plus size={14} /> Agregar teléfono
+          </button>
+        </div>
+      </section>
 
-        <Field label="Dirección">
-          <input
-            name="address"
-            className="input"
-            defaultValue={initial?.address ?? ""}
-          />
-        </Field>
+      {/* Clasificación */}
+      <section className="space-y-4">
+        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
+          Clasificación
+        </h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Field label="Tipo">
+              <select
+                name="type"
+                className="select"
+                value={type}
+                onChange={(e) => setType(e.target.value as LeadType)}
+                disabled={isClient}
+              >
+                <option value="prospect">Prospecto</option>
+                <option value="client">Cliente</option>
+              </select>
+            </Field>
+            {type === "client" && !isClient && (
+              <p className="mt-1 text-xs text-(--color-ink-soft)">
+                Una vez convertido a cliente, no puede revertirse.
+              </p>
+            )}
+            {typeError && (
+              <p className="mt-1 text-sm text-(--color-rust)">{typeError}</p>
+            )}
+          </div>
 
-        <Field label="Ciudad">
-          <input
-            name="city"
-            className="input"
-            defaultValue={initial?.city ?? ""}
-            placeholder="Santa Cruz, La Paz…"
-          />
-        </Field>
+          {mode === "create" && states && states.length > 0 && (
+            <Field label="Estado inicial">
+              <select name="current_state_id" className="select" defaultValue="">
+                <option value="">— Ninguno —</option>
+                {states
+                  .filter((st) => st.is_initial)
+                  .map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          )}
+        </div>
+      </section>
 
-        <Field label="País">
-          <input
-            name="country"
-            className="input"
-            defaultValue={initial?.country ?? "Bolivia"}
-          />
-        </Field>
+      {/* Datos personales */}
+      <section className="space-y-4">
+        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
+          Datos personales
+        </h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Edad">
+            <input
+              name="age"
+              type="number"
+              className="input"
+              defaultValue={initial?.age ?? ""}
+              placeholder="Ej. 35"
+            />
+          </Field>
 
-        <Field label="Género">
-          <select name="gender" className="select" defaultValue={initial?.gender ?? ""}>
-            <option value="">— Sin especificar —</option>
-            <option value="female">Femenino</option>
-            <option value="male">Masculino</option>
-            <option value="other">Otro</option>
-            <option value="unspecified">Prefiere no decir</option>
-          </select>
-        </Field>
-
-        {mode === "create" && states && states.length > 0 && (
-          <Field label="Estado inicial">
-            <select name="current_state_id" className="select" defaultValue="">
-              <option value="">— Ninguno —</option>
-              {states
-                .filter((st) => st.is_initial)
-                .map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.name}
-                  </option>
-                ))}
+          <Field label="Género">
+            <select name="gender" className="select" defaultValue={initial?.gender ?? ""}>
+              <option value="">— Sin especificar —</option>
+              <option value="female">Femenino</option>
+              <option value="male">Masculino</option>
+              <option value="other">Otro</option>
+              <option value="unspecified">Prefiere no decir</option>
             </select>
           </Field>
-        )}
-      </div>
 
-      <Field label="Notas">
+          <Field label="Ciudad">
+            <input
+              name="city"
+              className="input"
+              defaultValue={initial?.city ?? ""}
+              placeholder="Santa Cruz, La Paz…"
+            />
+          </Field>
+
+          <Field label="País">
+            <input
+              name="country"
+              className="input"
+              defaultValue={initial?.country ?? "Bolivia"}
+            />
+          </Field>
+
+          <div className="sm:col-span-2">
+            <Field label="Dirección">
+              <input
+                name="address"
+                className="input"
+                defaultValue={initial?.address ?? ""}
+                placeholder="Calle, número, barrio…"
+              />
+            </Field>
+          </div>
+        </div>
+      </section>
+
+      {/* Notas */}
+      <section className="space-y-4">
+        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
+          Notas
+        </h3>
         <textarea
           name="notes"
-          rows={3}
-          className="textarea"
+          rows={4}
+          className="textarea w-full"
           defaultValue={initial?.notes ?? ""}
+          placeholder="Observaciones, intereses, referencias…"
         />
-      </Field>
-
-      <div>
-        <p className="label mb-2">Teléfonos adicionales</p>
-        {auxPhones.length > 0 && (
-          <div className="mb-3 space-y-2">
-            {auxPhones.map((p) => (
-              <div key={p.key} className="flex gap-2">
-                <input
-                  type="text"
-                  className="input flex-1"
-                  value={p.phone}
-                  onChange={(e) => updatePhone(p.key, "phone", e.target.value)}
-                  placeholder="+591 7xxxxxxx"
-                />
-                <input
-                  type="text"
-                  className="input w-32"
-                  value={p.label}
-                  onChange={(e) => updatePhone(p.key, "label", e.target.value)}
-                  placeholder="Etiqueta"
-                />
-                <button
-                  type="button"
-                  onClick={() => removePhone(p.key)}
-                  className="btn btn-ghost btn-sm"
-                  aria-label="Eliminar teléfono"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={addPhone}
-          className="btn btn-ghost btn-sm"
-        >
-          <Plus size={14} /> Agregar teléfono
-        </button>
-      </div>
+      </section>
 
       {error && <p className="text-sm text-(--color-rust)">{error}</p>}
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 border-t border-(--color-line) pt-4">
         <button type="submit" disabled={saving} className="btn btn-copper">
           {saving && <Loader2 size={15} className="animate-spin" />}
           {mode === "create" ? "Crear lead" : "Guardar cambios"}
