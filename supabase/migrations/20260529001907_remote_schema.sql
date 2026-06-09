@@ -418,6 +418,54 @@ $$;
 ALTER FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare
+  v_opp public.opportunities; v_dest public.lead_states;
+  v_transition public.lead_state_transitions; v_caller_role user_role := public.get_my_role();
+begin
+  select * into v_opp from public.opportunities where id=p_opportunity_id and deleted_at is null;
+  if not found then raise exception 'Oportunidad no encontrada'; end if;
+  if not public.can_access_lead(v_opp.lead_id) then raise exception 'Sin acceso'; end if;
+
+  select * into v_dest from public.lead_states where id=p_to_state_id;
+  if not found then raise exception 'Estado destino no encontrado'; end if;
+
+  if v_opp.current_state_id is not null then
+    select * into v_transition from public.lead_state_transitions
+     where from_state_id=v_opp.current_state_id and to_state_id=p_to_state_id;
+    if not found then raise exception 'Transición no permitida'; end if;
+    if v_transition.allowed_roles is not null and v_caller_role='advisor'
+       and not (v_caller_role = any(v_transition.allowed_roles)) then
+      raise exception 'Tu rol no tiene permiso para esta transición';
+    end if;
+  else
+    if not v_dest.is_initial then raise exception 'No es un estado inicial válido'; end if;
+  end if;
+
+  update public.opportunities
+     set current_state_id = p_to_state_id,
+         last_activity_at = now(),
+         status = case
+           when v_dest.is_final and v_dest.name ilike '%ganado%' then 'won'
+           when v_dest.is_final and (v_dest.name ilike '%perdido%' or v_dest.name ilike '%cancel%') then 'lost'
+           else status end
+   where id = p_opportunity_id;
+
+  insert into public.opportunity_state_history (opportunity_id, from_state_id, to_state_id, changed_by, note)
+  values (p_opportunity_id, v_opp.current_state_id, p_to_state_id, auth.uid(), p_note);
+
+  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)
+  values ('lead_state_changed', auth.uid(), 'opportunities', p_opportunity_id,
+          jsonb_build_object('state_id', v_opp.current_state_id),
+          jsonb_build_object('state_id', p_to_state_id, 'note', p_note));
+end; $$;
+
+
+ALTER FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -482,72 +530,56 @@ $$;
 ALTER FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
 declare
-  v_caller    uuid := auth.uid();
-  v_caller_p  public.profiles;
-  v_existing  public.leads;
-  v_new_lead  public.leads;
+  v_caller uuid := auth.uid(); v_caller_p public.profiles;
+  v_existing public.leads; v_new_lead public.leads;
 begin
-  if v_caller is null then
-    raise exception 'No autenticado';
-  end if;
-
-  -- Mismos controles que la política RLS de INSERT sobre leads
+  if v_caller is null then raise exception 'No autenticado'; end if;
   select * into v_caller_p from public.profiles where id = v_caller;
-  if not found then
-    raise exception 'Perfil no encontrado';
-  end if;
-  if coalesce(v_caller_p.is_blocked, false) then
-    raise exception 'Usuario bloqueado';
-  end if;
-  if v_caller_p.role not in ('advisor', 'admin', 'owner') then
-    raise exception 'Sin permisos para crear leads';
-  end if;
+  if not found then raise exception 'Perfil no encontrado'; end if;
+  if coalesce(v_caller_p.is_blocked, false) then raise exception 'Usuario bloqueado'; end if;
+  if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;
 
-  -- ¿Ya existe un lead ACTIVO con ese teléfono principal?
-  select * into v_existing
-  from public.leads
-  where primary_phone = p_primary_phone
-    and deleted_at is null
-  limit 1;
+  select * into v_existing from public.leads
+   where primary_phone=p_primary_phone and deleted_at is null limit 1;
+  if found then return public.notify_duplicate_lead_attempt(v_existing.id, v_caller); end if;
 
-  if found then
-    return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
-  end if;
-
-  -- No existe: crear normalmente (dispara prepare_lead, owner_advisor, logs)
   begin
     insert into public.leads
-      (full_name, primary_phone, type, address, age, notes, created_by)
+      (full_name, primary_phone, type, address, age, notes, city, country, gender, created_by)
     values
-      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, v_caller)
+      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender, v_caller)
     returning * into v_new_lead;
-  exception
-    -- Carrera: otro asesor lo insertó entre el SELECT y el INSERT.
-    when unique_violation then
-      select * into v_existing
-      from public.leads
-      where primary_phone = p_primary_phone
-        and deleted_at is null
-      limit 1;
-      return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
+  exception when unique_violation then
+    select * into v_existing from public.leads
+     where primary_phone=p_primary_phone and deleted_at is null limit 1;
+    return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
   end;
 
-  return jsonb_build_object(
-    'success', true,
-    'lead',
-      to_jsonb(v_new_lead)
-        - 'portal_password_hash'
-        - 'portal_password_expires_at'
-  );
-end;
-$$;
+  return jsonb_build_object('success', true,
+    'lead', to_jsonb(v_new_lead) - 'portal_password_hash' - 'portal_password_expires_at');
+end; $$;
 
 
-ALTER FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."create_lead_opportunity"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_state uuid;
+begin
+  select id into v_state from public.lead_states where is_initial limit 1;
+  insert into public.opportunities (lead_id, advisor_id, current_state_id, created_by)
+  values (new.id, new.created_by, v_state, new.created_by);
+  return null;
+end; $$;
+
+
+ALTER FUNCTION "public"."create_lead_opportunity"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."create_lead_owner_advisor"() RETURNS "trigger"
@@ -573,157 +605,130 @@ $$;
 ALTER FUNCTION "public"."create_lead_owner_advisor"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid" DEFAULT NULL::"uuid", "p_title" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_caller uuid := auth.uid(); v_state uuid; v_id uuid;
+begin
+  if v_caller is null then raise exception 'No autenticado'; end if;
+  if not public.can_access_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;
+
+  select id into v_state from public.lead_states where is_initial limit 1;
+  insert into public.opportunities (lead_id, vehicle_id, advisor_id, current_state_id, title, notes, created_by)
+  values (p_lead_id, p_vehicle_id, v_caller, v_state, p_title, p_notes, v_caller)
+  returning id into v_id;
+
+  if v_state is not null then
+    insert into public.opportunity_state_history (opportunity_id, to_state_id, changed_by, note)
+    values (v_id, v_state, v_caller, 'Oportunidad creada');
+  end if;
+  return v_id;
+end; $$;
+
+
+ALTER FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_vehicle public.vehicles; v_role user_role := public.get_my_role();
+begin
+  if auth.uid() is null then raise exception 'No autenticado'; end if;
+
+  select * into v_vehicle from public.vehicles
+   where id = p_vehicle_id and deleted_at is null;
+  if not found then raise exception 'Vehículo no encontrado'; end if;
+
+  if v_role not in ('owner','admin') and v_vehicle.created_by <> auth.uid() then
+    raise exception 'Sin permiso para eliminar este vehículo';
+  end if;
+
+  if exists (select 1 from public.vehicle_leads where vehicle_id = p_vehicle_id and is_active) then
+    raise exception 'El vehículo tiene un cliente vinculado; desvincúlalo primero';
+  end if;
+
+  update public.vehicles
+     set deleted_at=now(), deleted_by=auth.uid(), updated_by=auth.uid()
+   where id = p_vehicle_id;
+
+  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)
+  values ('vehicle_deleted', auth.uid(), 'vehicles', p_vehicle_id, to_jsonb(v_vehicle));
+end; $$;
+
+
+ALTER FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."get_analytics"("p_from" timestamp with time zone DEFAULT ("now"() - '30 days'::interval), "p_to" timestamp with time zone DEFAULT "now"()) RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
-declare
-  v_result jsonb;
+declare v_result jsonb;
 begin
-  if public.get_my_role() <> 'owner' then
-    raise exception 'Acceso denegado';
-  end if;
+  if public.get_my_role() <> 'owner' then raise exception 'Acceso denegado'; end if;
 
   select jsonb_build_object(
     'period', jsonb_build_object('from', p_from, 'to', p_to),
-
-    'leads', (
-      select jsonb_build_object(
-        'total',     count(*),
-        'prospects', count(*) filter (where type = 'prospect'),
-        'clients',   count(*) filter (where type = 'client'),
-        'new',       count(*) filter (where created_at between p_from and p_to)
-      )
-      from public.leads
-      where deleted_at is null
-    ),
-
-    'leads_by_state', (
-      select coalesce(
-        jsonb_agg(
-          jsonb_build_object(
-            'state_id', x.id,
-            'state_name', x.name,
-            'color', x.color,
-            'count', x.count
-          )
-          order by x.sort_order
-        ),
-        '[]'::jsonb
-      )
-      from (
-        select
-          ls.id,
-          ls.name,
-          ls.color,
-          ls.sort_order,
-          count(l.id)::int as count
-        from public.lead_states ls
-        left join public.leads l
-          on l.current_state_id = ls.id
-         and l.deleted_at is null
-        group by ls.id, ls.name, ls.color, ls.sort_order
-      ) x
-    ),
-
-    'vehicles', (
-      select jsonb_build_object(
-        'total',     count(*),
+    'leads', (select jsonb_build_object(
+        'total', count(*),
+        'prospects', count(*) filter (where type='prospect'),
+        'clients', count(*) filter (where type='client'),
+        'new', count(*) filter (where created_at between p_from and p_to))
+      from public.leads where deleted_at is null),
+    'opportunities', (select jsonb_build_object(
+        'total', count(*),
+        'open', count(*) filter (where status='open'),
+        'won',  count(*) filter (where status='won'),
+        'lost', count(*) filter (where status='lost'),
+        'new',  count(*) filter (where created_at between p_from and p_to))
+      from public.opportunities where deleted_at is null),
+    'opportunities_by_state', (select coalesce(jsonb_agg(jsonb_build_object(
+        'state_id', x.id, 'state_name', x.name, 'color', x.color, 'count', x.count)
+        order by x.sort_order), '[]'::jsonb)
+      from (select ls.id, ls.name, ls.color, ls.sort_order, count(o.id)::int as count
+            from public.lead_states ls
+            left join public.opportunities o on o.current_state_id=ls.id and o.deleted_at is null
+            group by ls.id, ls.name, ls.color, ls.sort_order) x),
+    'vehicles', (select jsonb_build_object(
+        'total', count(*),
         'with_lead', count(*) filter (where current_lead_id is not null),
-        'new',       count(*) filter (where created_at between p_from and p_to)
-      )
-      from public.vehicles
-      where deleted_at is null
-    ),
-
-    'vehicles_by_state', (
-      select coalesce(
-        jsonb_agg(
-          jsonb_build_object(
-            'state_id', x.id,
-            'state_name', x.name,
-            'color', x.color,
-            'count', x.count
-          )
-          order by x.sort_order
-        ),
-        '[]'::jsonb
-      )
-      from (
-        select
-          vs.id,
-          vs.name,
-          vs.color,
-          vs.sort_order,
-          count(v.id)::int as count
-        from public.vehicle_states vs
-        left join public.vehicles v
-          on v.current_state_id = vs.id
-         and v.deleted_at is null
-        group by vs.id, vs.name, vs.color, vs.sort_order
-      ) x
-    ),
-
-    'payments', (
-      select jsonb_build_object(
-        'count',     count(*),
-        'total_usd', coalesce(sum(amount_usd), 0),
-        'total_bob', coalesce(sum(amount_bob), 0),
+        'new', count(*) filter (where created_at between p_from and p_to))
+      from public.vehicles where deleted_at is null),
+    'vehicles_by_state', (select coalesce(jsonb_agg(jsonb_build_object(
+        'state_id', x.id, 'state_name', x.name, 'color', x.color, 'count', x.count)
+        order by x.sort_order), '[]'::jsonb)
+      from (select vs.id, vs.name, vs.color, vs.sort_order, count(v.id)::int as count
+            from public.vehicle_states vs
+            left join public.vehicles v on v.current_state_id=vs.id and v.deleted_at is null
+            group by vs.id, vs.name, vs.color, vs.sort_order) x),
+    'payments', (select jsonb_build_object(
+        'count', count(*),
+        'total_usd', coalesce(sum(amount_usd),0),
+        'total_bob', coalesce(sum(amount_bob),0),
         'confirmed', count(*) filter (where is_confirmed),
-        'pending',   count(*) filter (where not is_confirmed)
-      )
+        'pending', count(*) filter (where not is_confirmed))
       from public.vehicle_payments
-      where deleted_at is null
-        and payment_date between p_from::date and p_to::date
-    ),
-
-    'follow_ups', (
-      select jsonb_build_object(
-        'total',  count(*),
+      where deleted_at is null and payment_date between p_from::date and p_to::date),
+    'follow_ups', (select jsonb_build_object(
+        'total', count(*),
         'period', count(*) filter (where created_at between p_from and p_to),
-        'pending_reminders', count(*) filter (
-          where is_reminder and not reminder_sent and reminder_at > now()
-        )
-      )
-      from public.follow_ups
-      where deleted_at is null
-    ),
-
-    'quotes', (
-      select jsonb_build_object(
-        'total',  count(*),
-        'period', count(*) filter (where created_at between p_from and p_to)
-      )
-      from public.quotes
-    ),
-
-    'advisors', (
-      select jsonb_agg(jsonb_build_object(
-        'id',   p.id,
-        'name', p.full_name,
-        'leads_total', (
-          select count(*) from public.lead_advisors la
-          where la.advisor_id = p.id and la.revoked_at is null
-        ),
-        'follow_ups_period', (
-          select count(*) from public.follow_ups f
-          where f.advisor_id = p.id and f.deleted_at is null
-            and f.created_at between p_from and p_to
-        ),
-        'payments_period', (
-          select count(*) from public.vehicle_payments vp
-          where vp.created_by = p.id and vp.deleted_at is null
-            and vp.payment_date between p_from::date and p_to::date
-        )
-      ))
-      from public.profiles p
-      where p.role = 'advisor' and p.is_active and not p.is_blocked
-    )
-  )
-  into v_result;
-
+        'pending_reminders', count(*) filter (where is_reminder and not reminder_sent and reminder_at > now()))
+      from public.follow_ups where deleted_at is null),
+    'quotes', (select jsonb_build_object(
+        'total', count(*),
+        'period', count(*) filter (where created_at between p_from and p_to))
+      from public.quotes),
+    'advisors', (select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'name', p.full_name,
+        'leads_total', (select count(*) from public.lead_advisors la where la.advisor_id=p.id and la.revoked_at is null),
+        'follow_ups_period', (select count(*) from public.follow_ups f
+          where f.advisor_id=p.id and f.deleted_at is null and f.created_at between p_from and p_to),
+        'payments_period', (select count(*) from public.vehicle_payments vp
+          where vp.created_by=p.id and vp.deleted_at is null and vp.payment_date between p_from::date and p_to::date)))
+      from public.profiles p where p.role='advisor' and p.is_active and not p.is_blocked)
+  ) into v_result;
   return v_result;
-end;
-$$;
+end; $$;
 
 
 ALTER FUNCTION "public"."get_analytics"("p_from" timestamp with time zone, "p_to" timestamp with time zone) OWNER TO "postgres";
@@ -1413,6 +1418,80 @@ $$;
 ALTER FUNCTION "public"."process_ended_auctions"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid" DEFAULT NULL::"uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare
+  v_caller_role user_role := public.get_my_role();
+  v_to uuid; v_lead record; v_count int := 0;
+begin
+  if v_caller_role not in ('owner','admin') then raise exception 'Sin permisos'; end if;
+
+  v_to := coalesce(p_to_advisor_id,
+                   (select importer_profile_id from public.app_settings where id=1),
+                   public.get_owner_id());
+  if v_to is null then raise exception 'Define app_settings.importer_profile_id'; end if;
+  if v_to = p_advisor_id then raise exception 'Saliente y destino no pueden coincidir'; end if;
+
+  -- Traspasar propiedad de leads (no toca leads.created_by)
+  for v_lead in
+    select lead_id from public.lead_advisors
+    where advisor_id=p_advisor_id and access_type='owner' and revoked_at is null
+  loop
+    insert into public.lead_advisors (lead_id, advisor_id, access_type)
+    values (v_lead.lead_id, v_to, 'owner')
+    on conflict (lead_id, advisor_id) do update
+      set access_type='owner', revoked_at=null, acquired_at=now();
+
+    insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+    values ('lead_transferred', auth.uid(), 'leads', v_lead.lead_id,
+            jsonb_build_object('from_advisor', p_advisor_id, 'to_advisor', v_to));
+    v_count := v_count + 1;
+  end loop;
+
+  -- Reasignar oportunidades del saliente al importador
+  update public.opportunities set advisor_id = v_to
+   where advisor_id = p_advisor_id and deleted_at is null;
+
+  -- Revocar todo acceso activo restante del saliente
+  update public.lead_advisors set revoked_at=now(), revoked_by=auth.uid()
+   where advisor_id=p_advisor_id and revoked_at is null;
+
+  return jsonb_build_object('success', true, 'leads_transferred', v_count, 'importer_id', v_to);
+end; $$;
+
+
+ALTER FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text" DEFAULT NULL::"text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_admin record;
+begin
+  if auth.uid() is null then raise exception 'No autenticado'; end if;
+  if not exists (select 1 from public.quotes where id = p_quote_id) then
+    raise exception 'Cotización no encontrada';
+  end if;
+
+  update public.quotes
+     set status='reported', reported_by=auth.uid(), reported_at=now(), report_reason=p_reason
+   where id = p_quote_id;
+
+  for v_admin in
+    select id from public.profiles where role in ('admin','owner') and is_active and not is_blocked
+  loop
+    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)
+    values (v_admin.id, 'general', 'Cotización reportada',
+            coalesce('Motivo: ' || p_reason, 'Una cotización fue reportada.'),
+            'quotes', p_quote_id);
+  end loop;
+end; $$;
+
+
+ALTER FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1794,6 +1873,7 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "updated_by" "uuid",
     "quote_blue_dollar" numeric(10,4) DEFAULT 10 NOT NULL,
     "quote_hybrid_export_cost" numeric(12,2) DEFAULT 0 NOT NULL,
+    "importer_profile_id" "uuid",
     CONSTRAINT "singleton" CHECK (("id" = 1))
 );
 
@@ -1806,6 +1886,10 @@ COMMENT ON TABLE "public"."app_settings" IS 'Configuración global y constantes 
 
 
 COMMENT ON COLUMN "public"."app_settings"."quote_hybrid_export_cost" IS 'Costo fijo de exportación adicional para vehículos híbridos (USD)';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."importer_profile_id" IS '"El importador": hereda los leads de un asesor saliente. NULL -> usa owner por antigüedad.';
 
 
 
@@ -2021,7 +2105,11 @@ CREATE TABLE IF NOT EXISTS "public"."leads" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
-    "creator_seq" integer
+    "creator_seq" integer,
+    "city" "text",
+    "country" "text" DEFAULT 'Bolivia'::"text",
+    "gender" "text",
+    CONSTRAINT "leads_gender_check" CHECK ((("gender" IS NULL) OR ("gender" = ANY (ARRAY['female'::"text", 'male'::"text", 'other'::"text", 'unspecified'::"text"]))))
 );
 
 
@@ -2036,7 +2124,23 @@ COMMENT ON COLUMN "public"."leads"."primary_phone" IS 'Teléfono principal. SIEM
 
 
 
+COMMENT ON COLUMN "public"."leads"."current_state_id" IS 'LEGACY. La fuente del embudo es ahora opportunities.current_state_id.';
+
+
+
 COMMENT ON COLUMN "public"."leads"."creator_seq" IS 'Número secuencial del lead por asesor creador (created_by), por orden de creación. Estable; puede tener huecos si se borran leads.';
+
+
+
+COMMENT ON COLUMN "public"."leads"."city" IS 'Ciudad del lead';
+
+
+
+COMMENT ON COLUMN "public"."leads"."country" IS 'País del lead (default Bolivia)';
+
+
+
+COMMENT ON COLUMN "public"."leads"."gender" IS 'female | male | other | unspecified';
 
 
 
@@ -2056,7 +2160,10 @@ CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
     "last_follow_up_at",
     "created_at",
     "updated_at",
-    "creator_seq"
+    "creator_seq",
+    "city",
+    "country",
+    "gender"
    FROM "public"."leads" "l"
   WHERE ("deleted_at" IS NULL);
 
@@ -2083,6 +2190,45 @@ ALTER TABLE "public"."notifications" OWNER TO "postgres";
 
 COMMENT ON TABLE "public"."notifications" IS 'Notificaciones en tiempo real para usuarios internos.';
 
+
+
+CREATE TABLE IF NOT EXISTS "public"."opportunities" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "vehicle_id" "uuid",
+    "advisor_id" "uuid" NOT NULL,
+    "current_state_id" "uuid",
+    "status" "text" DEFAULT 'open'::"text" NOT NULL,
+    "title" "text",
+    "notes" "text",
+    "last_activity_at" timestamp with time zone,
+    "created_by" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    CONSTRAINT "opportunities_status_check" CHECK (("status" = ANY (ARRAY['open'::"text", 'won'::"text", 'lost'::"text", 'cancelled'::"text"])))
+);
+
+
+ALTER TABLE "public"."opportunities" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."opportunities" IS 'Oportunidades/negocios: un lead puede tener varias. current_state_id = etapa del embudo (lead_states).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."opportunity_state_history" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "opportunity_id" "uuid" NOT NULL,
+    "from_state_id" "uuid",
+    "to_state_id" "uuid" NOT NULL,
+    "changed_by" "uuid" NOT NULL,
+    "note" "text",
+    "changed_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."opportunity_state_history" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
@@ -2152,7 +2298,19 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "hybrid_export_cost" numeric(12,2) DEFAULT 0 NOT NULL,
-    "participation_guarantee" numeric(12,2) DEFAULT 0 NOT NULL
+    "participation_guarantee" numeric(12,2) DEFAULT 0 NOT NULL,
+    "status" "text" DEFAULT 'active'::"text" NOT NULL,
+    "kind" "text" DEFAULT 'preliminary'::"text" NOT NULL,
+    "reference_url" "text",
+    "invoice_number" "text",
+    "invoice_url" "text",
+    "invoice_amount_usd" numeric(14,2),
+    "invoice_date" "date",
+    "reported_by" "uuid",
+    "reported_at" timestamp with time zone,
+    "report_reason" "text",
+    CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
+    CONSTRAINT "quotes_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'reported'::"text", 'hidden'::"text", 'invalid'::"text"])))
 );
 
 
@@ -2168,6 +2326,18 @@ COMMENT ON COLUMN "public"."quotes"."hybrid_export_cost" IS 'Costo de exportaci�
 
 
 COMMENT ON COLUMN "public"."quotes"."participation_guarantee" IS 'Monto cobrado por garantía de participación';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."status" IS 'active | reported | hidden | invalid';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."kind" IS 'preliminary = preventa/aproximada; final = postventa con invoice';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."reference_url" IS 'Link del auto de referencia (ej. Copart) si no hay vehículo de inventario';
 
 
 
@@ -2355,6 +2525,7 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "image_url_4" "text",
     "image_url_5" "text",
     "mileage" integer,
+    "source_url" "text",
     CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0)))
 );
 
@@ -2375,6 +2546,10 @@ COMMENT ON COLUMN "public"."vehicles"."auction_auto_state_id" IS 'Estado al que 
 
 
 COMMENT ON COLUMN "public"."vehicles"."auction_processed_at" IS 'Timestamp en que el cron procesó el fin de esta subasta. Evita reprocesamiento.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."source_url" IS 'Link del listado de origen (ej. Copart)';
 
 
 
@@ -2459,6 +2634,16 @@ ALTER TABLE ONLY "public"."leads"
 
 ALTER TABLE ONLY "public"."notifications"
     ADD CONSTRAINT "notifications_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunity_state_history"
+    ADD CONSTRAINT "opportunity_state_history_pkey" PRIMARY KEY ("id");
 
 
 
@@ -2658,6 +2843,34 @@ CREATE INDEX "idx_notif_unread" ON "public"."notifications" USING "btree" ("reci
 
 
 
+CREATE INDEX "idx_opp_active" ON "public"."opportunities" USING "btree" ("deleted_at") WHERE ("deleted_at" IS NULL);
+
+
+
+CREATE INDEX "idx_opp_advisor" ON "public"."opportunities" USING "btree" ("advisor_id");
+
+
+
+CREATE INDEX "idx_opp_lead" ON "public"."opportunities" USING "btree" ("lead_id");
+
+
+
+CREATE INDEX "idx_opp_state" ON "public"."opportunities" USING "btree" ("current_state_id");
+
+
+
+CREATE INDEX "idx_opp_status" ON "public"."opportunities" USING "btree" ("status");
+
+
+
+CREATE INDEX "idx_opp_vehicle" ON "public"."opportunities" USING "btree" ("vehicle_id");
+
+
+
+CREATE INDEX "idx_osh_opp" ON "public"."opportunity_state_history" USING "btree" ("opportunity_id");
+
+
+
 CREATE INDEX "idx_pay_active" ON "public"."vehicle_payments" USING "btree" ("deleted_at") WHERE ("deleted_at" IS NULL);
 
 
@@ -2691,6 +2904,10 @@ CREATE INDEX "idx_quotes_created" ON "public"."quotes" USING "btree" ("created_b
 
 
 CREATE INDEX "idx_quotes_lead" ON "public"."quotes" USING "btree" ("lead_id");
+
+
+
+CREATE INDEX "idx_quotes_status" ON "public"."quotes" USING "btree" ("status");
 
 
 
@@ -2782,6 +2999,10 @@ CREATE OR REPLACE TRIGGER "trg_assign_creator_seq" BEFORE INSERT ON "public"."le
 
 
 
+CREATE OR REPLACE TRIGGER "trg_create_lead_opportunity" AFTER INSERT ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."create_lead_opportunity"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_create_lead_owner_advisor" AFTER INSERT ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."create_lead_owner_advisor"();
 
 
@@ -2822,6 +3043,10 @@ CREATE OR REPLACE TRIGGER "trg_log_vehicles" AFTER INSERT OR UPDATE ON "public".
 
 
 
+CREATE OR REPLACE TRIGGER "trg_opportunities_upd" BEFORE UPDATE ON "public"."opportunities" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_payments_upd" BEFORE UPDATE ON "public"."vehicle_payments" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -2851,6 +3076,11 @@ CREATE OR REPLACE TRIGGER "trg_vfu_upd" BEFORE UPDATE ON "public"."vehicle_follo
 
 
 CREATE OR REPLACE TRIGGER "trg_vi_upd" BEFORE UPDATE ON "public"."vehicle_interests" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+ALTER TABLE ONLY "public"."app_settings"
+    ADD CONSTRAINT "app_settings_importer_profile_id_fkey" FOREIGN KEY ("importer_profile_id") REFERENCES "public"."profiles"("id");
 
 
 
@@ -2984,6 +3214,51 @@ ALTER TABLE ONLY "public"."notifications"
 
 
 
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_advisor_id_fkey" FOREIGN KEY ("advisor_id") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_current_state_id_fkey" FOREIGN KEY ("current_state_id") REFERENCES "public"."lead_states"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunity_state_history"
+    ADD CONSTRAINT "opportunity_state_history_changed_by_fkey" FOREIGN KEY ("changed_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunity_state_history"
+    ADD CONSTRAINT "opportunity_state_history_from_state_id_fkey" FOREIGN KEY ("from_state_id") REFERENCES "public"."lead_states"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunity_state_history"
+    ADD CONSTRAINT "opportunity_state_history_opportunity_id_fkey" FOREIGN KEY ("opportunity_id") REFERENCES "public"."opportunities"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."opportunity_state_history"
+    ADD CONSTRAINT "opportunity_state_history_to_state_id_fkey" FOREIGN KEY ("to_state_id") REFERENCES "public"."lead_states"("id");
+
+
+
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_blocked_by_fkey" FOREIGN KEY ("blocked_by") REFERENCES "public"."profiles"("id");
 
@@ -3001,6 +3276,11 @@ ALTER TABLE ONLY "public"."quotes"
 
 ALTER TABLE ONLY "public"."quotes"
     ADD CONSTRAINT "quotes_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id");
+
+
+
+ALTER TABLE ONLY "public"."quotes"
+    ADD CONSTRAINT "quotes_reported_by_fkey" FOREIGN KEY ("reported_by") REFERENCES "public"."profiles"("id");
 
 
 
@@ -3333,6 +3613,38 @@ CREATE POLICY "notifications: no insert directo" ON "public"."notifications" FOR
 
 
 CREATE POLICY "notifications: no update directo" ON "public"."notifications" FOR UPDATE TO "authenticated" WITH CHECK (false);
+
+
+
+ALTER TABLE "public"."opportunities" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "opportunities: editar" ON "public"."opportunities" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id"))));
+
+
+
+CREATE POLICY "opportunities: eliminar" ON "public"."opportunities" FOR DELETE TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "opportunities: insertar" ON "public"."opportunities" FOR INSERT TO "authenticated" WITH CHECK ((("advisor_id" = "auth"."uid"()) AND "public"."can_access_lead"("lead_id")));
+
+
+
+CREATE POLICY "opportunities: leer" ON "public"."opportunities" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id"))));
+
+
+
+ALTER TABLE "public"."opportunity_state_history" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "osh: leer" ON "public"."opportunity_state_history" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."opportunities" "o"
+  WHERE (("o"."id" = "opportunity_state_history"."opportunity_id") AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."can_access_lead"("o"."lead_id"))))));
+
+
+
+CREATE POLICY "osh: no insert directo" ON "public"."opportunity_state_history" FOR INSERT TO "authenticated" WITH CHECK (false);
 
 
 
@@ -3733,21 +4045,45 @@ GRANT ALL ON FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_sta
 
 
 
+GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."create_lead_opportunity"() TO "anon";
+GRANT ALL ON FUNCTION "public"."create_lead_opportunity"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_lead_opportunity"() TO "service_role";
 
 
 
 GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "anon";
 GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "service_role";
 
 
 
@@ -3891,6 +4227,18 @@ GRANT ALL ON FUNCTION "public"."prepare_lead"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."process_ended_auctions"() TO "anon";
 GRANT ALL ON FUNCTION "public"."process_ended_auctions"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."process_ended_auctions"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") TO "service_role";
 
 
 
@@ -4084,6 +4432,18 @@ GRANT ALL ON TABLE "public"."leads_safe" TO "service_role";
 GRANT ALL ON TABLE "public"."notifications" TO "anon";
 GRANT ALL ON TABLE "public"."notifications" TO "authenticated";
 GRANT ALL ON TABLE "public"."notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."opportunities" TO "anon";
+GRANT ALL ON TABLE "public"."opportunities" TO "authenticated";
+GRANT ALL ON TABLE "public"."opportunities" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."opportunity_state_history" TO "anon";
+GRANT ALL ON TABLE "public"."opportunity_state_history" TO "authenticated";
+GRANT ALL ON TABLE "public"."opportunity_state_history" TO "service_role";
 
 
 
