@@ -629,6 +629,34 @@ end; $$;
 ALTER FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."delete_quote"("p_quote_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid   uuid := auth.uid();
+  v_role  text;
+  v_owner uuid;
+BEGIN
+  SELECT created_by INTO v_owner FROM quotes WHERE id = p_quote_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'cotización no encontrada';
+  END IF;
+
+  SELECT role INTO v_role FROM profiles WHERE id = v_uid;
+
+  IF v_uid <> v_owner AND v_role NOT IN ('owner', 'admin') THEN
+    RAISE EXCEPTION 'sin permiso para eliminar esta cotización';
+  END IF;
+
+  DELETE FROM quotes WHERE id = p_quote_id;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."delete_quote"("p_quote_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1518,6 +1546,37 @@ $$;
 
 
 ALTER FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid  uuid := auth.uid();
+  v_role text;
+BEGIN
+  SELECT role INTO v_role FROM profiles WHERE id = v_uid;
+
+  IF v_role NOT IN ('owner', 'admin') THEN
+    RAISE EXCEPTION 'sin permiso para cambiar estado de cotización';
+  END IF;
+
+  IF p_status NOT IN ('active', 'hidden', 'invalid') THEN
+    RAISE EXCEPTION 'estado inválido: %', p_status;
+  END IF;
+
+  UPDATE quotes SET status = p_status, updated_at = now()
+  WHERE id = p_quote_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'cotización no encontrada';
+  END IF;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."set_updated_at"() RETURNS "trigger"
@@ -4081,6 +4140,12 @@ GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehic
 
 
 
+GRANT ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "service_role";
@@ -4245,6 +4310,12 @@ GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "t
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") TO "service_role";
 
 
 
