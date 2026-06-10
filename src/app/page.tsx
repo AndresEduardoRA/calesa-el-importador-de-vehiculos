@@ -62,7 +62,7 @@ export default function HomePage() {
 
         {/* CTA */}
         <Link href="/auth/login" className="btn btn-copper w-full py-2.5 text-sm">
-          Iniciar sesión
+          Entrar al sistema
         </Link>
       </div>
 
