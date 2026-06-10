@@ -188,6 +188,108 @@ export async function addVehiclePayment(vehicleId: string, formData: FormData) {
   return { ok: true };
 }
 
+// ─── Interests ───────────────────────────────────────────────────────────────
+
+export async function addVehicleInterest(vehicleId: string, leadId: string, note: string | null) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const { error } = await supabase.from("vehicle_interests").upsert(
+    { vehicle_id: vehicleId, lead_id: leadId, advisor_id: user.id, note, is_active: true },
+    { onConflict: "vehicle_id,lead_id" },
+  );
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
+export async function removeVehicleInterest(vehicleId: string, interestId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("vehicle_interests")
+    .update({ is_active: false })
+    .eq("id", interestId)
+    .eq("vehicle_id", vehicleId);
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
+// ─── Reservations ─────────────────────────────────────────────────────────────
+
+export async function createVehicleReservation(vehicleId: string, formData: FormData) {
+  const supabase = await createClient();
+  const leadId = s(formData.get("lead_id"));
+  if (!leadId) return { error: "Lead requerido" };
+
+  const depositUsd = n(formData.get("deposit_usd"));
+  const depositBob = n(formData.get("deposit_bob"));
+
+  const { error } = await supabase.rpc("create_reservation", {
+    p_vehicle_id: vehicleId,
+    p_lead_id: leadId,
+    ...(depositUsd != null ? { p_deposit_usd: depositUsd } : {}),
+    ...(depositBob != null ? { p_deposit_bob: depositBob } : {}),
+    p_method: (s(formData.get("method")) ?? "cash") as never,
+    ...(s(formData.get("reference")) ? { p_reference: s(formData.get("reference"))! } : {}),
+    ...(s(formData.get("notes")) ? { p_notes: s(formData.get("notes"))! } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
+export async function confirmVehicleReservation(vehicleId: string, reservationId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("confirm_reservation", {
+    p_reservation_id: reservationId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
+export async function releaseVehicleReservation(vehicleId: string, reservationId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("release_reservation", {
+    p_reservation_id: reservationId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
+export async function notifyReservationWin(vehicleId: string, reservationId: string, note: string | null) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("notify_reservation_win", {
+    p_reservation_id: reservationId,
+    ...(note ? { p_note: note } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
+export async function setPaymentRefund(vehicleId: string, paymentId: string, formData: FormData) {
+  const supabase = await createClient();
+  const refundStatus = s(formData.get("refund_status")) ?? "none";
+  const amountUsd = n(formData.get("amount_usd"));
+  const amountBob = n(formData.get("amount_bob"));
+  const { error } = await supabase.rpc("set_payment_refund", {
+    p_payment_id: paymentId,
+    p_refund_status: refundStatus,
+    ...(amountUsd != null ? { p_amount_usd: amountUsd } : {}),
+    ...(amountBob != null ? { p_amount_bob: amountBob } : {}),
+    ...(s(formData.get("method")) ? { p_method: s(formData.get("method"))! as never } : {}),
+    ...(s(formData.get("reference")) ? { p_reference: s(formData.get("reference"))! } : {}),
+    ...(s(formData.get("reason")) ? { p_reason: s(formData.get("reason"))! } : {}),
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${vehicleId}`);
+  return { ok: true };
+}
+
 export async function addVehicleFollowUp(
   vehicleId: string,
   formData: FormData,

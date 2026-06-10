@@ -53,6 +53,16 @@ export async function updateSettings(formData: FormData) {
   return { ok: true };
 }
 
+export async function updateQuoteConstants(formData: FormData) {
+  const supabase = await createClient();
+  const constants: Record<string, number> = {};
+  for (const k of NUMERIC_KEYS) constants[k] = num(formData.get(k));
+  const { error } = await supabase.rpc("update_quote_constants", { p_constants: constants });
+  if (error) return { error: error.message };
+  revalidatePath("/configuracion");
+  return { ok: true };
+}
+
 type Workflow = "vehicle" | "lead";
 const stateTable = (w: Workflow) => (w === "vehicle" ? "vehicle_states" : "lead_states");
 const transTable = (w: Workflow) =>

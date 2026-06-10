@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { Car, User2, ChevronDown, ChevronUp, Copy, Flag, ExternalLink, EyeOff, ShieldX, Trash2 } from "lucide-react";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
@@ -64,41 +65,44 @@ export function QuoteAccordionItem({
   const [open, setOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState("");
-  const [reportError, setReportError] = useState<string | null>(null);
   const [reportSaving, setReportSaving] = useState(false);
   const [confirming, setConfirming] = useState<"hide" | "invalidate" | "delete" | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [actionSaving, setActionSaving] = useState(false);
 
   const isAdminOrOwner = currentUserRole === "owner" || currentUserRole === "admin";
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
 
+  const ACTION_SUCCESS: Record<string, string> = {
+    hide: "Cotización ocultada",
+    invalidate: "Cotización invalidada",
+    delete: "Cotización eliminada",
+  };
+
   async function handleConfirm() {
     if (!confirming) return;
     setActionSaving(true);
-    setActionError(null);
     let res: { ok?: boolean; error?: string } | undefined;
     if (confirming === "hide" && onHide) res = await onHide(quote.id);
     else if (confirming === "invalidate" && onInvalidate) res = await onInvalidate(quote.id);
     else if (confirming === "delete" && onDelete) res = await onDelete(quote.id);
     setActionSaving(false);
-    if (res?.error) { setActionError(res.error); return; }
+    if (res?.error) { toast.error(res.error); return; }
+    toast.success(ACTION_SUCCESS[confirming] ?? "Listo");
     setConfirming(null);
   }
 
   function openConfirm(action: "hide" | "invalidate" | "delete") {
     setConfirming(action);
     setReporting(false);
-    setActionError(null);
   }
 
   async function handleReport() {
     if (!onReport) return;
     setReportSaving(true);
-    setReportError(null);
     const res = await onReport(quote.id, reportReason || null);
     setReportSaving(false);
-    if (res.error) { setReportError(res.error); return; }
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Cotización reportada");
     setReporting(false);
     setReportReason("");
   }
@@ -348,7 +352,7 @@ export function QuoteAccordionItem({
             {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
               <button
                 type="button"
-                onClick={() => { setReporting((v) => !v); setReportError(null); setConfirming(null); }}
+                onClick={() => { setReporting((v) => !v); setConfirming(null); }}
                 className="btn btn-ghost btn-sm text-(--color-rust)"
               >
                 <Flag size={13} /> Reportar
@@ -391,8 +395,7 @@ export function QuoteAccordionItem({
                 {confirming === "invalidate" && "¿Marcar esta cotización como inválida?"}
                 {confirming === "delete" && "¿Eliminar esta cotización? Esta acción no se puede deshacer."}
               </p>
-              {actionError && <p className="text-xs text-(--color-rust)">{actionError}</p>}
-              <div className="flex gap-2">
+                <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={handleConfirm}
@@ -404,7 +407,7 @@ export function QuoteAccordionItem({
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setConfirming(null); setActionError(null); }}
+                  onClick={() => setConfirming(null)}
                   className="btn btn-ghost btn-sm"
                 >
                   Cancelar
@@ -424,7 +427,6 @@ export function QuoteAccordionItem({
                 value={reportReason}
                 onChange={(e) => setReportReason(e.target.value)}
               />
-              {reportError && <p className="text-xs text-(--color-rust)">{reportError}</p>}
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -437,7 +439,7 @@ export function QuoteAccordionItem({
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setReporting(false); setReportError(null); }}
+                  onClick={() => setReporting(false)}
                   className="btn btn-ghost btn-sm"
                 >
                   Cancelar

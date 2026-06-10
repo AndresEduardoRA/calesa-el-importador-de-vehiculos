@@ -41,6 +41,7 @@ export default async function CotizacionesPage({
   const lq = q ? normalizeSearch(q.trim()) : "";
 
   const profile = await requireProfile();
+  const isAdminOrOwner = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
   let quotes: QuoteWithLinks[] | null = null;
@@ -59,6 +60,8 @@ export default async function CotizacionesPage({
 
     if (statusFilter) query = query.eq("status", statusFilter);
     if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
+    if (!isAdminOrOwner && !statusFilter)
+      query = query.or(`status.neq.hidden,created_by.eq.${profile.id}`);
 
     const { data, error } = await query;
     if (error) {
@@ -86,6 +89,8 @@ export default async function CotizacionesPage({
 
     if (statusFilter) query = query.eq("status", statusFilter);
     if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
+    if (!isAdminOrOwner && !statusFilter)
+      query = query.or(`status.neq.hidden,created_by.eq.${profile.id}`);
 
     const { data, count, error } = await query.range(from, to);
     if (error) {

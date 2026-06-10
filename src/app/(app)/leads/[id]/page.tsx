@@ -3,7 +3,6 @@ import Link from "next/link";
 import {
   Pencil,
   MessageSquare,
-  History,
   Car,
   Share2,
   KeyRound,
@@ -23,6 +22,7 @@ import {
 } from "@/components/ui";
 import {
   AddFollowUp,
+  DeleteFollowUpButton,
   ShareManager,
   PortalPassword,
   AcquireButton,
@@ -30,12 +30,14 @@ import {
 } from "@/components/lead-detail-parts";
 import {
   addFollowUp,
+  // deleteFollowUp,
   shareLead,
   unshareLead,
   acquireInactiveLead,
   rotatePortalPassword,
   createOpportunity,
   changeOpportunityState,
+  // deleteOpportunity,
 } from "../actions";
 import { fmtDateTime, followUpTypeLabel } from "@/lib/utils";
 import type {
@@ -44,7 +46,6 @@ import type {
   StateRow,
   StateTransition,
   FollowUp,
-  StateHistory,
   LeadAdvisor,
   Profile,
   Opportunity,
@@ -92,7 +93,7 @@ export default async function LeadDetailPage({
   ]);
   const allStates = states ?? [];
 
-  const [{ data: followUps }, { data: history }, { data: oppsRaw }] = await Promise.all([
+  const [{ data: followUps }, { data: oppsRaw }] = await Promise.all([
     supabase
       .from("follow_ups")
       .select("*")
@@ -100,12 +101,6 @@ export default async function LeadDetailPage({
       .is("deleted_at", null)
       .order("happened_at", { ascending: false })
       .returns<FollowUp[]>(),
-    supabase
-      .from("lead_state_history")
-      .select("*")
-      .eq("lead_id", id)
-      .order("changed_at", { ascending: false })
-      .returns<StateHistory[]>(),
     supabase
       .from("opportunities")
       .select("*")
@@ -159,9 +154,6 @@ export default async function LeadDetailPage({
     supabase.rpc("get_lead_phones", { p_lead_id: id }),
   ]);
   const leadPhones = phonesRaw as LeadPhones | null;
-
-  const stateName = (sid: string | null) =>
-    allStates.find((st) => st.id === sid)?.name ?? "—";
 
   return (
     <div className="space-y-6">
@@ -218,6 +210,11 @@ export default async function LeadDetailPage({
                           <span className="text-xs text-(--color-ink-faint)">· Pública</span>
                         )}
                       </div>
+                      {/* {(profile.id === f.advisor_id || isAdvisorOwner || isAdmin) && (
+                        <DeleteFollowUpButton
+                          onDelete={deleteFollowUp.bind(null, id, f.id)}
+                        />
+                      )} */}
                     </div>
                     <p className="mt-2 text-sm font-medium">{f.summary}</p>
                     {f.detail && (
@@ -261,8 +258,10 @@ export default async function LeadDetailPage({
               states={allStates}
               transitions={transitions ?? []}
               role={profile.role}
+              canManage={isAdvisorOwner || isAdmin}
               onCreateOpportunity={createOpportunity.bind(null, id)}
               onChangeState={changeOpportunityState.bind(null, id)}
+              // onDeleteOpportunity={deleteOpportunity.bind(null, id)}
             />
           </Card>
 
@@ -394,36 +393,6 @@ export default async function LeadDetailPage({
                 </div>
               )}
             </div>
-          </Card>
-
-          {/* Historial de estados */}
-          <Card className="p-5">
-            <h2 className="mb-3 flex items-center gap-2 font-semibold">
-              <History size={16} className="text-(--color-copper)" />
-              Historial de estados
-            </h2>
-            {history && history.length > 0 ? (
-              <ol className="space-y-3">
-                {history.map((h) => (
-                  <li key={h.id} className="flex gap-3 text-sm">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-(--color-copper)" />
-                    <div>
-                      <p>
-                        <span className="text-(--color-ink-faint)">{stateName(h.from_state_id)}</span>
-                        {" → "}
-                        <span className="font-medium">{stateName(h.to_state_id)}</span>
-                      </p>
-                      <p className="text-xs text-(--color-ink-faint)">{fmtDateTime(h.changed_at)}</p>
-                      {h.note && (
-                        <p className="mt-0.5 text-xs text-(--color-ink-soft)">{h.note}</p>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="text-sm text-(--color-ink-faint)">Sin cambios de estado.</p>
-            )}
           </Card>
 
           {canShare && (

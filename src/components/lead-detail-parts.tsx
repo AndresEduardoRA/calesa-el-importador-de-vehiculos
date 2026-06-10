@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   Plus,
   Loader2,
@@ -48,14 +49,12 @@ export function AddFollowUp({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [reminder, setReminder] = useState(false);
   const [selectedType, setSelectedType] = useState<FollowUpType>("call");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSaving(true);
-    setError(null);
     const fd = new FormData(e.currentTarget);
     fd.set("type", selectedType);
     const ra = fd.get("reminder_at");
@@ -63,7 +62,8 @@ export function AddFollowUp({
       fd.set("reminder_at", localInputToISO(ra) ?? ra);
     const res = await action(fd);
     setSaving(false);
-    if (res.error) return setError(res.error);
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Contacto registrado");
     setOpen(false);
     setReminder(false);
     setSelectedType("call");
@@ -74,7 +74,6 @@ export function AddFollowUp({
     setOpen(false);
     setReminder(false);
     setSelectedType("call");
-    setError(null);
   }
 
   if (!open)
@@ -162,8 +161,6 @@ export function AddFollowUp({
         </Field>
       )}
 
-      {error && <p className="text-sm text-(--color-rust)">{error}</p>}
-
       <div className="flex gap-2 border-t border-(--color-line) pt-3">
         <button
           type="submit"
@@ -199,7 +196,6 @@ export function ShareManager({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [sharedWith, setSharedWith] = useState(initialSharedWith);
   const [candidates, setCandidates] = useState(initialAdvisors);
@@ -217,7 +213,6 @@ export function ShareManager({
     setSharedWith((prev) => [...prev, { advisor_id: advisorId, name: picked.full_name }]);
     setCandidates((prev) => prev.filter((a) => a.id !== advisorId));
     setBusy(true);
-    setError(null);
     const res = await onShare(advisorId);
     setBusy(false);
     if (res.error) {
@@ -225,8 +220,10 @@ export function ShareManager({
       setCandidates((prev) =>
         [...prev, picked].sort((a, b) => a.full_name.localeCompare(b.full_name)),
       );
-      return setError(res.error);
+      toast.error(res.error);
+      return;
     }
+    toast.success("Acceso compartido");
     setPicking(false);
     router.refresh();
   }
@@ -241,14 +238,15 @@ export function ShareManager({
       ),
     );
     setBusy(true);
-    setError(null);
     const res = await onUnshare(advisorId);
     setBusy(false);
     if (res.error) {
       setSharedWith((prev) => [...prev, removed]);
       setCandidates((prev) => prev.filter((a) => a.id !== advisorId));
-      return setError(res.error);
+      toast.error(res.error);
+      return;
     }
+    toast.success("Acceso revocado");
     router.refresh();
   }
 
@@ -309,7 +307,6 @@ export function ShareManager({
           </button>
         </div>
       )}
-      {error && <p className="text-xs text-(--color-rust)">{error}</p>}
     </div>
   );
 }
@@ -327,17 +324,15 @@ export function PortalPassword({
 }) {
   const [busy, setBusy] = useState(false);
   const [pwd, setPwd] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function rotate() {
     if (!confirm("Se generará una nueva contraseña para el portal del cliente. ¿Continuar?"))
       return;
     setBusy(true);
-    setError(null);
     const res = await onRotate();
     setBusy(false);
-    if (res.error) return setError(res.error);
+    if (res.error) { toast.error(res.error); return; }
     setPwd(res.password ?? null);
   }
 
@@ -384,7 +379,6 @@ export function PortalPassword({
           Enviar por WhatsApp
         </a>
       )}
-      {error && <p className="text-xs text-(--color-rust)">{error}</p>}
     </div>
   );
 }
@@ -394,24 +388,74 @@ export function PortalPassword({
 export function AcquireButton({ onAcquire }: { onAcquire: () => Promise<ActionResult> }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   async function acquire() {
     setBusy(true);
-    setError(null);
     const res = await onAcquire();
     setBusy(false);
-    if (res.error) return setError(res.error);
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Lead adquirido");
     router.refresh();
   }
 
   return (
-    <div>
-      <button onClick={acquire} disabled={busy} className="btn btn-copper btn-sm">
-        {busy && <Loader2 size={14} className="animate-spin" />} Tomar este lead
+    <button onClick={acquire} disabled={busy} className="btn btn-copper btn-sm">
+      {busy && <Loader2 size={14} className="animate-spin" />} Tomar este lead
+    </button>
+  );
+}
+
+/* ---------------- Delete follow-up button ---------------- */
+
+export function DeleteFollowUpButton({
+  onDelete,
+}: {
+  onDelete: () => Promise<ActionResult>;
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    const res = await onDelete();
+    setBusy(false);
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Seguimiento eliminado");
+    setConfirming(false);
+    router.refresh();
+  }
+
+  if (!confirming)
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        className="text-(--color-ink-faint) hover:text-(--color-rust)"
+        title="Eliminar seguimiento"
+      >
+        <Trash2 size={13} />
       </button>
-      {error && <p className="mt-1 text-xs text-(--color-rust)">{error}</p>}
-    </div>
+    );
+
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs">
+      <button
+        type="button"
+        onClick={confirm}
+        disabled={busy}
+        className="rounded bg-(--color-rust) px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
+      >
+        {busy ? <Loader2 size={11} className="inline animate-spin" /> : "Eliminar"}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirming(false)}
+        className="rounded px-2 py-0.5 text-(--color-ink-soft) hover:underline"
+      >
+        Cancelar
+      </button>
+    </span>
   );
 }
 
@@ -437,14 +481,17 @@ export function OpportunitiesPanel({
   states,
   transitions,
   role,
+  canManage,
   onCreateOpportunity,
   onChangeState,
+  // onDeleteOpportunity,
 }: {
   leadId: string;
   opportunities: OppWithState[];
   states: StateRow[];
   transitions: StateTransition[];
   role: string;
+  canManage?: boolean;
   onCreateOpportunity: (
     vehicleId: string | null,
     title: string | null,
@@ -455,24 +502,35 @@ export function OpportunitiesPanel({
     toStateId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>;
+  // onDeleteOpportunity?: (opportunityId: string) => Promise<ActionResult>;
 }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
   const [createNotes, setCreateNotes] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [changingOpp, setChangingOpp] = useState<string | null>(null);
   const [changeNote, setChangeNote] = useState("");
-  const [changeError, setChangeError] = useState<string | null>(null);
   const [deletingOpp, setDeletingOpp] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  // async function handleDelete(oppId: string) {
+  //   if (!onDeleteOpportunity) return;
+  //   setDeleteBusy(true);
+  //   const res = await onDeleteOpportunity(oppId);
+  //   setDeleteBusy(false);
+  //   if (res.error) { toast.error(res.error); return; }
+  //   toast.success("Oportunidad eliminada");
+  //   setDeletingOpp(null);
+  //   router.refresh();
+  // }
 
   async function handleCreate() {
     setSaving(true);
-    setError(null);
     const res = await onCreateOpportunity(null, createTitle || null, createNotes || null);
     setSaving(false);
-    if (res.error) { setError(res.error); return; }
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Oportunidad creada");
     setCreating(false);
     setCreateTitle("");
     setCreateNotes("");
@@ -480,9 +538,9 @@ export function OpportunitiesPanel({
   }
 
   async function handleChangeState(oppId: string, toStateId: string) {
-    setChangeError(null);
     const res = await onChangeState(oppId, toStateId, changeNote || null);
-    if (res.error) { setChangeError(res.error); return; }
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Etapa actualizada");
     setChangingOpp(null);
     setChangeNote("");
     router.refresh();
@@ -532,7 +590,37 @@ export function OpportunitiesPanel({
                   <span className="ml-auto font-mono text-xs text-(--color-ink-faint)">
                     {opp.id.slice(0, 8)}
                   </span>
+                  {/* {canManage && onDeleteOpportunity && deletingOpp !== opp.id && (
+                    <button
+                      type="button"
+                      onClick={() => setDeletingOpp(opp.id)}
+                      className="text-(--color-ink-faint) hover:text-(--color-rust)"
+                      title="Eliminar oportunidad"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )} */}
                 </div>
+                {/* {deletingOpp === opp.id && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-2 text-xs">
+                    <span className="text-(--color-ink-soft)">¿Eliminar esta oportunidad?</span>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(opp.id)}
+                      disabled={deleteBusy}
+                      className="rounded bg-(--color-rust) px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      {deleteBusy ? <Loader2 size={11} className="inline animate-spin" /> : "Eliminar"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingOpp(null)}
+                      className="rounded px-2 py-0.5 text-(--color-ink-soft) hover:underline"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                )} */}
                 {opp.notes && (
                   <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.notes}</p>
                 )}
@@ -540,7 +628,7 @@ export function OpportunitiesPanel({
                 {targets.length > 0 && !isChanging && (
                   <button
                     type="button"
-                    onClick={() => { setChangingOpp(opp.id); setChangeNote(""); setChangeError(null); }}
+                    onClick={() => { setChangingOpp(opp.id); setChangeNote(""); }}
                     className="mt-2 flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
                   >
                     <ChevronRight size={12} /> Cambiar etapa
@@ -569,9 +657,6 @@ export function OpportunitiesPanel({
                       value={changeNote}
                       onChange={(e) => setChangeNote(e.target.value)}
                     />
-                    {changeError && (
-                      <p className="text-xs text-(--color-rust)">{changeError}</p>
-                    )}
                     <button
                       type="button"
                       onClick={() => setChangingOpp(null)}
@@ -612,7 +697,6 @@ export function OpportunitiesPanel({
             value={createNotes}
             onChange={(e) => setCreateNotes(e.target.value)}
           />
-          {error && <p className="text-xs text-(--color-rust)">{error}</p>}
           <div className="flex gap-2">
             <button
               type="button"
@@ -624,7 +708,7 @@ export function OpportunitiesPanel({
             </button>
             <button
               type="button"
-              onClick={() => { setCreating(false); setError(null); }}
+              onClick={() => setCreating(false)}
               className="btn btn-ghost btn-sm"
             >
               Cancelar

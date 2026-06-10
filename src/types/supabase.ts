@@ -7,10 +7,30 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
   public: {
     Tables: {
@@ -1396,6 +1416,14 @@ export type Database = {
           payment_date: string
           payment_method: Database["public"]["Enums"]["payment_method"]
           reference: string | null
+          refund_amount_bob: number | null
+          refund_amount_usd: number | null
+          refund_method: Database["public"]["Enums"]["payment_method"] | null
+          refund_reason: string | null
+          refund_reference: string | null
+          refund_status: string
+          refunded_at: string | null
+          refunded_by: string | null
           updated_at: string
           updated_by: string | null
           vehicle_id: string
@@ -1416,6 +1444,14 @@ export type Database = {
           payment_date?: string
           payment_method?: Database["public"]["Enums"]["payment_method"]
           reference?: string | null
+          refund_amount_bob?: number | null
+          refund_amount_usd?: number | null
+          refund_method?: Database["public"]["Enums"]["payment_method"] | null
+          refund_reason?: string | null
+          refund_reference?: string | null
+          refund_status?: string
+          refunded_at?: string | null
+          refunded_by?: string | null
           updated_at?: string
           updated_by?: string | null
           vehicle_id: string
@@ -1436,6 +1472,14 @@ export type Database = {
           payment_date?: string
           payment_method?: Database["public"]["Enums"]["payment_method"]
           reference?: string | null
+          refund_amount_bob?: number | null
+          refund_amount_usd?: number | null
+          refund_method?: Database["public"]["Enums"]["payment_method"] | null
+          refund_reason?: string | null
+          refund_reference?: string | null
+          refund_status?: string
+          refunded_at?: string | null
+          refunded_by?: string | null
           updated_at?: string
           updated_by?: string | null
           vehicle_id?: string
@@ -1470,6 +1514,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "vehicle_payments_refunded_by_fkey"
+            columns: ["refunded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "vehicle_payments_updated_by_fkey"
             columns: ["updated_by"]
             isOneToOne: false
@@ -1481,6 +1532,132 @@ export type Database = {
             columns: ["vehicle_id"]
             isOneToOne: false
             referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_reservations: {
+        Row: {
+          advisor_id: string
+          confirmed_at: string | null
+          confirmed_by: string | null
+          created_at: string
+          created_by: string
+          deposit_amount_bob: number | null
+          deposit_amount_usd: number | null
+          deposit_method: Database["public"]["Enums"]["payment_method"] | null
+          deposit_paid_at: string | null
+          deposit_payment_id: string | null
+          deposit_reference: string | null
+          id: string
+          lead_id: string
+          notes: string | null
+          released_at: string | null
+          status: string
+          updated_at: string
+          vehicle_id: string
+          win_reported_at: string | null
+          win_reported_by: string | null
+        }
+        Insert: {
+          advisor_id: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          created_by: string
+          deposit_amount_bob?: number | null
+          deposit_amount_usd?: number | null
+          deposit_method?: Database["public"]["Enums"]["payment_method"] | null
+          deposit_paid_at?: string | null
+          deposit_payment_id?: string | null
+          deposit_reference?: string | null
+          id?: string
+          lead_id: string
+          notes?: string | null
+          released_at?: string | null
+          status?: string
+          updated_at?: string
+          vehicle_id: string
+          win_reported_at?: string | null
+          win_reported_by?: string | null
+        }
+        Update: {
+          advisor_id?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          created_at?: string
+          created_by?: string
+          deposit_amount_bob?: number | null
+          deposit_amount_usd?: number | null
+          deposit_method?: Database["public"]["Enums"]["payment_method"] | null
+          deposit_paid_at?: string | null
+          deposit_payment_id?: string | null
+          deposit_reference?: string | null
+          id?: string
+          lead_id?: string
+          notes?: string | null
+          released_at?: string | null
+          status?: string
+          updated_at?: string
+          vehicle_id?: string
+          win_reported_at?: string | null
+          win_reported_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_reservations_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_deposit_payment_id_fkey"
+            columns: ["deposit_payment_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_reservations_win_reported_by_fkey"
+            columns: ["win_reported_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1900,6 +2077,10 @@ export type Database = {
         Args: { p_note?: string; p_to_state_id: string; p_vehicle_id: string }
         Returns: undefined
       }
+      confirm_reservation: {
+        Args: { p_create_payment?: boolean; p_reservation_id: string }
+        Returns: undefined
+      }
       create_lead: {
         Args: {
           p_address?: string
@@ -1920,6 +2101,18 @@ export type Database = {
           p_notes?: string
           p_title?: string
           p_vehicle_id?: string
+        }
+        Returns: string
+      }
+      create_reservation: {
+        Args: {
+          p_deposit_bob?: number
+          p_deposit_usd?: number
+          p_lead_id: string
+          p_method?: Database["public"]["Enums"]["payment_method"]
+          p_notes?: string
+          p_reference?: string
+          p_vehicle_id: string
         }
         Returns: string
       }
@@ -1956,6 +2149,10 @@ export type Database = {
         Args: { p_caller: string; p_existing_lead_id: string }
         Returns: Json
       }
+      notify_reservation_win: {
+        Args: { p_note?: string; p_reservation_id: string }
+        Returns: undefined
+      }
       notify_vehicle_state_change: {
         Args: {
           p_from_state_id: string
@@ -1969,6 +2166,10 @@ export type Database = {
         Args: { p_advisor_id: string; p_to_advisor_id?: string }
         Returns: Json
       }
+      release_reservation: {
+        Args: { p_notes?: string; p_reservation_id: string }
+        Returns: undefined
+      }
       report_quote: {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
@@ -1976,6 +2177,18 @@ export type Database = {
       rotate_lead_portal_password: {
         Args: { p_lead_id: string }
         Returns: string
+      }
+      set_payment_refund: {
+        Args: {
+          p_amount_bob?: number
+          p_amount_usd?: number
+          p_method?: Database["public"]["Enums"]["payment_method"]
+          p_payment_id: string
+          p_reason?: string
+          p_reference?: string
+          p_refund_status: string
+        }
+        Returns: undefined
       }
       set_quote_status: {
         Args: { p_quote_id: string; p_status: string }
@@ -2009,9 +2222,17 @@ export type Database = {
         Args: { p_lead_id: string; p_new_phone: string }
         Returns: Json
       }
+      update_quote_constants: {
+        Args: { p_constants: Json }
+        Returns: undefined
+      }
       update_vehicle_price: {
         Args: { p_price: number; p_vehicle_id: string }
         Returns: undefined
+      }
+      vehicle_reservation_summary: {
+        Args: { p_vehicle_id: string }
+        Returns: Json
       }
     }
     Enums: {
@@ -2204,6 +2425,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       event_visibility: ["private", "public", "selected"],
@@ -2276,3 +2500,4 @@ export const Constants = {
     },
   },
 } as const
+

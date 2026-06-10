@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Outfit, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
+import { Toaster } from "sonner";
 import UpdateBanner from "@/components/UpdateBanner";
 
 const outfit = Outfit({
@@ -41,6 +42,7 @@ export default function RootLayout({
       <body>
         <UpdateBanner />
         {children}
+        <Toaster richColors position="bottom-right" />
       </body>
     </html>
   );

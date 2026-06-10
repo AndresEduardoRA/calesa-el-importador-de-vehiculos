@@ -530,6 +530,66 @@ $$;
 ALTER FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean DEFAULT true) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_res public.vehicle_reservations; v_loser record; v_pay_id uuid;
+begin
+  if public.get_my_role() <> 'owner' then
+    raise exception 'Solo el owner puede confirmar la reserva ganadora';
+  end if;
+
+  select * into v_res from public.vehicle_reservations where id = p_reservation_id;
+  if not found then raise exception 'Reserva no encontrada'; end if;
+  if v_res.status <> 'pending' then raise exception 'La reserva no está pendiente'; end if;
+
+  for v_loser in
+    select * from public.vehicle_reservations
+    where vehicle_id = v_res.vehicle_id and status = 'pending' and id <> p_reservation_id
+  loop
+    if v_loser.deposit_amount_usd is not null or v_loser.deposit_amount_bob is not null then
+      insert into public.vehicle_payments
+        (vehicle_id, lead_id, concept, amount_usd, amount_bob, payment_method,
+         reference, is_confirmed, confirmed_by, confirmed_at, created_by, refund_status)
+      values
+        (v_loser.vehicle_id, v_loser.lead_id, 'Anticipo de reserva (no ganada)',
+         v_loser.deposit_amount_usd, v_loser.deposit_amount_bob,
+         coalesce(v_loser.deposit_method,'cash'), v_loser.deposit_reference,
+         true, auth.uid(), now(), v_loser.advisor_id, 'pending')
+      returning id into v_pay_id;
+      update public.vehicle_reservations
+         set status='lost', released_at=now(), deposit_payment_id=v_pay_id where id = v_loser.id;
+    else
+      update public.vehicle_reservations
+         set status='lost', released_at=now() where id = v_loser.id;
+    end if;
+  end loop;
+
+  update public.vehicle_reservations
+     set status='confirmed', confirmed_by=auth.uid(), confirmed_at=now()
+   where id = p_reservation_id;
+
+  perform public.link_vehicle_to_lead(v_res.vehicle_id, v_res.lead_id, 'Reserva confirmada');
+
+  if p_create_payment
+     and (v_res.deposit_amount_usd is not null or v_res.deposit_amount_bob is not null) then
+    insert into public.vehicle_payments
+      (vehicle_id, lead_id, concept, amount_usd, amount_bob, payment_method,
+       reference, is_confirmed, confirmed_by, confirmed_at, created_by, refund_status)
+    values
+      (v_res.vehicle_id, v_res.lead_id, 'Anticipo de reserva',
+       v_res.deposit_amount_usd, v_res.deposit_amount_bob,
+       coalesce(v_res.deposit_method,'cash'), v_res.deposit_reference,
+       true, auth.uid(), now(), v_res.advisor_id, 'none')
+    returning id into v_pay_id;
+    update public.vehicle_reservations set deposit_payment_id = v_pay_id where id = p_reservation_id;
+  end if;
+end; $$;
+
+
+ALTER FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -627,6 +687,39 @@ end; $$;
 
 
 ALTER FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric DEFAULT NULL::numeric, "p_deposit_bob" numeric DEFAULT NULL::numeric, "p_method" "public"."payment_method" DEFAULT 'cash'::"public"."payment_method", "p_reference" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_caller uuid := auth.uid(); v_id uuid;
+begin
+  if v_caller is null then raise exception 'No autenticado'; end if;
+  if not public.can_access_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;
+  if exists (select 1 from public.vehicle_reservations
+             where vehicle_id = p_vehicle_id and status = 'confirmed') then
+    raise exception 'El vehículo ya tiene una reserva confirmada';
+  end if;
+
+  begin
+    insert into public.vehicle_reservations
+      (vehicle_id, lead_id, advisor_id, deposit_amount_usd, deposit_amount_bob,
+       deposit_method, deposit_reference, deposit_paid_at, notes, created_by)
+    values
+      (p_vehicle_id, p_lead_id, v_caller, p_deposit_usd, p_deposit_bob,
+       p_method, p_reference,
+       case when p_deposit_usd is not null or p_deposit_bob is not null then now() end,
+       p_notes, v_caller)
+    returning id into v_id;
+  exception when unique_violation then
+    raise exception 'Este cliente ya tiene una reserva pendiente para este vehículo';
+  end;
+
+  return v_id;
+end; $$;
+
+
+ALTER FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric, "p_deposit_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_notes" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."delete_quote"("p_quote_id" "uuid") RETURNS "void"
@@ -945,8 +1038,8 @@ CREATE OR REPLACE FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
 begin
-  if public.get_my_role() = 'advisor' and not public.can_access_lead(p_lead_id) then
-    raise exception 'No tienes acceso a este lead';
+  if public.get_my_role() not in ('admin','owner') then
+    raise exception 'Solo admin/owner puede vincular un vehículo a un cliente';
   end if;
 
   update public.vehicle_leads
@@ -956,20 +1049,16 @@ begin
   insert into public.vehicle_leads (vehicle_id, lead_id, is_active, linked_by, notes)
   values (p_vehicle_id, p_lead_id, true, auth.uid(), p_notes)
   on conflict (vehicle_id, lead_id) do update
-    set is_active   = true,
-        linked_by   = auth.uid(),
-        linked_at   = now(),
-        unlinked_at = null,
-        unlinked_by = null,
-        notes       = coalesce(p_notes, public.vehicle_leads.notes);
+    set is_active=true, linked_by=auth.uid(), linked_at=now(),
+        unlinked_at=null, unlinked_by=null,
+        notes=coalesce(p_notes, public.vehicle_leads.notes);
 
   update public.vehicles set current_lead_id = p_lead_id where id = p_vehicle_id;
 
   insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
   values ('vehicle_lead_linked', auth.uid(), 'vehicles', p_vehicle_id,
           jsonb_build_object('lead_id', p_lead_id));
-end;
-$$;
+end; $$;
 
 
 ALTER FUNCTION "public"."link_vehicle_to_lead"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_notes" "text") OWNER TO "postgres";
@@ -1306,6 +1395,42 @@ $$;
 ALTER FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_id" "uuid", "p_caller" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."notify_reservation_win"("p_reservation_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_res public.vehicle_reservations; v_vehicle public.vehicles; v_advisor public.profiles; v_admin record;
+begin
+  if auth.uid() is null then raise exception 'No autenticado'; end if;
+  select * into v_res from public.vehicle_reservations where id = p_reservation_id;
+  if not found then raise exception 'Reserva no encontrada'; end if;
+  if v_res.advisor_id <> auth.uid() and public.get_my_role() not in ('admin','owner') then
+    raise exception 'Solo el asesor de la reserva puede reportar que ganó';
+  end if;
+  if v_res.status <> 'pending' then raise exception 'La reserva no está pendiente'; end if;
+
+  update public.vehicle_reservations
+     set win_reported_by = auth.uid(), win_reported_at = now()
+   where id = p_reservation_id;
+
+  select * into v_vehicle from public.vehicles where id = v_res.vehicle_id;
+  select * into v_advisor from public.profiles where id = auth.uid();
+
+  for v_admin in
+    select id from public.profiles where role in ('admin','owner') and is_active and not is_blocked
+  loop
+    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)
+    values (v_admin.id, 'general', 'Reserva reportada como ganada',
+      coalesce(v_advisor.full_name,'Un asesor')
+        || ' reporta que ganó la reserva del vehículo "' || coalesce(v_vehicle.name,'') 
+        || '". Confírmala para vincular al cliente.' || coalesce(' Nota: ' || p_note, ''),
+      'vehicles', v_res.vehicle_id);
+  end loop;
+end; $$;
+
+
+ALTER FUNCTION "public"."notify_reservation_win"("p_reservation_id" "uuid", "p_note" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid", "p_from_state_id" "uuid", "p_to_state_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1492,20 +1617,57 @@ end; $$;
 ALTER FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_advisor_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_res public.vehicle_reservations; v_pay_id uuid;
+begin
+  select * into v_res from public.vehicle_reservations where id = p_reservation_id;
+  if not found then raise exception 'Reserva no encontrada'; end if;
+  if public.get_my_role() not in ('admin','owner') and v_res.advisor_id <> auth.uid() then
+    raise exception 'Sin permiso para liberar esta reserva';
+  end if;
+  if v_res.status <> 'pending' then raise exception 'Solo se puede liberar una reserva pendiente'; end if;
+
+  if (v_res.deposit_amount_usd is not null or v_res.deposit_amount_bob is not null)
+     and v_res.deposit_payment_id is null then
+    insert into public.vehicle_payments
+      (vehicle_id, lead_id, concept, amount_usd, amount_bob, payment_method,
+       reference, is_confirmed, confirmed_by, confirmed_at, created_by, refund_status)
+    values
+      (v_res.vehicle_id, v_res.lead_id, 'Anticipo de reserva (liberada)',
+       v_res.deposit_amount_usd, v_res.deposit_amount_bob,
+       coalesce(v_res.deposit_method,'cash'), v_res.deposit_reference,
+       true, auth.uid(), now(), v_res.advisor_id, 'pending')
+    returning id into v_pay_id;
+  end if;
+
+  update public.vehicle_reservations
+     set status='released', released_at=now(),
+         notes=coalesce(p_notes, notes),
+         deposit_payment_id=coalesce(v_pay_id, deposit_payment_id)
+   where id = p_reservation_id;
+end; $$;
+
+
+ALTER FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
-declare v_admin record;
+declare v_quote public.quotes; v_admin record;
 begin
   if auth.uid() is null then raise exception 'No autenticado'; end if;
-  if not exists (select 1 from public.quotes where id = p_quote_id) then
-    raise exception 'Cotización no encontrada';
-  end if;
+
+  select * into v_quote from public.quotes where id = p_quote_id;
+  if not found then raise exception 'Cotización no encontrada'; end if;
 
   update public.quotes
      set status='reported', reported_by=auth.uid(), reported_at=now(), report_reason=p_reason
    where id = p_quote_id;
 
+  -- admins y owner
   for v_admin in
     select id from public.profiles where role in ('admin','owner') and is_active and not is_blocked
   loop
@@ -1514,6 +1676,16 @@ begin
             coalesce('Motivo: ' || p_reason, 'Una cotización fue reportada.'),
             'quotes', p_quote_id);
   end loop;
+
+  -- creador de la cotización (si no es quien reporta ni un admin/owner ya avisado)
+  if v_quote.created_by is distinct from auth.uid()
+     and not exists (select 1 from public.profiles
+                     where id = v_quote.created_by and role in ('admin','owner')) then
+    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)
+    values (v_quote.created_by, 'general', 'Tu cotización fue reportada',
+            coalesce('Motivo: ' || p_reason, 'Tu cotización fue reportada y será revisada.'),
+            'quotes', p_quote_id);
+  end if;
 end; $$;
 
 
@@ -1546,6 +1718,40 @@ $$;
 
 
 ALTER FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric DEFAULT NULL::numeric, "p_amount_bob" numeric DEFAULT NULL::numeric, "p_method" "public"."payment_method" DEFAULT NULL::"public"."payment_method", "p_reference" "text" DEFAULT NULL::"text", "p_reason" "text" DEFAULT NULL::"text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_pay public.vehicle_payments;
+begin
+  if public.get_my_role() not in ('admin','owner') then
+    raise exception 'Solo admin/owner puede gestionar devoluciones';
+  end if;
+  if p_refund_status not in ('none','pending','partial','refunded','forfeited') then
+    raise exception 'Estado de devolución inválido: %', p_refund_status;
+  end if;
+
+  select * into v_pay from public.vehicle_payments where id = p_payment_id and deleted_at is null;
+  if not found then raise exception 'Pago no encontrado'; end if;
+
+  update public.vehicle_payments set
+    refund_status     = p_refund_status,
+    refund_amount_usd = case when p_refund_status='refunded' then coalesce(p_amount_usd, amount_usd)
+                             when p_refund_status='partial'  then p_amount_usd else null end,
+    refund_amount_bob = case when p_refund_status='refunded' then coalesce(p_amount_bob, amount_bob)
+                             when p_refund_status='partial'  then p_amount_bob else null end,
+    refund_method     = case when p_refund_status in ('partial','refunded','forfeited') then p_method    else null end,
+    refund_reference  = case when p_refund_status in ('partial','refunded','forfeited') then p_reference else null end,
+    refund_reason     = p_reason,
+    refunded_by       = case when p_refund_status in ('partial','refunded','forfeited') then auth.uid() else null end,
+    refunded_at       = case when p_refund_status in ('partial','refunded','forfeited') then now()      else null end,
+    updated_by        = auth.uid()
+  where id = p_payment_id;
+end; $$;
+
+
+ALTER FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric, "p_amount_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_reason" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_status" "text") RETURNS "void"
@@ -1864,6 +2070,46 @@ $$;
 ALTER FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_phone" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_role user_role := public.get_my_role();
+begin
+  if v_role not in ('admin','owner') then raise exception 'Sin permisos'; end if;
+
+  update public.app_settings set
+    quote_commission            = coalesce((p_constants->>'quote_commission')::numeric,            quote_commission),
+    quote_documentation         = coalesce((p_constants->>'quote_documentation')::numeric,         quote_documentation),
+    quote_official_dollar       = coalesce((p_constants->>'quote_official_dollar')::numeric,       quote_official_dollar),
+    quote_fees_percent          = coalesce((p_constants->>'quote_fees_percent')::numeric,          quote_fees_percent),
+    quote_transfer_percent      = coalesce((p_constants->>'quote_transfer_percent')::numeric,      quote_transfer_percent),
+    quote_gasoline_dp_factor    = coalesce((p_constants->>'quote_gasoline_dp_factor')::numeric,    quote_gasoline_dp_factor),
+    quote_sure_percent          = coalesce((p_constants->>'quote_sure_percent')::numeric,          quote_sure_percent),
+    quote_flete                 = coalesce((p_constants->>'quote_flete')::numeric,                 quote_flete),
+    quote_gto_pto               = coalesce((p_constants->>'quote_gto_pto')::numeric,               quote_gto_pto),
+    quote_gto_garage            = coalesce((p_constants->>'quote_gto_garage')::numeric,            quote_gto_garage),
+    quote_utility               = coalesce((p_constants->>'quote_utility')::numeric,               quote_utility),
+    quote_ga_percent            = coalesce((p_constants->>'quote_ga_percent')::numeric,            quote_ga_percent),
+    quote_iva_percent           = coalesce((p_constants->>'quote_iva_percent')::numeric,           quote_iva_percent),
+    quote_ice_percent           = coalesce((p_constants->>'quote_ice_percent')::numeric,           quote_ice_percent),
+    quote_policy_garage_invoice = coalesce((p_constants->>'quote_policy_garage_invoice')::numeric, quote_policy_garage_invoice),
+    quote_policy_agencia        = coalesce((p_constants->>'quote_policy_agencia')::numeric,        quote_policy_agencia),
+    quote_policy_gas_and_sao    = coalesce((p_constants->>'quote_policy_gas_and_sao')::numeric,    quote_policy_gas_and_sao),
+    quote_policy_sales_invoice  = coalesce((p_constants->>'quote_policy_sales_invoice')::numeric,  quote_policy_sales_invoice),
+    quote_policy_storage        = coalesce((p_constants->>'quote_policy_storage')::numeric,        quote_policy_storage),
+    quote_blue_dollar           = coalesce((p_constants->>'quote_blue_dollar')::numeric,           quote_blue_dollar),
+    quote_hybrid_export_cost    = coalesce((p_constants->>'quote_hybrid_export_cost')::numeric,    quote_hybrid_export_cost),
+    updated_by = auth.uid()
+  where id = 1;
+
+  insert into public.audit_logs (action, actor_id, target_table, new_data)
+  values ('quote_constants_updated', auth.uid(), 'app_settings', p_constants);
+end; $$;
+
+
+ALTER FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1900,6 +2146,21 @@ $$;
 
 
 ALTER FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    AS $$
+  select jsonb_build_object(
+    'pending',       count(*) filter (where status = 'pending'),
+    'has_confirmed', coalesce(bool_or(status = 'confirmed'), false),
+    'total',         count(*)
+  )
+  from public.vehicle_reservations where vehicle_id = p_vehicle_id;
+$$;
+
+
+ALTER FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") OWNER TO "postgres";
 
 SET default_tablespace = '';
 
@@ -2485,7 +2746,16 @@ CREATE TABLE IF NOT EXISTS "public"."vehicle_payments" (
     "deleted_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "payment_needs_amount" CHECK ((("amount_usd" IS NOT NULL) OR ("amount_bob" IS NOT NULL)))
+    "refund_status" "text" DEFAULT 'none'::"text" NOT NULL,
+    "refund_amount_usd" numeric(14,2),
+    "refund_amount_bob" numeric(14,2),
+    "refund_method" "public"."payment_method",
+    "refund_reference" "text",
+    "refund_reason" "text",
+    "refunded_by" "uuid",
+    "refunded_at" timestamp with time zone,
+    CONSTRAINT "payment_needs_amount" CHECK ((("amount_usd" IS NOT NULL) OR ("amount_bob" IS NOT NULL))),
+    CONSTRAINT "vehicle_payments_refund_status_check" CHECK (("refund_status" = ANY (ARRAY['none'::"text", 'pending'::"text", 'partial'::"text", 'refunded'::"text", 'forfeited'::"text"])))
 );
 
 
@@ -2493,6 +2763,42 @@ ALTER TABLE "public"."vehicle_payments" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."vehicle_payments" IS 'Registro de pagos y cuotas por vehículo/cliente';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_payments"."refund_status" IS 'none | pending (solicitada) | partial | refunded | forfeited (retenido)';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."vehicle_reservations" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "vehicle_id" "uuid" NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "advisor_id" "uuid" NOT NULL,
+    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "deposit_amount_usd" numeric(14,2),
+    "deposit_amount_bob" numeric(14,2),
+    "deposit_method" "public"."payment_method",
+    "deposit_reference" "text",
+    "deposit_paid_at" timestamp with time zone,
+    "deposit_payment_id" "uuid",
+    "notes" "text",
+    "created_by" "uuid" NOT NULL,
+    "confirmed_by" "uuid",
+    "confirmed_at" timestamp with time zone,
+    "released_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "win_reported_by" "uuid",
+    "win_reported_at" timestamp with time zone,
+    CONSTRAINT "vehicle_reservations_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'confirmed'::"text", 'released'::"text", 'lost'::"text"])))
+);
+
+
+ALTER TABLE "public"."vehicle_reservations" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."vehicle_reservations" IS 'Reservas en competencia por vehículo. status: pending | confirmed (ganador) | released (liberada) | lost (no ganó). El anticipo lo registra el asesor; admin/owner confirma.';
 
 
 
@@ -2756,6 +3062,11 @@ ALTER TABLE ONLY "public"."vehicle_payments"
 
 
 
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."vehicle_state_history"
     ADD CONSTRAINT "vehicle_state_history_pkey" PRIMARY KEY ("id");
 
@@ -2942,6 +3253,10 @@ CREATE INDEX "idx_pay_lead" ON "public"."vehicle_payments" USING "btree" ("lead_
 
 
 
+CREATE INDEX "idx_pay_refund_pending" ON "public"."vehicle_payments" USING "btree" ("vehicle_id") WHERE ("refund_status" = 'pending'::"text");
+
+
+
 CREATE INDEX "idx_pay_vehicle" ON "public"."vehicle_payments" USING "btree" ("vehicle_id");
 
 
@@ -3042,6 +3357,30 @@ CREATE INDEX "idx_vl_vehicle" ON "public"."vehicle_leads" USING "btree" ("vehicl
 
 
 
+CREATE INDEX "idx_vr_advisor" ON "public"."vehicle_reservations" USING "btree" ("advisor_id");
+
+
+
+CREATE INDEX "idx_vr_lead" ON "public"."vehicle_reservations" USING "btree" ("lead_id");
+
+
+
+CREATE UNIQUE INDEX "idx_vr_one_confirmed" ON "public"."vehicle_reservations" USING "btree" ("vehicle_id") WHERE ("status" = 'confirmed'::"text");
+
+
+
+CREATE UNIQUE INDEX "idx_vr_one_pending_per_lead" ON "public"."vehicle_reservations" USING "btree" ("vehicle_id", "lead_id") WHERE ("status" = 'pending'::"text");
+
+
+
+CREATE INDEX "idx_vr_status" ON "public"."vehicle_reservations" USING "btree" ("status");
+
+
+
+CREATE INDEX "idx_vr_vehicle" ON "public"."vehicle_reservations" USING "btree" ("vehicle_id");
+
+
+
 CREATE INDEX "idx_vsh_changed" ON "public"."vehicle_state_history" USING "btree" ("changed_at" DESC);
 
 
@@ -3135,6 +3474,10 @@ CREATE OR REPLACE TRIGGER "trg_vfu_upd" BEFORE UPDATE ON "public"."vehicle_follo
 
 
 CREATE OR REPLACE TRIGGER "trg_vi_upd" BEFORE UPDATE ON "public"."vehicle_interests" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_vr_upd" BEFORE UPDATE ON "public"."vehicle_reservations" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -3409,12 +3752,52 @@ ALTER TABLE ONLY "public"."vehicle_payments"
 
 
 ALTER TABLE ONLY "public"."vehicle_payments"
+    ADD CONSTRAINT "vehicle_payments_refunded_by_fkey" FOREIGN KEY ("refunded_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicle_payments"
     ADD CONSTRAINT "vehicle_payments_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
 
 
 
 ALTER TABLE ONLY "public"."vehicle_payments"
     ADD CONSTRAINT "vehicle_payments_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_advisor_id_fkey" FOREIGN KEY ("advisor_id") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_confirmed_by_fkey" FOREIGN KEY ("confirmed_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_deposit_payment_id_fkey" FOREIGN KEY ("deposit_payment_id") REFERENCES "public"."vehicle_payments"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."vehicle_reservations"
+    ADD CONSTRAINT "vehicle_reservations_win_reported_by_fkey" FOREIGN KEY ("win_reported_by") REFERENCES "public"."profiles"("id");
 
 
 
@@ -3507,6 +3890,12 @@ CREATE POLICY "app_settings: owner editar" ON "public"."app_settings" FOR UPDATE
 ALTER TABLE "public"."audit_logs" ENABLE ROW LEVEL SECURITY;
 
 
+CREATE POLICY "audit_logs: admin lee no-owner" ON "public"."audit_logs" FOR SELECT TO "authenticated" USING ((("public"."get_my_role"() = 'admin'::"public"."user_role") AND (("actor_id" IS NULL) OR (NOT (EXISTS ( SELECT 1
+   FROM "public"."profiles" "p"
+  WHERE (("p"."id" = "audit_logs"."actor_id") AND ("p"."role" = 'owner'::"public"."user_role"))))))));
+
+
+
 CREATE POLICY "audit_logs: nadie inserta directo" ON "public"."audit_logs" FOR INSERT TO "authenticated" WITH CHECK (false);
 
 
@@ -3554,11 +3943,11 @@ CREATE POLICY "events: leer" ON "public"."events" FOR SELECT TO "authenticated" 
 ALTER TABLE "public"."follow_ups" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "follow_ups: editar" ON "public"."follow_ups" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("advisor_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])))));
+CREATE POLICY "follow_ups: editar" ON "public"."follow_ups" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))))) WITH CHECK ((("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
 
 
 
-CREATE POLICY "follow_ups: eliminar" ON "public"."follow_ups" FOR DELETE TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+CREATE POLICY "follow_ups: eliminar" ON "public"."follow_ups" FOR DELETE TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR "public"."is_lead_owner"("lead_id") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
 
 
 
@@ -3678,7 +4067,7 @@ CREATE POLICY "notifications: no update directo" ON "public"."notifications" FOR
 ALTER TABLE "public"."opportunities" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "opportunities: editar" ON "public"."opportunities" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id"))));
+CREATE POLICY "opportunities: editar" ON "public"."opportunities" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id")))) WITH CHECK ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id")));
 
 
 
@@ -3825,6 +4214,9 @@ CREATE POLICY "vehicle_payments: leer" ON "public"."vehicle_payments" FOR SELECT
 
 
 
+ALTER TABLE "public"."vehicle_reservations" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."vehicle_state_history" ENABLE ROW LEVEL SECURITY;
 
 
@@ -3878,6 +4270,22 @@ CREATE POLICY "vehicles: lectura pública" ON "public"."vehicles" FOR SELECT USI
 
 
 CREATE POLICY "vehicles: owner eliminar" ON "public"."vehicles" FOR DELETE TO "authenticated" USING (("public"."get_my_role"() = 'owner'::"public"."user_role"));
+
+
+
+CREATE POLICY "vr: editar" ON "public"."vehicle_reservations" FOR UPDATE TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "vr: eliminar" ON "public"."vehicle_reservations" FOR DELETE TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "vr: insertar" ON "public"."vehicle_reservations" FOR INSERT TO "authenticated" WITH CHECK ((("advisor_id" = "auth"."uid"()) AND "public"."can_access_lead"("lead_id")));
+
+
+
+CREATE POLICY "vr: leer" ON "public"."vehicle_reservations" FOR SELECT TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id")));
 
 
 
@@ -4116,6 +4524,12 @@ GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_
 
 
 
+GRANT ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) TO "anon";
+GRANT ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "service_role";
@@ -4137,6 +4551,12 @@ GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric, "p_deposit_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_notes" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric, "p_deposit_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_notes" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric, "p_deposit_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_notes" "text") TO "service_role";
 
 
 
@@ -4277,6 +4697,12 @@ GRANT ALL ON FUNCTION "public"."notify_duplicate_lead_attempt"("p_existing_lead_
 
 
 
+GRANT ALL ON FUNCTION "public"."notify_reservation_win"("p_reservation_id" "uuid", "p_note" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."notify_reservation_win"("p_reservation_id" "uuid", "p_note" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."notify_reservation_win"("p_reservation_id" "uuid", "p_note" "text") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid", "p_from_state_id" "uuid", "p_to_state_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid", "p_from_state_id" "uuid", "p_to_state_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid", "p_from_state_id" "uuid", "p_to_state_id" "uuid") TO "service_role";
@@ -4301,6 +4727,12 @@ GRANT ALL ON FUNCTION "public"."reassign_advisor"("p_advisor_id" "uuid", "p_to_a
 
 
 
+GRANT ALL ON FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."release_reservation"("p_reservation_id" "uuid", "p_notes" "text") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "text") TO "service_role";
@@ -4310,6 +4742,12 @@ GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "t
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric, "p_amount_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_reason" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric, "p_amount_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_reason" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric, "p_amount_bob" numeric, "p_method" "public"."payment_method", "p_reference" "text", "p_reason" "text") TO "service_role";
 
 
 
@@ -4395,9 +4833,21 @@ GRANT ALL ON FUNCTION "public"."update_lead_phone"("p_lead_id" "uuid", "p_new_ph
 
 
 
+GRANT ALL ON FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") TO "anon";
+GRANT ALL ON FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) TO "anon";
 GRANT ALL ON FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "service_role";
 
 
 
@@ -4551,6 +5001,12 @@ GRANT ALL ON TABLE "public"."vehicle_leads" TO "service_role";
 GRANT ALL ON TABLE "public"."vehicle_payments" TO "anon";
 GRANT ALL ON TABLE "public"."vehicle_payments" TO "authenticated";
 GRANT ALL ON TABLE "public"."vehicle_payments" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."vehicle_reservations" TO "anon";
+GRANT ALL ON TABLE "public"."vehicle_reservations" TO "authenticated";
+GRANT ALL ON TABLE "public"."vehicle_reservations" TO "service_role";
 
 
 

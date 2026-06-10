@@ -45,6 +45,7 @@ export type Quote = Omit<Tables<"quotes">, "constants_snapshot"> & {
 
 export type Opportunity             = Tables<"opportunities">;
 export type OpportunityStateHistory = Tables<"opportunity_state_history">;
+export type VehicleReservation      = Tables<"vehicle_reservations">;
 
 // AuditLog: old_data/new_data se usan como Record (Object.keys, indexación)
 export type AuditLog = Omit<Tables<"audit_logs">, "old_data" | "new_data"> & {

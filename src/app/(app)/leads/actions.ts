@@ -116,15 +116,6 @@ export async function createLead(
 
   const leadId = result.lead.id;
 
-  const initialState = s(formData.get("current_state_id"));
-  if (initialState) {
-    await supabase.rpc("change_lead_state", {
-      p_lead_id: leadId,
-      p_to_state_id: initialState,
-      p_note: "Estado inicial",
-    });
-  }
-
   const phonesJson = s(formData.get("phones_json"));
   if (phonesJson) {
     const phones = JSON.parse(phonesJson) as AuxPhoneInput[];
@@ -184,22 +175,6 @@ export async function updateLead(id: string, formData: FormData) {
   }
 
   revalidatePath(`/leads/${id}`);
-  return { ok: true };
-}
-
-export async function changeLeadState(
-  leadId: string,
-  toStateId: string,
-  note: string | null,
-) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("change_lead_state", {
-    p_lead_id: leadId,
-    p_to_state_id: toStateId,
-    p_note: note,
-  });
-  if (error) return { error: error.message };
-  revalidatePath(`/leads/${leadId}`);
   return { ok: true };
 }
 
@@ -325,6 +300,31 @@ export async function changeOpportunityState(
   revalidatePath("/oportunidades");
   return { ok: true };
 }
+
+// export async function deleteFollowUp(leadId: string, followUpId: string) {
+//   const supabase = await createClient();
+//   const { error } = await supabase
+//     .from("follow_ups")
+//     .update({ deleted_at: new Date().toISOString() })
+//     .eq("id", followUpId)
+//     .eq("lead_id", leadId);
+//   if (error) return { error: error.message };
+//   revalidatePath(`/leads/${leadId}`);
+//   return { ok: true };
+// }
+
+// export async function deleteOpportunity(leadId: string, opportunityId: string) {
+//   const supabase = await createClient();
+//   const { error } = await supabase
+//     .from("opportunities")
+//     .update({ deleted_at: new Date().toISOString() })
+//     .eq("id", opportunityId)
+//     .eq("lead_id", leadId);
+//   if (error) return { error: error.message };
+//   revalidatePath(`/leads/${leadId}`);
+//   revalidatePath("/oportunidades");
+//   return { ok: true };
+// }
 
 export async function reportQuote(quoteId: string, reason: string | null) {
   const supabase = await createClient();

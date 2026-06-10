@@ -46,6 +46,23 @@ export default async function VehiclesPage({
   const list = (vehicles as Vehicle[] | null) ?? [];
   const total = count ?? 0;
 
+  // Reservation summary for badges (RLS-filtered: admins see all, advisors see own).
+  const vehicleIds = list.map((v) => v.id);
+  const resSummary = new Map<string, { pending: number; has_confirmed: boolean }>();
+  if (vehicleIds.length > 0) {
+    const { data: resRows } = await supabase
+      .from("vehicle_reservations")
+      .select("vehicle_id, status")
+      .in("vehicle_id", vehicleIds)
+      .in("status", ["pending", "confirmed"]);
+    for (const r of resRows ?? []) {
+      const s = resSummary.get(r.vehicle_id) ?? { pending: 0, has_confirmed: false };
+      if (r.status === "pending") s.pending++;
+      if (r.status === "confirmed") s.has_confirmed = true;
+      resSummary.set(r.vehicle_id, s);
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -82,20 +99,21 @@ export default async function VehiclesPage({
               const st = v.current_state_id ? stateMap.get(v.current_state_id) : null;
               const auctionLive =
                 v.auction_end_at && new Date(v.auction_end_at) > new Date();
+              const res = resSummary.get(v.id);
               return (
                 <Link key={v.id} href={`/vehiculos/${v.id}`} className="group">
-                  <div className="card overflow-hidden transition-all group-hover:border-[var(--color-line-strong)] group-hover:shadow-md">
-                    <div className="relative aspect-[16/10] bg-[var(--color-surface-2)]">
+                  <div className="card overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md">
+                    <div className="relative aspect-[16/10] bg-(--color-surface-2)">
                       {v.image_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={v.image_url} alt={v.name} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="flex h-full items-center justify-center text-[var(--color-ink-faint)]">
+                        <div className="flex h-full items-center justify-center text-(--color-ink-faint)">
                           <Car size={36} />
                         </div>
                       )}
                       {auctionLive && (
-                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-[var(--color-rust)] px-2 py-0.5 text-[0.65rem] font-semibold text-white">
+                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-(--color-rust) px-2 py-0.5 text-[0.65rem] font-semibold text-white">
                           <Gavel size={11} /> En subasta
                         </span>
                       )}
@@ -106,18 +124,28 @@ export default async function VehiclesPage({
                     <div className="p-4">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="font-semibold leading-tight">{v.name}</h3>
-                        <StatePill name={st?.name ?? null} color={st?.color} />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {res?.has_confirmed && (
+                            <span className="badge badge-pine text-[0.65rem]">reservado</span>
+                          )}
+                          {!res?.has_confirmed && res && res.pending > 0 && (
+                            <span className="badge text-[0.65rem]">
+                              {res.pending} reserva{res.pending > 1 ? "s" : ""} pend.
+                            </span>
+                          )}
+                          <StatePill name={st?.name ?? null} color={st?.color} />
+                        </div>
                       </div>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-[var(--color-ink-faint)]">
+                      <div className="mt-1 flex items-center gap-2 text-xs text-(--color-ink-faint)">
                         <span>{v.year ?? "—"}</span>
                         {v.color && <span>· {v.color}</span>}
                       </div>
                       <div className="mt-3 flex items-center justify-between">
-                        <span className="tabular font-semibold text-[var(--color-copper)]">
+                        <span className="tabular font-semibold text-(--color-copper)">
                           {fmtUsd(v.price)}
                         </span>
                         {auctionLive && (
-                          <span className="flex items-center gap-1 text-[0.65rem] text-[var(--color-rust)]">
+                          <span className="flex items-center gap-1 text-[0.65rem] text-(--color-rust)">
                             <Clock size={11} /> {fmtDateTime(v.auction_end_at)}
                           </span>
                         )}

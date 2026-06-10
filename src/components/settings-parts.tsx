@@ -52,9 +52,11 @@ const GROUPS: { title: string; fields: { key: keyof AppSettings; label: string; 
 export function SettingsForm({
   settings,
   action,
+  showOwnerSettings = true,
 }: {
   settings: AppSettings;
   action: (fd: FormData) => Promise<ActionResult>;
+  showOwnerSettings?: boolean;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -96,27 +98,29 @@ export function SettingsForm({
 
       <div className="card p-5">
         <div className="flex items-start justify-between gap-6">
-          <div className="space-y-1">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                name="registration_open"
-                defaultChecked={settings.registration_open}
-              />
-              Permitir nuevos registros
-            </label>
-            <p className="text-xs text-[var(--color-ink-faint)] max-w-sm">
-              Cuando está apagado, el botón «Continuar con Google» no aparece en /login/panel. Los
-              asesores existentes siguen pudiendo entrar con email y contraseña.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
+          {showOwnerSettings && (
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  name="registration_open"
+                  defaultChecked={settings.registration_open}
+                />
+                Permitir nuevos registros
+              </label>
+              <p className="text-xs text-(--color-ink-faint) max-w-sm">
+                Cuando está apagado, el botón «Continuar con Google» no aparece en /login/panel. Los
+                asesores existentes siguen pudiendo entrar con email y contraseña.
+              </p>
+            </div>
+          )}
+          <div className="ml-auto flex items-center gap-3">
             {done && (
-              <span className="flex items-center gap-1 text-sm text-[var(--color-pine)]">
+              <span className="flex items-center gap-1 text-sm text-pine">
                 <Check size={15} /> Guardado
               </span>
             )}
-            {error && <span className="text-sm text-[var(--color-rust)]">{error}</span>}
+            {error && <span className="text-sm text-(--color-rust)">{error}</span>}
             <button type="submit" disabled={saving} className="btn btn-copper">
               {saving && <Loader2 size={15} className="animate-spin" />} Guardar configuración
             </button>
@@ -203,12 +207,12 @@ export function StatesManager({
           </span>
         ))}
         {states.length === 0 && (
-          <p className="text-sm text-[var(--color-ink-faint)]">Sin estados configurados.</p>
+          <p className="text-sm text-(--color-ink-faint)">Sin estados configurados.</p>
         )}
       </div>
 
       {adding && (
-        <form action={create} className="mt-4 grid gap-3 rounded border border-[var(--color-line)] bg-[var(--color-surface-2)] p-4 sm:grid-cols-2">
+        <form action={create} className="mt-4 grid gap-3 rounded border border-(--color-line) bg-(--color-surface-2) p-4 sm:grid-cols-2">
           <Field label="Nombre *">
             <input name="name" required className="input" />
           </Field>
@@ -236,7 +240,7 @@ export function StatesManager({
       )}
 
       {/* Transitions */}
-      <div className="mt-5 border-t border-[var(--color-line)] pt-4">
+      <div className="mt-5 border-t border-(--color-line) pt-4">
         <p className="kicker mb-3">Transiciones permitidas</p>
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <select value={from} onChange={(e) => setFrom(e.target.value)} className="select w-auto text-sm">
@@ -247,7 +251,7 @@ export function StatesManager({
               </option>
             ))}
           </select>
-          <ArrowRight size={16} className="mb-2 text-[var(--color-ink-faint)]" />
+          <ArrowRight size={16} className="mb-2 text-(--color-ink-faint)" />
           <select value={to} onChange={(e) => setTo(e.target.value)} className="select w-auto text-sm">
             <option value="">Hacia…</option>
             {states.map((s) => (
@@ -264,31 +268,31 @@ export function StatesManager({
           {transitions.map((t) => (
             <li
               key={t.id}
-              className="flex items-center justify-between rounded border border-[var(--color-line)] px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded border border-(--color-line) px-3 py-2 text-sm"
             >
               <span className="flex items-center gap-2">
                 {nameById.get(t.from_state_id)?.name ?? "?"}
-                <ArrowRight size={13} className="text-[var(--color-ink-faint)]" />
+                <ArrowRight size={13} className="text-(--color-ink-faint)" />
                 {nameById.get(t.to_state_id)?.name ?? "?"}
               </span>
               <button
                 onClick={() => removeTrans(t.id)}
                 disabled={busy}
-                className="text-[var(--color-ink-faint)] hover:text-[var(--color-rust)]"
+                className="text-(--color-ink-faint) hover:text-(--color-rust)"
               >
                 <Trash2 size={14} />
               </button>
             </li>
           ))}
           {transitions.length === 0 && (
-            <li className="text-sm text-[var(--color-ink-faint)]">
+            <li className="text-sm text-(--color-ink-faint)">
               Sin transiciones: cualquier estado inicial estará disponible al empezar.
             </li>
           )}
         </ul>
       </div>
 
-      {error && <p className="mt-3 text-sm text-[var(--color-rust)]">{error}</p>}
+      {error && <p className="mt-3 text-sm text-(--color-rust)">{error}</p>}
     </div>
   );
 }

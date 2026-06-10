@@ -77,7 +77,7 @@ export default async function ActividadPage({
 }: {
   searchParams: Promise<{ q?: string; accion?: string; page?: string }>;
 }) {
-  await requireRole("owner");
+  await requireRole("owner", "admin");
   const sp = await searchParams;
   const { q, accion, page: pageParam } = sp;
   const lq = q ? normalizeSearch(q.trim()) : "";

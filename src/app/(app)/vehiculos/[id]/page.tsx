@@ -1,15 +1,17 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Pencil, Wallet, History, MessageSquare } from "lucide-react";
+import { Pencil, History, MessageSquare } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
-import { Card, PageHeader, BackLink, EmptyState } from "@/components/ui";
+import { Card, PageHeader, BackLink } from "@/components/ui";
 import { StateChanger } from "@/components/state-changer";
 import {
   AddVehicleFollowUp,
-  AddPayment,
   LeadLinker,
   DeleteVehicleButton,
+  VehicleInterests,
+  VehicleReservations,
+  PaymentsPanel,
 } from "@/components/vehicle-detail-parts";
 import {
   changeVehicleState,
@@ -18,15 +20,15 @@ import {
   addVehiclePayment,
   addVehicleFollowUp,
   deleteVehicle,
+  addVehicleInterest,
+  removeVehicleInterest,
+  createVehicleReservation,
+  confirmVehicleReservation,
+  releaseVehicleReservation,
+  notifyReservationWin,
+  setPaymentRefund,
 } from "../actions";
-import {
-  fmtUsd,
-  fmtBob,
-  fmtDate,
-  fmtDateTime,
-  followUpTypeLabel,
-  paymentMethodLabel,
-} from "@/lib/utils";
+import { fmtUsd, fmtDateTime, followUpTypeLabel } from "@/lib/utils";
 import { VehicleImageGallery } from "@/components/vehicle-image-gallery";
 import type {
   Vehicle,
@@ -35,6 +37,8 @@ import type {
   LeadSafe,
   VehiclePayment,
   VehicleFollowUp,
+  VehicleInterest,
+  VehicleReservation,
   StateHistory,
 } from "@/types/database";
 
@@ -49,6 +53,7 @@ export default async function VehicleDetailPage({
   const profile = await requireProfile();
   const supabase = await createClient();
   const isOwner = profile.role === "owner";
+  const isAdminOrOwner = profile.role === "admin" || profile.role === "owner";
 
   const { data: vehicle } = await supabase
     .from("vehicles")
@@ -96,9 +101,9 @@ export default async function VehicleDetailPage({
     .order("full_name")
     .returns<LeadSafe[]>();
 
-  // Payments (owner only per RLS).
+  // Payments (admin/owner per RLS).
   let payments: VehiclePayment[] = [];
-  if (isOwner) {
+  if (isAdminOrOwner) {
     const { data } = await supabase
       .from("vehicle_payments")
       .select("*")
@@ -109,8 +114,13 @@ export default async function VehicleDetailPage({
     payments = data ?? [];
   }
 
-  // Follow-ups + history.
-  const [{ data: followUps }, { data: history }] = await Promise.all([
+  // Follow-ups, history, interests, reservations.
+  const [
+    { data: followUps },
+    { data: history },
+    { data: interests },
+    { data: reservations },
+  ] = await Promise.all([
     supabase
       .from("vehicle_follow_ups")
       .select("*")
@@ -124,14 +134,26 @@ export default async function VehicleDetailPage({
       .eq("vehicle_id", id)
       .order("changed_at", { ascending: false })
       .returns<StateHistory[]>(),
+    supabase
+      .from("vehicle_interests")
+      .select("*")
+      .eq("vehicle_id", id)
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .returns<VehicleInterest[]>(),
+    supabase
+      .from("vehicle_reservations")
+      .select("*")
+      .eq("vehicle_id", id)
+      .order("created_at", { ascending: false })
+      .returns<VehicleReservation[]>(),
   ]);
 
   const stateName = (sid: string | null) =>
     allStates.find((st) => st.id === sid)?.name ?? "—";
 
-  const paidUsd = payments
-    .filter((p) => p.is_confirmed)
-    .reduce((a, p) => a + (p.amount_usd ?? 0), 0);
+  const hasConfirmedReservation = (reservations ?? []).some((r) => r.status === "confirmed");
+  const canCreateReservation = !hasConfirmedReservation && !vehicle.current_lead_id;
 
   const vehicleImages = [
     vehicle.image_url,
@@ -176,7 +198,7 @@ export default async function VehicleDetailPage({
               alt={vehicle.name}
               containerClassName="aspect-[16/9] w-full"
             />
-            <div className="grid grid-cols-2 gap-px bg-[var(--color-line)] sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-px bg-(--color-line) sm:grid-cols-3">
               <Spec label="Precio" value={fmtUsd(vehicle.price)} />
               <Spec label="Año" value={vehicle.year ?? "—"} />
               <Spec
@@ -189,7 +211,7 @@ export default async function VehicleDetailPage({
           {vehicle.auction_note && (
             <Card className="p-5">
               <p className="kicker mb-2">Nota de subasta</p>
-              <p className="text-sm text-[var(--color-ink-soft)]">{vehicle.auction_note}</p>
+              <p className="text-sm text-(--color-ink-soft)">{vehicle.auction_note}</p>
             </Card>
           )}
 
@@ -211,7 +233,7 @@ export default async function VehicleDetailPage({
           <Card className="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold">
-                <MessageSquare size={16} className="text-[var(--color-copper)]" /> Seguimiento
+                <MessageSquare size={16} className="text-(--color-copper)" /> Seguimiento
               </h2>
               <AddVehicleFollowUp action={addVehicleFollowUp.bind(null, id)} />
             </div>
@@ -220,20 +242,20 @@ export default async function VehicleDetailPage({
                 {followUps.map((f) => (
                   <li
                     key={f.id}
-                    className="rounded border border-[var(--color-line)] bg-[var(--color-surface-2)] p-3"
+                    className="rounded border border-(--color-line) bg-(--color-surface-2) p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="badge">{followUpTypeLabel[f.type]}</span>
-                      <span className="text-xs text-[var(--color-ink-faint)]">
+                      <span className="text-xs text-(--color-ink-faint)">
                         {fmtDateTime(f.happened_at)}
                       </span>
                     </div>
                     <p className="mt-2 text-sm font-medium">{f.summary}</p>
                     {f.detail && (
-                      <p className="mt-1 text-sm text-[var(--color-ink-soft)]">{f.detail}</p>
+                      <p className="mt-1 text-sm text-(--color-ink-soft)">{f.detail}</p>
                     )}
                     {f.is_reminder && f.reminder_at && (
-                      <p className="mt-2 text-xs text-[var(--color-copper)]">
+                      <p className="mt-2 text-xs text-(--color-copper)">
                         ⏰ Recordatorio: {fmtDateTime(f.reminder_at)}
                       </p>
                     )}
@@ -241,79 +263,36 @@ export default async function VehicleDetailPage({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-[var(--color-ink-faint)]">Sin notas todavía.</p>
+              <p className="text-sm text-(--color-ink-faint)">Sin notas todavía.</p>
             )}
           </Card>
 
-          {/* Payments (owner only) */}
-          {isOwner && (
+          {/* Reservations */}
+          <Card className="p-5">
+            <VehicleReservations
+              reservations={reservations ?? []}
+              leads={leads ?? []}
+              isOwner={isOwner}
+              isAdminOrOwner={isAdminOrOwner}
+              currentUserId={profile.id}
+              canCreate={canCreateReservation}
+              onCreate={createVehicleReservation.bind(null, id)}
+              onConfirm={confirmVehicleReservation.bind(null, id)}
+              onRelease={releaseVehicleReservation.bind(null, id)}
+              onNotifyWin={notifyReservationWin.bind(null, id)}
+            />
+          </Card>
+
+          {/* Payments (admin/owner) */}
+          {isAdminOrOwner && (
             <Card className="p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="flex items-center gap-2 font-semibold">
-                  <Wallet size={16} className="text-[var(--color-copper)]" /> Pagos
-                </h2>
-                {vehicle.current_lead_id && (
-                  <AddPayment
-                    action={addVehiclePayment.bind(null, id)}
-                    leadId={vehicle.current_lead_id}
-                  />
-                )}
-              </div>
-              {!vehicle.current_lead_id ? (
-                <p className="text-sm text-[var(--color-ink-faint)]">
-                  Vincula un cliente para registrar pagos.
-                </p>
-              ) : payments.length > 0 ? (
-                <>
-                  <div className="mb-3 flex items-baseline gap-2">
-                    <span className="kicker">Pagado (confirmado)</span>
-                    <span className="tabular text-lg font-semibold text-[var(--color-pine)]">
-                      {fmtUsd(paidUsd)}
-                    </span>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-[var(--color-line)] text-left text-xs text-[var(--color-ink-faint)]">
-                          <th className="py-2 pr-3 font-medium">Concepto</th>
-                          <th className="py-2 pr-3 font-medium">Fecha</th>
-                          <th className="py-2 pr-3 font-medium">Método</th>
-                          <th className="py-2 pr-3 text-right font-medium">USD</th>
-                          <th className="py-2 text-right font-medium">BOB</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {payments.map((p) => (
-                          <tr key={p.id} className="border-b border-[var(--color-line)]/60">
-                            <td className="py-2 pr-3">
-                              {p.concept}
-                              {!p.is_confirmed && (
-                                <span className="ml-2 text-xs text-[var(--color-rust)]">
-                                  pendiente
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 pr-3 text-[var(--color-ink-soft)]">
-                              {fmtDate(p.payment_date)}
-                            </td>
-                            <td className="py-2 pr-3 text-[var(--color-ink-soft)]">
-                              {paymentMethodLabel[p.payment_method]}
-                            </td>
-                            <td className="tabular py-2 pr-3 text-right">
-                              {p.amount_usd ? fmtUsd(p.amount_usd) : "—"}
-                            </td>
-                            <td className="tabular py-2 text-right">
-                              {p.amount_bob ? fmtBob(p.amount_bob) : "—"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : (
-                <p className="text-sm text-[var(--color-ink-faint)]">Sin pagos registrados.</p>
-              )}
+              <PaymentsPanel
+                payments={payments}
+                leadId={vehicle.current_lead_id}
+                isAdminOrOwner={isAdminOrOwner}
+                onAddPayment={addVehiclePayment.bind(null, id)}
+                onSetRefund={setPaymentRefund.bind(null, id)}
+              />
             </Card>
           )}
         </div>
@@ -329,47 +308,57 @@ export default async function VehicleDetailPage({
             />
           </Card>
 
+          {/* Cliente: solo admin/owner */}
+          {isAdminOrOwner && (
+            <Card className="p-5">
+              <p className="kicker mb-3">Cliente</p>
+              <LeadLinker
+                leads={leads ?? []}
+                currentLeadId={vehicle.current_lead_id}
+                onLink={linkVehicleToLead.bind(null, id)}
+                onUnlink={unlinkVehicleFromLead.bind(null, id)}
+                canUnlink={isAdminOrOwner}
+              />
+            </Card>
+          )}
+
           <Card className="p-5">
-            <p className="kicker mb-3">Cliente</p>
-            <LeadLinker
+            <VehicleInterests
+              interests={interests ?? []}
               leads={leads ?? []}
-              currentLeadId={vehicle.current_lead_id}
-              onLink={linkVehicleToLead.bind(null, id)}
-              onUnlink={unlinkVehicleFromLead.bind(null, id)}
-              canUnlink={
-                profile.role === "owner" || profile.role === "admin" || true
-              }
+              onAdd={addVehicleInterest.bind(null, id)}
+              onRemove={removeVehicleInterest.bind(null, id)}
             />
           </Card>
 
           <Card className="p-5">
             <h2 className="mb-3 flex items-center gap-2 font-semibold">
-              <History size={16} className="text-[var(--color-copper)]" /> Historial de estados
+              <History size={16} className="text-(--color-copper)" /> Historial de estados
             </h2>
             {history && history.length > 0 ? (
               <ol className="space-y-3">
                 {history.map((h) => (
                   <li key={h.id} className="flex gap-3 text-sm">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-copper)]" />
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-(--color-copper)" />
                     <div>
                       <p>
-                        <span className="text-[var(--color-ink-faint)]">
+                        <span className="text-(--color-ink-faint)">
                           {stateName(h.from_state_id)}
                         </span>{" "}
                         → <span className="font-medium">{stateName(h.to_state_id)}</span>
                       </p>
-                      <p className="text-xs text-[var(--color-ink-faint)]">
+                      <p className="text-xs text-(--color-ink-faint)">
                         {fmtDateTime(h.changed_at)}
                       </p>
                       {h.note && (
-                        <p className="mt-0.5 text-xs text-[var(--color-ink-soft)]">{h.note}</p>
+                        <p className="mt-0.5 text-xs text-(--color-ink-soft)">{h.note}</p>
                       )}
                     </div>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="text-sm text-[var(--color-ink-faint)]">Sin cambios de estado.</p>
+              <p className="text-sm text-(--color-ink-faint)">Sin cambios de estado.</p>
             )}
           </Card>
         </div>
@@ -380,8 +369,8 @@ export default async function VehicleDetailPage({
 
 function Spec({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="bg-[var(--color-surface)] px-4 py-3">
-      <p className="text-xs text-[var(--color-ink-faint)]">{label}</p>
+    <div className="bg-(--color-surface) px-4 py-3">
+      <p className="text-xs text-(--color-ink-faint)">{label}</p>
       <p className="tabular mt-0.5 text-sm font-medium">{value}</p>
     </div>
   );
