@@ -7,6 +7,8 @@ import { computeQuote, quoteInsertRow, type QuoteInputs } from "@/lib/quote";
 import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 import type { LeadSafe, Vehicle } from "@/types/database";
 
+// ── Save quote ──────────────────────────────────────────────────────────────
+
 export async function saveQuote(
   inputs: QuoteInputs,
   links: {
@@ -15,6 +17,10 @@ export async function saveQuote(
     vehicle_type?: string | null;
     reference_url?: string | null;
     kind?: string | null;
+    invoice_number?: string | null;
+    invoice_url?: string | null;
+    invoice_amount_usd?: number | null;
+    invoice_date?: string | null;
   },
 ) {
   const supabase = await createClient();
@@ -43,6 +49,8 @@ export async function saveQuote(
   redirect("/cotizaciones");
 }
 
+// ── Search leads ────────────────────────────────────────────────────────────
+
 const LEAD_PAGE = 30;
 
 export async function searchLeads(
@@ -64,6 +72,8 @@ export async function searchLeads(
   return { leads, hasMore: leads.length === LEAD_PAGE };
 }
 
+// ── Lookup vehicle by lot ───────────────────────────────────────────────────
+
 export async function lookupVehicleByLot(lot: string): Promise<{
   vehicle: Pick<Vehicle, "id" | "lot" | "name" | "image_url"> | null;
   error?: string;
@@ -81,9 +91,12 @@ export async function lookupVehicleByLot(lot: string): Promise<{
   return { vehicle: data };
 }
 
+// ── Create vehicle from scraped data (legacy / vehicle wizard) ──────────────
+
 export async function createVehicleFromScrapedData(
   lot: string,
   scraped: CopartScrapedData,
+  sourceUrl?: string,
 ): Promise<{ id?: string; error?: string }> {
   const supabase = await createClient();
   const {
@@ -101,6 +114,11 @@ export async function createVehicleFromScrapedData(
       transmission: scraped.transmission ?? null,
       mileage: scraped.mileage ?? null,
       location: scraped.location ?? null,
+      engine_type: scraped.engine_type ?? null,
+      drivetrain: scraped.drivetrain ?? null,
+      fuel_type: scraped.fuel_type ?? null,
+      title_code: scraped.title_code ?? null,
+      run_and_drive: scraped.run_and_drive ?? null,
       image_url: scraped.images?.[0] ?? null,
       image_url_2: scraped.images?.[1] ?? null,
       image_url_3: scraped.images?.[2] ?? null,
@@ -108,6 +126,72 @@ export async function createVehicleFromScrapedData(
       image_url_5: scraped.images?.[4] ?? null,
       auction_date: scraped.auction_date ?? null,
       auction_end_at: scraped.auction_end_at ?? null,
+      source_url: sourceUrl ?? null,
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (error) return { error: error.message };
+  return { id: data.id };
+}
+
+// ── Create vehicle from form data (quote wizard modal) ──────────────────────
+
+export async function createVehicleFromForm(
+  formData: FormData,
+  sourceUrl?: string,
+): Promise<{ id?: string; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const fd = (key: string) => {
+    const v = formData.get(key);
+    return typeof v === "string" && v.trim() ? v.trim() : null;
+  };
+  const fdNum = (key: string) => {
+    const v = fd(key);
+    if (!v) return null;
+    const n = Number(v);
+    return isFinite(n) ? n : null;
+  };
+
+  const lot = fd("lot");
+  const name = fd("name");
+  if (!lot) return { error: "El lote es obligatorio." };
+  if (!name) return { error: "El nombre es obligatorio." };
+
+  const rad = fd("run_and_drive");
+  const runAndDrive =
+    rad === "true" ? true : rad === "false" ? false : null;
+
+  const { data, error } = await supabase
+    .from("vehicles")
+    .insert({
+      lot,
+      name,
+      year: fdNum("year"),
+      color: fd("color"),
+      transmission: (fd("transmission") as "automatic" | "manual" | "cvt" | "other" | null),
+      mileage: fdNum("mileage"),
+      location: fd("location"),
+      engine_type: fd("engine_type"),
+      drivetrain: fd("drivetrain"),
+      fuel_type: fd("fuel_type"),
+      title_code: fd("title_code"),
+      run_and_drive: runAndDrive,
+      image_url: fd("image_url"),
+      image_url_2: fd("image_url_2"),
+      image_url_3: fd("image_url_3"),
+      image_url_4: fd("image_url_4"),
+      image_url_5: fd("image_url_5"),
+      auction_date: fd("auction_date"),
+      auction_end_at: fd("auction_end_at"),
+      auction_note: fd("auction_note"),
+      source_url: sourceUrl ?? null,
       created_by: user.id,
     })
     .select("id")

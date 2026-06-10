@@ -1,4 +1,4 @@
-import { scrapeCopartVehicle, type CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
+import { scrapeVehicle, type CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 import { create } from "zustand";
 
 export type ScrapingStatus = "idle" | "loading" | "done" | "error";
@@ -15,8 +15,7 @@ export const useScrapingStore = create<ScrapingState>((set) => ({
   data: null,
   startScraping: async (url: string) => {
     set({ status: "loading", data: null });
-    const result = await scrapeCopartVehicle(url);
-    console.log("Scraping result:", result);
+    const result = await scrapeVehicle(url);
     if (result.error || !result.data) {
       set({ status: "error" });
     } else {

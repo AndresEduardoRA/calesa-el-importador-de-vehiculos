@@ -22,6 +22,11 @@ export type VehicleFormDefaults = Partial<{
   color: string;
   mileage: string;
   location: string;
+  engine_type: string;
+  drivetrain: string;
+  fuel_type: string;
+  title_code: string;
+  run_and_drive: string; // "true" | "false" | ""
   image_url: string;
   image_url_2: string;
   image_url_3: string;
@@ -446,7 +451,7 @@ export function VehicleFormCards({
       <Card className="p-6">
         <h2 className="mb-4 font-semibold">Detalles técnicos</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Transmisión">
+          <Field label="Transmisión (Transmission)">
             <select
               name="transmission"
               defaultValue={defaults.transmission}
@@ -459,7 +464,7 @@ export function VehicleFormCards({
               <option value="other">Otra</option>
             </select>
           </Field>
-          <Field label="Kilometraje">
+          <Field label="Kilometraje (Odometer)">
             <input
               name="mileage"
               type="number"
@@ -472,7 +477,38 @@ export function VehicleFormCards({
             />
             <InlineError message={err("mileage")} />
           </Field>
-          <Field label="Ubicación">
+          <Field label="Motor (Engine type)">
+            <input
+              name="engine_type"
+              defaultValue={defaults.engine_type}
+              placeholder="3.5L V-6 DOHC"
+              className="input"
+            />
+          </Field>
+          <Field label="Tren motriz (Drivetrain)">
+            <input
+              name="drivetrain"
+              defaultValue={defaults.drivetrain}
+              placeholder="FWD, RWD, AWD, 4WD…"
+              className="input"
+            />
+          </Field>
+          <Field label="Combustible (Fuel type)">
+            <select
+              name="fuel_type"
+              defaultValue={defaults.fuel_type}
+              className="select"
+            >
+              <option value="">—</option>
+              <option value="Gasoline">Gasolina</option>
+              <option value="Gas">Gas (GLP/GNV)</option>
+              <option value="Hybrid">Híbrido</option>
+              <option value="Electric">Eléctrico</option>
+              <option value="Diesel">Diésel</option>
+              <option value="Other">Otro</option>
+            </select>
+          </Field>
+          <Field label="Ubicación (Location)">
             <input
               name="location"
               defaultValue={defaults.location}
@@ -519,6 +555,25 @@ export function VehicleFormCards({
                 Hora convertida de EE.UU. a hora boliviana (UTC-4).
               </p>
             )}
+          </Field>
+          <Field label="Código de título">
+            <input
+              name="title_code"
+              defaultValue={defaults.title_code}
+              placeholder="SC, CERT OF TITLE…"
+              className="input"
+            />
+          </Field>
+          <Field label="Run &amp; Drive">
+            <select
+              name="run_and_drive"
+              defaultValue={defaults.run_and_drive ?? ""}
+              className="select"
+            >
+              <option value="">—</option>
+              <option value="true">Sí</option>
+              <option value="false">No</option>
+            </select>
           </Field>
           <div className="sm:col-span-2">
             <Field label="Nota de subasta">

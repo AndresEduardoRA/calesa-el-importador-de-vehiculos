@@ -40,12 +40,18 @@ export type QuoteWithLinks = {
   status: string;
   kind: string;
   reference_url: string | null;
+  invoice_number: string | null;
+  invoice_url: string | null;
+  invoice_amount_usd: number | null;
+  invoice_date: string | null;
   vehicle: {
     id: string;
     name: string;
     lot: string;
     year: number | null;
     image_url: string | null;
+    source_url: string | null;
+    auction_date: string | null;
   } | null;
   lead: { id: string; full_name: string } | null;
   creator: { handle: string | null; full_name: string } | null;
@@ -87,12 +93,16 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
     day: "numeric",
   });
 
+  const isFinal = quote.kind === "final";
+
   // Grupo 1 — costos de subasta (dólar paralelo, 2 días)
   const g1: QuoteLineItem[] = [
     {
-      label: "Remate",
+      label: isFinal ? "Precio" : "Remate",
       value: quote.auction,
-      description: "Probabilidad de compra en subasta",
+      description: isFinal
+        ? "Costo adquirido en subasta Copart/IAAI"
+        : "Probabilidad de compra en subasta",
     },
     ...((quote.computed_fees ?? 0) > 0
       ? [

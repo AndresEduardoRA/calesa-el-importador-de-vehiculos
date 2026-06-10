@@ -62,6 +62,10 @@ export function initState(s: AppSettings): WizardState {
     blue_dollar: d.blue_dollar,
     leadId: "",
     kind: "preliminary",
+    invoice_number: "",
+    invoice_url: "",
+    invoice_amount_usd: null,
+    invoice_date: "",
   };
 }
 

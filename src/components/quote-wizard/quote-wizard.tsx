@@ -7,6 +7,7 @@ import {
   ChevronUp,
   FileText,
   Loader2,
+  PenLine,
   RotateCcw,
   Save,
   Search,
@@ -31,6 +32,15 @@ const VEHICLE_TYPES: { key: VehicleType; label: string }[] = [
   { key: "hybrid", label: "Híbrido / Eléctrico" },
 ];
 
+function isAuctionUrl(input: string): boolean {
+  return (
+    input.includes("copart.com") ||
+    input.includes("iaai.com") ||
+    input.includes("/lot/") ||
+    /vehicledetail/i.test(input)
+  );
+}
+
 export function QuoteWizard({
   settings,
   vehicles: _vehicles,
@@ -53,8 +63,11 @@ export function QuoteWizard({
   } | null>(prefill?.lead ?? null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showScrapedModal, setShowScrapedModal] = useState(false);
+  const [showManualModal, setShowManualModal] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  // Set when a lookup finds no DB record for an auction URL — offer two choices
+  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -116,6 +129,7 @@ export function QuoteWizard({
     if (!lot) return;
     setLookupLoading(true);
     setLookupError(null);
+    setPendingAuctionUrl(null);
     const res = await lookupVehicleByLot(lot);
     setLookupLoading(false);
     if (res.error) {
@@ -124,23 +138,33 @@ export function QuoteWizard({
     }
     if (res.vehicle) {
       update({ linkedVehicle: res.vehicle, lotOrUrl });
-    } else if (lotOrUrl.includes("copart.com") || lotOrUrl.includes("/lot/")) {
+    } else if (isAuctionUrl(lotOrUrl)) {
+      // Not in DB — let user choose: scrape or create manually
+      setPendingAuctionUrl(lotOrUrl);
       update({ lotOrUrl });
-      scraping.startScraping(lotOrUrl);
-      setLookupError("Vehículo no encontrado en BD. Importando desde Copart…");
     } else {
-      setLookupError(
-        "Vehículo no encontrado. Ingresa la URL de Copart para importarlo.",
-      );
+      // Plain lot number not in DB — offer manual creation
+      setPendingAuctionUrl(lotOrUrl);
+      update({ lotOrUrl });
     }
+  }
+
+  function handleStartScraping() {
+    if (!pendingAuctionUrl) return;
+    setPendingAuctionUrl(null);
+    scraping.startScraping(pendingAuctionUrl);
+    setLookupError("Importando datos desde Copart/IAAI…");
+  }
+
+  function handleOpenManual() {
+    setPendingAuctionUrl(null);
+    setShowManualModal(true);
   }
 
   // ── Save ───────────────────────────────────────────────────────────────────
   async function handleSave() {
     setSaving(true);
     setSaveError(null);
-    // When no DB vehicle is linked but a Copart URL was entered, save it as
-    // reference_url so the quote retains its origin link.
     const referenceUrl =
       !state.linkedVehicle && state.lotOrUrl.includes("://")
         ? state.lotOrUrl
@@ -151,6 +175,10 @@ export function QuoteWizard({
       vehicle_type: state.vehicleType,
       reference_url: referenceUrl,
       kind: state.kind,
+      invoice_number: state.kind === "final" && state.invoice_number ? state.invoice_number : null,
+      invoice_url: state.kind === "final" && state.invoice_url ? state.invoice_url : null,
+      invoice_amount_usd: state.kind === "final" ? (state.invoice_amount_usd ?? null) : null,
+      invoice_date: state.kind === "final" && state.invoice_date ? state.invoice_date : null,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);
@@ -187,14 +215,17 @@ export function QuoteWizard({
       <div className="card p-5">
         <h2 className="mb-1 font-semibold">Vehículo (opcional)</h2>
         <p className="mb-3 text-sm text-(--color-ink-soft)">
-          Lote o URL de Copart para vincular la cotización.
+          Lote o URL de Copart/IAAI para vincular la cotización.
         </p>
         <div className="flex gap-2">
           <input
             className="input flex-1"
-            placeholder="Número de lote o URL de Copart…"
+            placeholder="Número de lote o URL de Copart/IAAI…"
             value={state.lotOrUrl}
-            onChange={(e) => update({ lotOrUrl: e.target.value })}
+            onChange={(e) => {
+              update({ lotOrUrl: e.target.value });
+              setPendingAuctionUrl(null);
+            }}
             onKeyDown={(e) => e.key === "Enter" && handleLookup(state.lotOrUrl)}
           />
           <button
@@ -211,18 +242,48 @@ export function QuoteWizard({
             Buscar
           </button>
         </div>
-        {lookupError && (
+
+        {/* Not found — offer scrape or manual creation */}
+        {pendingAuctionUrl && (
+          <div className="mt-3 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+            <p className="text-sm text-(--color-ink-soft)">
+              Vehículo no encontrado en la base de datos.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {isAuctionUrl(pendingAuctionUrl) && (
+                <button
+                  type="button"
+                  onClick={handleStartScraping}
+                  className="btn btn-copper btn-sm gap-1.5"
+                >
+                  <FileText size={13} />
+                  Importar datos de Copart/IAAI
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleOpenManual}
+                className="btn btn-ghost btn-sm gap-1.5"
+              >
+                <PenLine size={13} />
+                Crear manualmente
+              </button>
+            </div>
+          </div>
+        )}
+
+        {lookupError && !pendingAuctionUrl && (
           <p className="mt-2 text-sm text-(--color-ink-soft)">{lookupError}</p>
         )}
         {scraping.status === "loading" && (
           <div className="mt-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
             <Loader2 size={13} className="animate-spin" />
-            Importando desde Copart…
+            Importando desde Copart/IAAI…
           </div>
         )}
         {scraping.status === "error" && (
           <p className="mt-2 text-sm text-(--color-rust)">
-            No se pudo importar el vehículo desde Copart.
+            No se pudo importar el vehículo.
           </p>
         )}
         {state.linkedVehicle && (
@@ -293,7 +354,7 @@ export function QuoteWizard({
               ))}
             </div>
 
-            {/* FOB / MSRP — oculto para USA → Chile */}
+            {/* FOB / MSRP */}
             {!isUsaChile && (
               <XCell
                 label="VALOR TABLA (FOB o MSRP)"
@@ -303,7 +364,7 @@ export function QuoteWizard({
               />
             )}
 
-            {/* Factor DP — oculto para USA → Chile */}
+            {/* Factor DP */}
             {!isUsaChile && (
               <div>
                 <XCell
@@ -633,7 +694,7 @@ export function QuoteWizard({
               </div>
             </div>
 
-            {/* Póliza — oculto para usa_chile */}
+            {/* Póliza */}
             {showPolicy && (
               <div>
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
@@ -739,7 +800,6 @@ export function QuoteWizard({
           )}
         </div>
 
-        {/* Garantía de participación — cargo separado, no incluido en el total */}
         {computed.computed_participation_guarantee > 0 && (
           <div className="flex items-center justify-between border-t border-amber-200 bg-amber-50 px-5 py-3 dark:border-amber-800/40 dark:bg-amber-900/20">
             <div>
@@ -797,6 +857,63 @@ export function QuoteWizard({
           </div>
         </div>
 
+        {/* Invoice fields — solo cuando kind === "final" */}
+        {state.kind === "final" && (
+          <div className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-4 space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+              Datos de invoice
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label">N° Invoice</label>
+                <input
+                  className="input"
+                  placeholder="INV-12345"
+                  value={state.invoice_number}
+                  onChange={(e) => update({ invoice_number: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Fecha invoice</label>
+                <input
+                  className="input"
+                  type="date"
+                  value={state.invoice_date}
+                  onChange={(e) => update({ invoice_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Monto invoice (USD)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={state.invoice_amount_usd ?? ""}
+                  onChange={(e) =>
+                    update({
+                      invoice_amount_usd: e.target.value
+                        ? Number(e.target.value)
+                        : null,
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <label className="label">URL invoice</label>
+                <input
+                  className="input"
+                  type="url"
+                  placeholder="https://…"
+                  value={state.invoice_url}
+                  onChange={(e) => update({ invoice_url: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={handleSave}
@@ -820,12 +937,26 @@ export function QuoteWizard({
         <ScrapedVehicleModal
           lot={extractLot(state.lotOrUrl)}
           data={scraping.data}
+          sourceUrl={state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined}
           onSave={(vehicle) => {
             update({ linkedVehicle: vehicle });
             setShowScrapedModal(false);
             scraping.reset();
           }}
           onClose={() => setShowScrapedModal(false)}
+        />
+      )}
+
+      {/* ── Modal creación manual ────────────────────────────────────────── */}
+      {showManualModal && (
+        <ScrapedVehicleModal
+          lot={extractLot(state.lotOrUrl)}
+          sourceUrl={state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined}
+          onSave={(vehicle) => {
+            update({ linkedVehicle: vehicle });
+            setShowManualModal(false);
+          }}
+          onClose={() => setShowManualModal(false)}
         />
       )}
     </div>

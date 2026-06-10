@@ -23,7 +23,8 @@ const SELECT = [
   "computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue",
   "hybrid_export_cost, constants_snapshot",
   "status, kind, reference_url",
-  "vehicle:vehicles(id, name, lot, year, image_url)",
+  "invoice_number, invoice_url, invoice_amount_usd, invoice_date",
+  "vehicle:vehicles(id, name, lot, year, image_url, source_url, auction_date)",
   "lead:leads_safe(id, full_name)",
   "creator:profiles!quotes_created_by_fkey(handle, full_name)",
 ].join(", ");

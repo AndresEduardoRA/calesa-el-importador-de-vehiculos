@@ -17,7 +17,50 @@ export type CopartScrapedData = {
   // Fechas ya convertidas a hora de Bolivia (UTC-4)
   auction_date?: string; // YYYY-MM-DD
   auction_end_at?: string; // YYYY-MM-DDTHH:mm
+  // Campos ampliados
+  engine_type?: string;
+  drivetrain?: string;
+  fuel_type?: string;
+  title_code?: string;
+  run_and_drive?: boolean;
 };
+
+// ──────────────────────────────────────────────────────────────────────────────
+// VALIDACIÓN DE TÍTULO
+// ──────────────────────────────────────────────────────────────────────────────
+
+const REJECTED_TITLE_KEYWORDS = [
+  "mv-907a",
+  "bill of sale",
+  "parts only",
+  "junk",
+  "junked",
+  "duplicate",
+  "scrap",
+  "flood",
+  "absent",
+  "tbo",
+  "vin altered",
+  "applied with 1799",
+  "owner attested",
+  "repossession",
+  "claim paid",
+  "title pending",
+  "nonrepairable",
+  "non-repairable",
+  "papers only",
+];
+
+function validateTitleCode(titleCode?: string): string | null {
+  if (!titleCode) return null;
+  const lower = titleCode.toLowerCase();
+  for (const kw of REJECTED_TITLE_KEYWORDS) {
+    if (lower.includes(kw)) {
+      return `Título rechazado: "${titleCode}". Este tipo de documento no se acepta.`;
+    }
+  }
+  return null;
+}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // VERIFICAR LOTE EXISTENTE
@@ -38,14 +81,20 @@ export async function checkLotExists(
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// SCRAPING PRINCIPAL
-//
-// Estrategia (de más rápido/barato a más confiable):
-//   1. Endpoints JSON internos de Copart vía request "raw" (sin headless).
-//      Son respuestas pequeñas (~2-4 KB) y traen TODO: datos + galería completa.
-//   2. Si Copart bloquea la request raw → se reintenta el JSON con headless.
-//   3. Si el JSON falla del todo → fallback al render del HTML completo (lento)
-//      y parseo del SOLR embebido.
+// FUNCIÓN UNIFICADA — detecta Copart vs IAAI
+// ──────────────────────────────────────────────────────────────────────────────
+
+export async function scrapeVehicle(
+  url: string,
+): Promise<{ data?: CopartScrapedData; error?: string }> {
+  if (url.toLowerCase().includes("iaai.com")) {
+    return scrapeIaaiVehicle(url);
+  }
+  return scrapeCopartVehicle(url);
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SCRAPING COPART
 // ──────────────────────────────────────────────────────────────────────────────
 
 export async function scrapeCopartVehicle(
@@ -54,19 +103,23 @@ export async function scrapeCopartVehicle(
   const auth = process.env.DECODO_BASIC_AUTH;
   if (!auth) return { error: "Servicio de importación no configurado." };
 
-  const lot = extractLotNumber(copartUrl);
+  const lot = extractCopartLot(copartUrl);
 
   // ── 1 + 2. Camino rápido: endpoints JSON internos ──────────────────────────
   if (lot) {
     try {
-      const fast = await scrapeViaJsonApi(lot, auth);
-      if (fast?.name) return { data: fast };
+      const fast = await scrapeViaCopartJsonApi(lot, auth);
+      if (fast?.name) {
+        const titleErr = validateTitleCode(fast.title_code);
+        if (titleErr) return { error: titleErr };
+        return { data: fast };
+      }
     } catch {
       // sigue al fallback
     }
   }
 
-  // ── 3. Fallback: render del HTML completo + parseo del SOLR embebido ────────
+  // ── 3. Fallback: render del HTML completo ────────────────────────────────
   try {
     const raw = await decodoFetch(copartUrl, auth, { headless: true });
     if (!raw) return { error: "El servicio de importación no respondió." };
@@ -76,6 +129,8 @@ export async function scrapeCopartVehicle(
     if (!data.name) {
       return { error: "No se pudo extraer la información del lote." };
     }
+    const titleErr = validateTitleCode(data.title_code);
+    if (titleErr) return { error: titleErr };
     return { data };
   } catch {
     return { error: "Error de conexión con el servicio de importación." };
@@ -83,17 +138,43 @@ export async function scrapeCopartVehicle(
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// CAMINO RÁPIDO: API JSON DE COPART
+// SCRAPING IAAI
 // ──────────────────────────────────────────────────────────────────────────────
 
-async function scrapeViaJsonApi(
+async function scrapeIaaiVehicle(
+  iaaiUrl: string,
+): Promise<{ data?: CopartScrapedData; error?: string }> {
+  const auth = process.env.DECODO_BASIC_AUTH;
+  if (!auth) return { error: "Servicio de importación no configurado." };
+
+  try {
+    const raw = await decodoFetch(iaaiUrl, auth, { headless: true });
+    if (!raw) return { error: "El servicio de importación no respondió." };
+    const html = extractDecodoBody(raw);
+    if (!html) return { error: "Respuesta vacía del servicio de importación." };
+    const data = extractFromIaaiHtml(html);
+    if (!data.name) {
+      return { error: "No se pudo extraer la información del lote IAAI." };
+    }
+    const titleErr = validateTitleCode(data.title_code);
+    if (titleErr) return { error: titleErr };
+    return { data };
+  } catch {
+    return { error: "Error de conexión con el servicio de importación." };
+  }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// API JSON DE COPART
+// ──────────────────────────────────────────────────────────────────────────────
+
+async function scrapeViaCopartJsonApi(
   lot: string,
   auth: string,
 ): Promise<CopartScrapedData | null> {
   const detailsUrl = `https://www.copart.com/public/data/lotdetails/solr/${lot}`;
   const imagesUrl = `https://www.copart.com/public/data/lotdetails/solr/lotImages/${lot}`;
 
-  // Las dos llamadas en paralelo.
   const [detailsPayload, imagesPayload] = await Promise.all([
     decodoFetchJson(detailsUrl, auth),
     decodoFetchJson(imagesUrl, auth),
@@ -112,25 +193,14 @@ async function scrapeViaJsonApi(
   return result;
 }
 
-/**
- * Pide un endpoint JSON de Copart a través de Decodo.
- * Primero intenta "raw" (rápido y barato). Si no devuelve JSON válido
- * (típicamente porque Copart respondió con un muro anti-bot), reintenta
- * con headless.
- *
- * 👉 Si tu plan de Decodo ya pasa el muro en raw, puedes comentar el bloque
- *    del reintento headless para ahorrar créditos.
- */
 async function decodoFetchJson(
   url: string,
   auth: string,
 ): Promise<Record<string, unknown> | null> {
-  // 1) raw — la opción más rápida
   let raw = await decodoFetch(url, auth, { headless: false });
   let payload = raw ? extractJsonPayload(raw) : null;
   if (isGoodPayload(payload)) return payload;
 
-  // 2) reintento con headless (Copart bloqueó el raw)
   raw = await decodoFetch(url, auth, { headless: true });
   payload = raw ? extractJsonPayload(raw) : null;
   return isGoodPayload(payload) ? payload : null;
@@ -140,7 +210,6 @@ function isGoodPayload(
   p: Record<string, unknown> | null,
 ): p is Record<string, unknown> {
   if (!p) return false;
-  // Las respuestas válidas de Copart traen returnCode === 1 y/o data.
   return p.returnCode === 1 || p.data != null;
 }
 
@@ -159,7 +228,6 @@ async function decodoFetch(
     geo: "United States",
     locale: "en-us",
   };
-  // Sin headless = request "raw": más rápida y barata.
   if (headless) body.headless = "html";
 
   let res: Response;
@@ -182,8 +250,7 @@ async function decodoFetch(
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// EXTRACCIÓN DEL BODY QUE DEVUELVE DECODO
-// Estructura v2: { results: [{ content: <string|object>, ... }] }
+// EXTRACCIÓN DEL BODY DE DECODO
 // ──────────────────────────────────────────────────────────────────────────────
 
 function extractDecodoBody(raw: unknown): string {
@@ -197,7 +264,7 @@ function extractDecodoBody(raw: unknown): string {
     if (content && typeof content === "object") {
       const c = content as Record<string, unknown>;
       if (typeof c.body === "string") return c.body;
-      return JSON.stringify(content); // Decodo ya parseó el JSON
+      return JSON.stringify(content);
     }
     if (typeof first.body === "string") return first.body;
   }
@@ -206,7 +273,6 @@ function extractDecodoBody(raw: unknown): string {
   return "";
 }
 
-/** Toma la respuesta de Decodo de un endpoint JSON y devuelve el objeto parseado. */
 function extractJsonPayload(raw: unknown): Record<string, unknown> | null {
   const body = extractDecodoBody(raw);
   if (!body) return null;
@@ -222,7 +288,6 @@ function extractJsonPayload(raw: unknown): Record<string, unknown> | null {
   }
 }
 
-/** El JSON puede venir limpio o envuelto en HTML (<pre>) si se renderizó headless. */
 function extractJsonString(s: string): string {
   const trimmed = s.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed;
@@ -237,12 +302,11 @@ function extractJsonString(s: string): string {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// PARSEO DEL JSON DE DETALLES (lotdetails/solr/{lot})
-//
-// Campos SOLR de Copart:
-//   ld   = descripción del lote (nombre)      lcy = año
-//   mkn  = marca       lm = modelo            clr = color
-//   tsmn = transmisión yn  = yard (ubicación) orr = odómetro (millas)
+// PARSEO DEL JSON SOLR DE COPART
+// Campos conocidos:
+//   ld=nombre  lcy=año  mkn=marca  lm=modelo  clr=color  tsmn=transmisión
+//   yn=patio   orr=odómetro  ad=fecha subasta
+//   egn=motor  drv=tren motriz  ft=combustible  tcd=título  rd=run&drive
 // ──────────────────────────────────────────────────────────────────────────────
 
 function parseLotDetailsJson(
@@ -252,7 +316,6 @@ function parseLotDetailsJson(
   const lot = (data?.lotDetails ?? data ?? payload) as Record<string, unknown>;
   const result: CopartScrapedData = {};
 
-  // Nombre: preferir `ld`; si no, armarlo con año + marca + modelo.
   const ld = str(lot.ld);
   if (ld) {
     result.name = toTitleCase(ld);
@@ -286,11 +349,37 @@ function parseLotDetailsJson(
     }
   }
 
+  // ── Campos ampliados ──────────────────────────────────────────────────────
+  const egn = str(lot.egn);
+  if (egn) result.engine_type = toTitleCase(egn);
+
+  const drv = str(lot.drv);
+  if (drv) result.drivetrain = drv.toUpperCase();
+
+  const ft = str(lot.ft);
+  if (ft) result.fuel_type = toTitleCase(ft);
+
+  const tcd = str(lot.tcd) ?? str(lot.titl) ?? str(lot.td);
+  if (tcd) result.title_code = tcd;
+
+  const rdVal = lot.rd;
+  if (rdVal !== undefined && rdVal !== null) {
+    if (typeof rdVal === "boolean") {
+      result.run_and_drive = rdVal;
+    } else {
+      const rdStr = String(rdVal).toLowerCase();
+      if (rdStr === "yes" || rdStr === "y" || rdStr === "true" || rdStr === "1") {
+        result.run_and_drive = true;
+      } else if (rdStr === "no" || rdStr === "n" || rdStr === "false" || rdStr === "0") {
+        result.run_and_drive = false;
+      }
+    }
+  }
+
   return result;
 }
 
 function pickOdometer(lot: Record<string, unknown>): number | undefined {
-  // `orr` (odometer reading received) es el campo correcto en el SOLR.
   for (const key of ["orr", "ord", "odometer", "odo"]) {
     const v = lot[key];
     if (typeof v === "number" && v > 0) return Math.round(v);
@@ -303,10 +392,7 @@ function pickOdometer(lot: Record<string, unknown>): number | undefined {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// PARSEO DEL JSON DE IMÁGENES (lotdetails/solr/lotImages/{lot})
-//
-// La estructura tiene variantes en el tiempo, así que se recolectan TODAS las
-// URLs de imágenes del CDN de Copart de forma recursiva: robusto ante cambios.
+// PARSEO DE IMÁGENES COPART
 // ──────────────────────────────────────────────────────────────────────────────
 
 function parseLotImagesJson(payload: Record<string, unknown>): string[] {
@@ -337,13 +423,12 @@ function isCopartImageUrl(u: string): boolean {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// FALLBACK: PARSEO DEL HTML COMPLETO (cuando el API JSON no responde)
+// PARSEO DE HTML DE COPART (fallback)
 // ──────────────────────────────────────────────────────────────────────────────
 
 function extractFromCopartHtml(html: string): CopartScrapedData {
   const result: CopartScrapedData = {};
 
-  // ── 1. Fuente principal: cachedSolrLotDetailsStr ──────────────────────────
   const solrMatch = html.match(
     /cachedSolrLotDetailsStr\s*:\s*"((?:[^"\\]|\\.)*)"/,
   );
@@ -353,7 +438,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
       const solr = JSON.parse(solrJson) as Record<string, unknown>;
       Object.assign(result, parseLotDetailsJson({ data: solr }));
 
-      // Galería embebida (suele traer solo la principal).
       const thumbUrls: string[] = [];
       collectCopartImageUrls(solr, thumbUrls);
       if (thumbUrls.length) result.images = deduplicateImageUrls(thumbUrls);
@@ -362,7 +446,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
     }
   }
 
-  // ── 2. Buscar URLs del CDN en el HTML crudo ──────────────────────────────
   if (!result.images?.length) {
     const cdn = extractCopartCdnUrls(html);
     if (cdn.length) result.images = deduplicateImageUrls(cdn);
@@ -371,7 +454,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
     result.images = deduplicateImageUrls([...result.images, ...cdn]);
   }
 
-  // ── 3. Fallback: JSON-LD ─────────────────────────────────────────────────
   if (!result.name) {
     for (const m of html.matchAll(
       /<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
@@ -380,11 +462,7 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
         const obj = JSON.parse(m[1]) as Record<string, unknown>;
         const items = Array.isArray(obj["@graph"]) ? obj["@graph"] : [obj];
         for (const item of items as Record<string, unknown>[]) {
-          if (
-            !result.name &&
-            typeof item.name === "string" &&
-            item.name.trim()
-          ) {
+          if (!result.name && typeof item.name === "string" && item.name.trim()) {
             result.name = toTitleCase(item.name.trim());
           }
           if (!result.images?.length) {
@@ -411,7 +489,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
     }
   }
 
-  // ── 4. Odómetro: "Odometer: XX,XXX mi" en el texto ───────────────────────
   if (!result.mileage) {
     const odoMatch = html.match(/odometer[^<]{0,30}?([\d,]+)\s*mi/i);
     if (odoMatch) {
@@ -420,7 +497,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
     }
   }
 
-  // ── 5. <title> para el nombre ────────────────────────────────────────────
   if (!result.name) {
     const t = html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1];
     if (t) {
@@ -429,7 +505,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
     }
   }
 
-  // ── 6. Año desde el nombre ───────────────────────────────────────────────
   if (!result.year && result.name) {
     const y = parseInt(
       result.name.match(/\b((?:19|20)\d{2})\b/)?.[1] ?? "",
@@ -442,7 +517,6 @@ function extractFromCopartHtml(html: string): CopartScrapedData {
   return result;
 }
 
-/** Escanea HTML crudo buscando thumbnails del CDN de Copart. */
 function extractCopartCdnUrls(html: string): string[] {
   const re = /https:\/\/cs\.copart\.com\/[^\s"'\\<>]+?\.(?:jpe?g|png|webp)/gi;
   const found: string[] = [];
@@ -451,15 +525,216 @@ function extractCopartCdnUrls(html: string): string[] {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
+// PARSEO DE HTML DE IAAI
+// ──────────────────────────────────────────────────────────────────────────────
+
+function extractFromIaaiHtml(html: string): CopartScrapedData {
+  const result: CopartScrapedData = {};
+
+  // 1. __NEXT_DATA__ JSON (Next.js SPA)
+  const ndMatch = html.match(
+    /<script[^>]+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i,
+  );
+  if (ndMatch) {
+    try {
+      const nd = JSON.parse(ndMatch[1]) as Record<string, unknown>;
+      const vehicle = findIaaiVehicleNode(nd);
+      if (vehicle) {
+        Object.assign(result, parseIaaiVehicleNode(vehicle));
+      }
+    } catch {
+      // continue to fallback
+    }
+  }
+
+  // 2. JSON-LD fallback
+  if (!result.name) {
+    for (const m of html.matchAll(
+      /<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
+    )) {
+      try {
+        const obj = JSON.parse(m[1]) as Record<string, unknown>;
+        const items = Array.isArray(obj["@graph"]) ? obj["@graph"] : [obj];
+        for (const item of items as Record<string, unknown>[]) {
+          if (!result.name && typeof item.name === "string" && item.name.trim()) {
+            result.name = toTitleCase(item.name.trim());
+          }
+          if (!result.images?.length) {
+            const img = Array.isArray(item.image) ? item.image[0] : item.image;
+            if (typeof img === "string" && img.startsWith("https://")) {
+              result.images = [img];
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // 3. Year from name
+  if (!result.year && result.name) {
+    const y = parseInt(result.name.match(/\b((?:19|20)\d{2})\b/)?.[1] ?? "", 10);
+    const now = new Date().getFullYear();
+    if (y >= 1990 && y <= now + 2) result.year = y;
+  }
+
+  // 4. Images from CDN patterns
+  if (!result.images?.length) {
+    const cdn = extractIaaiImageUrls(html);
+    if (cdn.length) result.images = cdn;
+  }
+
+  return result;
+}
+
+/** Recursively searches a Next.js data tree for an IAAI vehicle detail object. */
+function findIaaiVehicleNode(
+  node: unknown,
+  depth = 0,
+): Record<string, unknown> | null {
+  if (depth > 8 || !node || typeof node !== "object") return null;
+  const obj = node as Record<string, unknown>;
+
+  // Look for objects that have vehicle-like fields
+  if (
+    (typeof obj.stockNumber === "string" || typeof obj.autoId === "number") &&
+    (typeof obj.make === "string" || typeof obj.title === "string")
+  ) {
+    return obj;
+  }
+
+  for (const v of Object.values(obj)) {
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        const found = findIaaiVehicleNode(item, depth + 1);
+        if (found) return found;
+      }
+    } else {
+      const found = findIaaiVehicleNode(v, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function parseIaaiVehicleNode(v: Record<string, unknown>): CopartScrapedData {
+  const result: CopartScrapedData = {};
+
+  // Name
+  const title = str(v.title) ?? str(v.vehicleTitle);
+  if (title) {
+    result.name = toTitleCase(title);
+  } else {
+    const parts = [
+      num(v.year) ?? num(v.modelYear),
+      str(v.make),
+      str(v.model),
+      str(v.trim),
+    ].filter(Boolean);
+    if (parts.length) result.name = toTitleCase(parts.join(" "));
+  }
+
+  const year = num(v.year) ?? num(v.modelYear);
+  if (year && year > 1980) result.year = year;
+
+  const color = str(v.color) ?? str(v.primaryColor);
+  if (color) result.color = toTitleCase(color);
+
+  const transmission = str(v.transmission) ?? str(v.transmissionDescription);
+  if (transmission) result.transmission = normTransmission(transmission);
+
+  const location = str(v.location) ?? str(v.branchName) ?? str(v.auctionLocation);
+  if (location) result.location = location;
+
+  const odometer = num(v.odometer) ?? num(v.mileage) ?? num(v.odometerReading);
+  if (odometer && odometer > 0) result.mileage = Math.round(odometer);
+
+  // Auction date
+  const saleDate =
+    str(v.saleDateTime) ?? str(v.saleDate) ?? str(v.auctionDate) ?? str(v.endDate);
+  if (saleDate) {
+    const d = new Date(saleDate);
+    if (!isNaN(d.getTime())) {
+      const bv = toBoliviaIso(d.getTime());
+      result.auction_date = bv.date;
+      result.auction_end_at = bv.datetime;
+    }
+  }
+
+  // Extended fields
+  const engine = str(v.engineType) ?? str(v.engine) ?? str(v.engineDescription);
+  if (engine) result.engine_type = toTitleCase(engine);
+
+  const drv = str(v.driveType) ?? str(v.drivetrain) ?? str(v.driveDescription);
+  if (drv) result.drivetrain = drv.toUpperCase();
+
+  const fuel = str(v.fuelType) ?? str(v.fuel);
+  if (fuel) result.fuel_type = toTitleCase(fuel);
+
+  const titleCode =
+    str(v.titleType) ?? str(v.titleCode) ?? str(v.documentType);
+  if (titleCode) result.title_code = titleCode;
+
+  const rad = v.runAndDrive ?? v.runsDrives;
+  if (rad !== undefined && rad !== null) {
+    if (typeof rad === "boolean") {
+      result.run_and_drive = rad;
+    } else {
+      const s = String(rad).toLowerCase();
+      result.run_and_drive = s === "yes" || s === "y" || s === "true" || s === "1";
+    }
+  }
+
+  // Images
+  const images = collectIaaiImages(v);
+  if (images.length) result.images = images;
+
+  return result;
+}
+
+function collectIaaiImages(node: unknown): string[] {
+  const urls: string[] = [];
+  collectIaaiImageUrls(node, urls);
+  return [...new Set(urls)];
+}
+
+function collectIaaiImageUrls(node: unknown, acc: string[]): void {
+  if (typeof node === "string") {
+    if (isIaaiImageUrl(node)) acc.push(node);
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) collectIaaiImageUrls(item, acc);
+    return;
+  }
+  if (node && typeof node === "object") {
+    for (const v of Object.values(node)) collectIaaiImageUrls(v, acc);
+  }
+}
+
+function isIaaiImageUrl(u: string): boolean {
+  return (
+    (u.includes("iaai.com") || u.includes("iaa.") || u.includes("iaa-ins.")) &&
+    /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(u)
+  );
+}
+
+function extractIaaiImageUrls(html: string): string[] {
+  const re = /https:\/\/[^\s"'<>]*?iaa[^\s"'<>]*?\.(?:jpe?g|png|webp)/gi;
+  const found: string[] = [];
+  for (const m of html.matchAll(re)) found.push(m[0]);
+  return [...new Set(found)];
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
 // HELPERS DE IMÁGENES
 // ──────────────────────────────────────────────────────────────────────────────
 
-/** Convierte una URL de thumbnail del CDN a su variante de alta resolución. */
 function toHighRes(url: string): string {
   return url.replace(/_thb(\.[a-z]+)$/i, "_hrs$1");
 }
 
-/** Quita duplicados, pasa todo a alta resolución y prefiere _hrs sobre _thb. */
 function deduplicateImageUrls(urls: string[]): string[] {
   const bases = new Map<string, string>();
   for (const raw of urls) {
@@ -474,7 +749,6 @@ function deduplicateImageUrls(urls: string[]): string[] {
 // HELPERS GENÉRICOS
 // ──────────────────────────────────────────────────────────────────────────────
 
-// Bolivia es permanentemente UTC-4 (sin horario de verano).
 const BOLIVIA_OFFSET_MS = -4 * 60 * 60 * 1000;
 
 function toBoliviaIso(utcMs: number): { date: string; datetime: string } {
@@ -485,7 +759,7 @@ function toBoliviaIso(utcMs: number): { date: string; datetime: string } {
   };
 }
 
-function extractLotNumber(input: string): string | null {
+function extractCopartLot(input: string): string | null {
   const path = input.match(/\/lot\/(\d{6,})/);
   if (path) return path[1];
   const query = input.match(/[?&]lot(?:Number)?=(\d{6,})/i);

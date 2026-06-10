@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useScrapingStore } from "@/lib/stores/scraping-store";
-import { parseCopartUrl, mergeData } from "@/components/vehicle-wizard/utils";
+import { parseAuctionUrl, mergeData } from "@/components/vehicle-wizard/utils";
 import { StepIndicator } from "@/components/vehicle-wizard/StepIndicator";
 import { UrlStep } from "@/components/vehicle-wizard/UrlStep";
 import { LoadingCard } from "@/components/vehicle-wizard/LoadingCard";
@@ -29,7 +29,7 @@ export function VehicleCreationWizard({
   async function handleUrlSubmit() {
     setUrlError(null);
 
-    const parsed = parseCopartUrl(urlInput);
+    const parsed = parseAuctionUrl(urlInput);
     if (!parsed.ok) {
       setUrlError(parsed.error);
       return;

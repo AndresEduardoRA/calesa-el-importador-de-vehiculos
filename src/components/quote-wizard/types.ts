@@ -44,6 +44,11 @@ export interface WizardState {
   // Final
   leadId: string;
   kind: "preliminary" | "final";
+  // Invoice (visible when kind === "final")
+  invoice_number: string;
+  invoice_url: string;
+  invoice_amount_usd: number | null;
+  invoice_date: string;
 }
 
 /** Optional prefill passed from "Cotizar de nuevo". */

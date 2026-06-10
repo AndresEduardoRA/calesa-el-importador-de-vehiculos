@@ -1847,6 +1847,9 @@ export type Database = {
           current_state_id: string | null
           deleted_at: string | null
           deleted_by: string | null
+          drivetrain: string | null
+          engine_type: string | null
+          fuel_type: string | null
           id: string
           image_url: string | null
           image_url_2: string | null
@@ -1858,7 +1861,9 @@ export type Database = {
           mileage: number | null
           name: string
           price: number | null
+          run_and_drive: boolean | null
           source_url: string | null
+          title_code: string | null
           transmission: Database["public"]["Enums"]["transmission_type"] | null
           updated_at: string
           updated_by: string | null
@@ -1877,6 +1882,9 @@ export type Database = {
           current_state_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          drivetrain?: string | null
+          engine_type?: string | null
+          fuel_type?: string | null
           id?: string
           image_url?: string | null
           image_url_2?: string | null
@@ -1888,7 +1896,9 @@ export type Database = {
           mileage?: number | null
           name: string
           price?: number | null
+          run_and_drive?: boolean | null
           source_url?: string | null
+          title_code?: string | null
           transmission?: Database["public"]["Enums"]["transmission_type"] | null
           updated_at?: string
           updated_by?: string | null
@@ -1907,6 +1917,9 @@ export type Database = {
           current_state_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          drivetrain?: string | null
+          engine_type?: string | null
+          fuel_type?: string | null
           id?: string
           image_url?: string | null
           image_url_2?: string | null
@@ -1918,7 +1931,9 @@ export type Database = {
           mileage?: number | null
           name?: string
           price?: number | null
+          run_and_drive?: boolean | null
           source_url?: string | null
+          title_code?: string | null
           transmission?: Database["public"]["Enums"]["transmission_type"] | null
           updated_at?: string
           updated_by?: string | null

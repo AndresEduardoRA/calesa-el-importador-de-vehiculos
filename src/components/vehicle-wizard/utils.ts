@@ -6,9 +6,70 @@ export const MAX_YEAR = 2026;
 
 // Words that indicate title type in the Copart URL slug, not vehicle name
 const TITLE_KEYWORDS = new Set([
-  "run", "and", "drive", "enhanced", "vehicle", "stationary",
-  "unit", "parts", "only", "pure", "sale",
+  "run",
+  "and",
+  "drive",
+  "enhanced",
+  "vehicle",
+  "stationary",
+  "unit",
+  "parts",
+  "only",
+  "pure",
+  "sale",
 ]);
+
+export function parseIaaiUrl(raw: string): ParseResult {
+  const trimmed = raw.trim();
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "La URL no es válida." };
+  }
+
+  if (url.protocol !== "https:") {
+    return { ok: false, error: "La URL debe usar HTTPS." };
+  }
+
+  const match = url.pathname.match(/\/VehicleDetail\/(\d+)/i);
+
+  if (!match) {
+    return {
+      ok: false,
+      error: "No se pudo extraer el número de lote de la URL de IAAI.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      lot: match[1],
+      name: "",
+      year: "",
+      location: "",
+    },
+    normalizedUrl: trimmed,
+  };
+}
+
+export function parseAuctionUrl(raw: string): ParseResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, error: "Ingresa una URL." };
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { ok: false, error: "La URL no es válida." };
+  }
+
+  const host = url.hostname.replace(/^www\./, "");
+  if (host === "copart.com") return parseCopartUrl(raw);
+  if (host === "iaai.com") return parseIaaiUrl(raw);
+  return { ok: false, error: "La URL debe ser de copart.com o iaai.com." };
+}
 
 export function parseCopartUrl(raw: string): ParseResult {
   const trimmed = raw.trim();
@@ -63,14 +124,22 @@ export function parseCopartUrl(raw: string): ParseResult {
   if (slug) {
     const words = slug.split("-").filter(Boolean);
     let start = 0;
-    while (start < words.length && TITLE_KEYWORDS.has(words[start].toLowerCase()))
+    while (
+      start < words.length &&
+      TITLE_KEYWORDS.has(words[start].toLowerCase())
+    )
       start++;
     const nameWords = words.slice(start);
-    if (nameWords.length > 2 && /^[a-z]{2}$/i.test(nameWords[nameWords.length - 1])) {
+    if (
+      nameWords.length > 2 &&
+      /^[a-z]{2}$/i.test(nameWords[nameWords.length - 1])
+    ) {
       nameWords.pop();
     }
     if (nameWords.length >= 1) {
-      parsed.name = nameWords.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+      parsed.name = nameWords
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ");
     }
   }
 
@@ -127,13 +196,20 @@ export function validateVehicleForm(fd: FormData): Record<string, string> {
     }
   }
 
-  const imgKeys = ["image_url", "image_url_2", "image_url_3", "image_url_4", "image_url_5"] as const;
+  const imgKeys = [
+    "image_url",
+    "image_url_2",
+    "image_url_3",
+    "image_url_4",
+    "image_url_5",
+  ] as const;
   for (const key of imgKeys) {
     const imgUrl = g(key);
     if (imgUrl) {
       try {
         const u = new URL(imgUrl);
-        if (u.protocol !== "https:") errors[key] = "La URL de imagen debe usar HTTPS.";
+        if (u.protocol !== "https:")
+          errors[key] = "La URL de imagen debe usar HTTPS.";
       } catch {
         errors[key] = "La URL de imagen no es válida.";
       }

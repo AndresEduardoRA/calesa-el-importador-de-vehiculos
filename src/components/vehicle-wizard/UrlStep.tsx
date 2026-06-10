@@ -24,9 +24,9 @@ export function UrlStep({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <Card className="p-6">
-        <h2 className="mb-1 font-semibold">URL del lote en Copart</h2>
+        <h2 className="mb-1 font-semibold">URL del lote en Copart o IAAI</h2>
         <p className="mb-4 text-sm text-(--color-ink-soft)">
-          Pega la URL del vehículo en Copart para importar sus datos
+          Pega la URL del vehículo en Copart o IAAI para importar sus datos
           automáticamente.
         </p>
         <Field label="URL">
@@ -35,7 +35,7 @@ export function UrlStep({
             value={urlInput}
             onChange={(e) => onChange(e.target.value)}
             className={cn("input", urlError && "border-(--color-rust)")}
-            placeholder="https://www.copart.com/lot/12345678/…"
+            placeholder="https://www.copart.com/lot/… o https://www.iaai.com/…"
             autoFocus
           />
         </Field>

@@ -1,13 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Car, User2, ChevronDown, ChevronUp, Copy, Flag, ExternalLink, EyeOff, ShieldX, Trash2 } from "lucide-react";
+import { toPng } from "html-to-image";
+import {
+  Car,
+  User2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Flag,
+  ExternalLink,
+  EyeOff,
+  ShieldX,
+  Trash2,
+  FileText,
+  Clipboard,
+  Loader2,
+} from "lucide-react";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
+import { QuoteExportCard } from "@/components/quote-export-card";
 import { buildExportData } from "@/components/quote-list-item";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
+import type { QuoteExportData } from "@/components/quote-export-card";
 
 const VEHICLE_TYPE_LABELS: Record<string, string> = {
   auto: "Auto",
@@ -45,6 +63,89 @@ const KIND_LABEL: Record<string, string> = {
 
 type ActionResult = Promise<{ ok?: boolean; error?: string }>;
 
+// ── Copy export card image + vehicle text to clipboard ────────────────────────
+
+function useCopyVehicle(quote: QuoteWithLinks) {
+  const [copying, setCopying] = useState(false);
+  const [renderForCopy, setRenderForCopy] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+  const [logoBase64, setLogoBase64] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/img/logo-text.png")
+      .then((r) => r.blob())
+      .then((blob) => {
+        const reader = new FileReader();
+        reader.onloadend = () => setLogoBase64(reader.result as string);
+        reader.readAsDataURL(blob);
+      })
+      .catch(() => {});
+  }, []);
+
+  const copy = useCallback(() => {
+    if (copying) return;
+    if (!quote.vehicle) { toast.error("No hay vehículo vinculado"); return; }
+    setCopying(true);
+    setRenderForCopy(true);
+  }, [copying, quote.vehicle]);
+
+  useEffect(() => {
+    if (!renderForCopy) return;
+    let raf1: number, raf2: number;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(async () => {
+        const node = exportRef.current;
+        if (!node || node.scrollWidth === 0 || node.scrollHeight === 0) {
+          setRenderForCopy(false);
+          setCopying(false);
+          return;
+        }
+        const v = quote.vehicle!;
+        const lines: string[] = [v.name];
+        if (v.lot) lines.push(`Lote: ${v.lot}`);
+        if (v.auction_date) lines.push(`Subasta: ${v.auction_date}`);
+        if (v.source_url) lines.push(`Fuente: ${v.source_url}`);
+        const text = lines.join("\n");
+        try {
+          const dataUrl = await toPng(node, {
+            cacheBust: true,
+            pixelRatio: 2,
+            width: node.scrollWidth,
+            height: node.scrollHeight,
+          });
+          const pngResp = await fetch(dataUrl);
+          const pngBlob = await pngResp.blob();
+          if (typeof ClipboardItem !== "undefined") {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                "image/png": pngBlob,
+                "text/plain": new Blob([text], { type: "text/plain" }),
+              }),
+            ]);
+            toast.success("Imagen y texto copiados");
+          } else {
+            await navigator.clipboard.writeText(text);
+            toast.success("Texto copiado al portapapeles");
+          }
+        } catch {
+          toast.error("No se pudo copiar");
+        } finally {
+          setRenderForCopy(false);
+          setCopying(false);
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [renderForCopy, quote]);
+
+  return { copy, copying, renderForCopy, exportRef, logoBase64 };
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+
 export function QuoteAccordionItem({
   quote,
   currentUserId,
@@ -68,6 +169,9 @@ export function QuoteAccordionItem({
   const [reportSaving, setReportSaving] = useState(false);
   const [confirming, setConfirming] = useState<"hide" | "invalidate" | "delete" | null>(null);
   const [actionSaving, setActionSaving] = useState(false);
+
+  const exportData: QuoteExportData = buildExportData(quote);
+  const { copy: copyVehicle, copying, renderForCopy, exportRef, logoBase64 } = useCopyVehicle(quote);
 
   const isAdminOrOwner = currentUserRole === "owner" || currentUserRole === "admin";
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
@@ -125,7 +229,6 @@ export function QuoteAccordionItem({
     fees_percent: String(quote.fees_percent),
     transfer_percent: String(quote.transfer_percent),
   });
-  // Advanced fields from constants_snapshot
   const snapFields: Array<[string, string]> = [
     "gasoline_dp_factor", "flete", "sure_percent",
     "gto_pto", "gto_garage", "utility",
@@ -151,8 +254,6 @@ export function QuoteAccordionItem({
     prefillParams.set("lead_name", quote.lead.full_name);
   }
 
-  const exportData = buildExportData(quote);
-
   const inputRows: [string, string][] = [
     ["Subasta", fmtUsd(quote.auction)],
     ["FOB / MSRP", fmtUsd(quote.fob_or_msrp)],
@@ -176,279 +277,365 @@ export function QuoteAccordionItem({
     { label: "Despacho / póliza", value: fmtUsd(quote.computed_policy) },
   ];
 
+  const isFinal = quote.kind === "final";
+  const hasInvoice = isFinal && (
+    quote.invoice_number || quote.invoice_date ||
+    quote.invoice_amount_usd != null || quote.invoice_url
+  );
+
   return (
-    <div className="card overflow-hidden">
-      {/* ── Header ── */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-(--color-surface-2)"
-      >
-        {/* Vehicle thumbnail */}
-        {quote.vehicle?.image_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={quote.vehicle.image_url}
-            alt=""
-            className="h-10 w-14 shrink-0 rounded object-cover"
-          />
-        ) : (
-          <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
-            <Car size={16} className="text-(--color-ink-faint)" />
-          </div>
-        )}
-
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {quote.vehicle ? (
-              <span className="truncate font-semibold leading-snug">{quote.vehicle.name}</span>
-            ) : (
-              <span className="text-sm text-(--color-ink-faint) italic">Sin vehículo</span>
-            )}
-            {quote.vehicle?.year && (
-              <span className="badge shrink-0">{quote.vehicle.year}</span>
-            )}
-            {vehicleTypeLabel && (
-              <span className="badge badge-copper shrink-0 text-[11px]">{vehicleTypeLabel}</span>
-            )}
-            <span className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}>
-              {STATUS_LABEL[quote.status] ?? quote.status}
-            </span>
-            {quote.kind === "final" && (
-              <span className="badge badge-pine shrink-0 text-[11px]">
-                {KIND_LABEL[quote.kind]}
-              </span>
-            )}
-            {quote.lead && (
-              <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
-                <User2 size={13} className="shrink-0" />
-                <span className="truncate">{quote.lead.full_name}</span>
-              </div>
-            )}
-          </div>
-          <p className="mt-0.5 text-xs text-(--color-ink-faint)">
-            {relativeTime(quote.created_at)}
-          </p>
-        </div>
-
-        <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold tabular-nums">
-            {fmtUsd(quote.computed_total_usd)}
-          </p>
-          <p className="text-xs text-(--color-ink-soft) tabular-nums">
-            {fmtBob(quote.computed_total_bob)}
-          </p>
-        </div>
-
-        <div className="shrink-0 text-(--color-ink-faint)">
-          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </div>
-      </button>
-
-      {/* ── Body ── */}
-      {open && (
-        <div className="space-y-4 border-t border-(--color-line) p-4">
-          <div className="grid gap-6 sm:grid-cols-2">
-            {/* Inputs */}
-            <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                Datos ingresados
-              </h3>
-              <dl className="space-y-1.5">
-                {inputRows.map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="flex items-baseline justify-between gap-4 text-sm"
-                  >
-                    <dt className="text-(--color-ink-soft)">{label}</dt>
-                    <dd className="tabular-nums font-medium">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="mt-3 flex gap-4 text-xs text-(--color-ink-faint)">
-                <span>Oficial: {quote.official_dollar} BOB/USD</span>
-                <span>Paralelo: {quote.blue_dollar} BOB/USD</span>
-              </div>
+    <>
+      <div className="card overflow-hidden">
+        {/* ── Header ── */}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-(--color-surface-2)"
+        >
+          {/* Vehicle thumbnail */}
+          {quote.vehicle?.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={quote.vehicle.image_url}
+              alt=""
+              className="h-10 w-14 shrink-0 rounded object-cover"
+            />
+          ) : (
+            <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+              <Car size={16} className="text-(--color-ink-faint)" />
             </div>
+          )}
 
-            {/* Computed */}
-            <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                Costos calculados
-              </h3>
-              <dl className="space-y-1.5">
-                {computedRows.map((r) => (
-                  <div
-                    key={r.label}
-                    className={`flex items-baseline justify-between gap-4 text-sm ${
-                      r.separator ? "border-t border-(--color-line) pt-1.5 font-medium" : ""
-                    }`}
-                  >
-                    <dt className="text-(--color-ink-soft)">{r.label}</dt>
-                    <dd className="tabular-nums">{r.value}</dd>
-                  </div>
-                ))}
-              </dl>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {quote.vehicle ? (
+                <span className="truncate font-semibold leading-snug">{quote.vehicle.name}</span>
+              ) : (
+                <span className="text-sm text-(--color-ink-faint) italic">Sin vehículo</span>
+              )}
+              {quote.vehicle?.year && (
+                <span className="badge shrink-0">{quote.vehicle.year}</span>
+              )}
+              {vehicleTypeLabel && (
+                <span className="badge badge-copper shrink-0 text-[11px]">{vehicleTypeLabel}</span>
+              )}
+              <span className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}>
+                {STATUS_LABEL[quote.status] ?? quote.status}
+              </span>
+              {quote.kind === "final" && (
+                <span className="badge badge-pine shrink-0 text-[11px]">
+                  {KIND_LABEL[quote.kind]}
+                </span>
+              )}
+              {quote.lead && (
+                <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
+                  <User2 size={13} className="shrink-0" />
+                  <span className="truncate">{quote.lead.full_name}</span>
+                </div>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-(--color-ink-faint)">
+              {relativeTime(quote.created_at)}
+            </p>
+          </div>
 
-              {/* Total block */}
-              <div className="mt-3 rounded-xl bg-(--color-ink) p-4 text-(--color-paper)">
-                <p className="text-xs opacity-60">Costo total estimado</p>
-                <p className="mt-0.5 text-2xl font-bold tabular-nums">
-                  {fmtUsd(quote.computed_total_usd)}
-                </p>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <p className="opacity-60">En Bs (oficial)</p>
-                    <p className="font-semibold tabular-nums">
-                      {fmtBob(quote.computed_total_bob)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="opacity-60">USD paralelo</p>
-                    <p className="font-semibold tabular-nums">
-                      {fmtUsd(quote.computed_total_usd_blue)}
-                    </p>
+          <div className="shrink-0 text-right">
+            <p className="text-sm font-semibold tabular-nums">
+              {fmtUsd(quote.computed_total_usd)}
+            </p>
+            <p className="text-xs text-(--color-ink-soft) tabular-nums">
+              {fmtBob(quote.computed_total_bob)}
+            </p>
+          </div>
+
+          <div className="shrink-0 text-(--color-ink-faint)">
+            {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </div>
+        </button>
+
+        {/* ── Body ── */}
+        {open && (
+          <div className="space-y-4 border-t border-(--color-line) p-4">
+            <div className="grid gap-6 sm:grid-cols-2">
+              {/* Inputs */}
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+                  Datos ingresados
+                </h3>
+                <dl className="space-y-1.5">
+                  {inputRows.map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex items-baseline justify-between gap-4 text-sm"
+                    >
+                      <dt className="text-(--color-ink-soft)">{label}</dt>
+                      <dd className="tabular-nums font-medium">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-3 flex gap-4 text-xs text-(--color-ink-faint)">
+                  <span>Oficial: {quote.official_dollar} BOB/USD</span>
+                  <span>Paralelo: {quote.blue_dollar} BOB/USD</span>
+                </div>
+              </div>
+
+              {/* Computed */}
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+                  Costos calculados
+                </h3>
+                <dl className="space-y-1.5">
+                  {computedRows.map((r) => (
+                    <div
+                      key={r.label}
+                      className={`flex items-baseline justify-between gap-4 text-sm ${
+                        r.separator ? "border-t border-(--color-line) pt-1.5 font-medium" : ""
+                      }`}
+                    >
+                      <dt className="text-(--color-ink-soft)">{r.label}</dt>
+                      <dd className="tabular-nums">{r.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                {/* Total block */}
+                <div className="mt-3 rounded-xl bg-(--color-ink) p-4 text-(--color-paper)">
+                  <p className="text-xs opacity-60">Costo total estimado</p>
+                  <p className="mt-0.5 text-2xl font-bold tabular-nums">
+                    {fmtUsd(quote.computed_total_usd)}
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <p className="opacity-60">En Bs (oficial)</p>
+                      <p className="font-semibold tabular-nums">
+                        {fmtBob(quote.computed_total_bob)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="opacity-60">USD paralelo</p>
+                      <p className="font-semibold tabular-nums">
+                        {fmtUsd(quote.computed_total_usd_blue)}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* Creator / lot */}
-          {(quote.creator || quote.vehicle?.lot) && (
-            <p className="text-xs text-(--color-ink-faint)">
-              {quote.creator?.full_name && (
-                <>
-                  Por {quote.creator.full_name}
-                  {quote.creator.handle ? ` · @${quote.creator.handle}` : ""}
-                </>
-              )}
-              {quote.vehicle?.lot && <> · Lote {quote.vehicle.lot}</>}
-            </p>
-          )}
+            {/* Invoice data — visible when kind = final */}
+            {isFinal && (
+              <div className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+                  Invoice
+                </h3>
+                {hasInvoice ? (
+                  <dl className="grid gap-1.5 sm:grid-cols-2 text-sm">
+                    {quote.invoice_number && (
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="text-(--color-ink-soft)">N° Invoice</dt>
+                        <dd className="font-medium">{quote.invoice_number}</dd>
+                      </div>
+                    )}
+                    {quote.invoice_date && (
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="text-(--color-ink-soft)">Fecha</dt>
+                        <dd>{quote.invoice_date}</dd>
+                      </div>
+                    )}
+                    {quote.invoice_amount_usd != null && (
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="text-(--color-ink-soft)">Monto</dt>
+                        <dd className="tabular-nums font-medium">{fmtUsd(quote.invoice_amount_usd)}</dd>
+                      </div>
+                    )}
+                    {quote.invoice_url && (
+                      <div className="flex items-baseline justify-between gap-4">
+                        <dt className="text-(--color-ink-soft)">Documento</dt>
+                        <dd>
+                          <a
+                            href={quote.invoice_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 text-(--color-copper) hover:underline"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <FileText size={12} /> Ver invoice
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                ) : (
+                  <p className="text-sm text-(--color-ink-faint) italic">Sin datos de invoice.</p>
+                )}
+              </div>
+            )}
 
-          {/* reference_url */}
-          {quote.reference_url && (
-            <a
-              href={quote.reference_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ExternalLink size={12} /> Ver referencia
-            </a>
-          )}
-
-          {/* Actions */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
-            <Link
-              href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
-              className="btn btn-copper btn-sm"
-            >
-              <Copy size={13} /> Cotizar de nuevo
-            </Link>
-            <QuoteDownloadButton data={exportData} />
-            {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
-              <button
-                type="button"
-                onClick={() => { setReporting((v) => !v); setConfirming(null); }}
-                className="btn btn-ghost btn-sm text-(--color-rust)"
-              >
-                <Flag size={13} /> Reportar
-              </button>
-            )}
-            {onHide && isAdminOrOwner && quote.status !== "hidden" && (
-              <button
-                type="button"
-                onClick={() => openConfirm("hide")}
-                className="btn btn-ghost btn-sm"
-              >
-                <EyeOff size={13} /> Ocultar
-              </button>
-            )}
-            {onInvalidate && isAdminOrOwner && quote.status !== "invalid" && (
-              <button
-                type="button"
-                onClick={() => openConfirm("invalidate")}
-                className="btn btn-ghost btn-sm"
-              >
-                <ShieldX size={13} /> Invalidar
-              </button>
-            )}
-            {onDelete && canDelete && (
-              <button
-                type="button"
-                onClick={() => openConfirm("delete")}
-                className="btn btn-ghost btn-sm text-(--color-rust)"
-              >
-                <Trash2 size={13} /> Eliminar
-              </button>
-            )}
-          </div>
-
-          {/* Hide / Invalidate / Delete confirmation */}
-          {confirming && (
-            <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-              <p className="text-sm font-medium">
-                {confirming === "hide" && "¿Ocultar esta cotización?"}
-                {confirming === "invalidate" && "¿Marcar esta cotización como inválida?"}
-                {confirming === "delete" && "¿Eliminar esta cotización? Esta acción no se puede deshacer."}
+            {/* Creator / lot */}
+            {(quote.creator || quote.vehicle?.lot) && (
+              <p className="text-xs text-(--color-ink-faint)">
+                {quote.creator?.full_name && (
+                  <>
+                    Por {quote.creator.full_name}
+                    {quote.creator.handle ? ` · @${quote.creator.handle}` : ""}
+                  </>
+                )}
+                {quote.vehicle?.lot && <> · Lote {quote.vehicle.lot}</>}
               </p>
-                <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleConfirm}
-                  disabled={actionSaving}
-                  className="btn btn-sm"
-                  style={confirming === "delete" ? { background: "var(--color-rust)", color: "#fff" } : undefined}
-                >
-                  {actionSaving ? "…" : "Confirmar"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(null)}
-                  className="btn btn-ghost btn-sm"
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* Report form */}
-          {reporting && (
-            <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-              <p className="text-sm font-medium text-(--color-rust)">Reportar cotización</p>
-              <input
-                type="text"
-                className="input text-sm"
-                placeholder="Motivo (opcional)"
-                value={reportReason}
-                onChange={(e) => setReportReason(e.target.value)}
-              />
-              <div className="flex gap-2">
+            {/* reference_url */}
+            {quote.reference_url && (
+              <a
+                href={quote.reference_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 text-xs text-(--color-copper) hover:underline"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <ExternalLink size={12} /> Ver referencia
+              </a>
+            )}
+
+            {/* Actions */}
+            <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
+              <Link
+                href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
+                className="btn btn-copper btn-sm"
+              >
+                <Copy size={13} /> Cotizar de nuevo
+              </Link>
+              <QuoteDownloadButton data={exportData} />
+              {/* Copy export card image + vehicle info to clipboard */}
+              {quote.vehicle && (
                 <button
                   type="button"
-                  onClick={handleReport}
-                  disabled={reportSaving}
-                  className="btn btn-sm"
-                  style={{ background: "var(--color-rust)", color: "#fff" }}
+                  onClick={(e) => { e.stopPropagation(); copyVehicle(); }}
+                  disabled={copying}
+                  className="btn btn-ghost btn-sm"
+                  title="Copiar tarjeta de cotización"
                 >
-                  Confirmar reporte
+                  {copying ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Clipboard size={13} />
+                  )}
                 </button>
+              )}
+              {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
                 <button
                   type="button"
-                  onClick={() => setReporting(false)}
+                  onClick={() => { setReporting((v) => !v); setConfirming(null); }}
+                  className="btn btn-ghost btn-sm text-(--color-rust)"
+                >
+                  <Flag size={13} /> Reportar
+                </button>
+              )}
+              {onHide && isAdminOrOwner && quote.status !== "hidden" && (
+                <button
+                  type="button"
+                  onClick={() => openConfirm("hide")}
                   className="btn btn-ghost btn-sm"
                 >
-                  Cancelar
+                  <EyeOff size={13} /> Ocultar
                 </button>
-              </div>
+              )}
+              {onInvalidate && isAdminOrOwner && quote.status !== "invalid" && (
+                <button
+                  type="button"
+                  onClick={() => openConfirm("invalidate")}
+                  className="btn btn-ghost btn-sm"
+                >
+                  <ShieldX size={13} /> Invalidar
+                </button>
+              )}
+              {onDelete && canDelete && (
+                <button
+                  type="button"
+                  onClick={() => openConfirm("delete")}
+                  className="btn btn-ghost btn-sm text-(--color-rust)"
+                >
+                  <Trash2 size={13} /> Eliminar
+                </button>
+              )}
             </div>
-          )}
-        </div>
+
+            {/* Confirm dialogs */}
+            {confirming && (
+              <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+                <p className="text-sm font-medium">
+                  {confirming === "hide" && "¿Ocultar esta cotización?"}
+                  {confirming === "invalidate" && "¿Marcar esta cotización como inválida?"}
+                  {confirming === "delete" && "¿Eliminar esta cotización? Esta acción no se puede deshacer."}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleConfirm}
+                    disabled={actionSaving}
+                    className="btn btn-sm"
+                    style={confirming === "delete" ? { background: "var(--color-rust)", color: "#fff" } : undefined}
+                  >
+                    {actionSaving ? "…" : "Confirmar"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(null)}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Report form */}
+            {reporting && (
+              <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+                <p className="text-sm font-medium text-(--color-rust)">Reportar cotización</p>
+                <input
+                  type="text"
+                  className="input text-sm"
+                  placeholder="Motivo (opcional)"
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleReport}
+                    disabled={reportSaving}
+                    className="btn btn-sm"
+                    style={{ background: "var(--color-rust)", color: "#fff" }}
+                  >
+                    Confirmar reporte
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReporting(false)}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Off-screen export card rendered for clipboard capture */}
+      {renderForCopy && typeof document !== "undefined" && createPortal(
+        <div
+          aria-hidden="true"
+          style={{ position: "fixed", top: 0, left: -10000, pointerEvents: "none", zIndex: -1 }}
+        >
+          <div ref={exportRef}>
+            <QuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
+          </div>
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 }
