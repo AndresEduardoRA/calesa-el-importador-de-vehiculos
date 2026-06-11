@@ -26,7 +26,10 @@ export default async function UsuariosPage() {
   ]);
 
   // Only owners may change roles / block / reassign. Admins can view.
-  const canManage = profile.role === "owner";
+  const isOwner = profile.role === "owner";
+  const isAdmin = profile.role === "admin";
+
+  const canManage = isOwner;
   const allAdvisors = (users ?? []).filter((u) => u.is_active && !u.is_blocked);
 
   return (
@@ -47,7 +50,7 @@ export default async function UsuariosPage() {
             key={u.id}
             user={u}
             currentUserId={profile.id}
-            canManage={canManage}
+            canManage={canManage || isAdmin} // Admins can block/unblock advisors and reassign, but not change roles to owner
             onSetRole={setUserRole}
             onSetBlocked={setUserBlocked}
           />
