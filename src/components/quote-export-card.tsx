@@ -37,7 +37,7 @@ export type QuoteExportData = {
   quoteId: string;
   logoUrl?: string | null;
   /** Foto del vehículo — se muestra como banner superior si se provee */
-  vehicleImageUrl?: string | null;
+  // vehicleImageUrl?: string | null;
   /** Fecha ya formateada, ej. "Sunday, June 07, 2026" */
   date: string;
   /** Título superior centrado, ej. "COTIZACIÓN HÍBRIDOS Y ELÉCTRICOS" */
@@ -350,14 +350,14 @@ function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
 // ─────────────────────────────────────────────────────────────────────────
 export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
   return (
-    <div style={{ width: 960, fontFamily: FONT, background: "#ffffff" }}>
-      {d.vehicleImageUrl && (
-        <img
-          src={d.vehicleImageUrl}
-          alt=""
-          style={{ width: "100%", height: 380, objectFit: "cover", display: "block" }}
-        />
-      )}
+    // <div style={{ width: 960, fontFamily: FONT, background: "#ffffff" }}>
+    //   {d.vehicleImageUrl && (
+    //     <img
+    //       src={d.vehicleImageUrl}
+    //       alt=""
+    //       style={{ width: "100%", height: 380, objectFit: "cover", display: "block" }}
+    //     />
+    //   )}
     <table
       style={{
         width: 960,
@@ -457,6 +457,6 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         </tr>
       </tbody>
     </table>
-    </div>
+    // </div>
   );
 }

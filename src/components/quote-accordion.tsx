@@ -255,29 +255,6 @@ export function QuoteAccordionItem({
     prefillParams.set("lead_name", quote.lead.full_name);
   }
 
-  const inputRows: [string, string][] = [
-    ["Subasta", fmtUsd(quote.auction)],
-    ["FOB / MSRP", fmtUsd(quote.fob_or_msrp)],
-    ["Grúa", fmtUsd(quote.crane)],
-    ["Transporte USA", fmtUsd(quote.transport)],
-    ["Comisión", fmtUsd(quote.commission)],
-    ["Documentación", fmtUsd(quote.documentation)],
-    ...(quote.hybrid_export_cost > 0
-      ? [["Exportación híbrido", fmtUsd(quote.hybrid_export_cost)] as [string, string]]
-      : []),
-  ];
-
-  const computedRows: { label: string; value: string; separator?: boolean }[] = [
-    { label: "Fees subasta", value: fmtUsd(quote.computed_fees) },
-    { label: "Transferencia/título", value: fmtUsd(quote.computed_transfer_usa) },
-    { label: "CIF (base imponible)", value: fmtUsd(quote.computed_cif), separator: true },
-    { label: "GA arancelario", value: fmtUsd(quote.computed_tax_ga) },
-    { label: "ICE", value: fmtUsd(quote.computed_tax_ice) },
-    { label: "IVA importación", value: fmtUsd(quote.computed_tax_iva) },
-    { label: "Impuestos total", value: fmtUsd(quote.computed_tax_total), separator: true },
-    { label: "Despacho / póliza", value: fmtUsd(quote.computed_policy) },
-  ];
-
   const isFinal = quote.kind === "final";
   const hasInvoice = isFinal && (
     quote.invoice_number || quote.invoice_date ||
@@ -357,70 +334,9 @@ export function QuoteAccordionItem({
         {/* ── Body ── */}
         {open && (
           <div className="space-y-4 border-t border-(--color-line) p-4">
-            <div className="grid gap-6 sm:grid-cols-2">
-              {/* Inputs */}
-              <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                  Datos ingresados
-                </h3>
-                <dl className="space-y-1.5">
-                  {inputRows.map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex items-baseline justify-between gap-4 text-sm"
-                    >
-                      <dt className="text-(--color-ink-soft)">{label}</dt>
-                      <dd className="tabular-nums font-medium">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="mt-3 flex gap-4 text-xs text-(--color-ink-faint)">
-                  <span>Oficial: {quote.official_dollar} BOB/USD</span>
-                  <span>Paralelo: {quote.blue_dollar} BOB/USD</span>
-                </div>
-              </div>
-
-              {/* Computed */}
-              <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                  Costos calculados
-                </h3>
-                <dl className="space-y-1.5">
-                  {computedRows.map((r) => (
-                    <div
-                      key={r.label}
-                      className={`flex items-baseline justify-between gap-4 text-sm ${
-                        r.separator ? "border-t border-(--color-line) pt-1.5 font-medium" : ""
-                      }`}
-                    >
-                      <dt className="text-(--color-ink-soft)">{r.label}</dt>
-                      <dd className="tabular-nums">{r.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-
-                {/* Total block */}
-                <div className="mt-3 rounded-xl bg-(--color-ink) p-4 text-(--color-paper)">
-                  <p className="text-xs opacity-60">Costo total estimado</p>
-                  <p className="mt-0.5 text-2xl font-bold tabular-nums">
-                    {fmtUsd(quote.computed_total_usd)}
-                  </p>
-                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <p className="opacity-60">En Bs (oficial)</p>
-                      <p className="font-semibold tabular-nums">
-                        {fmtBob(quote.computed_total_bob)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="opacity-60">USD paralelo</p>
-                      <p className="font-semibold tabular-nums">
-                        {fmtUsd(quote.computed_total_usd_blue)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {/* Export card preview */}
+            <div className="overflow-x-auto rounded-lg">
+              <QuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
             </div>
 
             {/* Invoice data — visible when kind = final */}
