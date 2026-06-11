@@ -566,7 +566,7 @@ export function QuoteWizard({
             {/* Impuestos + Póliza — editar ajusta fob_or_msrp */}
             {showPolicy && (
               <XCell
-                label="Impuestos + Póliza (USD)"
+                label="Póliza (USD)"
                 value={computed.computed_policy + computed.computed_tax_total}
                 onChange={(newTotal) => {
                   const T =
@@ -752,7 +752,7 @@ export function QuoteWizard({
             {showPolicy && (
               <div>
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                  Póliza / despacho
+                  Póliza
                 </p>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <XCell
@@ -842,7 +842,7 @@ export function QuoteWizard({
           </div>
           {showPolicy && (
             <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
-              <span>Póliza / despacho + Impuestos</span>
+              <span>Póliza + Impuestos</span>
               <span className="tabular">
                 {fmtUsd(computed.computed_policy + computed.computed_tax_total)}
               </span>

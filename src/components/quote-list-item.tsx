@@ -190,7 +190,7 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
     ...(showPolicy && (quote.computed_policy ?? 0) > 0
       ? [
           {
-            label: "Póliza / despacho",
+            label: "Póliza",
             value:
               quote.computed_policy! +
               quote.computed_tax_ga! +

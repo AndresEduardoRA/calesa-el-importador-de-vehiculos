@@ -169,7 +169,7 @@ export function PreviewModal({
                 onFormulaChange={(v) => onUpdate({ iva_percent: v })}
               />
 
-              <SectionHeader label="Póliza / despacho" />
+              <SectionHeader label="Póliza" />
               <EditRow label="Factura garaje" value={state.policy_garage_invoice} onChange={(v) => onUpdate({ policy_garage_invoice: v })} defaultValue={defaults.policy_garage_invoice} />
               <EditRow label="Agencia" value={state.policy_agencia} onChange={(v) => onUpdate({ policy_agencia: v })} defaultValue={defaults.policy_agencia} />
               <EditRow label="Gas y SAO" value={state.policy_gas_and_sao} onChange={(v) => onUpdate({ policy_gas_and_sao: v })} defaultValue={defaults.policy_gas_and_sao} />
