@@ -27,7 +27,7 @@ import { DP_BY_YEAR, DP_BY_YEAR_MOTO } from "./const";
 
 const VEHICLE_TYPES: { key: VehicleType; label: string }[] = [
   { key: "moto", label: "Moto" },
-  { key: "auto", label: "Auto" },
+  { key: "auto", label: "Auto Gasolina" },
   { key: "usa_chile", label: "USA → Chile" },
   { key: "hybrid", label: "Híbrido / Eléctrico" },
 ];
