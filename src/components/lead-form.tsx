@@ -8,7 +8,7 @@ import type { DuplicateLeadInfo } from "@/app/(app)/leads/actions";
 import { CountryDialCodeSelect, parseDialCode } from "./country-dial-code-select";
 import type { CountryItem } from "./country-dial-code-select";
 
-type AuxPhone = { id?: string; phone: string; label: string; key: string };
+type AuxPhone = { id?: string; local: string; label: string; key: string; country: CountryItem };
 
 type LeadInitial = {
   full_name?: string;
@@ -58,12 +58,16 @@ export function LeadForm({
   const [editCountry, setEditCountry] = useState<CountryItem>(() => parseDialCode(initialPrimaryPhone ?? "").country);
   const [editLocalPhone, setEditLocalPhone] = useState<string>(() => parseDialCode(initialPrimaryPhone ?? "").local);
   const [auxPhones, setAuxPhones] = useState<AuxPhone[]>(
-    (initialPhones ?? []).map((p) => ({
-      id: p.id,
-      phone: p.phone,
-      label: p.label ?? "",
-      key: p.id,
-    })),
+    (initialPhones ?? []).map((p) => {
+      const parsed = parseDialCode(p.phone);
+      return {
+        id: p.id,
+        local: parsed.local,
+        label: p.label ?? "",
+        key: p.id ?? Math.random().toString(36).slice(2),
+        country: parsed.country,
+      };
+    }),
   );
 
   const isClient = initial?.type === "client";
@@ -71,7 +75,12 @@ export function LeadForm({
   function addPhone() {
     setAuxPhones((prev) => [
       ...prev,
-      { phone: "", label: "", key: Math.random().toString(36).slice(2) },
+      {
+        local: "",
+        label: "",
+        key: Math.random().toString(36).slice(2),
+        country: parseDialCode("").country,
+      },
     ]);
   }
 
@@ -79,10 +88,16 @@ export function LeadForm({
     setAuxPhones((prev) => prev.filter((p) => p.key !== key));
   }
 
-  function updatePhone(key: string, field: "phone" | "label", value: string) {
-    setAuxPhones((prev) =>
-      prev.map((p) => (p.key === key ? { ...p, [field]: value } : p)),
-    );
+  function updateAuxLocal(key: string, local: string) {
+    setAuxPhones((prev) => prev.map((p) => (p.key === key ? { ...p, local } : p)));
+  }
+
+  function updateAuxLabel(key: string, label: string) {
+    setAuxPhones((prev) => prev.map((p) => (p.key === key ? { ...p, label } : p)));
+  }
+
+  function updateAuxCountry(key: string, c: CountryItem) {
+    setAuxPhones((prev) => prev.map((p) => (p.key === key ? { ...p, country: c } : p)));
   }
 
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
@@ -112,10 +127,10 @@ export function LeadForm({
       "phones_json",
       JSON.stringify(
         auxPhones
-          .filter((p) => p.phone.trim())
+          .filter((p) => p.local.trim())
           .map((p) => ({
             id: p.id,
-            phone: p.phone.trim(),
+            phone: p.country.dialCode + p.local.trim(),
             label: p.label.trim() || null,
           })),
       ),
@@ -223,31 +238,38 @@ export function LeadForm({
         <div>
           <p className="label mb-2">Teléfonos adicionales</p>
           {auxPhones.length > 0 && (
-            <div className="mb-2 space-y-2">
+            <div className="mb-2 space-y-3">
               {auxPhones.map((p) => (
-                <div key={p.key} className="flex gap-2">
+                <div key={p.key} className="space-y-1.5">
+                  <div className="flex gap-2">
+                    <CountryDialCodeSelect
+                      value={p.country.code}
+                      onChange={(c) => updateAuxCountry(p.key, c)}
+                      className="w-40 shrink-0"
+                    />
+                    <input
+                      type="tel"
+                      className="input flex-1"
+                      value={p.local}
+                      onChange={(e) => updateAuxLocal(p.key, e.target.value)}
+                      placeholder="7xxxxxxx"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removePhone(p.key)}
+                      className="btn btn-ghost btn-sm shrink-0"
+                      aria-label="Eliminar teléfono"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    className="input flex-1"
-                    value={p.phone}
-                    onChange={(e) => updatePhone(p.key, "phone", e.target.value)}
-                    placeholder="+591 7xxxxxxx"
-                  />
-                  <input
-                    type="text"
-                    className="input w-32"
+                    className="input"
                     value={p.label}
-                    onChange={(e) => updatePhone(p.key, "label", e.target.value)}
-                    placeholder="Etiqueta"
+                    onChange={(e) => updateAuxLabel(p.key, e.target.value)}
+                    placeholder="Etiqueta (opcional)"
                   />
-                  <button
-                    type="button"
-                    onClick={() => removePhone(p.key)}
-                    className="btn btn-ghost btn-sm"
-                    aria-label="Eliminar teléfono"
-                  >
-                    <X size={14} />
-                  </button>
                 </div>
               ))}
             </div>

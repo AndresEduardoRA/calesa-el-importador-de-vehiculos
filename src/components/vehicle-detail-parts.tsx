@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Loader2, Link2, Unlink, Trash2, Heart, CalendarCheck, Wallet, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Field } from "@/components/ui";
+import { Modal } from "@/components/modal";
 import { localInputToISO } from "@/lib/dates";
 import { fmtUsd, fmtBob, fmtDate, paymentMethodLabel } from "@/lib/utils";
 import type { LeadSafe, VehicleInterest, VehicleReservation, VehiclePayment } from "@/types/database";
@@ -19,8 +20,12 @@ export function AddVehicleFollowUp({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [reminder, setReminder] = useState(false);
+
+  function close() {
+    setOpen(false);
+    setReminder(false);
+  }
 
   async function submit(fd: FormData) {
     setSaving(true);
@@ -30,63 +35,68 @@ export function AddVehicleFollowUp({
     setSaving(false);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Nota registrada");
-    setOpen(false);
-    setReminder(false);
+    close();
     router.refresh();
   }
 
-  if (!open)
-    return (
+  return (
+    <>
       <button onClick={() => setOpen(true)} className="btn btn-ghost btn-sm">
         <Plus size={14} /> Agregar nota
       </button>
-    );
 
-  return (
-    <form action={submit} className="space-y-3 rounded border border-(--color-line) bg-(--color-surface-2) p-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Tipo">
-          <select name="type" className="select" defaultValue="note">
-            <option value="note">Nota</option>
-            <option value="call">Llamada</option>
-            <option value="whatsapp">WhatsApp</option>
-            <option value="email">Email</option>
-            <option value="visit">Visita</option>
-            <option value="meeting">Reunión</option>
-            <option value="other">Otro</option>
-          </select>
-        </Field>
-        <Field label="Visibilidad">
-          <select name="visibility" className="select" defaultValue="private">
-            <option value="private">Privada</option>
-            <option value="public">Pública</option>
-          </select>
-        </Field>
-      </div>
-      <Field label="Resumen *">
-        <input name="summary" required className="input" />
-      </Field>
-      <Field label="Detalle">
-        <textarea name="detail" rows={2} className="textarea" />
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="is_reminder" checked={reminder} onChange={(e) => setReminder(e.target.checked)} />
-        Es recordatorio
-      </label>
-      {reminder && (
-        <Field label="Recordar el">
-          <input name="reminder_at" type="datetime-local" required className="input" />
-        </Field>
-      )}
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost btn-sm">
-          Cancelar
-        </button>
-        <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
-          {saving && <Loader2 size={14} className="animate-spin" />} Guardar
-        </button>
-      </div>
-    </form>
+      <Modal open={open} onClose={close} title="Agregar nota">
+        <form action={submit} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Tipo">
+              <select name="type" className="select" defaultValue="note">
+                <option value="note">Nota</option>
+                <option value="call">Llamada</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="email">Email</option>
+                <option value="visit">Visita</option>
+                <option value="meeting">Reunión</option>
+                <option value="other">Otro</option>
+              </select>
+            </Field>
+            <Field label="Visibilidad">
+              <select name="visibility" className="select" defaultValue="private">
+                <option value="private">Privada</option>
+                <option value="public">Pública</option>
+              </select>
+            </Field>
+          </div>
+          <Field label="Resumen *">
+            <input name="summary" required className="input" autoFocus />
+          </Field>
+          <Field label="Detalle">
+            <textarea name="detail" rows={2} className="textarea" />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="is_reminder"
+              checked={reminder}
+              onChange={(e) => setReminder(e.target.checked)}
+            />
+            Es recordatorio
+          </label>
+          {reminder && (
+            <Field label="Recordar el">
+              <input name="reminder_at" type="datetime-local" required className="input" />
+            </Field>
+          )}
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
+            <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
+              {saving && <Loader2 size={14} className="animate-spin" />} Guardar
+            </button>
+            <button type="button" onClick={close} className="btn btn-ghost btn-sm">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }
 
@@ -111,52 +121,60 @@ export function AddPayment({
     router.refresh();
   }
 
-  if (!open)
-    return (
+  return (
+    <>
       <button onClick={() => setOpen(true)} className="btn btn-ghost btn-sm">
         <Plus size={14} /> Registrar pago
       </button>
-    );
 
-  return (
-    <form action={submit} className="space-y-3 rounded border border-(--color-line) bg-(--color-surface-2) p-4">
-      <input type="hidden" name="lead_id" value={leadId} />
-      <Field label="Concepto *">
-        <input name="concept" required className="input" placeholder="Anticipo, cuota 1…" />
-      </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Monto USD">
-          <input name="amount_usd" type="number" step="0.01" className="input" />
-        </Field>
-        <Field label="Monto BOB">
-          <input name="amount_bob" type="number" step="0.01" className="input" />
-        </Field>
-        <Field label="Método">
-          <select name="payment_method" className="select" defaultValue="cash">
-            <option value="cash">Efectivo</option>
-            <option value="transfer">Transferencia</option>
-            <option value="card">Tarjeta</option>
-            <option value="check">Cheque</option>
-            <option value="other">Otro</option>
-          </select>
-        </Field>
-        <Field label="Fecha">
-          <input name="payment_date" type="date" className="input" defaultValue={new Date().toISOString().slice(0, 10)} />
-        </Field>
-      </div>
-      <Field label="Referencia">
-        <input name="reference" className="input" />
-      </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="is_confirmed" /> Confirmado
-      </label>
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost btn-sm">Cancelar</button>
-        <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
-          {saving && <Loader2 size={14} className="animate-spin" />} Guardar pago
-        </button>
-      </div>
-    </form>
+      <Modal open={open} onClose={() => setOpen(false)} title="Registrar pago">
+        <form action={submit} className="space-y-3">
+          <input type="hidden" name="lead_id" value={leadId} />
+          <Field label="Concepto *">
+            <input name="concept" required className="input" placeholder="Anticipo, cuota 1…" autoFocus />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Monto USD">
+              <input name="amount_usd" type="number" step="0.01" className="input" />
+            </Field>
+            <Field label="Monto BOB">
+              <input name="amount_bob" type="number" step="0.01" className="input" />
+            </Field>
+            <Field label="Método">
+              <select name="payment_method" className="select" defaultValue="cash">
+                <option value="cash">Efectivo</option>
+                <option value="transfer">Transferencia</option>
+                <option value="card">Tarjeta</option>
+                <option value="check">Cheque</option>
+                <option value="other">Otro</option>
+              </select>
+            </Field>
+            <Field label="Fecha">
+              <input
+                name="payment_date"
+                type="date"
+                className="input"
+                defaultValue={new Date().toISOString().slice(0, 10)}
+              />
+            </Field>
+          </div>
+          <Field label="Referencia">
+            <input name="reference" className="input" />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="is_confirmed" /> Confirmado
+          </label>
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
+            <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
+              {saving && <Loader2 size={14} className="animate-spin" />} Guardar pago
+            </button>
+            <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost btn-sm">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }
 
@@ -175,7 +193,6 @@ export function LeadLinker({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
   async function link(id: string) {
@@ -187,6 +204,7 @@ export function LeadLinker({
     setPicking(false);
     router.refresh();
   }
+
   async function unlink() {
     if (!confirm("¿Desvincular este cliente del vehículo?")) return;
     setBusy(true);
@@ -217,38 +235,38 @@ export function LeadLinker({
         <p className="text-sm text-(--color-ink-faint)">Sin cliente vinculado.</p>
       )}
 
-      {!picking ? (
-        <button onClick={() => setPicking(true)} className="btn btn-ghost btn-sm">
-          <Link2 size={14} /> {current ? "Cambiar cliente" : "Vincular cliente"}
-        </button>
-      ) : (
-        <div className="rounded border border-(--color-line) bg-(--color-surface) p-2">
-          <div className="max-h-56 overflow-y-auto">
-            {leads.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-(--color-ink-faint)">
-                No tienes leads accesibles para vincular.
-              </p>
-            ) : (
-              leads.map((l) => (
-                <button
-                  key={l.id}
-                  onClick={() => link(l.id)}
-                  disabled={busy}
-                  className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-(--color-surface-2)"
-                >
-                  {l.full_name}
-                  <span className="text-xs text-(--color-ink-faint)">
-                    {l.type === "client" ? "Cliente" : "Prospecto"}
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-          <button onClick={() => setPicking(false)} className="mt-1 w-full text-center text-xs text-(--color-ink-faint) hover:underline">
-            Cancelar
-          </button>
+      <button onClick={() => setPicking(true)} className="btn btn-ghost btn-sm">
+        <Link2 size={14} /> {current ? "Cambiar cliente" : "Vincular cliente"}
+      </button>
+
+      <Modal
+        open={picking}
+        onClose={() => setPicking(false)}
+        title={current ? "Cambiar cliente" : "Vincular cliente"}
+        size="sm"
+      >
+        <div className="max-h-64 overflow-y-auto">
+          {leads.length === 0 ? (
+            <p className="px-2 py-3 text-sm text-(--color-ink-faint)">
+              No tienes leads accesibles para vincular.
+            </p>
+          ) : (
+            leads.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => link(l.id)}
+                disabled={busy}
+                className="flex w-full items-center justify-between rounded px-2 py-2.5 text-left text-sm hover:bg-(--color-surface-2)"
+              >
+                {l.full_name}
+                <span className="text-xs text-(--color-ink-faint)">
+                  {l.type === "client" ? "Cliente" : "Prospecto"}
+                </span>
+              </button>
+            ))
+          )}
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
@@ -282,13 +300,18 @@ export function VehicleInterests({
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState("");
   const [note, setNote] = useState("");
 
   const leadsById = new Map(leads.map((l) => [l.id, l.full_name]));
   const activeLeadIds = new Set(interests.map((i) => i.lead_id));
   const candidates = leads.filter((l) => !activeLeadIds.has(l.id));
+
+  function closeAdding() {
+    setAdding(false);
+    setSelectedLead("");
+    setNote("");
+  }
 
   async function handleAdd() {
     if (!selectedLead) return;
@@ -297,9 +320,7 @@ export function VehicleInterests({
     setBusy(false);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Interés registrado");
-    setAdding(false);
-    setSelectedLead("");
-    setNote("");
+    closeAdding();
     router.refresh();
   }
 
@@ -350,13 +371,18 @@ export function VehicleInterests({
         </ul>
       )}
 
-      {adding ? (
-        <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
+      <button type="button" onClick={() => setAdding(true)} className="btn btn-ghost btn-sm">
+        <Plus size={13} /> Agregar interesado
+      </button>
+
+      <Modal open={adding} onClose={closeAdding} title="Agregar interesado" size="sm">
+        <div className="space-y-3">
           <Field label="Lead">
             <select
               className="select"
               value={selectedLead}
               onChange={(e) => setSelectedLead(e.target.value)}
+              autoFocus
             >
               <option value="">Seleccionar…</option>
               {candidates.map((l) => (
@@ -372,7 +398,7 @@ export function VehicleInterests({
               placeholder="¿Por qué está interesado?"
             />
           </Field>
-          <div className="flex gap-2">
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
             <button
               type="button"
               onClick={handleAdd}
@@ -381,24 +407,12 @@ export function VehicleInterests({
             >
               {busy && <Loader2 size={13} className="animate-spin" />} Agregar
             </button>
-            <button
-              type="button"
-              onClick={() => setAdding(false)}
-              className="btn btn-ghost btn-sm"
-            >
+            <button type="button" onClick={closeAdding} className="btn btn-ghost btn-sm">
               Cancelar
             </button>
           </div>
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="btn btn-ghost btn-sm"
-        >
-          <Plus size={13} /> Agregar interesado
-        </button>
-      )}
+      </Modal>
     </div>
   );
 }
@@ -429,7 +443,7 @@ export function VehicleReservations({
   onNotifyWin: (reservationId: string, note: string | null) => Promise<ActionResult>;
 }) {
   const router = useRouter();
-  const [creating, setCreating] = useState(false);
+  const [creatingOpen, setCreatingOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [reportingWin, setReportingWin] = useState<string | null>(null);
   const [winNote, setWinNote] = useState("");
@@ -442,7 +456,7 @@ export function VehicleReservations({
     setBusy(null);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Reserva registrada");
-    setCreating(false);
+    setCreatingOpen(false);
     router.refresh();
   }
 
@@ -600,65 +614,67 @@ export function VehicleReservations({
       )}
 
       {canCreate && (
-        !creating ? (
+        <>
           <button
             type="button"
-            onClick={() => setCreating(true)}
+            onClick={() => setCreatingOpen(true)}
             className="btn btn-ghost btn-sm"
           >
             <Plus size={13} /> Nueva reserva
           </button>
-        ) : (
-          <form action={submit} className="space-y-3 rounded border border-(--color-line) bg-(--color-surface-2) p-3">
-            <Field label="Lead *">
-              <select name="lead_id" required className="select">
-                <option value="">Seleccionar…</option>
-                {leads.map((l) => (
-                  <option key={l.id} value={l.id}>{l.full_name}</option>
-                ))}
-              </select>
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Anticipo USD">
-                <input name="deposit_usd" type="number" step="0.01" className="input" />
-              </Field>
-              <Field label="Anticipo BOB">
-                <input name="deposit_bob" type="number" step="0.01" className="input" />
-              </Field>
-              <Field label="Método">
-                <select name="method" className="select" defaultValue="cash">
-                  <option value="cash">Efectivo</option>
-                  <option value="transfer">Transferencia</option>
-                  <option value="card">Tarjeta</option>
-                  <option value="check">Cheque</option>
-                  <option value="other">Otro</option>
+
+          <Modal open={creatingOpen} onClose={() => setCreatingOpen(false)} title="Nueva reserva">
+            <form action={submit} className="space-y-3">
+              <Field label="Lead *">
+                <select name="lead_id" required className="select" autoFocus>
+                  <option value="">Seleccionar…</option>
+                  {leads.map((l) => (
+                    <option key={l.id} value={l.id}>{l.full_name}</option>
+                  ))}
                 </select>
               </Field>
-              <Field label="Referencia">
-                <input name="reference" className="input" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Anticipo USD">
+                  <input name="deposit_usd" type="number" step="0.01" className="input" />
+                </Field>
+                <Field label="Anticipo BOB">
+                  <input name="deposit_bob" type="number" step="0.01" className="input" />
+                </Field>
+                <Field label="Método">
+                  <select name="method" className="select" defaultValue="cash">
+                    <option value="cash">Efectivo</option>
+                    <option value="transfer">Transferencia</option>
+                    <option value="card">Tarjeta</option>
+                    <option value="check">Cheque</option>
+                    <option value="other">Otro</option>
+                  </select>
+                </Field>
+                <Field label="Referencia">
+                  <input name="reference" className="input" />
+                </Field>
+              </div>
+              <Field label="Notas">
+                <input name="notes" className="input" />
               </Field>
-            </div>
-            <Field label="Notas">
-              <input name="notes" className="input" />
-            </Field>
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={busy === "create"}
-                className="btn btn-copper btn-sm"
-              >
-                {busy === "create" && <Loader2 size={13} className="animate-spin" />} Registrar reserva
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                className="btn btn-ghost btn-sm"
-              >
-                Cancelar
-              </button>
-            </div>
-          </form>
-        )
+              <div className="flex gap-2 border-t border-(--color-line) pt-3">
+                <button
+                  type="submit"
+                  disabled={busy === "create"}
+                  className="btn btn-copper btn-sm"
+                >
+                  {busy === "create" && <Loader2 size={13} className="animate-spin" />} Registrar reserva
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreatingOpen(false)}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </Modal>
+        </>
       )}
     </div>
   );

@@ -20,6 +20,7 @@ import {
   Clipboard,
   Loader2,
 } from "lucide-react";
+import { Modal } from "@/components/modal";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
 import { QuoteExportCard } from "@/components/quote-export-card";
@@ -525,7 +526,7 @@ export function QuoteAccordionItem({
               {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
                 <button
                   type="button"
-                  onClick={() => { setReporting((v) => !v); setConfirming(null); }}
+                  onClick={() => { setReporting(true); setConfirming(null); }}
                   className="btn btn-ghost btn-sm text-(--color-rust)"
                 >
                   <Flag size={13} /> Reportar
@@ -559,69 +560,88 @@ export function QuoteAccordionItem({
                 </button>
               )}
             </div>
-
-            {/* Confirm dialogs */}
-            {confirming && (
-              <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-                <p className="text-sm font-medium">
-                  {confirming === "hide" && "¿Ocultar esta cotización?"}
-                  {confirming === "invalidate" && "¿Marcar esta cotización como inválida?"}
-                  {confirming === "delete" && "¿Eliminar esta cotización? Esta acción no se puede deshacer."}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleConfirm}
-                    disabled={actionSaving}
-                    className="btn btn-sm"
-                    style={confirming === "delete" ? { background: "var(--color-rust)", color: "#fff" } : undefined}
-                  >
-                    {actionSaving ? "…" : "Confirmar"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(null)}
-                    className="btn btn-ghost btn-sm"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Report form */}
-            {reporting && (
-              <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-                <p className="text-sm font-medium text-(--color-rust)">Reportar cotización</p>
-                <input
-                  type="text"
-                  className="input text-sm"
-                  placeholder="Motivo (opcional)"
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleReport}
-                    disabled={reportSaving}
-                    className="btn btn-sm"
-                    style={{ background: "var(--color-rust)", color: "#fff" }}
-                  >
-                    Confirmar reporte
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReporting(false)}
-                    className="btn btn-ghost btn-sm"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
+
+        {/* Confirm modal */}
+        <Modal
+          open={!!confirming}
+          onClose={() => setConfirming(null)}
+          title={
+            confirming === "hide" ? "Ocultar cotización" :
+            confirming === "invalidate" ? "Invalidar cotización" :
+            "Eliminar cotización"
+          }
+          size="sm"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-(--color-ink-soft)">
+              {confirming === "hide" && "La cotización quedará oculta para los asesores. Podrás reactivarla después."}
+              {confirming === "invalidate" && "La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos."}
+              {confirming === "delete" && "Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer."}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={actionSaving}
+                className="btn btn-sm"
+                style={confirming === "delete" ? { background: "var(--color-rust)", color: "#fff" } : undefined}
+              >
+                {actionSaving ? <Loader2 size={13} className="inline animate-spin" /> : null}
+                {actionSaving ? "…" : "Confirmar"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirming(null)}
+                className="btn btn-ghost btn-sm"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </Modal>
+
+        {/* Report modal */}
+        <Modal
+          open={reporting}
+          onClose={() => { setReporting(false); setReportReason(""); }}
+          title="Reportar cotización"
+          size="sm"
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-(--color-ink-soft)">
+              Indica si esta cotización tiene datos incorrectos o desactualizados.
+            </p>
+            <input
+              type="text"
+              className="input text-sm"
+              placeholder="Motivo (opcional)"
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              autoFocus
+            />
+            <div className="flex gap-2 border-t border-(--color-line) pt-3">
+              <button
+                type="button"
+                onClick={handleReport}
+                disabled={reportSaving}
+                className="btn btn-sm"
+                style={{ background: "var(--color-rust)", color: "#fff" }}
+              >
+                {reportSaving ? <Loader2 size={13} className="inline animate-spin" /> : null}
+                Confirmar reporte
+              </button>
+              <button
+                type="button"
+                onClick={() => { setReporting(false); setReportReason(""); }}
+                className="btn btn-ghost btn-sm"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </Modal>
       </div>
 
       {/* Off-screen export card rendered for clipboard capture */}

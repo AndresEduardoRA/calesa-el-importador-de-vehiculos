@@ -301,6 +301,11 @@ export default async function LeadDetailPage({
             </h2>
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
+                <span className="text-(--color-ink-soft)">Nombre</span>
+                <span className="font-medium text-right">{lead.full_name}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-sm">
                 <span className="text-(--color-ink-soft)">Tipo</span>
                 <LeadTypeBadge type={lead.type} />
               </div>
@@ -327,12 +332,26 @@ export default async function LeadDetailPage({
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 text-sm">
                       <Phone size={13} className="text-(--color-copper)" />
-                      <span className="tabular font-medium">{leadPhones.primary}</span>
+                      <a
+                        href={`https://wa.me/${leadPhones.primary.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tabular font-medium hover:text-(--color-copper) hover:underline"
+                      >
+                        {leadPhones.primary}
+                      </a>
                     </div>
                     {leadPhones.aux.map((p) => (
                       <div key={p.id} className="flex items-center gap-2 text-sm">
                         <Phone size={13} className="text-(--color-copper)" />
-                        <span className="tabular font-medium">{p.phone}</span>
+                        <a
+                          href={`https://wa.me/${p.phone.replace(/\D/g, "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="tabular font-medium hover:text-(--color-copper) hover:underline"
+                        >
+                          {p.phone}
+                        </a>
                         {p.label && (
                           <span className="text-xs text-(--color-ink-faint)">({p.label})</span>
                         )}

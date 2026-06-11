@@ -23,6 +23,7 @@ import {
   Clock,
 } from "lucide-react";
 import { Field } from "@/components/ui";
+import { Modal } from "@/components/modal";
 import { followUpTypeLabel } from "@/lib/utils";
 import { localInputToISO } from "@/lib/dates";
 import type { Profile, Opportunity, StateRow, StateTransition, OpportunityStatus, FollowUpType } from "@/types/database";
@@ -52,6 +53,12 @@ export function AddFollowUp({
   const [reminder, setReminder] = useState(false);
   const [selectedType, setSelectedType] = useState<FollowUpType>("call");
 
+  function close() {
+    setOpen(false);
+    setReminder(false);
+    setSelectedType("call");
+  }
+
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSaving(true);
@@ -64,120 +71,100 @@ export function AddFollowUp({
     setSaving(false);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Contacto registrado");
-    setOpen(false);
-    setReminder(false);
-    setSelectedType("call");
+    close();
     router.refresh();
   }
 
-  function close() {
-    setOpen(false);
-    setReminder(false);
-    setSelectedType("call");
-  }
-
-  if (!open)
-    return (
+  return (
+    <>
       <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">
         <Plus size={14} /> Registrar contacto
       </button>
-    );
 
-  return (
-    <form
-      onSubmit={submit}
-      className="mt-4 rounded-lg border border-(--color-line) bg-(--color-surface) p-4 space-y-4 shadow-sm"
-    >
-      {/* Tipo — botones visuales */}
-      <div>
-        <p className="label mb-2">Tipo de contacto</p>
-        <div className="flex flex-wrap gap-2">
-          {(Object.entries(followUpTypeLabel) as [FollowUpType, string][]).map(([v, l]) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setSelectedType(v)}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
-                selectedType === v
-                  ? "border-(--color-copper) bg-(--color-copper) text-white"
-                  : "border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) hover:border-(--color-copper)"
-              }`}
-            >
-              {FOLLOW_UP_ICON[v]} {l}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Modal open={open} onClose={close} title="Registrar contacto">
+        <form onSubmit={submit} className="space-y-4">
+          {/* Tipo — botones visuales */}
+          <div>
+            <p className="label mb-2">Tipo de contacto</p>
+            <div className="flex flex-wrap gap-2">
+              {(Object.entries(followUpTypeLabel) as [FollowUpType, string][]).map(([v, l]) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setSelectedType(v)}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium border transition-colors ${
+                    selectedType === v
+                      ? "border-(--color-copper) bg-(--color-copper) text-white"
+                      : "border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) hover:border-(--color-copper)"
+                  }`}
+                >
+                  {FOLLOW_UP_ICON[v]} {l}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      <Field label="Resumen *">
-        <input
-          name="summary"
-          required
-          className="input"
-          placeholder="¿Qué pasó en este contacto?"
-          autoFocus
-        />
-      </Field>
-
-      <Field label="Detalle (opcional)">
-        <textarea
-          name="detail"
-          rows={2}
-          className="textarea"
-          placeholder="Información adicional, compromisos, próximos pasos…"
-        />
-      </Field>
-
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Field label="Visibilidad">
-            <select name="visibility" className="select" defaultValue="private">
-              <option value="private">Privada</option>
-              <option value="public">Pública</option>
-            </select>
+          <Field label="Resumen *">
+            <input
+              name="summary"
+              required
+              className="input"
+              placeholder="¿Qué pasó en este contacto?"
+              autoFocus
+            />
           </Field>
 
-          <label className="flex items-center gap-2 text-sm cursor-pointer pt-5">
-            <input
-              type="checkbox"
-              name="is_reminder"
-              checked={reminder}
-              onChange={(e) => setReminder(e.target.checked)}
-              className="rounded"
+          <Field label="Detalle (opcional)">
+            <textarea
+              name="detail"
+              rows={2}
+              className="textarea"
+              placeholder="Información adicional, compromisos, próximos pasos…"
             />
-            <span>Recordatorio</span>
-          </label>
-        </div>
-      </div>
+          </Field>
 
-      {reminder && (
-        <Field label="Fecha y hora del recordatorio">
-          <input
-            name="reminder_at"
-            type="datetime-local"
-            required
-            className="input"
-          />
-        </Field>
-      )}
+          <div className="flex items-center gap-4">
+            <Field label="Visibilidad">
+              <select name="visibility" className="select" defaultValue="private">
+                <option value="private">Privada</option>
+                <option value="public">Pública</option>
+              </select>
+            </Field>
 
-      <div className="flex gap-2 border-t border-(--color-line) pt-3">
-        <button
-          type="submit"
-          disabled={saving}
-          className="btn btn-copper btn-sm"
-        >
-          {saving && <Loader2 size={14} className="animate-spin" />} Guardar
-        </button>
-        <button
-          type="button"
-          onClick={close}
-          className="btn btn-ghost btn-sm"
-        >
-          Cancelar
-        </button>
-      </div>
-    </form>
+            <label className="flex items-center gap-2 text-sm cursor-pointer pt-5">
+              <input
+                type="checkbox"
+                name="is_reminder"
+                checked={reminder}
+                onChange={(e) => setReminder(e.target.checked)}
+                className="rounded"
+              />
+              <span>Recordatorio</span>
+            </label>
+          </div>
+
+          {reminder && (
+            <Field label="Fecha y hora del recordatorio">
+              <input
+                name="reminder_at"
+                type="datetime-local"
+                required
+                className="input"
+              />
+            </Field>
+          )}
+
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
+            <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
+              {saving && <Loader2 size={14} className="animate-spin" />} Guardar
+            </button>
+            <button type="button" onClick={close} className="btn btn-ghost btn-sm">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }
 
@@ -275,38 +262,31 @@ export function ShareManager({
         <p className="text-sm text-(--color-ink-faint)">No compartido con nadie.</p>
       )}
 
-      {!picking ? (
-        <button onClick={() => setPicking(true)} className="btn btn-ghost btn-sm">
-          <UserPlus size={14} /> Compartir con asesor
-        </button>
-      ) : (
-        <div className="rounded border border-(--color-line) bg-(--color-surface) p-2">
-          <div className="max-h-48 overflow-y-auto">
-            {candidates.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-(--color-ink-faint)">
-                No hay más asesores disponibles.
-              </p>
-            ) : (
-              candidates.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => share(a.id)}
-                  disabled={busy}
-                  className="block w-full rounded px-2 py-2 text-left text-sm hover:bg-(--color-surface-2)"
-                >
-                  {a.full_name}
-                </button>
-              ))
-            )}
-          </div>
-          <button
-            onClick={() => setPicking(false)}
-            className="mt-1 w-full text-center text-xs text-(--color-ink-faint) hover:underline"
-          >
-            Cancelar
-          </button>
+      <button onClick={() => setPicking(true)} className="btn btn-ghost btn-sm">
+        <UserPlus size={14} /> Compartir con asesor
+      </button>
+
+      <Modal open={picking} onClose={() => setPicking(false)} title="Compartir con asesor" size="sm">
+        <div className="max-h-64 overflow-y-auto">
+          {candidates.length === 0 ? (
+            <p className="px-2 py-3 text-sm text-(--color-ink-faint)">
+              No hay más asesores disponibles.
+            </p>
+          ) : (
+            candidates.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => share(a.id)}
+                disabled={busy}
+                className="flex w-full items-center gap-2 rounded px-2 py-2.5 text-left text-sm hover:bg-(--color-surface-2)"
+              >
+                {busy && <Loader2 size={13} className="animate-spin text-(--color-ink-faint)" />}
+                {a.full_name}
+              </button>
+            ))
+          )}
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
@@ -322,17 +302,22 @@ export function PortalPassword({
   leadPhone: string;
   leadName: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pwd, setPwd] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  function close() {
+    setOpen(false);
+    setPwd(null);
+    setCopied(false);
+  }
+
   async function rotate() {
-    if (!confirm("Se generará una nueva contraseña para el portal del cliente. ¿Continuar?"))
-      return;
     setBusy(true);
     const res = await onRotate();
     setBusy(false);
-    if (res.error) { toast.error(res.error); return; }
+    if (res.error) { toast.error(res.error); close(); return; }
     setPwd(res.password ?? null);
   }
 
@@ -353,33 +338,53 @@ export function PortalPassword({
     return `https://wa.me/${number}?text=${text}`;
   }
 
-  const waUrl = buildWaUrl();
-
   return (
-    <div className="space-y-2">
-      <button onClick={rotate} disabled={busy} className="btn btn-ghost btn-sm">
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
-        Generar contraseña de portal
+    <>
+      <button onClick={() => setOpen(true)} className="btn btn-ghost btn-sm">
+        <KeyRound size={14} /> Generar contraseña de portal
       </button>
-      {pwd && (
-        <div className="flex items-center gap-2 rounded border border-(--color-copper) bg-copper-soft px-3 py-2">
-          <code className="tabular text-sm font-semibold text-(--color-copper-dark)">{pwd}</code>
-          <button onClick={copy} className="text-(--color-copper-dark)" aria-label="Copiar">
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-          </button>
-        </div>
-      )}
-      {pwd && (
-        <p className="text-xs text-(--color-ink-faint)">
-          Cópiala ahora: por seguridad no se vuelve a mostrar.
-        </p>
-      )}
-      {pwd && waUrl && (
-        <a href={waUrl} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm w-full">
-          Enviar por WhatsApp
-        </a>
-      )}
-    </div>
+
+      <Modal open={open} onClose={close} title="Portal del cliente" size="sm">
+        {!pwd ? (
+          <div className="space-y-4">
+            <p className="text-sm text-(--color-ink-soft)">
+              Se generará una nueva contraseña para el acceso al portal del cliente. La contraseña anterior quedará inválida.
+            </p>
+            <div className="flex gap-2">
+              <button onClick={rotate} disabled={busy} className="btn btn-copper btn-sm">
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
+                Confirmar
+              </button>
+              <button onClick={close} className="btn btn-ghost btn-sm">
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 rounded border border-(--color-copper) bg-copper-soft px-3 py-2">
+              <code className="tabular flex-1 text-sm font-semibold text-(--color-copper-dark)">{pwd}</code>
+              <button onClick={copy} className="text-(--color-copper-dark)" aria-label="Copiar">
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+            </div>
+            <p className="text-xs text-(--color-ink-faint)">
+              Cópiala ahora: por seguridad no se vuelve a mostrar.
+            </p>
+            {buildWaUrl() && (
+              <a
+                href={buildWaUrl()!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost btn-sm w-full"
+              >
+                Enviar por WhatsApp
+              </a>
+            )}
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }
 
@@ -505,25 +510,18 @@ export function OpportunitiesPanel({
   // onDeleteOpportunity?: (opportunityId: string) => Promise<ActionResult>;
 }) {
   const router = useRouter();
-  const [creating, setCreating] = useState(false);
+  const [creatingOpen, setCreatingOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
   const [createNotes, setCreateNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [changingOpp, setChangingOpp] = useState<string | null>(null);
   const [changeNote, setChangeNote] = useState("");
-  const [deletingOpp, setDeletingOpp] = useState<string | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
 
-  // async function handleDelete(oppId: string) {
-  //   if (!onDeleteOpportunity) return;
-  //   setDeleteBusy(true);
-  //   const res = await onDeleteOpportunity(oppId);
-  //   setDeleteBusy(false);
-  //   if (res.error) { toast.error(res.error); return; }
-  //   toast.success("Oportunidad eliminada");
-  //   setDeletingOpp(null);
-  //   router.refresh();
-  // }
+  function closeCreate() {
+    setCreatingOpen(false);
+    setCreateTitle("");
+    setCreateNotes("");
+  }
 
   async function handleCreate() {
     setSaving(true);
@@ -531,9 +529,7 @@ export function OpportunitiesPanel({
     setSaving(false);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Oportunidad creada");
-    setCreating(false);
-    setCreateTitle("");
-    setCreateNotes("");
+    closeCreate();
     router.refresh();
   }
 
@@ -567,7 +563,6 @@ export function OpportunitiesPanel({
           {opportunities.map((opp) => {
             const targets = getTargets(opp);
             const isChanging = changingOpp === opp.id;
-            const isDeleting = deletingOpp === opp.id;
             const status = (opp.status as OpportunityStatus) ?? "open";
             return (
               <div
@@ -590,37 +585,7 @@ export function OpportunitiesPanel({
                   <span className="ml-auto font-mono text-xs text-(--color-ink-faint)">
                     {opp.id.slice(0, 8)}
                   </span>
-                  {/* {canManage && onDeleteOpportunity && deletingOpp !== opp.id && (
-                    <button
-                      type="button"
-                      onClick={() => setDeletingOpp(opp.id)}
-                      className="text-(--color-ink-faint) hover:text-(--color-rust)"
-                      title="Eliminar oportunidad"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )} */}
                 </div>
-                {/* {deletingOpp === opp.id && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-2 text-xs">
-                    <span className="text-(--color-ink-soft)">¿Eliminar esta oportunidad?</span>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(opp.id)}
-                      disabled={deleteBusy}
-                      className="rounded bg-(--color-rust) px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
-                    >
-                      {deleteBusy ? <Loader2 size={11} className="inline animate-spin" /> : "Eliminar"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingOpp(null)}
-                      className="rounded px-2 py-0.5 text-(--color-ink-soft) hover:underline"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                )} */}
                 {opp.notes && (
                   <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.notes}</p>
                 )}
@@ -672,32 +637,36 @@ export function OpportunitiesPanel({
         </div>
       )}
 
-      {!creating ? (
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="btn btn-ghost btn-sm"
-        >
-          <Plus size={13} /> Nueva oportunidad
-        </button>
-      ) : (
-        <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-          <p className="text-sm font-medium">Nueva oportunidad</p>
-          <input
-            type="text"
-            className="input"
-            placeholder="Título (opcional)"
-            value={createTitle}
-            onChange={(e) => setCreateTitle(e.target.value)}
-          />
-          <textarea
-            className="textarea"
-            rows={2}
-            placeholder="Notas (opcional)"
-            value={createNotes}
-            onChange={(e) => setCreateNotes(e.target.value)}
-          />
-          <div className="flex gap-2">
+      <button
+        type="button"
+        onClick={() => setCreatingOpen(true)}
+        className="btn btn-ghost btn-sm"
+      >
+        <Plus size={13} /> Nueva oportunidad
+      </button>
+
+      <Modal open={creatingOpen} onClose={closeCreate} title="Nueva oportunidad" size="sm">
+        <div className="space-y-3">
+          <Field label="Título (opcional)">
+            <input
+              type="text"
+              className="input"
+              placeholder="Ej. Compra Toyota Hilux"
+              value={createTitle}
+              onChange={(e) => setCreateTitle(e.target.value)}
+              autoFocus
+            />
+          </Field>
+          <Field label="Notas (opcional)">
+            <textarea
+              className="textarea"
+              rows={2}
+              placeholder="Detalles de la oportunidad…"
+              value={createNotes}
+              onChange={(e) => setCreateNotes(e.target.value)}
+            />
+          </Field>
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
             <button
               type="button"
               onClick={handleCreate}
@@ -706,16 +675,12 @@ export function OpportunitiesPanel({
             >
               {saving && <Loader2 size={13} className="animate-spin" />} Crear
             </button>
-            <button
-              type="button"
-              onClick={() => setCreating(false)}
-              className="btn btn-ghost btn-sm"
-            >
+            <button type="button" onClick={closeCreate} className="btn btn-ghost btn-sm">
               Cancelar
             </button>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
