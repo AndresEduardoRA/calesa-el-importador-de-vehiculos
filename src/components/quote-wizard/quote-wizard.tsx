@@ -17,7 +17,10 @@ import { computeQuote } from "@/lib/quote";
 import { fmtUsd, fmtBob, cn } from "@/lib/utils";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
 import { useScrapingStore } from "@/lib/stores/scraping-store";
-import { lookupVehicleByLot, saveQuote } from "@/app/(app)/cotizaciones/nuevo/actions";
+import {
+  lookupVehicleByLot,
+  saveQuote,
+} from "@/app/(app)/cotizaciones/nuevo/actions";
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
 import type { VehicleType, WizardPrefill, WizardState } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
@@ -67,7 +70,9 @@ export function QuoteWizard({
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   // Set when a lookup finds no DB record for an auction URL — offer two choices
-  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(null);
+  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(
+    null,
+  );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -175,10 +180,18 @@ export function QuoteWizard({
       vehicle_type: state.vehicleType,
       reference_url: referenceUrl,
       kind: state.kind,
-      invoice_number: state.kind === "final" && state.invoice_number ? state.invoice_number : null,
-      invoice_url: state.kind === "final" && state.invoice_url ? state.invoice_url : null,
-      invoice_amount_usd: state.kind === "final" ? (state.invoice_amount_usd ?? null) : null,
-      invoice_date: state.kind === "final" && state.invoice_date ? state.invoice_date : null,
+      invoice_number:
+        state.kind === "final" && state.invoice_number
+          ? state.invoice_number
+          : null,
+      invoice_url:
+        state.kind === "final" && state.invoice_url ? state.invoice_url : null,
+      invoice_amount_usd:
+        state.kind === "final" ? (state.invoice_amount_usd ?? null) : null,
+      invoice_date:
+        state.kind === "final" && state.invoice_date
+          ? state.invoice_date
+          : null,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);
@@ -491,7 +504,9 @@ export function QuoteWizard({
                         vehicleType: key,
                         gasoline_dp_factor: nextDpFactor,
                         documentation: nextHasDoc ? defaults.documentation : 0,
-                        hybrid_export_cost: nextHasHybrid ? defaults.hybrid_export_cost : 0,
+                        hybrid_export_cost: nextHasHybrid
+                          ? defaults.hybrid_export_cost
+                          : 0,
                       });
                     }}
                     className={cn(
@@ -547,6 +562,34 @@ export function QuoteWizard({
                 />
               )}
             </div>
+
+            {/* Impuestos + Póliza — editar ajusta fob_or_msrp */}
+            {showPolicy && (
+              <XCell
+                label="Impuestos + Póliza (USD)"
+                value={computed.computed_policy + computed.computed_tax_total}
+                onChange={(newTotal) => {
+                  const T =
+                    state.ga_percent +
+                    (1 + state.ga_percent) *
+                      (state.ice_percent + state.iva_percent);
+                  if (T <= 0 || state.gasoline_dp_factor <= 0) return;
+                  const targetCif =
+                    (newTotal - computed.computed_policy) / T;
+                  const cifFixed =
+                    state.flete +
+                    state.gto_pto +
+                    state.gto_garage +
+                    state.utility;
+                  const newFobMsrp =
+                    (targetCif - cifFixed) /
+                    (1 + state.sure_percent) /
+                    state.gasoline_dp_factor;
+                  if (newFobMsrp >= 0) update({ fob_or_msrp: newFobMsrp });
+                }}
+                color="yellow"
+              />
+            )}
           </div>
         </div>
       </div>
@@ -636,7 +679,12 @@ export function QuoteWizard({
                   inputStep={0.001}
                   formulaValue={computed.computed_tax_ga}
                   onFormulaChange={(v) =>
-                    update({ ga_percent: computed.computed_cif > 0 ? v / computed.computed_cif : state.ga_percent })
+                    update({
+                      ga_percent:
+                        computed.computed_cif > 0
+                          ? v / computed.computed_cif
+                          : state.ga_percent,
+                    })
                   }
                   formulaFormat="usd"
                   formulaHint="Editar monto GA en USD (recalcula el %)"
@@ -650,8 +698,11 @@ export function QuoteWizard({
                   inputStep={0.001}
                   formulaValue={computed.computed_tax_ice}
                   onFormulaChange={(v) => {
-                    const base = computed.computed_cif + computed.computed_tax_ga;
-                    update({ ice_percent: base > 0 ? v / base : state.ice_percent });
+                    const base =
+                      computed.computed_cif + computed.computed_tax_ga;
+                    update({
+                      ice_percent: base > 0 ? v / base : state.ice_percent,
+                    });
                   }}
                   formulaFormat="usd"
                   formulaHint="Editar monto ICE en USD (recalcula el %)"
@@ -665,8 +716,11 @@ export function QuoteWizard({
                   inputStep={0.001}
                   formulaValue={computed.computed_tax_iva}
                   onFormulaChange={(v) => {
-                    const base = computed.computed_cif + computed.computed_tax_ga;
-                    update({ iva_percent: base > 0 ? v / base : state.iva_percent });
+                    const base =
+                      computed.computed_cif + computed.computed_tax_ga;
+                    update({
+                      iva_percent: base > 0 ? v / base : state.iva_percent,
+                    });
                   }}
                   formulaFormat="usd"
                   formulaHint="Editar monto IVA en USD (recalcula el %)"
@@ -790,11 +844,7 @@ export function QuoteWizard({
             <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
               <span>Póliza / despacho + Impuestos</span>
               <span className="tabular">
-                {fmtUsd(
-                  computed.computed_policy +
-                    computed.computed_tax_total +
-                    computed.computed_cif,
-                )}
+                {fmtUsd(computed.computed_policy + computed.computed_tax_total)}
               </span>
             </div>
           )}
@@ -937,7 +987,9 @@ export function QuoteWizard({
         <ScrapedVehicleModal
           lot={extractLot(state.lotOrUrl)}
           data={scraping.data}
-          sourceUrl={state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined}
+          sourceUrl={
+            state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined
+          }
           onSave={(vehicle) => {
             update({ linkedVehicle: vehicle });
             setShowScrapedModal(false);
@@ -951,7 +1003,9 @@ export function QuoteWizard({
       {showManualModal && (
         <ScrapedVehicleModal
           lot={extractLot(state.lotOrUrl)}
-          sourceUrl={state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined}
+          sourceUrl={
+            state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined
+          }
           onSave={(vehicle) => {
             update({ linkedVehicle: vehicle });
             setShowManualModal(false);

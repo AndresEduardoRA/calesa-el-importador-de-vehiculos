@@ -35,6 +35,7 @@ export function XCell({
   label?: string;
 }) {
   const [mode, setMode] = useState<XMode>("view");
+  const [draft, setDraft] = useState<string | null>(null);
 
   function fmt(n: number) {
     if (format === "usd") return fmtUsd(n);
@@ -54,16 +55,32 @@ export function XCell({
 
   // En modo formula con formato pct, mostramos y editamos el valor ×100
   const formulaRaw = formulaValue ?? 0;
-  const editVal = isFormula
+  const propVal = isFormula
     ? formulaFormat === "pct" ? formulaRaw * 100 : formulaRaw
     : value;
-  const handleChange = isFormula
+  const commit = isFormula
     ? (v: number) => (onFormulaChange ?? onChange)(formulaFormat === "pct" ? v / 100 : v)
     : onChange;
 
   const step = isFormula
     ? (formulaFormat === "pct" ? 0.1 : 1)
     : (inputStep ?? 1);
+
+  function enterEdit(m: XMode) {
+    setDraft(String(propVal || ""));
+    setMode(m);
+  }
+
+  function confirmEdit() {
+    if (draft !== null) commit(Number(draft) || 0);
+    setDraft(null);
+    setMode("view");
+  }
+
+  function cancelEdit() {
+    setDraft(null);
+    setMode("view");
+  }
 
   return (
     <div
@@ -99,11 +116,12 @@ export function XCell({
           type="number"
           aria-label={label}
           className="h-full w-full rounded-md bg-transparent px-3 text-right font-mono text-base font-semibold tabular-nums outline-none"
-          value={editVal || ""}
-          onChange={(e) => handleChange(Number(e.target.value) || 0)}
-          onBlur={() => setMode("view")}
+          value={draft ?? ""}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={confirmEdit}
           onKeyDown={(e) => {
-            if (e.key === "Escape" || e.key === "Enter") setMode("view");
+            if (e.key === "Enter") confirmEdit();
+            if (e.key === "Escape") cancelEdit();
           }}
           step={step}
         />
@@ -113,9 +131,9 @@ export function XCell({
             type="button"
             aria-label={label}
             className="flex h-full flex-1 cursor-pointer select-none items-center justify-end gap-1.5 rounded-md px-3 outline-none"
-            onClick={() => setMode("edit")}
+            onClick={() => enterEdit("edit")}
             onKeyDown={(e) => {
-              if (e.key === "F2") setMode("edit");
+              if (e.key === "F2") enterEdit("edit");
             }}
           >
             <span className="font-mono text-base font-semibold tabular-nums">
@@ -127,7 +145,7 @@ export function XCell({
           {formulaValue !== undefined && onFormulaChange && (
             <button
               type="button"
-              onClick={() => setMode("formula")}
+              onClick={() => enterEdit("formula")}
               title={formulaHint ?? "Editar este valor"}
               className="mr-1.5 shrink-0 rounded px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-(--color-ink-faint) transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
             >
