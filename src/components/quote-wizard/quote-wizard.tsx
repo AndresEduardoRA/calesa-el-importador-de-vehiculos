@@ -204,6 +204,42 @@ export function QuoteWizard({
   const fees = computed.computed_fees;
   const transfer = computed.computed_transfer_usa;
 
+  const totalCard = (
+    <div className="card p-4">
+      <div>
+        <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          Total USD
+        </p>
+
+        <p className="mt-1 text-2xl font-semibold tabular-nums">
+          {fmtUsd(computed.computed_total_usd_blue)}
+        </p>
+      </div>
+
+      <div className="mt-3 border-t pt-3">
+        <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          Aprox. Bs
+        </p>
+
+        <p className="mt-1 text-lg font-medium tabular-nums">
+          {fmtBob(computed.computed_total_bob)}
+        </p>
+      </div>
+
+      {computed.computed_participation_guarantee > 0 && (
+        <div className="mt-3 flex items-center justify-between rounded-md bg-amber-50 px-2.5 py-1.5 text-xs dark:bg-amber-900/20">
+          <span className="text-amber-700 dark:text-amber-300">
+            Garantía (15%)
+          </span>
+
+          <span className="font-medium tabular-nums text-amber-800 dark:text-amber-200">
+            {fmtUsd(computed.computed_participation_guarantee)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       {/* ── Scraping banner ─────────────────────────────────────────────── */}
@@ -333,88 +369,93 @@ export function QuoteWizard({
       <div className="card p-5">
         <div className="grid gap-6 md:grid-cols-2">
           {/* Columna izquierda: referencia CIF */}
-          <div className="space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-              Referencia / CIF
-            </p>
+          <div className="flex flex-col justify-between gap-6">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+                Referencia / CIF
+              </p>
 
-            {/* Tipos de cambio */}
-            <div className="grid grid-cols-2 gap-3">
-              {(
-                [
-                  {
-                    k: "official_dollar" as const,
-                    label: "Dólar oficial (Bs)",
-                    def: defaults.official_dollar,
-                  },
-                  {
-                    k: "blue_dollar" as const,
-                    label: "Dólar paralelo (Bs)",
-                    def: defaults.blue_dollar,
-                  },
-                ] as const
-              ).map(({ k, label, def }) => (
+              {/* Tipos de cambio */}
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    {
+                      k: "official_dollar" as const,
+                      label: "Dólar oficial (Bs)",
+                      def: defaults.official_dollar,
+                    },
+                    {
+                      k: "blue_dollar" as const,
+                      label: "Dólar paralelo (Bs)",
+                      def: defaults.blue_dollar,
+                    },
+                  ] as const
+                ).map(({ k, label, def }) => (
+                  <XCell
+                    key={k}
+                    label={label}
+                    value={state[k]}
+                    onChange={(v) => update({ [k]: v })}
+                    defaultValue={def}
+                    format="raw"
+                    inputStep={0.01}
+                    color="yellow"
+                  />
+                ))}
+              </div>
+
+              {/* FOB / MSRP */}
+              {!isUsaChile && (
                 <XCell
-                  key={k}
-                  label={label}
-                  value={state[k]}
-                  onChange={(v) => update({ [k]: v })}
-                  defaultValue={def}
-                  format="raw"
-                  inputStep={0.01}
+                  label="VALOR TABLA (FOB o MSRP)"
+                  value={state.fob_or_msrp}
+                  onChange={(v) => update({ fob_or_msrp: v })}
                   color="yellow"
                 />
-              ))}
+              )}
+
+              {/* Factor DP */}
+              {!isUsaChile && (
+                <div>
+                  <XCell
+                    label={
+                      state.vehicleType === "moto"
+                        ? "FACTOR DP GASOLINA MOTO"
+                        : "FACTOR DP GASOLINA"
+                    }
+                    value={state.gasoline_dp_factor}
+                    onChange={(v) => update({ gasoline_dp_factor: v })}
+                    defaultValue={defaults.gasoline_dp_factor}
+                    format="raw"
+                    inputStep={0.01}
+                  />
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {(state.vehicleType === "moto"
+                      ? DP_BY_YEAR_MOTO
+                      : DP_BY_YEAR
+                    ).map(({ year, factor }) => (
+                      <button
+                        key={year}
+                        type="button"
+                        onClick={() => update({ gasoline_dp_factor: factor })}
+                        className={cn(
+                          "rounded border px-2 py-0.5 text-xs transition-colors",
+                          state.gasoline_dp_factor === factor
+                            ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
+                            : "border-(--color-line) hover:border-(--color-copper)/50",
+                        )}
+                        title={`Factor ${factor}`}
+                      >
+                        {year}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* FOB / MSRP */}
-            {!isUsaChile && (
-              <XCell
-                label="VALOR TABLA (FOB o MSRP)"
-                value={state.fob_or_msrp}
-                onChange={(v) => update({ fob_or_msrp: v })}
-                color="yellow"
-              />
-            )}
-
-            {/* Factor DP */}
-            {!isUsaChile && (
-              <div>
-                <XCell
-                  label={
-                    state.vehicleType === "moto"
-                      ? "FACTOR DP GASOLINA MOTO"
-                      : "FACTOR DP GASOLINA"
-                  }
-                  value={state.gasoline_dp_factor}
-                  onChange={(v) => update({ gasoline_dp_factor: v })}
-                  defaultValue={defaults.gasoline_dp_factor}
-                  format="raw"
-                  inputStep={0.01}
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(state.vehicleType === "moto"
-                    ? DP_BY_YEAR_MOTO
-                    : DP_BY_YEAR
-                  ).map(({ year, factor }) => (
-                    <button
-                      key={year}
-                      type="button"
-                      onClick={() => update({ gasoline_dp_factor: factor })}
-                      className={cn(
-                        "rounded border px-2 py-0.5 text-xs transition-colors",
-                        state.gasoline_dp_factor === factor
-                          ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
-                          : "border-(--color-line) hover:border-(--color-copper)/50",
-                      )}
-                      title={`Factor ${factor}`}
-                    >
-                      {year}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {/* Total — visible aquí solo en desktop */}
+            <div className="hidden md:block">{totalCard}</div>
           </div>
 
           {/* Columna derecha: remate y costos USA */}
@@ -574,8 +615,7 @@ export function QuoteWizard({
                     (1 + state.ga_percent) *
                       (state.ice_percent + state.iva_percent);
                   if (T <= 0 || state.gasoline_dp_factor <= 0) return;
-                  const targetCif =
-                    (newTotal - computed.computed_policy) / T;
+                  const targetCif = (newTotal - computed.computed_policy) / T;
                   const cifFixed =
                     state.flete +
                     state.gto_pto +
@@ -592,6 +632,8 @@ export function QuoteWizard({
             )}
           </div>
         </div>
+        {/* Total — al final, solo en mobile */}
+        <div className="mt-6 md:hidden">{totalCard}</div>
       </div>
 
       {/* ── Configuración avanzada ───────────────────────────────────────── */}
@@ -805,64 +847,6 @@ export function QuoteWizard({
                 Restablecer configuración
               </button>
             )}
-          </div>
-        )}
-      </div>
-
-      {/* ── Total ────────────────────────────────────────────────────────── */}
-      <div className="card overflow-hidden">
-        <div className="bg-(--color-ink) p-5 text-(--color-paper)">
-          <p className="text-xs uppercase tracking-wide opacity-60">
-            Costo total estimado
-          </p>
-          <p className="mt-1 text-4xl font-bold tabular">
-            {fmtUsd(computed.computed_total_usd_blue)}
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <p className="opacity-60">En Bs</p>
-              <p className="tabular font-semibold">
-                {fmtBob(computed.computed_total_bob)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Desglose rápido */}
-        <div className="divide-y divide-(--color-line) px-5 py-3 text-sm">
-          <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
-            <span>CIF (base imponible)</span>
-            <span className="tabular">{fmtUsd(computed.computed_cif)}</span>
-          </div>
-          <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
-            <span>Impuestos (GA + ICE + IVA)</span>
-            <span className="tabular">
-              {fmtUsd(computed.computed_tax_total)}
-            </span>
-          </div>
-          {showPolicy && (
-            <div className="flex justify-between py-1.5 text-(--color-ink-soft)">
-              <span>Póliza + Impuestos</span>
-              <span className="tabular">
-                {fmtUsd(computed.computed_policy + computed.computed_tax_total)}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {computed.computed_participation_guarantee > 0 && (
-          <div className="flex items-center justify-between border-t border-amber-200 bg-amber-50 px-5 py-3 dark:border-amber-800/40 dark:bg-amber-900/20">
-            <div>
-              <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
-                Garantía de participación
-              </p>
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                ≈ 15% del remate
-              </p>
-            </div>
-            <span className="font-mono text-base font-bold text-amber-800 dark:text-amber-300">
-              {fmtUsd(computed.computed_participation_guarantee)}
-            </span>
           </div>
         )}
       </div>
