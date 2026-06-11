@@ -57,14 +57,14 @@ export function XCell({
   const formulaRaw = formulaValue ?? 0;
   const propVal = isFormula
     ? formulaFormat === "pct" ? formulaRaw * 100 : formulaRaw
-    : value;
+    : format === "pct" ? value * 100 : value;
   const commit = isFormula
     ? (v: number) => (onFormulaChange ?? onChange)(formulaFormat === "pct" ? v / 100 : v)
-    : onChange;
+    : format === "pct" ? (v: number) => onChange(v / 100) : onChange;
 
   const step = isFormula
     ? (formulaFormat === "pct" ? 0.1 : 1)
-    : (inputStep ?? 1);
+    : format === "pct" ? (inputStep ?? 1) * 100 : (inputStep ?? 1);
 
   function enterEdit(m: XMode) {
     setDraft(String(propVal || ""));

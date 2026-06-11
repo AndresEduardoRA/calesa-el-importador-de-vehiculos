@@ -658,54 +658,6 @@ export function QuoteWizard({
               Valores derivados de Configuración. Clic edita el monto · doble
               clic edita el %.
             </p>
-
-            {/* CIF */}
-            <div>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                Componentes CIF
-              </p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <XCell
-                  label="Flete marítimo (USD)"
-                  value={state.flete}
-                  onChange={(v) => update({ flete: v })}
-                  defaultValue={defaults.flete}
-                />
-                <XCell
-                  label="% Seguro"
-                  value={state.sure_percent}
-                  onChange={(v) => update({ sure_percent: v })}
-                  defaultValue={defaults.sure_percent}
-                  format="pct"
-                  inputStep={0.001}
-                />
-                <XCell
-                  label="Gastos PTO (USD)"
-                  value={state.gto_pto}
-                  onChange={(v) => update({ gto_pto: v })}
-                  defaultValue={defaults.gto_pto}
-                />
-                <XCell
-                  label="Gastos garaje (USD)"
-                  value={state.gto_garage}
-                  onChange={(v) => update({ gto_garage: v })}
-                  defaultValue={defaults.gto_garage}
-                />
-                <XCell
-                  label="Utilidad (USD)"
-                  value={state.utility}
-                  onChange={(v) => update({ utility: v })}
-                  defaultValue={defaults.utility}
-                />
-              </div>
-              <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
-                <span>CIF (base imponible)</span>
-                <span className="font-mono font-medium">
-                  {fmtUsd(computed.computed_cif)}
-                </span>
-              </div>
-            </div>
-
             {/* Impuestos */}
             <div>
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
@@ -786,6 +738,53 @@ export function QuoteWizard({
                   <span className="font-mono">
                     {fmtUsd(computed.computed_tax_iva)}
                   </span>
+                </span>
+              </div>
+            </div>
+
+            {/* CIF */}
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+                Componentes CIF
+              </p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <XCell
+                  label="Flete marítimo (USD)"
+                  value={state.flete}
+                  onChange={(v) => update({ flete: v })}
+                  defaultValue={defaults.flete}
+                />
+                <XCell
+                  label="% Seguro"
+                  value={state.sure_percent}
+                  onChange={(v) => update({ sure_percent: v })}
+                  defaultValue={defaults.sure_percent}
+                  format="pct"
+                  inputStep={0.001}
+                />
+                <XCell
+                  label="Gastos PTO (USD)"
+                  value={state.gto_pto}
+                  onChange={(v) => update({ gto_pto: v })}
+                  defaultValue={defaults.gto_pto}
+                />
+                <XCell
+                  label="Gastos garaje (USD)"
+                  value={state.gto_garage}
+                  onChange={(v) => update({ gto_garage: v })}
+                  defaultValue={defaults.gto_garage}
+                />
+                <XCell
+                  label="Utilidad (USD)"
+                  value={state.utility}
+                  onChange={(v) => update({ utility: v })}
+                  defaultValue={defaults.utility}
+                />
+              </div>
+              <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
+                <span>CIF (base imponible)</span>
+                <span className="font-mono font-medium">
+                  {fmtUsd(computed.computed_cif)}
                 </span>
               </div>
             </div>
