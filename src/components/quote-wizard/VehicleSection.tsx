@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ChevronRight, FileText, Loader2, PenLine, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { LinkedVehicle } from "./types";
 
 export function isAuctionUrl(input: string): boolean {
@@ -49,18 +50,17 @@ export function VehicleSection({
   onSaveTitleOnly,
 }: VehicleSectionProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const trimmed = title.trim();
   const isUrl = isAuctionUrl(trimmed);
+  const hasValue = title.length > 0;
   const showDropdown =
     dropdownOpen && !linkedVehicle && trimmed.length >= 2 && !isUrl;
   const hasDropdownContent =
     isSearching || searchResults.length > 0 || trimmed.length >= 2;
 
   function handleBlur(e: React.FocusEvent) {
-    // Keep open if focus moves into the dropdown
     if (dropdownRef.current?.contains(e.relatedTarget as Node)) return;
     setDropdownOpen(false);
   }
@@ -86,27 +86,56 @@ export function VehicleSection({
       )}
 
       {/* ── Título ──────────────────────────────────────────────────────── */}
-      <div className="card p-5">
-        <h2 className="mb-1 font-semibold">Título</h2>
-        <p className="mb-3 text-sm text-(--color-ink-soft)">
-          Nombre del vehículo. Puedes buscar por nombre o lote, pegar un link de
-          Copart/IAAI, o escribir el título directamente.
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft) mb-3">
+          Título de cotización
         </p>
 
-        {/* Input con dropdown */}
+        {/* Input con estilo XCell azul + dropdown */}
         <div className="relative">
-          <input
-            ref={inputRef}
-            className="input w-full"
-            placeholder="Ej. 2023 Toyota Camry SE, lote 12345678, o URL de Copart…"
-            value={title}
-            onChange={(e) => {
-              onTitleChange(e.target.value);
-              setDropdownOpen(true);
-            }}
-            onFocus={() => setDropdownOpen(true)}
-            onBlur={handleBlur}
-          />
+          {/* XCell-style container */}
+          <div
+            className={cn(
+              "group relative flex h-11 w-full items-center rounded-md border transition-colors",
+              "border-blue-300/70 bg-blue-50 hover:bg-blue-100",
+              "dark:border-blue-700/50 dark:bg-blue-900/25 dark:hover:bg-blue-900/35",
+              "hover:border-(--color-copper) focus-within:border-(--color-copper)",
+              "focus-within:ring-1 focus-within:ring-(--color-copper)",
+            )}
+          >
+            {/* Floating label — same mechanic as XCell */}
+            <span
+              className={cn(
+                "pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out",
+                hasValue
+                  ? "top-0 max-w-[88%] -translate-y-1/2 bg-(--color-surface) px-1 text-[11px] font-medium text-(--color-copper)"
+                  : cn(
+                      "top-1/2 max-w-[58%] -translate-y-1/2 text-sm text-(--color-ink-soft)",
+                      "group-hover:top-0 group-hover:max-w-[88%] group-hover:-translate-y-1/2 group-hover:bg-(--color-surface) group-hover:px-1 group-hover:text-[11px] group-hover:font-medium group-hover:text-(--color-copper)",
+                      "group-focus-within:top-0 group-focus-within:max-w-[88%] group-focus-within:-translate-y-1/2 group-focus-within:bg-(--color-surface) group-focus-within:px-1 group-focus-within:text-[11px] group-focus-within:font-medium group-focus-within:text-(--color-copper)",
+                    ),
+              )}
+            >
+              Título
+            </span>
+
+            <input
+              type="text"
+              className="h-full w-full rounded-md bg-transparent pl-3 pr-3 text-sm font-medium outline-none"
+              placeholder={
+                dropdownOpen || hasValue
+                  ? "Ej. 2023 Toyota Camry SE, lote 12345678…"
+                  : ""
+              }
+              value={title}
+              onChange={(e) => {
+                onTitleChange(e.target.value);
+                setDropdownOpen(true);
+              }}
+              onFocus={() => setDropdownOpen(true)}
+              onBlur={handleBlur}
+            />
+          </div>
 
           {/* Dropdown de resultados */}
           {showDropdown && hasDropdownContent && (
@@ -158,39 +187,40 @@ export function VehicleSection({
                 </ul>
               )}
 
-              {/* Sin resultados: opciones */}
-              {!isSearching && searchResults.length === 0 && trimmed.length >= 2 && (
-                <div className="space-y-1 p-2">
-                  <p className="px-1 text-xs text-(--color-ink-soft)">
-                    Sin coincidencias en la BD
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        onOpenManual();
-                        setDropdownOpen(false);
-                      }}
-                      className="btn btn-ghost btn-sm gap-1.5"
-                    >
-                      <PenLine size={13} />
-                      Crear vehículo manualmente
-                    </button>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        onSaveTitleOnly();
-                        setDropdownOpen(false);
-                      }}
-                      className="btn btn-ghost btn-sm"
-                    >
-                      Guardar solo el título
-                    </button>
+              {!isSearching &&
+                searchResults.length === 0 &&
+                trimmed.length >= 2 && (
+                  <div className="space-y-1 p-2">
+                    <p className="px-1 text-xs text-(--color-ink-soft)">
+                      Sin coincidencias en la BD
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          onOpenManual();
+                          setDropdownOpen(false);
+                        }}
+                        className="btn btn-ghost btn-sm gap-1.5"
+                      >
+                        <PenLine size={13} />
+                        Crear vehículo manualmente
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          onSaveTitleOnly();
+                          setDropdownOpen(false);
+                        }}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Guardar solo el título
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </div>
           )}
         </div>

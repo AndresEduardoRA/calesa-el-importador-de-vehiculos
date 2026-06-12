@@ -1,13 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef, useCallback } from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  RotateCcw,
-  Save,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, RotateCcw, Save } from "lucide-react";
 import { computeQuote } from "@/lib/quote";
 import { fmtUsd, fmtBob, cn } from "@/lib/utils";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
@@ -17,7 +11,12 @@ import {
   searchVehicles,
 } from "@/app/(app)/cotizaciones/nuevo/actions";
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
-import type { LinkedVehicle, VehicleType, WizardPrefill, WizardState } from "./types";
+import type {
+  LinkedVehicle,
+  VehicleType,
+  WizardPrefill,
+  WizardState,
+} from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
 import { VehicleSection, isAuctionUrl } from "./VehicleSection";
 import { LeadCombobox } from "./LeadCombobox";
@@ -54,7 +53,9 @@ export function QuoteWizard({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showScrapedModal, setShowScrapedModal] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
-  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(null);
+  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(
+    null,
+  );
   const [searchResults, setSearchResults] = useState<
     Pick<Vehicle, "id" | "lot" | "name" | "image_url">[]
   >([]);
@@ -147,7 +148,11 @@ export function QuoteWizard({
   }
 
   function handleSelectVehicle(vehicle: LinkedVehicle) {
-    update({ title: vehicle.name, linkedVehicle: vehicle, lotOrUrl: vehicle.lot });
+    update({
+      title: vehicle.name,
+      linkedVehicle: vehicle,
+      lotOrUrl: vehicle.lot,
+    });
     setSearchResults([]);
     setPendingAuctionUrl(null);
   }
@@ -240,26 +245,26 @@ export function QuoteWizard({
 
   return (
     <div className="space-y-4">
-      <VehicleSection
-        title={state.title}
-        linkedVehicle={state.linkedVehicle}
-        searchResults={searchResults}
-        isSearching={isSearching}
-        pendingAuctionUrl={pendingAuctionUrl}
-        scrapingDone={scrapingDone}
-        scrapingStatus={scraping.status}
-        onTitleChange={handleTitleChange}
-        onSelectVehicle={handleSelectVehicle}
-        onStartScraping={handleStartScraping}
-        onOpenManual={handleOpenManual}
-        onUnlinkVehicle={() => update({ linkedVehicle: null, lotOrUrl: "" })}
-        onShowScrapedModal={() => setShowScrapedModal(true)}
-        onSaveTitleOnly={() => update({ linkedVehicle: null })}
-      />
-
       {/* ── Formulario principal ─────────────────────────────────────────── */}
       <div className="card p-5">
-        <div className="grid gap-6 md:grid-cols-2">
+        <VehicleSection
+          title={state.title}
+          linkedVehicle={state.linkedVehicle}
+          searchResults={searchResults}
+          isSearching={isSearching}
+          pendingAuctionUrl={pendingAuctionUrl}
+          scrapingDone={scrapingDone}
+          scrapingStatus={scraping.status}
+          onTitleChange={handleTitleChange}
+          onSelectVehicle={handleSelectVehicle}
+          onStartScraping={handleStartScraping}
+          onOpenManual={handleOpenManual}
+          onUnlinkVehicle={() => update({ linkedVehicle: null, lotOrUrl: "" })}
+          onShowScrapedModal={() => setShowScrapedModal(true)}
+          onSaveTitleOnly={() => update({ linkedVehicle: null })}
+        />
+
+        <div className="grid gap-6 md:grid-cols-2 mt-4">
           {/* Columna izquierda: referencia CIF */}
           <div className="flex flex-col justify-between gap-6">
             <div className="space-y-3">
