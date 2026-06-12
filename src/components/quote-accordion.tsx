@@ -244,6 +244,9 @@ export function QuoteAccordionItem({
   const vt = snapStr(snap, "vehicle_type");
   if (vt) prefillParams.set("vehicle_type", vt);
 
+  const titleForPrefill = quote.title ?? quote.vehicle?.name;
+  if (titleForPrefill) prefillParams.set("title", titleForPrefill);
+
   if (quote.vehicle) {
     prefillParams.set("vehicle_id", quote.vehicle.id);
     prefillParams.set("vehicle_name", quote.vehicle.name);
@@ -286,10 +289,10 @@ export function QuoteAccordionItem({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              {quote.vehicle ? (
-                <span className="truncate font-semibold leading-snug">{quote.vehicle.name}</span>
+              {(quote.title ?? quote.vehicle?.name) ? (
+                <span className="truncate font-semibold leading-snug">{quote.title ?? quote.vehicle!.name}</span>
               ) : (
-                <span className="text-sm text-(--color-ink-faint) italic">Sin vehículo</span>
+                <span className="text-sm text-(--color-ink-faint) italic">Sin título</span>
               )}
               {quote.vehicle?.year && (
                 <span className="badge shrink-0">{quote.vehicle.year}</span>

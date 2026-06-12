@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  ChevronRight,
-  FileText,
-  Loader2,
-  PenLine,
-  Search,
-  X,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronRight, FileText, Loader2, PenLine, X } from "lucide-react";
 import type { LinkedVehicle } from "./types";
 
 export function isAuctionUrl(input: string): boolean {
@@ -19,37 +13,58 @@ export function isAuctionUrl(input: string): boolean {
   );
 }
 
+type SearchResult = Pick<LinkedVehicle, "id" | "lot" | "name" | "image_url">;
+
 interface VehicleSectionProps {
-  lotOrUrl: string;
+  title: string;
   linkedVehicle: LinkedVehicle | null;
-  lookupLoading: boolean;
-  lookupError: string | null;
+  searchResults: SearchResult[];
+  isSearching: boolean;
   pendingAuctionUrl: string | null;
   scrapingDone: boolean;
   scrapingStatus: "idle" | "loading" | "done" | "error";
-  onLotOrUrlChange: (value: string) => void;
-  onLookup: (lotOrUrl: string) => void;
+  onTitleChange: (value: string) => void;
+  onSelectVehicle: (vehicle: SearchResult) => void;
   onStartScraping: () => void;
   onOpenManual: () => void;
   onUnlinkVehicle: () => void;
   onShowScrapedModal: () => void;
+  onSaveTitleOnly: () => void;
 }
 
 export function VehicleSection({
-  lotOrUrl,
+  title,
   linkedVehicle,
-  lookupLoading,
-  lookupError,
+  searchResults,
+  isSearching,
   pendingAuctionUrl,
   scrapingDone,
   scrapingStatus,
-  onLotOrUrlChange,
-  onLookup,
+  onTitleChange,
+  onSelectVehicle,
   onStartScraping,
   onOpenManual,
   onUnlinkVehicle,
   onShowScrapedModal,
+  onSaveTitleOnly,
 }: VehicleSectionProps) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const trimmed = title.trim();
+  const isUrl = isAuctionUrl(trimmed);
+  const showDropdown =
+    dropdownOpen && !linkedVehicle && trimmed.length >= 2 && !isUrl;
+  const hasDropdownContent =
+    isSearching || searchResults.length > 0 || trimmed.length >= 2;
+
+  function handleBlur(e: React.FocusEvent) {
+    // Keep open if focus moves into the dropdown
+    if (dropdownRef.current?.contains(e.relatedTarget as Node)) return;
+    setDropdownOpen(false);
+  }
+
   return (
     <>
       {/* ── Scraping banner ─────────────────────────────────────────────── */}
@@ -70,52 +85,131 @@ export function VehicleSection({
         </button>
       )}
 
-      {/* ── Vehículo ────────────────────────────────────────────────────── */}
+      {/* ── Título ──────────────────────────────────────────────────────── */}
       <div className="card p-5">
-        <h2 className="mb-1 font-semibold">Vehículo (opcional)</h2>
+        <h2 className="mb-1 font-semibold">Título</h2>
         <p className="mb-3 text-sm text-(--color-ink-soft)">
-          Lote o URL de Copart/IAAI para vincular la cotización.
+          Nombre del vehículo. Puedes buscar por nombre o lote, pegar un link de
+          Copart/IAAI, o escribir el título directamente.
         </p>
-        <div className="flex gap-2">
+
+        {/* Input con dropdown */}
+        <div className="relative">
           <input
-            className="input flex-1"
-            placeholder="Número de lote o URL de Copart/IAAI…"
-            value={lotOrUrl}
-            onChange={(e) => onLotOrUrlChange(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && onLookup(lotOrUrl)}
+            ref={inputRef}
+            className="input w-full"
+            placeholder="Ej. 2023 Toyota Camry SE, lote 12345678, o URL de Copart…"
+            value={title}
+            onChange={(e) => {
+              onTitleChange(e.target.value);
+              setDropdownOpen(true);
+            }}
+            onFocus={() => setDropdownOpen(true)}
+            onBlur={handleBlur}
           />
-          <button
-            type="button"
-            onClick={() => onLookup(lotOrUrl)}
-            disabled={lookupLoading || !lotOrUrl.trim()}
-            className="btn btn-copper shrink-0 gap-1.5"
-          >
-            {lookupLoading ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Search size={14} />
-            )}
-            Buscar
-          </button>
+
+          {/* Dropdown de resultados */}
+          {showDropdown && hasDropdownContent && (
+            <div
+              ref={dropdownRef}
+              className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-(--color-line) bg-(--color-surface) shadow-lg"
+            >
+              {isSearching && (
+                <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-(--color-ink-soft)">
+                  <Loader2 size={13} className="animate-spin" />
+                  Buscando…
+                </div>
+              )}
+
+              {!isSearching && searchResults.length > 0 && (
+                <ul>
+                  {searchResults.map((v) => (
+                    <li key={v.id}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          onSelectVehicle(v);
+                          setDropdownOpen(false);
+                        }}
+                        className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-(--color-surface-2)"
+                      >
+                        {v.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={v.image_url}
+                            alt=""
+                            className="h-9 w-14 shrink-0 rounded object-cover"
+                          />
+                        ) : (
+                          <div className="h-9 w-14 shrink-0 rounded bg-(--color-surface-2)" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">
+                            {v.name}
+                          </p>
+                          <p className="text-xs text-(--color-ink-soft)">
+                            Lote {v.lot}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {/* Sin resultados: opciones */}
+              {!isSearching && searchResults.length === 0 && trimmed.length >= 2 && (
+                <div className="space-y-1 p-2">
+                  <p className="px-1 text-xs text-(--color-ink-soft)">
+                    Sin coincidencias en la BD
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onOpenManual();
+                        setDropdownOpen(false);
+                      }}
+                      className="btn btn-ghost btn-sm gap-1.5"
+                    >
+                      <PenLine size={13} />
+                      Crear vehículo manualmente
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onSaveTitleOnly();
+                        setDropdownOpen(false);
+                      }}
+                      className="btn btn-ghost btn-sm"
+                    >
+                      Guardar solo el título
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Not found — offer scrape or manual creation */}
-        {pendingAuctionUrl && (
+        {/* URL de subasta detectada */}
+        {isUrl && !linkedVehicle && pendingAuctionUrl && (
           <div className="mt-3 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
             <p className="text-sm text-(--color-ink-soft)">
-              Vehículo no encontrado en la base de datos.
+              Link de subasta detectado — ¿cómo quieres importar el vehículo?
             </p>
             <div className="flex flex-wrap gap-2">
-              {isAuctionUrl(pendingAuctionUrl) && (
-                <button
-                  type="button"
-                  onClick={onStartScraping}
-                  className="btn btn-copper btn-sm gap-1.5"
-                >
-                  <FileText size={13} />
-                  Importar datos de Copart/IAAI
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onStartScraping}
+                className="btn btn-copper btn-sm gap-1.5"
+              >
+                <FileText size={13} />
+                Importar datos de Copart/IAAI
+              </button>
               <button
                 type="button"
                 onClick={onOpenManual}
@@ -128,9 +222,7 @@ export function VehicleSection({
           </div>
         )}
 
-        {lookupError && !pendingAuctionUrl && (
-          <p className="mt-2 text-sm text-(--color-ink-soft)">{lookupError}</p>
-        )}
+        {/* Estado scraping */}
         {scrapingStatus === "loading" && (
           <div className="mt-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
             <Loader2 size={13} className="animate-spin" />
@@ -142,6 +234,8 @@ export function VehicleSection({
             No se pudo importar el vehículo.
           </p>
         )}
+
+        {/* Vehículo vinculado */}
         {linkedVehicle && (
           <div className="mt-3 flex items-start gap-3 rounded-lg border border-(--color-line) p-3">
             {linkedVehicle.image_url && (
@@ -153,11 +247,11 @@ export function VehicleSection({
               />
             )}
             <div className="flex-1 min-w-0">
-              <p className="truncate font-semibold leading-snug">
-                {linkedVehicle.name}
+              <p className="truncate text-xs text-(--color-ink-soft)">
+                Vinculado · Lote {linkedVehicle.lot}
               </p>
-              <p className="text-sm text-(--color-ink-soft)">
-                Lote {linkedVehicle.lot}
+              <p className="mt-0.5 text-xs text-(--color-ink-faint)">
+                El título es editable arriba. El ID del vehículo se mantiene.
               </p>
             </div>
             <button

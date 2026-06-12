@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useCallback } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -13,11 +13,11 @@ import { fmtUsd, fmtBob, cn } from "@/lib/utils";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
 import { useScrapingStore } from "@/lib/stores/scraping-store";
 import {
-  lookupVehicleByLot,
   saveQuote,
+  searchVehicles,
 } from "@/app/(app)/cotizaciones/nuevo/actions";
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
-import type { VehicleType, WizardPrefill, WizardState } from "./types";
+import type { LinkedVehicle, VehicleType, WizardPrefill, WizardState } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
 import { VehicleSection, isAuctionUrl } from "./VehicleSection";
 import { LeadCombobox } from "./LeadCombobox";
@@ -54,12 +54,12 @@ export function QuoteWizard({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showScrapedModal, setShowScrapedModal] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
-  const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookupError, setLookupError] = useState<string | null>(null);
-  // Set when a lookup finds no DB record for an auction URL — offer two choices
-  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(
-    null,
-  );
+  const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<
+    Pick<Vehicle, "id" | "lot" | "name" | "image_url">[]
+  >([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -112,40 +112,50 @@ export function QuoteWizard({
     });
   }
 
-  // ── Vehicle lookup ─────────────────────────────────────────────────────────
+  // ── Vehicle section ────────────────────────────────────────────────────────
   const scrapingDone =
     scraping.status === "done" && scraping.data != null && !state.linkedVehicle;
 
-  async function handleLookup(lotOrUrl: string) {
-    const lot = extractLot(lotOrUrl);
-    if (!lot) return;
-    setLookupLoading(true);
-    setLookupError(null);
-    setPendingAuctionUrl(null);
-    const res = await lookupVehicleByLot(lot);
-    setLookupLoading(false);
-    if (res.error) {
-      setLookupError(res.error);
+  const runSearch = useCallback(async (query: string) => {
+    setIsSearching(true);
+    const { vehicles } = await searchVehicles(query);
+    setSearchResults(vehicles);
+    setIsSearching(false);
+  }, []);
+
+  function handleTitleChange(value: string) {
+    update({ title: value });
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+
+    if (isAuctionUrl(value)) {
+      setPendingAuctionUrl(value);
+      update({ lotOrUrl: value, title: value });
+      setSearchResults([]);
+      setIsSearching(false);
       return;
     }
-    if (res.vehicle) {
-      update({ linkedVehicle: res.vehicle, lotOrUrl });
-    } else if (isAuctionUrl(lotOrUrl)) {
-      // Not in DB — let user choose: scrape or create manually
-      setPendingAuctionUrl(lotOrUrl);
-      update({ lotOrUrl });
+
+    setPendingAuctionUrl(null);
+
+    if (value.trim().length >= 2) {
+      setIsSearching(true);
+      searchTimer.current = setTimeout(() => runSearch(value.trim()), 300);
     } else {
-      // Plain lot number not in DB — offer manual creation
-      setPendingAuctionUrl(lotOrUrl);
-      update({ lotOrUrl });
+      setSearchResults([]);
+      setIsSearching(false);
     }
+  }
+
+  function handleSelectVehicle(vehicle: LinkedVehicle) {
+    update({ title: vehicle.name, linkedVehicle: vehicle, lotOrUrl: vehicle.lot });
+    setSearchResults([]);
+    setPendingAuctionUrl(null);
   }
 
   function handleStartScraping() {
     if (!pendingAuctionUrl) return;
     setPendingAuctionUrl(null);
     scraping.startScraping(pendingAuctionUrl);
-    setLookupError("Importando datos desde Copart/IAAI…");
   }
 
   function handleOpenManual() {
@@ -179,6 +189,7 @@ export function QuoteWizard({
         state.kind === "final" && state.invoice_date
           ? state.invoice_date
           : null,
+      title: state.title || null,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);
@@ -230,22 +241,20 @@ export function QuoteWizard({
   return (
     <div className="space-y-4">
       <VehicleSection
-        lotOrUrl={state.lotOrUrl}
+        title={state.title}
         linkedVehicle={state.linkedVehicle}
-        lookupLoading={lookupLoading}
-        lookupError={lookupError}
+        searchResults={searchResults}
+        isSearching={isSearching}
         pendingAuctionUrl={pendingAuctionUrl}
         scrapingDone={scrapingDone}
         scrapingStatus={scraping.status}
-        onLotOrUrlChange={(v) => {
-          update({ lotOrUrl: v });
-          setPendingAuctionUrl(null);
-        }}
-        onLookup={handleLookup}
+        onTitleChange={handleTitleChange}
+        onSelectVehicle={handleSelectVehicle}
         onStartScraping={handleStartScraping}
         onOpenManual={handleOpenManual}
-        onUnlinkVehicle={() => update({ linkedVehicle: null })}
+        onUnlinkVehicle={() => update({ linkedVehicle: null, lotOrUrl: "" })}
         onShowScrapedModal={() => setShowScrapedModal(true)}
+        onSaveTitleOnly={() => update({ linkedVehicle: null })}
       />
 
       {/* ── Formulario principal ─────────────────────────────────────────── */}

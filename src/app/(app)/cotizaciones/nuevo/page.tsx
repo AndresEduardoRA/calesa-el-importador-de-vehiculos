@@ -87,6 +87,11 @@ export default async function NuevoPage({
                 lotOrUrl: sp.vehicle_lot,
               }
             : {}),
+          ...(sp.title
+            ? { title: sp.title }
+            : sp.vehicle_name
+              ? { title: sp.vehicle_name }
+              : {}),
           ...(sp.lead_id ? { leadId: sp.lead_id } : {}),
         },
         lead: sp.lead_id && sp.lead_name

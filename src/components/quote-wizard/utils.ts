@@ -32,6 +32,7 @@ export function makeDefaults(s: AppSettings): WizardDefaults {
 export function initState(s: AppSettings): WizardState {
   const d = defaultInputs(s);
   return {
+    title: "",
     lotOrUrl: "",
     linkedVehicle: null,
     auction: 0,

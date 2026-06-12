@@ -210,6 +210,7 @@ export function quoteInsertRow(
     invoice_url?: string | null;
     invoice_amount_usd?: number | null;
     invoice_date?: string | null;
+    title?: string | null;
   } = {},
 ): Partial<Quote> {
   return {
@@ -252,5 +253,6 @@ export function quoteInsertRow(
     ...(links.invoice_url != null ? { invoice_url: links.invoice_url } : {}),
     ...(links.invoice_amount_usd != null ? { invoice_amount_usd: links.invoice_amount_usd } : {}),
     ...(links.invoice_date != null ? { invoice_date: links.invoice_date } : {}),
+    ...(links.title != null ? { title: links.title } : {}),
   };
 }

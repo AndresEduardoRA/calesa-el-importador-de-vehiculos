@@ -9,6 +9,7 @@ export interface LinkedVehicle {
 
 export interface WizardState {
   // Link
+  title: string;
   lotOrUrl: string;
   linkedVehicle: LinkedVehicle | null;
   // Step 2

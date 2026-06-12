@@ -40,6 +40,7 @@ export type QuoteWithLinks = {
   status: string;
   kind: string;
   reference_url: string | null;
+  title: string | null;
   invoice_number: string | null;
   invoice_url: string | null;
   invoice_amount_usd: number | null;
@@ -84,7 +85,7 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
   const category = vehicleType
     ? (CATEGORIES[vehicleType] ?? "COTIZACIÓN")
     : "COTIZACIÓN";
-  const title = quote.vehicle?.name?.toUpperCase() ?? "COTIZACIÓN PERSONALIZADA";
+  const title = (quote.title ?? quote.vehicle?.name)?.toUpperCase() ?? "COTIZACIÓN PERSONALIZADA";
   const asesor = quote.creator?.full_name ?? quote.creator?.handle ?? "—";
   const date = new Date(quote.created_at).toLocaleDateString("es-BO", {
     weekday: "long",
@@ -248,7 +249,7 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
 
   return {
     quoteId: quote.id,
-    vehicleImageUrl: quote.vehicle?.image_url ?? null,
+    // vehicleImageUrl: quote.vehicle?.image_url ?? null,
     date,
     category,
     title,
@@ -272,19 +273,19 @@ export function QuoteListItem({ quote }: { quote: QuoteWithLinks }) {
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3">
-          {quote.vehicle ? (
+          {(quote.title ?? quote.vehicle?.name) ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <Car size={14} className="shrink-0 text-(--color-ink-faint)" />
               <span className="truncate font-semibold">
-                {quote.vehicle.name}
+                {quote.title ?? quote.vehicle!.name}
               </span>
-              {quote.vehicle.year && (
+              {quote.vehicle?.year && (
                 <span className="badge shrink-0">{quote.vehicle.year}</span>
               )}
             </div>
           ) : (
             <span className="text-sm text-(--color-ink-faint) italic">
-              Sin vehículo
+              Sin título
             </span>
           )}
           {quote.lead && (
