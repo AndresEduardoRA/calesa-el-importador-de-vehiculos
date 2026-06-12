@@ -3,15 +3,10 @@
 import { useState, useMemo } from "react";
 import {
   ChevronDown,
-  ChevronRight,
   ChevronUp,
-  FileText,
   Loader2,
-  PenLine,
   RotateCcw,
   Save,
-  Search,
-  X,
 } from "lucide-react";
 import { computeQuote } from "@/lib/quote";
 import { fmtUsd, fmtBob, cn } from "@/lib/utils";
@@ -24,6 +19,7 @@ import {
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
 import type { VehicleType, WizardPrefill, WizardState } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
+import { VehicleSection, isAuctionUrl } from "./VehicleSection";
 import { LeadCombobox } from "./LeadCombobox";
 import { XCell } from "./XCell";
 import { DP_BY_YEAR, DP_BY_YEAR_MOTO } from "./const";
@@ -34,15 +30,6 @@ const VEHICLE_TYPES: { key: VehicleType; label: string }[] = [
   { key: "usa_chile", label: "USA → Chile" },
   { key: "hybrid", label: "Híbrido / Eléctrico" },
 ];
-
-function isAuctionUrl(input: string): boolean {
-  return (
-    input.includes("copart.com") ||
-    input.includes("iaai.com") ||
-    input.includes("/lot/") ||
-    /vehicledetail/i.test(input)
-  );
-}
 
 export function QuoteWizard({
   settings,
@@ -242,128 +229,24 @@ export function QuoteWizard({
 
   return (
     <div className="space-y-4">
-      {/* ── Scraping banner ─────────────────────────────────────────────── */}
-      {scrapingDone && (
-        <button
-          type="button"
-          onClick={() => setShowScrapedModal(true)}
-          className="flex w-full items-center gap-3 rounded-lg border border-(--color-copper) bg-(--color-copper)/5 px-4 py-3 text-left transition-colors hover:bg-(--color-copper)/10"
-        >
-          <FileText size={16} className="shrink-0 text-(--color-copper)" />
-          <span className="text-sm font-medium text-(--color-copper)">
-            Vehículo listo para revisar — clic para confirmar datos
-          </span>
-          <ChevronRight
-            size={14}
-            className="ml-auto shrink-0 text-(--color-copper)"
-          />
-        </button>
-      )}
-
-      {/* ── Vehículo ────────────────────────────────────────────────────── */}
-      <div className="card p-5">
-        <h2 className="mb-1 font-semibold">Vehículo (opcional)</h2>
-        <p className="mb-3 text-sm text-(--color-ink-soft)">
-          Lote o URL de Copart/IAAI para vincular la cotización.
-        </p>
-        <div className="flex gap-2">
-          <input
-            className="input flex-1"
-            placeholder="Número de lote o URL de Copart/IAAI…"
-            value={state.lotOrUrl}
-            onChange={(e) => {
-              update({ lotOrUrl: e.target.value });
-              setPendingAuctionUrl(null);
-            }}
-            onKeyDown={(e) => e.key === "Enter" && handleLookup(state.lotOrUrl)}
-          />
-          <button
-            type="button"
-            onClick={() => handleLookup(state.lotOrUrl)}
-            disabled={lookupLoading || !state.lotOrUrl.trim()}
-            className="btn btn-copper shrink-0 gap-1.5"
-          >
-            {lookupLoading ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Search size={14} />
-            )}
-            Buscar
-          </button>
-        </div>
-
-        {/* Not found — offer scrape or manual creation */}
-        {pendingAuctionUrl && (
-          <div className="mt-3 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-            <p className="text-sm text-(--color-ink-soft)">
-              Vehículo no encontrado en la base de datos.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {isAuctionUrl(pendingAuctionUrl) && (
-                <button
-                  type="button"
-                  onClick={handleStartScraping}
-                  className="btn btn-copper btn-sm gap-1.5"
-                >
-                  <FileText size={13} />
-                  Importar datos de Copart/IAAI
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleOpenManual}
-                className="btn btn-ghost btn-sm gap-1.5"
-              >
-                <PenLine size={13} />
-                Crear manualmente
-              </button>
-            </div>
-          </div>
-        )}
-
-        {lookupError && !pendingAuctionUrl && (
-          <p className="mt-2 text-sm text-(--color-ink-soft)">{lookupError}</p>
-        )}
-        {scraping.status === "loading" && (
-          <div className="mt-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
-            <Loader2 size={13} className="animate-spin" />
-            Importando desde Copart/IAAI…
-          </div>
-        )}
-        {scraping.status === "error" && (
-          <p className="mt-2 text-sm text-(--color-rust)">
-            No se pudo importar el vehículo.
-          </p>
-        )}
-        {state.linkedVehicle && (
-          <div className="mt-3 flex items-start gap-3 rounded-lg border border-(--color-line) p-3">
-            {state.linkedVehicle.image_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={state.linkedVehicle.image_url}
-                alt=""
-                className="h-16 w-24 shrink-0 rounded-md object-cover"
-              />
-            )}
-            <div className="flex-1 min-w-0">
-              <p className="truncate font-semibold leading-snug">
-                {state.linkedVehicle.name}
-              </p>
-              <p className="text-sm text-(--color-ink-soft)">
-                Lote {state.linkedVehicle.lot}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => update({ linkedVehicle: null })}
-              className="btn btn-ghost btn-sm shrink-0"
-              title="Desvincular"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-      </div>
+      <VehicleSection
+        lotOrUrl={state.lotOrUrl}
+        linkedVehicle={state.linkedVehicle}
+        lookupLoading={lookupLoading}
+        lookupError={lookupError}
+        pendingAuctionUrl={pendingAuctionUrl}
+        scrapingDone={scrapingDone}
+        scrapingStatus={scraping.status}
+        onLotOrUrlChange={(v) => {
+          update({ lotOrUrl: v });
+          setPendingAuctionUrl(null);
+        }}
+        onLookup={handleLookup}
+        onStartScraping={handleStartScraping}
+        onOpenManual={handleOpenManual}
+        onUnlinkVehicle={() => update({ linkedVehicle: null })}
+        onShowScrapedModal={() => setShowScrapedModal(true)}
+      />
 
       {/* ── Formulario principal ─────────────────────────────────────────── */}
       <div className="card p-5">
