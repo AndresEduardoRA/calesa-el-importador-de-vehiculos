@@ -97,9 +97,9 @@ export function QuoteWizard({
     state.gto_pto !== defaults.gto_pto ||
     state.gto_garage !== defaults.gto_garage ||
     state.utility !== defaults.utility ||
-    state.ga_percent !== defaults.ga_percent ||
-    state.ice_percent !== defaults.ice_percent ||
-    state.iva_percent !== defaults.iva_percent ||
+    // state.ga_percent !== defaults.ga_percent ||
+    // state.ice_percent !== defaults.ice_percent ||
+    // state.iva_percent !== defaults.iva_percent ||
     (showPolicy &&
       (state.policy_garage_invoice !== defaults.policy_garage_invoice ||
         state.policy_agencia !== defaults.policy_agencia ||
@@ -632,6 +632,89 @@ export function QuoteWizard({
             )}
           </div>
         </div>
+
+        {/* Impuestos */}
+        <div className="mt-6">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+            Impuestos bolivianos
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <XCell
+              label="GA %"
+              value={state.ga_percent}
+              onChange={(v) => update({ ga_percent: v })}
+              defaultValue={defaults.ga_percent}
+              format="pct"
+              inputStep={0.001}
+              formulaValue={computed.computed_tax_ga}
+              onFormulaChange={(v) =>
+                update({
+                  ga_percent:
+                    computed.computed_cif > 0
+                      ? v / computed.computed_cif
+                      : state.ga_percent,
+                })
+              }
+              formulaFormat="usd"
+              formulaHint="Editar monto GA en USD (recalcula el %)"
+            />
+            <XCell
+              label="ICE %"
+              value={state.ice_percent}
+              onChange={(v) => update({ ice_percent: v })}
+              defaultValue={defaults.ice_percent}
+              format="pct"
+              inputStep={0.001}
+              formulaValue={computed.computed_tax_ice}
+              onFormulaChange={(v) => {
+                const base = computed.computed_cif + computed.computed_tax_ga;
+                update({
+                  ice_percent: base > 0 ? v / base : state.ice_percent,
+                });
+              }}
+              formulaFormat="usd"
+              formulaHint="Editar monto ICE en USD (recalcula el %)"
+            />
+            <XCell
+              label="IVA %"
+              value={state.iva_percent}
+              onChange={(v) => update({ iva_percent: v })}
+              defaultValue={defaults.iva_percent}
+              format="pct"
+              inputStep={0.001}
+              formulaValue={computed.computed_tax_iva}
+              onFormulaChange={(v) => {
+                const base = computed.computed_cif + computed.computed_tax_ga;
+                update({
+                  iva_percent: base > 0 ? v / base : state.iva_percent,
+                });
+              }}
+              formulaFormat="usd"
+              formulaHint="Editar monto IVA en USD (recalcula el %)"
+            />
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
+            <span>
+              GA:{" "}
+              <span className="font-mono">
+                {fmtUsd(computed.computed_tax_ga)}
+              </span>
+            </span>
+            <span>
+              ICE:{" "}
+              <span className="font-mono">
+                {fmtUsd(computed.computed_tax_ice)}
+              </span>
+            </span>
+            <span>
+              IVA:{" "}
+              <span className="font-mono">
+                {fmtUsd(computed.computed_tax_iva)}
+              </span>
+            </span>
+          </div>
+        </div>
+
         {/* Total — al final, solo en mobile */}
         <div className="mt-6 md:hidden">{totalCard}</div>
       </div>
@@ -658,96 +741,12 @@ export function QuoteWizard({
               Valores derivados de Configuración. Clic edita el monto · doble
               clic edita el %.
             </p>
-            {/* Impuestos */}
-            <div>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                Impuestos bolivianos
-              </p>
-              <div className="grid grid-cols-3 gap-3">
-                <XCell
-                  label="GA %"
-                  value={state.ga_percent}
-                  onChange={(v) => update({ ga_percent: v })}
-                  defaultValue={defaults.ga_percent}
-                  format="pct"
-                  inputStep={0.001}
-                  formulaValue={computed.computed_tax_ga}
-                  onFormulaChange={(v) =>
-                    update({
-                      ga_percent:
-                        computed.computed_cif > 0
-                          ? v / computed.computed_cif
-                          : state.ga_percent,
-                    })
-                  }
-                  formulaFormat="usd"
-                  formulaHint="Editar monto GA en USD (recalcula el %)"
-                />
-                <XCell
-                  label="ICE %"
-                  value={state.ice_percent}
-                  onChange={(v) => update({ ice_percent: v })}
-                  defaultValue={defaults.ice_percent}
-                  format="pct"
-                  inputStep={0.001}
-                  formulaValue={computed.computed_tax_ice}
-                  onFormulaChange={(v) => {
-                    const base =
-                      computed.computed_cif + computed.computed_tax_ga;
-                    update({
-                      ice_percent: base > 0 ? v / base : state.ice_percent,
-                    });
-                  }}
-                  formulaFormat="usd"
-                  formulaHint="Editar monto ICE en USD (recalcula el %)"
-                />
-                <XCell
-                  label="IVA %"
-                  value={state.iva_percent}
-                  onChange={(v) => update({ iva_percent: v })}
-                  defaultValue={defaults.iva_percent}
-                  format="pct"
-                  inputStep={0.001}
-                  formulaValue={computed.computed_tax_iva}
-                  onFormulaChange={(v) => {
-                    const base =
-                      computed.computed_cif + computed.computed_tax_ga;
-                    update({
-                      iva_percent: base > 0 ? v / base : state.iva_percent,
-                    });
-                  }}
-                  formulaFormat="usd"
-                  formulaHint="Editar monto IVA en USD (recalcula el %)"
-                />
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
-                <span>
-                  GA:{" "}
-                  <span className="font-mono">
-                    {fmtUsd(computed.computed_tax_ga)}
-                  </span>
-                </span>
-                <span>
-                  ICE:{" "}
-                  <span className="font-mono">
-                    {fmtUsd(computed.computed_tax_ice)}
-                  </span>
-                </span>
-                <span>
-                  IVA:{" "}
-                  <span className="font-mono">
-                    {fmtUsd(computed.computed_tax_iva)}
-                  </span>
-                </span>
-              </div>
-            </div>
-
             {/* CIF */}
             <div>
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
                 Componentes CIF
               </p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <XCell
                   label="Flete marítimo (USD)"
                   value={state.flete}
@@ -795,7 +794,7 @@ export function QuoteWizard({
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
                   Póliza
                 </p>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <XCell
                     label="Factura garaje"
                     value={state.policy_garage_invoice}
