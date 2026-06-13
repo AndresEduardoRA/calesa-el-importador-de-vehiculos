@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { Field } from "@/components/ui";
 import type { LeadPhone, LeadType, StateRow } from "@/types/database";
-import type { DuplicateLeadInfo } from "@/app/(app)/leads/actions";
+import { checkLeadPhone } from "@/app/(app)/leads/actions";
+import type { CheckLeadPhoneResult, DuplicateLeadInfo } from "@/app/(app)/leads/actions";
 import { CountryDialCodeSelect, parseDialCode } from "./country-dial-code-select";
 import type { CountryItem } from "./country-dial-code-select";
 
@@ -49,6 +50,10 @@ export function LeadForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [createLocalPhone, setCreateLocalPhone] = useState("");
+  const [phoneCheck, setPhoneCheck] = useState<CheckLeadPhoneResult | null>(null);
+  const [checkingPhone, setCheckingPhone] = useState(false);
+  const phoneCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [duplicateCreator, setDuplicateCreator] = useState<
     DuplicateLeadInfo["creator"] | null
   >(null);
@@ -99,6 +104,22 @@ export function LeadForm({
   function updateAuxCountry(key: string, c: CountryItem) {
     setAuxPhones((prev) => prev.map((p) => (p.key === key ? { ...p, country: c } : p)));
   }
+
+  useEffect(() => {
+    if (mode !== "create") return;
+    setPhoneCheck(null);
+    if (phoneCheckTimer.current) clearTimeout(phoneCheckTimer.current);
+    const trimmed = createLocalPhone.trim();
+    if (!trimmed) { setCheckingPhone(false); return; }
+    setCheckingPhone(true);
+    phoneCheckTimer.current = setTimeout(async () => {
+      const result = await checkLeadPhone(country.dialCode + trimmed);
+      setCheckingPhone(false);
+      if ("error" in result) return;
+      setPhoneCheck(result);
+    }, 500);
+    return () => { if (phoneCheckTimer.current) clearTimeout(phoneCheckTimer.current); };
+  }, [createLocalPhone, country, mode]);
 
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -182,9 +203,31 @@ export function LeadForm({
                     type="tel"
                     className="input flex-1"
                     placeholder="7xxxxxxx"
+                    value={createLocalPhone}
+                    onChange={(e) => setCreateLocalPhone(e.target.value)}
                   />
                 </div>
               </Field>
+              {checkingPhone && (
+                <p className="mt-1.5 flex items-center gap-1 text-xs text-(--color-ink-soft)">
+                  <Loader2 size={12} className="animate-spin" /> Verificando…
+                </p>
+              )}
+              {!checkingPhone && phoneCheck?.available === false && phoneCheck.reason === "duplicate" && (
+                <div className="mt-1.5 space-y-1">
+                  <p className="text-sm text-(--color-rust)">
+                    Este número ya pertenece a{" "}
+                    <strong>{phoneCheck.existing_lead?.full_name}</strong>{" "}
+                    ({phoneCheck.existing_lead?.type === "client" ? "Cliente" : "Prospecto"}),
+                    registrado por {phoneCheck.creator?.full_name}.
+                  </p>
+                  {phoneCheck.is_mine && phoneCheck.existing_lead && (
+                    <a href={`/leads/${phoneCheck.existing_lead.id}`} className="btn btn-ghost btn-sm">
+                      Abrir lead
+                    </a>
+                  )}
+                </div>
+              )}
               {phoneError && (
                 <div className="mt-1.5 space-y-1">
                   <p className="text-sm text-(--color-rust)">{phoneError}</p>
@@ -403,7 +446,11 @@ export function LeadForm({
       {error && <p className="text-sm text-(--color-rust)">{error}</p>}
 
       <div className="flex gap-2 border-t border-(--color-line) pt-4">
-        <button type="submit" disabled={saving} className="btn btn-copper">
+        <button
+          type="submit"
+          disabled={saving || (mode === "create" && phoneCheck?.available === false)}
+          className="btn btn-copper"
+        >
           {saving && <Loader2 size={15} className="animate-spin" />}
           {mode === "create" ? "Crear lead" : "Guardar cambios"}
         </button>

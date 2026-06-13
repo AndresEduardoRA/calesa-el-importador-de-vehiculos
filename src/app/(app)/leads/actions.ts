@@ -38,6 +38,25 @@ export type DuplicateLeadInfo = {
   creator: { full_name: string; phone: string | null; email: string };
 };
 
+export type CheckLeadPhoneResult = {
+  available: boolean;
+  reason?: "duplicate";
+  existing_lead?: { id: string; full_name: string; type: string };
+  creator?: { full_name: string };
+  is_mine?: boolean;
+};
+
+export async function checkLeadPhone(
+  phone: string,
+): Promise<CheckLeadPhoneResult | { error: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("check_lead_phone", {
+    p_phone: phone,
+  });
+  if (error) return { error: error.message };
+  return data as unknown as CheckLeadPhoneResult;
+}
+
 async function syncAuxPhones(
   supabase: Awaited<ReturnType<typeof createClient>>,
   leadId: string,
