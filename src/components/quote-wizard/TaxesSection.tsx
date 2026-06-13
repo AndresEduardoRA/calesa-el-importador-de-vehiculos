@@ -18,9 +18,9 @@ export function TaxesSection({
 
   return (
     <div className="mt-6">
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+      {/* <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
         Impuestos bolivianos
-      </p>
+      </p> */}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <XCell
@@ -80,21 +80,6 @@ export function TaxesSection({
           formulaHint="Editar monto ICE en USD (recalcula el %)"
           onHelp={onShowTax}
         />
-      </div>
-
-      <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
-        <span>
-          GA:{" "}
-          <span className="font-mono">{fmtUsd(computed.computed_tax_ga)}</span>
-        </span>
-        <span>
-          ICE:{" "}
-          <span className="font-mono">{fmtUsd(computed.computed_tax_ice)}</span>
-        </span>
-        <span>
-          IVA:{" "}
-          <span className="font-mono">{fmtUsd(computed.computed_tax_iva)}</span>
-        </span>
       </div>
     </div>
   );

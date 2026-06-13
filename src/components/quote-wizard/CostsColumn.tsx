@@ -60,9 +60,9 @@ export function CostsColumn({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+      {/* <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
         Remate y costos USA
-      </p>
+      </p> */}
 
       {/* Subasta */}
       <XCell
@@ -110,9 +110,9 @@ export function CostsColumn({
 
       {/* Tipo de vehículo */}
       <div>
-        <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft)">
+        {/* <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft)">
           Tipo de vehículo
-        </p>
+        </p> */}
         <div className="flex flex-wrap gap-2">
           {VEHICLE_TYPES.map(({ key, label }) => (
             <button

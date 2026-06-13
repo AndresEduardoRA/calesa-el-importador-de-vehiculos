@@ -22,9 +22,9 @@ export function ReferenceColumn({
   return (
     <div className="flex flex-col justify-between gap-6">
       <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+        {/* <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
           Referencia / CIF
-        </p>
+        </p> */}
 
         {/* Tipos de cambio */}
         <div className="grid grid-cols-2 gap-3">

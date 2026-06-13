@@ -3,10 +3,14 @@
 import { useRef, useState } from "react";
 import {
   ChevronRight,
+  FileCheck,
   FileText,
   Loader2,
   PenLine,
   Pencil,
+  Receipt,
+  User,
+  UserCheck,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -15,13 +19,9 @@ import { LeadCombobox } from "./LeadCombobox";
 
 import type { WizardState } from "./types";
 import type { WizardUpdate } from "./wizard-view-types";
+import { Modal } from "../modal";
 
 type SelectedLead = { id: string; name: string } | null;
-
-const QUOTE_KINDS = [
-  { key: "preliminary", label: "Preventa" },
-  { key: "final", label: "Final (con invoice)" },
-] as const;
 
 export function isAuctionUrl(input: string): boolean {
   return (
@@ -42,6 +42,7 @@ interface VehicleSectionProps {
   // ---
   title: string;
   linkedVehicle: LinkedVehicle | null;
+  vehicleIncomplete?: boolean;
   searchResults: SearchResult[];
   isSearching: boolean;
   pendingAuctionUrl: string | null;
@@ -65,6 +66,7 @@ export function VehicleSection({
   // ---
   title,
   linkedVehicle,
+  vehicleIncomplete,
   searchResults,
   isSearching,
   pendingAuctionUrl,
@@ -80,6 +82,8 @@ export function VehicleSection({
   onSaveTitleOnly,
 }: VehicleSectionProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const trimmed = title.trim();
@@ -89,6 +93,16 @@ export function VehicleSection({
     dropdownOpen && !linkedVehicle && trimmed.length >= 2 && !isUrl;
   const hasDropdownContent =
     isSearching || searchResults.length > 0 || trimmed.length >= 2;
+
+  const isFinal = state.kind === "final";
+  const invoiceComplete =
+    isFinal &&
+    Boolean(
+      state.invoice_number &&
+      state.invoice_date &&
+      state.invoice_amount_usd &&
+      state.invoice_url,
+    );
 
   function handleBlur(e: React.FocusEvent) {
     if (dropdownRef.current?.contains(e.relatedTarget as Node)) return;
@@ -117,103 +131,82 @@ export function VehicleSection({
 
       {/* ── Título ──────────────────────────────────────────────────────── */}
       <div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft) mb-3">
-            Título de cotización
-          </p>
-
-          <div>
-            <div className="card p-5 space-y-3">
-              <h2 className="font-semibold">Cliente / lead (opcional)</h2>
-              <LeadCombobox value={selectedLead} onChange={onLeadChange} />
-
-              {/* Tipo de cotización */}
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft)">
-                  Tipo de cotización
-                </p>
-                <div className="flex gap-2">
-                  {QUOTE_KINDS.map(({ key, label }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => update({ kind: key })}
-                      className={cn(
-                        "rounded-full border px-3 py-1 text-sm font-medium transition-colors",
-                        state.kind === key
-                          ? "border-(--color-copper) bg-(--color-copper) text-white"
-                          : "border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Datos de invoice — solo cuando kind === "final" */}
-              {state.kind === "final" && (
-                <div className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-4 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                    Datos de invoice
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="label">N° Invoice</label>
-                      <input
-                        className="input"
-                        placeholder="INV-12345"
-                        value={state.invoice_number}
-                        onChange={(e) =>
-                          update({ invoice_number: e.target.value })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="label">Fecha invoice</label>
-                      <input
-                        className="input"
-                        type="date"
-                        value={state.invoice_date}
-                        onChange={(e) =>
-                          update({ invoice_date: e.target.value })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="label">Monto invoice (USD)</label>
-                      <input
-                        className="input"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="0.00"
-                        value={state.invoice_amount_usd ?? ""}
-                        onChange={(e) =>
-                          update({
-                            invoice_amount_usd: e.target.value
-                              ? Number(e.target.value)
-                              : null,
-                          })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <label className="label">URL invoice</label>
-                      <input
-                        className="input"
-                        type="url"
-                        placeholder="https://…"
-                        value={state.invoice_url}
-                        onChange={(e) =>
-                          update({ invoice_url: e.target.value })
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
+        <div className="flex flex-row-reverseCotizador de importación items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            {/* <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+              Título de cotización
+            </p> */}
+            {/* Switch preventa / final */}
+            <button
+              type="button"
+              onClick={() =>
+                update({
+                  kind: state.kind === "preliminary" ? "final" : "preliminary",
+                })
+              }
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                state.kind === "preliminary"
+                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                  : "border-green-200 bg-green-50 text-green-700",
               )}
-            </div>
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  state.kind === "preliminary" ? "bg-blue-500" : "bg-green-500",
+                )}
+              />
+
+              <span>{state.kind === "preliminary" ? "Preventa" : "Final"}</span>
+            </button>
+          </div>
+
+          {/* Toolbar: cliente + switch + invoice */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Client button */}
+            <button
+              type="button"
+              onClick={() => setClientModalOpen(true)}
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                selectedLead
+                  ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
+                  : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+              )}
+            >
+              {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
+              <span className="max-w-35 truncate">
+                {selectedLead ? selectedLead.name : "Sin cliente"}
+              </span>
+              {!selectedLead && (
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+              )}
+            </button>
+
+            {/* Invoice button — solo cuando kind === "final" */}
+            {isFinal && (
+              <button
+                type="button"
+                onClick={() => setInvoiceModalOpen(true)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                  invoiceComplete
+                    ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
+                    : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+                )}
+              >
+                {invoiceComplete ? (
+                  <FileCheck size={14} />
+                ) : (
+                  <Receipt size={14} />
+                )}
+                <span>Invoice</span>
+                {!invoiceComplete && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+                )}
+              </button>
+            )}
           </div>
         </div>
 
@@ -229,7 +222,7 @@ export function VehicleSection({
               "focus-within:ring-1 focus-within:ring-(--color-copper)",
             )}
           >
-            {/* Floating label — same mechanic as XCell */}
+            {/* Floating label */}
             <span
               className={cn(
                 "pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out",
@@ -409,15 +402,31 @@ export function VehicleSection({
               <p className="mt-0.5 text-xs text-(--color-ink-faint)">
                 El título es editable arriba. El ID del vehículo se mantiene.
               </p>
+              {vehicleIncomplete && (
+                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-orange-500">
+                  <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                  Faltan datos del vehículo
+                </p>
+              )}
             </div>
             <div className="flex shrink-0 gap-1">
               <button
                 type="button"
                 onClick={onEditVehicle}
-                className="btn btn-ghost btn-sm"
-                title="Editar vehículo"
+                className={cn(
+                  "btn btn-ghost btn-sm relative",
+                  vehicleIncomplete && "text-orange-500",
+                )}
+                title={
+                  vehicleIncomplete
+                    ? "Editar vehículo (faltan datos)"
+                    : "Editar vehículo"
+                }
               >
                 <Pencil size={14} />
+                {vehicleIncomplete && (
+                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-orange-500 ring-1 ring-(--color-surface)" />
+                )}
               </button>
               <button
                 type="button"
@@ -431,6 +440,176 @@ export function VehicleSection({
           </div>
         )}
       </div>
+
+      {/* ── Modal: asignar cliente ───────────────────────────────────────── */}
+      <Modal
+        open={clientModalOpen}
+        onClose={() => setClientModalOpen(false)}
+        title="Asignar cliente / lead"
+        size="md"
+      >
+        <LeadCombobox
+          value={selectedLead}
+          onChange={(lead) => {
+            onLeadChange(lead);
+            if (lead) setClientModalOpen(false);
+          }}
+        />
+        {selectedLead && (
+          <button
+            type="button"
+            onClick={() => {
+              onLeadChange(null);
+              setClientModalOpen(false);
+            }}
+            className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
+          >
+            Quitar cliente asignado
+          </button>
+        )}
+      </Modal>
+
+      {/* ── Modal: datos de invoice ──────────────────────────────────────── */}
+      <Modal
+        open={invoiceModalOpen}
+        onClose={() => setInvoiceModalOpen(false)}
+        title="Datos de invoice"
+        size="sm"
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="label">N° Invoice</label>
+            <input
+              className="input"
+              placeholder="INV-12345"
+              value={state.invoice_number}
+              onChange={(e) => update({ invoice_number: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label">Fecha invoice</label>
+            <input
+              className="input"
+              type="date"
+              value={state.invoice_date}
+              onChange={(e) => update({ invoice_date: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="label">Monto invoice (USD)</label>
+            <input
+              className="input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              value={state.invoice_amount_usd ?? ""}
+              onChange={(e) =>
+                update({
+                  invoice_amount_usd: e.target.value
+                    ? Number(e.target.value)
+                    : null,
+                })
+              }
+            />
+          </div>
+          <div>
+            <label className="label">URL invoice</label>
+            <input
+              className="input"
+              type="url"
+              placeholder="https://…"
+              value={state.invoice_url}
+              onChange={(e) => update({ invoice_url: e.target.value })}
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setInvoiceModalOpen(false)}
+          className="btn btn-copper mt-4 w-full"
+        >
+          Listo
+        </button>
+      </Modal>
+      {/* {invoiceModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-4"
+          onClick={() => setInvoiceModalOpen(false)}
+        >
+          <div className="fixed inset-0 bg-black/40" />
+          <div
+            className="relative z-10 w-full max-w-sm rounded-2xl bg-(--color-surface) p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-semibold">Datos de invoice</h3>
+              <button
+                type="button"
+                onClick={() => setInvoiceModalOpen(false)}
+                className="btn btn-ghost btn-sm"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="label">N° Invoice</label>
+                <input
+                  className="input"
+                  placeholder="INV-12345"
+                  value={state.invoice_number}
+                  onChange={(e) => update({ invoice_number: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Fecha invoice</label>
+                <input
+                  className="input"
+                  type="date"
+                  value={state.invoice_date}
+                  onChange={(e) => update({ invoice_date: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="label">Monto invoice (USD)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={state.invoice_amount_usd ?? ""}
+                  onChange={(e) =>
+                    update({
+                      invoice_amount_usd: e.target.value
+                        ? Number(e.target.value)
+                        : null,
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <label className="label">URL invoice</label>
+                <input
+                  className="input"
+                  type="url"
+                  placeholder="https://…"
+                  value={state.invoice_url}
+                  onChange={(e) => update({ invoice_url: e.target.value })}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInvoiceModalOpen(false)}
+              className="btn btn-copper mt-4 w-full"
+            >
+              Listo
+            </button>
+          </div>
+        </div>
+      )} */}
     </>
   );
 }

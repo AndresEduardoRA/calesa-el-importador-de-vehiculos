@@ -103,9 +103,9 @@ export default async function NuevoPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        kicker="Nueva cotización"
+        // kicker="Nueva cotización"
         title="Cotizador de importación"
-        subtitle="Calcula el costo total de importar un vehículo. Todos los valores son editables antes de guardar."
+        // subtitle="Calcula el costo total de importar un vehículo. Todos los valores son editables antes de guardar."
       />
       {settings ? (
         <QuoteWizard
