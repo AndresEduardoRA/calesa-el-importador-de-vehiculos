@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { HelpCircle, RotateCcw } from "lucide-react";
 import { fmtUsd, cn } from "@/lib/utils";
 
 type XMode = "view" | "edit" | "formula";
@@ -19,6 +19,7 @@ export function XCell({
   inputStep,
   color,
   label,
+  onHelp,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -33,6 +34,7 @@ export function XCell({
   inputStep?: number;
   color?: "yellow" | "green";
   label?: string;
+  onHelp?: () => void;
 }) {
   const [mode, setMode] = useState<XMode>("view");
   const [draft, setDraft] = useState<string | null>(null);
@@ -153,6 +155,18 @@ export function XCell({
             </button>
           )}
         </>
+      )}
+
+      {/* Botón de ayuda */}
+      {onHelp && !editing && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onHelp(); }}
+          title="Ver tabla de referencia"
+          className="mr-1 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
+        >
+          <HelpCircle size={13} />
+        </button>
       )}
 
       {/* Botón de reset */}

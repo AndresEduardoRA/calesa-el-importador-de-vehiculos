@@ -22,6 +22,9 @@ import type {
   WizardState,
 } from "./types";
 import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
+import { TransportModal } from "./TransportModal";
+import { FobModal } from "./FobModal";
+import { TaxModal } from "./TaxModal";
 import { VehicleSection, isAuctionUrl } from "./VehicleSection";
 import { LeadCombobox } from "./LeadCombobox";
 import { XCell } from "./XCell";
@@ -70,6 +73,9 @@ export function QuoteWizard({
   const [showEditModal, setShowEditModal] = useState(false);
   const [editDefaults, setEditDefaults] = useState<VehicleFormDefaults | null>(null);
   const [editLoading, setEditLoading] = useState(false);
+  const [showTransportModal, setShowTransportModal] = useState(false);
+  const [showFobModal, setShowFobModal] = useState(false);
+  const [showTaxModal, setShowTaxModal] = useState(false);
   const autoSavingRef = useRef(false);
 
   const scraping = useScrapingStore();
@@ -367,6 +373,7 @@ export function QuoteWizard({
                   value={state.fob_or_msrp}
                   onChange={(v) => update({ fob_or_msrp: v })}
                   color="yellow"
+                  onHelp={() => setShowFobModal(true)}
                 />
               )}
 
@@ -532,6 +539,7 @@ export function QuoteWizard({
                 value={state.transport}
                 onChange={(v) => update({ transport: v })}
                 color="green"
+                onHelp={() => setShowTransportModal(true)}
               />
               <XCell
                 label="Comisión"
@@ -613,6 +621,7 @@ export function QuoteWizard({
               }
               formulaFormat="usd"
               formulaHint="Editar monto GA en USD (recalcula el %)"
+              onHelp={() => setShowTaxModal(true)}
             />
             <XCell
               label="IVA %"
@@ -630,6 +639,7 @@ export function QuoteWizard({
               }}
               formulaFormat="usd"
               formulaHint="Editar monto IVA en USD (recalcula el %)"
+              onHelp={() => setShowTaxModal(true)}
             />
             <XCell
               label="ICE %"
@@ -648,6 +658,7 @@ export function QuoteWizard({
               }}
               formulaFormat="usd"
               formulaHint="Editar monto ICE en USD (recalcula el %)"
+              onHelp={() => setShowTaxModal(true)}
             />
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
@@ -952,6 +963,29 @@ export function QuoteWizard({
           onClose={() => setShowManualModal(false)}
         />
       )}
+
+      {/* ── Modal precios de transporte ─────────────────────────────────── */}
+      <TransportModal
+        open={showTransportModal}
+        onClose={() => setShowTransportModal(false)}
+        isChile={isUsaChile}
+        onSelect={(price) => update({ transport: price })}
+      />
+
+      {/* ── Modal ayuda FOB / MSRP ───────────────────────────────────────── */}
+      <FobModal
+        open={showFobModal}
+        onClose={() => setShowFobModal(false)}
+      />
+
+      {/* ── Modal referencia de impuestos ────────────────────────────────── */}
+      <TaxModal
+        open={showTaxModal}
+        onClose={() => setShowTaxModal(false)}
+        onSelectGa={(v) => update({ ga_percent: v })}
+        onSelectIva={(v) => update({ iva_percent: v })}
+        onSelectIce={(v) => update({ ice_percent: v })}
+      />
 
       {/* ── Modal editar vehículo vinculado ──────────────────────────────── */}
       {showEditModal && state.linkedVehicle && editDefaults && (
