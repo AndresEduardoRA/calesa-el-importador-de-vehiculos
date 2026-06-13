@@ -1,10 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
-import { createVehicleFromForm } from "@/app/(app)/cotizaciones/nuevo/actions";
+import {
+  createVehicleFromForm,
+  updateVehicleFromForm,
+} from "@/app/(app)/cotizaciones/nuevo/actions";
 import { VehicleFormCards, type VehicleFormDefaults } from "@/components/vehicle-form-cards";
+import { Modal } from "@/components/modal";
 import type { LinkedVehicle } from "./types";
 
 function scrapedToDefaults(lot: string, data?: CopartScrapedData): VehicleFormDefaults {
@@ -36,12 +40,16 @@ export function ScrapedVehicleModal({
   lot,
   data,
   sourceUrl,
+  vehicleId,
+  editDefaults,
   onSave,
   onClose,
 }: {
   lot: string;
   data?: CopartScrapedData;
   sourceUrl?: string;
+  vehicleId?: string;
+  editDefaults?: VehicleFormDefaults;
   onSave: (vehicle: LinkedVehicle) => void;
   onClose: () => void;
 }) {
@@ -50,8 +58,13 @@ export function ScrapedVehicleModal({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const defaults = scrapedToDefaults(lot, data);
-  const title = data ? "Confirmar vehículo importado" : "Crear vehículo manualmente";
+  const defaults = editDefaults ?? scrapedToDefaults(lot, data);
+  const isEdit = !!vehicleId;
+  const modalTitle = isEdit
+    ? "Editar vehículo"
+    : data
+      ? "Confirmar vehículo importado"
+      : "Crear vehículo manualmente";
 
   async function handleSave(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -66,55 +79,59 @@ export function ScrapedVehicleModal({
 
     setSaving(true);
     setError(null);
-    const res = await createVehicleFromForm(fd, sourceUrl);
-    setSaving(false);
 
-    if (res.error) { setError(res.error); return; }
+    let id: string | undefined;
+    if (isEdit) {
+      const res = await updateVehicleFromForm(vehicleId!, fd);
+      if (res.error) { setError(res.error); setSaving(false); return; }
+      id = vehicleId;
+    } else {
+      const res = await createVehicleFromForm(fd, sourceUrl);
+      if (res.error) { setError(res.error); setSaving(false); return; }
+      id = res.id;
+    }
+
+    setSaving(false);
     const imageUrl = (fd.get("image_url") as string) || null;
-    onSave({ id: res.id!, lot: lotVal, name: nameVal, image_url: imageUrl });
+    onSave({ id: id!, lot: lotVal, name: nameVal, image_url: imageUrl });
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-8">
-      <div className="w-full max-w-2xl rounded-xl border border-(--color-line) bg-(--color-paper) shadow-xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-(--color-line) p-4">
-          <h2 className="font-semibold">{title}</h2>
-          <button onClick={onClose} className="btn btn-ghost btn-sm">
-            <X size={14} />
-          </button>
+    <Modal open={true} onClose={onClose} title={modalTitle} size="lg">
+      <form ref={formRef} onSubmit={handleSave}>
+        <div className="max-h-[65vh] overflow-y-auto space-y-4 pb-2">
+          <VehicleFormCards
+            defaults={defaults}
+            fieldErrors={fieldErrors}
+            onClearError={(k) =>
+              setFieldErrors((prev) => {
+                const { [k]: _, ...rest } = prev;
+                return rest;
+              })
+            }
+            showTimezoneNote={!!data && !isEdit}
+          />
+          {error && <p className="text-sm text-(--color-rust)">{error}</p>}
         </div>
 
-        <form ref={formRef} onSubmit={handleSave}>
-          <div className="max-h-[70vh] overflow-y-auto p-5 space-y-4">
-            <VehicleFormCards
-              defaults={defaults}
-              fieldErrors={fieldErrors}
-              onClearError={(k) => setFieldErrors((prev) => { const { [k]: _, ...rest } = prev; return rest; })}
-              showTimezoneNote={!!data}
-            />
-            {error && <p className="text-sm text-(--color-rust)">{error}</p>}
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-(--color-line) p-4">
-            <button type="button" onClick={onClose} className="btn btn-ghost">
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn btn-copper gap-1.5"
-            >
-              {saving ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Check size={14} />
-              )}
-              Guardar y vincular
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="mt-2 flex justify-end gap-2 border-t border-(--color-line) -mx-4 px-4 pt-3">
+          <button type="button" onClick={onClose} className="btn btn-ghost">
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn btn-copper gap-1.5"
+          >
+            {saving ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Check size={14} />
+            )}
+            {isEdit ? "Guardar cambios" : "Guardar y vincular"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

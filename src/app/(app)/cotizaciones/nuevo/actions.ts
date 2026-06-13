@@ -155,6 +155,134 @@ export async function createVehicleFromScrapedData(
   return { id: data.id };
 }
 
+// ── Fetch vehicle for editing in the quote wizard ──────────────────────────
+
+export async function fetchVehicleById(id: string): Promise<{
+  error?: string;
+  lot?: string;
+  name?: string;
+  year?: string;
+  transmission?: string;
+  color?: string;
+  mileage?: string;
+  location?: string;
+  engine_type?: string;
+  drivetrain?: string;
+  fuel_type?: string;
+  title_code?: string;
+  run_and_drive?: string;
+  image_url?: string;
+  image_url_2?: string;
+  image_url_3?: string;
+  image_url_4?: string;
+  image_url_5?: string;
+  auction_date?: string;
+  auction_end_at?: string;
+  auction_note?: string;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("vehicles")
+    .select(
+      "lot, name, year, transmission, color, mileage, location, engine_type, drivetrain, fuel_type, title_code, run_and_drive, image_url, image_url_2, image_url_3, image_url_4, image_url_5, auction_date, auction_end_at, auction_note",
+    )
+    .eq("id", id)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) return { error: error.message };
+  if (!data) return { error: "Vehículo no encontrado." };
+  return {
+    lot: data.lot,
+    name: data.name,
+    year: data.year != null ? String(data.year) : undefined,
+    transmission: data.transmission ?? undefined,
+    color: data.color ?? undefined,
+    mileage: data.mileage != null ? String(data.mileage) : undefined,
+    location: data.location ?? undefined,
+    engine_type: data.engine_type ?? undefined,
+    drivetrain: data.drivetrain ?? undefined,
+    fuel_type: data.fuel_type ?? undefined,
+    title_code: data.title_code ?? undefined,
+    run_and_drive: data.run_and_drive != null ? String(data.run_and_drive) : undefined,
+    image_url: data.image_url ?? undefined,
+    image_url_2: data.image_url_2 ?? undefined,
+    image_url_3: data.image_url_3 ?? undefined,
+    image_url_4: data.image_url_4 ?? undefined,
+    image_url_5: data.image_url_5 ?? undefined,
+    auction_date: data.auction_date ?? undefined,
+    auction_end_at: data.auction_end_at ?? undefined,
+    auction_note: data.auction_note ?? undefined,
+  };
+}
+
+// ── Update vehicle from form data (quote wizard edit modal) ─────────────────
+
+export async function updateVehicleFromForm(
+  id: string,
+  formData: FormData,
+): Promise<{ error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const fd = (key: string) => {
+    const v = formData.get(key);
+    return typeof v === "string" && v.trim() ? v.trim() : null;
+  };
+  const fdNum = (key: string) => {
+    const v = fd(key);
+    if (!v) return null;
+    const n = Number(v);
+    return isFinite(n) ? n : null;
+  };
+
+  const lot = fd("lot");
+  const name = fd("name");
+  if (!lot) return { error: "El lote es obligatorio." };
+  if (!name) return { error: "El nombre es obligatorio." };
+
+  const rad = fd("run_and_drive");
+  const runAndDrive = rad === "true" ? true : rad === "false" ? false : null;
+
+  const { error } = await supabase
+    .from("vehicles")
+    .update({
+      lot,
+      name,
+      year: fdNum("year"),
+      color: fd("color"),
+      transmission: fd("transmission") as
+        | "automatic"
+        | "manual"
+        | "cvt"
+        | "other"
+        | null,
+      mileage: fdNum("mileage"),
+      location: fd("location"),
+      engine_type: fd("engine_type"),
+      drivetrain: fd("drivetrain"),
+      fuel_type: fd("fuel_type"),
+      title_code: fd("title_code"),
+      run_and_drive: runAndDrive,
+      image_url: fd("image_url"),
+      image_url_2: fd("image_url_2"),
+      image_url_3: fd("image_url_3"),
+      image_url_4: fd("image_url_4"),
+      image_url_5: fd("image_url_5"),
+      auction_date: fd("auction_date"),
+      auction_end_at: fd("auction_end_at"),
+      auction_note: fd("auction_note"),
+      updated_by: user.id,
+    })
+    .eq("id", id);
+
+  if (error) return { error: error.message };
+  revalidatePath(`/vehiculos/${id}`);
+  return {};
+}
+
 // ── Create vehicle from form data (quote wizard modal) ──────────────────────
 
 export async function createVehicleFromForm(

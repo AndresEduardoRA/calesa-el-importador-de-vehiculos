@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronRight, FileText, Loader2, PenLine, X } from "lucide-react";
+import { ChevronRight, FileText, Loader2, PenLine, Pencil, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { LinkedVehicle } from "./types";
 
@@ -29,6 +29,7 @@ interface VehicleSectionProps {
   onStartScraping: () => void;
   onOpenManual: () => void;
   onUnlinkVehicle: () => void;
+  onEditVehicle: () => void;
   onShowScrapedModal: () => void;
   onSaveTitleOnly: () => void;
 }
@@ -46,6 +47,7 @@ export function VehicleSection({
   onStartScraping,
   onOpenManual,
   onUnlinkVehicle,
+  onEditVehicle,
   onShowScrapedModal,
   onSaveTitleOnly,
 }: VehicleSectionProps) {
@@ -284,14 +286,24 @@ export function VehicleSection({
                 El título es editable arriba. El ID del vehículo se mantiene.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onUnlinkVehicle}
-              className="btn btn-ghost btn-sm shrink-0"
-              title="Desvincular"
-            >
-              <X size={14} />
-            </button>
+            <div className="flex shrink-0 gap-1">
+              <button
+                type="button"
+                onClick={onEditVehicle}
+                className="btn btn-ghost btn-sm"
+                title="Editar vehículo"
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={onUnlinkVehicle}
+                className="btn btn-ghost btn-sm"
+                title="Desvincular"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>

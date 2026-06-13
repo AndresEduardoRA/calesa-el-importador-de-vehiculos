@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useCallback } from "react";
+import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { ChevronDown, ChevronUp, Loader2, RotateCcw, Save } from "lucide-react";
 import { computeQuote } from "@/lib/quote";
 import { fmtUsd, fmtBob, cn } from "@/lib/utils";
@@ -9,7 +9,11 @@ import { useScrapingStore } from "@/lib/stores/scraping-store";
 import {
   saveQuote,
   searchVehicles,
+  lookupVehicleByLot,
+  createVehicleFromScrapedData,
+  fetchVehicleById,
 } from "@/app/(app)/cotizaciones/nuevo/actions";
+import type { VehicleFormDefaults } from "@/components/vehicle-form-cards";
 import { initState, makeDefaults, toQuoteInputs, extractLot } from "./utils";
 import type {
   LinkedVehicle,
@@ -63,6 +67,10 @@ export function QuoteWizard({
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editDefaults, setEditDefaults] = useState<VehicleFormDefaults | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const autoSavingRef = useRef(false);
 
   const scraping = useScrapingStore();
   const computed = useMemo(() => computeQuote(toQuoteInputs(state)), [state]);
@@ -117,6 +125,41 @@ export function QuoteWizard({
   const scrapingDone =
     scraping.status === "done" && scraping.data != null && !state.linkedVehicle;
 
+  // Auto-guardar vehículo al terminar el scraping
+  useEffect(() => {
+    if (!scrapingDone || autoSavingRef.current) return;
+    autoSavingRef.current = true;
+    const lot = extractLot(state.lotOrUrl);
+    const sourceUrl = state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined;
+    const data = scraping.data!;
+    createVehicleFromScrapedData(lot, data, sourceUrl).then((res) => {
+      autoSavingRef.current = false;
+      if (res.error || !res.id) {
+        setShowScrapedModal(true);
+        return;
+      }
+      const vehicle: LinkedVehicle = {
+        id: res.id,
+        lot,
+        name: data.name ?? "",
+        image_url: data.images?.[0] ?? null,
+      };
+      update({ linkedVehicle: vehicle, title: vehicle.name, lotOrUrl: vehicle.lot });
+      scraping.reset();
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrapingDone]);
+
+  async function handleEditVehicle() {
+    if (!state.linkedVehicle) return;
+    setEditLoading(true);
+    const res = await fetchVehicleById(state.linkedVehicle.id);
+    setEditLoading(false);
+    if (res.error) return;
+    setEditDefaults(res as VehicleFormDefaults);
+    setShowEditModal(true);
+  }
+
   const runSearch = useCallback(async (query: string) => {
     setIsSearching(true);
     const { vehicles } = await searchVehicles(query);
@@ -129,10 +172,25 @@ export function QuoteWizard({
     if (searchTimer.current) clearTimeout(searchTimer.current);
 
     if (isAuctionUrl(value)) {
-      setPendingAuctionUrl(value);
       update({ lotOrUrl: value, title: value });
       setSearchResults([]);
-      setIsSearching(false);
+
+      const lot = extractLot(value);
+      if (/^\d{6,}$/.test(lot)) {
+        setIsSearching(true);
+        lookupVehicleByLot(lot).then(({ vehicle }) => {
+          setIsSearching(false);
+          if (vehicle) {
+            update({ linkedVehicle: vehicle, title: vehicle.name, lotOrUrl: vehicle.lot });
+            setPendingAuctionUrl(null);
+          } else {
+            setPendingAuctionUrl(value);
+          }
+        });
+      } else {
+        setIsSearching(false);
+        setPendingAuctionUrl(value);
+      }
       return;
     }
 
@@ -260,6 +318,7 @@ export function QuoteWizard({
           onStartScraping={handleStartScraping}
           onOpenManual={handleOpenManual}
           onUnlinkVehicle={() => update({ linkedVehicle: null, lotOrUrl: "" })}
+          onEditVehicle={handleEditVehicle}
           onShowScrapedModal={() => setShowScrapedModal(true)}
           onSaveTitleOnly={() => update({ linkedVehicle: null })}
         />
@@ -556,23 +615,6 @@ export function QuoteWizard({
               formulaHint="Editar monto GA en USD (recalcula el %)"
             />
             <XCell
-              label="ICE %"
-              value={state.ice_percent}
-              onChange={(v) => update({ ice_percent: v })}
-              defaultValue={defaults.ice_percent}
-              format="pct"
-              inputStep={0.001}
-              formulaValue={computed.computed_tax_ice}
-              onFormulaChange={(v) => {
-                const base = computed.computed_cif + computed.computed_tax_ga;
-                update({
-                  ice_percent: base > 0 ? v / base : state.ice_percent,
-                });
-              }}
-              formulaFormat="usd"
-              formulaHint="Editar monto ICE en USD (recalcula el %)"
-            />
-            <XCell
               label="IVA %"
               value={state.iva_percent}
               onChange={(v) => update({ iva_percent: v })}
@@ -588,6 +630,24 @@ export function QuoteWizard({
               }}
               formulaFormat="usd"
               formulaHint="Editar monto IVA en USD (recalcula el %)"
+            />
+            <XCell
+              label="ICE %"
+              value={state.ice_percent}
+              onChange={(v) => update({ ice_percent: v })}
+              defaultValue={defaults.ice_percent}
+              format="pct"
+              color="green"
+              inputStep={0.001}
+              formulaValue={computed.computed_tax_ice}
+              onFormulaChange={(v) => {
+                const base = computed.computed_cif + computed.computed_tax_ga;
+                update({
+                  ice_percent: base > 0 ? v / base : state.ice_percent,
+                });
+              }}
+              formulaFormat="usd"
+              formulaHint="Editar monto ICE en USD (recalcula el %)"
             />
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
@@ -890,6 +950,28 @@ export function QuoteWizard({
             setShowManualModal(false);
           }}
           onClose={() => setShowManualModal(false)}
+        />
+      )}
+
+      {/* ── Modal editar vehículo vinculado ──────────────────────────────── */}
+      {showEditModal && state.linkedVehicle && editDefaults && (
+        <ScrapedVehicleModal
+          lot={state.linkedVehicle.lot}
+          vehicleId={state.linkedVehicle.id}
+          editDefaults={editDefaults}
+          onSave={(vehicle) => {
+            setState((p) => ({
+              ...p,
+              linkedVehicle: vehicle,
+              title: p.title === p.linkedVehicle?.name ? vehicle.name : p.title,
+            }));
+            setShowEditModal(false);
+            setEditDefaults(null);
+          }}
+          onClose={() => {
+            setShowEditModal(false);
+            setEditDefaults(null);
+          }}
         />
       )}
     </div>
