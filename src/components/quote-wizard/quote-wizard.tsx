@@ -87,6 +87,11 @@ export function QuoteWizard({
       {/* ── Formulario principal ─────────────────────────────────────────── */}
       <div className="card p-5">
         <VehicleSection
+          state={state}
+          update={update}
+          selectedLead={selectedLead}
+          onLeadChange={handleLeadChange}
+          // ---
           title={state.title}
           linkedVehicle={state.linkedVehicle}
           searchResults={vehicle.searchResults}
@@ -140,10 +145,6 @@ export function QuoteWizard({
 
       {/* ── Cliente y guardar ────────────────────────────────────────────── */}
       <ClientSaveSection
-        state={state}
-        update={update}
-        selectedLead={selectedLead}
-        onLeadChange={handleLeadChange}
         saving={saving}
         saveError={saveError}
         onSave={handleSave}
