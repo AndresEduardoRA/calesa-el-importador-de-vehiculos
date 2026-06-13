@@ -1,0 +1,92 @@
+import { ScrapedVehicleModal } from "./ScrapedVehicleModal";
+import { TransportModal } from "./TransportModal";
+import { FobModal } from "./FobModal";
+import { TaxModal } from "./TaxModal";
+import { extractLot } from "./utils";
+import type { WizardState } from "./types";
+import type { WizardUpdate } from "./wizard-view-types";
+import type { useVehicleSearch } from "./useQuoteWizard";
+
+interface ToggleModal {
+  open: boolean;
+  onClose: () => void;
+}
+
+interface QuoteModalsProps {
+  state: WizardState;
+  update: WizardUpdate;
+  vehicle: ReturnType<typeof useVehicleSearch>;
+  transport: ToggleModal & { isChile: boolean };
+  fob: ToggleModal;
+  tax: ToggleModal;
+}
+
+export function QuoteModals({
+  state,
+  update,
+  vehicle,
+  transport,
+  fob,
+  tax,
+}: QuoteModalsProps) {
+  const lot = extractLot(state.lotOrUrl);
+  const sourceUrl = state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined;
+
+  return (
+    <>
+      {/* Vehículo scrapeado */}
+      {vehicle.showScrapedModal && vehicle.scrapingData && (
+        <ScrapedVehicleModal
+          lot={lot}
+          data={vehicle.scrapingData}
+          sourceUrl={sourceUrl}
+          onSave={vehicle.handleScrapedSave}
+          onClose={vehicle.closeScrapedModal}
+        />
+      )}
+
+      {/* Creación manual */}
+      {vehicle.showManualModal && (
+        <ScrapedVehicleModal
+          lot={lot}
+          sourceUrl={sourceUrl}
+          onSave={vehicle.handleManualSave}
+          onClose={vehicle.closeManualModal}
+        />
+      )}
+
+      {/* Precios de transporte */}
+      <TransportModal
+        open={transport.open}
+        onClose={transport.onClose}
+        isChile={transport.isChile}
+        onSelect={(price) => update({ transport: price })}
+      />
+
+      {/* Ayuda FOB / MSRP */}
+      <FobModal open={fob.open} onClose={fob.onClose} />
+
+      {/* Referencia de impuestos */}
+      <TaxModal
+        open={tax.open}
+        onClose={tax.onClose}
+        onSelectGa={(v) => update({ ga_percent: v })}
+        onSelectIva={(v) => update({ iva_percent: v })}
+        onSelectIce={(v) => update({ ice_percent: v })}
+      />
+
+      {/* Editar vehículo vinculado */}
+      {vehicle.showEditModal &&
+        state.linkedVehicle &&
+        vehicle.editDefaults && (
+          <ScrapedVehicleModal
+            lot={state.linkedVehicle.lot}
+            vehicleId={state.linkedVehicle.id}
+            editDefaults={vehicle.editDefaults}
+            onSave={vehicle.handleEditSave}
+            onClose={vehicle.closeEditModal}
+          />
+        )}
+    </>
+  );
+}
