@@ -530,6 +530,61 @@ $$;
 ALTER FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."check_lead_phone"("p_phone" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    AS $$
+declare
+  v_caller_p public.profiles;
+  v_existing public.leads;
+  v_creator  public.profiles;
+begin
+  if auth.uid() is null then raise exception 'No autenticado'; end if;
+
+  -- Mismos controles de permiso que create_lead
+  select * into v_caller_p from public.profiles where id = auth.uid();
+  if not found then raise exception 'Perfil no encontrado'; end if;
+  if coalesce(v_caller_p.is_blocked, false) then raise exception 'Usuario bloqueado'; end if;
+  if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;
+
+  -- Normalización mínima (vacío -> inválido)
+  if p_phone is null or btrim(p_phone) = '' then
+    return jsonb_build_object('available', false, 'reason', 'empty');
+  end if;
+
+  -- ¿Existe un lead ACTIVO con ese teléfono principal? (misma regla que el índice único)
+  select * into v_existing
+  from public.leads
+  where primary_phone = p_phone and deleted_at is null
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('available', true);
+  end if;
+
+  -- Ocupado: devolver solo lo necesario para el mensaje (sin exponer el teléfono)
+  select * into v_creator from public.profiles where id = v_existing.created_by;
+
+  return jsonb_build_object(
+    'available', false,
+    'reason', 'duplicate',
+    'existing_lead', jsonb_build_object(
+      'id',        v_existing.id,
+      'full_name', v_existing.full_name,
+      'type',      v_existing.type
+    ),
+    'creator', jsonb_build_object(
+      'id',        v_creator.id,
+      'full_name', v_creator.full_name
+    ),
+    -- true si el llamante ya tiene acceso a ese lead (puede abrirlo en vez de recrearlo)
+    'is_mine', public.can_access_lead(v_existing.id)
+  );
+end; $$;
+
+
+ALTER FUNCTION "public"."check_lead_phone"("p_phone" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean DEFAULT true) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -2629,6 +2684,7 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "reported_by" "uuid",
     "reported_at" timestamp with time zone,
     "report_reason" "text",
+    "title" "text",
     CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
     CONSTRAINT "quotes_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'reported'::"text", 'hidden'::"text", 'invalid'::"text"])))
 );
@@ -2658,6 +2714,10 @@ COMMENT ON COLUMN "public"."quotes"."kind" IS 'preliminary = preventa/aproximada
 
 
 COMMENT ON COLUMN "public"."quotes"."reference_url" IS 'Link del auto de referencia (ej. Copart) si no hay vehículo de inventario';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."title" IS 'Título del vehículo/cotización mostrado al exportar la imagen; independiente del vehículo vinculado';
 
 
 
@@ -2891,6 +2951,11 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "image_url_5" "text",
     "mileage" integer,
     "source_url" "text",
+    "engine_type" "text",
+    "drivetrain" "text",
+    "fuel_type" "text",
+    "title_code" "text",
+    "run_and_drive" boolean,
     CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0)))
 );
 
@@ -2915,6 +2980,26 @@ COMMENT ON COLUMN "public"."vehicles"."auction_processed_at" IS 'Timestamp en qu
 
 
 COMMENT ON COLUMN "public"."vehicles"."source_url" IS 'Link del listado de origen (ej. Copart)';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."engine_type" IS 'Engine description, e.g. "3.5L V-6 DOHC VVT"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."drivetrain" IS 'Drive type, e.g. "AWD", "FWD", "RWD", "4WD"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."fuel_type" IS 'Fuel type, e.g. "Gasoline", "Hybrid", "Electric"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."title_code" IS 'Auction title code / document type, e.g. "SC", "BILL OF SALE"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."run_and_drive" IS 'Whether the vehicle runs and drives per auction listing';
 
 
 
@@ -4521,6 +4606,12 @@ GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uu
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."check_lead_phone"("p_phone" "text") TO "service_role";
 
 
 
