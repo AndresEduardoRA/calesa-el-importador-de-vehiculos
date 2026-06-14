@@ -494,19 +494,12 @@ export function VehicleFormCards({
             />
           </Field>
           <Field label="Combustible (Fuel type)">
-            <select
+            <input
               name="fuel_type"
               defaultValue={defaults.fuel_type}
-              className="select"
-            >
-              <option value="">—</option>
-              <option value="Gasoline">Gasolina</option>
-              <option value="Gas">Gas (GLP/GNV)</option>
-              <option value="Hybrid">Híbrido</option>
-              <option value="Electric">Eléctrico</option>
-              <option value="Diesel">Diésel</option>
-              <option value="Other">Otro</option>
-            </select>
+              placeholder="Gasoline, Electric, Hybrid…"
+              className="input"
+            />
           </Field>
           <Field label="Ubicación (Location)">
             <input

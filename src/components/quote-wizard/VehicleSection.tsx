@@ -441,33 +441,54 @@ export function VehicleSection({
         )}
       </div>
 
-      {/* ── Modal: asignar cliente ───────────────────────────────────────── */}
-      <Modal
-        open={clientModalOpen}
-        onClose={() => setClientModalOpen(false)}
-        title="Asignar cliente / lead"
-        size="md"
-      >
-        <LeadCombobox
-          value={selectedLead}
-          onChange={(lead) => {
-            onLeadChange(lead);
-            if (lead) setClientModalOpen(false);
-          }}
-        />
-        {selectedLead && (
-          <button
-            type="button"
-            onClick={() => {
-              onLeadChange(null);
-              setClientModalOpen(false);
-            }}
-            className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
+      {/* ── Modal: asignar cliente ─────────────────────────────────────────
+           Custom overlay (no overflow-hidden) so the LeadCombobox
+           absolute dropdown is not clipped by the container.          */}
+      {clientModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center"
+          onClick={() => setClientModalOpen(false)}
+        >
+          <div className="fixed inset-0 bg-black/50" />
+          <div
+            className="relative z-10 w-full max-w-sm rounded-xl border border-(--color-line) bg-(--color-paper) shadow-xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            Quitar cliente asignado
-          </button>
-        )}
-      </Modal>
+            <div className="flex items-center justify-between border-b border-(--color-line) p-4">
+              <h2 className="font-semibold">Asignar cliente / lead</h2>
+              <button
+                type="button"
+                onClick={() => setClientModalOpen(false)}
+                className="btn btn-ghost btn-sm"
+                aria-label="Cerrar"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="p-4 pb-6">
+              <LeadCombobox
+                value={selectedLead}
+                onChange={(lead) => {
+                  onLeadChange(lead);
+                  if (lead) setClientModalOpen(false);
+                }}
+              />
+              {selectedLead && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLeadChange(null);
+                    setClientModalOpen(false);
+                  }}
+                  className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
+                >
+                  Quitar cliente asignado
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Modal: datos de invoice ──────────────────────────────────────── */}
       <Modal
