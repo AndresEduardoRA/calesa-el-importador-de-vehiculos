@@ -17,6 +17,20 @@ export interface VehicleValues {
   color: string;
   mileage: string;
   location: string;
+  engine_type: string;
+  cylinders: string;
+  drivetrain: string;
+  fuel_type: string;
+  has_key: string; // "true" | "false" | ""
+  title_code: string;
+  run_and_drive: string; // "true" | "false" | ""
+  price: string;
+  buy_now_price: string;
+  estimated_retail_value: string;
+  primary_damage: string;
+  secondary_damage: string;
+  vehicle_type: string;
+  body_style: string;
   image_url: string;
   image_url_2: string;
   image_url_3: string;

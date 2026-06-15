@@ -18,6 +18,11 @@ function n(v: FormDataEntryValue | null): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+function b(v: FormDataEntryValue | null): boolean | null {
+  const t = s(v);
+  return t === "true" ? true : t === "false" ? false : null;
+}
+
 // ─── Vehicle CRUD ─────────────────────────────────────────────────────────────
 
 export async function createVehicle(formData: FormData) {
@@ -35,6 +40,20 @@ export async function createVehicle(formData: FormData) {
     color: s(formData.get("color")),
     mileage: n(formData.get("mileage")),
     location: s(formData.get("location")),
+    engine_type: s(formData.get("engine_type")),
+    cylinders: s(formData.get("cylinders")),
+    drivetrain: s(formData.get("drivetrain")),
+    fuel_type: s(formData.get("fuel_type")),
+    has_key: b(formData.get("has_key")),
+    title_code: s(formData.get("title_code")),
+    run_and_drive: b(formData.get("run_and_drive")),
+    price: n(formData.get("price")),
+    buy_now_price: n(formData.get("buy_now_price")),
+    estimated_retail_value: n(formData.get("estimated_retail_value")),
+    primary_damage: s(formData.get("primary_damage")),
+    secondary_damage: s(formData.get("secondary_damage")),
+    vehicle_type: s(formData.get("vehicle_type")),
+    body_style: s(formData.get("body_style")),
     auction_note: s(formData.get("auction_note")),
     image_url: s(formData.get("image_url")),
     image_url_2: s(formData.get("image_url_2")),
@@ -44,6 +63,7 @@ export async function createVehicle(formData: FormData) {
     auction_date: s(formData.get("auction_date")),
     auction_end_at: s(formData.get("auction_end_at")),
     auction_auto_state_id: s(formData.get("auction_auto_state_id")),
+    source_url: s(formData.get("source_url")),
     created_by: user.id,
   };
 
@@ -85,6 +105,20 @@ export async function updateVehicle(id: string, formData: FormData) {
       color: s(formData.get("color")),
       mileage: n(formData.get("mileage")),
       location: s(formData.get("location")),
+      engine_type: s(formData.get("engine_type")),
+      cylinders: s(formData.get("cylinders")),
+      drivetrain: s(formData.get("drivetrain")),
+      fuel_type: s(formData.get("fuel_type")),
+      has_key: b(formData.get("has_key")),
+      title_code: s(formData.get("title_code")),
+      run_and_drive: b(formData.get("run_and_drive")),
+      price: n(formData.get("price")),
+      buy_now_price: n(formData.get("buy_now_price")),
+      estimated_retail_value: n(formData.get("estimated_retail_value")),
+      primary_damage: s(formData.get("primary_damage")),
+      secondary_damage: s(formData.get("secondary_damage")),
+      vehicle_type: s(formData.get("vehicle_type")),
+      body_style: s(formData.get("body_style")),
       auction_note: s(formData.get("auction_note")),
       image_url: s(formData.get("image_url")),
       image_url_2: s(formData.get("image_url_2")),

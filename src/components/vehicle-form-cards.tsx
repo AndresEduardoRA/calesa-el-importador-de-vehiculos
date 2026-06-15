@@ -616,39 +616,10 @@ export function VehicleFormCards({
               </p>
             )}
           </Field>
-          <Field label="Puja actual (USD)">
-            <input
-              name="price"
-              type="number"
-              min="0"
-              step="0.01"
-              defaultValue={defaults.price}
-              className="input"
-              placeholder="0.00"
-            />
-          </Field>
-          <Field label="Precio Buy Now (USD)">
-            <input
-              name="buy_now_price"
-              type="number"
-              min="0"
-              step="0.01"
-              defaultValue={defaults.buy_now_price}
-              className="input"
-              placeholder="0.00"
-            />
-          </Field>
-          <Field label="Valor retail estimado (USD)">
-            <input
-              name="estimated_retail_value"
-              type="number"
-              min="0"
-              step="0.01"
-              defaultValue={defaults.estimated_retail_value}
-              className="input"
-              placeholder="0.00"
-            />
-          </Field>
+          {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
+          <input type="hidden" name="price" defaultValue={defaults.price ?? ""} />
+          <input type="hidden" name="buy_now_price" defaultValue={defaults.buy_now_price ?? ""} />
+          <input type="hidden" name="estimated_retail_value" defaultValue={defaults.estimated_retail_value ?? ""} />
           <Field label="Código de título">
             <input
               name="title_code"

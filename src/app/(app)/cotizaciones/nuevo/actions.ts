@@ -176,10 +176,19 @@ export async function fetchVehicleById(id: string): Promise<{
   mileage?: string;
   location?: string;
   engine_type?: string;
+  cylinders?: string;
   drivetrain?: string;
   fuel_type?: string;
+  has_key?: string;
   title_code?: string;
   run_and_drive?: string;
+  price?: string;
+  buy_now_price?: string;
+  estimated_retail_value?: string;
+  primary_damage?: string;
+  secondary_damage?: string;
+  vehicle_type?: string;
+  body_style?: string;
   image_url?: string;
   image_url_2?: string;
   image_url_3?: string;
@@ -193,7 +202,7 @@ export async function fetchVehicleById(id: string): Promise<{
   const { data, error } = await supabase
     .from("vehicles")
     .select(
-      "lot, name, year, transmission, color, mileage, location, engine_type, drivetrain, fuel_type, title_code, run_and_drive, image_url, image_url_2, image_url_3, image_url_4, image_url_5, auction_date, auction_end_at, auction_note",
+      "lot, name, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, price, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, auction_date, auction_end_at, auction_note",
     )
     .eq("id", id)
     .is("deleted_at", null)
@@ -209,10 +218,19 @@ export async function fetchVehicleById(id: string): Promise<{
     mileage: data.mileage != null ? String(data.mileage) : undefined,
     location: data.location ?? undefined,
     engine_type: data.engine_type ?? undefined,
+    cylinders: data.cylinders ?? undefined,
     drivetrain: data.drivetrain ?? undefined,
     fuel_type: data.fuel_type ?? undefined,
+    has_key: data.has_key != null ? String(data.has_key) : undefined,
     title_code: data.title_code ?? undefined,
     run_and_drive: data.run_and_drive != null ? String(data.run_and_drive) : undefined,
+    price: data.price != null ? String(data.price) : undefined,
+    buy_now_price: data.buy_now_price != null ? String(data.buy_now_price) : undefined,
+    estimated_retail_value: data.estimated_retail_value != null ? String(data.estimated_retail_value) : undefined,
+    primary_damage: data.primary_damage ?? undefined,
+    secondary_damage: data.secondary_damage ?? undefined,
+    vehicle_type: data.vehicle_type ?? undefined,
+    body_style: data.body_style ?? undefined,
     image_url: data.image_url ?? undefined,
     image_url_2: data.image_url_2 ?? undefined,
     image_url_3: data.image_url_3 ?? undefined,

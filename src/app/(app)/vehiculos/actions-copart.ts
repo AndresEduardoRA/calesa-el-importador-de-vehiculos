@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 // ──────────────────────────────────────────────────────────────────────────────
 
 export type CopartScrapedData = {
+  lot?: string;
   name?: string;
   year?: number;
   color?: string;
@@ -24,7 +25,7 @@ export type CopartScrapedData = {
   title_code?: string;
   run_and_drive?: boolean;
   // Precios y daños
-  price?: number;               // currentBid (puja actual)
+  price?: number; // currentBid (puja actual)
   buy_now_price?: number;
   estimated_retail_value?: number;
   primary_damage?: string;
@@ -34,6 +35,13 @@ export type CopartScrapedData = {
   has_key?: boolean;
   vehicle_type?: string;
   body_style?: string;
+};
+
+export type ScrapeResult = {
+  data?: CopartScrapedData;
+  error?: string;
+  partial?: boolean;
+  source?: "copart" | "iaai";
 };
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -95,10 +103,29 @@ export async function checkLotExists(
 // ENTRY POINT PÚBLICO
 // ──────────────────────────────────────────────────────────────────────────────
 
-export async function scrapeVehicle(
-  url: string,
-): Promise<{ data?: CopartScrapedData; error?: string }> {
-  return scrapeCopartVehicle(url);
+export async function scrapeVehicle(url: string): Promise<ScrapeResult> {
+  let host: string;
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return { error: "URL inválida." };
+  }
+
+  if (host === "iaai.com") {
+    const lot = extractIaaiLot(url);
+    if (!lot)
+      return {
+        error: "No se pudo extraer el número de lote de la URL de IAAI.",
+      };
+    return { data: { lot }, partial: true, source: "iaai" };
+  }
+
+  if (host === "copart.com") {
+    const result = await scrapeCopartVehicle(url);
+    return { ...result, source: "copart", partial: false };
+  }
+
+  return { error: "La URL debe ser de copart.com o iaai.com." };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -116,7 +143,8 @@ export async function scrapeCopartVehicle(
 
   try {
     const result = await scrapeViaCopartJsonApi(lot, auth);
-    if (!result?.name) return { error: "No se pudo obtener la información del lote." };
+    if (!result?.name)
+      return { error: "No se pudo obtener la información del lote." };
 
     const titleErr = validateTitleCode(result.title_code);
     if (titleErr) return { error: titleErr };
@@ -147,6 +175,7 @@ async function scrapeViaCopartJsonApi(
 
   const result = parseLotDetailsJson(detailsPayload);
   if (!result.name) return null;
+  if (!result.lot) result.lot = lot;
 
   if (imagesPayload) {
     const imgs = parseLotImagesJson(imagesPayload);
@@ -329,9 +358,19 @@ function parseLotDetailsJson(
       result.run_and_drive = rdVal;
     } else {
       const rdStr = String(rdVal).toLowerCase();
-      if (rdStr === "yes" || rdStr === "y" || rdStr === "true" || rdStr === "1") {
+      if (
+        rdStr === "yes" ||
+        rdStr === "y" ||
+        rdStr === "true" ||
+        rdStr === "1"
+      ) {
         result.run_and_drive = true;
-      } else if (rdStr === "no" || rdStr === "n" || rdStr === "false" || rdStr === "0") {
+      } else if (
+        rdStr === "no" ||
+        rdStr === "n" ||
+        rdStr === "false" ||
+        rdStr === "0"
+      ) {
         result.run_and_drive = false;
       }
     }
@@ -367,6 +406,9 @@ function parseLotDetailsJson(
   const bstl = str(lot.bstl);
   if (bstl) result.body_style = toTitleCase(bstl);
 
+  const ln = str(lot.ln);
+  if (ln) result.lot = ln;
+
   return result;
 }
 
@@ -387,23 +429,36 @@ function pickOdometer(lot: Record<string, unknown>): number | undefined {
 // ──────────────────────────────────────────────────────────────────────────────
 
 function parseLotImagesJson(payload: Record<string, unknown>): string[] {
-  const urls: string[] = [];
-  collectCopartImageUrls(payload, urls);
-  return deduplicateImageUrls(urls);
-}
+  const data = payload.data as Record<string, unknown> | undefined;
+  const imagesList = data?.imagesList as Record<string, unknown> | undefined;
+  const content = imagesList?.content;
+  if (!Array.isArray(content)) return [];
 
-function collectCopartImageUrls(node: unknown, acc: string[]): void {
-  if (typeof node === "string") {
-    if (isCopartImageUrl(node)) acc.push(node);
-    return;
+  const sorted = [...content].sort((a, b) => {
+    const aSeq =
+      typeof (a as Record<string, unknown>)?.imageSeqNumber === "number"
+        ? ((a as Record<string, unknown>).imageSeqNumber as number)
+        : 0;
+    const bSeq =
+      typeof (b as Record<string, unknown>)?.imageSeqNumber === "number"
+        ? ((b as Record<string, unknown>).imageSeqNumber as number)
+        : 0;
+    return aSeq - bSeq;
+  });
+
+  const urls: string[] = [];
+  for (const item of sorted) {
+    if (!item || typeof item !== "object") continue;
+    const img = item as Record<string, unknown>;
+    const url =
+      (typeof img.highResUrl === "string" && img.highResUrl) ||
+      (typeof img.fullUrl === "string" && img.fullUrl) ||
+      (typeof img.thumbnailUrl === "string" && img.thumbnailUrl) ||
+      "";
+    if (url && isCopartImageUrl(url)) urls.push(url);
   }
-  if (Array.isArray(node)) {
-    for (const item of node) collectCopartImageUrls(item, acc);
-    return;
-  }
-  if (node && typeof node === "object") {
-    for (const v of Object.values(node)) collectCopartImageUrls(v, acc);
-  }
+  console.log("URLs de imágenes extraídas:", urls);
+  return urls;
 }
 
 function isCopartImageUrl(u: string): boolean {
@@ -411,24 +466,6 @@ function isCopartImageUrl(u: string): boolean {
     u.startsWith("https://cs.copart.com/") &&
     /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(u)
   );
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// HELPERS DE IMÁGENES
-// ──────────────────────────────────────────────────────────────────────────────
-
-function toHighRes(url: string): string {
-  return url.replace(/_thb(\.[a-z]+)$/i, "_hrs$1");
-}
-
-function deduplicateImageUrls(urls: string[]): string[] {
-  const bases = new Map<string, string>();
-  for (const raw of urls) {
-    const hr = toHighRes(raw);
-    const base = hr.replace(/_(?:thb|hrs|ful)(\.[a-z]+)$/i, "$1");
-    if (!bases.has(base)) bases.set(base, hr);
-  }
-  return Array.from(bases.values());
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -443,6 +480,11 @@ function toBoliviaIso(utcMs: number): { date: string; datetime: string } {
     date: local.toISOString().slice(0, 10),
     datetime: local.toISOString().slice(0, 16),
   };
+}
+
+function extractIaaiLot(url: string): string | null {
+  const match = url.match(/\/VehicleDetail\/(\d+)/i);
+  return match ? match[1] : null;
 }
 
 function extractCopartLot(input: string): string | null {
