@@ -2956,6 +2956,14 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "fuel_type" "text",
     "title_code" "text",
     "run_and_drive" boolean,
+    "primary_damage" "text",
+    "secondary_damage" "text",
+    "estimated_retail_value" numeric(14,2),
+    "cylinders" "text",
+    "has_key" boolean,
+    "vehicle_type" "text",
+    "body_style" "text",
+    "buy_now_price" numeric(14,2),
     CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0)))
 );
 
