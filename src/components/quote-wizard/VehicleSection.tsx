@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import {
   ChevronRight,
+  Eye,
   FileCheck,
   FileText,
   Loader2,
@@ -61,6 +62,7 @@ interface VehicleSectionProps {
   onEditVehicle: () => void;
   onShowScrapedModal: () => void;
   onSaveTitleOnly: () => void;
+  onShowPreview?: () => void;
 }
 
 export function VehicleSection({
@@ -85,6 +87,7 @@ export function VehicleSection({
   onEditVehicle,
   onShowScrapedModal,
   onSaveTitleOnly,
+  onShowPreview,
 }: VehicleSectionProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [clientModalOpen, setClientModalOpen] = useState(false);
@@ -217,6 +220,19 @@ export function VehicleSection({
                 {!invoiceComplete && (
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
                 )}
+              </button>
+            )}
+
+            {/* Preview button */}
+            {onShowPreview && (
+              <button
+                type="button"
+                onClick={onShowPreview}
+                className="flex items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium transition-colors hover:bg-(--color-surface)"
+                title="Vista previa de cotización"
+              >
+                <Eye size={14} />
+                <span>Preview</span>
               </button>
             )}
           </div>
@@ -498,54 +514,33 @@ export function VehicleSection({
         )}
       </div>
 
-      {/* ── Modal: asignar cliente ─────────────────────────────────────────
-           Custom overlay (no overflow-hidden) so the LeadCombobox
-           absolute dropdown is not clipped by the container.          */}
-      {clientModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center"
-          onClick={() => setClientModalOpen(false)}
-        >
-          <div className="fixed inset-0 bg-black/50" />
-          <div
-            className="relative z-10 w-full max-w-sm rounded-xl border border-(--color-line) bg-(--color-paper) shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+      {/* ── Modal: asignar cliente ────────────────────────────────────── */}
+      <Modal
+        open={clientModalOpen}
+        onClose={() => setClientModalOpen(false)}
+        title="Asignar cliente / lead"
+        size="full"
+      >
+        <LeadCombobox
+          value={selectedLead}
+          onChange={(lead) => {
+            onLeadChange(lead);
+            if (lead) setClientModalOpen(false);
+          }}
+        />
+        {selectedLead && (
+          <button
+            type="button"
+            onClick={() => {
+              onLeadChange(null);
+              setClientModalOpen(false);
+            }}
+            className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
           >
-            <div className="flex items-center justify-between border-b border-(--color-line) p-4">
-              <h2 className="font-semibold">Asignar cliente / lead</h2>
-              <button
-                type="button"
-                onClick={() => setClientModalOpen(false)}
-                className="btn btn-ghost btn-sm"
-                aria-label="Cerrar"
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <div className="p-4 pb-6">
-              <LeadCombobox
-                value={selectedLead}
-                onChange={(lead) => {
-                  onLeadChange(lead);
-                  if (lead) setClientModalOpen(false);
-                }}
-              />
-              {selectedLead && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onLeadChange(null);
-                    setClientModalOpen(false);
-                  }}
-                  className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
-                >
-                  Quitar cliente asignado
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+            Quitar cliente asignado
+          </button>
+        )}
+      </Modal>
 
       {/* ── Modal: datos de invoice ──────────────────────────────────────── */}
       <Modal

@@ -18,7 +18,7 @@ export default async function NuevoPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireProfile();
+  const profile = await requireProfile();
   const sp = await searchParams;
   const supabase = await createClient();
 
@@ -113,6 +113,7 @@ export default async function NuevoPage({
           vehicles={vehicles ?? []}
           leads={leads ?? []}
           prefill={prefill}
+          asesor={profile.full_name || profile.handle || "—"}
         />
       ) : (
         <Card className="p-6">
