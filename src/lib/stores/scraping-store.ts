@@ -7,7 +7,7 @@ interface ScrapingState {
   status: ScrapingStatus;
   data: CopartScrapedData | null;
   partial: boolean;
-  source: "copart" | "iaai" | null;
+  source: "copart" | null;
   startScraping: (url: string) => Promise<void>;
   reset: () => void;
 }

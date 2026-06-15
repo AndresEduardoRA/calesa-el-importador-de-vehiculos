@@ -349,7 +349,7 @@ export function QuoteCalculator({
                   </Field>
                   <Field
                     label="% Fees subasta"
-                    info="Porcentaje aplicado sobre el precio de subasta para calcular las tarifas del portal (Copart, IAAI). Varía según el precio final del vehículo."
+                    info="Porcentaje aplicado sobre el precio de subasta para calcular las tarifas del portal (Copart). Varía según el precio final del vehículo."
                   >
                     <input
                       type="number"

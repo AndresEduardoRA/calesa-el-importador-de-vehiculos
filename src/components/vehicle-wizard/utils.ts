@@ -19,40 +19,40 @@ const TITLE_KEYWORDS = new Set([
   "sale",
 ]);
 
-export function parseIaaiUrl(raw: string): ParseResult {
-  const trimmed = raw.trim();
+// export function parseIaaiUrl(raw: string): ParseResult {
+//   const trimmed = raw.trim();
 
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return { ok: false, error: "La URL no es válida." };
-  }
+//   let url: URL;
+//   try {
+//     url = new URL(trimmed);
+//   } catch {
+//     return { ok: false, error: "La URL no es válida." };
+//   }
 
-  if (url.protocol !== "https:") {
-    return { ok: false, error: "La URL debe usar HTTPS." };
-  }
+//   if (url.protocol !== "https:") {
+//     return { ok: false, error: "La URL debe usar HTTPS." };
+//   }
 
-  const match = url.pathname.match(/\/VehicleDetail\/(\d+)/i);
+//   const match = url.pathname.match(/\/VehicleDetail\/(\d+)/i);
 
-  if (!match) {
-    return {
-      ok: false,
-      error: "No se pudo extraer el número de lote de la URL de IAAI.",
-    };
-  }
+//   if (!match) {
+//     return {
+//       ok: false,
+//       error: "No se pudo extraer el número de lote de la URL de IAAI.",
+//     };
+//   }
 
-  return {
-    ok: true,
-    data: {
-      lot: match[1],
-      name: "",
-      year: "",
-      location: "",
-    },
-    normalizedUrl: trimmed,
-  };
-}
+//   return {
+//     ok: true,
+//     data: {
+//       lot: match[1],
+//       name: "",
+//       year: "",
+//       location: "",
+//     },
+//     normalizedUrl: trimmed,
+//   };
+// }
 
 export function parseAuctionUrl(raw: string): ParseResult {
   const trimmed = raw.trim();
@@ -67,8 +67,8 @@ export function parseAuctionUrl(raw: string): ParseResult {
 
   const host = url.hostname.replace(/^www\./, "");
   if (host === "copart.com") return parseCopartUrl(raw);
-  if (host === "iaai.com") return parseIaaiUrl(raw);
-  return { ok: false, error: "La URL debe ser de copart.com o iaai.com." };
+  // if (host === "iaai.com") return parseIaaiUrl(raw);
+  return { ok: false, error: "La URL debe ser de copart.com" };
 }
 
 export function parseCopartUrl(raw: string): ParseResult {

@@ -41,7 +41,7 @@ export type ScrapeResult = {
   data?: CopartScrapedData;
   error?: string;
   partial?: boolean;
-  source?: "copart" | "iaai";
+  source?: "copart";
 };
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -111,21 +111,34 @@ export async function scrapeVehicle(url: string): Promise<ScrapeResult> {
     return { error: "URL inválida." };
   }
 
-  if (host === "iaai.com") {
-    const lot = extractIaaiLot(url);
-    if (!lot)
-      return {
-        error: "No se pudo extraer el número de lote de la URL de IAAI.",
-      };
-    return { data: { lot }, partial: true, source: "iaai" };
-  }
+  // if (host === "iaai.com") {
+  //   const lot = extractIaaiLot(url);
+  //   if (!lot)
+  //     return { error: "No se pudo extraer el número de lote de la URL de IAAI." };
+
+  //   const auth = process.env.DECODO_BASIC_AUTH;
+  //   if (!auth) return { error: "Servicio de importación no configurado." };
+
+  //   try {
+  //     const result = await scrapeViaCopartJsonApi(lot, auth);
+  //     if (result?.name) {
+  //       const titleErr = validateTitleCode(result.title_code);
+  //       if (titleErr) return { error: titleErr };
+  //       if (!result.lot) result.lot = lot;
+  //       return { data: result, source: "iaai", partial: false };
+  //     }
+  //   } catch {
+  //     // fall through to partial
+  //   }
+  //   return { data: { lot }, partial: true, source: "iaai" };
+  // }
 
   if (host === "copart.com") {
     const result = await scrapeCopartVehicle(url);
     return { ...result, source: "copart", partial: false };
   }
 
-  return { error: "La URL debe ser de copart.com o iaai.com." };
+  return { error: "La URL debe ser de copart.com" };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -177,8 +190,10 @@ async function scrapeViaCopartJsonApi(
   if (!result.name) return null;
   if (!result.lot) result.lot = lot;
 
-  if (imagesPayload) {
-    const imgs = parseLotImagesJson(imagesPayload);
+  // Retry images once if the parallel fetch failed (transient Decodo error).
+  const finalImagesPayload = imagesPayload ?? await decodoFetchJson(imagesUrl, auth);
+  if (finalImagesPayload) {
+    const imgs = parseLotImagesJson(finalImagesPayload);
     if (imgs.length) result.images = imgs;
   }
 
@@ -457,15 +472,11 @@ function parseLotImagesJson(payload: Record<string, unknown>): string[] {
       "";
     if (url && isCopartImageUrl(url)) urls.push(url);
   }
-  console.log("URLs de imágenes extraídas:", urls);
   return urls;
 }
 
 function isCopartImageUrl(u: string): boolean {
-  return (
-    u.startsWith("https://cs.copart.com/") &&
-    /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(u)
-  );
+  return u.startsWith("https://cs.copart.com/") && u.length > 40;
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -482,10 +493,10 @@ function toBoliviaIso(utcMs: number): { date: string; datetime: string } {
   };
 }
 
-function extractIaaiLot(url: string): string | null {
-  const match = url.match(/\/VehicleDetail\/(\d+)/i);
-  return match ? match[1] : null;
-}
+// function extractIaaiLot(url: string): string | null {
+//   const match = url.match(/\/VehicleDetail\/(\d+)/i);
+//   return match ? match[1] : null;
+// }
 
 function extractCopartLot(input: string): string | null {
   const path = input.match(/\/lot\/(\d{6,})/);

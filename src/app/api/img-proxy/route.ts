@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 const ALLOWED_ORIGINS = [
   "cs.copart.com",
   "iaa.com",
-  "iaai.com",
+  // "iaai.com",
   "iaa-ins.com",
 ];
 

@@ -26,7 +26,7 @@ function scrapedToFieldRecord(
   const s = (v: string | number | boolean | null | undefined) =>
     v != null ? String(v) : "";
   return {
-    lot,
+    lot: data.lot ?? lot,
     name: s(data.name),
     year: s(data.year),
     color: s(data.color),
@@ -100,16 +100,19 @@ export function useVehicleSearch({
       : undefined;
     const data = scraping.data!;
 
-    const pendingFields = scrapedToFieldRecord(lot, data, sourceUrl);
+    const vehicleLot = data.lot ?? lot;
+    const pendingFields = scrapedToFieldRecord(vehicleLot, data, sourceUrl);
+    const vehicleIncomplete =
+      scraping.partial === true || !pendingFields.year || !pendingFields.mileage;
     const vehicle: LinkedVehicle = {
-      lot,
-      name: data.name ?? "",
+      lot: vehicleLot,
+      name: data.name ?? vehicleLot,
       image_url: data.images?.[0] ?? null,
       pendingFields,
       pendingSourceUrl: sourceUrl,
-      vehicleIncomplete: false,
+      vehicleIncomplete,
     };
-    update({ linkedVehicle: vehicle, title: vehicle.name, lotOrUrl: vehicle.lot });
+    update({ linkedVehicle: vehicle, title: vehicle.name, lotOrUrl: vehicleLot });
     scraping.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrapingDone]);
