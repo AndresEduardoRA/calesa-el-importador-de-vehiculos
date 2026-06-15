@@ -94,6 +94,7 @@ export function QuoteWizard({
           // ---
           title={state.title}
           linkedVehicle={state.linkedVehicle}
+          vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
           searchResults={vehicle.searchResults}
           isSearching={vehicle.isSearching}
           pendingAuctionUrl={vehicle.pendingAuctionUrl}

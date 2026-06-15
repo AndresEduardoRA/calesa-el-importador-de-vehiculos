@@ -2,21 +2,62 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  createVehicleFromScrapedData,
+  createVehicleFromForm,
   fetchVehicleById,
   lookupVehicleByLot,
   saveQuote,
   searchVehicles,
 } from "@/app/(app)/cotizaciones/nuevo/actions";
+import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 import type { VehicleFormDefaults } from "@/components/vehicle-form-cards";
-import type { Vehicle } from "@/types/database";
 import { useScrapingStore } from "@/lib/stores/scraping-store";
 import { extractLot, toQuoteInputs } from "./utils";
 import { isAuctionUrl } from "./VehicleSection";
 import type { LinkedVehicle, WizardState } from "./types";
 import type { WizardDefaults, WizardUpdate } from "./wizard-view-types";
 
-type SearchResult = Pick<Vehicle, "id" | "lot" | "name" | "image_url">;
+/* ── Helper: serialise scraped data → plain Record for pending storage ── */
+
+function scrapedToFieldRecord(
+  lot: string,
+  data: CopartScrapedData,
+  sourceUrl?: string,
+): Record<string, string> {
+  const s = (v: string | number | boolean | null | undefined) =>
+    v != null ? String(v) : "";
+  return {
+    lot,
+    name: s(data.name),
+    year: s(data.year),
+    color: s(data.color),
+    transmission: s(data.transmission),
+    mileage: s(data.mileage),
+    location: s(data.location),
+    engine_type: s(data.engine_type),
+    cylinders: s(data.cylinders),
+    drivetrain: s(data.drivetrain),
+    fuel_type: s(data.fuel_type),
+    has_key: s(data.has_key),
+    title_code: s(data.title_code),
+    run_and_drive: s(data.run_and_drive),
+    price: s(data.price),
+    buy_now_price: s(data.buy_now_price),
+    estimated_retail_value: s(data.estimated_retail_value),
+    primary_damage: s(data.primary_damage),
+    secondary_damage: s(data.secondary_damage),
+    vehicle_type: s(data.vehicle_type),
+    body_style: s(data.body_style),
+    image_url: s(data.images?.[0]),
+    image_url_2: s(data.images?.[1]),
+    image_url_3: s(data.images?.[2]),
+    image_url_4: s(data.images?.[3]),
+    image_url_5: s(data.images?.[4]),
+    auction_date: s(data.auction_date),
+    auction_end_at: s(data.auction_end_at),
+    auction_note: "",
+    source_url: s(sourceUrl),
+  };
+}
 
 /* ──────────────────── Búsqueda / scraping de vehículo ─────────────────── */
 
@@ -29,7 +70,7 @@ export function useVehicleSearch({
 }) {
   const scraping = useScrapingStore();
 
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchResults, setSearchResults] = useState<LinkedVehicle[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [pendingAuctionUrl, setPendingAuctionUrl] = useState<string | null>(
     null,
@@ -43,17 +84,15 @@ export function useVehicleSearch({
   );
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoSavingRef = useRef(false);
 
   const scrapingDone =
     scraping.status === "done" &&
     scraping.data != null &&
     !state.linkedVehicle;
 
-  // Auto-guardar el vehículo cuando termina el scraping.
+  // Cuando termina el scraping, vincula como pendiente (sin escribir a la BD).
   useEffect(() => {
-    if (!scrapingDone || autoSavingRef.current) return;
-    autoSavingRef.current = true;
+    if (!scrapingDone) return;
 
     const lot = extractLot(state.lotOrUrl);
     const sourceUrl = state.lotOrUrl.includes("://")
@@ -61,40 +100,24 @@ export function useVehicleSearch({
       : undefined;
     const data = scraping.data!;
 
-    createVehicleFromScrapedData(lot, data, sourceUrl).then((res) => {
-      autoSavingRef.current = false;
-      if (res.error || !res.id) {
-        setShowScrapedModal(true);
-        return;
-      }
-      const vehicle: LinkedVehicle = {
-        id: res.id,
-        lot,
-        name: data.name ?? "",
-        image_url: data.images?.[0] ?? null,
-      };
-      update({
-        linkedVehicle: vehicle,
-        title: vehicle.name,
-        lotOrUrl: vehicle.lot,
-      });
-      scraping.reset();
-    });
+    const pendingFields = scrapedToFieldRecord(lot, data, sourceUrl);
+    const vehicle: LinkedVehicle = {
+      lot,
+      name: data.name ?? "",
+      image_url: data.images?.[0] ?? null,
+      pendingFields,
+      pendingSourceUrl: sourceUrl,
+      vehicleIncomplete: false,
+    };
+    update({ linkedVehicle: vehicle, title: vehicle.name, lotOrUrl: vehicle.lot });
+    scraping.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrapingDone]);
-
-  // Limpiar el timer de debounce al desmontar.
-  useEffect(
-    () => () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    },
-    [],
-  );
 
   const runSearch = useCallback(async (query: string) => {
     setIsSearching(true);
     const { vehicles } = await searchVehicles(query);
-    setSearchResults(vehicles);
+    setSearchResults(vehicles as LinkedVehicle[]);
     setIsSearching(false);
   }, []);
 
@@ -177,6 +200,12 @@ export function useVehicleSearch({
 
   const handleEditVehicle = useCallback(async () => {
     if (!state.linkedVehicle) return;
+    if (!state.linkedVehicle.id) {
+      // Pending vehicle — use stored fields as edit defaults.
+      setEditDefaults((state.linkedVehicle.pendingFields ?? {}) as VehicleFormDefaults);
+      setShowEditModal(true);
+      return;
+    }
     const res = await fetchVehicleById(state.linkedVehicle.id);
     if (res.error) return;
     setEditDefaults(res as VehicleFormDefaults);
@@ -203,7 +232,7 @@ export function useVehicleSearch({
   const handleEditSave = useCallback(
     (vehicle: LinkedVehicle) => {
       update({
-        linkedVehicle: vehicle,
+        linkedVehicle: { ...vehicle, vehicleIncomplete: false },
         title:
           state.title === state.linkedVehicle?.name
             ? vehicle.name
@@ -214,6 +243,13 @@ export function useVehicleSearch({
     },
     [state.linkedVehicle?.name, state.title, update],
   );
+
+  const handleIgnoreIncomplete = useCallback(() => {
+    if (!state.linkedVehicle) return;
+    update({
+      linkedVehicle: { ...state.linkedVehicle, vehicleIncomplete: false },
+    });
+  }, [state.linkedVehicle, update]);
 
   const openScrapedModal = useCallback(() => setShowScrapedModal(true), []);
   const closeScrapedModal = useCallback(() => setShowScrapedModal(false), []);
@@ -237,6 +273,7 @@ export function useVehicleSearch({
     handleUnlinkVehicle,
     handleSaveTitleOnly,
     handleEditVehicle,
+    handleIgnoreIncomplete,
     openScrapedModal,
 
     // Estado y handlers de modales
@@ -264,13 +301,30 @@ export function useQuoteSave(state: WizardState) {
     setSaving(true);
     setSaveError(null);
 
+    let vehicleId = state.linkedVehicle?.id ?? null;
+
+    // Si el vehículo es pendiente (no tiene id aún), crearlo ahora.
+    if (state.linkedVehicle && !vehicleId && state.linkedVehicle.pendingFields) {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(state.linkedVehicle.pendingFields)) {
+        if (v) fd.append(k, v);
+      }
+      const res = await createVehicleFromForm(fd, state.linkedVehicle.pendingSourceUrl);
+      if (res.error || !res.id) {
+        setSaveError(res.error ?? "Error al crear el vehículo.");
+        setSaving(false);
+        return;
+      }
+      vehicleId = res.id;
+    }
+
     const referenceUrl =
       !state.linkedVehicle && state.lotOrUrl.includes("://")
         ? state.lotOrUrl
         : null;
 
     await saveQuote(toQuoteInputs(state), {
-      vehicle_id: state.linkedVehicle?.id ?? null,
+      vehicle_id: vehicleId,
       lead_id: state.leadId || null,
       vehicle_type: state.vehicleType,
       reference_url: referenceUrl,

@@ -85,6 +85,7 @@ export function QuoteModals({
             editDefaults={vehicle.editDefaults}
             onSave={vehicle.handleEditSave}
             onClose={vehicle.closeEditModal}
+            onIgnoreIncomplete={vehicle.handleIgnoreIncomplete}
           />
         )}
     </>

@@ -1,10 +1,14 @@
 export type VehicleType = "moto" | "auto" | "usa_chile" | "hybrid";
 
 export interface LinkedVehicle {
-  id: string;
+  id?: string;
   lot: string;
   name: string;
   image_url: string | null;
+  /** FormData fields serialised as strings — vehicle not yet saved to DB. */
+  pendingFields?: Record<string, string>;
+  pendingSourceUrl?: string;
+  vehicleIncomplete?: boolean;
 }
 
 export interface WizardState {

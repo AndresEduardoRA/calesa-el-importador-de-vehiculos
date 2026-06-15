@@ -33,7 +33,7 @@ export function isAuctionUrl(input: string): boolean {
   );
 }
 
-type SearchResult = Pick<LinkedVehicle, "id" | "lot" | "name" | "image_url">;
+type SearchResult = Pick<LinkedVehicle, "id" | "lot" | "name" | "image_url"> & { vehicleIncomplete?: boolean };
 
 interface VehicleSectionProps {
   state: WizardState;
@@ -101,7 +101,7 @@ export function VehicleSection({
     setIaaiStatus("loading");
     const { vehicle } = await lookupVehicleByLot(lot);
     if (vehicle) {
-      onSelectVehicle(vehicle);
+      onSelectVehicle({ ...vehicle, vehicleIncomplete: true });
       setIaaiStatus("idle");
     } else {
       setIaaiStatus("not_found");

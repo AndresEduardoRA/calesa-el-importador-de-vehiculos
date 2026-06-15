@@ -3,10 +3,7 @@
 import { useRef, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
-import {
-  createVehicleFromForm,
-  updateVehicleFromForm,
-} from "@/app/(app)/cotizaciones/nuevo/actions";
+import { updateVehicleFromForm } from "@/app/(app)/cotizaciones/nuevo/actions";
 import { VehicleFormCards, type VehicleFormDefaults } from "@/components/vehicle-form-cards";
 import { Modal } from "@/components/modal";
 import type { LinkedVehicle } from "./types";
@@ -53,6 +50,7 @@ export function ScrapedVehicleModal({
   editDefaults,
   onSave,
   onClose,
+  onIgnoreIncomplete,
 }: {
   lot: string;
   data?: CopartScrapedData;
@@ -61,6 +59,7 @@ export function ScrapedVehicleModal({
   editDefaults?: VehicleFormDefaults;
   onSave: (vehicle: LinkedVehicle) => void;
   onClose: () => void;
+  onIgnoreIncomplete?: () => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
@@ -86,23 +85,23 @@ export function ScrapedVehicleModal({
     if (!nameVal) { setFieldErrors({ name: "El nombre es obligatorio." }); return; }
     setFieldErrors({});
 
-    setSaving(true);
-    setError(null);
-
-    let id: string | undefined;
-    if (isEdit) {
-      const res = await updateVehicleFromForm(vehicleId!, fd);
-      if (res.error) { setError(res.error); setSaving(false); return; }
-      id = vehicleId;
-    } else {
-      const res = await createVehicleFromForm(fd, sourceUrl);
-      if (res.error) { setError(res.error); setSaving(false); return; }
-      id = res.id;
-    }
-
-    setSaving(false);
     const imageUrl = (fd.get("image_url") as string) || null;
-    onSave({ id: id!, lot: lotVal, name: nameVal, image_url: imageUrl });
+
+    if (isEdit) {
+      setSaving(true);
+      setError(null);
+      const res = await updateVehicleFromForm(vehicleId!, fd);
+      setSaving(false);
+      if (res.error) { setError(res.error); return; }
+      onSave({ id: vehicleId!, lot: lotVal, name: nameVal, image_url: imageUrl });
+    } else {
+      // Deferred: no DB write yet — caller saves on "Guardar cotización".
+      const pendingFields: Record<string, string> = {};
+      for (const [key, value] of fd.entries()) {
+        if (typeof value === "string") pendingFields[key] = value;
+      }
+      onSave({ lot: lotVal, name: nameVal, image_url: imageUrl, pendingFields, pendingSourceUrl: sourceUrl });
+    }
   }
 
   return (
@@ -119,6 +118,7 @@ export function ScrapedVehicleModal({
               })
             }
             showTimezoneNote={!!data && !isEdit}
+            onIgnoreIncomplete={onIgnoreIncomplete}
           />
           {error && <p className="text-sm text-(--color-rust)">{error}</p>}
         </div>

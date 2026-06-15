@@ -3,6 +3,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { Card, Field } from "@/components/ui";
+import { VehicleAuctionCard } from "./VehicleAuctionCard";
 import {
   Star,
   ChevronUp,
@@ -56,6 +57,7 @@ interface Props {
   fieldErrors?: Record<string, string>;
   onClearError?: (key: string) => void;
   showTimezoneNote?: boolean;
+  onIgnoreIncomplete?: () => void;
 }
 
 // ─── Image gallery ────────────────────────────────────────────────────────────
@@ -405,14 +407,33 @@ export function VehicleFormCards({
   fieldErrors = {},
   onClearError,
   showTimezoneNote = false,
+  onIgnoreIncomplete,
 }: Props) {
   const err = (key: string) => fieldErrors[key];
   const errCls = (key: string) =>
     cn("input", fieldErrors[key] && "border-(--color-rust)");
   const clearOn = (key: string) => () => onClearError?.(key);
 
+  const showIncompleteBanner =
+    !!onIgnoreIncomplete && (!defaults.year || !defaults.mileage);
+
   return (
     <>
+      {showIncompleteBanner && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-sm dark:border-orange-700 dark:bg-orange-950/20">
+          <span className="text-orange-700 dark:text-orange-400">
+            Algunos campos están vacíos (año, kilometraje).
+          </span>
+          <button
+            type="button"
+            onClick={onIgnoreIncomplete}
+            className="shrink-0 rounded px-2 py-1 text-xs font-medium text-orange-700 hover:bg-orange-100 dark:text-orange-400 dark:hover:bg-orange-900/30"
+          >
+            Ignorar campos vacíos
+          </button>
+        </div>
+      )}
+
       {/* ── Información del vehículo ── */}
       <Card className="p-6">
         <h2 className="mb-4 font-semibold">Información del vehículo</h2>
@@ -469,6 +490,14 @@ export function VehicleFormCards({
           </Field>
         </div>
       </Card>
+
+      {/* ── Subasta ── */}
+      <VehicleAuctionCard
+        defaults={defaults}
+        fieldErrors={fieldErrors}
+        onClearError={onClearError}
+        showTimezoneNote={showTimezoneNote}
+      />
 
       {/* ── Imágenes ── */}
       <Card className="p-6">
@@ -587,79 +616,6 @@ export function VehicleFormCards({
               className="input"
             />
           </Field>
-        </div>
-      </Card>
-
-      {/* ── Subasta ── */}
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold">Subasta</h2>
-        {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
-        <input type="hidden" name="price" defaultValue={defaults.price ?? ""} />
-        <input type="hidden" name="buy_now_price" defaultValue={defaults.buy_now_price ?? ""} />
-        <input type="hidden" name="estimated_retail_value" defaultValue={defaults.estimated_retail_value ?? ""} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Fecha de subasta">
-            <input
-              name="auction_date"
-              type="date"
-              defaultValue={defaults.auction_date}
-              className={errCls("auction_date")}
-              onChange={clearOn("auction_date")}
-            />
-            <InlineError message={err("auction_date")} />
-            {showTimezoneNote && defaults.auction_date && (
-              <p className="mt-1 text-xs text-(--color-text-muted)">
-                Hora convertida de EE.UU. a hora boliviana (UTC-4).
-              </p>
-            )}
-          </Field>
-          <Field
-            label="Fin de subasta (fecha y hora)"
-            hint="El sistema procesa el fin automáticamente."
-          >
-            <input
-              name="auction_end_at"
-              type="datetime-local"
-              defaultValue={defaults.auction_end_at}
-              className={errCls("auction_end_at")}
-              onChange={clearOn("auction_end_at")}
-            />
-            <InlineError message={err("auction_end_at")} />
-            {showTimezoneNote && defaults.auction_end_at && (
-              <p className="mt-1 text-xs text-(--color-text-muted)">
-                Hora convertida de EE.UU. a hora boliviana (UTC-4).
-              </p>
-            )}
-          </Field>
-          <Field label="Código de título">
-            <input
-              name="title_code"
-              defaultValue={defaults.title_code}
-              placeholder="SC, CERT OF TITLE…"
-              className="input"
-            />
-          </Field>
-          <Field label="Run &amp; Drive">
-            <select
-              name="run_and_drive"
-              defaultValue={defaults.run_and_drive ?? ""}
-              className="select"
-            >
-              <option value="">—</option>
-              <option value="true">Sí</option>
-              <option value="false">No</option>
-            </select>
-          </Field>
-          <div className="sm:col-span-2">
-            <Field label="Nota de subasta">
-              <textarea
-                name="auction_note"
-                rows={2}
-                defaultValue={defaults.auction_note}
-                className="textarea"
-              />
-            </Field>
-          </div>
         </div>
       </Card>
     </>
