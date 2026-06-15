@@ -95,6 +95,7 @@ export function VehicleFormStep({
       <ScrapingBanner status={scrapingStatus} />
 
       <VehicleFormCards
+        key={scrapingStatus === "done" ? "scraped" : "initial"}
         defaults={merged}
         fieldErrors={fieldErrors}
         onClearError={clearFieldError}

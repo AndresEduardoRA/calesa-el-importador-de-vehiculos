@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { lookupVehicleByLot } from "@/app/(app)/cotizaciones/nuevo/actions";
 import type { LinkedVehicle } from "./types";
 import { LeadCombobox } from "./LeadCombobox";
 
@@ -84,7 +85,28 @@ export function VehicleSection({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [iaaiStatus, setIaaiStatus] = useState<"idle" | "loading" | "not_found">("idle");
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const isIaaiUrl = !!pendingAuctionUrl && (
+    pendingAuctionUrl.includes("iaai.com") ||
+    /vehicledetail/i.test(pendingAuctionUrl)
+  );
+
+  async function handleIaaiAutoSelect() {
+    if (!pendingAuctionUrl) return;
+    const match = pendingAuctionUrl.match(/\/VehicleDetail\/(\d+)/i);
+    const lot = match?.[1];
+    if (!lot) return;
+    setIaaiStatus("loading");
+    const { vehicle } = await lookupVehicleByLot(lot);
+    if (vehicle) {
+      onSelectVehicle(vehicle);
+      setIaaiStatus("idle");
+    } else {
+      setIaaiStatus("not_found");
+    }
+  }
 
   const trimmed = title.trim();
   const isUrl = isAuctionUrl(trimmed);
@@ -347,27 +369,65 @@ export function VehicleSection({
         {/* URL de subasta detectada */}
         {isUrl && !linkedVehicle && pendingAuctionUrl && (
           <div className="mt-3 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-            <p className="text-sm text-(--color-ink-soft)">
-              Link de subasta detectado — ¿cómo quieres importar el vehículo?
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={onStartScraping}
-                className="btn btn-copper btn-sm gap-1.5"
-              >
-                <FileText size={13} />
-                Importar datos de Copart/IAAI
-              </button>
-              <button
-                type="button"
-                onClick={onOpenManual}
-                className="btn btn-ghost btn-sm gap-1.5"
-              >
-                <PenLine size={13} />
-                Crear manualmente
-              </button>
-            </div>
+            {isIaaiUrl ? (
+              <>
+                <p className="text-sm text-(--color-ink-soft)">
+                  Link de IAAI detectado — busca el vehículo por lote en la base de datos.
+                </p>
+                {iaaiStatus === "not_found" && (
+                  <p className="text-sm text-(--color-rust)">
+                    No se encontró el vehículo en la BD. Créalo manualmente.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleIaaiAutoSelect}
+                    disabled={iaaiStatus === "loading"}
+                    className="btn btn-copper btn-sm gap-1.5"
+                  >
+                    {iaaiStatus === "loading" ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <FileText size={13} />
+                    )}
+                    Buscar vehículo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenManual}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  >
+                    <PenLine size={13} />
+                    Crear manualmente
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-(--color-ink-soft)">
+                  Link de Copart detectado — ¿cómo quieres importar el vehículo?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={onStartScraping}
+                    className="btn btn-copper btn-sm gap-1.5"
+                  >
+                    <FileText size={13} />
+                    Importar datos de Copart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenManual}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  >
+                    <PenLine size={13} />
+                    Crear manualmente
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
 

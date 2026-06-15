@@ -131,6 +131,17 @@ function ImageGallery({ defaults, fieldErrors = {}, onClearError }: ImageGallery
     defaults.image_url_5 ?? "",
   ]);
 
+  const { image_url, image_url_2, image_url_3, image_url_4, image_url_5 } = defaults;
+  useEffect(() => {
+    setImages([
+      image_url ?? "",
+      image_url_2 ?? "",
+      image_url_3 ?? "",
+      image_url_4 ?? "",
+      image_url_5 ?? "",
+    ]);
+  }, [image_url, image_url_2, image_url_3, image_url_4, image_url_5]);
+
   // Per-slot edit state: index being edited and its draft value
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const [editVal, setEditVal] = useState("");
@@ -582,6 +593,10 @@ export function VehicleFormCards({
       {/* ── Subasta ── */}
       <Card className="p-6">
         <h2 className="mb-4 font-semibold">Subasta</h2>
+        {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
+        <input type="hidden" name="price" defaultValue={defaults.price ?? ""} />
+        <input type="hidden" name="buy_now_price" defaultValue={defaults.buy_now_price ?? ""} />
+        <input type="hidden" name="estimated_retail_value" defaultValue={defaults.estimated_retail_value ?? ""} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Fecha de subasta">
             <input
@@ -616,10 +631,6 @@ export function VehicleFormCards({
               </p>
             )}
           </Field>
-          {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
-          <input type="hidden" name="price" defaultValue={defaults.price ?? ""} />
-          <input type="hidden" name="buy_now_price" defaultValue={defaults.buy_now_price ?? ""} />
-          <input type="hidden" name="estimated_retail_value" defaultValue={defaults.estimated_retail_value ?? ""} />
           <Field label="Código de título">
             <input
               name="title_code"
