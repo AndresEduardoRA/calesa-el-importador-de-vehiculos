@@ -6,6 +6,7 @@ import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 import { updateVehicleFromForm } from "@/app/(app)/cotizaciones/nuevo/actions";
 import { VehicleFormCards, type VehicleFormDefaults } from "@/components/vehicle-form-cards";
 import { Modal } from "@/components/modal";
+import { MIN_YEAR } from "@/components/vehicle-wizard/utils";
 import type { LinkedVehicle } from "./types";
 
 function scrapedToDefaults(lot: string, data?: CopartScrapedData): VehicleFormDefaults {
@@ -51,6 +52,7 @@ export function ScrapedVehicleModal({
   onSave,
   onClose,
   onIgnoreIncomplete,
+  warnEmpty,
 }: {
   lot: string;
   data?: CopartScrapedData;
@@ -60,6 +62,7 @@ export function ScrapedVehicleModal({
   onSave: (vehicle: LinkedVehicle) => void;
   onClose: () => void;
   onIgnoreIncomplete?: () => void;
+  warnEmpty?: boolean;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
@@ -81,8 +84,21 @@ export function ScrapedVehicleModal({
 
     const lotVal = (fd.get("lot") as string)?.trim();
     const nameVal = (fd.get("name") as string)?.trim();
-    if (!lotVal) { setFieldErrors({ lot: "El lote es obligatorio." }); return; }
-    if (!nameVal) { setFieldErrors({ name: "El nombre es obligatorio." }); return; }
+    const yearVal = (fd.get("year") as string)?.trim();
+
+    const newErrors: Record<string, string> = {};
+    if (!lotVal) newErrors.lot = "El lote es obligatorio.";
+    if (!nameVal) newErrors.name = "El nombre es obligatorio.";
+    if (yearVal) {
+      const y = parseInt(yearVal, 10);
+      if (!isNaN(y) && y < MIN_YEAR) {
+        newErrors.year = `Año ${y} no permitido. Solo vehículos del año ${MIN_YEAR} en adelante.`;
+      }
+    }
+    if (Object.keys(newErrors).length > 0) {
+      setFieldErrors(newErrors);
+      return;
+    }
     setFieldErrors({});
 
     const imageUrl = (fd.get("image_url") as string) || null;
@@ -119,6 +135,7 @@ export function ScrapedVehicleModal({
             }
             showTimezoneNote={!!data && !isEdit}
             onIgnoreIncomplete={onIgnoreIncomplete}
+            warnEmpty={warnEmpty}
           />
           {error && <p className="text-sm text-(--color-rust)">{error}</p>}
         </div>

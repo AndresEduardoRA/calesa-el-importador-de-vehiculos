@@ -44,6 +44,8 @@ export type ScrapeResult = {
   source?: "copart";
 };
 
+const MIN_VEHICLE_YEAR = 2025;
+
 // ──────────────────────────────────────────────────────────────────────────────
 // VALIDACIÓN DE TÍTULO
 // ──────────────────────────────────────────────────────────────────────────────
@@ -161,6 +163,12 @@ export async function scrapeCopartVehicle(
 
     const titleErr = validateTitleCode(result.title_code);
     if (titleErr) return { error: titleErr };
+
+    if (result.year != null && result.year < MIN_VEHICLE_YEAR) {
+      return {
+        error: `Vehículo del año ${result.year} no permitido. Solo se importan vehículos del año ${MIN_VEHICLE_YEAR} en adelante.`,
+      };
+    }
 
     return { data: result };
   } catch {
@@ -367,25 +375,17 @@ function parseLotDetailsJson(
   const tcd = str(lot.tcd) ?? str(lot.titl) ?? str(lot.td);
   if (tcd) result.title_code = tcd;
 
-  const rdVal = lot.rd;
-  if (rdVal !== undefined && rdVal !== null) {
+  const rdVal = lot.rd ?? dld.rd;
+  if (rdVal != null && rdVal !== "") {
     if (typeof rdVal === "boolean") {
       result.run_and_drive = rdVal;
+    } else if (typeof rdVal === "number") {
+      result.run_and_drive = rdVal !== 0;
     } else {
-      const rdStr = String(rdVal).toLowerCase();
-      if (
-        rdStr === "yes" ||
-        rdStr === "y" ||
-        rdStr === "true" ||
-        rdStr === "1"
-      ) {
+      const rdStr = String(rdVal).toLowerCase().trim();
+      if (/^(yes|y|true|1)$/.test(rdStr)) {
         result.run_and_drive = true;
-      } else if (
-        rdStr === "no" ||
-        rdStr === "n" ||
-        rdStr === "false" ||
-        rdStr === "0"
-      ) {
+      } else if (/^(no|n|false|0)$/.test(rdStr)) {
         result.run_and_drive = false;
       }
     }

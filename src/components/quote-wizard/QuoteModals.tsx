@@ -86,6 +86,7 @@ export function QuoteModals({
             onSave={vehicle.handleEditSave}
             onClose={vehicle.closeEditModal}
             onIgnoreIncomplete={vehicle.handleIgnoreIncomplete}
+            warnEmpty={!!state.linkedVehicle.vehicleIncomplete}
           />
         )}
     </>

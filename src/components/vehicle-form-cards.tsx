@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
+
+const MIN_YEAR = 2025;
 import { cn } from "@/lib/utils";
 import { Card, Field } from "@/components/ui";
 import { VehicleAuctionCard } from "./VehicleAuctionCard";
@@ -58,7 +60,13 @@ interface Props {
   onClearError?: (key: string) => void;
   showTimezoneNote?: boolean;
   onIgnoreIncomplete?: () => void;
+  warnEmpty?: boolean;
 }
+
+const WARN_KEYS = [
+  "year", "mileage", "engine_type", "color", "transmission",
+  "title_code", "run_and_drive", "primary_damage", "has_key",
+] as const;
 
 // ─── Image gallery ────────────────────────────────────────────────────────────
 
@@ -408,28 +416,68 @@ export function VehicleFormCards({
   onClearError,
   showTimezoneNote = false,
   onIgnoreIncomplete,
+  warnEmpty = false,
 }: Props) {
-  const err = (key: string) => fieldErrors[key];
-  const errCls = (key: string) =>
-    cn("input", fieldErrors[key] && "border-(--color-rust)");
-  const clearOn = (key: string) => () => onClearError?.(key);
+  const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
+    if (!warnEmpty) return new Set<string>();
+    const warned = new Set<string>();
+    for (const key of WARN_KEYS) {
+      if (!defaults[key as keyof VehicleFormDefaults]) warned.add(key);
+    }
+    return warned;
+  });
 
-  const showIncompleteBanner =
-    !!onIgnoreIncomplete && (!defaults.year || !defaults.mileage);
+  const [localYearError, setLocalYearError] = useState<string | null>(null);
+
+  const clearWarn = useCallback((key: string) => {
+    setWarnedFields((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const err = (key: string) => fieldErrors[key];
+
+  const inputCls = (key: string) =>
+    cn(
+      "input",
+      fieldErrors[key]
+        ? "border-(--color-rust)"
+        : warnedFields.has(key)
+          ? "border-orange-400 dark:border-orange-600"
+          : "",
+    );
+
+  const selectWarnCls = (key: string) =>
+    cn(
+      "select",
+      warnedFields.has(key) ? "border-orange-400 dark:border-orange-600" : "",
+    );
+
+  const clearOn = (key: string) => () => {
+    onClearError?.(key);
+    clearWarn(key);
+  };
+
+  const combinedYearError = fieldErrors.year || localYearError || undefined;
+
+  const showIncompleteBanner = warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0;
 
   return (
     <>
       {showIncompleteBanner && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-sm dark:border-orange-700 dark:bg-orange-950/20">
           <span className="text-orange-700 dark:text-orange-400">
-            Algunos campos están vacíos (año, kilometraje).
+            Algunos campos importantes están vacíos — se muestran en naranja.
           </span>
           <button
             type="button"
             onClick={onIgnoreIncomplete}
             className="shrink-0 rounded px-2 py-1 text-xs font-medium text-orange-700 hover:bg-orange-100 dark:text-orange-400 dark:hover:bg-orange-900/30"
           >
-            Ignorar campos vacíos
+            Ignorar
           </button>
         </div>
       )}
@@ -443,7 +491,7 @@ export function VehicleFormCards({
               name="lot"
               required
               defaultValue={defaults.lot}
-              className={errCls("lot")}
+              className={inputCls("lot")}
               onChange={clearOn("lot")}
             />
             <InlineError message={err("lot")} />
@@ -454,7 +502,7 @@ export function VehicleFormCards({
               required
               defaultValue={defaults.name}
               placeholder="Toyota RAV4 2025"
-              className={errCls("name")}
+              className={inputCls("name")}
               onChange={clearOn("name")}
             />
             <InlineError message={err("name")} />
@@ -464,13 +512,34 @@ export function VehicleFormCards({
               name="year"
               type="number"
               defaultValue={defaults.year}
-              className={errCls("year")}
-              onChange={clearOn("year")}
+              className={cn(
+                "input",
+                combinedYearError
+                  ? "border-(--color-rust)"
+                  : warnedFields.has("year")
+                    ? "border-orange-400 dark:border-orange-600"
+                    : "",
+              )}
+              onChange={(e) => {
+                clearOn("year")();
+                setLocalYearError(null);
+                const yr = parseInt(e.target.value, 10);
+                if (!isNaN(yr) && yr < MIN_YEAR) {
+                  setLocalYearError(
+                    `Año ${yr} no permitido. Solo vehículos del año ${MIN_YEAR} en adelante.`,
+                  );
+                }
+              }}
             />
-            <InlineError message={err("year")} />
+            <InlineError message={combinedYearError} />
           </Field>
           <Field label="Color">
-            <input name="color" defaultValue={defaults.color} className="input" />
+            <input
+              name="color"
+              defaultValue={defaults.color}
+              className={inputCls("color")}
+              onChange={clearOn("color")}
+            />
           </Field>
           <Field label="Tipo de vehículo">
             <input
@@ -497,6 +566,8 @@ export function VehicleFormCards({
         fieldErrors={fieldErrors}
         onClearError={onClearError}
         showTimezoneNote={showTimezoneNote}
+        warnedFields={warnedFields}
+        onClearWarn={clearWarn}
       />
 
       {/* ── Imágenes ── */}
@@ -520,7 +591,8 @@ export function VehicleFormCards({
             <select
               name="transmission"
               defaultValue={defaults.transmission}
-              className="select"
+              className={selectWarnCls("transmission")}
+              onChange={clearOn("transmission")}
             >
               <option value="">—</option>
               <option value="automatic">Automática</option>
@@ -536,7 +608,7 @@ export function VehicleFormCards({
               min="0"
               step="1"
               defaultValue={defaults.mileage}
-              className={errCls("mileage")}
+              className={inputCls("mileage")}
               onChange={clearOn("mileage")}
               placeholder="0"
             />
@@ -547,7 +619,8 @@ export function VehicleFormCards({
               name="engine_type"
               defaultValue={defaults.engine_type}
               placeholder="3.5L V-6 DOHC"
-              className="input"
+              className={inputCls("engine_type")}
+              onChange={clearOn("engine_type")}
             />
           </Field>
           <Field label="Cilindros">
@@ -578,7 +651,8 @@ export function VehicleFormCards({
             <select
               name="has_key"
               defaultValue={defaults.has_key ?? ""}
-              className="select"
+              className={selectWarnCls("has_key")}
+              onChange={clearOn("has_key")}
             >
               <option value="">—</option>
               <option value="true">Sí</option>
@@ -605,7 +679,8 @@ export function VehicleFormCards({
               name="primary_damage"
               defaultValue={defaults.primary_damage}
               placeholder="Front End, Side…"
-              className="input"
+              className={inputCls("primary_damage")}
+              onChange={clearOn("primary_damage")}
             />
           </Field>
           <Field label="Daño secundario">

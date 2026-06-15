@@ -102,8 +102,10 @@ export function useVehicleSearch({
 
     const vehicleLot = data.lot ?? lot;
     const pendingFields = scrapedToFieldRecord(vehicleLot, data, sourceUrl);
+    const INCOMPLETE_KEYS = ["year", "mileage", "engine_type", "color", "transmission", "title_code", "run_and_drive"] as const;
     const vehicleIncomplete =
-      scraping.partial === true || !pendingFields.year || !pendingFields.mileage;
+      scraping.partial === true ||
+      INCOMPLETE_KEYS.some((k) => !pendingFields[k]);
     const vehicle: LinkedVehicle = {
       lot: vehicleLot,
       name: data.name ?? vehicleLot,
@@ -252,6 +254,8 @@ export function useVehicleSearch({
     update({
       linkedVehicle: { ...state.linkedVehicle, vehicleIncomplete: false },
     });
+    setShowEditModal(false);
+    setEditDefaults(null);
   }, [state.linkedVehicle, update]);
 
   const openScrapedModal = useCallback(() => setShowScrapedModal(true), []);

@@ -22,6 +22,8 @@ interface Props {
   fieldErrors?: Record<string, string>;
   onClearError?: (key: string) => void;
   showTimezoneNote?: boolean;
+  warnedFields?: Set<string>;
+  onClearWarn?: (key: string) => void;
 }
 
 export function VehicleAuctionCard({
@@ -29,11 +31,28 @@ export function VehicleAuctionCard({
   fieldErrors = {},
   onClearError,
   showTimezoneNote = false,
+  warnedFields,
+  onClearWarn,
 }: Props) {
   const err = (key: string) => fieldErrors[key];
   const errCls = (key: string) =>
-    cn("input", fieldErrors[key] && "border-(--color-rust)");
-  const clearOn = (key: string) => () => onClearError?.(key);
+    cn(
+      "input",
+      fieldErrors[key]
+        ? "border-(--color-rust)"
+        : warnedFields?.has(key)
+          ? "border-orange-400 dark:border-orange-600"
+          : "",
+    );
+  const selectWarnCls = (key: string) =>
+    cn(
+      "select",
+      warnedFields?.has(key) ? "border-orange-400 dark:border-orange-600" : "",
+    );
+  const clearOn = (key: string) => () => {
+    onClearError?.(key);
+    onClearWarn?.(key);
+  };
 
   return (
     <Card className="p-6">
@@ -81,14 +100,16 @@ export function VehicleAuctionCard({
             name="title_code"
             defaultValue={defaults.title_code}
             placeholder="SC, CERT OF TITLE…"
-            className="input"
+            className={errCls("title_code")}
+            onChange={clearOn("title_code")}
           />
         </Field>
         <Field label="Run &amp; Drive">
           <select
             name="run_and_drive"
             defaultValue={defaults.run_and_drive ?? ""}
-            className="select"
+            className={selectWarnCls("run_and_drive")}
+            onChange={clearOn("run_and_drive")}
           >
             <option value="">—</option>
             <option value="true">Sí</option>

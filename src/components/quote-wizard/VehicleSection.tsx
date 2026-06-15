@@ -25,11 +25,14 @@ type SelectedLead = { id: string; name: string } | null;
 
 export function isAuctionUrl(input: string): boolean {
   return (
+    /^https?:\/\//i.test(input) ||
     input.includes("copart.com") ||
-    // input.includes("iaai.com") ||
-    input.includes("/lot/") ||
-    /vehicledetail/i.test(input)
+    input.includes("/lot/")
   );
+}
+
+function isCopartUrl(url: string): boolean {
+  return url.includes("copart.com") || url.includes("/lot/");
 }
 
 type SearchResult = Pick<LinkedVehicle, "id" | "lot" | "name" | "image_url"> & {
@@ -87,11 +90,13 @@ export function VehicleSection({
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  // const isIaaiUrl = !!pendingAuctionUrl && (
-  //   pendingAuctionUrl.includes("iaai.com") ||
-  //   /vehicledetail/i.test(pendingAuctionUrl)
-  // );
+  function handleWriteTitleOnly() {
+    onTitleChange(""); // clears pendingAuctionUrl, search results
+    update({ lotOrUrl: "" });
+    inputRef.current?.focus();
+  }
 
   const trimmed = title.trim();
   const isUrl = isAuctionUrl(trimmed);
@@ -246,6 +251,7 @@ export function VehicleSection({
             </span>
 
             <input
+              ref={inputRef}
               type="text"
               className="h-full w-full rounded-md bg-transparent pl-3 pr-3 text-sm font-medium outline-none"
               placeholder={
@@ -351,20 +357,77 @@ export function VehicleSection({
           )}
         </div>
 
-        {/* URL de subasta detectada */}
+        {/* URL detectada */}
         {isUrl && !linkedVehicle && pendingAuctionUrl && (
           <div className="mt-3 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 space-y-2">
-            <p className="text-sm text-(--color-ink-soft)">
-              Link de Copart detectado — ¿cómo quieres importar el vehículo?
-            </p>
+            {isCopartUrl(pendingAuctionUrl) ? (
+              <>
+                <p className="text-sm text-(--color-ink-soft)">
+                  Link de Copart detectado — ¿cómo quieres importar el vehículo?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={onStartScraping}
+                    className="btn btn-copper btn-sm gap-1.5"
+                  >
+                    <FileText size={13} />
+                    Importar datos de Copart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenManual}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  >
+                    <PenLine size={13} />
+                    Crear manualmente
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-(--color-rust)">
+                  Solo se soporta Copart para importar vehículos automáticamente.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleWriteTitleOnly}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    Escribir solo el título
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenManual}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  >
+                    <PenLine size={13} />
+                    Crear manualmente
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Estado scraping */}
+        {scrapingStatus === "loading" && (
+          <div className="mt-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
+            <Loader2 size={13} className="animate-spin" />
+            Importando desde Copart…
+          </div>
+        )}
+        {scrapingStatus === "error" && (
+          <div className="mt-3 rounded-lg border border-(--color-rust)/30 bg-(--color-rust)/5 p-3 space-y-2">
+            <p className="text-sm text-(--color-rust)">No se pudo importar el vehículo.</p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={onStartScraping}
-                className="btn btn-copper btn-sm gap-1.5"
+                onClick={handleWriteTitleOnly}
+                className="btn btn-ghost btn-sm"
               >
-                <FileText size={13} />
-                Importar datos de Copart
+                Escribir solo el título
               </button>
               <button
                 type="button"
@@ -376,19 +439,6 @@ export function VehicleSection({
               </button>
             </div>
           </div>
-        )}
-
-        {/* Estado scraping */}
-        {scrapingStatus === "loading" && (
-          <div className="mt-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
-            <Loader2 size={13} className="animate-spin" />
-            Importando desde Copart...
-          </div>
-        )}
-        {scrapingStatus === "error" && (
-          <p className="mt-2 text-sm text-(--color-rust)">
-            No se pudo importar el vehículo.
-          </p>
         )}
 
         {/* Vehículo vinculado */}
