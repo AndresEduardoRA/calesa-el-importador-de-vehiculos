@@ -17,12 +17,23 @@ export type CopartScrapedData = {
   // Fechas ya convertidas a hora de Bolivia (UTC-4)
   auction_date?: string; // YYYY-MM-DD
   auction_end_at?: string; // YYYY-MM-DDTHH:mm
-  // Campos ampliados
+  // Campos de detalle del lote
   engine_type?: string;
   drivetrain?: string;
   fuel_type?: string;
   title_code?: string;
   run_and_drive?: boolean;
+  // Precios y daños
+  price?: number;               // currentBid (puja actual)
+  buy_now_price?: number;
+  estimated_retail_value?: number;
+  primary_damage?: string;
+  secondary_damage?: string;
+  // Características del vehículo
+  cylinders?: string;
+  has_key?: boolean;
+  vehicle_type?: string;
+  body_style?: string;
 };
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -81,20 +92,17 @@ export async function checkLotExists(
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// FUNCIÓN UNIFICADA — detecta Copart vs IAAI
+// ENTRY POINT PÚBLICO
 // ──────────────────────────────────────────────────────────────────────────────
 
 export async function scrapeVehicle(
   url: string,
 ): Promise<{ data?: CopartScrapedData; error?: string }> {
-  if (url.toLowerCase().includes("iaai.com")) {
-    return scrapeIaaiVehicle(url);
-  }
   return scrapeCopartVehicle(url);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// SCRAPING COPART
+// SCRAPING COPART — solo endpoints JSON
 // ──────────────────────────────────────────────────────────────────────────────
 
 export async function scrapeCopartVehicle(
@@ -104,61 +112,16 @@ export async function scrapeCopartVehicle(
   if (!auth) return { error: "Servicio de importación no configurado." };
 
   const lot = extractCopartLot(copartUrl);
-
-  // ── 1 + 2. Camino rápido: endpoints JSON internos ──────────────────────────
-  if (lot) {
-    try {
-      const fast = await scrapeViaCopartJsonApi(lot, auth);
-      if (fast?.name) {
-        const titleErr = validateTitleCode(fast.title_code);
-        if (titleErr) return { error: titleErr };
-        return { data: fast };
-      }
-    } catch {
-      // sigue al fallback
-    }
-  }
-
-  // ── 3. Fallback: render del HTML completo ────────────────────────────────
-  try {
-    const raw = await decodoFetch(copartUrl, auth, { headless: true });
-    if (!raw) return { error: "El servicio de importación no respondió." };
-    const html = extractDecodoBody(raw);
-    if (!html) return { error: "Respuesta vacía del servicio de importación." };
-    const data = extractFromCopartHtml(html);
-    if (!data.name) {
-      return { error: "No se pudo extraer la información del lote." };
-    }
-    const titleErr = validateTitleCode(data.title_code);
-    if (titleErr) return { error: titleErr };
-    return { data };
-  } catch {
-    return { error: "Error de conexión con el servicio de importación." };
-  }
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// SCRAPING IAAI
-// ──────────────────────────────────────────────────────────────────────────────
-
-async function scrapeIaaiVehicle(
-  iaaiUrl: string,
-): Promise<{ data?: CopartScrapedData; error?: string }> {
-  const auth = process.env.DECODO_BASIC_AUTH;
-  if (!auth) return { error: "Servicio de importación no configurado." };
+  if (!lot) return { error: "No se pudo extraer el número de lote de la URL." };
 
   try {
-    const raw = await decodoFetch(iaaiUrl, auth, { headless: true });
-    if (!raw) return { error: "El servicio de importación no respondió." };
-    const html = extractDecodoBody(raw);
-    if (!html) return { error: "Respuesta vacía del servicio de importación." };
-    const data = extractFromIaaiHtml(html);
-    if (!data.name) {
-      return { error: "No se pudo extraer la información del lote IAAI." };
-    }
-    const titleErr = validateTitleCode(data.title_code);
+    const result = await scrapeViaCopartJsonApi(lot, auth);
+    if (!result?.name) return { error: "No se pudo obtener la información del lote." };
+
+    const titleErr = validateTitleCode(result.title_code);
     if (titleErr) return { error: titleErr };
-    return { data };
+
+    return { data: result };
   } catch {
     return { error: "Error de conexión con el servicio de importación." };
   }
@@ -197,12 +160,8 @@ async function decodoFetchJson(
   url: string,
   auth: string,
 ): Promise<Record<string, unknown> | null> {
-  let raw = await decodoFetch(url, auth, { headless: false });
-  let payload = raw ? extractJsonPayload(raw) : null;
-  if (isGoodPayload(payload)) return payload;
-
-  raw = await decodoFetch(url, auth, { headless: true });
-  payload = raw ? extractJsonPayload(raw) : null;
+  const raw = await decodoFetch(url, auth);
+  const payload = raw ? extractJsonPayload(raw) : null;
   return isGoodPayload(payload) ? payload : null;
 }
 
@@ -220,15 +179,13 @@ function isGoodPayload(
 async function decodoFetch(
   targetUrl: string,
   auth: string,
-  { headless }: { headless: boolean },
 ): Promise<unknown | null> {
-  const body: Record<string, unknown> = {
+  const body = {
     url: targetUrl,
     proxy_pool: "premium",
     geo: "United States",
     locale: "en-us",
   };
-  if (headless) body.headless = "html";
 
   let res: Response;
   try {
@@ -307,6 +264,10 @@ function extractJsonString(s: string): string {
 //   ld=nombre  lcy=año  mkn=marca  lm=modelo  clr=color  tsmn=transmisión
 //   yn=patio   orr=odómetro  ad=fecha subasta
 //   egn=motor  drv=tren motriz  ft=combustible  tcd=título  rd=run&drive
+//   dd=daño primario  sdd/sddr=daño secundario  cy=cilindros  hk=llave
+//   vehTypDesc=tipo vehículo  bstl=carrocería
+//   hb=puja actual  bnp=precio buy-now  lotPlugAcv=valor retail estimado
+//   dynamicLotDetails.currentBid=puja actual  dynamicLotDetails.buyTodayBid=buy now
 // ──────────────────────────────────────────────────────────────────────────────
 
 function parseLotDetailsJson(
@@ -314,6 +275,7 @@ function parseLotDetailsJson(
 ): CopartScrapedData {
   const data = payload.data as Record<string, unknown> | undefined;
   const lot = (data?.lotDetails ?? data ?? payload) as Record<string, unknown>;
+  const dld = (data?.dynamicLotDetails ?? {}) as Record<string, unknown>;
   const result: CopartScrapedData = {};
 
   const ld = str(lot.ld);
@@ -349,7 +311,6 @@ function parseLotDetailsJson(
     }
   }
 
-  // ── Campos ampliados ──────────────────────────────────────────────────────
   const egn = str(lot.egn);
   if (egn) result.engine_type = toTitleCase(egn);
 
@@ -375,6 +336,36 @@ function parseLotDetailsJson(
       }
     }
   }
+
+  // ── Precios ──────────────────────────────────────────────────────────────
+  const currentBid = num(dld.currentBid) ?? num(lot.hb);
+  if (currentBid && currentBid > 0) result.price = currentBid;
+
+  const bnp = num(lot.bnp) ?? num(dld.buyTodayBid);
+  if (bnp && bnp > 0) result.buy_now_price = bnp;
+
+  const acv = num(lot.lotPlugAcv);
+  if (acv && acv > 0) result.estimated_retail_value = acv;
+
+  // ── Daños ────────────────────────────────────────────────────────────────
+  const dd = str(lot.dd);
+  if (dd) result.primary_damage = toTitleCase(dd);
+
+  const sdd = str(lot.sdd) ?? str(lot.sddr);
+  if (sdd) result.secondary_damage = toTitleCase(sdd);
+
+  // ── Características ──────────────────────────────────────────────────────
+  const cy = str(lot.cy);
+  if (cy) result.cylinders = cy;
+
+  const hk = str(lot.hk);
+  if (hk !== undefined) result.has_key = hk.toUpperCase() === "YES";
+
+  const vehType = str(lot.vehTypDesc) ?? str(lot.vehicleTypeCode);
+  if (vehType) result.vehicle_type = toTitleCase(vehType);
+
+  const bstl = str(lot.bstl);
+  if (bstl) result.body_style = toTitleCase(bstl);
 
   return result;
 }
@@ -420,311 +411,6 @@ function isCopartImageUrl(u: string): boolean {
     u.startsWith("https://cs.copart.com/") &&
     /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(u)
   );
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// PARSEO DE HTML DE COPART (fallback)
-// ──────────────────────────────────────────────────────────────────────────────
-
-function extractFromCopartHtml(html: string): CopartScrapedData {
-  const result: CopartScrapedData = {};
-
-  const solrMatch = html.match(
-    /cachedSolrLotDetailsStr\s*:\s*"((?:[^"\\]|\\.)*)"/,
-  );
-  if (solrMatch) {
-    try {
-      const solrJson = JSON.parse('"' + solrMatch[1] + '"');
-      const solr = JSON.parse(solrJson) as Record<string, unknown>;
-      Object.assign(result, parseLotDetailsJson({ data: solr }));
-
-      const thumbUrls: string[] = [];
-      collectCopartImageUrls(solr, thumbUrls);
-      if (thumbUrls.length) result.images = deduplicateImageUrls(thumbUrls);
-    } catch (e) {
-      console.warn("Failed to parse cachedSolrLotDetailsStr:", e);
-    }
-  }
-
-  if (!result.images?.length) {
-    const cdn = extractCopartCdnUrls(html);
-    if (cdn.length) result.images = deduplicateImageUrls(cdn);
-  } else if (result.images.length < 5) {
-    const cdn = extractCopartCdnUrls(html);
-    result.images = deduplicateImageUrls([...result.images, ...cdn]);
-  }
-
-  if (!result.name) {
-    for (const m of html.matchAll(
-      /<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
-    )) {
-      try {
-        const obj = JSON.parse(m[1]) as Record<string, unknown>;
-        const items = Array.isArray(obj["@graph"]) ? obj["@graph"] : [obj];
-        for (const item of items as Record<string, unknown>[]) {
-          if (!result.name && typeof item.name === "string" && item.name.trim()) {
-            result.name = toTitleCase(item.name.trim());
-          }
-          if (!result.images?.length) {
-            const img = Array.isArray(item.image) ? item.image[0] : item.image;
-            if (typeof img === "string" && img.startsWith("https://")) {
-              result.images = [img];
-            }
-          }
-          if (!result.auction_end_at && item["@type"] === "Event") {
-            const end = item.endDate ?? item.startDate;
-            if (typeof end === "string") {
-              const d = new Date(end);
-              if (!isNaN(d.getTime())) {
-                const bv = toBoliviaIso(d.getTime());
-                result.auction_date = bv.date;
-                result.auction_end_at = bv.datetime;
-              }
-            }
-          }
-        }
-      } catch {
-        // JSON-LD malformado — ignorar
-      }
-    }
-  }
-
-  if (!result.mileage) {
-    const odoMatch = html.match(/odometer[^<]{0,30}?([\d,]+)\s*mi/i);
-    if (odoMatch) {
-      const m = parseInt(odoMatch[1].replace(/,/g, ""), 10);
-      if (m > 0) result.mileage = m;
-    }
-  }
-
-  if (!result.name) {
-    const t = html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1];
-    if (t) {
-      const cleaned = decodeEntities(t.split("|")[0]).trim();
-      if (cleaned) result.name = toTitleCase(cleaned);
-    }
-  }
-
-  if (!result.year && result.name) {
-    const y = parseInt(
-      result.name.match(/\b((?:19|20)\d{2})\b/)?.[1] ?? "",
-      10,
-    );
-    const now = new Date().getFullYear();
-    if (y >= 1990 && y <= now + 2) result.year = y;
-  }
-
-  return result;
-}
-
-function extractCopartCdnUrls(html: string): string[] {
-  const re = /https:\/\/cs\.copart\.com\/[^\s"'\\<>]+?\.(?:jpe?g|png|webp)/gi;
-  const found: string[] = [];
-  for (const m of html.matchAll(re)) found.push(m[0]);
-  return found;
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// PARSEO DE HTML DE IAAI
-// ──────────────────────────────────────────────────────────────────────────────
-
-function extractFromIaaiHtml(html: string): CopartScrapedData {
-  const result: CopartScrapedData = {};
-
-  // 1. __NEXT_DATA__ JSON (Next.js SPA)
-  const ndMatch = html.match(
-    /<script[^>]+id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i,
-  );
-  if (ndMatch) {
-    try {
-      const nd = JSON.parse(ndMatch[1]) as Record<string, unknown>;
-      const vehicle = findIaaiVehicleNode(nd);
-      if (vehicle) {
-        Object.assign(result, parseIaaiVehicleNode(vehicle));
-      }
-    } catch {
-      // continue to fallback
-    }
-  }
-
-  // 2. JSON-LD fallback
-  if (!result.name) {
-    for (const m of html.matchAll(
-      /<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi,
-    )) {
-      try {
-        const obj = JSON.parse(m[1]) as Record<string, unknown>;
-        const items = Array.isArray(obj["@graph"]) ? obj["@graph"] : [obj];
-        for (const item of items as Record<string, unknown>[]) {
-          if (!result.name && typeof item.name === "string" && item.name.trim()) {
-            result.name = toTitleCase(item.name.trim());
-          }
-          if (!result.images?.length) {
-            const img = Array.isArray(item.image) ? item.image[0] : item.image;
-            if (typeof img === "string" && img.startsWith("https://")) {
-              result.images = [img];
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-  }
-
-  // 3. Year from name
-  if (!result.year && result.name) {
-    const y = parseInt(result.name.match(/\b((?:19|20)\d{2})\b/)?.[1] ?? "", 10);
-    const now = new Date().getFullYear();
-    if (y >= 1990 && y <= now + 2) result.year = y;
-  }
-
-  // 4. Images from CDN patterns
-  if (!result.images?.length) {
-    const cdn = extractIaaiImageUrls(html);
-    if (cdn.length) result.images = cdn;
-  }
-
-  return result;
-}
-
-/** Recursively searches a Next.js data tree for an IAAI vehicle detail object. */
-function findIaaiVehicleNode(
-  node: unknown,
-  depth = 0,
-): Record<string, unknown> | null {
-  if (depth > 8 || !node || typeof node !== "object") return null;
-  const obj = node as Record<string, unknown>;
-
-  // Look for objects that have vehicle-like fields
-  if (
-    (typeof obj.stockNumber === "string" || typeof obj.autoId === "number") &&
-    (typeof obj.make === "string" || typeof obj.title === "string")
-  ) {
-    return obj;
-  }
-
-  for (const v of Object.values(obj)) {
-    if (Array.isArray(v)) {
-      for (const item of v) {
-        const found = findIaaiVehicleNode(item, depth + 1);
-        if (found) return found;
-      }
-    } else {
-      const found = findIaaiVehicleNode(v, depth + 1);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function parseIaaiVehicleNode(v: Record<string, unknown>): CopartScrapedData {
-  const result: CopartScrapedData = {};
-
-  // Name
-  const title = str(v.title) ?? str(v.vehicleTitle);
-  if (title) {
-    result.name = toTitleCase(title);
-  } else {
-    const parts = [
-      num(v.year) ?? num(v.modelYear),
-      str(v.make),
-      str(v.model),
-      str(v.trim),
-    ].filter(Boolean);
-    if (parts.length) result.name = toTitleCase(parts.join(" "));
-  }
-
-  const year = num(v.year) ?? num(v.modelYear);
-  if (year && year > 1980) result.year = year;
-
-  const color = str(v.color) ?? str(v.primaryColor);
-  if (color) result.color = toTitleCase(color);
-
-  const transmission = str(v.transmission) ?? str(v.transmissionDescription);
-  if (transmission) result.transmission = normTransmission(transmission);
-
-  const location = str(v.location) ?? str(v.branchName) ?? str(v.auctionLocation);
-  if (location) result.location = location;
-
-  const odometer = num(v.odometer) ?? num(v.mileage) ?? num(v.odometerReading);
-  if (odometer && odometer > 0) result.mileage = Math.round(odometer);
-
-  // Auction date
-  const saleDate =
-    str(v.saleDateTime) ?? str(v.saleDate) ?? str(v.auctionDate) ?? str(v.endDate);
-  if (saleDate) {
-    const d = new Date(saleDate);
-    if (!isNaN(d.getTime())) {
-      const bv = toBoliviaIso(d.getTime());
-      result.auction_date = bv.date;
-      result.auction_end_at = bv.datetime;
-    }
-  }
-
-  // Extended fields
-  const engine = str(v.engineType) ?? str(v.engine) ?? str(v.engineDescription);
-  if (engine) result.engine_type = toTitleCase(engine);
-
-  const drv = str(v.driveType) ?? str(v.drivetrain) ?? str(v.driveDescription);
-  if (drv) result.drivetrain = drv.toUpperCase();
-
-  const fuel = str(v.fuelType) ?? str(v.fuel);
-  if (fuel) result.fuel_type = toTitleCase(fuel);
-
-  const titleCode =
-    str(v.titleType) ?? str(v.titleCode) ?? str(v.documentType);
-  if (titleCode) result.title_code = titleCode;
-
-  const rad = v.runAndDrive ?? v.runsDrives;
-  if (rad !== undefined && rad !== null) {
-    if (typeof rad === "boolean") {
-      result.run_and_drive = rad;
-    } else {
-      const s = String(rad).toLowerCase();
-      result.run_and_drive = s === "yes" || s === "y" || s === "true" || s === "1";
-    }
-  }
-
-  // Images
-  const images = collectIaaiImages(v);
-  if (images.length) result.images = images;
-
-  return result;
-}
-
-function collectIaaiImages(node: unknown): string[] {
-  const urls: string[] = [];
-  collectIaaiImageUrls(node, urls);
-  return [...new Set(urls)];
-}
-
-function collectIaaiImageUrls(node: unknown, acc: string[]): void {
-  if (typeof node === "string") {
-    if (isIaaiImageUrl(node)) acc.push(node);
-    return;
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) collectIaaiImageUrls(item, acc);
-    return;
-  }
-  if (node && typeof node === "object") {
-    for (const v of Object.values(node)) collectIaaiImageUrls(v, acc);
-  }
-}
-
-function isIaaiImageUrl(u: string): boolean {
-  return (
-    (u.includes("iaai.com") || u.includes("iaa.") || u.includes("iaa-ins.")) &&
-    /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(u)
-  );
-}
-
-function extractIaaiImageUrls(html: string): string[] {
-  const re = /https:\/\/[^\s"'<>]*?iaa[^\s"'<>]*?\.(?:jpe?g|png|webp)/gi;
-  const found: string[] = [];
-  for (const m of html.matchAll(re)) found.push(m[0]);
-  return [...new Set(found)];
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

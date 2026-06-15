@@ -145,6 +145,15 @@ export async function createVehicleFromScrapedData(
       image_url_5: scraped.images?.[4] ?? null,
       auction_date: scraped.auction_date ?? null,
       auction_end_at: scraped.auction_end_at ?? null,
+      price: scraped.price ?? null,
+      buy_now_price: scraped.buy_now_price ?? null,
+      estimated_retail_value: scraped.estimated_retail_value ?? null,
+      primary_damage: scraped.primary_damage ?? null,
+      secondary_damage: scraped.secondary_damage ?? null,
+      cylinders: scraped.cylinders ?? null,
+      has_key: scraped.has_key ?? null,
+      vehicle_type: scraped.vehicle_type ?? null,
+      body_style: scraped.body_style ?? null,
       source_url: sourceUrl ?? null,
       created_by: user.id,
     })
@@ -246,6 +255,9 @@ export async function updateVehicleFromForm(
   const rad = fd("run_and_drive");
   const runAndDrive = rad === "true" ? true : rad === "false" ? false : null;
 
+  const hkRaw = fd("has_key");
+  const hasKey = hkRaw === "true" ? true : hkRaw === "false" ? false : null;
+
   const { error } = await supabase
     .from("vehicles")
     .update({
@@ -262,8 +274,10 @@ export async function updateVehicleFromForm(
       mileage: fdNum("mileage"),
       location: fd("location"),
       engine_type: fd("engine_type"),
+      cylinders: fd("cylinders"),
       drivetrain: fd("drivetrain"),
       fuel_type: fd("fuel_type"),
+      has_key: hasKey,
       title_code: fd("title_code"),
       run_and_drive: runAndDrive,
       image_url: fd("image_url"),
@@ -274,6 +288,13 @@ export async function updateVehicleFromForm(
       auction_date: fd("auction_date"),
       auction_end_at: fd("auction_end_at"),
       auction_note: fd("auction_note"),
+      price: fdNum("price"),
+      buy_now_price: fdNum("buy_now_price"),
+      estimated_retail_value: fdNum("estimated_retail_value"),
+      primary_damage: fd("primary_damage"),
+      secondary_damage: fd("secondary_damage"),
+      vehicle_type: fd("vehicle_type"),
+      body_style: fd("body_style"),
       updated_by: user.id,
     })
     .eq("id", id);
@@ -315,6 +336,9 @@ export async function createVehicleFromForm(
   const runAndDrive =
     rad === "true" ? true : rad === "false" ? false : null;
 
+  const hkRaw = fd("has_key");
+  const hasKey = hkRaw === "true" ? true : hkRaw === "false" ? false : null;
+
   const { data, error } = await supabase
     .from("vehicles")
     .insert({
@@ -326,8 +350,10 @@ export async function createVehicleFromForm(
       mileage: fdNum("mileage"),
       location: fd("location"),
       engine_type: fd("engine_type"),
+      cylinders: fd("cylinders"),
       drivetrain: fd("drivetrain"),
       fuel_type: fd("fuel_type"),
+      has_key: hasKey,
       title_code: fd("title_code"),
       run_and_drive: runAndDrive,
       image_url: fd("image_url"),
@@ -338,6 +364,13 @@ export async function createVehicleFromForm(
       auction_date: fd("auction_date"),
       auction_end_at: fd("auction_end_at"),
       auction_note: fd("auction_note"),
+      price: fdNum("price"),
+      buy_now_price: fdNum("buy_now_price"),
+      estimated_retail_value: fdNum("estimated_retail_value"),
+      primary_damage: fd("primary_damage"),
+      secondary_damage: fd("secondary_damage"),
+      vehicle_type: fd("vehicle_type"),
+      body_style: fd("body_style"),
       source_url: sourceUrl ?? null,
       created_by: user.id,
     })

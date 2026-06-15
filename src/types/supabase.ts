@@ -1064,6 +1064,7 @@ export type Database = {
           reported_at: string | null
           reported_by: string | null
           status: string
+          title: string | null
           transfer_percent: number
           transport: number
           updated_at: string
@@ -1108,6 +1109,7 @@ export type Database = {
           reported_at?: string | null
           reported_by?: string | null
           status?: string
+          title?: string | null
           transfer_percent?: number
           transport?: number
           updated_at?: string
@@ -1152,6 +1154,7 @@ export type Database = {
           reported_at?: string | null
           reported_by?: string | null
           status?: string
+          title?: string | null
           transfer_percent?: number
           transport?: number
           updated_at?: string
@@ -1840,16 +1843,21 @@ export type Database = {
           auction_end_at: string | null
           auction_note: string | null
           auction_processed_at: string | null
+          body_style: string | null
+          buy_now_price: number | null
           color: string | null
           created_at: string
           created_by: string
           current_lead_id: string | null
           current_state_id: string | null
+          cylinders: string | null
           deleted_at: string | null
           deleted_by: string | null
           drivetrain: string | null
           engine_type: string | null
+          estimated_retail_value: number | null
           fuel_type: string | null
+          has_key: boolean | null
           id: string
           image_url: string | null
           image_url_2: string | null
@@ -1861,12 +1869,15 @@ export type Database = {
           mileage: number | null
           name: string
           price: number | null
+          primary_damage: string | null
           run_and_drive: boolean | null
+          secondary_damage: string | null
           source_url: string | null
           title_code: string | null
           transmission: Database["public"]["Enums"]["transmission_type"] | null
           updated_at: string
           updated_by: string | null
+          vehicle_type: string | null
           year: number | null
         }
         Insert: {
@@ -1875,16 +1886,21 @@ export type Database = {
           auction_end_at?: string | null
           auction_note?: string | null
           auction_processed_at?: string | null
+          body_style?: string | null
+          buy_now_price?: number | null
           color?: string | null
           created_at?: string
           created_by: string
           current_lead_id?: string | null
           current_state_id?: string | null
+          cylinders?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           drivetrain?: string | null
           engine_type?: string | null
+          estimated_retail_value?: number | null
           fuel_type?: string | null
+          has_key?: boolean | null
           id?: string
           image_url?: string | null
           image_url_2?: string | null
@@ -1896,12 +1912,15 @@ export type Database = {
           mileage?: number | null
           name: string
           price?: number | null
+          primary_damage?: string | null
           run_and_drive?: boolean | null
+          secondary_damage?: string | null
           source_url?: string | null
           title_code?: string | null
           transmission?: Database["public"]["Enums"]["transmission_type"] | null
           updated_at?: string
           updated_by?: string | null
+          vehicle_type?: string | null
           year?: number | null
         }
         Update: {
@@ -1910,16 +1929,21 @@ export type Database = {
           auction_end_at?: string | null
           auction_note?: string | null
           auction_processed_at?: string | null
+          body_style?: string | null
+          buy_now_price?: number | null
           color?: string | null
           created_at?: string
           created_by?: string
           current_lead_id?: string | null
           current_state_id?: string | null
+          cylinders?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           drivetrain?: string | null
           engine_type?: string | null
+          estimated_retail_value?: number | null
           fuel_type?: string | null
+          has_key?: boolean | null
           id?: string
           image_url?: string | null
           image_url_2?: string | null
@@ -1931,12 +1955,15 @@ export type Database = {
           mileage?: number | null
           name?: string
           price?: number | null
+          primary_damage?: string | null
           run_and_drive?: boolean | null
+          secondary_damage?: string | null
           source_url?: string | null
           title_code?: string | null
           transmission?: Database["public"]["Enums"]["transmission_type"] | null
           updated_at?: string
           updated_by?: string | null
+          vehicle_type?: string | null
           year?: number | null
         }
         Relationships: [
@@ -2092,6 +2119,7 @@ export type Database = {
         Args: { p_note?: string; p_to_state_id: string; p_vehicle_id: string }
         Returns: undefined
       }
+      check_lead_phone: { Args: { p_phone: string }; Returns: Json }
       confirm_reservation: {
         Args: { p_create_payment?: boolean; p_reservation_id: string }
         Returns: undefined

@@ -22,10 +22,12 @@ function scrapedToDefaults(lot: string, data?: CopartScrapedData): VehicleFormDe
     mileage: data.mileage != null ? String(data.mileage) : undefined,
     location: data.location,
     engine_type: data.engine_type,
+    cylinders: data.cylinders,
     drivetrain: data.drivetrain,
     fuel_type: data.fuel_type,
+    has_key: data.has_key != null ? String(data.has_key) : undefined,
     title_code: data.title_code,
-    run_and_drive: String(data.run_and_drive ?? false),
+    run_and_drive: data.run_and_drive != null ? String(data.run_and_drive) : undefined,
     image_url: data.images?.[0],
     image_url_2: data.images?.[1],
     image_url_3: data.images?.[2],
@@ -33,6 +35,13 @@ function scrapedToDefaults(lot: string, data?: CopartScrapedData): VehicleFormDe
     image_url_5: data.images?.[4],
     auction_date: data.auction_date,
     auction_end_at: data.auction_end_at,
+    price: data.price != null ? String(data.price) : undefined,
+    buy_now_price: data.buy_now_price != null ? String(data.buy_now_price) : undefined,
+    estimated_retail_value: data.estimated_retail_value != null ? String(data.estimated_retail_value) : undefined,
+    primary_damage: data.primary_damage,
+    secondary_damage: data.secondary_damage,
+    vehicle_type: data.vehicle_type,
+    body_style: data.body_style,
   };
 }
 

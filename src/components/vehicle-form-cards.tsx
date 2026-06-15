@@ -23,8 +23,10 @@ export type VehicleFormDefaults = Partial<{
   mileage: string;
   location: string;
   engine_type: string;
+  cylinders: string;
   drivetrain: string;
   fuel_type: string;
+  has_key: string; // "true" | "false" | ""
   title_code: string;
   run_and_drive: string; // "true" | "false" | ""
   image_url: string;
@@ -35,6 +37,13 @@ export type VehicleFormDefaults = Partial<{
   auction_date: string;
   auction_end_at: string;
   auction_note: string;
+  price: string;
+  buy_now_price: string;
+  estimated_retail_value: string;
+  primary_damage: string;
+  secondary_damage: string;
+  vehicle_type: string;
+  body_style: string;
 }>;
 
 function InlineError({ message }: { message?: string }) {
@@ -431,6 +440,22 @@ export function VehicleFormCards({
           <Field label="Color">
             <input name="color" defaultValue={defaults.color} className="input" />
           </Field>
+          <Field label="Tipo de vehículo">
+            <input
+              name="vehicle_type"
+              defaultValue={defaults.vehicle_type}
+              placeholder="Automobile, Motorcycle…"
+              className="input"
+            />
+          </Field>
+          <Field label="Carrocería (Body style)">
+            <input
+              name="body_style"
+              defaultValue={defaults.body_style}
+              placeholder="SUV, Sedan, Coupe…"
+              className="input"
+            />
+          </Field>
         </div>
       </Card>
 
@@ -485,6 +510,14 @@ export function VehicleFormCards({
               className="input"
             />
           </Field>
+          <Field label="Cilindros">
+            <input
+              name="cylinders"
+              defaultValue={defaults.cylinders}
+              placeholder="4, 6, ROTARY, ELECTRIC…"
+              className="input"
+            />
+          </Field>
           <Field label="Tren motriz (Drivetrain)">
             <input
               name="drivetrain"
@@ -501,11 +534,45 @@ export function VehicleFormCards({
               className="input"
             />
           </Field>
+          <Field label="¿Tiene llave?">
+            <select
+              name="has_key"
+              defaultValue={defaults.has_key ?? ""}
+              className="select"
+            >
+              <option value="">—</option>
+              <option value="true">Sí</option>
+              <option value="false">No</option>
+            </select>
+          </Field>
           <Field label="Ubicación (Location)">
             <input
               name="location"
               defaultValue={defaults.location}
               placeholder="Patio / Aduana / EE.UU."
+              className="input"
+            />
+          </Field>
+        </div>
+      </Card>
+
+      {/* ── Daños ── */}
+      <Card className="p-6">
+        <h2 className="mb-4 font-semibold">Daños</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Daño primario">
+            <input
+              name="primary_damage"
+              defaultValue={defaults.primary_damage}
+              placeholder="Front End, Side…"
+              className="input"
+            />
+          </Field>
+          <Field label="Daño secundario">
+            <input
+              name="secondary_damage"
+              defaultValue={defaults.secondary_damage}
+              placeholder="Minor Dents/Scratches…"
               className="input"
             />
           </Field>
@@ -548,6 +615,39 @@ export function VehicleFormCards({
                 Hora convertida de EE.UU. a hora boliviana (UTC-4).
               </p>
             )}
+          </Field>
+          <Field label="Puja actual (USD)">
+            <input
+              name="price"
+              type="number"
+              min="0"
+              step="0.01"
+              defaultValue={defaults.price}
+              className="input"
+              placeholder="0.00"
+            />
+          </Field>
+          <Field label="Precio Buy Now (USD)">
+            <input
+              name="buy_now_price"
+              type="number"
+              min="0"
+              step="0.01"
+              defaultValue={defaults.buy_now_price}
+              className="input"
+              placeholder="0.00"
+            />
+          </Field>
+          <Field label="Valor retail estimado (USD)">
+            <input
+              name="estimated_retail_value"
+              type="number"
+              min="0"
+              step="0.01"
+              defaultValue={defaults.estimated_retail_value}
+              className="input"
+              placeholder="0.00"
+            />
           </Field>
           <Field label="Código de título">
             <input
