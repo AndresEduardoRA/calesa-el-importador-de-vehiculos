@@ -794,12 +794,13 @@ export type Database = {
           advisor_id: string
           created_at: string
           created_by: string
-          current_state_id: string | null
           deleted_at: string | null
           id: string
           last_activity_at: string | null
           lead_id: string
           notes: string | null
+          pipeline_id: string
+          stage_id: string
           status: string
           title: string | null
           updated_at: string
@@ -809,12 +810,13 @@ export type Database = {
           advisor_id: string
           created_at?: string
           created_by: string
-          current_state_id?: string | null
           deleted_at?: string | null
           id?: string
           last_activity_at?: string | null
           lead_id: string
           notes?: string | null
+          pipeline_id: string
+          stage_id: string
           status?: string
           title?: string | null
           updated_at?: string
@@ -824,12 +826,13 @@ export type Database = {
           advisor_id?: string
           created_at?: string
           created_by?: string
-          current_state_id?: string | null
           deleted_at?: string | null
           id?: string
           last_activity_at?: string | null
           lead_id?: string
           notes?: string | null
+          pipeline_id?: string
+          stage_id?: string
           status?: string
           title?: string | null
           updated_at?: string
@@ -851,13 +854,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "opportunities_current_state_id_fkey"
-            columns: ["current_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "opportunities_lead_id_fkey"
             columns: ["lead_id"]
             isOneToOne: false
@@ -869,6 +865,20 @@ export type Database = {
             columns: ["lead_id"]
             isOneToOne: false
             referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_stage_id_fkey"
+            columns: ["stage_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_stages"
             referencedColumns: ["id"]
           },
           {
@@ -917,10 +927,10 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "opportunity_state_history_from_state_id_fkey"
+            foreignKeyName: "opportunity_state_history_from_stage_id_fkey"
             columns: ["from_state_id"]
             isOneToOne: false
-            referencedRelation: "lead_states"
+            referencedRelation: "pipeline_stages"
             referencedColumns: ["id"]
           },
           {
@@ -931,10 +941,157 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "opportunity_state_history_to_state_id_fkey"
+            foreignKeyName: "opportunity_state_history_to_stage_id_fkey"
             columns: ["to_state_id"]
             isOneToOne: false
-            referencedRelation: "lead_states"
+            referencedRelation: "pipeline_stages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pipeline_stages: {
+        Row: {
+          color: string
+          created_at: string
+          description: string | null
+          icon: string | null
+          id: string
+          is_initial: boolean
+          is_lost: boolean
+          is_won: boolean
+          name: string
+          pipeline_id: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_initial?: boolean
+          is_lost?: boolean
+          is_won?: boolean
+          name: string
+          pipeline_id: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_initial?: boolean
+          is_lost?: boolean
+          is_won?: boolean
+          name?: string
+          pipeline_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipeline_stages_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pipeline_transitions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          from_stage_id: string
+          id: string
+          pipeline_id: string
+          to_stage_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          from_stage_id: string
+          id?: string
+          pipeline_id: string
+          to_stage_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          from_stage_id?: string
+          id?: string
+          pipeline_id?: string
+          to_stage_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipeline_transitions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pipeline_transitions_from_stage_id_fkey"
+            columns: ["from_stage_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_stages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pipeline_transitions_pipeline_id_fkey"
+            columns: ["pipeline_id"]
+            isOneToOne: false
+            referencedRelation: "pipelines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pipeline_transitions_to_stage_id_fkey"
+            columns: ["to_stage_id"]
+            isOneToOne: false
+            referencedRelation: "pipeline_stages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pipelines: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          is_default: boolean
+          name: string
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_default?: boolean
+          name: string
+          owner_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_default?: boolean
+          name?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pipelines_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2107,11 +2264,11 @@ export type Database = {
         Args: { p_lead_id: string; p_note?: string; p_to_state_id: string }
         Returns: undefined
       }
-      change_opportunity_state: {
+      change_opportunity_stage: {
         Args: {
           p_note?: string
           p_opportunity_id: string
-          p_to_state_id: string
+          p_to_stage_id: string
         }
         Returns: undefined
       }
@@ -2142,6 +2299,7 @@ export type Database = {
         Args: {
           p_lead_id: string
           p_notes?: string
+          p_pipeline_id?: string
           p_title?: string
           p_vehicle_id?: string
         }
@@ -2204,6 +2362,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
       process_ended_auctions: { Args: never; Returns: undefined }
       reassign_advisor: {
         Args: { p_advisor_id: string; p_to_advisor_id?: string }
@@ -2221,6 +2380,7 @@ export type Database = {
         Args: { p_lead_id: string }
         Returns: string
       }
+      seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }
       set_payment_refund: {
         Args: {
           p_amount_bob?: number
@@ -2543,4 +2703,3 @@ export const Constants = {
     },
   },
 } as const
-

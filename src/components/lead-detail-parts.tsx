@@ -26,7 +26,7 @@ import { Field } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { followUpTypeLabel } from "@/lib/utils";
 import { localInputToISO } from "@/lib/dates";
-import type { Profile, Opportunity, StateRow, StateTransition, OpportunityStatus, FollowUpType } from "@/types/database";
+import type { Profile, Opportunity, Pipeline, PipelineStage, PipelineTransition, OpportunityStatus, FollowUpType } from "@/types/database";
 
 type ActionResult = { ok?: boolean; error?: string };
 
@@ -479,40 +479,45 @@ const STATUS_CLASS: Record<OpportunityStatus, string> = {
   cancelled: "badge",
 };
 
-type OppWithState = Opportunity & { stateName?: string; stateColor?: string };
+type OppWithPipelineStage = Opportunity & {
+  pipeline: { id: string; name: string } | null;
+  stage: { id: string; name: string; color: string; is_won: boolean; is_lost: boolean } | null;
+};
 
 export function OpportunitiesPanel({
   opportunities,
-  states,
+  pipelines,
+  stages,
   transitions,
-  role,
   canManage,
   onCreateOpportunity,
-  onChangeState,
-  // onDeleteOpportunity,
+  onChangeStage,
 }: {
   leadId: string;
-  opportunities: OppWithState[];
-  states: StateRow[];
-  transitions: StateTransition[];
-  role: string;
+  opportunities: OppWithPipelineStage[];
+  pipelines: Pick<Pipeline, "id" | "name" | "is_default">[];
+  stages: PipelineStage[];
+  transitions: PipelineTransition[];
   canManage?: boolean;
   onCreateOpportunity: (
     vehicleId: string | null,
     title: string | null,
     notes: string | null,
+    pipelineId: string | null,
   ) => Promise<{ ok?: boolean; id?: string; error?: string }>;
-  onChangeState: (
+  onChangeStage: (
     opportunityId: string,
-    toStateId: string,
+    toStageId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>;
-  // onDeleteOpportunity?: (opportunityId: string) => Promise<ActionResult>;
 }) {
   const router = useRouter();
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
   const [createNotes, setCreateNotes] = useState("");
+  const [createPipelineId, setCreatePipelineId] = useState(
+    () => pipelines.find((p) => p.is_default)?.id ?? pipelines[0]?.id ?? "",
+  );
   const [saving, setSaving] = useState(false);
   const [changingOpp, setChangingOpp] = useState<string | null>(null);
   const [changeNote, setChangeNote] = useState("");
@@ -525,7 +530,12 @@ export function OpportunitiesPanel({
 
   async function handleCreate() {
     setSaving(true);
-    const res = await onCreateOpportunity(null, createTitle || null, createNotes || null);
+    const res = await onCreateOpportunity(
+      null,
+      createTitle || null,
+      createNotes || null,
+      createPipelineId || null,
+    );
     setSaving(false);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Oportunidad creada");
@@ -533,8 +543,8 @@ export function OpportunitiesPanel({
     router.refresh();
   }
 
-  async function handleChangeState(oppId: string, toStateId: string) {
-    const res = await onChangeState(oppId, toStateId, changeNote || null);
+  async function handleChangeStage(oppId: string, toStageId: string) {
+    const res = await onChangeStage(oppId, toStageId, changeNote || null);
     if (res.error) { toast.error(res.error); return; }
     toast.success("Etapa actualizada");
     setChangingOpp(null);
@@ -542,16 +552,16 @@ export function OpportunitiesPanel({
     router.refresh();
   }
 
-  function getTargets(opp: OppWithState): StateRow[] {
-    if (opp.current_state_id) {
-      const allowed = transitions
-        .filter((t) => t.from_state_id === opp.current_state_id)
-        .map((t) => t.to_state_id);
-      return states
-        .filter((st) => allowed.includes(st.id))
-        .filter((st) => st.allowed_roles.length === 0 || st.allowed_roles.includes(role as never));
+  function getTargets(opp: OppWithPipelineStage): PipelineStage[] {
+    const pipelineStages = stages.filter((s) => s.pipeline_id === opp.pipeline_id);
+    const pipelineTransitions = transitions.filter((t) => t.pipeline_id === opp.pipeline_id);
+    if (pipelineTransitions.length === 0) {
+      return pipelineStages.filter((s) => s.id !== opp.stage_id);
     }
-    return states.filter((st) => st.is_initial);
+    const allowed = pipelineTransitions
+      .filter((t) => t.from_stage_id === opp.stage_id)
+      .map((t) => t.to_stage_id);
+    return pipelineStages.filter((s) => allowed.includes(s.id));
   }
 
   return (
@@ -564,6 +574,11 @@ export function OpportunitiesPanel({
             const targets = getTargets(opp);
             const isChanging = changingOpp === opp.id;
             const status = (opp.status as OpportunityStatus) ?? "open";
+            const stageColor = opp.stage?.is_won
+              ? "#22c55e"
+              : opp.stage?.is_lost
+                ? "#ef4444"
+                : (opp.stage?.color ?? "var(--color-ink-faint)");
             return (
               <div
                 key={opp.id}
@@ -571,12 +586,17 @@ export function OpportunitiesPanel({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={STATUS_CLASS[status]}>{STATUS_LABEL[status]}</span>
-                  {opp.stateName && (
+                  {opp.pipeline && (
+                    <span className="text-xs text-(--color-ink-soft)">
+                      {opp.pipeline.name}
+                    </span>
+                  )}
+                  {opp.stage && (
                     <span
                       className="rounded px-2 py-0.5 text-xs font-medium text-white"
-                      style={{ background: opp.stateColor ?? "var(--color-ink-faint)" }}
+                      style={{ background: stageColor }}
                     >
-                      {opp.stateName}
+                      {opp.stage.name}
                     </span>
                   )}
                   {opp.title && (
@@ -590,7 +610,7 @@ export function OpportunitiesPanel({
                   <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.notes}</p>
                 )}
 
-                {targets.length > 0 && !isChanging && (
+                {targets.length > 0 && !isChanging && canManage && (
                   <button
                     type="button"
                     onClick={() => { setChangingOpp(opp.id); setChangeNote(""); }}
@@ -607,9 +627,15 @@ export function OpportunitiesPanel({
                         <button
                           key={st.id}
                           type="button"
-                          onClick={() => handleChangeState(opp.id, st.id)}
+                          onClick={() => handleChangeStage(opp.id, st.id)}
                           className="rounded px-2 py-1 text-xs font-medium text-white transition-opacity hover:opacity-80"
-                          style={{ background: st.color ?? "var(--color-copper)" }}
+                          style={{
+                            background: st.is_won
+                              ? "#22c55e"
+                              : st.is_lost
+                                ? "#ef4444"
+                                : (st.color ?? "var(--color-copper)"),
+                          }}
                         >
                           {st.name}
                         </button>
@@ -637,16 +663,33 @@ export function OpportunitiesPanel({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setCreatingOpen(true)}
-        className="btn btn-ghost btn-sm"
-      >
-        <Plus size={13} /> Nueva oportunidad
-      </button>
+      {canManage && (
+        <button
+          type="button"
+          onClick={() => setCreatingOpen(true)}
+          className="btn btn-ghost btn-sm"
+        >
+          <Plus size={13} /> Nueva oportunidad
+        </button>
+      )}
 
       <Modal open={creatingOpen} onClose={closeCreate} title="Nueva oportunidad" size="sm">
         <div className="space-y-3">
+          {pipelines.length > 1 && (
+            <Field label="Embudo">
+              <select
+                className="select"
+                value={createPipelineId}
+                onChange={(e) => setCreatePipelineId(e.target.value)}
+              >
+                {pipelines.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}{p.is_default ? " (predeterminado)" : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Título (opcional)">
             <input
               type="text"
@@ -654,7 +697,7 @@ export function OpportunitiesPanel({
               placeholder="Ej. Compra Toyota Hilux"
               value={createTitle}
               onChange={(e) => setCreateTitle(e.target.value)}
-              autoFocus
+              autoFocus={pipelines.length <= 1}
             />
           </Field>
           <Field label="Notas (opcional)">

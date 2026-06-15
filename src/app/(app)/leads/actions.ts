@@ -289,6 +289,7 @@ export async function createOpportunity(
   vehicleId: string | null,
   title: string | null,
   notes: string | null,
+  pipelineId?: string | null,
 ) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_opportunity", {
@@ -296,6 +297,7 @@ export async function createOpportunity(
     ...(vehicleId ? { p_vehicle_id: vehicleId } : {}),
     ...(title ? { p_title: title } : {}),
     ...(notes ? { p_notes: notes } : {}),
+    ...(pipelineId ? { p_pipeline_id: pipelineId } : {}),
   });
   if (error) return { error: error.message };
   revalidatePath(`/leads/${leadId}`);
@@ -305,13 +307,13 @@ export async function createOpportunity(
 export async function changeOpportunityState(
   leadId: string,
   opportunityId: string,
-  toStateId: string,
+  toStageId: string,
   note: string | null,
 ) {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("change_opportunity_state", {
+  const { error } = await supabase.rpc("change_opportunity_stage", {
     p_opportunity_id: opportunityId,
-    p_to_state_id: toStateId,
+    p_to_stage_id: toStageId,
     ...(note ? { p_note: note } : {}),
   });
   if (error) return { error: error.message };

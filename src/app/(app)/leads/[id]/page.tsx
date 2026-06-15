@@ -43,12 +43,13 @@ import { fmtDateTime, followUpTypeLabel } from "@/lib/utils";
 import type {
   LeadSafe,
   LeadPhones,
-  StateRow,
-  StateTransition,
   FollowUp,
   LeadAdvisor,
   Profile,
   Opportunity,
+  Pipeline,
+  PipelineStage,
+  PipelineTransition,
 } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -87,13 +88,18 @@ export default async function LeadDetailPage({
   }
   const canShare = isAdmin || isAdvisorOwner;
 
-  const [{ data: states }, { data: transitions }] = await Promise.all([
-    supabase.from("lead_states").select("*").order("sort_order").returns<StateRow[]>(),
-    supabase.from("lead_state_transitions").select("*").returns<StateTransition[]>(),
-  ]);
-  const allStates = states ?? [];
+  type OppWithPipelineStage = Opportunity & {
+    pipeline: { id: string; name: string } | null;
+    stage: { id: string; name: string; color: string; is_won: boolean; is_lost: boolean } | null;
+  };
 
-  const [{ data: followUps }, { data: oppsRaw }] = await Promise.all([
+  const [{ data: pipelines }, { data: followUps }, { data: oppsRaw }] = await Promise.all([
+    supabase
+      .from("pipelines")
+      .select("id, name, is_default")
+      .order("is_default", { ascending: false })
+      .order("name")
+      .returns<Pick<Pipeline, "id" | "name" | "is_default">[]>(),
     supabase
       .from("follow_ups")
       .select("*")
@@ -103,17 +109,36 @@ export default async function LeadDetailPage({
       .returns<FollowUp[]>(),
     supabase
       .from("opportunities")
-      .select("*")
+      .select("*, pipeline:pipelines(id, name), stage:pipeline_stages(id, name, color, is_won, is_lost)")
       .eq("lead_id", id)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
-      .returns<Opportunity[]>(),
+      .returns<OppWithPipelineStage[]>(),
   ]);
 
-  const opportunities = (oppsRaw ?? []).map((opp) => {
-    const st = opp.current_state_id ? allStates.find((s) => s.id === opp.current_state_id) : null;
-    return { ...opp, stateName: st?.name, stateColor: st?.color };
-  });
+  const allPipelines = (pipelines ?? []) as Pick<Pipeline, "id" | "name" | "is_default">[];
+  const opportunities = oppsRaw ?? [];
+
+  // Fetch stages+transitions for all pipelines referenced by opportunities
+  const pipelineIds = [...new Set(opportunities.map((o) => o.pipeline_id))];
+  const allPipelineIds = [...new Set([...pipelineIds, ...allPipelines.map((p) => p.id)])];
+
+  const [{ data: stages }, { data: transitions }] =
+    allPipelineIds.length > 0
+      ? await Promise.all([
+          supabase
+            .from("pipeline_stages")
+            .select("*")
+            .in("pipeline_id", allPipelineIds)
+            .order("sort_order")
+            .returns<PipelineStage[]>(),
+          supabase
+            .from("pipeline_transitions")
+            .select("*")
+            .in("pipeline_id", allPipelineIds)
+            .returns<PipelineTransition[]>(),
+        ])
+      : [{ data: [] }, { data: [] }];
 
   let advisors: Pick<Profile, "id" | "full_name">[] = [];
   let sharedWith: { advisor_id: string; name: string }[] = [];
@@ -255,13 +280,12 @@ export default async function LeadDetailPage({
             <OpportunitiesPanel
               leadId={id}
               opportunities={opportunities}
-              states={allStates}
+              pipelines={allPipelines}
+              stages={stages ?? []}
               transitions={transitions ?? []}
-              role={profile.role}
               canManage={isAdvisorOwner || isAdmin}
               onCreateOpportunity={createOpportunity.bind(null, id)}
-              onChangeState={changeOpportunityState.bind(null, id)}
-              // onDeleteOpportunity={deleteOpportunity.bind(null, id)}
+              onChangeStage={changeOpportunityState.bind(null, id)}
             />
           </Card>
 

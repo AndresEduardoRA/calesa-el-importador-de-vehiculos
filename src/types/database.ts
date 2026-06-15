@@ -47,6 +47,10 @@ export type Opportunity             = Tables<"opportunities">;
 export type OpportunityStateHistory = Tables<"opportunity_state_history">;
 export type VehicleReservation      = Tables<"vehicle_reservations">;
 
+export type Pipeline           = Tables<"pipelines">;
+export type PipelineStage      = Tables<"pipeline_stages">;
+export type PipelineTransition = Tables<"pipeline_transitions">;
+
 // AuditLog: old_data/new_data se usan como Record (Object.keys, indexación)
 export type AuditLog = Omit<Tables<"audit_logs">, "old_data" | "new_data"> & {
   old_data: Record<string, unknown> | null;

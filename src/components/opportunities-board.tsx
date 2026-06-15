@@ -4,38 +4,27 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2, ChevronRight, Car, User2 } from "lucide-react";
 import Link from "next/link";
-import type { StateRow, StateTransition, Opportunity, OpportunityStatus } from "@/types/database";
+import type { Opportunity, PipelineStage, PipelineTransition } from "@/types/database";
 
-type OppFull = Opportunity & {
+export type OppForBoard = Opportunity & {
   leadName: string;
   leadId: string;
   vehicleName: string | null;
   vehicleId: string | null;
-  vehicleStateName: string | null;
-  vehicleStateColor: string | null;
-};
-
-const STATUS_DOT: Record<OpportunityStatus, string> = {
-  open: "bg-(--color-pine)",
-  won: "bg-(--color-pine)",
-  lost: "bg-(--color-rust)",
-  cancelled: "bg-(--color-ink-faint)",
 };
 
 export function OpportunitiesBoard({
   opportunities,
-  states,
+  stages,
   transitions,
-  role,
-  onChangeState,
+  onChangeStage,
 }: {
-  opportunities: OppFull[];
-  states: StateRow[];
-  transitions: StateTransition[];
-  role: string;
-  onChangeState: (
+  opportunities: OppForBoard[];
+  stages: PipelineStage[];
+  transitions: PipelineTransition[];
+  onChangeStage: (
     oppId: string,
-    toStateId: string,
+    toStageId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>;
 }) {
@@ -44,39 +33,43 @@ export function OpportunitiesBoard({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function getTargets(opp: OppFull): StateRow[] {
-    if (!opp.current_state_id) return states.filter((s) => s.is_initial);
+  const freeMovement = transitions.length === 0;
+
+  function getTargets(opp: OppForBoard): PipelineStage[] {
+    if (freeMovement) {
+      return stages.filter((s) => s.id !== opp.stage_id);
+    }
     const allowed = transitions
-      .filter((t) => t.from_state_id === opp.current_state_id)
-      .map((t) => t.to_state_id);
-    return states
-      .filter((s) => allowed.includes(s.id))
-      .filter((s) => s.allowed_roles.length === 0 || s.allowed_roles.includes(role as never));
+      .filter((t) => t.from_stage_id === opp.stage_id)
+      .map((t) => t.to_stage_id);
+    return stages.filter((s) => allowed.includes(s.id));
   }
 
-  async function moveTo(oppId: string, toStateId: string) {
+  function isDropAllowed(opp: OppForBoard, toStageId: string): boolean {
+    if (opp.stage_id === toStageId) return false;
+    if (freeMovement) return true;
+    return transitions.some(
+      (t) => t.from_stage_id === opp.stage_id && t.to_stage_id === toStageId,
+    );
+  }
+
+  async function moveTo(oppId: string, toStageId: string) {
     setBusy(oppId);
     setError(null);
-    const res = await onChangeState(oppId, toStateId, null);
+    const res = await onChangeStage(oppId, toStageId, null);
     setBusy(null);
-    if (res.error) { setError(res.error); return; }
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
     router.refresh();
   }
 
-  // Bucket by state; no-state goes to a synthetic "Sin etapa" column
-  const NO_STATE = "__no_state__";
-  const colIds = [NO_STATE, ...states.map((s) => s.id)];
-  const byState = new Map<string, OppFull[]>(colIds.map((id) => [id, []]));
+  const byStage = new Map<string, OppForBoard[]>(stages.map((s) => [s.id, []]));
   for (const opp of opportunities) {
-    const key = opp.current_state_id ?? NO_STATE;
-    if (!byState.has(key)) byState.set(key, []);
-    byState.get(key)!.push(opp);
+    if (!byStage.has(opp.stage_id)) byStage.set(opp.stage_id, []);
+    byStage.get(opp.stage_id)!.push(opp);
   }
-
-  const visibleCols = colIds.filter((id) => {
-    if (id === NO_STATE) return (byState.get(NO_STATE)?.length ?? 0) > 0;
-    return true;
-  });
 
   return (
     <div className="space-y-3">
@@ -86,48 +79,77 @@ export function OpportunitiesBoard({
         </p>
       )}
       <div className="flex gap-3 overflow-x-auto pb-4">
-        {visibleCols.map((colId) => {
-          const st = colId === NO_STATE ? null : states.find((s) => s.id === colId);
-          const cards = byState.get(colId) ?? [];
+        {stages.map((stage) => {
+          const cards = byStage.get(stage.id) ?? [];
+          const isWon = stage.is_won;
+          const isLost = stage.is_lost;
+          const borderColor = isWon
+            ? "#22c55e"
+            : isLost
+              ? "#ef4444"
+              : (stage.color ?? "var(--color-line)");
+          const dotColor = isWon
+            ? "#22c55e"
+            : isLost
+              ? "#ef4444"
+              : (stage.color ?? "var(--color-ink-faint)");
+
           return (
             <div
-              key={colId}
+              key={stage.id}
               className="flex w-64 shrink-0 flex-col rounded-xl border border-(--color-line) bg-(--color-surface-2)"
               onDragOver={(e) => e.preventDefault()}
               onDrop={async (e) => {
                 e.preventDefault();
                 const oppId = e.dataTransfer.getData("oppId");
-                if (!oppId || colId === NO_STATE) return;
+                if (!oppId) return;
                 const opp = opportunities.find((o) => o.id === oppId);
                 if (!opp) return;
-                const targets = getTargets(opp);
-                if (targets.some((t) => t.id === colId)) {
-                  await moveTo(oppId, colId);
+                if (!isDropAllowed(opp, stage.id)) {
+                  setError("Movimiento no permitido por las reglas de transición.");
+                  setDragging(null);
+                  return;
                 }
                 setDragging(null);
+                await moveTo(oppId, stage.id);
               }}
             >
               {/* Column header */}
               <div
                 className="flex items-center gap-2 rounded-t-xl border-b border-(--color-line) px-3 py-2.5"
-                style={st ? { borderTopColor: st.color ?? undefined, borderTopWidth: 3 } : {}}
+                style={{ borderTopColor: borderColor, borderTopWidth: 3 }}
               >
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ background: st?.color ?? "var(--color-ink-faint)" }}
+                  style={{ background: dotColor }}
                 />
                 <span className="flex-1 truncate text-sm font-semibold">
-                  {st?.name ?? "Sin etapa"}
+                  {stage.name}
                 </span>
                 <span className="rounded-full bg-(--color-surface) px-1.5 py-0.5 text-[11px] font-medium text-(--color-ink-faint)">
                   {cards.length}
                 </span>
+                {isWon && (
+                  <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-700">
+                    Ganada
+                  </span>
+                )}
+                {isLost && (
+                  <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
+                    Perdida
+                  </span>
+                )}
               </div>
 
               {/* Cards */}
-              <div className="flex flex-col gap-2 overflow-y-auto p-2" style={{ maxHeight: "70vh" }}>
+              <div
+                className="flex flex-col gap-2 overflow-y-auto p-2"
+                style={{ maxHeight: "70vh" }}
+              >
                 {cards.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-(--color-ink-faint)">Vacío</p>
+                  <p className="py-4 text-center text-xs text-(--color-ink-faint)">
+                    Vacío
+                  </p>
                 ) : (
                   cards.map((opp) => {
                     const targets = getTargets(opp);
@@ -144,17 +166,18 @@ export function OpportunitiesBoard({
                         onDragEnd={() => setDragging(null)}
                         className={`rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 transition-opacity ${isDragging ? "opacity-40" : ""}`}
                       >
-                        {/* Lead */}
                         <Link
                           href={`/leads/${opp.leadId}`}
                           className="flex items-center gap-1 text-sm font-medium hover:underline"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <User2 size={12} className="shrink-0 text-(--color-ink-faint)" />
+                          <User2
+                            size={12}
+                            className="shrink-0 text-(--color-ink-faint)"
+                          />
                           <span className="truncate">{opp.leadName}</span>
                         </Link>
 
-                        {/* Vehicle */}
                         {opp.vehicleId && (
                           <Link
                             href={`/vehiculos/${opp.vehicleId}`}
@@ -166,26 +189,19 @@ export function OpportunitiesBoard({
                           </Link>
                         )}
 
-                        {/* Vehicle state */}
-                        {opp.vehicleStateName && (
-                          <span
-                            className="mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-medium text-white"
-                            style={{ background: opp.vehicleStateColor ?? "var(--color-ink-faint)" }}
-                          >
-                            {opp.vehicleStateName}
-                          </span>
-                        )}
-
-                        {/* Title */}
                         {opp.title && (
-                          <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.title}</p>
+                          <p className="mt-1 text-xs text-(--color-ink-soft)">
+                            {opp.title}
+                          </p>
                         )}
 
-                        {/* Quick move buttons */}
                         {targets.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1">
                             {isBusy ? (
-                              <Loader2 size={13} className="animate-spin text-(--color-copper)" />
+                              <Loader2
+                                size={13}
+                                className="animate-spin text-(--color-copper)"
+                              />
                             ) : (
                               targets.map((tgt) => (
                                 <button
@@ -193,7 +209,14 @@ export function OpportunitiesBoard({
                                   type="button"
                                   onClick={() => moveTo(opp.id, tgt.id)}
                                   className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-white transition-opacity hover:opacity-80"
-                                  style={{ background: tgt.color ?? "var(--color-copper)" }}
+                                  style={{
+                                    background:
+                                      tgt.is_won
+                                        ? "#22c55e"
+                                        : tgt.is_lost
+                                          ? "#ef4444"
+                                          : (tgt.color ?? "var(--color-copper)"),
+                                  }}
                                   title={`Mover a: ${tgt.name}`}
                                 >
                                   <ChevronRight size={10} />

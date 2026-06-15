@@ -1,88 +1,116 @@
-import { Target } from "lucide-react";
+import { Settings2, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, EmptyState } from "@/components/ui";
-import { FilterBar } from "@/components/filter-bar";
 import { OpportunitiesBoard } from "@/components/opportunities-board";
-import { changeOpportunityStateDirect } from "./actions";
-import type { Opportunity, StateRow, StateTransition } from "@/types/database";
+import type { OppForBoard } from "@/components/opportunities-board";
+import { PipelineSelectorAndConfig } from "./pipeline-shell";
+import { changeOpportunityStage } from "./actions";
+import {
+  createPipeline,
+  updatePipeline,
+  deletePipeline,
+  createStage,
+  updateStage,
+  deleteStage,
+  setTransition,
+  clearTransitions,
+} from "./pipeline-actions";
+import type { Opportunity, Pipeline, PipelineStage, PipelineTransition } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
 type OppRow = Opportunity & {
   lead: { id: string; full_name: string } | null;
-  vehicle: {
-    id: string;
-    name: string;
-    current_state_id: string | null;
-  } | null;
+  vehicle: { id: string; name: string } | null;
 };
 
 export default async function OportunidadesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string }>;
+  searchParams: Promise<{ pipeline?: string; status?: string }>;
 }) {
   const sp = await searchParams;
-  const profile = await requireProfile();
+  await requireProfile();
   const supabase = await createClient();
 
-  const [{ data: states }, { data: transitions }, { data: oppsRaw }] =
+  const { data: pipelines } = await supabase
+    .from("pipelines")
+    .select("*")
+    .order("is_default", { ascending: false })
+    .order("name")
+    .returns<Pipeline[]>();
+
+  const allPipelines = pipelines ?? [];
+
+  const selectedPipelineId =
+    sp.pipeline ??
+    allPipelines.find((p) => p.is_default)?.id ??
+    allPipelines[0]?.id;
+
+  if (!selectedPipelineId || allPipelines.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          kicker="Embudo"
+          title="Oportunidades"
+          subtitle="Crea tu primer embudo para empezar a gestionar oportunidades."
+        />
+        <EmptyState
+          icon={<Target size={32} />}
+          title="Sin embudos"
+          description="Necesitas al menos un embudo para organizar tus oportunidades."
+        />
+        <PipelineSelectorAndConfig
+          pipelines={[]}
+          selectedPipelineId=""
+          stages={[]}
+          transitions={[]}
+          onCreatePipeline={createPipeline}
+          onUpdatePipeline={updatePipeline}
+          onDeletePipeline={deletePipeline}
+          onCreateStage={createStage.bind(null, "")}
+          onUpdateStage={updateStage.bind(null, "")}
+          onDeleteStage={deleteStage.bind(null, "")}
+          onSetTransition={setTransition.bind(null, "")}
+          onClearTransitions={clearTransitions.bind(null, "")}
+          onChangeStage={changeOpportunityStage}
+          opportunities={[]}
+        />
+      </div>
+    );
+  }
+
+  const [{ data: stages }, { data: transitions }, { data: oppsRaw }] =
     await Promise.all([
       supabase
-        .from("lead_states")
+        .from("pipeline_stages")
         .select("*")
+        .eq("pipeline_id", selectedPipelineId)
         .order("sort_order")
-        .returns<StateRow[]>(),
+        .returns<PipelineStage[]>(),
       supabase
-        .from("lead_state_transitions")
+        .from("pipeline_transitions")
         .select("*")
-        .returns<StateTransition[]>(),
+        .eq("pipeline_id", selectedPipelineId)
+        .returns<PipelineTransition[]>(),
       supabase
         .from("opportunities")
-        .select(
-          "*, lead:leads_safe(id, full_name), vehicle:vehicles(id, name, current_state_id)",
-        )
-        .is("deleted_at", null)
+        .select("*, lead:leads_safe(id, full_name), vehicle:vehicles(id, name)")
+        .eq("pipeline_id", selectedPipelineId)
         .eq("status", sp.status ?? "open")
+        .is("deleted_at", null)
         .order("last_activity_at", { ascending: false, nullsFirst: false })
         .returns<OppRow[]>(),
     ]);
 
-  const allStates = states ?? [];
-  const vehicleStateMap = new Map<string, { name: string; color: string }>();
-
-  // Collect vehicle_state_ids to resolve names
-  const vehicleStateIds = [
-    ...new Set(
-      (oppsRaw ?? [])
-        .map((o) => o.vehicle?.current_state_id)
-        .filter((id): id is string => !!id),
-    ),
-  ];
-  if (vehicleStateIds.length > 0) {
-    const { data: vStates } = await supabase
-      .from("vehicle_states")
-      .select("id, name, color")
-      .in("id", vehicleStateIds);
-    for (const vs of vStates ?? []) {
-      vehicleStateMap.set(vs.id, { name: vs.name, color: vs.color });
-    }
-  }
-
-  const opportunities = (oppsRaw ?? []).map((opp) => {
-    const vStateId = opp.vehicle?.current_state_id;
-    const vState = vStateId ? vehicleStateMap.get(vStateId) : null;
-    return {
-      ...opp,
-      leadName: opp.lead?.full_name ?? "Lead desconocido",
-      leadId: opp.lead?.id ?? opp.lead_id,
-      vehicleName: opp.vehicle?.name ?? null,
-      vehicleId: opp.vehicle?.id ?? null,
-      vehicleStateName: vState?.name ?? null,
-      vehicleStateColor: vState?.color ?? null,
-    };
-  });
+  const opportunities: OppForBoard[] = (oppsRaw ?? []).map((opp) => ({
+    ...opp,
+    leadName: opp.lead?.full_name ?? "Lead desconocido",
+    leadId: opp.lead?.id ?? opp.lead_id,
+    vehicleName: opp.vehicle?.name ?? null,
+    vehicleId: opp.vehicle?.id ?? null,
+  }));
 
   return (
     <div className="space-y-6">
@@ -92,37 +120,22 @@ export default async function OportunidadesPage({
         subtitle="Vista de embudo. Arrastra las tarjetas o usa los botones para cambiar etapa."
       />
 
-      <FilterBar
-        placeholder="Filtrar por estado…"
-        extraFilters={[
-          {
-            param: "status",
-            label: "Estado",
-            options: [
-              { value: "open", label: "Abiertas" },
-              { value: "won", label: "Ganadas" },
-              { value: "lost", label: "Perdidas" },
-              { value: "cancelled", label: "Canceladas" },
-            ],
-          },
-        ]}
+      <PipelineSelectorAndConfig
+        pipelines={allPipelines}
+        selectedPipelineId={selectedPipelineId}
+        stages={stages ?? []}
+        transitions={transitions ?? []}
+        onCreatePipeline={createPipeline}
+        onUpdatePipeline={updatePipeline}
+        onDeletePipeline={deletePipeline}
+        onCreateStage={createStage.bind(null, selectedPipelineId)}
+        onUpdateStage={updateStage.bind(null, selectedPipelineId)}
+        onDeleteStage={deleteStage.bind(null, selectedPipelineId)}
+        onSetTransition={setTransition.bind(null, selectedPipelineId)}
+        onClearTransitions={clearTransitions.bind(null, selectedPipelineId)}
+        onChangeStage={changeOpportunityStage}
+        opportunities={opportunities}
       />
-
-      {opportunities.length === 0 ? (
-        <EmptyState
-          icon={<Target size={32} />}
-          title="Sin oportunidades"
-          description="No hay oportunidades que coincidan con el filtro seleccionado."
-        />
-      ) : (
-        <OpportunitiesBoard
-          opportunities={opportunities}
-          states={allStates}
-          transitions={transitions ?? []}
-          role={profile.role}
-          onChangeState={changeOpportunityStateDirect}
-        />
-      )}
     </div>
   );
 }
