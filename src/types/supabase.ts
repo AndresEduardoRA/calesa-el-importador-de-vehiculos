@@ -7,30 +7,10 @@ export type Json =
   | Json[]
 
 export type Database = {
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
   }
   public: {
     Tables: {
@@ -483,184 +463,6 @@ export type Database = {
           },
         ]
       }
-      lead_state_history: {
-        Row: {
-          changed_at: string
-          changed_by: string
-          from_state_id: string | null
-          id: string
-          lead_id: string
-          note: string | null
-          to_state_id: string
-        }
-        Insert: {
-          changed_at?: string
-          changed_by: string
-          from_state_id?: string | null
-          id?: string
-          lead_id: string
-          note?: string | null
-          to_state_id: string
-        }
-        Update: {
-          changed_at?: string
-          changed_by?: string
-          from_state_id?: string | null
-          id?: string
-          lead_id?: string
-          note?: string | null
-          to_state_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "lead_state_history_changed_by_fkey"
-            columns: ["changed_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_state_history_from_state_id_fkey"
-            columns: ["from_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_state_history_lead_id_fkey"
-            columns: ["lead_id"]
-            isOneToOne: false
-            referencedRelation: "leads"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_state_history_lead_id_fkey"
-            columns: ["lead_id"]
-            isOneToOne: false
-            referencedRelation: "leads_safe"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_state_history_to_state_id_fkey"
-            columns: ["to_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      lead_state_transitions: {
-        Row: {
-          allowed_roles: Database["public"]["Enums"]["user_role"][] | null
-          created_at: string
-          created_by: string
-          from_state_id: string
-          id: string
-          to_state_id: string
-        }
-        Insert: {
-          allowed_roles?: Database["public"]["Enums"]["user_role"][] | null
-          created_at?: string
-          created_by: string
-          from_state_id: string
-          id?: string
-          to_state_id: string
-        }
-        Update: {
-          allowed_roles?: Database["public"]["Enums"]["user_role"][] | null
-          created_at?: string
-          created_by?: string
-          from_state_id?: string
-          id?: string
-          to_state_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "lead_state_transitions_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_state_transitions_from_state_id_fkey"
-            columns: ["from_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_state_transitions_to_state_id_fkey"
-            columns: ["to_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      lead_states: {
-        Row: {
-          allowed_roles: Database["public"]["Enums"]["user_role"][]
-          color: string
-          created_at: string
-          created_by: string
-          description: string | null
-          icon: string | null
-          id: string
-          is_final: boolean
-          is_initial: boolean
-          name: string
-          sort_order: number
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          allowed_roles?: Database["public"]["Enums"]["user_role"][]
-          color?: string
-          created_at?: string
-          created_by: string
-          description?: string | null
-          icon?: string | null
-          id?: string
-          is_final?: boolean
-          is_initial?: boolean
-          name: string
-          sort_order?: number
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          allowed_roles?: Database["public"]["Enums"]["user_role"][]
-          color?: string
-          created_at?: string
-          created_by?: string
-          description?: string | null
-          icon?: string | null
-          id?: string
-          is_final?: boolean
-          is_initial?: boolean
-          name?: string
-          sort_order?: number
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "lead_states_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "lead_states_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       leads: {
         Row: {
           address: string | null
@@ -670,7 +472,6 @@ export type Database = {
           created_at: string
           created_by: string
           creator_seq: number | null
-          current_state_id: string | null
           deleted_at: string | null
           full_name: string
           gender: string | null
@@ -691,7 +492,6 @@ export type Database = {
           created_at?: string
           created_by: string
           creator_seq?: number | null
-          current_state_id?: string | null
           deleted_at?: string | null
           full_name: string
           gender?: string | null
@@ -712,7 +512,6 @@ export type Database = {
           created_at?: string
           created_by?: string
           creator_seq?: number | null
-          current_state_id?: string | null
           deleted_at?: string | null
           full_name?: string
           gender?: string | null
@@ -731,13 +530,6 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "leads_current_state_fk"
-            columns: ["current_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
             referencedColumns: ["id"]
           },
         ]
@@ -2186,7 +1978,6 @@ export type Database = {
           created_at: string | null
           created_by: string | null
           creator_seq: number | null
-          current_state_id: string | null
           full_name: string | null
           gender: string | null
           id: string | null
@@ -2205,7 +1996,6 @@ export type Database = {
           created_at?: string | null
           created_by?: string | null
           creator_seq?: number | null
-          current_state_id?: string | null
           full_name?: string | null
           gender?: string | null
           id?: string | null
@@ -2224,7 +2014,6 @@ export type Database = {
           created_at?: string | null
           created_by?: string | null
           creator_seq?: number | null
-          current_state_id?: string | null
           full_name?: string | null
           gender?: string | null
           id?: string | null
@@ -2243,13 +2032,6 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "leads_current_state_fk"
-            columns: ["current_state_id"]
-            isOneToOne: false
-            referencedRelation: "lead_states"
-            referencedColumns: ["id"]
-          },
         ]
       }
     }
@@ -2260,10 +2042,6 @@ export type Database = {
         Returns: string
       }
       can_access_lead: { Args: { p_lead_id: string }; Returns: boolean }
-      change_lead_state: {
-        Args: { p_lead_id: string; p_note?: string; p_to_state_id: string }
-        Returns: undefined
-      }
       change_opportunity_stage: {
         Args: {
           p_note?: string
@@ -2628,9 +2406,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
       event_visibility: ["private", "public", "selected"],

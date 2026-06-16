@@ -360,110 +360,62 @@ $$;
 ALTER FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_state_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
+CREATE OR REPLACE FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
 declare
-  v_lead        public.leads;
-  v_dest        public.lead_states;
-  v_transition  public.lead_state_transitions;
-  v_caller_role user_role := public.get_my_role();
+  v_opp        public.opportunities;
+  v_stage      public.pipeline_stages;
+  v_role       user_role := public.get_my_role();
+  v_has_rules  boolean;
+  v_allowed    boolean;
+  v_new_status text;
 begin
-  select * into v_lead from public.leads where id = p_lead_id and deleted_at is null;
-  if not found then raise exception 'Lead no encontrado'; end if;
-
-  if not public.can_access_lead(p_lead_id) then
-    raise exception 'Sin acceso a este lead';
-  end if;
-
-  select * into v_dest from public.lead_states where id = p_to_state_id;
-  if not found then raise exception 'Estado destino no encontrado'; end if;
-
-  if v_lead.current_state_id is not null then
-    select * into v_transition
-      from public.lead_state_transitions
-      where from_state_id = v_lead.current_state_id and to_state_id = p_to_state_id;
-    if not found then raise exception 'Transición de estado no permitida'; end if;
-    -- Solo advisor está sujeto a allowed_roles explícitos en la transición.
-    -- Owner y admin pueden siempre. Si allowed_roles es null, cualquier rol puede.
-    if v_transition.allowed_roles is not null
-       and v_caller_role = 'advisor'
-       and not (v_caller_role = any(v_transition.allowed_roles)) then
-      raise exception 'Tu rol no tiene permiso para esta transición de lead';
-    end if;
-  else
-    if not v_dest.is_initial then
-      raise exception 'Este estado no puede ser el estado inicial del lead';
-    end if;
-  end if;
-
-  update public.leads set current_state_id = p_to_state_id where id = p_lead_id;
-
-  insert into public.lead_state_history
-    (lead_id, from_state_id, to_state_id, changed_by, note)
-  values
-    (p_lead_id, v_lead.current_state_id, p_to_state_id, auth.uid(), p_note);
-
-  insert into public.audit_logs
-    (action, actor_id, target_table, target_id, old_data, new_data)
-  values (
-    'lead_state_changed', auth.uid(), 'leads', p_lead_id,
-    jsonb_build_object('state_id', v_lead.current_state_id),
-    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)
-  );
-end;
-$$;
-
-
-ALTER FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    AS $$
-declare
-  v_opp public.opportunities; v_dest public.lead_states;
-  v_transition public.lead_state_transitions; v_caller_role user_role := public.get_my_role();
-begin
-  select * into v_opp from public.opportunities where id=p_opportunity_id and deleted_at is null;
+  select * into v_opp from public.opportunities
+   where id = p_opportunity_id and deleted_at is null;
   if not found then raise exception 'Oportunidad no encontrada'; end if;
-  if not public.can_access_lead(v_opp.lead_id) then raise exception 'Sin acceso'; end if;
 
-  select * into v_dest from public.lead_states where id=p_to_state_id;
-  if not found then raise exception 'Estado destino no encontrado'; end if;
-
-  if v_opp.current_state_id is not null then
-    select * into v_transition from public.lead_state_transitions
-     where from_state_id=v_opp.current_state_id and to_state_id=p_to_state_id;
-    if not found then raise exception 'Transición no permitida'; end if;
-    if v_transition.allowed_roles is not null and v_caller_role='advisor'
-       and not (v_caller_role = any(v_transition.allowed_roles)) then
-      raise exception 'Tu rol no tiene permiso para esta transición';
-    end if;
-  else
-    if not v_dest.is_initial then raise exception 'No es un estado inicial válido'; end if;
+  if v_role not in ('admin','owner') and v_opp.advisor_id <> auth.uid() then
+    raise exception 'Solo el dueño de la oportunidad puede moverla';
   end if;
+
+  select * into v_stage from public.pipeline_stages
+   where id = p_to_stage_id and pipeline_id = v_opp.pipeline_id;
+  if not found then raise exception 'La etapa no pertenece al embudo de la oportunidad'; end if;
+
+  -- Reglas de transición (libres si el embudo no tiene ninguna)
+  if v_opp.stage_id is not null and v_opp.stage_id <> p_to_stage_id then
+    select exists (select 1 from public.pipeline_transitions
+                   where pipeline_id = v_opp.pipeline_id) into v_has_rules;
+    if v_has_rules then
+      select exists (select 1 from public.pipeline_transitions
+                     where pipeline_id   = v_opp.pipeline_id
+                       and from_stage_id = v_opp.stage_id
+                       and to_stage_id   = p_to_stage_id) into v_allowed;
+      if not v_allowed then raise exception 'Transición no permitida en este embudo'; end if;
+    end if;
+  end if;
+
+  v_new_status := case when v_stage.is_won  then 'won'
+                       when v_stage.is_lost then 'lost'
+                       else 'open' end;
 
   update public.opportunities
-     set current_state_id = p_to_state_id,
-         last_activity_at = now(),
-         status = case
-           when v_dest.is_final and v_dest.name ilike '%ganado%' then 'won'
-           when v_dest.is_final and (v_dest.name ilike '%perdido%' or v_dest.name ilike '%cancel%') then 'lost'
-           else status end
+     set stage_id = p_to_stage_id, status = v_new_status, last_activity_at = now()
    where id = p_opportunity_id;
 
-  insert into public.opportunity_state_history (opportunity_id, from_state_id, to_state_id, changed_by, note)
-  values (p_opportunity_id, v_opp.current_state_id, p_to_state_id, auth.uid(), p_note);
+  insert into public.opportunity_state_history
+    (opportunity_id, from_state_id, to_state_id, changed_by, note)
+  values (p_opportunity_id, v_opp.stage_id, p_to_stage_id, auth.uid(), p_note);
 
   insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)
   values ('lead_state_changed', auth.uid(), 'opportunities', p_opportunity_id,
-          jsonb_build_object('state_id', v_opp.current_state_id),
-          jsonb_build_object('state_id', p_to_state_id, 'note', p_note));
+          jsonb_build_object('stage_id', v_opp.stage_id, 'status', v_opp.status),
+          jsonb_build_object('stage_id', p_to_stage_id, 'status', v_new_status, 'note', p_note));
 end; $$;
 
 
-ALTER FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"("p_vehicle_id" "uuid", "p_to_state_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
@@ -685,11 +637,26 @@ ALTER FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "t
 CREATE OR REPLACE FUNCTION "public"."create_lead_opportunity"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
-declare v_state uuid;
+declare v_pipeline uuid; v_stage uuid; v_opp_id uuid;
 begin
-  select id into v_state from public.lead_states where is_initial limit 1;
-  insert into public.opportunities (lead_id, advisor_id, current_state_id, created_by)
-  values (new.id, new.created_by, v_state, new.created_by);
+  select id into v_pipeline from public.pipelines
+   where owner_id = new.created_by and is_default limit 1;
+  if v_pipeline is null then
+    v_pipeline := public.seed_default_pipeline(new.created_by);
+  end if;
+
+  select id into v_stage from public.pipeline_stages
+   where pipeline_id = v_pipeline and is_initial limit 1;
+
+  insert into public.opportunities
+    (lead_id, advisor_id, pipeline_id, stage_id, status, created_by, last_activity_at)
+  values (new.id, new.created_by, v_pipeline, v_stage, 'open', new.created_by, now())
+  returning id into v_opp_id;
+
+  if v_stage is not null then
+    insert into public.opportunity_state_history (opportunity_id, to_state_id, changed_by, note)
+    values (v_opp_id, v_stage, new.created_by, 'Oportunidad creada');
+  end if;
   return null;
 end; $$;
 
@@ -720,28 +687,54 @@ $$;
 ALTER FUNCTION "public"."create_lead_owner_advisor"() OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid" DEFAULT NULL::"uuid", "p_title" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text") RETURNS "uuid"
+CREATE OR REPLACE FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid" DEFAULT NULL::"uuid", "p_title" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text", "p_pipeline_id" "uuid" DEFAULT NULL::"uuid") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
-declare v_caller uuid := auth.uid(); v_state uuid; v_id uuid;
+declare
+  v_caller   uuid := auth.uid();
+  v_pipeline uuid;
+  v_stage    uuid;
+  v_id       uuid;
 begin
   if v_caller is null then raise exception 'No autenticado'; end if;
   if not public.can_access_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;
 
-  select id into v_state from public.lead_states where is_initial limit 1;
-  insert into public.opportunities (lead_id, vehicle_id, advisor_id, current_state_id, title, notes, created_by)
-  values (p_lead_id, p_vehicle_id, v_caller, v_state, p_title, p_notes, v_caller)
+  if p_pipeline_id is not null then
+    if not exists (select 1 from public.pipelines
+                   where id = p_pipeline_id and owner_id = v_caller) then
+      raise exception 'El embudo no te pertenece';
+    end if;
+    v_pipeline := p_pipeline_id;
+  else
+    select id into v_pipeline from public.pipelines
+     where owner_id = v_caller and is_default limit 1;
+    if v_pipeline is null then
+      v_pipeline := public.seed_default_pipeline(v_caller);
+    end if;
+  end if;
+
+  select id into v_stage from public.pipeline_stages
+   where pipeline_id = v_pipeline and is_initial limit 1;
+  if v_stage is null then
+    select id into v_stage from public.pipeline_stages
+     where pipeline_id = v_pipeline order by sort_order limit 1;
+  end if;
+
+  insert into public.opportunities
+    (lead_id, vehicle_id, advisor_id, pipeline_id, stage_id, status, title, notes, created_by, last_activity_at)
+  values
+    (p_lead_id, p_vehicle_id, v_caller, v_pipeline, v_stage, 'open', p_title, p_notes, v_caller, now())
   returning id into v_id;
 
-  if v_state is not null then
+  if v_stage is not null then
     insert into public.opportunity_state_history (opportunity_id, to_state_id, changed_by, note)
-    values (v_id, v_state, v_caller, 'Oportunidad creada');
+    values (v_id, v_stage, v_caller, 'Oportunidad creada');
   end if;
   return v_id;
 end; $$;
 
 
-ALTER FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text", "p_pipeline_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."create_reservation"("p_vehicle_id" "uuid", "p_lead_id" "uuid", "p_deposit_usd" numeric DEFAULT NULL::numeric, "p_deposit_bob" numeric DEFAULT NULL::numeric, "p_method" "public"."payment_method" DEFAULT 'cash'::"public"."payment_method", "p_reference" "text" DEFAULT NULL::"text", "p_notes" "text" DEFAULT NULL::"text") RETURNS "uuid"
@@ -858,13 +851,17 @@ begin
         'lost', count(*) filter (where status='lost'),
         'new',  count(*) filter (where created_at between p_from and p_to))
       from public.opportunities where deleted_at is null),
-    'opportunities_by_state', (select coalesce(jsonb_agg(jsonb_build_object(
-        'state_id', x.id, 'state_name', x.name, 'color', x.color, 'count', x.count)
-        order by x.sort_order), '[]'::jsonb)
-      from (select ls.id, ls.name, ls.color, ls.sort_order, count(o.id)::int as count
-            from public.lead_states ls
-            left join public.opportunities o on o.current_state_id=ls.id and o.deleted_at is null
-            group by ls.id, ls.name, ls.color, ls.sort_order) x),
+    'opportunities_by_stage', (select coalesce(jsonb_agg(jsonb_build_object(
+        'stage_name', x.name, 'color', x.color, 'count', x.count)
+        order by x.ord), '[]'::jsonb)
+      from (select ps.name,
+                   min(ps.color)      as color,
+                   min(ps.sort_order) as ord,
+                   count(o.id)::int   as count
+            from public.pipeline_stages ps
+            join public.opportunities o
+              on o.stage_id = ps.id and o.deleted_at is null
+            group by ps.name) x),
     'vehicles', (select jsonb_build_object(
         'total', count(*),
         'with_lead', count(*) filter (where current_lead_id is not null),
@@ -1539,6 +1536,19 @@ $$;
 ALTER FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uuid", "p_from_state_id" "uuid", "p_to_state_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    AS $$
+  select exists (
+    select 1 from public.pipelines
+    where id = p_pipeline_id and owner_id = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."prepare_lead"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1773,6 +1783,47 @@ $$;
 
 
 ALTER FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_pipeline_id uuid;
+begin
+  select id into v_pipeline_id from public.pipelines
+   where owner_id = p_owner_id and is_default limit 1;
+  if found then return v_pipeline_id; end if;
+
+  insert into public.pipelines (owner_id, name, description, is_default)
+  values (p_owner_id, 'Embudo principal', 'Embudo por defecto', true)
+  returning id into v_pipeline_id;
+
+  insert into public.pipeline_stages
+    (pipeline_id, name, color, is_initial, is_won, is_lost, sort_order)
+  values
+    (v_pipeline_id, 'Cotización',      '#3b82f6', true,  false, false, 1),
+    (v_pipeline_id, 'Seguimiento',     '#f59e0b', false, false, false, 2),
+    (v_pipeline_id, 'Confirmación',    '#8b5cf6', false, false, false, 3),
+    (v_pipeline_id, 'Cerrado Ganado',  '#22c55e', false, true,  false, 4),
+    (v_pipeline_id, 'Cerrado Perdido', '#ef4444', false, false, true,  5);
+
+  return v_pipeline_id;
+end; $$;
+
+
+ALTER FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."seed_pipeline_on_profile"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+begin
+  perform public.seed_default_pipeline(new.id);
+  return new;
+end; $$;
+
+
+ALTER FUNCTION "public"."seed_pipeline_on_profile"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric DEFAULT NULL::numeric, "p_amount_bob" numeric DEFAULT NULL::numeric, "p_method" "public"."payment_method" DEFAULT NULL::"public"."payment_method", "p_reference" "text" DEFAULT NULL::"text", "p_reason" "text" DEFAULT NULL::"text") RETURNS "void"
@@ -2412,58 +2463,6 @@ COMMENT ON TABLE "public"."lead_phones" IS 'Teléfonos auxiliares del lead (sin 
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."lead_state_history" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "lead_id" "uuid" NOT NULL,
-    "from_state_id" "uuid",
-    "to_state_id" "uuid" NOT NULL,
-    "changed_by" "uuid" NOT NULL,
-    "note" "text",
-    "changed_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."lead_state_history" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."lead_state_transitions" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "from_state_id" "uuid" NOT NULL,
-    "to_state_id" "uuid" NOT NULL,
-    "allowed_roles" "public"."user_role"[],
-    "created_by" "uuid" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "no_self_loop" CHECK (("from_state_id" <> "to_state_id"))
-);
-
-
-ALTER TABLE "public"."lead_state_transitions" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."lead_states" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "name" "text" NOT NULL,
-    "description" "text",
-    "color" "text" DEFAULT '#6b7280'::"text" NOT NULL,
-    "icon" "text",
-    "is_initial" boolean DEFAULT false NOT NULL,
-    "is_final" boolean DEFAULT false NOT NULL,
-    "allowed_roles" "public"."user_role"[] DEFAULT ARRAY['owner'::"public"."user_role", 'admin'::"public"."user_role", 'advisor'::"public"."user_role"] NOT NULL,
-    "sort_order" integer DEFAULT 0 NOT NULL,
-    "created_by" "uuid" NOT NULL,
-    "updated_by" "uuid",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."lead_states" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."lead_states" IS 'Estados del ciclo de vida de leads, configurables por el dueño';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."leads" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "full_name" "text" NOT NULL,
@@ -2472,7 +2471,6 @@ CREATE TABLE IF NOT EXISTS "public"."leads" (
     "address" "text",
     "age" integer,
     "notes" "text",
-    "current_state_id" "uuid",
     "portal_password_hash" "text",
     "portal_password_expires_at" timestamp with time zone,
     "created_by" "uuid" NOT NULL,
@@ -2496,10 +2494,6 @@ COMMENT ON TABLE "public"."leads" IS 'Leads: prospectos y clientes';
 
 
 COMMENT ON COLUMN "public"."leads"."primary_phone" IS 'Teléfono principal. SIEMPRE usar leads_safe o get_lead_phone() en el cliente, nunca exponer directo.';
-
-
-
-COMMENT ON COLUMN "public"."leads"."current_state_id" IS 'LEGACY. La fuente del embudo es ahora opportunities.current_state_id.';
 
 
 
@@ -2527,7 +2521,6 @@ CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
            FROM "public"."lead_advisors" "la"
           WHERE (("la"."lead_id" = "l"."id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL)))) AS "phone_visible",
     "type",
-    "current_state_id",
     "address",
     "age",
     "notes",
@@ -2572,7 +2565,6 @@ CREATE TABLE IF NOT EXISTS "public"."opportunities" (
     "lead_id" "uuid" NOT NULL,
     "vehicle_id" "uuid",
     "advisor_id" "uuid" NOT NULL,
-    "current_state_id" "uuid",
     "status" "text" DEFAULT 'open'::"text" NOT NULL,
     "title" "text",
     "notes" "text",
@@ -2581,6 +2573,8 @@ CREATE TABLE IF NOT EXISTS "public"."opportunities" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
+    "pipeline_id" "uuid" NOT NULL,
+    "stage_id" "uuid" NOT NULL,
     CONSTRAINT "opportunities_status_check" CHECK (("status" = ANY (ARRAY['open'::"text", 'won'::"text", 'lost'::"text", 'cancelled'::"text"])))
 );
 
@@ -2604,6 +2598,66 @@ CREATE TABLE IF NOT EXISTS "public"."opportunity_state_history" (
 
 
 ALTER TABLE "public"."opportunity_state_history" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."pipeline_stages" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "pipeline_id" "uuid" NOT NULL,
+    "name" "text" NOT NULL,
+    "description" "text",
+    "color" "text" DEFAULT '#6b7280'::"text" NOT NULL,
+    "icon" "text",
+    "is_initial" boolean DEFAULT false NOT NULL,
+    "is_won" boolean DEFAULT false NOT NULL,
+    "is_lost" boolean DEFAULT false NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "stage_not_won_and_lost" CHECK ((NOT ("is_won" AND "is_lost")))
+);
+
+
+ALTER TABLE "public"."pipeline_stages" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."pipeline_stages" IS 'Etapas de un embudo. Una etapa es final cuando is_won OR is_lost.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."pipeline_transitions" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "pipeline_id" "uuid" NOT NULL,
+    "from_stage_id" "uuid" NOT NULL,
+    "to_stage_id" "uuid" NOT NULL,
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "pt_no_self_loop" CHECK (("from_stage_id" <> "to_stage_id"))
+);
+
+
+ALTER TABLE "public"."pipeline_transitions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."pipeline_transitions" IS 'Reglas opcionales por embudo. Sin filas para un embudo = transiciones libres.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."pipelines" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "owner_id" "uuid" NOT NULL,
+    "name" "text" NOT NULL,
+    "description" "text",
+    "is_default" boolean DEFAULT false NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."pipelines" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."pipelines" IS 'Embudos de oportunidades, configurables por cada usuario (owner_id).';
+
 
 
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
@@ -3060,31 +3114,6 @@ ALTER TABLE ONLY "public"."lead_phones"
 
 
 
-ALTER TABLE ONLY "public"."lead_state_history"
-    ADD CONSTRAINT "lead_state_history_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_state_transitions"
-    ADD CONSTRAINT "lead_state_transitions_from_state_id_to_state_id_key" UNIQUE ("from_state_id", "to_state_id");
-
-
-
-ALTER TABLE ONLY "public"."lead_state_transitions"
-    ADD CONSTRAINT "lead_state_transitions_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_states"
-    ADD CONSTRAINT "lead_states_name_key" UNIQUE ("name");
-
-
-
-ALTER TABLE ONLY "public"."lead_states"
-    ADD CONSTRAINT "lead_states_pkey" PRIMARY KEY ("id");
-
-
-
 ALTER TABLE ONLY "public"."leads"
     ADD CONSTRAINT "leads_pkey" PRIMARY KEY ("id");
 
@@ -3102,6 +3131,36 @@ ALTER TABLE ONLY "public"."opportunities"
 
 ALTER TABLE ONLY "public"."opportunity_state_history"
     ADD CONSTRAINT "opportunity_state_history_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."pipeline_stages"
+    ADD CONSTRAINT "pipeline_stages_pipeline_id_name_key" UNIQUE ("pipeline_id", "name");
+
+
+
+ALTER TABLE ONLY "public"."pipeline_stages"
+    ADD CONSTRAINT "pipeline_stages_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."pipeline_transitions"
+    ADD CONSTRAINT "pipeline_transitions_pipeline_id_from_stage_id_to_stage_id_key" UNIQUE ("pipeline_id", "from_stage_id", "to_stage_id");
+
+
+
+ALTER TABLE ONLY "public"."pipeline_transitions"
+    ADD CONSTRAINT "pipeline_transitions_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."pipelines"
+    ADD CONSTRAINT "pipelines_owner_id_name_key" UNIQUE ("owner_id", "name");
+
+
+
+ALTER TABLE ONLY "public"."pipelines"
+    ADD CONSTRAINT "pipelines_pkey" PRIMARY KEY ("id");
 
 
 
@@ -3278,19 +3337,7 @@ CREATE UNIQUE INDEX "idx_leads_primary_phone_active" ON "public"."leads" USING "
 
 
 
-CREATE INDEX "idx_leads_state" ON "public"."leads" USING "btree" ("current_state_id");
-
-
-
 CREATE INDEX "idx_leads_type" ON "public"."leads" USING "btree" ("type");
-
-
-
-CREATE INDEX "idx_lsh_changed" ON "public"."lead_state_history" USING "btree" ("changed_at" DESC);
-
-
-
-CREATE INDEX "idx_lsh_lead" ON "public"."lead_state_history" USING "btree" ("lead_id");
 
 
 
@@ -3318,7 +3365,11 @@ CREATE INDEX "idx_opp_lead" ON "public"."opportunities" USING "btree" ("lead_id"
 
 
 
-CREATE INDEX "idx_opp_state" ON "public"."opportunities" USING "btree" ("current_state_id");
+CREATE INDEX "idx_opp_pipeline" ON "public"."opportunities" USING "btree" ("pipeline_id");
+
+
+
+CREATE INDEX "idx_opp_stage" ON "public"."opportunities" USING "btree" ("stage_id");
 
 
 
@@ -3354,6 +3405,14 @@ CREATE INDEX "idx_pay_vehicle" ON "public"."vehicle_payments" USING "btree" ("ve
 
 
 
+CREATE UNIQUE INDEX "idx_pipelines_one_default" ON "public"."pipelines" USING "btree" ("owner_id") WHERE "is_default";
+
+
+
+CREATE INDEX "idx_pipelines_owner" ON "public"."pipelines" USING "btree" ("owner_id");
+
+
+
 CREATE INDEX "idx_profiles_active" ON "public"."profiles" USING "btree" ("is_active", "is_blocked");
 
 
@@ -3363,6 +3422,10 @@ CREATE INDEX "idx_profiles_handle" ON "public"."profiles" USING "btree" ("handle
 
 
 CREATE INDEX "idx_profiles_role" ON "public"."profiles" USING "btree" ("role");
+
+
+
+CREATE INDEX "idx_pt_pipeline" ON "public"."pipeline_transitions" USING "btree" ("pipeline_id");
 
 
 
@@ -3379,6 +3442,14 @@ CREATE INDEX "idx_quotes_status" ON "public"."quotes" USING "btree" ("status");
 
 
 CREATE INDEX "idx_quotes_vehicle" ON "public"."quotes" USING "btree" ("vehicle_id");
+
+
+
+CREATE UNIQUE INDEX "idx_stages_one_initial" ON "public"."pipeline_stages" USING "btree" ("pipeline_id") WHERE "is_initial";
+
+
+
+CREATE INDEX "idx_stages_pipeline" ON "public"."pipeline_stages" USING "btree" ("pipeline_id", "sort_order");
 
 
 
@@ -3510,10 +3581,6 @@ CREATE OR REPLACE TRIGGER "trg_follow_ups_upd" BEFORE UPDATE ON "public"."follow
 
 
 
-CREATE OR REPLACE TRIGGER "trg_lead_states_upd" BEFORE UPDATE ON "public"."lead_states" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
-
-
-
 CREATE OR REPLACE TRIGGER "trg_leads_upd" BEFORE UPDATE ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -3542,6 +3609,14 @@ CREATE OR REPLACE TRIGGER "trg_payments_upd" BEFORE UPDATE ON "public"."vehicle_
 
 
 
+CREATE OR REPLACE TRIGGER "trg_pipeline_stages_upd" BEFORE UPDATE ON "public"."pipeline_stages" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_pipelines_upd" BEFORE UPDATE ON "public"."pipelines" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_prepare_lead" BEFORE INSERT ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."prepare_lead"();
 
 
@@ -3551,6 +3626,10 @@ CREATE OR REPLACE TRIGGER "trg_profiles_upd" BEFORE UPDATE ON "public"."profiles
 
 
 CREATE OR REPLACE TRIGGER "trg_quotes_upd" BEFORE UPDATE ON "public"."quotes" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_seed_pipeline_on_profile" AFTER INSERT ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."seed_pipeline_on_profile"();
 
 
 
@@ -3649,58 +3728,8 @@ ALTER TABLE ONLY "public"."lead_phones"
 
 
 
-ALTER TABLE ONLY "public"."lead_state_history"
-    ADD CONSTRAINT "lead_state_history_changed_by_fkey" FOREIGN KEY ("changed_by") REFERENCES "public"."profiles"("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_state_history"
-    ADD CONSTRAINT "lead_state_history_from_state_id_fkey" FOREIGN KEY ("from_state_id") REFERENCES "public"."lead_states"("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_state_history"
-    ADD CONSTRAINT "lead_state_history_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
-
-
-
-ALTER TABLE ONLY "public"."lead_state_history"
-    ADD CONSTRAINT "lead_state_history_to_state_id_fkey" FOREIGN KEY ("to_state_id") REFERENCES "public"."lead_states"("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_state_transitions"
-    ADD CONSTRAINT "lead_state_transitions_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_state_transitions"
-    ADD CONSTRAINT "lead_state_transitions_from_state_id_fkey" FOREIGN KEY ("from_state_id") REFERENCES "public"."lead_states"("id") ON DELETE CASCADE;
-
-
-
-ALTER TABLE ONLY "public"."lead_state_transitions"
-    ADD CONSTRAINT "lead_state_transitions_to_state_id_fkey" FOREIGN KEY ("to_state_id") REFERENCES "public"."lead_states"("id") ON DELETE CASCADE;
-
-
-
-ALTER TABLE ONLY "public"."lead_states"
-    ADD CONSTRAINT "lead_states_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
-
-
-
-ALTER TABLE ONLY "public"."lead_states"
-    ADD CONSTRAINT "lead_states_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
-
-
-
 ALTER TABLE ONLY "public"."leads"
     ADD CONSTRAINT "leads_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
-
-
-
-ALTER TABLE ONLY "public"."leads"
-    ADD CONSTRAINT "leads_current_state_fk" FOREIGN KEY ("current_state_id") REFERENCES "public"."lead_states"("id");
 
 
 
@@ -3720,12 +3749,17 @@ ALTER TABLE ONLY "public"."opportunities"
 
 
 ALTER TABLE ONLY "public"."opportunities"
-    ADD CONSTRAINT "opportunities_current_state_id_fkey" FOREIGN KEY ("current_state_id") REFERENCES "public"."lead_states"("id");
+    ADD CONSTRAINT "opportunities_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
 
 
 
 ALTER TABLE ONLY "public"."opportunities"
-    ADD CONSTRAINT "opportunities_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+    ADD CONSTRAINT "opportunities_pipeline_id_fkey" FOREIGN KEY ("pipeline_id") REFERENCES "public"."pipelines"("id");
+
+
+
+ALTER TABLE ONLY "public"."opportunities"
+    ADD CONSTRAINT "opportunities_stage_id_fkey" FOREIGN KEY ("stage_id") REFERENCES "public"."pipeline_stages"("id");
 
 
 
@@ -3740,7 +3774,7 @@ ALTER TABLE ONLY "public"."opportunity_state_history"
 
 
 ALTER TABLE ONLY "public"."opportunity_state_history"
-    ADD CONSTRAINT "opportunity_state_history_from_state_id_fkey" FOREIGN KEY ("from_state_id") REFERENCES "public"."lead_states"("id");
+    ADD CONSTRAINT "opportunity_state_history_from_stage_id_fkey" FOREIGN KEY ("from_state_id") REFERENCES "public"."pipeline_stages"("id");
 
 
 
@@ -3750,7 +3784,37 @@ ALTER TABLE ONLY "public"."opportunity_state_history"
 
 
 ALTER TABLE ONLY "public"."opportunity_state_history"
-    ADD CONSTRAINT "opportunity_state_history_to_state_id_fkey" FOREIGN KEY ("to_state_id") REFERENCES "public"."lead_states"("id");
+    ADD CONSTRAINT "opportunity_state_history_to_stage_id_fkey" FOREIGN KEY ("to_state_id") REFERENCES "public"."pipeline_stages"("id");
+
+
+
+ALTER TABLE ONLY "public"."pipeline_stages"
+    ADD CONSTRAINT "pipeline_stages_pipeline_id_fkey" FOREIGN KEY ("pipeline_id") REFERENCES "public"."pipelines"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."pipeline_transitions"
+    ADD CONSTRAINT "pipeline_transitions_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."pipeline_transitions"
+    ADD CONSTRAINT "pipeline_transitions_from_stage_id_fkey" FOREIGN KEY ("from_stage_id") REFERENCES "public"."pipeline_stages"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."pipeline_transitions"
+    ADD CONSTRAINT "pipeline_transitions_pipeline_id_fkey" FOREIGN KEY ("pipeline_id") REFERENCES "public"."pipelines"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."pipeline_transitions"
+    ADD CONSTRAINT "pipeline_transitions_to_stage_id_fkey" FOREIGN KEY ("to_stage_id") REFERENCES "public"."pipeline_stages"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."pipelines"
+    ADD CONSTRAINT "pipelines_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -4088,39 +4152,6 @@ CREATE POLICY "lead_phones: leer con acceso activo" ON "public"."lead_phones" FO
 
 
 
-ALTER TABLE "public"."lead_state_history" ENABLE ROW LEVEL SECURITY;
-
-
-CREATE POLICY "lead_state_history: leer si acceso al lead" ON "public"."lead_state_history" FOR SELECT TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."can_access_lead"("lead_id")));
-
-
-
-CREATE POLICY "lead_state_history: no insert directo" ON "public"."lead_state_history" FOR INSERT TO "authenticated" WITH CHECK (false);
-
-
-
-ALTER TABLE "public"."lead_state_transitions" ENABLE ROW LEVEL SECURITY;
-
-
-CREATE POLICY "lead_state_transitions: leer autenticado" ON "public"."lead_state_transitions" FOR SELECT TO "authenticated" USING (true);
-
-
-
-CREATE POLICY "lead_state_transitions: owner CRUD" ON "public"."lead_state_transitions" TO "authenticated" USING (("public"."get_my_role"() = 'owner'::"public"."user_role")) WITH CHECK (("public"."get_my_role"() = 'owner'::"public"."user_role"));
-
-
-
-ALTER TABLE "public"."lead_states" ENABLE ROW LEVEL SECURITY;
-
-
-CREATE POLICY "lead_states: leer autenticado" ON "public"."lead_states" FOR SELECT TO "authenticated" USING (true);
-
-
-
-CREATE POLICY "lead_states: owner CRUD" ON "public"."lead_states" TO "authenticated" USING (("public"."get_my_role"() = 'owner'::"public"."user_role")) WITH CHECK (("public"."get_my_role"() = 'owner'::"public"."user_role"));
-
-
-
 ALTER TABLE "public"."leads" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4160,7 +4191,7 @@ CREATE POLICY "notifications: no update directo" ON "public"."notifications" FOR
 ALTER TABLE "public"."opportunities" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "opportunities: editar" ON "public"."opportunities" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id")))) WITH CHECK ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"()) OR "public"."can_access_lead"("lead_id")));
+CREATE POLICY "opportunities: editar" ON "public"."opportunities" FOR UPDATE TO "authenticated" USING ((("deleted_at" IS NULL) AND (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"())))) WITH CHECK ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("advisor_id" = "auth"."uid"())));
 
 
 
@@ -4186,6 +4217,49 @@ CREATE POLICY "osh: leer" ON "public"."opportunity_state_history" FOR SELECT TO 
 
 
 CREATE POLICY "osh: no insert directo" ON "public"."opportunity_state_history" FOR INSERT TO "authenticated" WITH CHECK (false);
+
+
+
+ALTER TABLE "public"."pipeline_stages" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "pipeline_stages: dueño gestionar" ON "public"."pipeline_stages" TO "authenticated" USING ("public"."owns_pipeline"("pipeline_id")) WITH CHECK ("public"."owns_pipeline"("pipeline_id"));
+
+
+
+CREATE POLICY "pipeline_stages: leer autenticado" ON "public"."pipeline_stages" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."pipeline_transitions" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "pipeline_transitions: dueño gestionar" ON "public"."pipeline_transitions" TO "authenticated" USING ("public"."owns_pipeline"("pipeline_id")) WITH CHECK ("public"."owns_pipeline"("pipeline_id"));
+
+
+
+CREATE POLICY "pipeline_transitions: leer autenticado" ON "public"."pipeline_transitions" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."pipelines" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "pipelines: dueño editar" ON "public"."pipelines" FOR UPDATE TO "authenticated" USING (("owner_id" = "auth"."uid"())) WITH CHECK (("owner_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "pipelines: dueño eliminar" ON "public"."pipelines" FOR DELETE TO "authenticated" USING (("owner_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "pipelines: dueño insertar" ON "public"."pipelines" FOR INSERT TO "authenticated" WITH CHECK ((("owner_id" = "auth"."uid"()) AND (EXISTS ( SELECT 1
+   FROM "public"."profiles" "p"
+  WHERE (("p"."id" = "auth"."uid"()) AND ("p"."role" = ANY (ARRAY['advisor'::"public"."user_role", 'admin'::"public"."user_role", 'owner'::"public"."user_role"])) AND (COALESCE("p"."is_blocked", false) = false))))));
+
+
+
+CREATE POLICY "pipelines: leer autenticado" ON "public"."pipelines" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -4599,15 +4673,9 @@ GRANT ALL ON FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") TO "service
 
 
 
-GRANT ALL ON FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."change_lead_state"("p_lead_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "service_role";
-
-
-
-GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."change_opportunity_state"("p_opportunity_id" "uuid", "p_to_state_id" "uuid", "p_note" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text") TO "service_role";
 
 
 
@@ -4647,9 +4715,9 @@ GRANT ALL ON FUNCTION "public"."create_lead_owner_advisor"() TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text", "p_pipeline_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text", "p_pipeline_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_opportunity"("p_lead_id" "uuid", "p_vehicle_id" "uuid", "p_title" "text", "p_notes" "text", "p_pipeline_id" "uuid") TO "service_role";
 
 
 
@@ -4808,6 +4876,12 @@ GRANT ALL ON FUNCTION "public"."notify_vehicle_state_change"("p_vehicle_id" "uui
 
 
 
+GRANT ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."owns_pipeline"("p_pipeline_id" "uuid") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."prepare_lead"() TO "anon";
 GRANT ALL ON FUNCTION "public"."prepare_lead"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."prepare_lead"() TO "service_role";
@@ -4841,6 +4915,18 @@ GRANT ALL ON FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reason" "t
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."seed_pipeline_on_profile"() TO "anon";
+GRANT ALL ON FUNCTION "public"."seed_pipeline_on_profile"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."seed_pipeline_on_profile"() TO "service_role";
 
 
 
@@ -5019,24 +5105,6 @@ GRANT ALL ON TABLE "public"."lead_phones" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."lead_state_history" TO "anon";
-GRANT ALL ON TABLE "public"."lead_state_history" TO "authenticated";
-GRANT ALL ON TABLE "public"."lead_state_history" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."lead_state_transitions" TO "anon";
-GRANT ALL ON TABLE "public"."lead_state_transitions" TO "authenticated";
-GRANT ALL ON TABLE "public"."lead_state_transitions" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."lead_states" TO "anon";
-GRANT ALL ON TABLE "public"."lead_states" TO "authenticated";
-GRANT ALL ON TABLE "public"."lead_states" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."leads" TO "anon";
 GRANT ALL ON TABLE "public"."leads" TO "authenticated";
 GRANT ALL ON TABLE "public"."leads" TO "service_role";
@@ -5064,6 +5132,24 @@ GRANT ALL ON TABLE "public"."opportunities" TO "service_role";
 GRANT ALL ON TABLE "public"."opportunity_state_history" TO "anon";
 GRANT ALL ON TABLE "public"."opportunity_state_history" TO "authenticated";
 GRANT ALL ON TABLE "public"."opportunity_state_history" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."pipeline_stages" TO "anon";
+GRANT ALL ON TABLE "public"."pipeline_stages" TO "authenticated";
+GRANT ALL ON TABLE "public"."pipeline_stages" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."pipeline_transitions" TO "anon";
+GRANT ALL ON TABLE "public"."pipeline_transitions" TO "authenticated";
+GRANT ALL ON TABLE "public"."pipeline_transitions" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."pipelines" TO "anon";
+GRANT ALL ON TABLE "public"."pipelines" TO "authenticated";
+GRANT ALL ON TABLE "public"."pipelines" TO "service_role";
 
 
 
