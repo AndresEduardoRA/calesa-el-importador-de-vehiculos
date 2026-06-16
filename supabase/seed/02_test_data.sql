@@ -1,52 +1,55 @@
 -- =============================================================================
--- SEED 2 — DATOS DE PRUEBA (transaccional)
+-- SEED 2 — DATOS DE PRUEBA (transaccional)  ·  versión post-pipelines
 -- App de Importación de Vehículos · Supabase
 -- -----------------------------------------------------------------------------
--- Requiere que 01_base.sql ya se haya ejecutado (usuarios + catálogo de estados).
--- Todas las referencias a estados apuntan a los UUIDs reales del catálogo.
+-- Requiere 01_base.sql (usuarios + embudos por usuario + estados de vehículos).
 --
--- CASOS DE PRUEBA CUBIERTOS:
---   ✓ Acceso por rol (owner/admin/advisor)
---   ✓ Lead compartido entre asesores (lead 7 y 10)
---   ✓ Lead inactivo +3 meses (lead 8 — probar acquire_inactive_lead)
---   ✓ Subasta próxima a vencer (vehículo 3 — en ~55 min)
---   ✓ Pagos pendientes de confirmación · follow-ups con recordatorio
---   ✓ Historial completo de estados (lead 3 y vehículo 4)
+-- Cambios vs versión anterior:
+--   · leads ya no tiene current_state_id.
+--   · Se eliminó el historial de estados de leads (lead_state_history no existe).
+--   · El embudo de cada lead vive ahora en una OPORTUNIDAD (opportunities),
+--     dentro del "Embudo principal" del asesor dueño. La etapa se resuelve
+--     POR NOMBRE (los UUID de pipeline_stages son aleatorios por usuario).
+--   · Se desactiva trg_create_lead_opportunity para insertar las oportunidades
+--     a mano y controlar etapa/vehículo/estado.
 -- =============================================================================
 
 BEGIN;
 
 -- -----------------------------------------------------------------------------
--- 0. LIMPIAR SOLO LO TRANSACCIONAL (catálogo, usuarios y app_settings intactos)
+-- 0. LIMPIAR SOLO LO TRANSACCIONAL
+--    (catálogo de vehículos, usuarios, app_settings y pipelines quedan intactos)
 -- -----------------------------------------------------------------------------
 TRUNCATE TABLE
   public.notifications,
   public.audit_logs,
   public.vehicle_payments,
+  public.vehicle_reservations,
   public.vehicle_interests,
   public.vehicle_leads,
   public.vehicle_follow_ups,
   public.vehicle_state_history,
+  public.opportunity_state_history,
+  public.opportunities,
   public.follow_ups,
   public.lead_phones,
-  public.lead_state_history,
   public.lead_advisors,
   public.leads,
-  public.vehicles,
   public.quotes,
+  public.event_recipients,
   public.events
 CASCADE;
 
 -- -----------------------------------------------------------------------------
--- 1. LEADS (triggers de password/log/owner desactivados durante el seed)
+-- 1. LEADS (triggers de password/log/owner/oportunidad desactivados en el seed)
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.leads DISABLE TRIGGER trg_prepare_lead;
 ALTER TABLE public.leads DISABLE TRIGGER trg_log_leads;
 ALTER TABLE public.leads DISABLE TRIGGER trg_create_lead_owner_advisor;
+ALTER TABLE public.leads DISABLE TRIGGER trg_create_lead_opportunity;
 
 INSERT INTO public.leads (
   id, full_name, primary_phone, type, address, age, notes,
-  current_state_id,
   portal_password_hash, portal_password_expires_at,
   created_by, last_follow_up_at, created_at, updated_at
 ) VALUES
@@ -55,7 +58,6 @@ INSERT INTO public.leads (
     'Roberto Salinas Pedraza', '+591 77711001', 'prospect',
     'Av. Arce 1234, La Paz', 38,
     'Interesado en SUV grande. Tiene presupuesto de hasta $30,000. Prefiere automático.',
-    'a0000000-0000-0000-0000-000000000002',
     extensions.crypt('LEAD0001', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000003',
     now() - interval '2 days', now() - interval '15 days', now() - interval '2 days'
@@ -65,7 +67,6 @@ INSERT INTO public.leads (
     'Ana María Villanueva', '+591 77722002', 'prospect',
     'Calle Potosí 567, Cochabamba', 32,
     'Quiere un híbrido o eléctrico. Muy interesada en Toyota RAV4 Hybrid.',
-    'a0000000-0000-0000-0000-000000000006',
     extensions.crypt('LEAD0002', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000004',
     now() - interval '1 day', now() - interval '20 days', now() - interval '1 day'
@@ -75,7 +76,6 @@ INSERT INTO public.leads (
     'Jorge Luis Mamani', '+591 77733003', 'client',
     'Av. América 890, Cochabamba', 45,
     'Cliente recurrente. Ya compró 2 vehículos. Muy puntual con pagos.',
-    'a0000000-0000-0000-0000-000000000010',
     extensions.crypt('LEAD0003', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000003',
     now() - interval '5 days', now() - interval '60 days', now() - interval '5 days'
@@ -85,7 +85,6 @@ INSERT INTO public.leads (
     'Carmen Beatriz Flores', '+591 77744004', 'prospect',
     'Zona Sur, La Paz', 29,
     'Busca sedan ejecutivo. Comparando entre BMW y Mercedes importados.',
-    'a0000000-0000-0000-0000-000000000005',
     extensions.crypt('LEAD0004', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000004',
     now() - interval '3 days', now() - interval '10 days', now() - interval '3 days'
@@ -95,7 +94,6 @@ INSERT INTO public.leads (
     'Luis Fernando Chávez', '+591 77755005', 'prospect',
     'Av. Bush 321, Santa Cruz', 52,
     'No prosperó. El cliente optó por comprar localmente un usado.',
-    'a0000000-0000-0000-0000-000000000011',
     extensions.crypt('LEAD0005', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000005',
     now() - interval '30 days', now() - interval '45 days', now() - interval '30 days'
@@ -105,7 +103,6 @@ INSERT INTO public.leads (
     'Paola Jiménez Rocha', '+591 77766006', 'prospect',
     'Calle Lanza 789, La Paz', 27,
     'Primer contacto por WhatsApp. Quiere pickup doble cabina.',
-    'a0000000-0000-0000-0000-000000000001',
     extensions.crypt('LEAD0006', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000005',
     NULL, now() - interval '2 days', now() - interval '2 days'
@@ -115,7 +112,6 @@ INSERT INTO public.leads (
     'Andrés Mamani Copa', '+591 77777007', 'prospect',
     'El Alto, La Paz', 41,
     'Espera que llegue el modelo 2024 de Toyota Fortuner.',
-    'a0000000-0000-0000-0000-000000000007',
     extensions.crypt('LEAD0007', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000003',
     now() - interval '7 days', now() - interval '25 days', now() - interval '7 days'
@@ -125,7 +121,6 @@ INSERT INTO public.leads (
     'Elena Rodríguez Paz', '+591 77788008', 'prospect',
     'Tarija, Bolivia', 35,
     'Lead abandonado. Sin respuesta desde hace meses.',
-    'a0000000-0000-0000-0000-000000000001',
     extensions.crypt('LEAD0008', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000005',
     now() - interval '4 months', now() - interval '5 months', now() - interval '4 months'
@@ -135,7 +130,6 @@ INSERT INTO public.leads (
     'Marco Antonio Vega', '+591 77799009', 'client',
     'Av. Montes 456, La Paz', 55,
     'Cliente VIP. Compra vehículos para su empresa de transporte ejecutivo.',
-    'a0000000-0000-0000-0000-000000000010',
     extensions.crypt('LEAD0009', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000001',
     now() - interval '10 days', now() - interval '90 days', now() - interval '10 days'
@@ -145,7 +139,6 @@ INSERT INTO public.leads (
     'Isabel Condori Huanca', '+591 77700010', 'prospect',
     'Zona Central, Oruro', 33,
     'Interesada en minivan para familia numerosa. Hasta $25,000.',
-    'a0000000-0000-0000-0000-000000000002',
     extensions.crypt('LEAD0010', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000004',
     now() - interval '4 days', now() - interval '8 days', now() - interval '4 days'
@@ -154,6 +147,7 @@ INSERT INTO public.leads (
 ALTER TABLE public.leads ENABLE TRIGGER trg_prepare_lead;
 ALTER TABLE public.leads ENABLE TRIGGER trg_log_leads;
 ALTER TABLE public.leads ENABLE TRIGGER trg_create_lead_owner_advisor;
+ALTER TABLE public.leads ENABLE TRIGGER trg_create_lead_opportunity;
 
 -- -----------------------------------------------------------------------------
 -- 2. LEAD_ADVISORS (acceso de asesores a leads)
@@ -322,7 +316,59 @@ INSERT INTO public.vehicle_interests (vehicle_id, lead_id, advisor_id, note, is_
   ('d0000000-0000-0000-0000-000000000006', 'c0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005', 'Paola preguntó por la Hilux. Es lo que busca.', true);
 
 -- -----------------------------------------------------------------------------
--- 7. FOLLOW-UPS DE LEADS
+-- 7. OPORTUNIDADES
+--    Una por lead, en el "Embudo principal" del asesor dueño.
+--    pipeline_id / stage_id se resuelven por NOMBRE de etapa vía JOIN
+--    (los UUID de pipeline_stages son aleatorios por usuario).
+--    Etapas válidas: 'Cotización','Seguimiento','Confirmación',
+--                    'Cerrado Ganado','Cerrado Perdido'.
+-- -----------------------------------------------------------------------------
+INSERT INTO public.opportunities (
+  id, lead_id, vehicle_id, advisor_id, pipeline_id, stage_id, status, title, notes,
+  last_activity_at, created_by, created_at, updated_at
+)
+SELECT
+  v.id, v.lead_id, v.vehicle_id, v.advisor_id,
+  p.id, s.id, v.status, v.title, v.notes,
+  v.last_activity_at, v.advisor_id, v.created_at, v.created_at
+FROM (
+  VALUES
+    ('a1000000-0000-0000-0000-000000000001'::uuid, 'c0000000-0000-0000-0000-000000000001'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000003'::uuid, 'Seguimiento',     'open', 'SUV para Roberto Salinas',   'Interesado en RAV4 / CR-V.'::text,            now() - interval '2 days',   now() - interval '15 days'),
+    ('a1000000-0000-0000-0000-000000000002'::uuid, 'c0000000-0000-0000-0000-000000000002'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000004'::uuid, 'Confirmación',    'open', 'Honda CR-V Hybrid para Ana', 'Cotización enviada por email.',               now() - interval '1 day',    now() - interval '20 days'),
+    ('a1000000-0000-0000-0000-000000000003'::uuid, 'c0000000-0000-0000-0000-000000000003'::uuid, 'd0000000-0000-0000-0000-000000000001'::uuid,     '00000000-0000-0000-0000-000000000003'::uuid, 'Cerrado Ganado',  'won',  'Venta RAV4 a Jorge Mamani',  'Cliente recurrente. Entregado.',              now() - interval '5 days',   now() - interval '60 days'),
+    ('a1000000-0000-0000-0000-000000000004'::uuid, 'c0000000-0000-0000-0000-000000000004'::uuid, 'd0000000-0000-0000-0000-000000000005'::uuid,     '00000000-0000-0000-0000-000000000004'::uuid, 'Seguimiento',     'open', 'BMW X5 para Carmen',         'En negociación de precio.',                   now() - interval '3 days',   now() - interval '10 days'),
+    ('a1000000-0000-0000-0000-000000000005'::uuid, 'c0000000-0000-0000-0000-000000000005'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000005'::uuid, 'Cerrado Perdido', 'lost', 'Sedán para Luis Chávez',     'Compró un usado localmente.',                 now() - interval '30 days',  now() - interval '45 days'),
+    ('a1000000-0000-0000-0000-000000000006'::uuid, 'c0000000-0000-0000-0000-000000000006'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000005'::uuid, 'Cotización',      'open', 'Pickup para Paola',          NULL,                                          now() - interval '2 days',   now() - interval '2 days'),
+    ('a1000000-0000-0000-0000-000000000007'::uuid, 'c0000000-0000-0000-0000-000000000007'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000003'::uuid, 'Seguimiento',     'open', 'Toyota Fortuner 2024',       'Espera llegada del modelo 2024.',             now() - interval '7 days',   now() - interval '25 days'),
+    ('a1000000-0000-0000-0000-000000000008'::uuid, 'c0000000-0000-0000-0000-000000000008'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000005'::uuid, 'Cotización',      'open', 'Lead inactivo (Elena)',      'Sin respuesta hace meses.',                   now() - interval '4 months', now() - interval '5 months'),
+    ('a1000000-0000-0000-0000-000000000009'::uuid, 'c0000000-0000-0000-0000-000000000009'::uuid, 'd0000000-0000-0000-0000-000000000004'::uuid,     '00000000-0000-0000-0000-000000000001'::uuid, 'Cerrado Ganado',  'won',  'GLE 350 para Marco Vega',    'Cliente VIP. Pago al contado.',               now() - interval '10 days',  now() - interval '90 days'),
+    ('a1000000-0000-0000-0000-000000000010'::uuid, 'c0000000-0000-0000-0000-000000000010'::uuid, NULL::uuid,                                       '00000000-0000-0000-0000-000000000004'::uuid, 'Cotización',      'open', 'Minivan para Isabel',        'Kia Carnival o Toyota Sienna.',               now() - interval '4 days',   now() - interval '8 days')
+) AS v(id, lead_id, vehicle_id, advisor_id, stage_name, status, title, notes, last_activity_at, created_at)
+JOIN public.pipelines p
+  ON p.owner_id = v.advisor_id AND p.is_default
+JOIN public.pipeline_stages s
+  ON s.pipeline_id = p.id AND s.name = v.stage_name;
+
+-- -----------------------------------------------------------------------------
+-- 8. HISTORIAL DE OPORTUNIDADES (genérico, sin UUID de etapa hardcodeados)
+--    8a) Fila de creación: NULL -> etapa inicial del embudo.
+--    8b) Para las que ya no están en la etapa inicial: inicial -> etapa actual.
+-- -----------------------------------------------------------------------------
+INSERT INTO public.opportunity_state_history (opportunity_id, from_state_id, to_state_id, changed_by, note, changed_at)
+SELECT o.id, NULL, init.id, o.created_by, 'Oportunidad creada', o.created_at
+FROM public.opportunities o
+JOIN public.pipeline_stages init
+  ON init.pipeline_id = o.pipeline_id AND init.is_initial;
+
+INSERT INTO public.opportunity_state_history (opportunity_id, from_state_id, to_state_id, changed_by, note, changed_at)
+SELECT o.id, init.id, o.stage_id, o.advisor_id, 'Avance de etapa', o.last_activity_at
+FROM public.opportunities o
+JOIN public.pipeline_stages init
+  ON init.pipeline_id = o.pipeline_id AND init.is_initial
+WHERE o.stage_id <> init.id;
+
+-- -----------------------------------------------------------------------------
+-- 9. FOLLOW-UPS DE LEADS
 -- -----------------------------------------------------------------------------
 INSERT INTO public.follow_ups (
   id, lead_id, advisor_id, type, visibility, status,
@@ -420,7 +466,7 @@ INSERT INTO public.follow_ups (
   );
 
 -- -----------------------------------------------------------------------------
--- 8. FOLLOW-UPS DE VEHÍCULOS
+-- 10. FOLLOW-UPS DE VEHÍCULOS
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_follow_ups (
   vehicle_id, created_by, type, visibility, status,
@@ -452,25 +498,7 @@ INSERT INTO public.vehicle_follow_ups (
   );
 
 -- -----------------------------------------------------------------------------
--- 9. HISTORIAL DE ESTADOS — LEADS
--- -----------------------------------------------------------------------------
-INSERT INTO public.lead_state_history (lead_id, from_state_id, to_state_id, changed_by, note) VALUES
-  ('c0000000-0000-0000-0000-000000000001', NULL, 'a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'Lead creado'),
-  ('c0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'Primer contacto realizado'),
-  ('c0000000-0000-0000-0000-000000000002', NULL, 'a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004', 'Lead creado'),
-  ('c0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004', 'Iniciado seguimiento activo'),
-  ('c0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000004', 'Cotización enviada por email'),
-  ('c0000000-0000-0000-0000-000000000003', NULL, 'a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'Lead creado'),
-  ('c0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', NULL),
-  ('c0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000003', NULL),
-  ('c0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000003', NULL),
-  ('c0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 'Compra confirmada. Pago realizado.'),
-  ('c0000000-0000-0000-0000-000000000005', NULL, 'a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', NULL),
-  ('c0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005', NULL),
-  ('c0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'Cliente compró usado localmente.');
-
--- -----------------------------------------------------------------------------
--- 10. HISTORIAL DE ESTADOS — VEHÍCULOS
+-- 11. HISTORIAL DE ESTADOS — VEHÍCULOS  (sin cambios)
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, note) VALUES
   ('d0000000-0000-0000-0000-000000000001', NULL, 'b0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'Ingresado a subasta'),
@@ -486,7 +514,7 @@ INSERT INTO public.vehicle_state_history (vehicle_id, from_state_id, to_state_id
   ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', 'Venta completa al contado. Entregado.');
 
 -- -----------------------------------------------------------------------------
--- 11. PAGOS DE VEHÍCULOS
+-- 12. PAGOS DE VEHÍCULOS
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_payments (
   vehicle_id, lead_id, concept,
@@ -541,7 +569,7 @@ INSERT INTO public.vehicle_payments (
   );
 
 -- -----------------------------------------------------------------------------
--- 12. COTIZACIONES
+-- 13. COTIZACIONES
 -- -----------------------------------------------------------------------------
 INSERT INTO public.quotes (
   id, vehicle_id, lead_id, created_by,
@@ -601,7 +629,7 @@ INSERT INTO public.quotes (
   );
 
 -- -----------------------------------------------------------------------------
--- 13. EVENTOS
+-- 14. EVENTOS
 -- -----------------------------------------------------------------------------
 INSERT INTO public.events (
   id, title, description, starts_at, ends_at,
@@ -639,7 +667,7 @@ INSERT INTO public.events (
   );
 
 -- -----------------------------------------------------------------------------
--- 14. NOTIFICACIONES
+-- 15. NOTIFICACIONES
 -- -----------------------------------------------------------------------------
 INSERT INTO public.notifications (
   recipient_id, type, title, body, ref_table, ref_id, is_read
@@ -655,7 +683,7 @@ INSERT INTO public.notifications (
     '00000000-0000-0000-0000-000000000002',
     'vehicle_state_changed',
     'Estado de vehículo actualizado',
-    'El vehículo "Toyota RAV4 XLE 2022" pasó de "En Aduana" a "Disponible".',
+    'El vehículo "Toyota RAV4 XLE 2022" pasó de "En Aduana" a "En patio".',
     'vehicles', 'd0000000-0000-0000-0000-000000000001', true
   ),
   (
@@ -688,7 +716,7 @@ INSERT INTO public.notifications (
   );
 
 -- -----------------------------------------------------------------------------
--- 15. AUDIT LOGS mínimos
+-- 16. AUDIT LOGS mínimos
 -- -----------------------------------------------------------------------------
 INSERT INTO public.audit_logs (action, actor_id, target_table, target_id, new_data) VALUES
   ('login', '00000000-0000-0000-0000-000000000001', 'profiles', '00000000-0000-0000-0000-000000000001', '{"method": "email"}'),

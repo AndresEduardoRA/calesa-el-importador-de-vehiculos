@@ -1,41 +1,45 @@
 -- =============================================================================
--- SEED 1 — DATOS BASE (catálogo + usuarios)
+-- SEED 1 — DATOS BASE (catálogo + usuarios)  ·  versión post-pipelines
 -- App de Importación de Vehículos · Supabase
 -- -----------------------------------------------------------------------------
--- Configuración fundacional del sistema:
---   · usuarios del staff (auth.users + profiles)
---   · app_settings (constantes de cotización)
---   · estados y transiciones de LEADS
---   · estados y transiciones de VEHÍCULOS
+-- Cambios vs versión anterior:
+--   · Eliminadas las secciones de estados/transiciones de LEADS (lead_states,
+--     lead_state_transitions ya no existen; el embudo vive en opportunities).
+--   · El "Embudo principal" de cada usuario lo crea automáticamente el trigger
+--     trg_seed_pipeline_on_profile al insertarse el perfil. No se siembra a mano.
+--   · Los estados/transiciones de VEHÍCULOS se conservan sin cambios.
 --
--- Ejecutar ANTES que 02_test_data.sql (que referencia estos IDs de estado).
+-- Ejecutar ANTES que 02_test_data.sql.
 -- Password de todos los usuarios: "password123"
 -- =============================================================================
 
 BEGIN;
 
 -- -----------------------------------------------------------------------------
--- 0. LIMPIAR (orden inverso de dependencias)
+-- 0. LIMPIAR (CASCADE resuelve dependencias; pipelines se borran con profiles)
 -- -----------------------------------------------------------------------------
 TRUNCATE TABLE
   public.notifications,
   public.audit_logs,
   public.vehicle_payments,
+  public.vehicle_reservations,
   public.vehicle_interests,
   public.vehicle_leads,
   public.vehicle_follow_ups,
   public.vehicle_state_history,
   public.vehicle_state_transitions,
   public.vehicle_states,
-  public.vehicles,
+  public.opportunity_state_history,
+  public.opportunities,
   public.follow_ups,
   public.lead_phones,
-  public.lead_state_history,
-  public.lead_state_transitions,
-  public.lead_states,
   public.lead_advisors,
   public.leads,
+  public.pipeline_transitions,
+  public.pipeline_stages,
+  public.pipelines,
   public.quotes,
+  public.event_recipients,
   public.events,
   public.profiles
 CASCADE;
@@ -71,7 +75,9 @@ ON CONFLICT (id) DO UPDATE SET
   updated_at        = now();
 
 -- -----------------------------------------------------------------------------
--- 2. USUARIOS (auth.users) — el trigger handle_new_user crea los profiles
+-- 2. USUARIOS (auth.users)
+--    El trigger handle_new_user crea el profile y
+--    trg_seed_pipeline_on_profile crea su embudo por defecto con 5 etapas.
 -- -----------------------------------------------------------------------------
 INSERT INTO auth.users (
   instance_id, id, aud, role,
@@ -307,81 +313,7 @@ UPDATE public.profiles SET
 WHERE id = '00000000-0000-0000-0000-000000000006';
 
 -- -----------------------------------------------------------------------------
--- 4. ESTADOS DE LEADS
--- -----------------------------------------------------------------------------
-INSERT INTO public.lead_states (
-  id, name, description, color, icon,
-  is_initial, is_final, allowed_roles, sort_order, created_by
-) VALUES
-  ('a0000000-0000-0000-0000-000000000001', 'Nuevo', 'Lead recién creado, sin contacto aún.', '#3b82f6', 'user-plus', true, false, ARRAY['owner','admin','advisor']::public.user_role[], 10, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000002', 'Contactado', 'Se realizó el primer contacto. Se registró al menos un follow-up.', '#06b6d4', 'phone-call', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 20, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000003', 'Interesado', 'El lead mostró interés explícito en uno o más vehículos.', '#0d9488', 'heart', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 30, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000004', 'Calificado', 'Se validó capacidad de compra, intención real y plazo.', '#0891b2', 'user-check', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 40, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'En negociación', 'Se está discutiendo precio, forma de pago y condiciones.', '#f59e0b', 'messages', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 50, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000006', 'Cotización enviada', 'Se generó y envió una cotización formal. Se espera respuesta.', '#f97316', 'file-invoice', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 60, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000007', 'Esperando documentación', 'El cliente debe entregar documentos para continuar.', '#eab308', 'file-description', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 70, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000008', 'Compra confirmada', 'El cliente aceptó condiciones. Pendiente de formalizar pago.', '#16a34a', 'circle-check', false, false, ARRAY['owner','admin']::public.user_role[], 80, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000009', 'En proceso de pago', 'El cliente está realizando pagos.', '#15803d', 'credit-card', false, false, ARRAY['owner','admin']::public.user_role[], 90, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000010', 'Cerrado / ganado', 'Venta completada. El vehículo fue entregado y pagado. Estado final exitoso.', '#166534', 'trophy', false, true, ARRAY['owner','admin']::public.user_role[], 100, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000011', 'Cerrado / perdido', 'El lead no llegó a concretar la compra. Estado final.', '#dc2626', 'x-circle', false, true, ARRAY['owner','admin','advisor']::public.user_role[], 110, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000012', 'Inactivo', 'Sin actividad en los últimos 3 meses.', '#6b7280', 'sleep', false, false, ARRAY['owner','admin']::public.user_role[], 200, '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000013', 'Reactivado', 'Lead previamente inactivo que volvió a mostrar interés.', '#7c3aed', 'refresh', false, false, ARRAY['owner','admin','advisor']::public.user_role[], 210, '00000000-0000-0000-0000-000000000001');
-
--- -----------------------------------------------------------------------------
--- 5. TRANSICIONES DE ESTADOS DE LEADS
--- -----------------------------------------------------------------------------
-INSERT INTO public.lead_state_transitions (
-  from_state_id, to_state_id, allowed_roles, created_by
-) VALUES
-  ('a0000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000010', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000006', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000005', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000004', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000001', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000009', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000002', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000005', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000008', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000006', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000012', 'a0000000-0000-0000-0000-000000000013', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000008', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000008', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000003', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000005', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000013', 'a0000000-0000-0000-0000-000000000003', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000013', 'a0000000-0000-0000-0000-000000000002', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000012', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000003', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000005', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000004', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000007', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000013', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000009', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000010', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000013', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000005', 'a0000000-0000-0000-0000-000000000008', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000013', 'a0000000-0000-0000-0000-000000000005', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000007', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000007', 'a0000000-0000-0000-0000-000000000012', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000006', 'a0000000-0000-0000-0000-000000000011', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000003', 'a0000000-0000-0000-0000-000000000004', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
-  ('a0000000-0000-0000-0000-000000000008', 'a0000000-0000-0000-0000-000000000005', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001');
-
--- -----------------------------------------------------------------------------
--- 6. ESTADOS DE VEHÍCULOS
+-- 4. ESTADOS DE VEHÍCULOS  (sin cambios; el embudo de vehículos sigue siendo global)
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_states (
   id, name, description, color, icon,
@@ -404,7 +336,7 @@ INSERT INTO public.vehicle_states (
   ('b0000000-0000-0000-0000-000000000015', 'Cancelado', 'La operación fue cancelada antes de completarse. Estado final.', '#991b1b', 'ban', false, true, ARRAY['owner','admin']::public.user_role[], 999, '00000000-0000-0000-0000-000000000001');
 
 -- -----------------------------------------------------------------------------
--- 7. TRANSICIONES DE ESTADOS DE VEHÍCULOS
+-- 5. TRANSICIONES DE ESTADOS DE VEHÍCULOS  (sin cambios)
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_state_transitions (
   from_state_id, to_state_id, allowed_roles, created_by
@@ -446,7 +378,7 @@ INSERT INTO public.vehicle_state_transitions (
   ('b0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000010', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001');
 
 -- -----------------------------------------------------------------------------
--- 8. Cerrar el registro de la app. Cambia a `true` si quieres dejarlo abierto.
+-- 6. Cerrar el registro de la app. Cambia a `true` si quieres dejarlo abierto.
 -- -----------------------------------------------------------------------------
 UPDATE public.app_settings SET
   registration_open = false,
