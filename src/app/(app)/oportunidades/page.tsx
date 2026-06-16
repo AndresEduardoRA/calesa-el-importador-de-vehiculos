@@ -16,7 +16,12 @@ import {
   setTransition,
   clearTransitions,
 } from "./pipeline-actions";
-import type { Opportunity, Pipeline, PipelineStage, PipelineTransition } from "@/types/database";
+import type {
+  Opportunity,
+  Pipeline,
+  PipelineStage,
+  PipelineTransition,
+} from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +39,14 @@ export default async function OportunidadesPage({
   await requireProfile();
   const supabase = await createClient();
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { data: pipelines } = await supabase
     .from("pipelines")
     .select("*")
+    .eq("owner_id", user?.id)
     .order("is_default", { ascending: false })
     .order("name")
     .returns<Pipeline[]>();

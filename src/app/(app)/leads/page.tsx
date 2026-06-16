@@ -40,11 +40,11 @@ export default async function LeadsPage({
   const isAdmin = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
-  const { data: states } = await supabase
-    .from("lead_states")
-    .select("*")
-    .order("sort_order")
-    .returns<StateRow[]>();
+  // const { data: states } = await supabase
+  //   .from("lead_states")
+  //   .select("*")
+  //   .order("sort_order")
+  //   .returns<StateRow[]>();
 
   let query = supabase.from("leads_safe").select("*", { count: "exact" });
 
@@ -111,7 +111,7 @@ export default async function LeadsPage({
   const { data: leads, count } = await query
     .range(from, to)
     .returns<LeadSafe[]>();
-  const stateById = new Map((states ?? []).map((st) => [st.id, st]));
+  // const stateById = new Map((states ?? []).map((st) => [st.id, st]));
   const total = count ?? 0;
 
   // Conteo de oportunidades abiertas por lead
@@ -152,11 +152,11 @@ export default async function LeadsPage({
       />
 
       <FilterBar
-        states={(states ?? []).map((st) => ({
-          id: st.id,
-          name: st.name,
-          color: st.color,
-        }))}
+        // states={(states ?? []).map((st) => ({
+        //   id: st.id,
+        //   name: st.name,
+        //   color: st.color,
+        // }))}
         extraFilters={[
           {
             param: "tipo",
@@ -193,9 +193,9 @@ export default async function LeadsPage({
         <>
           <div className="grid gap-3">
             {leads.map((lead) => {
-              const st = lead.current_state_id
-                ? stateById.get(lead.current_state_id)
-                : null;
+              // const st = lead.current_state_id
+              //   ? stateById.get(lead.current_state_id)
+              //   : null;
               const openOpps = oppCountMap.get(lead.id) ?? 0;
               return (
                 <Link key={lead.id} href={`/leads/${lead.id}`}>
@@ -241,7 +241,7 @@ export default async function LeadsPage({
                       </p>
                     </div>
                     <div className="flex items-center gap-4">
-                      {st && <StatePill name={st.name} color={st.color} />}
+                      {/* {st && <StatePill name={st.name} color={st.color} />} */}
                       <div className="text-right">
                         <p className="text-xs text-(--color-ink-faint)">
                           Último contacto

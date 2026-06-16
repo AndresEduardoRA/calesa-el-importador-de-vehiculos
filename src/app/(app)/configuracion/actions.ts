@@ -47,7 +47,10 @@ export async function updateSettings(formData: FormData) {
   };
   for (const k of NUMERIC_KEYS) payload[k] = num(formData.get(k));
 
-  const { error } = await supabase.from("app_settings").update(payload).eq("id", 1);
+  const { error } = await supabase
+    .from("app_settings")
+    .update(payload)
+    .eq("id", 1);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
   return { ok: true };
@@ -57,25 +60,25 @@ export async function updateQuoteConstants(formData: FormData) {
   const supabase = await createClient();
   const constants: Record<string, number> = {};
   for (const k of NUMERIC_KEYS) constants[k] = num(formData.get(k));
-  const { error } = await supabase.rpc("update_quote_constants", { p_constants: constants });
+  const { error } = await supabase.rpc("update_quote_constants", {
+    p_constants: constants,
+  });
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
   return { ok: true };
 }
 
-type Workflow = "vehicle" | "lead";
-const stateTable = (w: Workflow) => (w === "vehicle" ? "vehicle_states" : "lead_states");
-const transTable = (w: Workflow) =>
-  w === "vehicle" ? "vehicle_state_transitions" : "lead_state_transitions";
+const stateTable = () => "vehicle_states";
+const transTable = () => "vehicle_state_transitions";
 
-export async function createState(workflow: Workflow, formData: FormData) {
+export async function createState(formData: FormData) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "No autenticado" };
 
-  const { error } = await supabase.from(stateTable(workflow)).insert({
+  const { error } = await supabase.from(stateTable()).insert({
     name: s(formData.get("name")) ?? "",
     color: s(formData.get("color")) ?? "#6b7280",
     description: s(formData.get("description")),
@@ -90,29 +93,33 @@ export async function createState(workflow: Workflow, formData: FormData) {
 }
 
 export async function updateState(
-  workflow: Workflow,
   id: string,
-  patch: { name?: string; color?: string; is_initial?: boolean; is_final?: boolean; sort_order?: number },
+  patch: {
+    name?: string;
+    color?: string;
+    is_initial?: boolean;
+    is_final?: boolean;
+    sort_order?: number;
+  },
 ) {
   const supabase = await createClient();
-  const { error } = await supabase.from(stateTable(workflow)).update(patch).eq("id", id);
+  const { error } = await supabase
+    .from(stateTable())
+    .update(patch)
+    .eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
   return { ok: true };
 }
 
-export async function addTransition(
-  workflow: Workflow,
-  fromStateId: string,
-  toStateId: string,
-) {
+export async function addTransition(fromStateId: string, toStateId: string) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "No autenticado" };
 
-  const { error } = await supabase.from(transTable(workflow)).insert({
+  const { error } = await supabase.from(transTable()).insert({
     from_state_id: fromStateId,
     to_state_id: toStateId,
     created_by: user.id,
@@ -122,9 +129,9 @@ export async function addTransition(
   return { ok: true };
 }
 
-export async function removeTransition(workflow: Workflow, id: string) {
+export async function removeTransition(id: string) {
   const supabase = await createClient();
-  const { error } = await supabase.from(transTable(workflow)).delete().eq("id", id);
+  const { error } = await supabase.from(transTable()).delete().eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
   return { ok: true };

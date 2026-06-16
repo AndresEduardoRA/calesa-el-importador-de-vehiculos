@@ -97,6 +97,7 @@ export default async function LeadDetailPage({
     supabase
       .from("pipelines")
       .select("id, name, is_default")
+      .eq("owner_id", profile?.id)
       .order("is_default", { ascending: false })
       .order("name")
       .returns<Pick<Pipeline, "id" | "name" | "is_default">[]>(),

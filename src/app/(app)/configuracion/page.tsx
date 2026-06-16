@@ -22,14 +22,10 @@ export default async function ConfiguracionPage() {
     { data: settings },
     { data: vStates },
     { data: vTrans },
-    { data: lStates },
-    { data: lTrans },
   ] = await Promise.all([
     supabase.from("app_settings").select("*").eq("id", 1).maybeSingle<AppSettings>(),
     supabase.from("vehicle_states").select("*").order("sort_order").returns<StateRow[]>(),
     supabase.from("vehicle_state_transitions").select("*").returns<StateTransition[]>(),
-    supabase.from("lead_states").select("*").order("sort_order").returns<StateRow[]>(),
-    supabase.from("lead_state_transitions").select("*").returns<StateTransition[]>(),
   ]);
 
   return (
@@ -69,17 +65,9 @@ export default async function ConfiguracionPage() {
               label="Estados de vehículo"
               states={vStates ?? []}
               transitions={vTrans ?? []}
-              onCreate={createState.bind(null, "vehicle")}
+              onCreate={createState.bind(null)}
               onAddTransition={addTransition.bind(null, "vehicle")}
               onRemoveTransition={removeTransition.bind(null, "vehicle")}
-            />
-            <StatesManager
-              label="Estados de lead"
-              states={lStates ?? []}
-              transitions={lTrans ?? []}
-              onCreate={createState.bind(null, "lead")}
-              onAddTransition={addTransition.bind(null, "lead")}
-              onRemoveTransition={removeTransition.bind(null, "lead")}
             />
           </div>
         </section>

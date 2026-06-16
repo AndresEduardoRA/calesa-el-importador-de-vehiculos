@@ -30,7 +30,6 @@ const TABLE_LABELS: Record<string, string> = {
   vehicle_state_history: "Estado vehículo",
   lead_advisors: "Acceso lead",
   vehicle_state_transitions: "Transiciones",
-  lead_state_transitions: "Transiciones lead",
 };
 
 const IDENTIFYING_KEYS = [
