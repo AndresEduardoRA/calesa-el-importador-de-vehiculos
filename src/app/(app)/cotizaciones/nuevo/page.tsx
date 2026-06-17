@@ -44,7 +44,7 @@ export default async function NuevoPage({
 
   const VALID_VEHICLE_TYPES: VehicleType[] = ["auto", "moto", "hybrid", "usa_chile"];
 
-  const hasPrefill = !!sp.auction;
+  const hasPrefill = !!(sp.auction || sp.lead_id || sp.vehicle_id || sp.vehicle_name);
   const prefill: WizardPrefill | undefined = hasPrefill
     ? {
         state: {

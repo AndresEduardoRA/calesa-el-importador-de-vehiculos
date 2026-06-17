@@ -90,7 +90,35 @@ export function useVehicleSearch({
     scraping.data != null &&
     !state.linkedVehicle;
 
-  // Cuando termina el scraping, vincula como pendiente (sin escribir a la BD).
+  // When images-only retry succeeds while a vehicle is already linked, merge the images in.
+  const scrapingImagesUpdated =
+    scraping.status === "done" &&
+    !scraping.imagesError &&
+    !scraping.partial &&
+    !!state.linkedVehicle &&
+    (scraping.data?.images?.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (!scrapingImagesUpdated) return;
+    if (!state.linkedVehicle) return;
+    const images = scraping.data!.images!;
+    const updatedPending = { ...(state.linkedVehicle.pendingFields ?? {}) };
+    images.slice(0, 5).forEach((url, i) => {
+      updatedPending[i === 0 ? "image_url" : `image_url_${i + 1}`] = url;
+    });
+    update({
+      linkedVehicle: {
+        ...state.linkedVehicle,
+        image_url: images[0],
+        vehicleIncomplete: false,
+        pendingFields: updatedPending,
+      },
+    });
+    scraping.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrapingImagesUpdated]);
+
+  // Cuando termina el scraping completo, vincula como pendiente (sin escribir a la BD).
   useEffect(() => {
     if (!scrapingDone) return;
 

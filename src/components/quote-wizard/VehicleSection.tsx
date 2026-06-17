@@ -537,14 +537,24 @@ export function VehicleSection({
         {/* Vehículo vinculado */}
         {linkedVehicle && (
           <div className="mt-3 flex items-start gap-3 rounded-lg border border-(--color-line) p-3">
-            {linkedVehicle.image_url && (
+            {linkedVehicle.image_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={linkedVehicle.image_url}
                 alt=""
                 className="h-16 w-24 shrink-0 rounded-md object-cover"
               />
-            )}
+            ) : onRetryImages && scrapingStatus !== "loading" ? (
+              <button
+                type="button"
+                onClick={onRetryImages}
+                className="flex h-16 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-orange-300 bg-orange-50 text-[10px] text-orange-500 hover:bg-orange-100 dark:border-orange-700 dark:bg-orange-900/10"
+                title="Reintentar carga de imágenes"
+              >
+                <Loader2 size={14} />
+                Sin imagen
+              </button>
+            ) : null}
             <div className="flex-1 min-w-0">
               <p className="truncate text-xs text-(--color-ink-soft)">
                 Vinculado · Lote {linkedVehicle.lot}

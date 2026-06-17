@@ -14,6 +14,7 @@ import {
   Target,
   ChevronRight,
   Trash2,
+  Pencil,
   Phone,
   MessageSquare,
   Mail,
@@ -21,13 +22,14 @@ import {
   MapPin,
   FileText,
   Clock,
+  Star,
 } from "lucide-react";
 import { Field } from "@/components/ui";
 import { Modal } from "@/components/modal";
 import { VehicleCombobox, type VehiclePick } from "@/components/vehicle-combobox";
 import { followUpTypeLabel } from "@/lib/utils";
 import { localInputToISO } from "@/lib/dates";
-import type { Profile, Opportunity, Pipeline, PipelineStage, PipelineTransition, OpportunityStatus, FollowUpType } from "@/types/database";
+import type { Profile, Opportunity, Pipeline, PipelineStage, PipelineTransition, OpportunityStatus, FollowUpType, FollowUp } from "@/types/database";
 
 type ActionResult = { ok?: boolean; error?: string };
 
@@ -493,6 +495,7 @@ export function OpportunitiesPanel({
   canManage,
   onCreateOpportunity,
   onChangeStage,
+  onDeleteOpportunity,
 }: {
   leadId: string;
   opportunities: OppWithPipelineStage[];
@@ -511,6 +514,7 @@ export function OpportunitiesPanel({
     toStageId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>;
+  onDeleteOpportunity?: (opportunityId: string) => Promise<ActionResult>;
 }) {
   const router = useRouter();
   const [creatingOpen, setCreatingOpen] = useState(false);
@@ -608,6 +612,12 @@ export function OpportunitiesPanel({
                   <span className="ml-auto font-mono text-xs text-(--color-ink-faint)">
                     {opp.id.slice(0, 8)}
                   </span>
+                  {/* {canManage && onDeleteOpportunity && (
+                    <DeleteOpportunityButton
+                      opportunityId={opp.id}
+                      onDelete={onDeleteOpportunity}
+                    />
+                  )} */}
                 </div>
                 {opp.notes && (
                   <p className="mt-1 text-xs text-(--color-ink-soft)">{opp.notes}</p>
@@ -730,6 +740,350 @@ export function OpportunitiesPanel({
           </div>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/* ---------------- Delete opportunity button (internal) ---------------- */
+
+// function DeleteOpportunityButton({
+//   opportunityId,
+//   onDelete,
+// }: {
+//   opportunityId: string;
+//   onDelete: (id: string) => Promise<ActionResult>;
+// }) {
+//   const router = useRouter();
+//   const [confirming, setConfirming] = useState(false);
+//   const [busy, setBusy] = useState(false);
+
+//   async function confirm() {
+//     setBusy(true);
+//     const res = await onDelete(opportunityId);
+//     setBusy(false);
+//     if (res.error) { toast.error(res.error); return; }
+//     toast.success("Oportunidad eliminada");
+//     setConfirming(false);
+//     router.refresh();
+//   }
+
+//   if (!confirming)
+//     return (
+//       <button
+//         type="button"
+//         onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
+//         className="text-(--color-ink-faint) hover:text-(--color-rust)"
+//         title="Eliminar oportunidad"
+//       >
+//         <Trash2 size={13} />
+//       </button>
+//     );
+
+//   return (
+//     <span className="inline-flex items-center gap-1.5 text-xs">
+//       <button
+//         type="button"
+//         onClick={confirm}
+//         disabled={busy}
+//         className="rounded bg-(--color-rust) px-2 py-0.5 text-white hover:opacity-90 disabled:opacity-60"
+//       >
+//         {busy ? <Loader2 size={11} className="inline animate-spin" /> : "Eliminar"}
+//       </button>
+//       <button
+//         type="button"
+//         onClick={() => setConfirming(false)}
+//         className="rounded px-2 py-0.5 text-(--color-ink-soft) hover:underline"
+//       >
+//         Cancelar
+//       </button>
+//     </span>
+//   );
+// }
+
+/* ---------------- Edit follow-up button ---------------- */
+
+export function EditFollowUpButton({
+  followUp,
+  onUpdate,
+}: {
+  followUp: FollowUp;
+  onUpdate: (fd: FormData) => Promise<ActionResult>;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [reminder, setReminder] = useState(followUp.is_reminder ?? false);
+  const [selectedType, setSelectedType] = useState<FollowUpType>(followUp.type as FollowUpType);
+
+  function close() {
+    setOpen(false);
+    setReminder(followUp.is_reminder ?? false);
+    setSelectedType(followUp.type as FollowUpType);
+  }
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSaving(true);
+    const fd = new FormData(e.currentTarget);
+    fd.set("type", selectedType);
+    if (reminder) fd.set("is_reminder", "on");
+    const ra = fd.get("reminder_at");
+    if (typeof ra === "string" && ra)
+      fd.set("reminder_at", localInputToISO(ra) ?? ra);
+    const res = await onUpdate(fd);
+    setSaving(false);
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Seguimiento actualizado");
+    close();
+    router.refresh();
+  }
+
+  const ALL_TYPES: FollowUpType[] = ["call", "whatsapp", "email", "meeting", "visit", "note", "other"];
+
+  function isoToLocal(iso: string | null): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-(--color-ink-faint) hover:text-(--color-copper)"
+        title="Editar seguimiento"
+      >
+        <Pencil size={13} />
+      </button>
+
+      <Modal open={open} onClose={close} title="Editar seguimiento" size="sm">
+        <form onSubmit={submit} className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {ALL_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setSelectedType(t)}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${
+                  selectedType === t
+                    ? "border-(--color-copper) bg-(--color-copper) text-white"
+                    : "border-(--color-line) text-(--color-ink-soft) hover:border-(--color-copper)"
+                }`}
+              >
+                {FOLLOW_UP_ICON[t]}
+                {followUpTypeLabel[t]}
+              </button>
+            ))}
+          </div>
+
+          <Field label="Resumen">
+            <input
+              name="summary"
+              type="text"
+              className="input"
+              defaultValue={followUp.summary}
+              required
+              placeholder="Resumen del contacto…"
+            />
+          </Field>
+
+          <Field label="Detalle (opcional)">
+            <textarea
+              name="detail"
+              className="textarea"
+              rows={3}
+              defaultValue={followUp.detail ?? ""}
+              placeholder="Detalles adicionales…"
+            />
+          </Field>
+
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={reminder}
+              onChange={(e) => setReminder(e.target.checked)}
+            />
+            Es un recordatorio
+          </label>
+
+          {reminder && (
+            <Field label="Fecha y hora del recordatorio">
+              <input
+                name="reminder_at"
+                type="datetime-local"
+                className="input"
+                required
+                defaultValue={isoToLocal(followUp.reminder_at ?? null)}
+              />
+            </Field>
+          )}
+
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
+            <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
+              {saving && <Loader2 size={13} className="animate-spin" />} Guardar
+            </button>
+            <button type="button" onClick={close} className="btn btn-ghost btn-sm">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </>
+  );
+}
+
+/* ---------------- Vehicle interests panel ---------------- */
+
+type VehicleRow = { id: string; name: string; lot: string; image_url: string | null; source_url: string | null };
+
+type VehicleInterestWithVehicle = {
+  id: string;
+  vehicle_id: string;
+  is_active: boolean;
+  note: string | null;
+  created_at: string;
+  vehicle: VehicleRow | VehicleRow[] | null;
+};
+
+export function VehicleInterestsPanel({
+  interests: initialInterests,
+  onAdd,
+  onRemove,
+}: {
+  interests: VehicleInterestWithVehicle[];
+  onAdd: (vehicleId: string, note?: string | null) => Promise<ActionResult>;
+  onRemove: (vehicleId: string) => Promise<ActionResult>;
+}) {
+  const router = useRouter();
+  const [interests, setInterests] = useState(initialInterests);
+  const [selectedVehicle, setSelectedVehicle] = useState<VehiclePick>(null);
+  const [addNote, setAddNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  useEffect(() => { setInterests(initialInterests); }, [initialInterests]);
+
+  async function handleAdd() {
+    if (!selectedVehicle) return;
+    setSaving(true);
+    const res = await onAdd(selectedVehicle.id, addNote || null);
+    setSaving(false);
+    if (res.error) { toast.error(res.error); return; }
+    toast.success("Vehículo de interés agregado");
+    setSelectedVehicle(null);
+    setAddNote("");
+    router.refresh();
+  }
+
+  async function handleRemove(vehicleId: string) {
+    setRemoving(vehicleId);
+    const res = await onRemove(vehicleId);
+    setRemoving(null);
+    if (res.error) { toast.error(res.error); return; }
+    setInterests((prev) => prev.filter((i) => i.vehicle_id !== vehicleId));
+    toast.success("Eliminado de vehículos de interés");
+    router.refresh();
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Star size={16} className="text-(--color-copper)" />
+        <h2 className="font-semibold">
+          Vehículos de interés
+          {interests.length > 0 && (
+            <span className="ml-2 rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
+              {interests.length}
+            </span>
+          )}
+        </h2>
+      </div>
+
+      {interests.length > 0 ? (
+        <ul className="space-y-2">
+          {interests.map((i) => {
+            const v = Array.isArray(i.vehicle) ? i.vehicle[0] ?? null : i.vehicle;
+            return (
+            <li
+              key={i.id}
+              className="flex items-center gap-3 rounded border border-(--color-line) bg-(--color-surface-2) p-2.5"
+            >
+              {v?.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={v.image_url}
+                  alt={v?.name ?? ""}
+                  className="h-10 w-14 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-3)">
+                  <Star size={14} className="text-(--color-ink-faint)" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                {v ? (
+                  <a
+                    href={`/vehiculos/${v.id}`}
+                    className="block text-sm font-medium hover:underline"
+                  >
+                    {v.name}
+                  </a>
+                ) : (
+                  <span className="text-sm text-(--color-ink-faint)">Vehículo eliminado</span>
+                )}
+                {v?.lot && (
+                  <p className="text-xs text-(--color-ink-faint)">Lote {v.lot}</p>
+                )}
+                {i.note && (
+                  <p className="mt-0.5 text-xs text-(--color-ink-soft)">{i.note}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRemove(i.vehicle_id)}
+                disabled={removing === i.vehicle_id}
+                className="shrink-0 text-(--color-ink-faint) hover:text-(--color-rust) disabled:opacity-50"
+                title="Quitar de intereses"
+              >
+                {removing === i.vehicle_id ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <X size={13} />
+                )}
+              </button>
+            </li>
+          );
+          })}
+        </ul>
+      ) : (
+        <p className="text-sm text-(--color-ink-faint)">Ningún vehículo de interés registrado.</p>
+      )}
+
+      <div className="space-y-2 border-t border-(--color-line) pt-3">
+        <p className="text-xs font-medium text-(--color-ink-soft)">Agregar vehículo de interés</p>
+        <VehicleCombobox value={selectedVehicle} onChange={setSelectedVehicle} />
+        {selectedVehicle && (
+          <>
+            <input
+              type="text"
+              className="input text-sm"
+              placeholder="Nota (opcional)"
+              value={addNote}
+              onChange={(e) => setAddNote(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={saving}
+              className="btn btn-copper btn-sm"
+            >
+              {saving && <Loader2 size={13} className="animate-spin" />} Agregar
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

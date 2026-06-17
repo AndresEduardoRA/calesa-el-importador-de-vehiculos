@@ -300,6 +300,18 @@ export async function createOpportunity(
     ...(pipelineId ? { p_pipeline_id: pipelineId } : {}),
   });
   if (error) return { error: error.message };
+
+  // Auto-register vehicle of interest for the lead
+  if (vehicleId) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.from("vehicle_interests").upsert(
+        { vehicle_id: vehicleId, lead_id: leadId, advisor_id: user.id, is_active: true },
+        { onConflict: "vehicle_id,lead_id" },
+      );
+    }
+  }
+
   revalidatePath(`/leads/${leadId}`);
   return { ok: true, id: data as string };
 }
@@ -322,30 +334,70 @@ export async function changeOpportunityState(
   return { ok: true };
 }
 
-// export async function deleteFollowUp(leadId: string, followUpId: string) {
-//   const supabase = await createClient();
-//   const { error } = await supabase
-//     .from("follow_ups")
-//     .update({ deleted_at: new Date().toISOString() })
-//     .eq("id", followUpId)
-//     .eq("lead_id", leadId);
-//   if (error) return { error: error.message };
-//   revalidatePath(`/leads/${leadId}`);
-//   return { ok: true };
-// }
+export async function updateFollowUp(
+  leadId: string,
+  followUpId: string,
+  formData: FormData,
+) {
+  const supabase = await createClient();
+  const isReminder = formData.get("is_reminder") === "on";
+  const { error } = await supabase
+    .from("follow_ups")
+    .update({
+      type: (s(formData.get("type")) ?? "note") as never,
+      summary: s(formData.get("summary")) ?? "",
+      detail: s(formData.get("detail")),
+      is_reminder: isReminder,
+      reminder_at: isReminder ? s(formData.get("reminder_at")) : null,
+    })
+    .eq("id", followUpId)
+    .eq("lead_id", leadId);
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
 
-// export async function deleteOpportunity(leadId: string, opportunityId: string) {
-//   const supabase = await createClient();
-//   const { error } = await supabase
-//     .from("opportunities")
-//     .update({ deleted_at: new Date().toISOString() })
-//     .eq("id", opportunityId)
-//     .eq("lead_id", leadId);
-//   if (error) return { error: error.message };
-//   revalidatePath(`/leads/${leadId}`);
-//   revalidatePath("/oportunidades");
-//   return { ok: true };
-// }
+export async function deleteOpportunity(leadId: string, opportunityId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("opportunities")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", opportunityId)
+    .eq("lead_id", leadId);
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/oportunidades");
+  return { ok: true };
+}
+
+export async function addVehicleInterest(
+  leadId: string,
+  vehicleId: string,
+  note?: string | null,
+) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+  const { error } = await supabase.from("vehicle_interests").upsert(
+    { vehicle_id: vehicleId, lead_id: leadId, advisor_id: user.id, is_active: true, note: note ?? null },
+    { onConflict: "vehicle_id,lead_id" },
+  );
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function removeVehicleInterest(leadId: string, vehicleId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("vehicle_interests")
+    .update({ is_active: false })
+    .eq("vehicle_id", vehicleId)
+    .eq("lead_id", leadId);
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
 
 export async function reportQuote(quoteId: string, reason: string | null) {
   const supabase = await createClient();
