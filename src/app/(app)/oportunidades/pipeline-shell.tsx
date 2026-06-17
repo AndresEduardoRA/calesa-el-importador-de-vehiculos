@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Settings2, ChevronDown } from "lucide-react";
-import { OpportunitiesBoard, type OppForBoard } from "@/components/opportunities-board";
+import { Settings2 } from "lucide-react";
+import { OpportunitiesBoard, type OppForBoard, type LastFollowUp } from "@/components/opportunities-board";
 import { PipelineConfig } from "@/components/pipeline-config";
 import type { Pipeline, PipelineStage, PipelineTransition } from "@/types/database";
 import type { StageInput } from "./pipeline-actions";
@@ -24,7 +24,11 @@ export function PipelineSelectorAndConfig({
   onSetTransition,
   onClearTransitions,
   onChangeStage,
+  onLinkVehicle,
+  onUnlinkVehicle,
+  onAddFollowUp,
   opportunities,
+  lastFollowUpByLead,
 }: {
   pipelines: Pipeline[];
   selectedPipelineId: string;
@@ -39,7 +43,11 @@ export function PipelineSelectorAndConfig({
   onSetTransition: (fromId: string, toId: string, enabled: boolean) => Promise<ActionResult>;
   onClearTransitions: () => Promise<ActionResult>;
   onChangeStage: (oppId: string, toStageId: string, note: string | null) => Promise<ActionResult>;
+  onLinkVehicle: (oppId: string, vehicleId: string) => Promise<ActionResult>;
+  onUnlinkVehicle: (oppId: string) => Promise<ActionResult>;
+  onAddFollowUp: (leadId: string, formData: FormData) => Promise<ActionResult>;
   opportunities: OppForBoard[];
+  lastFollowUpByLead: Map<string, LastFollowUp>;
 }) {
   const router = useRouter();
   const [configOpen, setConfigOpen] = useState(false);
@@ -104,6 +112,10 @@ export function PipelineSelectorAndConfig({
           stages={stages}
           transitions={transitions}
           onChangeStage={onChangeStage}
+          onLinkVehicle={onLinkVehicle}
+          onUnlinkVehicle={onUnlinkVehicle}
+          onAddFollowUp={onAddFollowUp}
+          lastFollowUpByLead={lastFollowUpByLead}
         />
       )}
 

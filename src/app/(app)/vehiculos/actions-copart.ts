@@ -40,7 +40,9 @@ export type CopartScrapedData = {
 export type ScrapeResult = {
   data?: CopartScrapedData;
   error?: string;
+  /** true when vehicle info loaded but images failed to fetch */
   partial?: boolean;
+  imagesError?: boolean;
   source?: "copart";
 };
 
@@ -137,6 +139,10 @@ export async function scrapeVehicle(url: string): Promise<ScrapeResult> {
 
   if (host === "copart.com") {
     const result = await scrapeCopartVehicle(url);
+    if (result.data) {
+      const imagesOk = (result.data.images?.length ?? 0) > 0;
+      return { ...result, source: "copart", partial: !imagesOk, imagesError: !imagesOk };
+    }
     return { ...result, source: "copart", partial: false };
   }
 
@@ -491,6 +497,65 @@ function toBoliviaIso(utcMs: number): { date: string; datetime: string } {
     date: local.toISOString().slice(0, 10),
     datetime: local.toISOString().slice(0, 16),
   };
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// SCRAPING PARCIAL: solo imágenes / solo información
+// ──────────────────────────────────────────────────────────────────────────────
+
+/** Fetches only the images for an already-known Copart lot number. */
+export async function scrapeCopartImagesOnly(
+  lot: string,
+): Promise<{ images: string[]; error?: string }> {
+  const auth = process.env.DECODO_BASIC_AUTH;
+  if (!auth) return { images: [], error: "Servicio de importación no configurado." };
+
+  const imagesUrl = `https://www.copart.com/public/data/lotdetails/solr/lotImages/${lot}`;
+  try {
+    // Two attempts — first parallel, then serial retry.
+    let payload = await decodoFetchJson(imagesUrl, auth);
+    if (!payload) payload = await decodoFetchJson(imagesUrl, auth);
+    if (!payload) return { images: [], error: "No se pudieron cargar las imágenes. Intenta nuevamente." };
+    const images = parseLotImagesJson(payload);
+    if (!images.length) return { images: [], error: "El lote no tiene imágenes disponibles en Copart." };
+    return { images };
+  } catch {
+    return { images: [], error: "Error de conexión al cargar imágenes." };
+  }
+}
+
+/** Fetches only the vehicle details (no images) for a Copart URL. */
+export async function scrapeCopartInfoOnly(
+  copartUrl: string,
+): Promise<{ data?: CopartScrapedData; error?: string }> {
+  const auth = process.env.DECODO_BASIC_AUTH;
+  if (!auth) return { error: "Servicio de importación no configurado." };
+
+  const lot = extractCopartLot(copartUrl);
+  if (!lot) return { error: "No se pudo extraer el número de lote de la URL." };
+
+  const detailsUrl = `https://www.copart.com/public/data/lotdetails/solr/${lot}`;
+  try {
+    const detailsPayload = await decodoFetchJson(detailsUrl, auth);
+    if (!detailsPayload) return { error: "No se pudo obtener la información del lote." };
+
+    const result = parseLotDetailsJson(detailsPayload);
+    if (!result.name) return { error: "El lote no devolvió información válida." };
+
+    const titleErr = validateTitleCode(result.title_code);
+    if (titleErr) return { error: titleErr };
+
+    if (result.year != null && result.year < MIN_VEHICLE_YEAR) {
+      return {
+        error: `Vehículo del año ${result.year} no permitido. Solo se importan vehículos del año ${MIN_VEHICLE_YEAR} en adelante.`,
+      };
+    }
+
+    if (!result.lot) result.lot = lot;
+    return { data: result };
+  } catch {
+    return { error: "Error de conexión con el servicio de importación." };
+  }
 }
 
 // function extractIaaiLot(url: string): string | null {

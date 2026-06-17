@@ -2,10 +2,14 @@ import { Settings2, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, EmptyState } from "@/components/ui";
-import { OpportunitiesBoard } from "@/components/opportunities-board";
 import type { OppForBoard } from "@/components/opportunities-board";
 import { PipelineSelectorAndConfig } from "./pipeline-shell";
-import { changeOpportunityStage } from "./actions";
+import {
+  changeOpportunityStage,
+  linkVehicleToOpportunity,
+  unlinkVehicleFromOpportunity,
+  addOpportunityFollowUp,
+} from "./actions";
 import {
   createPipeline,
   updatePipeline,
@@ -85,7 +89,11 @@ export default async function OportunidadesPage({
           onSetTransition={setTransition.bind(null, "")}
           onClearTransitions={clearTransitions.bind(null, "")}
           onChangeStage={changeOpportunityStage}
+          onLinkVehicle={linkVehicleToOpportunity}
+          onUnlinkVehicle={unlinkVehicleFromOpportunity}
+          onAddFollowUp={addOpportunityFollowUp}
           opportunities={[]}
+          lastFollowUpByLead={new Map()}
         />
       </div>
     );
@@ -122,6 +130,31 @@ export default async function OportunidadesPage({
     vehicleId: opp.vehicle?.id ?? null,
   }));
 
+  // Fetch the latest follow-up per lead for cards in this board
+  const uniqueLeadIds = [...new Set(opportunities.map((o) => o.lead_id).filter(Boolean))];
+  type LastFollowUp = {
+    id: string;
+    lead_id: string;
+    type: string;
+    summary: string;
+    happened_at: string;
+    is_reminder: boolean;
+    reminder_at: string | null;
+  };
+  let lastFollowUpByLead: Map<string, LastFollowUp> = new Map();
+  if (uniqueLeadIds.length > 0) {
+    const { data: fuRows } = await supabase
+      .from("follow_ups")
+      .select("id, lead_id, type, summary, happened_at, is_reminder, reminder_at")
+      .in("lead_id", uniqueLeadIds)
+      .is("deleted_at", null)
+      .order("happened_at", { ascending: false })
+      .returns<LastFollowUp[]>();
+    for (const f of fuRows ?? []) {
+      if (!lastFollowUpByLead.has(f.lead_id)) lastFollowUpByLead.set(f.lead_id, f);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -144,7 +177,11 @@ export default async function OportunidadesPage({
         onSetTransition={setTransition.bind(null, selectedPipelineId)}
         onClearTransitions={clearTransitions.bind(null, selectedPipelineId)}
         onChangeStage={changeOpportunityStage}
+        onLinkVehicle={linkVehicleToOpportunity}
+        onUnlinkVehicle={unlinkVehicleFromOpportunity}
+        onAddFollowUp={addOpportunityFollowUp}
         opportunities={opportunities}
+        lastFollowUpByLead={lastFollowUpByLead}
       />
     </div>
   );

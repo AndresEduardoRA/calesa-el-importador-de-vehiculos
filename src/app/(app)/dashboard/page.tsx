@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { Card, PageHeader, Stat, StatePill, EmptyState } from "@/components/ui";
 import { fmtDate, fmtDateTime, relativeTime, followUpTypeLabel } from "@/lib/utils";
-import type { Vehicle, StateRow, FollowUp } from "@/types/database";
+import type { Vehicle, FollowUp } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +65,7 @@ export default async function DashboardPage() {
   ]);
 
   const stateMap = new Map(
-    (states.data as StateRow[] | null)?.map((s) => [s.id, s]) ?? [],
+    (states.data)?.map((s) => [s.id, s]) ?? [],
   );
 
   return (
@@ -158,7 +158,7 @@ export default async function DashboardPage() {
 
           <Card className="p-5">
             <h2 className="mb-3 font-semibold">Inventario por estado</h2>
-            <StateDistribution states={(states.data as StateRow[]) ?? []} supabasePromise={supabase} />
+            <StateDistribution states={(states.data) ?? []} supabasePromise={supabase} />
           </Card>
         </div>
       </div>
@@ -197,7 +197,7 @@ function StatLink({
 async function StateDistribution({
   states,
 }: {
-  states: StateRow[];
+  states: { id: string; name: string; color: string }[];
   supabasePromise: unknown;
 }) {
   const supabase = await createClient();

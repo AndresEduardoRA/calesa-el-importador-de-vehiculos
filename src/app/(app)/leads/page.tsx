@@ -12,7 +12,7 @@ import {
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { fmtDate, relativeTime, normalizeSearch } from "@/lib/utils";
-import type { LeadSafe, StateRow, Profile } from "@/types/database";
+import type { LeadSafe, Profile } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 

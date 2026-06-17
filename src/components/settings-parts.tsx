@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Check, Plus, Trash2, ArrowRight } from "lucide-react";
 import { Field } from "@/components/ui";
 import { contrastText } from "@/lib/utils";
-import type { AppSettings, StateRow, StateTransition } from "@/types/database";
+import type { AppSettings } from "@/types/database";
 
 type ActionResult = { ok?: boolean; error?: string };
 
@@ -142,8 +142,8 @@ export function StatesManager({
   onRemoveTransition,
 }: {
   label: string;
-  states: StateRow[];
-  transitions: StateTransition[];
+  states: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[];
+  transitions: { id: string; from_state_id: string; to_state_id: string }[];
   onCreate: (fd: FormData) => Promise<ActionResult>;
   onAddTransition: (from: string, to: string) => Promise<ActionResult>;
   onRemoveTransition: (id: string) => Promise<ActionResult>;

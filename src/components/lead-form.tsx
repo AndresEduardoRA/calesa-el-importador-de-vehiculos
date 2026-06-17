@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { Field } from "@/components/ui";
-import type { LeadPhone, LeadType, StateRow } from "@/types/database";
+import type { LeadPhone, LeadType } from "@/types/database";
 import { checkLeadPhone } from "@/app/(app)/leads/actions";
 import type { CheckLeadPhoneResult, DuplicateLeadInfo } from "@/app/(app)/leads/actions";
 import { CountryDialCodeSelect, parseDialCode } from "./country-dial-code-select";
@@ -40,7 +40,7 @@ export function LeadForm({
     | { ok: boolean }
     | void
   >;
-  states?: StateRow[];
+  states?: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[] }[];
   initial?: LeadInitial;
   initialPhones?: Pick<LeadPhone, "id" | "phone" | "label">[];
   initialPrimaryPhone?: string | null;

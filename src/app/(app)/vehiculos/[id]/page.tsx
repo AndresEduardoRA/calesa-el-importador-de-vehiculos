@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Pencil, History, MessageSquare } from "lucide-react";
+import { Pencil, History, MessageSquare, FileText, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { Card, PageHeader, BackLink } from "@/components/ui";
@@ -28,18 +28,24 @@ import {
   notifyReservationWin,
   setPaymentRefund,
 } from "../actions";
-import { fmtUsd, fmtDateTime, followUpTypeLabel } from "@/lib/utils";
+import {
+  fmtUsd,
+  fmtDateTime,
+  fmtBob,
+  relativeTime,
+  followUpTypeLabel,
+} from "@/lib/utils";
 import { VehicleImageGallery } from "@/components/vehicle-image-gallery";
 import type {
   Vehicle,
-  StateRow,
-  StateTransition,
+  // StateRow,
+  // StateTransition,
   LeadSafe,
   VehiclePayment,
   VehicleFollowUp,
   VehicleInterest,
   VehicleReservation,
-  StateHistory,
+  // StateHistory,
 } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -70,8 +76,11 @@ export default async function VehicleDetailPage({
       .from("vehicle_states")
       .select("*")
       .order("sort_order")
-      .returns<StateRow[]>(),
-    supabase.from("vehicle_state_transitions").select("*").returns<StateTransition[]>(),
+      .returns<{ id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[]>(),
+    supabase
+      .from("vehicle_state_transitions")
+      .select("*")
+      .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
   ]);
 
   const allStates = states ?? [];
@@ -80,7 +89,7 @@ export default async function VehicleDetailPage({
 
   // Allowed targets: configured transitions from current state, otherwise the
   // initial states (matching the RPC's behaviour when no state is set).
-  let targets: StateRow[] = [];
+  let targets: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[] = [];
   if (currentState) {
     const allowed = (transitions ?? [])
       .filter((t) => t.from_state_id === currentState.id)
@@ -91,7 +100,8 @@ export default async function VehicleDetailPage({
   }
   // Only show states this role may move to.
   targets = targets.filter(
-    (st) => st.allowed_roles.length === 0 || st.allowed_roles.includes(profile.role),
+    (st) =>
+      st.allowed_roles.length === 0 || st.allowed_roles.includes(profile.role),
   );
 
   // Accessible leads (for linking).
@@ -133,7 +143,16 @@ export default async function VehicleDetailPage({
       .select("*")
       .eq("vehicle_id", id)
       .order("changed_at", { ascending: false })
-      .returns<StateHistory[]>(),
+      .returns<
+        {
+          id: string;
+          vehicle_id: string;
+          from_state_id: string;
+          to_state_id: string;
+          changed_at: string;
+          note: string | null;
+        }[]
+      >(),
     supabase
       .from("vehicle_interests")
       .select("*")
@@ -152,8 +171,11 @@ export default async function VehicleDetailPage({
   const stateName = (sid: string | null) =>
     allStates.find((st) => st.id === sid)?.name ?? "—";
 
-  const hasConfirmedReservation = (reservations ?? []).some((r) => r.status === "confirmed");
-  const canCreateReservation = !hasConfirmedReservation && !vehicle.current_lead_id;
+  const hasConfirmedReservation = (reservations ?? []).some(
+    (r) => r.status === "confirmed",
+  );
+  const canCreateReservation =
+    !hasConfirmedReservation && !vehicle.current_lead_id;
 
   const vehicleImages = [
     vehicle.image_url,
@@ -162,6 +184,24 @@ export default async function VehicleDetailPage({
     vehicle.image_url_4,
     vehicle.image_url_5,
   ].filter((u): u is string => !!u);
+
+  const { data: quoteHistory } = await supabase
+    .from("quotes")
+    .select(
+      "id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, creator:profiles!quotes_created_by_fkey(full_name)",
+    )
+    .eq("vehicle_id", id)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  // Build "Nueva cotización" URL prefilling vehicle + price
+  const newQuoteParams = new URLSearchParams({
+    vehicle_id: vehicle.id,
+    vehicle_name: vehicle.name,
+    vehicle_lot: vehicle.lot,
+    ...(vehicle.price ? { auction: String(vehicle.price) } : {}),
+  });
+  if (vehicle.image_url) newQuoteParams.set("vehicle_image", vehicle.image_url);
 
   return (
     <div className="space-y-6">
@@ -179,10 +219,21 @@ export default async function VehicleDetailPage({
           .join(" · ")}
         action={
           <div className="flex items-center gap-2">
-            <Link href={`/vehiculos/${id}/editar`} className="btn btn-ghost btn-sm">
+            <Link
+              href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
+              className="btn btn-copper btn-sm"
+            >
+              <Plus size={14} /> Nueva cotización
+            </Link>
+            <Link
+              href={`/vehiculos/${id}/editar`}
+              className="btn btn-ghost btn-sm"
+            >
               <Pencil size={14} /> Editar
             </Link>
-            {(isOwner || profile.role === "admin" || profile.id === vehicle.created_by) && (
+            {(isOwner ||
+              profile.role === "admin" ||
+              profile.id === vehicle.created_by) && (
               <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
             )}
           </div>
@@ -203,7 +254,11 @@ export default async function VehicleDetailPage({
               <Spec label="Año" value={vehicle.year ?? "—"} />
               <Spec
                 label="Fin subasta"
-                value={vehicle.auction_end_at ? fmtDateTime(vehicle.auction_end_at) : "—"}
+                value={
+                  vehicle.auction_end_at
+                    ? fmtDateTime(vehicle.auction_end_at)
+                    : "—"
+                }
               />
             </div>
           </Card>
@@ -211,7 +266,9 @@ export default async function VehicleDetailPage({
           {vehicle.auction_note && (
             <Card className="p-5">
               <p className="kicker mb-2">Nota de subasta</p>
-              <p className="text-sm text-(--color-ink-soft)">{vehicle.auction_note}</p>
+              <p className="text-sm text-(--color-ink-soft)">
+                {vehicle.auction_note}
+              </p>
             </Card>
           )}
 
@@ -233,7 +290,8 @@ export default async function VehicleDetailPage({
           <Card className="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold">
-                <MessageSquare size={16} className="text-(--color-copper)" /> Seguimiento
+                <MessageSquare size={16} className="text-(--color-copper)" />{" "}
+                Seguimiento
               </h2>
               <AddVehicleFollowUp action={addVehicleFollowUp.bind(null, id)} />
             </div>
@@ -252,7 +310,9 @@ export default async function VehicleDetailPage({
                     </div>
                     <p className="mt-2 text-sm font-medium">{f.summary}</p>
                     {f.detail && (
-                      <p className="mt-1 text-sm text-(--color-ink-soft)">{f.detail}</p>
+                      <p className="mt-1 text-sm text-(--color-ink-soft)">
+                        {f.detail}
+                      </p>
                     )}
                     {f.is_reminder && f.reminder_at && (
                       <p className="mt-2 text-xs text-(--color-copper)">
@@ -263,7 +323,72 @@ export default async function VehicleDetailPage({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-(--color-ink-faint)">Sin notas todavía.</p>
+              <p className="text-sm text-(--color-ink-faint)">
+                Sin notas todavía.
+              </p>
+            )}
+          </Card>
+
+          {/* Quote history */}
+          <Card className="p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <FileText size={16} className="text-(--color-copper)" />{" "}
+                Cotizaciones
+                {quoteHistory && quoteHistory.length > 0 && (
+                  <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
+                    {quoteHistory.length}
+                  </span>
+                )}
+              </h2>
+              <Link
+                href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
+                className="btn btn-ghost btn-sm"
+              >
+                <Plus size={13} /> Nueva
+              </Link>
+            </div>
+            {quoteHistory && quoteHistory.length > 0 ? (
+              <ul className="space-y-2">
+                {quoteHistory.map((q) => {
+                  const cr = (
+                    Array.isArray(q.creator) ? q.creator[0] : q.creator
+                  ) as { full_name: string } | null;
+                  return (
+                    <li
+                      key={q.id}
+                      className="flex items-center justify-between gap-3 rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {(q.title as string | null) ?? "Sin título"}
+                          {q.kind === "final" && (
+                            <span className="ml-1.5 badge badge-pine text-[10px]">
+                              Final
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-(--color-ink-faint)">
+                          {relativeTime(q.created_at as string)}
+                          {cr?.full_name ? ` · ${cr.full_name}` : ""}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="text-sm font-semibold">
+                          {fmtUsd(q.computed_total_usd_blue as number)}
+                        </p>
+                        <p className="text-xs text-(--color-ink-soft)">
+                          {fmtBob(q.computed_total_bob as number)}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-(--color-ink-faint)">
+                Sin cotizaciones para este vehículo.
+              </p>
             )}
           </Card>
 
@@ -333,7 +458,8 @@ export default async function VehicleDetailPage({
 
           <Card className="p-5">
             <h2 className="mb-3 flex items-center gap-2 font-semibold">
-              <History size={16} className="text-(--color-copper)" /> Historial de estados
+              <History size={16} className="text-(--color-copper)" /> Historial
+              de estados
             </h2>
             {history && history.length > 0 ? (
               <ol className="space-y-3">
@@ -345,20 +471,27 @@ export default async function VehicleDetailPage({
                         <span className="text-(--color-ink-faint)">
                           {stateName(h.from_state_id)}
                         </span>{" "}
-                        → <span className="font-medium">{stateName(h.to_state_id)}</span>
+                        →{" "}
+                        <span className="font-medium">
+                          {stateName(h.to_state_id)}
+                        </span>
                       </p>
                       <p className="text-xs text-(--color-ink-faint)">
                         {fmtDateTime(h.changed_at)}
                       </p>
                       {h.note && (
-                        <p className="mt-0.5 text-xs text-(--color-ink-soft)">{h.note}</p>
+                        <p className="mt-0.5 text-xs text-(--color-ink-soft)">
+                          {h.note}
+                        </p>
                       )}
                     </div>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="text-sm text-(--color-ink-faint)">Sin cambios de estado.</p>
+              <p className="text-sm text-(--color-ink-faint)">
+                Sin cambios de estado.
+              </p>
             )}
           </Card>
         </div>

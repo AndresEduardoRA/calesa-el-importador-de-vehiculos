@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { Loader2, ChevronDown } from "lucide-react";
 import { StatePill } from "@/components/ui";
 import { contrastText } from "@/lib/utils";
-import type { StateRow } from "@/types/database";
+// import type { StateRow } from "@/types/database";
 
 export function StateChanger({
   current,
   targets,
   onChange,
 }: {
-  current: StateRow | null;
-  targets: StateRow[];
+  current: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean } | null;
+  targets: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[];
   onChange: (toStateId: string, note: string | null) => Promise<{ ok?: boolean; error?: string }>;
 }) {
   const router = useRouter();
@@ -21,7 +21,7 @@ export function StateChanger({
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function pick(target: StateRow) {
+  async function pick(target: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }) {
     setPending(target.id);
     setError(null);
     const note = window.prompt(`Nota para el cambio a "${target.name}" (opcional):`) || null;

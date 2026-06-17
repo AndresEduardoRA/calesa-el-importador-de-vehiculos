@@ -18,6 +18,7 @@ import {
   Trash2,
   FileText,
   Clipboard,
+  Image,
   Loader2,
 } from "lucide-react";
 import { Modal } from "@/components/modal";
@@ -64,11 +65,120 @@ const KIND_LABEL: Record<string, string> = {
 
 type ActionResult = Promise<{ ok?: boolean; error?: string }>;
 
-// ── Copy export card image + vehicle text to clipboard ────────────────────────
+// ── Build rich vehicle text ─────────────────────────────────────────────────
 
-function useCopyVehicle(quote: QuoteWithLinks) {
+function buildVehicleText(quote: QuoteWithLinks): string {
+  const v = quote.vehicle;
+  if (!v) return quote.title ?? "Sin vehículo";
+
+  const lines: string[] = [quote.title ?? v.name];
+
+  if (v.source_url) lines.push(`URL Copart: ${v.source_url}`);
+  if (v.lot) lines.push(`Lote: ${v.lot}`);
+  if (v.auction_date) lines.push(`Fecha de subasta: ${v.auction_date}`);
+
+  const tech: string[] = [];
+  if (v.year) tech.push(`Año: ${v.year}`);
+  if (v.color) tech.push(`Color: ${v.color}`);
+  if (v.transmission) tech.push(`Transmisión: ${v.transmission}`);
+  if (v.mileage != null) tech.push(`Odómetro: ${v.mileage.toLocaleString("en-US")} mi`);
+  if (v.engine_type) tech.push(`Motor: ${v.engine_type}`);
+  if (v.cylinders) tech.push(`Cilindros: ${v.cylinders}`);
+  if (v.drivetrain) tech.push(`Tracción: ${v.drivetrain}`);
+  if (v.fuel_type) tech.push(`Combustible: ${v.fuel_type}`);
+  if (v.primary_damage) tech.push(`Daño primario: ${v.primary_damage}`);
+  if (v.secondary_damage) tech.push(`Daño secundario: ${v.secondary_damage}`);
+  if (v.has_key != null) tech.push(`Llave: ${v.has_key ? "Sí" : "No"}`);
+  if (v.run_and_drive != null) tech.push(`Arranca y anda: ${v.run_and_drive ? "Sí" : "No"}`);
+  if (v.title_code) tech.push(`Título: ${v.title_code}`);
+
+  if (tech.length > 0) lines.push(...tech);
+  return lines.join("\n");
+}
+
+// ── Copy export card image to clipboard ───────────────────────────────────────
+
+function useCopyImage(quote: QuoteWithLinks, exportRef: React.RefObject<HTMLDivElement | null>, logoBase64: string | null) {
   const [copying, setCopying] = useState(false);
   const [renderForCopy, setRenderForCopy] = useState(false);
+
+  const copy = useCallback(() => {
+    if (copying) return;
+    setCopying(true);
+    setRenderForCopy(true);
+  }, [copying]);
+
+  useEffect(() => {
+    if (!renderForCopy) return;
+    let raf1: number, raf2: number;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(async () => {
+        const node = exportRef.current;
+        if (!node || node.scrollWidth === 0 || node.scrollHeight === 0) {
+          setRenderForCopy(false);
+          setCopying(false);
+          return;
+        }
+        try {
+          const dataUrl = await toPng(node, {
+            cacheBust: true,
+            pixelRatio: 2,
+            width: node.scrollWidth,
+            height: node.scrollHeight,
+          });
+          const pngResp = await fetch(dataUrl);
+          const pngBlob = await pngResp.blob();
+          if (typeof ClipboardItem !== "undefined") {
+            await navigator.clipboard.write([
+              new ClipboardItem({ "image/png": pngBlob }),
+            ]);
+            toast.success("Imagen copiada");
+          } else {
+            toast.error("Tu navegador no soporta copiar imágenes");
+          }
+        } catch {
+          toast.error("No se pudo copiar la imagen");
+        } finally {
+          setRenderForCopy(false);
+          setCopying(false);
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renderForCopy]);
+
+  return { copy, copying, renderForCopy };
+}
+
+// ── Copy vehicle text to clipboard ────────────────────────────────────────────
+
+function useCopyText(quote: QuoteWithLinks) {
+  const [copying, setCopying] = useState(false);
+
+  const copy = useCallback(async () => {
+    if (copying) return;
+    setCopying(true);
+    try {
+      const text = buildVehicleText(quote);
+      await navigator.clipboard.writeText(text);
+      toast.success("Texto copiado");
+    } catch {
+      toast.error("No se pudo copiar el texto");
+    } finally {
+      setCopying(false);
+    }
+  }, [copying, quote]);
+
+  return { copy, copying };
+}
+
+// ── Combined hook used by the accordion item ─────────────────────────────────
+
+function useCopyVehicle(quote: QuoteWithLinks) {
   const exportRef = useRef<HTMLDivElement>(null);
   const [logoBase64, setLogoBase64] = useState<string | null>(null);
 
@@ -83,66 +193,12 @@ function useCopyVehicle(quote: QuoteWithLinks) {
       .catch(() => {});
   }, []);
 
-  const copy = useCallback(() => {
-    if (copying) return;
-    if (!quote.vehicle) { toast.error("No hay vehículo vinculado"); return; }
-    setCopying(true);
-    setRenderForCopy(true);
-  }, [copying, quote.vehicle]);
+  const img = useCopyImage(quote, exportRef, logoBase64);
+  const txt = useCopyText(quote);
 
-  useEffect(() => {
-    if (!renderForCopy) return;
-    let raf1: number, raf2: number;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(async () => {
-        const node = exportRef.current;
-        if (!node || node.scrollWidth === 0 || node.scrollHeight === 0) {
-          setRenderForCopy(false);
-          setCopying(false);
-          return;
-        }
-        const v = quote.vehicle!;
-        const lines: string[] = [v.name];
-        if (v.lot) lines.push(`Lote: ${v.lot}`);
-        if (v.auction_date) lines.push(`Subasta: ${v.auction_date}`);
-        if (v.source_url) lines.push(`Fuente: ${v.source_url}`);
-        const text = lines.join("\n");
-        try {
-          const dataUrl = await toPng(node, {
-            cacheBust: true,
-            pixelRatio: 2,
-            width: node.scrollWidth,
-            height: node.scrollHeight,
-          });
-          const pngResp = await fetch(dataUrl);
-          const pngBlob = await pngResp.blob();
-          if (typeof ClipboardItem !== "undefined") {
-            await navigator.clipboard.write([
-              new ClipboardItem({
-                "image/png": pngBlob,
-                "text/plain": new Blob([text], { type: "text/plain" }),
-              }),
-            ]);
-            toast.success("Imagen y texto copiados");
-          } else {
-            await navigator.clipboard.writeText(text);
-            toast.success("Texto copiado al portapapeles");
-          }
-        } catch {
-          toast.error("No se pudo copiar");
-        } finally {
-          setRenderForCopy(false);
-          setCopying(false);
-        }
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-    };
-  }, [renderForCopy, quote]);
+  const renderForCopy = img.renderForCopy;
 
-  return { copy, copying, renderForCopy, exportRef, logoBase64 };
+  return { exportRef, logoBase64, img, txt, renderForCopy };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -172,7 +228,7 @@ export function QuoteAccordionItem({
   const [actionSaving, setActionSaving] = useState(false);
 
   const exportData: QuoteExportData = buildExportData(quote);
-  const { copy: copyVehicle, copying, renderForCopy, exportRef, logoBase64 } = useCopyVehicle(quote);
+  const { exportRef, logoBase64, img: imgCopy, txt: txtCopy, renderForCopy } = useCopyVehicle(quote);
 
   const isAdminOrOwner = currentUserRole === "owner" || currentUserRole === "admin";
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
@@ -426,22 +482,34 @@ export function QuoteAccordionItem({
                 <Copy size={13} /> Cotizar de nuevo
               </Link>
               <QuoteDownloadButton data={exportData} />
-              {/* Copy export card image + vehicle info to clipboard */}
-              {quote.vehicle && (
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); copyVehicle(); }}
-                  disabled={copying}
-                  className="btn btn-ghost btn-sm"
-                  title="Copiar tarjeta de cotización"
-                >
-                  {copying ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Clipboard size={13} />
-                  )}
-                </button>
-              )}
+              {/* Copy export card image */}
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); imgCopy.copy(); }}
+                disabled={imgCopy.copying}
+                className="btn btn-ghost btn-sm"
+                title="Copiar imagen de cotización"
+              >
+                {imgCopy.copying ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Image size={13} />
+                )}
+              </button>
+              {/* Copy vehicle text to clipboard */}
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); txtCopy.copy(); }}
+                disabled={txtCopy.copying}
+                className="btn btn-ghost btn-sm"
+                title="Copiar texto del vehículo"
+              >
+                {txtCopy.copying ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Clipboard size={13} />
+                )}
+              </button>
               {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
                 <button
                   type="button"

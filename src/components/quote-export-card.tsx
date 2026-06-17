@@ -133,13 +133,16 @@ const plazosHeader: CSSProperties = {
   textAlign: "center",
 };
 
-const labelCell: CSSProperties = {
-  ...base,
-  background: "#ffffff",
-  color: "#111",
-  fontSize: 17,
-  fontWeight: 400,
-};
+function labelCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
+  return {
+    ...base,
+    background:
+      accent === "yellow" ? YELLOW : accent === "green" ? GREEN : accent === "orange" ? ORANGE : "#ffffff",
+    color: "#1a1a1a",
+    fontSize: 17,
+    fontWeight: 400,
+  };
+}
 
 function valueCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
   return {
@@ -407,16 +410,13 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         {d.groups.map((g, gi) =>
           g.items.map((it, ii) => (
             <tr key={`${gi}-${ii}`}>
-              <td style={labelCell}>{it.label}</td>
+              <td style={labelCellStyle(it.valueAccent ?? g.defaultValueAccent)}>{it.label}</td>
               <td style={valueCellStyle(it.valueAccent ?? g.defaultValueAccent)}>{fmtItem(it.value)}</td>
               <td style={descCell}>{it.description}</td>
               {ii === 0 && (
                 <>
-                  <td rowSpan={g.items.length} style={exchangeCell(g.accent, g.exchangeColor)}>
+                  <td rowSpan={g.items.length} colSpan={2} style={{ ...exchangeCell(g.accent, g.exchangeColor), textAlign: "center" }}>
                     {g.tipoCambio}
-                  </td>
-                  <td rowSpan={g.items.length} style={exchangeCell(g.accent, g.exchangeColor)}>
-                    {g.rate.toFixed(2)}
                   </td>
                   <td rowSpan={g.items.length} style={plazoCellStyle(g.accent, g.plazoColor)}>
                     {g.plazo}

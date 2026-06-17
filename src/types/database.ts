@@ -34,9 +34,9 @@ export type VehicleInterest = Tables<"vehicle_interests">;
 export type NotificationRow = Tables<"notifications">;
 
 // lead_states y vehicle_states tienen la misma forma
-export type StateRow        = Tables<"lead_states">;
-export type StateTransition = Tables<"lead_state_transitions">;
-export type StateHistory    = Tables<"lead_state_history">;
+// export type StateRow        = Tables<"lead_states">;
+// export type StateTransition = Tables<"lead_state_transitions">;
+// export type StateHistory    = Tables<"lead_state_history">;
 
 // Quote: constants_snapshot se usa como Record en el código
 export type Quote = Omit<Tables<"quotes">, "constants_snapshot"> & {

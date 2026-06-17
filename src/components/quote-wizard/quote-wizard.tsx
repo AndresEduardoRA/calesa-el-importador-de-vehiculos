@@ -297,9 +297,14 @@ export function QuoteWizard({
           pendingAuctionUrl={vehicle.pendingAuctionUrl}
           scrapingDone={vehicle.scrapingDone}
           scrapingStatus={vehicle.scrapingStatus}
+          scrapingError={vehicle.scrapingError}
+          scrapingPartial={vehicle.scrapingPartial}
           onTitleChange={vehicle.handleTitleChange}
           onSelectVehicle={vehicle.handleSelectVehicle}
           onStartScraping={vehicle.handleStartScraping}
+          onRetryAll={vehicle.handleRetryAll}
+          onRetryInfo={vehicle.handleRetryInfo}
+          onRetryImages={vehicle.handleRetryImages}
           onOpenManual={vehicle.handleOpenManual}
           onUnlinkVehicle={vehicle.handleUnlinkVehicle}
           onEditVehicle={vehicle.handleEditVehicle}

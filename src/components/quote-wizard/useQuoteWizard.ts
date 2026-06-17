@@ -184,11 +184,32 @@ export function useVehicleSearch({
     [update],
   );
 
+  const [lastScrapedUrl, setLastScrapedUrl] = useState<string | null>(null);
+
   const handleStartScraping = useCallback(() => {
     if (!pendingAuctionUrl) return;
+    setLastScrapedUrl(pendingAuctionUrl);
     setPendingAuctionUrl(null);
     scraping.startScraping(pendingAuctionUrl);
   }, [pendingAuctionUrl, scraping]);
+
+  const handleRetryAll = useCallback(() => {
+    if (!lastScrapedUrl) return;
+    scraping.startScraping(lastScrapedUrl);
+  }, [lastScrapedUrl, scraping]);
+
+  const handleRetryInfo = useCallback(() => {
+    if (!lastScrapedUrl) return;
+    scraping.scrapeInfoOnly(lastScrapedUrl);
+  }, [lastScrapedUrl, scraping]);
+
+  const handleRetryImages = useCallback(() => {
+    const lot = lastScrapedUrl
+      ? (lastScrapedUrl.match(/\/lot\/(\d{6,})/)?.[1] ?? lastScrapedUrl.match(/\d{6,}/)?.[0] ?? "")
+      : (state.linkedVehicle?.lot ?? "");
+    if (!lot) return;
+    scraping.scrapeImagesOnly(lot);
+  }, [lastScrapedUrl, scraping, state.linkedVehicle?.lot]);
 
   const handleOpenManual = useCallback(() => {
     setPendingAuctionUrl(null);
@@ -273,9 +294,14 @@ export function useVehicleSearch({
     pendingAuctionUrl,
     scrapingDone,
     scrapingStatus: scraping.status,
+    scrapingError: scraping.errorMessage,
+    scrapingPartial: scraping.partial,
     handleTitleChange,
     handleSelectVehicle,
     handleStartScraping,
+    handleRetryAll,
+    handleRetryInfo,
+    handleRetryImages,
     handleOpenManual,
     handleUnlinkVehicle,
     handleSaveTitleOnly,

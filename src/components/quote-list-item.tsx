@@ -53,6 +53,19 @@ export type QuoteWithLinks = {
     image_url: string | null;
     source_url: string | null;
     auction_date: string | null;
+    // Technical details (optional — only present when query fetches them)
+    color?: string | null;
+    mileage?: number | null;
+    transmission?: string | null;
+    engine_type?: string | null;
+    cylinders?: string | null;
+    drivetrain?: string | null;
+    fuel_type?: string | null;
+    primary_damage?: string | null;
+    secondary_damage?: string | null;
+    has_key?: boolean | null;
+    run_and_drive?: boolean | null;
+    title_code?: string | null;
   } | null;
   lead: { id: string; full_name: string } | null;
   creator: { handle: string | null; full_name: string } | null;

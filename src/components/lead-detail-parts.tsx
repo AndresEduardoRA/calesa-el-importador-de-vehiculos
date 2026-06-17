@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Field } from "@/components/ui";
 import { Modal } from "@/components/modal";
+import { VehicleCombobox, type VehiclePick } from "@/components/vehicle-combobox";
 import { followUpTypeLabel } from "@/lib/utils";
 import { localInputToISO } from "@/lib/dates";
 import type { Profile, Opportunity, Pipeline, PipelineStage, PipelineTransition, OpportunityStatus, FollowUpType } from "@/types/database";
@@ -515,6 +516,7 @@ export function OpportunitiesPanel({
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
   const [createNotes, setCreateNotes] = useState("");
+  const [createVehicle, setCreateVehicle] = useState<VehiclePick>(null);
   const [createPipelineId, setCreatePipelineId] = useState(
     () => pipelines.find((p) => p.is_default)?.id ?? pipelines[0]?.id ?? "",
   );
@@ -526,12 +528,13 @@ export function OpportunitiesPanel({
     setCreatingOpen(false);
     setCreateTitle("");
     setCreateNotes("");
+    setCreateVehicle(null);
   }
 
   async function handleCreate() {
     setSaving(true);
     const res = await onCreateOpportunity(
-      null,
+      createVehicle?.id ?? null,
       createTitle || null,
       createNotes || null,
       createPipelineId || null,
@@ -690,6 +693,9 @@ export function OpportunitiesPanel({
               </select>
             </Field>
           )}
+          <Field label="Vehículo (opcional)">
+            <VehicleCombobox value={createVehicle} onChange={setCreateVehicle} />
+          </Field>
           <Field label="Título (opcional)">
             <input
               type="text"

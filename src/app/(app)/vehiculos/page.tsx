@@ -5,7 +5,7 @@ import { PageHeader, StatePill, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { fmtUsd, fmtDateTime, normalizeSearch } from "@/lib/utils";
-import type { Vehicle, StateRow } from "@/types/database";
+import type { Vehicle } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export default async function VehiclesPage({
     .from("vehicle_states")
     .select("*")
     .order("sort_order");
-  const stateMap = new Map((states as StateRow[] | null)?.map((s) => [s.id, s]) ?? []);
+  const stateMap = new Map((states as { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[] }[] | null)?.map((s) => [s.id, s]) ?? []);
 
   let query = supabase
     .from("vehicles")
@@ -77,7 +77,7 @@ export default async function VehiclesPage({
       />
 
       <FilterBar
-        states={(states as StateRow[] | null)?.map((s) => ({ id: s.id, name: s.name, color: s.color }))}
+        states={(states as { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[] }[] | null)?.map((s) => ({ id: s.id, name: s.name, color: s.color, is_initial: s.is_initial, allowed_roles: s.allowed_roles }))}
         placeholder="Buscar por nombre, lote…"
       />
 

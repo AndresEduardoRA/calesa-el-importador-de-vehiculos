@@ -10,6 +10,7 @@ import {
   Target,
   Plus,
   UserRound,
+  FileText,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
@@ -39,7 +40,7 @@ import {
   changeOpportunityState,
   // deleteOpportunity,
 } from "../actions";
-import { fmtDateTime, followUpTypeLabel } from "@/lib/utils";
+import { fmtDateTime, fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
 import type {
   LeadSafe,
   LeadPhones,
@@ -171,15 +172,29 @@ export default async function LeadDetailPage({
     advisors = (profs ?? []).filter((p) => !activeIds.has(p.id));
   }
 
-  const [{ data: vehicles }, { data: phonesRaw }] = await Promise.all([
+  const [{ data: vehicles }, { data: phonesRaw }, { data: quoteHistory }] = await Promise.all([
     supabase
       .from("vehicles")
       .select("id, name, lot, image_url")
       .eq("current_lead_id", id)
       .is("deleted_at", null),
     supabase.rpc("get_lead_phones", { p_lead_id: id }),
+    supabase
+      .from("quotes")
+      .select(
+        "id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot), creator:profiles!quotes_created_by_fkey(full_name)",
+      )
+      .eq("lead_id", id)
+      .order("created_at", { ascending: false })
+      .limit(10),
   ]);
   const leadPhones = phonesRaw as LeadPhones | null;
+
+  // Build "Nueva cotización" URL pre-selecting this lead
+  const newQuoteParams = new URLSearchParams({
+    lead_id: id,
+    lead_name: lead.full_name,
+  });
 
   return (
     <div className="space-y-6">
@@ -190,7 +205,13 @@ export default async function LeadDetailPage({
         title={lead.full_name}
         action={
           <div className="flex gap-2">
-            <Link href="/leads/nuevo" className="btn btn-copper btn-sm">
+            <Link
+              href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
+              className="btn btn-copper btn-sm"
+            >
+              <FileText size={14} /> Nueva cotización
+            </Link>
+            <Link href="/leads/nuevo" className="btn btn-ghost btn-sm">
               <Plus size={14} /> Nuevo lead
             </Link>
             <Link href={`/leads/${id}/editar`} className="btn btn-ghost btn-sm">
@@ -311,6 +332,60 @@ export default async function LeadDetailPage({
               </div>
             ) : (
               <p className="text-sm text-(--color-ink-faint)">Ningún vehículo vinculado.</p>
+            )}
+          </Card>
+
+          {/* Quote history */}
+          <Card className="p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 font-semibold">
+                <FileText size={16} className="text-(--color-copper)" />
+                Cotizaciones
+                {quoteHistory && quoteHistory.length > 0 && (
+                  <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
+                    {quoteHistory.length}
+                  </span>
+                )}
+              </h2>
+              <Link
+                href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
+                className="btn btn-ghost btn-sm"
+              >
+                <Plus size={13} /> Nueva
+              </Link>
+            </div>
+            {quoteHistory && quoteHistory.length > 0 ? (
+              <ul className="space-y-2">
+                {quoteHistory.map((q) => {
+                  type QVehicle = { id: string; name: string; lot: string } | null;
+                  const qv = (Array.isArray(q.vehicle) ? q.vehicle[0] : q.vehicle) as QVehicle;
+                  return (
+                    <li
+                      key={q.id}
+                      className="flex items-center justify-between gap-3 rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {(q.title as string | null) ?? qv?.name ?? "Sin título"}
+                          {q.kind === "final" && (
+                            <span className="ml-1.5 badge badge-pine text-[10px]">Final</span>
+                          )}
+                        </p>
+                        <p className="text-xs text-(--color-ink-faint)">
+                          {relativeTime(q.created_at as string)}
+                          {qv ? ` · ${qv.name}` : ""}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="text-sm font-semibold">{fmtUsd(q.computed_total_usd_blue as number)}</p>
+                        <p className="text-xs text-(--color-ink-soft)">{fmtBob(q.computed_total_bob as number)}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-(--color-ink-faint)">Sin cotizaciones para este lead.</p>
             )}
           </Card>
         </div>

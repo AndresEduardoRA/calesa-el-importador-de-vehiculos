@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
   ChevronRight,
   Eye,
@@ -54,9 +54,14 @@ interface VehicleSectionProps {
   pendingAuctionUrl: string | null;
   scrapingDone: boolean;
   scrapingStatus: "idle" | "loading" | "done" | "error";
+  scrapingError?: string | null;
+  scrapingPartial?: boolean;
   onTitleChange: (value: string) => void;
   onSelectVehicle: (vehicle: SearchResult) => void;
   onStartScraping: () => void;
+  onRetryAll?: () => void;
+  onRetryInfo?: () => void;
+  onRetryImages?: () => void;
   onOpenManual: () => void;
   onUnlinkVehicle: () => void;
   onEditVehicle: () => void;
@@ -79,9 +84,14 @@ export function VehicleSection({
   pendingAuctionUrl,
   scrapingDone,
   scrapingStatus,
+  scrapingError,
+  scrapingPartial,
   onTitleChange,
   onSelectVehicle,
   onStartScraping,
+  onRetryAll,
+  onRetryInfo,
+  onRetryImages,
   onOpenManual,
   onUnlinkVehicle,
   onEditVehicle,
@@ -94,6 +104,20 @@ export function VehicleSection({
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Retry countdown — 5 seconds after a scraping error/partial
+  const [retryCountdown, setRetryCountdown] = useState(0);
+  useEffect(() => {
+    if (scrapingStatus === "error" || (scrapingStatus === "loading")) {
+      if (scrapingStatus === "error") setRetryCountdown(5);
+      return;
+    }
+  }, [scrapingStatus]);
+  useEffect(() => {
+    if (retryCountdown <= 0) return;
+    const t = setTimeout(() => setRetryCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [retryCountdown]);
 
   function handleWriteTitleOnly() {
     onTitleChange(""); // clears pendingAuctionUrl, search results
@@ -435,9 +459,47 @@ export function VehicleSection({
           </div>
         )}
         {scrapingStatus === "error" && (
-          <div className="mt-3 rounded-lg border border-(--color-rust)/30 bg-(--color-rust)/5 p-3 space-y-2">
-            <p className="text-sm text-(--color-rust)">No se pudo importar el vehículo.</p>
-            <div className="flex flex-wrap gap-2">
+          <div className="mt-3 rounded-lg border border-(--color-rust)/30 bg-(--color-rust)/5 p-3 space-y-3">
+            <p className="text-sm font-medium text-(--color-rust)">
+              {scrapingError ?? "No se pudo importar el vehículo."}
+            </p>
+            {retryCountdown > 0 ? (
+              <p className="text-xs text-(--color-ink-faint)">
+                Reintentar disponible en {retryCountdown}s…
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {onRetryAll && (
+                  <button
+                    type="button"
+                    onClick={onRetryAll}
+                    className="btn btn-copper btn-sm gap-1.5"
+                  >
+                    <Loader2 size={12} className="hidden" />
+                    Reintentar todo
+                  </button>
+                )}
+                {onRetryInfo && (
+                  <button
+                    type="button"
+                    onClick={onRetryInfo}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  >
+                    Solo información
+                  </button>
+                )}
+                {onRetryImages && (
+                  <button
+                    type="button"
+                    onClick={onRetryImages}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  >
+                    Solo imágenes
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 border-t border-(--color-rust)/20 pt-2">
               <button
                 type="button"
                 onClick={handleWriteTitleOnly}
@@ -454,6 +516,21 @@ export function VehicleSection({
                 Crear manualmente
               </button>
             </div>
+          </div>
+        )}
+        {/* Partial: info OK but images failed */}
+        {scrapingStatus === "done" && scrapingPartial && !linkedVehicle && (
+          <div className="mt-3 rounded-lg border border-orange-300/50 bg-orange-50/50 px-3 py-2 text-xs text-orange-700 dark:border-orange-700/40 dark:bg-orange-900/10 dark:text-orange-400">
+            Información importada, pero no se cargaron las imágenes.{" "}
+            {onRetryImages && retryCountdown === 0 && (
+              <button
+                type="button"
+                onClick={onRetryImages}
+                className="underline hover:no-underline"
+              >
+                Reintentar imágenes
+              </button>
+            )}
           </div>
         )}
 

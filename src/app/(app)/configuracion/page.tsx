@@ -9,7 +9,7 @@ import {
   addTransition,
   removeTransition,
 } from "./actions";
-import type { AppSettings, StateRow, StateTransition } from "@/types/database";
+import type { AppSettings } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +24,8 @@ export default async function ConfiguracionPage() {
     { data: vTrans },
   ] = await Promise.all([
     supabase.from("app_settings").select("*").eq("id", 1).maybeSingle<AppSettings>(),
-    supabase.from("vehicle_states").select("*").order("sort_order").returns<StateRow[]>(),
-    supabase.from("vehicle_state_transitions").select("*").returns<StateTransition[]>(),
+    supabase.from("vehicle_states").select("*").order("sort_order").returns<{ id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[]>(),
+    supabase.from("vehicle_state_transitions").select("*").returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
   ]);
 
   return (
