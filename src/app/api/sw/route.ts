@@ -45,6 +45,37 @@ self.addEventListener("fetch", (e) => {
       return cached || network;
     })
   );
+});
+
+// ── Push notifications ────────────────────────────────────────────────────
+self.addEventListener("push", (e) => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch {}
+  const title = data.title || "Nueva notificación";
+  const options = {
+    body:  data.body  || undefined,
+    icon:  "/icon-192.png",
+    badge: "/icon-192.png",
+    tag:   data.ref_id || "default",
+    data:  { ref_table: data.ref_table, ref_id: data.ref_id },
+  };
+  e.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const { ref_table, ref_id } = e.notification.data || {};
+  let url = "/notificaciones";
+  if (ref_table === "vehicles" && ref_id) url = "/vehiculos/" + ref_id;
+  else if (ref_table === "leads"    && ref_id) url = "/leads/"    + ref_id;
+  else if (ref_table === "events")             url = "/agenda";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const existing = list.find((c) => c.url.includes(self.registration.scope));
+      if (existing) { existing.focus(); existing.navigate(url); }
+      else self.clients.openWindow(url);
+    })
+  );
 });`;
 
   return new NextResponse(script, {

@@ -20,6 +20,7 @@ import {
   Clipboard,
   Image,
   Loader2,
+  Share2,
 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
@@ -36,12 +37,18 @@ const VEHICLE_TYPE_LABELS: Record<string, string> = {
   usa_chile: "USA → Chile",
 };
 
-function snapNum(snap: Record<string, unknown> | null, key: string): number | undefined {
+function snapNum(
+  snap: Record<string, unknown> | null,
+  key: string,
+): number | undefined {
   const v = snap?.[key];
   return typeof v === "number" ? v : undefined;
 }
 
-function snapStr(snap: Record<string, unknown> | null, key: string): string | undefined {
+function snapStr(
+  snap: Record<string, unknown> | null,
+  key: string,
+): string | undefined {
   const v = snap?.[key];
   return typeof v === "string" ? v : undefined;
 }
@@ -81,7 +88,8 @@ function buildVehicleText(quote: QuoteWithLinks): string {
   if (v.year) tech.push(`Año: ${v.year}`);
   if (v.color) tech.push(`Color: ${v.color}`);
   if (v.transmission) tech.push(`Transmisión: ${v.transmission}`);
-  if (v.mileage != null) tech.push(`Odómetro: ${v.mileage.toLocaleString("en-US")} mi`);
+  if (v.mileage != null)
+    tech.push(`Odómetro: ${v.mileage.toLocaleString("en-US")} mi`);
   if (v.engine_type) tech.push(`Motor: ${v.engine_type}`);
   if (v.cylinders) tech.push(`Cilindros: ${v.cylinders}`);
   if (v.drivetrain) tech.push(`Tracción: ${v.drivetrain}`);
@@ -89,98 +97,24 @@ function buildVehicleText(quote: QuoteWithLinks): string {
   if (v.primary_damage) tech.push(`Daño primario: ${v.primary_damage}`);
   if (v.secondary_damage) tech.push(`Daño secundario: ${v.secondary_damage}`);
   if (v.has_key != null) tech.push(`Llave: ${v.has_key ? "Sí" : "No"}`);
-  if (v.run_and_drive != null) tech.push(`Arranca y anda: ${v.run_and_drive ? "Sí" : "No"}`);
+  if (v.run_and_drive != null)
+    tech.push(`Arranca y anda: ${v.run_and_drive ? "Sí" : "No"}`);
   if (v.title_code) tech.push(`Título: ${v.title_code}`);
 
   if (tech.length > 0) lines.push(...tech);
   return lines.join("\n");
 }
 
-// ── Copy export card image to clipboard ───────────────────────────────────────
+// ── Unified copy hook ─────────────────────────────────────────────────────────
 
-function useCopyImage(quote: QuoteWithLinks, exportRef: React.RefObject<HTMLDivElement | null>, logoBase64: string | null) {
-  const [copying, setCopying] = useState(false);
-  const [renderForCopy, setRenderForCopy] = useState(false);
-
-  const copy = useCallback(() => {
-    if (copying) return;
-    setCopying(true);
-    setRenderForCopy(true);
-  }, [copying]);
-
-  useEffect(() => {
-    if (!renderForCopy) return;
-    let raf1: number, raf2: number;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(async () => {
-        const node = exportRef.current;
-        if (!node || node.scrollWidth === 0 || node.scrollHeight === 0) {
-          setRenderForCopy(false);
-          setCopying(false);
-          return;
-        }
-        try {
-          const dataUrl = await toPng(node, {
-            cacheBust: true,
-            pixelRatio: 2,
-            width: node.scrollWidth,
-            height: node.scrollHeight,
-          });
-          const pngResp = await fetch(dataUrl);
-          const pngBlob = await pngResp.blob();
-          if (typeof ClipboardItem !== "undefined") {
-            await navigator.clipboard.write([
-              new ClipboardItem({ "image/png": pngBlob }),
-            ]);
-            toast.success("Imagen copiada");
-          } else {
-            toast.error("Tu navegador no soporta copiar imágenes");
-          }
-        } catch {
-          toast.error("No se pudo copiar la imagen");
-        } finally {
-          setRenderForCopy(false);
-          setCopying(false);
-        }
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderForCopy]);
-
-  return { copy, copying, renderForCopy };
-}
-
-// ── Copy vehicle text to clipboard ────────────────────────────────────────────
-
-function useCopyText(quote: QuoteWithLinks) {
-  const [copying, setCopying] = useState(false);
-
-  const copy = useCallback(async () => {
-    if (copying) return;
-    setCopying(true);
-    try {
-      const text = buildVehicleText(quote);
-      await navigator.clipboard.writeText(text);
-      toast.success("Texto copiado");
-    } catch {
-      toast.error("No se pudo copiar el texto");
-    } finally {
-      setCopying(false);
-    }
-  }, [copying, quote]);
-
-  return { copy, copying };
-}
-
-// ── Combined hook used by the accordion item ─────────────────────────────────
+type CopyMode = "img" | "txt" | "both" | null;
 
 function useCopyVehicle(quote: QuoteWithLinks) {
   const exportRef = useRef<HTMLDivElement>(null);
   const [logoBase64, setLogoBase64] = useState<string | null>(null);
+  const [copyMode, setCopyMode] = useState<CopyMode>(null);
+  const [copying, setCopying] = useState(false);
+  const [renderForCopy, setRenderForCopy] = useState(false);
 
   useEffect(() => {
     fetch("/img/logo-text.png")
@@ -193,12 +127,103 @@ function useCopyVehicle(quote: QuoteWithLinks) {
       .catch(() => {});
   }, []);
 
-  const img = useCopyImage(quote, exportRef, logoBase64);
-  const txt = useCopyText(quote);
+  const copyImg = useCallback(() => {
+    if (copying) return;
+    setCopying(true);
+    setCopyMode("img");
+    setRenderForCopy(true);
+  }, [copying]);
 
-  const renderForCopy = img.renderForCopy;
+  const copyTxt = useCallback(async () => {
+    if (copying) return;
+    setCopying(true);
+    try {
+      await navigator.clipboard.writeText(buildVehicleText(quote));
+      toast.success("Texto copiado");
+    } catch {
+      toast.error("No se pudo copiar el texto");
+    } finally {
+      setCopying(false);
+    }
+  }, [copying, quote]);
 
-  return { exportRef, logoBase64, img, txt, renderForCopy };
+  useEffect(() => {
+    if (!renderForCopy) return;
+    let raf1: number, raf2: number;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(async () => {
+        const node = exportRef.current;
+        if (!node || node.scrollWidth === 0 || node.scrollHeight === 0) {
+          setRenderForCopy(false);
+          setCopying(false);
+          setCopyMode(null);
+          return;
+        }
+        try {
+          const dataUrl = await toPng(node, {
+            cacheBust: true,
+            pixelRatio: 2,
+            width: node.scrollWidth,
+            height: node.scrollHeight,
+          });
+          const pngResp = await fetch(dataUrl);
+          const pngBlob = await pngResp.blob();
+
+          if (typeof ClipboardItem === "undefined") {
+            toast.error("Tu navegador no soporta copiar imágenes");
+            return;
+          }
+
+          if (copyMode === "both") {
+            const textBlob = new Blob([buildVehicleText(quote)], {
+              type: "text/plain",
+            });
+            try {
+              await navigator.clipboard.write([
+                new ClipboardItem({
+                  "image/png": pngBlob,
+                  "text/plain": textBlob,
+                }),
+              ]);
+            } catch {
+              // Fallback: write only image if multi-type fails
+              await navigator.clipboard.write([
+                new ClipboardItem({ "image/png": pngBlob }),
+              ]);
+            }
+            toast.success(
+              "Imagen y texto copiados — pega la imagen primero, luego el texto",
+            );
+          } else {
+            await navigator.clipboard.write([
+              new ClipboardItem({ "image/png": pngBlob }),
+            ]);
+            toast.success("Imagen copiada");
+          }
+        } catch {
+          toast.error("No se pudo copiar");
+        } finally {
+          setRenderForCopy(false);
+          setCopying(false);
+          setCopyMode(null);
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renderForCopy, copyMode]);
+
+  return {
+    exportRef,
+    logoBase64,
+    copying,
+    renderForCopy,
+    copyImg,
+    copyTxt,
+  };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -221,17 +246,30 @@ export function QuoteAccordionItem({
   onDelete?: (quoteId: string) => ActionResult;
 }) {
   const [open, setOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reportSaving, setReportSaving] = useState(false);
-  const [confirming, setConfirming] = useState<"hide" | "invalidate" | "delete" | null>(null);
+  const [confirming, setConfirming] = useState<
+    "hide" | "invalidate" | "delete" | null
+  >(null);
   const [actionSaving, setActionSaving] = useState(false);
 
   const exportData: QuoteExportData = buildExportData(quote);
-  const { exportRef, logoBase64, img: imgCopy, txt: txtCopy, renderForCopy } = useCopyVehicle(quote);
+  const {
+    exportRef,
+    logoBase64,
+    copying,
+    renderForCopy,
+    copyImg,
+    copyTxt,
+  } = useCopyVehicle(quote);
 
-  const isAdminOrOwner = currentUserRole === "owner" || currentUserRole === "admin";
+  const isAdminOrOwner =
+    currentUserRole === "owner" || currentUserRole === "admin";
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
+
+  const vehicleText = buildVehicleText(quote);
 
   const ACTION_SUCCESS: Record<string, string> = {
     hide: "Cotización ocultada",
@@ -244,10 +282,15 @@ export function QuoteAccordionItem({
     setActionSaving(true);
     let res: { ok?: boolean; error?: string } | undefined;
     if (confirming === "hide" && onHide) res = await onHide(quote.id);
-    else if (confirming === "invalidate" && onInvalidate) res = await onInvalidate(quote.id);
-    else if (confirming === "delete" && onDelete) res = await onDelete(quote.id);
+    else if (confirming === "invalidate" && onInvalidate)
+      res = await onInvalidate(quote.id);
+    else if (confirming === "delete" && onDelete)
+      res = await onDelete(quote.id);
     setActionSaving(false);
-    if (res?.error) { toast.error(res.error); return; }
+    if (res?.error) {
+      toast.error(res.error);
+      return;
+    }
     toast.success(ACTION_SUCCESS[confirming] ?? "Listo");
     setConfirming(null);
   }
@@ -262,7 +305,10 @@ export function QuoteAccordionItem({
     setReportSaving(true);
     const res = await onReport(quote.id, reportReason || null);
     setReportSaving(false);
-    if (res.error) { toast.error(res.error); return; }
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
     toast.success("Cotización reportada");
     setReporting(false);
     setReportReason("");
@@ -270,7 +316,8 @@ export function QuoteAccordionItem({
 
   const snap = quote.constants_snapshot;
   const vehicleTypeLabel = snapStr(snap, "vehicle_type")
-    ? VEHICLE_TYPE_LABELS[snapStr(snap, "vehicle_type")!] ?? snapStr(snap, "vehicle_type")
+    ? (VEHICLE_TYPE_LABELS[snapStr(snap, "vehicle_type")!] ??
+      snapStr(snap, "vehicle_type"))
     : undefined;
 
   const prefillParams = new URLSearchParams({
@@ -287,12 +334,21 @@ export function QuoteAccordionItem({
     transfer_percent: String(quote.transfer_percent),
   });
   const snapFields: Array<[string, string]> = [
-    "gasoline_dp_factor", "flete", "sure_percent",
-    "gto_pto", "gto_garage", "utility",
-    "ga_percent", "iva_percent", "ice_percent",
-    "policy_garage_invoice", "policy_agencia", "policy_gas_and_sao",
-    "policy_sales_invoice", "policy_storage",
-  ].flatMap(k => {
+    "gasoline_dp_factor",
+    "flete",
+    "sure_percent",
+    "gto_pto",
+    "gto_garage",
+    "utility",
+    "ga_percent",
+    "iva_percent",
+    "ice_percent",
+    "policy_garage_invoice",
+    "policy_agencia",
+    "policy_gas_and_sao",
+    "policy_sales_invoice",
+    "policy_storage",
+  ].flatMap((k) => {
     const v = snapNum(snap, k);
     return v !== undefined ? [[k, String(v)] as [string, string]] : [];
   });
@@ -307,7 +363,8 @@ export function QuoteAccordionItem({
     prefillParams.set("vehicle_id", quote.vehicle.id);
     prefillParams.set("vehicle_name", quote.vehicle.name);
     prefillParams.set("vehicle_lot", quote.vehicle.lot);
-    if (quote.vehicle.image_url) prefillParams.set("vehicle_image", quote.vehicle.image_url);
+    if (quote.vehicle.image_url)
+      prefillParams.set("vehicle_image", quote.vehicle.image_url);
   }
   if (quote.lead) {
     prefillParams.set("lead_id", quote.lead.id);
@@ -315,10 +372,12 @@ export function QuoteAccordionItem({
   }
 
   const isFinal = quote.kind === "final";
-  const hasInvoice = isFinal && (
-    quote.invoice_number || quote.invoice_date ||
-    quote.invoice_amount_usd != null || quote.invoice_url
-  );
+  const hasInvoice =
+    isFinal &&
+    (quote.invoice_number ||
+      quote.invoice_date ||
+      quote.invoice_amount_usd != null ||
+      quote.invoice_url);
 
   return (
     <>
@@ -346,17 +405,25 @@ export function QuoteAccordionItem({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               {(quote.title ?? quote.vehicle?.name) ? (
-                <span className="truncate font-semibold leading-snug">{quote.title ?? quote.vehicle!.name}</span>
+                <span className="truncate font-semibold leading-snug">
+                  {quote.title ?? quote.vehicle!.name}
+                </span>
               ) : (
-                <span className="text-sm text-(--color-ink-faint) italic">Sin título</span>
+                <span className="text-sm text-(--color-ink-faint) italic">
+                  Sin título
+                </span>
               )}
               {quote.vehicle?.year && (
                 <span className="badge shrink-0">{quote.vehicle.year}</span>
               )}
               {vehicleTypeLabel && (
-                <span className="badge badge-copper shrink-0 text-[11px]">{vehicleTypeLabel}</span>
+                <span className="badge badge-copper shrink-0 text-[11px]">
+                  {vehicleTypeLabel}
+                </span>
               )}
-              <span className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}>
+              <span
+                className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}
+              >
                 {STATUS_LABEL[quote.status] ?? quote.status}
               </span>
               {quote.kind === "final" && (
@@ -375,6 +442,17 @@ export function QuoteAccordionItem({
               {relativeTime(quote.created_at)}
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShareOpen(true);
+            }}
+            className="btn btn-ghost btn-sm"
+          >
+            <Share2 size={13} /> Compartir
+          </button>
 
           <div className="shrink-0 text-right">
             <p className="text-sm font-semibold tabular-nums">
@@ -421,7 +499,9 @@ export function QuoteAccordionItem({
                     {quote.invoice_amount_usd != null && (
                       <div className="flex items-baseline justify-between gap-4">
                         <dt className="text-(--color-ink-soft)">Monto</dt>
-                        <dd className="tabular-nums font-medium">{fmtUsd(quote.invoice_amount_usd)}</dd>
+                        <dd className="tabular-nums font-medium">
+                          {fmtUsd(quote.invoice_amount_usd)}
+                        </dd>
                       </div>
                     )}
                     {quote.invoice_url && (
@@ -442,7 +522,9 @@ export function QuoteAccordionItem({
                     )}
                   </dl>
                 ) : (
-                  <p className="text-sm text-(--color-ink-faint) italic">Sin datos de invoice.</p>
+                  <p className="text-sm text-(--color-ink-faint) italic">
+                    Sin datos de invoice.
+                  </p>
                 )}
               </div>
             )}
@@ -482,43 +564,20 @@ export function QuoteAccordionItem({
                 <Copy size={13} /> Cotizar de nuevo
               </Link>
               <QuoteDownloadButton data={exportData} />
-              {/* Copy export card image */}
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); imgCopy.copy(); }}
-                disabled={imgCopy.copying}
-                className="btn btn-ghost btn-sm"
-                title="Copiar imagen de cotización"
-              >
-                {imgCopy.copying ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Image size={13} />
+              {onReport &&
+                quote.status === "active" &&
+                currentUserId !== quote.created_by && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReporting(true);
+                      setConfirming(null);
+                    }}
+                    className="btn btn-ghost btn-sm text-(--color-rust)"
+                  >
+                    <Flag size={13} /> Reportar
+                  </button>
                 )}
-              </button>
-              {/* Copy vehicle text to clipboard */}
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); txtCopy.copy(); }}
-                disabled={txtCopy.copying}
-                className="btn btn-ghost btn-sm"
-                title="Copiar texto del vehículo"
-              >
-                {txtCopy.copying ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Clipboard size={13} />
-                )}
-              </button>
-              {onReport && quote.status === "active" && currentUserId !== quote.created_by && (
-                <button
-                  type="button"
-                  onClick={() => { setReporting(true); setConfirming(null); }}
-                  className="btn btn-ghost btn-sm text-(--color-rust)"
-                >
-                  <Flag size={13} /> Reportar
-                </button>
-              )}
               {onHide && isAdminOrOwner && quote.status !== "hidden" && (
                 <button
                   type="button"
@@ -550,22 +609,134 @@ export function QuoteAccordionItem({
           </div>
         )}
 
-        {/* Confirm modal */}
+        {/* ── Share modal ── */}
+        <Modal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          title="Compartir cotización"
+          size="lg"
+          noPadding
+        >
+          <div className="flex min-h-0 flex-1 flex-col">
+            {/* WhatsApp-style chat preview */}
+            <div
+              className="min-h-0 flex-1 overflow-y-auto"
+              style={{ background: "#e5ddd5" }}
+            >
+              {/* WA header */}
+              <div
+                className="sticky top-0 z-10 flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white"
+                style={{ background: "#075e54" }}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">
+                  W
+                </span>
+                <span className="truncate">
+                  Whatsapp
+                </span>
+              </div>
+
+              <div className="flex flex-col items-end gap-3 p-4">
+                {/* Image message bubble */}
+                <div
+                  className="w-full max-w-xl rounded-xl rounded-tr-sm px-3 pb-2 pt-3 shadow-sm"
+                  style={{ background: "#dcf8c6" }}
+                >
+                  <p
+                    className="mb-2 text-[10px] font-semibold"
+                    style={{ color: "#075e54" }}
+                  >
+                    Asesor
+                  </p>
+                  <div className="overflow-x-auto rounded-lg">
+                    <QuoteExportCard
+                      data={{ ...exportData, logoUrl: logoBase64 }}
+                    />
+                  </div>
+                  <p
+                    className="mt-1 text-right text-[10px]"
+                    style={{ color: "#888" }}
+                  >
+                    ✓✓
+                  </p>
+                </div>
+
+                {/* Text message bubble */}
+                <div
+                  className="w-full max-w-sm rounded-xl rounded-tr-sm px-3 py-2 shadow-sm"
+                  style={{ background: "#dcf8c6" }}
+                >
+                  <pre
+                    className="whitespace-pre-wrap wrap-break-word font-sans text-xs leading-relaxed"
+                    style={{ color: "#111" }}
+                  >
+                    {vehicleText}
+                  </pre>
+                  <p
+                    className="mt-1 text-right text-[10px]"
+                    style={{ color: "#888" }}
+                  >
+                    ✓✓
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex shrink-0 flex-col gap-2 border-t border-(--color-line) bg-(--color-surface) p-4">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={copyImg}
+                  disabled={copying}
+                  className="btn btn-primary btn-sm flex-1"
+                >
+                  {copying ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Image size={13} />
+                  )}
+                  Copiar imagen
+                </button>
+                <button
+                  type="button"
+                  onClick={copyTxt}
+                  disabled={copying}
+                  className="btn btn-ghost btn-sm flex-1"
+                >
+                  {copying ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Clipboard size={13} />
+                  )}
+                  Copiar texto
+                </button>
+              </div>
+            </div>
+          </div>
+        </Modal>
+
+        {/* ── Confirm modal ── */}
         <Modal
           open={!!confirming}
           onClose={() => setConfirming(null)}
           title={
-            confirming === "hide" ? "Ocultar cotización" :
-            confirming === "invalidate" ? "Invalidar cotización" :
-            "Eliminar cotización"
+            confirming === "hide"
+              ? "Ocultar cotización"
+              : confirming === "invalidate"
+                ? "Invalidar cotización"
+                : "Eliminar cotización"
           }
           size="sm"
         >
           <div className="space-y-4">
             <p className="text-sm text-(--color-ink-soft)">
-              {confirming === "hide" && "La cotización quedará oculta para los asesores. Podrás reactivarla después."}
-              {confirming === "invalidate" && "La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos."}
-              {confirming === "delete" && "Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer."}
+              {confirming === "hide" &&
+                "La cotización quedará oculta para los asesores. Podrás reactivarla después."}
+              {confirming === "invalidate" &&
+                "La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos."}
+              {confirming === "delete" &&
+                "Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer."}
             </p>
             <div className="flex gap-2">
               <button
@@ -573,9 +744,15 @@ export function QuoteAccordionItem({
                 onClick={handleConfirm}
                 disabled={actionSaving}
                 className="btn btn-sm"
-                style={confirming === "delete" ? { background: "var(--color-rust)", color: "#fff" } : undefined}
+                style={
+                  confirming === "delete"
+                    ? { background: "var(--color-rust)", color: "#fff" }
+                    : undefined
+                }
               >
-                {actionSaving ? <Loader2 size={13} className="inline animate-spin" /> : null}
+                {actionSaving ? (
+                  <Loader2 size={13} className="inline animate-spin" />
+                ) : null}
                 {actionSaving ? "…" : "Confirmar"}
               </button>
               <button
@@ -589,16 +766,20 @@ export function QuoteAccordionItem({
           </div>
         </Modal>
 
-        {/* Report modal */}
+        {/* ── Report modal ── */}
         <Modal
           open={reporting}
-          onClose={() => { setReporting(false); setReportReason(""); }}
+          onClose={() => {
+            setReporting(false);
+            setReportReason("");
+          }}
           title="Reportar cotización"
           size="sm"
         >
           <div className="space-y-3">
             <p className="text-sm text-(--color-ink-soft)">
-              Indica si esta cotización tiene datos incorrectos o desactualizados.
+              Indica si esta cotización tiene datos incorrectos o
+              desactualizados.
             </p>
             <input
               type="text"
@@ -616,12 +797,17 @@ export function QuoteAccordionItem({
                 className="btn btn-sm"
                 style={{ background: "var(--color-rust)", color: "#fff" }}
               >
-                {reportSaving ? <Loader2 size={13} className="inline animate-spin" /> : null}
+                {reportSaving ? (
+                  <Loader2 size={13} className="inline animate-spin" />
+                ) : null}
                 Confirmar reporte
               </button>
               <button
                 type="button"
-                onClick={() => { setReporting(false); setReportReason(""); }}
+                onClick={() => {
+                  setReporting(false);
+                  setReportReason("");
+                }}
                 className="btn btn-ghost btn-sm"
               >
                 Cancelar
@@ -632,17 +818,25 @@ export function QuoteAccordionItem({
       </div>
 
       {/* Off-screen export card rendered for clipboard capture */}
-      {renderForCopy && typeof document !== "undefined" && createPortal(
-        <div
-          aria-hidden="true"
-          style={{ position: "fixed", top: 0, left: -10000, pointerEvents: "none", zIndex: -1 }}
-        >
-          <div ref={exportRef}>
-            <QuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
-          </div>
-        </div>,
-        document.body
-      )}
+      {renderForCopy &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              position: "fixed",
+              top: 0,
+              left: -10000,
+              pointerEvents: "none",
+              zIndex: -1,
+            }}
+          >
+            <div ref={exportRef}>
+              <QuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
