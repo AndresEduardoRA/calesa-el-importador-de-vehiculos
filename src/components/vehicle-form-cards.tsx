@@ -64,8 +64,15 @@ interface Props {
 }
 
 const WARN_KEYS = [
-  "year", "mileage", "engine_type", "color", "transmission",
-  "title_code", "run_and_drive", "primary_damage", "has_key",
+  "year",
+  "mileage",
+  "engine_type",
+  "color",
+  "transmission",
+  "title_code",
+  "run_and_drive",
+  "primary_damage",
+  "has_key",
 ] as const;
 
 // ─── Image gallery ────────────────────────────────────────────────────────────
@@ -82,7 +89,9 @@ type ImageKey = (typeof IMAGE_KEYS)[number];
 
 function SlotThumbnail({ url }: { url: string }) {
   const [err, setErr] = useState(false);
-  useEffect(() => { setErr(false); }, [url]);
+  useEffect(() => {
+    setErr(false);
+  }, [url]);
 
   return (
     <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-(--color-line) bg-(--color-surface-2)">
@@ -103,7 +112,9 @@ function SlotThumbnail({ url }: { url: string }) {
 
 function SlotPreview({ url }: { url: string }) {
   const [err, setErr] = useState(false);
-  useEffect(() => { setErr(false); }, [url]);
+  useEffect(() => {
+    setErr(false);
+  }, [url]);
 
   if (!url || err) return null;
 
@@ -132,7 +143,11 @@ interface ImageGalleryProps {
   onClearError?: (key: string) => void;
 }
 
-function ImageGallery({ defaults, fieldErrors = {}, onClearError }: ImageGalleryProps) {
+function ImageGallery({
+  defaults,
+  fieldErrors = {},
+  onClearError,
+}: ImageGalleryProps) {
   const [images, setImages] = useState<string[]>([
     defaults.image_url ?? "",
     defaults.image_url_2 ?? "",
@@ -141,7 +156,8 @@ function ImageGallery({ defaults, fieldErrors = {}, onClearError }: ImageGallery
     defaults.image_url_5 ?? "",
   ]);
 
-  const { image_url, image_url_2, image_url_3, image_url_4, image_url_5 } = defaults;
+  const { image_url, image_url_2, image_url_3, image_url_4, image_url_5 } =
+    defaults;
   useEffect(() => {
     setImages([
       image_url ?? "",
@@ -160,10 +176,17 @@ function ImageGallery({ defaults, fieldErrors = {}, onClearError }: ImageGallery
   const dragFrom = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
 
-  const update = useCallback((i: number, val: string) => {
-    setImages((prev) => { const n = [...prev]; n[i] = val; return n; });
-    onClearError?.(IMAGE_KEYS[i]);
-  }, [onClearError]);
+  const update = useCallback(
+    (i: number, val: string) => {
+      setImages((prev) => {
+        const n = [...prev];
+        n[i] = val;
+        return n;
+      });
+      onClearError?.(IMAGE_KEYS[i]);
+    },
+    [onClearError],
+  );
 
   function moveUp(i: number) {
     if (i === 0) return;
@@ -248,7 +271,7 @@ function ImageGallery({ defaults, fieldErrors = {}, onClearError }: ImageGallery
         const isPrimary = i === 0;
         const isEmpty = !url;
         const isEditing = editIdx === i;
-        const hasError = !!(fieldErrors[IMAGE_KEYS[i]]);
+        const hasError = !!fieldErrors[IMAGE_KEYS[i]];
 
         return (
           <div
@@ -278,11 +301,17 @@ function ImageGallery({ defaults, fieldErrors = {}, onClearError }: ImageGallery
                   type="url"
                   value={editVal}
                   onChange={(e) => setEditVal(e.target.value)}
-                  className={cn("input w-full text-sm", hasError && "border-(--color-rust)")}
+                  className={cn(
+                    "input w-full text-sm",
+                    hasError && "border-(--color-rust)",
+                  )}
                   placeholder="https://cs.copart.com/…"
                   autoFocus
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") { e.preventDefault(); commitEdit(i); }
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitEdit(i);
+                    }
                     if (e.key === "Escape") setEditIdx(null);
                   }}
                 />
@@ -463,7 +492,8 @@ export function VehicleFormCards({
 
   const combinedYearError = fieldErrors.year || localYearError || undefined;
 
-  const showIncompleteBanner = warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0;
+  const showIncompleteBanner =
+    warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0;
 
   return (
     <>
@@ -574,7 +604,8 @@ export function VehicleFormCards({
       <Card className="p-6">
         <h2 className="mb-1 font-semibold">Imágenes</h2>
         <p className="mb-4 text-xs text-(--color-text-muted)">
-          Arrastra para reordenar · ★ para cambiar la principal · máximo 5 imágenes
+          Arrastra para reordenar · ★ para cambiar la principal · máximo 5
+          imágenes
         </p>
         <ImageGallery
           defaults={defaults}
@@ -643,8 +674,8 @@ export function VehicleFormCards({
             <input
               name="fuel_type"
               defaultValue={defaults.fuel_type}
+              className={selectWarnCls("fuel_type")}
               placeholder="Gasoline, Electric, Hybrid…"
-              className="input"
             />
           </Field>
           <Field label="¿Tiene llave?">

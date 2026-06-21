@@ -91,14 +91,14 @@ function buildVehicleText(quote: QuoteWithLinks): string {
   if (v.mileage != null)
     tech.push(`Odómetro: ${v.mileage.toLocaleString("en-US")} mi`);
   if (v.engine_type) tech.push(`Motor: ${v.engine_type}`);
-  if (v.cylinders) tech.push(`Cilindros: ${v.cylinders}`);
+  // if (v.cylinders) tech.push(`Cilindros: ${v.cylinders}`);
   if (v.drivetrain) tech.push(`Tracción: ${v.drivetrain}`);
   if (v.fuel_type) tech.push(`Combustible: ${v.fuel_type}`);
-  if (v.primary_damage) tech.push(`Daño primario: ${v.primary_damage}`);
-  if (v.secondary_damage) tech.push(`Daño secundario: ${v.secondary_damage}`);
+  // if (v.primary_damage) tech.push(`Daño primario: ${v.primary_damage}`);
+  // if (v.secondary_damage) tech.push(`Daño secundario: ${v.secondary_damage}`);
   if (v.has_key != null) tech.push(`Llave: ${v.has_key ? "Sí" : "No"}`);
   if (v.run_and_drive != null)
-    tech.push(`Arranca y anda: ${v.run_and_drive ? "Sí" : "No"}`);
+    tech.push(`Run and drive: ${v.run_and_drive ? "Sí" : "No"}`);
   if (v.title_code) tech.push(`Título: ${v.title_code}`);
 
   if (tech.length > 0) lines.push(...tech);

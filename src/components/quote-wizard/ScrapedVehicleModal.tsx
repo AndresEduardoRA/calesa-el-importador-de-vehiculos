@@ -22,7 +22,7 @@ function scrapedToDefaults(lot: string, data?: CopartScrapedData): VehicleFormDe
     engine_type: data.engine_type,
     cylinders: data.cylinders,
     drivetrain: data.drivetrain,
-    fuel_type: data.fuel_type,
+    fuel_type: data.fuel_type?.toLowerCase() === "gas" ? "gasolina" : data.fuel_type,
     has_key: data.has_key != null ? String(data.has_key) : undefined,
     title_code: data.title_code,
     run_and_drive: data.run_and_drive != null ? String(data.run_and_drive) : undefined,

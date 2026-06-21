@@ -7,6 +7,11 @@ import { computeQuote, quoteInsertRow, type QuoteInputs } from "@/lib/quote";
 import type { CopartScrapedData } from "@/app/(app)/vehiculos/actions-copart";
 import type { LeadSafe, Vehicle } from "@/types/database";
 
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+const normFuel = (v: string | null) =>
+  v?.toLowerCase() === "gas" ? "gasolina" : v;
+
 // ── Save quote ──────────────────────────────────────────────────────────────
 
 export async function saveQuote(
@@ -135,7 +140,7 @@ export async function createVehicleFromScrapedData(
       location: scraped.location ?? null,
       engine_type: scraped.engine_type ?? null,
       drivetrain: scraped.drivetrain ?? null,
-      fuel_type: scraped.fuel_type ?? null,
+      fuel_type: normFuel(scraped.fuel_type ?? null),
       title_code: scraped.title_code ?? null,
       run_and_drive: scraped.run_and_drive ?? null,
       image_url: scraped.images?.[0] ?? null,
@@ -294,7 +299,7 @@ export async function updateVehicleFromForm(
       engine_type: fd("engine_type"),
       cylinders: fd("cylinders"),
       drivetrain: fd("drivetrain"),
-      fuel_type: fd("fuel_type"),
+      fuel_type: normFuel(fd("fuel_type")),
       has_key: hasKey,
       title_code: fd("title_code"),
       run_and_drive: runAndDrive,
@@ -370,7 +375,7 @@ export async function createVehicleFromForm(
       engine_type: fd("engine_type"),
       cylinders: fd("cylinders"),
       drivetrain: fd("drivetrain"),
-      fuel_type: fd("fuel_type"),
+      fuel_type: normFuel(fd("fuel_type")),
       has_key: hasKey,
       title_code: fd("title_code"),
       run_and_drive: runAndDrive,

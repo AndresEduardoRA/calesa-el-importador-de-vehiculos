@@ -13,6 +13,7 @@ function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
   if (!v) return {};
   const toLocal = (iso?: string | null) =>
     iso ? new Date(iso).toISOString().slice(0, 16) : "";
+  console.log("v", v)
   return {
     lot: v.lot ?? "",
     name: v.name ?? "",
@@ -23,7 +24,7 @@ function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
     location: v.location ?? "",
     engine_type: v.engine_type ?? "",
     drivetrain: v.drivetrain ?? "",
-    fuel_type: v.fuel_type ?? "",
+    fuel_type: v.fuel_type?.toLowerCase() == "gas" ? "Gasolina" : (v.fuel_type ?? ""),
     title_code: v.title_code ?? "",
     run_and_drive: v.run_and_drive != null ? String(v.run_and_drive) : "false",
     image_url: v.image_url ?? "",

@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const normFuel = (v: string | null) =>
+  v?.toLowerCase() == "gas" ? "gasolina" : v;
+
 // ─── Form helpers ─────────────────────────────────────────────────────────────
 
 function s(v: FormDataEntryValue | null): string | null {
@@ -43,7 +48,7 @@ export async function createVehicle(formData: FormData) {
     engine_type: s(formData.get("engine_type")),
     cylinders: s(formData.get("cylinders")),
     drivetrain: s(formData.get("drivetrain")),
-    fuel_type: s(formData.get("fuel_type")),
+    fuel_type: normFuel(s(formData.get("fuel_type"))),
     has_key: b(formData.get("has_key")),
     title_code: s(formData.get("title_code")),
     run_and_drive: b(formData.get("run_and_drive")),
@@ -108,7 +113,7 @@ export async function updateVehicle(id: string, formData: FormData) {
       engine_type: s(formData.get("engine_type")),
       cylinders: s(formData.get("cylinders")),
       drivetrain: s(formData.get("drivetrain")),
-      fuel_type: s(formData.get("fuel_type")),
+      fuel_type: normFuel(s(formData.get("fuel_type"))),
       has_key: b(formData.get("has_key")),
       title_code: s(formData.get("title_code")),
       run_and_drive: b(formData.get("run_and_drive")),
