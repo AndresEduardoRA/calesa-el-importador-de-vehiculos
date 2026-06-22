@@ -30,6 +30,8 @@ export type QuoteGroup = {
   exchangeColor?: "yellow" | "green";
   /** Color de la celda de plazo (solo relevante para accent "parallel") */
   plazoColor?: "yellow" | "green";
+  /** Color de las celdas de descripción del grupo; omitido = teal oscuro */
+  descAccent?: "light";
 };
 
 export type QuoteExportData = {
@@ -62,16 +64,16 @@ export type QuoteExportData = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────
-// PALETA (extraída de la imagen)
+// PALETA (extraída de la imagen del nuevo diseño)
 // ─────────────────────────────────────────────────────────────────────────
-const NAVY = "#1e3a5f";
-const ORANGE = "#f5a623"; // celdas de monto y cambio "Oficial"
-const TEAL = "#31869B"; // celdas de descripción
-const GREEN = "#92D050"; // cambio/plazo "Paralelo"
-const RED = "#C0504D"; // header "Tipo $ Cambio"
-const YELLOW_DARK = "#FFFF00"; // header "Plazos Pagos" — amarillo acentuado
-const YELLOW = "#ffff99"; // celdas paralelo
-const NOTE_BG = "#1F497D"; // barra de nota
+const TEAL = "#31869b"; // título, headers de cambio/plazo, descripciones g1/g3, nota referencial
+const TEAL_LIGHT = "#4BACC6"; // descripciones g2 (logística)
+const PALE_BLUE = "#daeef3"; // fondo totalNote, garantía
+const GREEN = "#92d050"; // grupo 1 (Remate / Fees / Transferencia)
+const YELLOW = "#ffff99"; // grupo 2 (logística)
+const ORANGE = "#ffc000"; // grupo 3 (Nacionalización) y cambio "Oficial"
+const YELLOW_BRIGHT = "#FFFF00"; // fila TOTAL DÓLARES
+const MAROON = "#963634"; // fila TOTAL BOLIVIANOS
 const GRID = "#1a1a1a"; // líneas de la planilla
 const FONT = "Arial, Helvetica, sans-serif";
 
@@ -107,7 +109,7 @@ const headerCell: CSSProperties = {
 
 const titleCell: CSSProperties = {
   ...base,
-  background: NAVY,
+  background: TEAL,
   color: "#ffffff",
   fontWeight: 900,
   fontSize: 24,
@@ -117,7 +119,7 @@ const titleCell: CSSProperties = {
 
 const tipoCambioHeader: CSSProperties = {
   ...base,
-  background: RED,
+  background: TEAL,
   color: "#ffffff",
   fontWeight: 800,
   fontSize: 13,
@@ -126,8 +128,8 @@ const tipoCambioHeader: CSSProperties = {
 
 const plazosHeader: CSSProperties = {
   ...base,
-  background: YELLOW_DARK,
-  color: "#1a1a1a",
+  background: TEAL,
+  color: "#ffffff",
   fontWeight: 800,
   fontSize: 13,
   textAlign: "center",
@@ -137,7 +139,13 @@ function labelCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
   return {
     ...base,
     background:
-      accent === "yellow" ? YELLOW : accent === "green" ? GREEN : accent === "orange" ? ORANGE : "#ffffff",
+      accent === "yellow"
+        ? YELLOW
+        : accent === "green"
+          ? GREEN
+          : accent === "orange"
+            ? ORANGE
+            : "#ffffff",
     color: "#1a1a1a",
     fontSize: 17,
     fontWeight: 400,
@@ -147,7 +155,8 @@ function labelCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
 function valueCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
   return {
     ...base,
-    background: accent === "yellow" ? YELLOW : accent === "green" ? GREEN : ORANGE,
+    background:
+      accent === "yellow" ? YELLOW : accent === "green" ? GREEN : ORANGE,
     color: "#1a1a1a",
     fontSize: 16,
     fontWeight: 700,
@@ -157,18 +166,28 @@ function valueCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
   };
 }
 
-const descCell: CSSProperties = {
-  ...base,
-  background: TEAL,
-  color: "#ffffff",
-  fontSize: 12.5,
-  fontWeight: 700,
-};
-
-function exchangeCell(accent: QuoteGroup["accent"], exchangeColor?: "yellow" | "green"): CSSProperties {
+function descCellStyle(accent?: "light"): CSSProperties {
   return {
     ...base,
-    background: accent === "official" ? ORANGE : exchangeColor === "green" ? GREEN : YELLOW,
+    background: accent === "light" ? TEAL_LIGHT : TEAL,
+    color: accent === "light" ? "#1a1a1a" : "#ffffff",
+    fontSize: 12.5,
+    fontWeight: 700,
+  };
+}
+
+function exchangeCell(
+  accent: QuoteGroup["accent"],
+  exchangeColor?: "yellow" | "green",
+): CSSProperties {
+  return {
+    ...base,
+    background:
+      accent === "official"
+        ? ORANGE
+        : exchangeColor === "green"
+          ? GREEN
+          : YELLOW,
     color: "#1a1a1a",
     fontSize: 14,
     fontWeight: 800,
@@ -176,10 +195,14 @@ function exchangeCell(accent: QuoteGroup["accent"], exchangeColor?: "yellow" | "
   };
 }
 
-function plazoCellStyle(accent: QuoteGroup["accent"], plazoColor?: "yellow" | "green"): CSSProperties {
+function plazoCellStyle(
+  accent: QuoteGroup["accent"],
+  plazoColor?: "yellow" | "green",
+): CSSProperties {
   return {
     ...base,
-    background: accent === "official" ? ORANGE : plazoColor === "yellow" ? YELLOW : GREEN,
+    background:
+      accent === "official" ? ORANGE : plazoColor === "yellow" ? YELLOW : GREEN,
     color: "#1a1a1a",
     fontSize: 13,
     fontWeight: 800,
@@ -189,7 +212,7 @@ function plazoCellStyle(accent: QuoteGroup["accent"], plazoColor?: "yellow" | "g
 
 const totalLabelCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
+  background: YELLOW_BRIGHT,
   color: "#111",
   fontSize: 19,
   fontWeight: 900,
@@ -199,7 +222,7 @@ const totalLabelCell: CSSProperties = {
 
 const totalValueCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
+  background: YELLOW_BRIGHT,
   color: "#111",
   fontSize: 19,
   fontWeight: 900,
@@ -209,7 +232,7 @@ const totalValueCell: CSSProperties = {
 
 const totalNoteCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
+  background: PALE_BLUE,
   color: "#111",
   fontSize: 14,
   fontWeight: 700,
@@ -225,7 +248,7 @@ const logoCell: CSSProperties = {
 
 const noteCell: CSSProperties = {
   ...base,
-  background: NOTE_BG,
+  background: TEAL,
   color: "#ffffff",
   fontSize: 12.5,
   fontWeight: 700,
@@ -234,8 +257,8 @@ const noteCell: CSSProperties = {
 
 const bobLabelCell: CSSProperties = {
   ...base,
-  background: "#fde9c8",
-  color: "#1a1a1a",
+  background: MAROON,
+  color: "#ffffff",
   fontSize: 14,
   fontWeight: 900,
   textAlign: "center",
@@ -243,17 +266,22 @@ const bobLabelCell: CSSProperties = {
 
 const bobValueCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
-  color: "#111",
+  background: MAROON,
+  color: "#ffffff",
   fontSize: 16,
   fontWeight: 900,
   textAlign: "center",
   fontVariantNumeric: "tabular-nums",
 };
 
-const garantiaLabelCell: CSSProperties = {
+const emptyCell: CSSProperties = {
   ...base,
   background: "#ffffff",
+};
+
+const garantiaLabelCell: CSSProperties = {
+  ...base,
+  background: PALE_BLUE,
   color: "#111",
   fontSize: 13,
   fontWeight: 800,
@@ -262,7 +290,7 @@ const garantiaLabelCell: CSSProperties = {
 
 const garantiaValueCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
+  background: PALE_BLUE,
   color: "#111",
   fontSize: 16,
   fontWeight: 900,
@@ -283,69 +311,6 @@ function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
       />
     );
   }
-  return (
-    <div
-      style={{
-        display: "inline-block",
-        border: `2px solid ${NAVY}`,
-        borderRadius: 4,
-        padding: "4px 12px 6px",
-        background: "#ffffff",
-        textAlign: "center",
-        lineHeight: 1,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 5,
-          marginBottom: 3,
-        }}
-      >
-        {/* bandera Bolivia */}
-        <span style={{ display: "inline-flex", border: "1px solid #999" }}>
-          <span style={{ width: 8, height: 9, background: "#d52b1e" }} />
-          <span style={{ width: 8, height: 9, background: "#f9e300" }} />
-          <span style={{ width: 8, height: 9, background: "#007a33" }} />
-        </span>
-        <span
-          style={{
-            fontFamily: FONT,
-            fontSize: 8,
-            fontWeight: 700,
-            letterSpacing: "0.12em",
-            color: "#444",
-          }}
-        >
-          BOLIVIA
-        </span>
-      </div>
-      <div
-        style={{
-          fontFamily: "Georgia, 'Times New Roman', serif",
-          fontSize: 20,
-          fontWeight: 700,
-          fontStyle: "italic",
-          color: NAVY,
-        }}
-      >
-        El Importador
-      </div>
-      <div
-        style={{
-          fontFamily: FONT,
-          fontSize: 9,
-          fontWeight: 600,
-          letterSpacing: "0.3em",
-          color: "#c0392b",
-        }}
-      >
-        de vehículos
-      </div>
-    </div>
-  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -353,14 +318,6 @@ function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
 // ─────────────────────────────────────────────────────────────────────────
 export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
   return (
-    // <div style={{ width: 960, fontFamily: FONT, background: "#ffffff" }}>
-    //   {d.vehicleImageUrl && (
-    //     <img
-    //       src={d.vehicleImageUrl}
-    //       alt=""
-    //       style={{ width: "100%", height: 380, objectFit: "cover", display: "block" }}
-    //     />
-    //   )}
     <table
       style={{
         width: 960,
@@ -382,7 +339,13 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           <td style={headerCell}>{d.date}</td>
           <td
             colSpan={2}
-            style={{ ...headerCell, textAlign: "center", fontSize: 16 }}
+            style={{
+              ...headerCell,
+              textAlign: "center",
+              fontSize: 13,
+              whiteSpace: "normal",
+              lineHeight: 1.2,
+            }}
           >
             {d.category}
           </td>
@@ -410,15 +373,33 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         {d.groups.map((g, gi) =>
           g.items.map((it, ii) => (
             <tr key={`${gi}-${ii}`}>
-              <td style={labelCellStyle(it.valueAccent ?? g.defaultValueAccent)}>{it.label}</td>
-              <td style={valueCellStyle(it.valueAccent ?? g.defaultValueAccent)}>{fmtItem(it.value)}</td>
-              <td style={descCell}>{it.description}</td>
+              <td
+                style={labelCellStyle(it.valueAccent ?? g.defaultValueAccent)}
+              >
+                {it.label}
+              </td>
+              <td
+                style={valueCellStyle(it.valueAccent ?? g.defaultValueAccent)}
+              >
+                {fmtItem(it.value)}
+              </td>
+              <td style={descCellStyle(g.descAccent)}>{it.description}</td>
               {ii === 0 && (
                 <>
-                  <td rowSpan={g.items.length} colSpan={2} style={{ ...exchangeCell(g.accent, g.exchangeColor), textAlign: "center" }}>
+                  <td
+                    rowSpan={g.items.length}
+                    colSpan={2}
+                    style={{
+                      ...exchangeCell(g.accent, g.exchangeColor),
+                      textAlign: "center",
+                    }}
+                  >
                     {g.tipoCambio}
                   </td>
-                  <td rowSpan={g.items.length} style={plazoCellStyle(g.accent, g.plazoColor)}>
+                  <td
+                    rowSpan={g.items.length}
+                    style={plazoCellStyle(g.accent, g.plazoColor)}
+                  >
                     {g.plazo}
                   </td>
                 </>
@@ -427,27 +408,34 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           )),
         )}
 
-        {/* ── Total dólares + nota + logo ──────────────────────────────── */}
+        {/* ── Total dólares + nota + logo (nota y logo abarcan 2 filas) ── */}
         <tr>
           <td style={totalLabelCell}>TOTAL DOLARES:</td>
           <td style={totalValueCell}>{fmtUsd(d.totalUsd)}</td>
-          <td style={totalNoteCell}>{d.totalNote}</td>
-          <td colSpan={3} style={logoCell}>
+          <td rowSpan={2} style={totalNoteCell}>
+            {d.totalNote}
+          </td>
+          <td rowSpan={2} colSpan={3} style={logoCell}>
             <BrandLogo logoUrl={d.logoUrl} />
           </td>
         </tr>
 
-        {/* ── Nota referencial ─────────────────────────────────────────── */}
+        {/* ── Total bolivianos (nota/logo provienen del rowSpan superior) ─ */}
+        <tr>
+          <td style={bobLabelCell}>TOTAL BOLIVIANOS:</td>
+          <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
+        </tr>
+
+        {/* ── Nota referencial (ancho completo, fondo teal) ────────────── */}
         <tr>
           <td colSpan={6} style={noteCell}>
             {d.disclaimer}
           </td>
         </tr>
 
-        {/* ── Total bolivianos + garantía ──────────────────────────────── */}
+        {/* ── Garantía ─────────────────────────────────────────────────── */}
         <tr>
-          <td style={bobLabelCell}>TOTAL APROX. BOLIVIANOS:</td>
-          <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
+          <td colSpan={2} style={emptyCell} />
           <td colSpan={2} style={garantiaLabelCell}>
             {d.garantiaLabel}
           </td>
@@ -457,6 +445,5 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         </tr>
       </tbody>
     </table>
-    // </div>
   );
 }

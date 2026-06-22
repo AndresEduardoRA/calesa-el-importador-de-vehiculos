@@ -1,14 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { computeQuote } from "@/lib/quote";
 import type { QuoteComputed } from "@/lib/quote";
 import { QuoteExportCard } from "@/components/quote-export-card";
-import type {
-  QuoteExportData,
-  QuoteGroup,
-  QuoteLineItem,
-} from "@/components/quote-export-card";
+import { buildQuoteExportData } from "@/lib/quote-export";
 import { Modal } from "@/components/modal";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
 import { initState, makeDefaults, toQuoteInputs } from "./utils";
@@ -30,164 +26,12 @@ import { QuoteModals } from "./QuoteModals";
 
 type SelectedLead = { id: string; name: string } | null;
 
-const CATEGORIES: Record<string, string> = {
-  auto: "COTIZACIÓN AUTOS",
-  moto: "COTIZACIÓN MOTOS",
-  hybrid: "COTIZACIÓN HÍBRIDOS Y ELÉCTRICOS",
-  usa_chile: "COTIZACIÓN USA - CHILE",
-};
-
 function buildWizardPreview(
   state: WizardState,
   computed: QuoteComputed,
   asesor: string,
-): QuoteExportData {
-  const showPolicy = state.vehicleType !== "usa_chile";
-  const showDoc =
-    state.vehicleType === "auto" || state.vehicleType === "hybrid";
-  const showHybrid = state.vehicleType === "hybrid";
-  const isFinal = state.kind === "final";
-
-  const g1: QuoteLineItem[] = [
-    {
-      label: isFinal ? "Precio" : "Remate",
-      value: state.auction,
-      description: isFinal
-        ? "Costo adquirido en subasta Copart"
-        : "Probabilidad de compra en subasta",
-    },
-    ...(computed.computed_fees > 0
-      ? [
-          {
-            label: "Fees / Tarifa USA",
-            value: computed.computed_fees,
-            description: "Impuesto de Subasta USA",
-          },
-        ]
-      : []),
-    ...(computed.computed_transfer_usa > 0
-      ? [
-          {
-            label: "Transferencia a USA",
-            value: computed.computed_transfer_usa,
-            description: `Comisión ${(state.transfer_percent * 100).toFixed(1)}% (transferencia a USA)`,
-          },
-        ]
-      : []),
-  ];
-
-  const g2: QuoteLineItem[] = [
-    ...(state.crane > 0
-      ? [
-          {
-            label: "Grúa",
-            value: state.crane,
-            description: "Traslado al puerto (USA)",
-          },
-        ]
-      : []),
-    ...(showHybrid && state.hybrid_export_cost > 0
-      ? [
-          {
-            label: "Costo Export. Híbrido/Elect.",
-            value: state.hybrid_export_cost,
-            description: "Trámite en USA",
-          },
-        ]
-      : []),
-    ...(state.transport > 0
-      ? [
-          {
-            label: "Transporte",
-            value: state.transport,
-            description:
-              state.vehicleType === "usa_chile"
-                ? "USA - Chile"
-                : "USA - Chile / Chile - Bolivia (Cbba)",
-          },
-        ]
-      : []),
-    ...(state.commission > 0
-      ? [
-          {
-            label: "Comisión",
-            value: state.commission,
-            description: "Servicio de logística",
-          },
-        ]
-      : []),
-    ...(showDoc && state.documentation > 0
-      ? [
-          {
-            label: "Documentación de ingreso",
-            value: state.documentation,
-            description: "Facturas y documentos de ingreso",
-          },
-        ]
-      : []),
-  ];
-
-  const g3: QuoteLineItem[] = [
-    ...(showPolicy && computed.computed_policy > 0
-      ? [
-          {
-            label: "Póliza",
-            value:
-              computed.computed_policy +
-              computed.computed_tax_ga +
-              computed.computed_tax_ice +
-              computed.computed_tax_iva,
-            description: "Costo de la Póliza (Nacionalización)",
-            valueAccent: "orange" as const,
-          },
-        ]
-      : []),
-  ];
-
-  const groups: QuoteGroup[] = [
-    ...(g1.length > 0
-      ? [
-          {
-            items: g1,
-            tipoCambio: "Paralelo",
-            rate: state.blue_dollar,
-            plazo: "2 días",
-            accent: "parallel" as const,
-            defaultValueAccent: "yellow" as const,
-            exchangeColor: "yellow" as const,
-            plazoColor: "yellow" as const,
-          },
-        ]
-      : []),
-    ...(g2.length > 0
-      ? [
-          {
-            items: g2,
-            tipoCambio: "Paralelo",
-            rate: state.blue_dollar,
-            plazo: "7 días",
-            accent: "parallel" as const,
-            defaultValueAccent: "green" as const,
-            exchangeColor: "green" as const,
-            plazoColor: "green" as const,
-          },
-        ]
-      : []),
-    ...(g3.length > 0
-      ? [
-          {
-            items: g3,
-            tipoCambio: "Oficial",
-            rate: state.official_dollar,
-            plazo: "3½ a 4 meses",
-            accent: "official" as const,
-            defaultValueAccent: "green" as const,
-          },
-        ]
-      : []),
-  ];
-
-  return {
+) {
+  return buildQuoteExportData({
     quoteId: "preview",
     date: new Date().toLocaleDateString("es-BO", {
       weekday: "long",
@@ -195,25 +39,30 @@ function buildWizardPreview(
       month: "long",
       day: "numeric",
     }),
-    category: state.vehicleType
-      ? (CATEGORIES[state.vehicleType] ?? "COTIZACIÓN")
-      : "COTIZACIÓN",
+    vehicleType: state.vehicleType ?? undefined,
+    kind: state.kind,
     title:
       (state.title || state.linkedVehicle?.name)?.toUpperCase() ??
-      "COTIZACIÓN PERSONALIZADA",
+      "‎",
     asesor,
-    groups,
-    totalUsd: computed.computed_total_usd_blue,
-    totalBob: computed.computed_total_bob,
-    totalNote:
-      state.vehicleType === "usa_chile"
-        ? "No incluye reparación"
-        : "Todo con papeles, fuera de Aduana Nacional (No incluye reparación)",
-    disclaimer:
-      "Nota: Cotización referencial. Los valores finales dependen del resultado de la subasta y el tipo de cambio del día.",
-    garantiaLabel: "15% GARANTÍA PARA PARTICIPACIÓN:",
-    garantiaValue: Math.round(state.auction * 0.15),
-  };
+    auction: state.auction,
+    transfer_percent: state.transfer_percent,
+    crane: state.crane,
+    hybrid_export_cost: state.hybrid_export_cost,
+    transport: state.transport,
+    commission: state.commission,
+    documentation: state.documentation,
+    blue_dollar: state.blue_dollar,
+    official_dollar: state.official_dollar,
+    computed_fees: computed.computed_fees,
+    computed_transfer_usa: computed.computed_transfer_usa,
+    computed_policy: computed.computed_policy,
+    computed_tax_ga: computed.computed_tax_ga,
+    computed_tax_ice: computed.computed_tax_ice,
+    computed_tax_iva: computed.computed_tax_iva,
+    computed_total_usd_blue: computed.computed_total_usd_blue,
+    computed_total_bob: computed.computed_total_bob,
+  });
 }
 
 export function QuoteWizard({
@@ -272,6 +121,17 @@ export function QuoteWizard({
   });
 
   // ── Visibilidad de modales de ayuda ─────────────────────────────────────
+  const [logoBase64, setLogoBase64] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/img/logo-text.png")
+      .then((r) => r.blob())
+      .then((blob) => {
+        const reader = new FileReader();
+        reader.onloadend = () => setLogoBase64(reader.result as string);
+        reader.readAsDataURL(blob);
+      });
+  }, []);
+
   const [showTransportModal, setShowTransportModal] = useState(false);
   const [showFobModal, setShowFobModal] = useState(false);
   const [showTaxModal, setShowTaxModal] = useState(false);
@@ -374,7 +234,9 @@ export function QuoteWizard({
         onClose={() => setShowPreview(false)}
         title="Vista previa de la cotización"
       >
-        <QuoteExportCard data={buildWizardPreview(state, computed, asesor)} />
+        <QuoteExportCard
+          data={{ ...buildWizardPreview(state, computed, asesor), logoUrl: logoBase64 }}
+        />
       </Modal>
     </div>
   );

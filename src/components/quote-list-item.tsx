@@ -4,11 +4,8 @@ import { Car, User2 } from "lucide-react";
 import { Card } from "@/components/ui";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
-import type {
-  QuoteExportData,
-  QuoteGroup,
-  QuoteLineItem,
-} from "@/components/quote-export-card";
+import type { QuoteExportData } from "@/components/quote-export-card";
+import { buildQuoteExportData } from "@/lib/quote-export";
 
 export type QuoteWithLinks = {
   id: string;
@@ -71,214 +68,44 @@ export type QuoteWithLinks = {
   creator: { handle: string | null; full_name: string } | null;
 };
 
-// ─── helpers ──────────────────────────────────────────────────────────────
-function snapStr(
-  snap: Record<string, unknown> | null,
-  key: string,
-): string | undefined {
-  const v = snap?.[key];
-  return typeof v === "string" ? v : undefined;
-}
-
-const CATEGORIES: Record<string, string> = {
-  auto: "COTIZACIÓN AUTOS",
-  moto: "COTIZACIÓN MOTOS",
-  hybrid: "COTIZACIÓN HÍBRIDOS Y ELÉCTRICOS",
-  usa_chile: "COTIZACIÓN USA - CHILE",
-};
-
 /** Convierte un QuoteWithLinks al formato que necesita QuoteExportCard. */
 export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
   const snap = quote.constants_snapshot;
-  const vehicleType = snapStr(snap, "vehicle_type");
-  const showPolicy = vehicleType !== "usa_chile";
-  const showDoc = vehicleType === "auto" || vehicleType === "hybrid";
-  const showHybrid = vehicleType === "hybrid";
+  const vehicleType =
+    typeof snap?.["vehicle_type"] === "string" ? snap["vehicle_type"] : undefined;
 
-  const category = vehicleType
-    ? (CATEGORIES[vehicleType] ?? "COTIZACIÓN")
-    : "COTIZACIÓN";
-  const title = (quote.title ?? quote.vehicle?.name)?.toUpperCase() ?? "COTIZACIÓN PERSONALIZADA";
-  const asesor = quote.creator?.full_name ?? quote.creator?.handle ?? "—";
-  const date = new Date(quote.created_at).toLocaleDateString("es-BO", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
-  const isFinal = quote.kind === "final";
-
-  // Grupo 1 — costos de subasta (dólar paralelo, 2 días)
-  const g1: QuoteLineItem[] = [
-    {
-      label: isFinal ? "Precio" : "Remate",
-      value: quote.auction,
-      description: isFinal
-        ? "Costo adquirido en subasta Copart/IAAI"
-        : "Probabilidad de compra en subasta",
-    },
-    ...((quote.computed_fees ?? 0) > 0
-      ? [
-          {
-            label: "Fees / Tarifa USA",
-            value: quote.computed_fees!,
-            description: "Impuesto de Subasta USA",
-          },
-        ]
-      : []),
-    ...((quote.computed_transfer_usa ?? 0) > 0
-      ? [
-          {
-            label: "Transferencia a USA",
-            value: quote.computed_transfer_usa!,
-            description: `Comisión ${(quote.transfer_percent * 100).toFixed(1)}%  (transferencia a USA)`,
-          },
-        ]
-      : []),
-  ];
-
-  // Grupo 2 — logística USA (dólar paralelo, 7 días)
-  const g2: QuoteLineItem[] = [
-    ...(quote.crane > 0
-      ? [
-          {
-            label: "Grúa",
-            value: quote.crane,
-            description: "Traslado al puerto (USA)",
-          },
-        ]
-      : []),
-    ...(showHybrid && quote.hybrid_export_cost > 0
-      ? [
-          {
-            label: "Costo Export. Híbrido/Elect.",
-            value: quote.hybrid_export_cost,
-            description: "Trámite en USA",
-          },
-        ]
-      : []),
-    ...(quote.transport > 0
-      ? [
-          {
-            label: "Transporte",
-            value: quote.transport,
-            description:
-              vehicleType === "usa_chile"
-                ? "USA - Chile"
-                : "USA - Chile / Chile - Bolivia (Cbba)",
-          },
-        ]
-      : []),
-    ...(quote.commission > 0
-      ? [
-          {
-            label: "Comisión",
-            value: quote.commission,
-            description: "Servicio de logística",
-          },
-        ]
-      : []),
-    ...(showDoc && quote.documentation > 0
-      ? [
-          {
-            label: "Documentación de ingreso",
-            value: quote.documentation,
-            description: "Facturas y documentos de ingreso",
-          },
-        ]
-      : []),
-  ];
-
-  // Grupo 3 — impuestos + póliza Bolivia (dólar oficial, 3½ a 4 meses)
-  const g3: QuoteLineItem[] = [
-    // ...((quote.computed_tax_ga ?? 0) > 0
-    //   ? [{ label: "GA arancelario", value: quote.computed_tax_ga!, description: "Gravamen arancelario" }]
-    //   : []),
-    // ...((quote.computed_tax_ice ?? 0) > 0
-    //   ? [{ label: "ICE", value: quote.computed_tax_ice!, description: "Impuesto al consumo específico" }]
-    //   : []),
-    // ...((quote.computed_tax_iva ?? 0) > 0
-    //   ? [{ label: "IVA importación", value: quote.computed_tax_iva!, description: "IVA de importación" }]
-    //   : []),
-    ...(showPolicy && (quote.computed_policy ?? 0) > 0
-      ? [
-          {
-            label: "Póliza",
-            value:
-              quote.computed_policy! +
-              quote.computed_tax_ga! +
-              quote.computed_tax_ice! +
-              quote.computed_tax_iva!,
-            description: "Costo de la Póliza (Nacionalización)",
-            valueAccent: "orange" as const,
-          },
-        ]
-      : []),
-  ];
-
-  const groups: QuoteGroup[] = [
-    ...(g1.length > 0
-      ? [
-          {
-            items: g1,
-            tipoCambio: "Paralelo",
-            rate: quote.blue_dollar,
-            plazo: "2 días",
-            accent: "parallel" as const,
-            defaultValueAccent: "yellow" as const,
-            exchangeColor: "yellow" as const,
-            plazoColor: "yellow" as const,
-          },
-        ]
-      : []),
-    ...(g2.length > 0
-      ? [
-          {
-            items: g2,
-            tipoCambio: "Paralelo",
-            rate: quote.blue_dollar,
-            plazo: "7 días",
-            accent: "parallel" as const,
-            defaultValueAccent: "green" as const,
-            exchangeColor: "green" as const,
-            plazoColor: "green" as const,
-          },
-        ]
-      : []),
-    ...(g3.length > 0
-      ? [
-          {
-            items: g3,
-            tipoCambio: "Oficial",
-            rate: quote.official_dollar,
-            plazo: "3½ a 4 meses",
-            accent: "official" as const,
-            defaultValueAccent: "green" as const,
-          },
-        ]
-      : []),
-  ];
-
-  return {
+  return buildQuoteExportData({
     quoteId: quote.id,
-    // vehicleImageUrl: quote.vehicle?.image_url ?? null,
-    date,
-    category,
-    title,
-    asesor,
-    groups,
-    totalUsd: quote.computed_total_usd_blue ?? 0,
-    totalBob: quote.computed_total_bob ?? 0,
-    totalNote:
-      vehicleType === "usa_chile"
-        ? "No incluye reparación"
-        : "Todo con papeles, fuera de Aduana Nacional (No incluye reparación)",
-    disclaimer:
-      "Nota: Cotización referencial. Los valores finales dependen del resultado de la subasta y el tipo de cambio del día.",
-    garantiaLabel: "15% GARANTÍA PARA PARTICIPACIÓN:",
-    garantiaValue: Math.round(quote.auction * 0.15),
-  };
+    date: new Date(quote.created_at).toLocaleDateString("es-BO", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }),
+    vehicleType,
+    kind: quote.kind,
+    title:
+      (quote.title ?? quote.vehicle?.name)?.toUpperCase() ??
+      "‎",
+    asesor: quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+    auction: quote.auction,
+    transfer_percent: quote.transfer_percent,
+    crane: quote.crane,
+    hybrid_export_cost: quote.hybrid_export_cost,
+    transport: quote.transport,
+    commission: quote.commission,
+    documentation: quote.documentation,
+    blue_dollar: quote.blue_dollar,
+    official_dollar: quote.official_dollar,
+    computed_fees: quote.computed_fees ?? 0,
+    computed_transfer_usa: quote.computed_transfer_usa ?? 0,
+    computed_policy: quote.computed_policy ?? 0,
+    computed_tax_ga: quote.computed_tax_ga ?? 0,
+    computed_tax_ice: quote.computed_tax_ice ?? 0,
+    computed_tax_iva: quote.computed_tax_iva ?? 0,
+    computed_total_usd_blue: quote.computed_total_usd_blue ?? 0,
+    computed_total_bob: quote.computed_total_bob ?? 0,
+  });
 }
 
 export function QuoteListItem({ quote }: { quote: QuoteWithLinks }) {
