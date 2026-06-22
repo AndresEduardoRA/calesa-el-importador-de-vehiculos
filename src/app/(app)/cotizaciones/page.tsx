@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, FileText } from "lucide-react";
+import { Plus, FileText, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, EmptyState } from "@/components/ui";
@@ -35,10 +35,10 @@ const SEARCH_CAP = 500;
 export default async function CotizacionesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; status?: string; owner?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; status?: string; owner?: string; vehicle_id?: string }>;
 }) {
   const sp = await searchParams;
-  const { q, page: pageParam, status: statusFilter, owner: ownerFilter } = sp;
+  const { q, page: pageParam, status: statusFilter, owner: ownerFilter, vehicle_id: vehicleIdFilter } = sp;
   const lq = q ? normalizeSearch(q.trim()) : "";
 
   const profile = await requireProfile();
@@ -50,8 +50,45 @@ export default async function CotizacionesPage({
   let page = 1;
   let queryError: string | null = null;
 
-  if (lq) {
-    // Free-text search spans joined fields (vehicle.name, lead.full_name) so we
+  // Fetch vehicle name for the banner when filtering by vehicle_id
+  let filteredVehicleName: string | null = null;
+  let filteredVehicleLot: string | null = null;
+  if (vehicleIdFilter) {
+    const { data: vd } = await supabase
+      .from("vehicles")
+      .select("name, lot")
+      .eq("id", vehicleIdFilter)
+      .maybeSingle();
+    filteredVehicleName = vd?.name ?? null;
+    filteredVehicleLot = vd?.lot ?? null;
+  }
+
+  if (vehicleIdFilter) {
+    // Filter by specific vehicle — server-side paginated
+    page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
+    const from = (page - 1) * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+
+    let query = supabase
+      .from("quotes")
+      .select(SELECT, { count: "exact" })
+      .eq("vehicle_id", vehicleIdFilter)
+      .order("created_at", { ascending: false });
+
+    if (statusFilter) query = query.eq("status", statusFilter);
+    if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
+    if (!isAdminOrOwner && !statusFilter)
+      query = query.or(`status.neq.hidden,created_by.eq.${profile.id}`);
+
+    const { data, count, error } = await query.range(from, to);
+    if (error) {
+      queryError = error.message;
+    } else {
+      quotes = data as unknown as QuoteWithLinks[] | null;
+      total = count ?? 0;
+    }
+  } else if (lq) {
+    // Free-text search spans joined fields (vehicle.name, vehicle.lot, lead.full_name) so we
     // fetch a capped batch and filter client-side. Pagination is disabled.
     let query = supabase
       .from("quotes")
@@ -72,8 +109,10 @@ export default async function CotizacionesPage({
       quotes =
         raw?.filter((qt) => {
           const vehicle = normalizeSearch(qt.vehicle?.name ?? "");
+          const lot = normalizeSearch(qt.vehicle?.lot ?? "");
           const lead = normalizeSearch(qt.lead?.full_name ?? "");
-          return vehicle.includes(lq) || lead.includes(lq);
+          const title = normalizeSearch(qt.title ?? "");
+          return vehicle.includes(lq) || lot.includes(lq) || lead.includes(lq) || title.includes(lq);
         }) ?? null;
       total = quotes?.length ?? 0;
     }
@@ -115,8 +154,29 @@ export default async function CotizacionesPage({
         }
       />
 
+      {vehicleIdFilter && (
+        <div className="flex items-center gap-2 rounded-lg border border-(--color-copper)/30 bg-(--color-copper)/5 px-3 py-2 text-sm">
+          <span className="text-(--color-copper)">
+            Filtrando por vehículo:
+          </span>
+          <span className="font-medium">
+            {filteredVehicleName ?? "—"}
+            {filteredVehicleLot && (
+              <span className="ml-1 text-(--color-ink-faint)">· Lote {filteredVehicleLot}</span>
+            )}
+          </span>
+          <Link
+            href="/cotizaciones"
+            className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-(--color-ink-faint) hover:bg-(--color-surface-2)"
+          >
+            <X size={12} />
+            Quitar filtro
+          </Link>
+        </div>
+      )}
+
       <FilterBar
-        placeholder="Buscar por vehículo o cliente…"
+        placeholder="Buscar por vehículo, lote o cliente…"
         extraFilters={[
           {
             param: "owner",
@@ -167,7 +227,7 @@ export default async function CotizacionesPage({
               />
             ))}
           </div>
-          {!lq && (
+          {(!lq || vehicleIdFilter) && (
             <PaginationBar
               page={page}
               pageSize={PAGE_SIZE}
