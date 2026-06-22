@@ -256,14 +256,8 @@ export function QuoteAccordionItem({
   const [actionSaving, setActionSaving] = useState(false);
 
   const exportData: QuoteExportData = buildExportData(quote);
-  const {
-    exportRef,
-    logoBase64,
-    copying,
-    renderForCopy,
-    copyImg,
-    copyTxt,
-  } = useCopyVehicle(quote);
+  const { exportRef, logoBase64, copying, renderForCopy, copyImg, copyTxt } =
+    useCopyVehicle(quote);
 
   const isAdminOrOwner =
     currentUserRole === "owner" || currentUserRole === "admin";
@@ -383,73 +377,77 @@ export function QuoteAccordionItem({
     <>
       <div className="card overflow-hidden">
         {/* ── Header ── */}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-(--color-surface-2)"
-        >
-          {/* Vehicle thumbnail */}
-          {quote.vehicle?.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={quote.vehicle.image_url}
-              alt=""
-              className="h-10 w-14 shrink-0 rounded object-cover"
-            />
-          ) : (
-            <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
-              <Car size={16} className="text-(--color-ink-faint)" />
-            </div>
-          )}
+        <div className="flex w-full items-center gap-3 p-4 transition-colors hover:bg-(--color-surface-2)">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            aria-expanded={open}
+          >
+            {/* Vehicle thumbnail */}
+            {quote.vehicle?.image_url ? (
+              <img
+                src={quote.vehicle.image_url}
+                alt=""
+                className="h-10 w-14 shrink-0 rounded object-cover"
+              />
+            ) : (
+              <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+                <Car size={16} className="text-(--color-ink-faint)" />
+              </div>
+            )}
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {(quote.title ?? quote.vehicle?.name) ? (
-                <span className="truncate font-semibold leading-snug">
-                  {quote.title ?? quote.vehicle!.name}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {(quote.title ?? quote.vehicle?.name) ? (
+                  <span className="truncate font-semibold leading-snug">
+                    {quote.title ?? quote.vehicle!.name}
+                  </span>
+                ) : (
+                  <span className="text-sm text-(--color-ink-faint) italic">
+                    Sin título
+                  </span>
+                )}
+                {quote.vehicle?.year && (
+                  <span className="badge shrink-0">{quote.vehicle.year}</span>
+                )}
+                {vehicleTypeLabel && (
+                  <span className="badge badge-copper shrink-0 text-[11px]">
+                    {vehicleTypeLabel}
+                  </span>
+                )}
+                <span
+                  className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}
+                >
+                  {STATUS_LABEL[quote.status] ?? quote.status}
                 </span>
-              ) : (
-                <span className="text-sm text-(--color-ink-faint) italic">
-                  Sin título
-                </span>
-              )}
-              {quote.vehicle?.year && (
-                <span className="badge shrink-0">{quote.vehicle.year}</span>
-              )}
-              {vehicleTypeLabel && (
-                <span className="badge badge-copper shrink-0 text-[11px]">
-                  {vehicleTypeLabel}
-                </span>
-              )}
-              <span
-                className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}
-              >
-                {STATUS_LABEL[quote.status] ?? quote.status}
-              </span>
-              {quote.kind === "final" && (
-                <span className="badge badge-pine shrink-0 text-[11px]">
-                  {KIND_LABEL[quote.kind]}
-                </span>
-              )}
-              {quote.lead && (
-                <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
-                  <User2 size={13} className="shrink-0" />
-                  <span className="truncate">{quote.lead.full_name}</span>
-                </div>
-              )}
+                {quote.kind === "final" && (
+                  <span className="badge badge-pine shrink-0 text-[11px]">
+                    {KIND_LABEL[quote.kind]}
+                  </span>
+                )}
+                {quote.lead && (
+                  <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
+                    <User2 size={13} className="shrink-0" />
+                    <span className="truncate">{quote.lead.full_name}</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="mt-0.5 text-xs text-(--color-ink-faint)">
+                {relativeTime(quote.created_at)}
+              </p>
             </div>
-            <p className="mt-0.5 text-xs text-(--color-ink-faint)">
-              {relativeTime(quote.created_at)}
-            </p>
-          </div>
+
+            <div className="shrink-0 text-(--color-ink-faint)">
+              {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </div>
+          </button>
 
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShareOpen(true);
-            }}
-            className="btn btn-ghost btn-sm"
+            onClick={() => setShareOpen(true)}
+            className="btn btn-ghost btn-sm shrink-0"
           >
             <Share2 size={13} /> Compartir
           </button>
@@ -462,11 +460,7 @@ export function QuoteAccordionItem({
               {fmtBob(quote.computed_total_bob)}
             </p>
           </div>
-
-          <div className="shrink-0 text-(--color-ink-faint)">
-            {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
-        </button>
+        </div>
 
         {/* ── Body ── */}
         {open && (
@@ -631,9 +625,7 @@ export function QuoteAccordionItem({
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">
                   W
                 </span>
-                <span className="truncate">
-                  Whatsapp
-                </span>
+                <span className="truncate">Whatsapp</span>
               </div>
 
               <div className="flex flex-col items-end gap-3 p-4">
