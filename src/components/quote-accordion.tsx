@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
 import { toPng } from "html-to-image";
@@ -245,6 +246,7 @@ export function QuoteAccordionItem({
   onInvalidate?: (quoteId: string) => ActionResult;
   onDelete?: (quoteId: string) => ActionResult;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -254,10 +256,15 @@ export function QuoteAccordionItem({
     "hide" | "invalidate" | "delete" | null
   >(null);
   const [actionSaving, setActionSaving] = useState(false);
+  // Optimistic local state
+  const [localStatus, setLocalStatus] = useState(quote.status);
+  const [isDeleted, setIsDeleted] = useState(false);
 
   const exportData: QuoteExportData = buildExportData(quote);
   const { exportRef, logoBase64, copying, renderForCopy, copyImg, copyTxt } =
     useCopyVehicle(quote);
+
+  if (isDeleted) return null;
 
   const isAdminOrOwner =
     currentUserRole === "owner" || currentUserRole === "admin";
@@ -273,20 +280,31 @@ export function QuoteAccordionItem({
 
   async function handleConfirm() {
     if (!confirming) return;
+    const action = confirming;
+    const prevStatus = localStatus;
+
+    // Optimistic update — close modal and reflect change immediately
+    if (action === "hide") setLocalStatus("hidden");
+    else if (action === "invalidate") setLocalStatus("invalid");
+    else if (action === "delete") setIsDeleted(true);
+    setConfirming(null);
     setActionSaving(true);
+
     let res: { ok?: boolean; error?: string } | undefined;
-    if (confirming === "hide" && onHide) res = await onHide(quote.id);
-    else if (confirming === "invalidate" && onInvalidate)
-      res = await onInvalidate(quote.id);
-    else if (confirming === "delete" && onDelete)
-      res = await onDelete(quote.id);
+    if (action === "hide" && onHide) res = await onHide(quote.id);
+    else if (action === "invalidate" && onInvalidate) res = await onInvalidate(quote.id);
+    else if (action === "delete" && onDelete) res = await onDelete(quote.id);
+
     setActionSaving(false);
     if (res?.error) {
+      // Revert on failure
+      if (action === "delete") setIsDeleted(false);
+      else setLocalStatus(prevStatus);
       toast.error(res.error);
       return;
     }
-    toast.success(ACTION_SUCCESS[confirming] ?? "Listo");
-    setConfirming(null);
+    toast.success(ACTION_SUCCESS[action] ?? "Listo");
+    router.refresh();
   }
 
   function openConfirm(action: "hide" | "invalidate" | "delete") {
@@ -303,9 +321,11 @@ export function QuoteAccordionItem({
       toast.error(res.error);
       return;
     }
+    setLocalStatus("reported");
     toast.success("Cotización reportada");
     setReporting(false);
     setReportReason("");
+    router.refresh();
   }
 
   const snap = quote.constants_snapshot;
@@ -417,9 +437,9 @@ export function QuoteAccordionItem({
                   </span>
                 )}
                 <span
-                  className={`${STATUS_CLASS[quote.status] ?? "badge"} shrink-0 text-[11px]`}
+                  className={`${STATUS_CLASS[localStatus] ?? "badge"} shrink-0 text-[11px]`}
                 >
-                  {STATUS_LABEL[quote.status] ?? quote.status}
+                  {STATUS_LABEL[localStatus] ?? localStatus}
                 </span>
                 {quote.kind === "final" && (
                   <span className="badge badge-pine shrink-0 text-[11px]">
@@ -559,7 +579,7 @@ export function QuoteAccordionItem({
               </Link>
               <QuoteDownloadButton data={exportData} />
               {onReport &&
-                quote.status === "active" &&
+                localStatus === "active" &&
                 currentUserId !== quote.created_by && (
                   <button
                     type="button"
@@ -572,7 +592,7 @@ export function QuoteAccordionItem({
                     <Flag size={13} /> Reportar
                   </button>
                 )}
-              {onHide && isAdminOrOwner && quote.status !== "hidden" && (
+              {onHide && isAdminOrOwner && localStatus !== "hidden" && (
                 <button
                   type="button"
                   onClick={() => openConfirm("hide")}
@@ -581,7 +601,7 @@ export function QuoteAccordionItem({
                   <EyeOff size={13} /> Ocultar
                 </button>
               )}
-              {onInvalidate && isAdminOrOwner && quote.status !== "invalid" && (
+              {onInvalidate && isAdminOrOwner && localStatus !== "invalid" && (
                 <button
                   type="button"
                   onClick={() => openConfirm("invalidate")}

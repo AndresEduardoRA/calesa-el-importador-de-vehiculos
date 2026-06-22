@@ -1,12 +1,16 @@
 import Link from "next/link";
-import { Car, Plus, Gavel, Clock } from "lucide-react";
+import { Car, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { PageHeader, StatePill, EmptyState } from "@/components/ui";
+import { PageHeader, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
-import { fmtUsd, fmtDateTime, normalizeSearch } from "@/lib/utils";
+import { normalizeSearch } from "@/lib/utils";
 import type { Vehicle } from "@/types/database";
-import { VehicleQuoteButton, type VehicleQuoteSummary } from "@/components/vehicle-quote-button";
+import type { VehicleQuoteSummary } from "@/components/vehicle-quote-button";
+import {
+  VehiclesListClient,
+  type VehicleFollowUpPreview,
+} from "./vehicles-list";
 
 export const dynamic = "force-dynamic";
 
@@ -66,16 +70,25 @@ export default async function VehiclesPage({
   const list = (vehicles as Vehicle[] | null) ?? [];
   const total = count ?? 0;
 
-  // Reservation summary for badges (RLS-filtered: admins see all, advisors see own).
+  // Reservation summary, quotes, and vehicle follow-ups for drawer previews.
   const vehicleIds = list.map((v) => v.id);
-  const resSummary = new Map<
-    string,
-    { pending: number; has_confirmed: boolean }
-  >();
-  const quoteMap = new Map<string, VehicleQuoteSummary>();
+  const resSummary = new Map<string, { pending: number; has_confirmed: boolean }>();
+  const quotesByVehicle = new Map<string, VehicleQuoteSummary[]>();
+  const vFollowUpsByVehicle = new Map<string, VehicleFollowUpPreview[]>();
 
   if (vehicleIds.length > 0) {
-    const [resResult, quoteResult] = await Promise.all([
+    type QuoteRow = {
+      id: string;
+      vehicle_id: string;
+      created_at: string;
+      computed_total_usd: number | null;
+      kind: string;
+      status: string;
+      creator: { full_name: string; handle: string | null } | null;
+      lead: { full_name: string } | null;
+    };
+
+    const [resResult, quoteResult, fuResult] = await Promise.all([
       supabase
         .from("vehicle_reservations")
         .select("vehicle_id, status")
@@ -88,44 +101,48 @@ export default async function VehiclesPage({
         )
         .in("vehicle_id", vehicleIds)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("vehicle_follow_ups")
+        .select("id, vehicle_id, type, summary, happened_at")
+        .in("vehicle_id", vehicleIds)
+        .is("deleted_at", null)
+        .order("happened_at", { ascending: false })
+        .returns<VehicleFollowUpPreview[]>(),
     ]);
 
     for (const r of resResult.data ?? []) {
-      const s = resSummary.get(r.vehicle_id) ?? {
-        pending: 0,
-        has_confirmed: false,
-      };
+      const s = resSummary.get(r.vehicle_id) ?? { pending: 0, has_confirmed: false };
       if (r.status === "pending") s.pending++;
       if (r.status === "confirmed") s.has_confirmed = true;
       resSummary.set(r.vehicle_id, s);
     }
 
-    type QuoteRow = {
-      id: string;
-      vehicle_id: string;
-      created_at: string;
-      computed_total_usd: number | null;
-      kind: string;
-      status: string;
-      creator: { full_name: string; handle: string | null } | null;
-      lead: { full_name: string } | null;
-    };
-    // Keep only the latest quote per vehicle
     for (const q of (quoteResult.data as unknown as QuoteRow[]) ?? []) {
-      if (quoteMap.has(q.vehicle_id)) continue;
-      const vehicle = list.find((v) => v.id === q.vehicle_id);
-      quoteMap.set(q.vehicle_id, {
-        id: q.id,
-        vehicleId: q.vehicle_id,
-        vehicleName: vehicle?.name ?? "",
-        vehicleLot: vehicle?.lot ?? "",
-        createdAt: q.created_at,
-        computedTotalUsd: q.computed_total_usd,
-        kind: q.kind,
-        status: q.status,
-        creatorName: q.creator?.full_name ?? q.creator?.handle ?? null,
-        leadName: q.lead?.full_name ?? null,
-      });
+      const arr = quotesByVehicle.get(q.vehicle_id) ?? [];
+      if (arr.length < 3) {
+        const vehicle = list.find((v) => v.id === q.vehicle_id);
+        arr.push({
+          id: q.id,
+          vehicleId: q.vehicle_id,
+          vehicleName: vehicle?.name ?? "",
+          vehicleLot: vehicle?.lot ?? "",
+          createdAt: q.created_at,
+          computedTotalUsd: q.computed_total_usd,
+          kind: q.kind,
+          status: q.status,
+          creatorName: q.creator?.full_name ?? q.creator?.handle ?? null,
+          leadName: q.lead?.full_name ?? null,
+        });
+        quotesByVehicle.set(q.vehicle_id, arr);
+      }
+    }
+
+    for (const fu of fuResult.data ?? []) {
+      const arr = vFollowUpsByVehicle.get(fu.vehicle_id) ?? [];
+      if (arr.length < 3) {
+        arr.push(fu);
+        vFollowUpsByVehicle.set(fu.vehicle_id, arr);
+      }
     }
   }
 
@@ -176,94 +193,13 @@ export default async function VehiclesPage({
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {list.map((v) => {
-              const st = v.current_state_id
-                ? stateMap.get(v.current_state_id)
-                : null;
-              const auctionLive =
-                v.auction_end_at && new Date(v.auction_end_at) > new Date();
-              const res = resSummary.get(v.id);
-              return (
-                <Link key={v.id} href={`/vehiculos/${v.id}`} className="group">
-                  <div className="card overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md">
-                    <div className="relative aspect-[16/10] bg-(--color-surface-2)">
-                      {v.image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={v.image_url}
-                          alt={v.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-(--color-ink-faint)">
-                          <Car size={36} />
-                        </div>
-                      )}
-                      {auctionLive && (
-                        <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-(--color-rust) px-2 py-0.5 text-[0.65rem] font-semibold text-white">
-                          <Gavel size={11} /> En subasta
-                        </span>
-                      )}
-                      <span className="absolute right-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[0.65rem] font-medium text-white">
-                        Lote {v.lot}
-                      </span>
-                    </div>
-                    <div className="p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold leading-tight">
-                          {v.name}
-                        </h3>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {res?.has_confirmed && (
-                            <span className="badge badge-pine text-[0.65rem]">
-                              reservado
-                            </span>
-                          )}
-                          {!res?.has_confirmed && res && res.pending > 0 && (
-                            <span className="badge text-[0.65rem]">
-                              {res.pending} reserva{res.pending > 1 ? "s" : ""}{" "}
-                              pend.
-                            </span>
-                          )}
-                          <StatePill
-                            name={st?.name ?? null}
-                            color={st?.color}
-                          />
-                        </div>
-                      </div>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-(--color-ink-faint)">
-                        <span>{v.year ?? "—"}</span>
-                        {v.color && <span>· {v.color}</span>}
-                      </div>
-                      <div className="mt-3 flex items-end justify-between">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">
-                            Precio aprox.
-                          </span>
-
-                          <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
-                            {fmtUsd(v.price)}
-                          </span>
-                        </div>
-
-                        {auctionLive && (
-                          <span className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-1 text-[0.65rem] font-medium text-(--color-rust)">
-                            <Clock size={11} />
-                            {fmtDateTime(v.auction_end_at)}
-                          </span>
-                        )}
-                      </div>
-
-                      {quoteMap.has(v.id) && (
-                        <VehicleQuoteButton quote={quoteMap.get(v.id)!} />
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+          <VehiclesListClient
+            list={list}
+            stateMap={stateMap}
+            resSummary={resSummary}
+            quotesByVehicle={quotesByVehicle}
+            vFollowUpsByVehicle={vFollowUpsByVehicle}
+          />
           <PaginationBar
             page={page}
             pageSize={PAGE_SIZE}

@@ -1,18 +1,20 @@
 import Link from "next/link";
-import { Plus, Users, Phone, PhoneOff } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import {
   PageHeader,
-  Card,
   EmptyState,
-  LeadTypeBadge,
-  StatePill,
 } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
-import { fmtDate, relativeTime, normalizeSearch } from "@/lib/utils";
+import { normalizeSearch } from "@/lib/utils";
 import type { LeadSafe, Profile } from "@/types/database";
+import {
+  LeadsListClient,
+  type LeadFollowUpPreview,
+  type LeadQuotePreview,
+} from "./leads-list";
 
 export const dynamic = "force-dynamic";
 
@@ -114,18 +116,53 @@ export default async function LeadsPage({
   // const stateById = new Map((states ?? []).map((st) => [st.id, st]));
   const total = count ?? 0;
 
-  // Conteo de oportunidades abiertas por lead
+  // Batch fetches for drawer previews
   const leadIds = (leads ?? []).map((l) => l.id);
   let oppCountMap: Map<string, number> = new Map();
+  let followUpsByLead: Map<string, LeadFollowUpPreview[]> = new Map();
+  let quotesByLead: Map<string, LeadQuotePreview[]> = new Map();
+
   if (leadIds.length > 0) {
-    const { data: oppCounts } = await supabase
-      .from("opportunities")
-      .select("lead_id")
-      .in("lead_id", leadIds)
-      .eq("status", "open")
-      .is("deleted_at", null);
-    for (const row of oppCounts ?? []) {
+    const [oppResult, fuResult, quotesResult] = await Promise.all([
+      supabase
+        .from("opportunities")
+        .select("lead_id")
+        .in("lead_id", leadIds)
+        .eq("status", "open")
+        .is("deleted_at", null),
+      supabase
+        .from("follow_ups")
+        .select("id, lead_id, type, summary, happened_at")
+        .in("lead_id", leadIds)
+        .is("deleted_at", null)
+        .order("happened_at", { ascending: false })
+        .returns<LeadFollowUpPreview[]>(),
+      supabase
+        .from("quotes")
+        .select(
+          "id, lead_id, created_at, computed_total_usd, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot)",
+        )
+        .in("lead_id", leadIds)
+        .order("created_at", { ascending: false })
+        .returns<LeadQuotePreview[]>(),
+    ]);
+
+    for (const row of oppResult.data ?? []) {
       oppCountMap.set(row.lead_id, (oppCountMap.get(row.lead_id) ?? 0) + 1);
+    }
+    for (const fu of fuResult.data ?? []) {
+      const arr = followUpsByLead.get(fu.lead_id) ?? [];
+      if (arr.length < 3) {
+        arr.push(fu);
+        followUpsByLead.set(fu.lead_id, arr);
+      }
+    }
+    for (const q of quotesResult.data ?? []) {
+      const arr = quotesByLead.get(q.lead_id) ?? [];
+      if (arr.length < 3) {
+        arr.push(q);
+        quotesByLead.set(q.lead_id, arr);
+      }
     }
   }
 
@@ -191,73 +228,15 @@ export default async function LeadsPage({
 
       {leads && leads.length > 0 ? (
         <>
-          <div className="grid gap-3">
-            {leads.map((lead) => {
-              // const st = lead.current_state_id
-              //   ? stateById.get(lead.current_state_id)
-              //   : null;
-              const openOpps = oppCountMap.get(lead.id) ?? 0;
-              return (
-                <Link key={lead.id} href={`/leads/${lead.id}`}>
-                  <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-(--color-copper)">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate font-semibold">
-                          {lead.full_name}
-                        </p>
-                        <LeadTypeBadge type={lead.type} />
-                        {openOpps > 0 && (
-                          <span className="badge badge-copper shrink-0">
-                            {openOpps} oport.
-                          </span>
-                        )}
-                        {lead.creator_seq != null && (
-                          <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
-                            {isAdmin && lead.created_by !== profile.id
-                              ? `${creatorNames.get(lead.created_by) ?? "?"} #${lead.creator_seq}`
-                              : `#${lead.creator_seq}`}
-                          </span>
-                        )}
-                        <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
-                          {lead.id.slice(0, 8)}
-                        </span>
-                      </div>
-                      <p className="mt-1 flex items-center gap-1.5 text-sm text-(--color-ink-soft)">
-                        {lead.phone_visible ? (
-                          <>
-                            <Phone size={13} /> {lead.primary_phone}
-                          </>
-                        ) : (
-                          <>
-                            <PhoneOff size={13} />{" "}
-                            {lead.primary_phone ?? "Oculto"}
-                          </>
-                        )}
-                        {(lead.city || lead.country) && (
-                          <span className="text-(--color-ink-faint)">
-                            · {[lead.city, lead.country].filter(Boolean).join(", ")}
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      {/* {st && <StatePill name={st.name} color={st.color} />} */}
-                      <div className="text-right">
-                        <p className="text-xs text-(--color-ink-faint)">
-                          Último contacto
-                        </p>
-                        <p className="text-sm">
-                          {lead.last_follow_up_at
-                            ? relativeTime(lead.last_follow_up_at)
-                            : "Nunca"}
-                        </p>
-                      </div>
-                    </div>
-                  </Card>
-                </Link>
-              );
-            })}
-          </div>
+          <LeadsListClient
+            leads={leads}
+            oppCountMap={oppCountMap}
+            followUpsByLead={followUpsByLead}
+            quotesByLead={quotesByLead}
+            creatorNames={creatorNames}
+            isAdmin={isAdmin}
+            currentProfileId={profile.id}
+          />
           <PaginationBar
             page={page}
             pageSize={PAGE_SIZE}

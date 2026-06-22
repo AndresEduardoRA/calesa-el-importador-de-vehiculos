@@ -36,28 +36,42 @@ export type VehicleQuoteSummary = {
 export function VehicleQuoteButton({ quote }: { quote: VehicleQuoteSummary }) {
   const [open, setOpen] = useState(false);
 
+  const openModal = (e: React.MouseEvent | React.KeyboardEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(true);
+  };
+
   return (
     <>
       <div
         className="mt-3 flex items-center justify-between gap-2 border-t border-(--color-line) pt-3"
-        onClick={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
       >
         <span className="flex min-w-0 items-center gap-1 text-xs text-(--color-ink-faint)">
           <User size={11} className="shrink-0" />
           <span className="truncate">{quote.creatorName ?? "—"}</span>
         </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setOpen(true);
-          }}
+
+        {/* No usar <button> aquí: este componente vive dentro de un <button> padre */}
+        <span
+          role="button"
+          tabIndex={0}
+          aria-label={`Ver cotización de ${quote.vehicleName}`}
           className="btn btn-ghost btn-sm shrink-0 gap-1 text-xs"
+          onClick={openModal}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              openModal(e);
+            }
+          }}
         >
           <FileText size={12} />
           Ver cotización
-        </button>
+        </span>
       </div>
 
       <Modal
@@ -67,16 +81,19 @@ export function VehicleQuoteButton({ quote }: { quote: VehicleQuoteSummary }) {
         size="sm"
       >
         <div className="space-y-4">
-          {/* Header del vehículo */}
           <div>
-            <p className="text-xs text-(--color-ink-faint)">Lote {quote.vehicleLot}</p>
+            <p className="text-xs text-(--color-ink-faint)">
+              Lote {quote.vehicleLot}
+            </p>
             <p className="font-semibold">{quote.vehicleName}</p>
           </div>
 
-          {/* Datos de la cotización */}
           <div className="divide-y divide-(--color-line) rounded-lg border border-(--color-line)">
             <Row label="Tipo" value={KIND_LABEL[quote.kind] ?? quote.kind} />
-            <Row label="Estado" value={STATUS_LABEL[quote.status] ?? quote.status} />
+            <Row
+              label="Estado"
+              value={STATUS_LABEL[quote.status] ?? quote.status}
+            />
             <Row label="Asesor" value={quote.creatorName ?? "—"} />
             <Row label="Cliente" value={quote.leadName ?? "Sin asignar"} />
             <Row label="Fecha" value={relativeTime(quote.createdAt)} />

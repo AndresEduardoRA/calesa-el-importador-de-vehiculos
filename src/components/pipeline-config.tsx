@@ -14,7 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { Modal } from "@/components/modal";
+import { Drawer } from "@/components/drawer";
 import { Field } from "@/components/ui";
 import type { Pipeline, PipelineStage, PipelineTransition } from "@/types/database";
 import type { StageInput } from "@/app/(app)/oportunidades/pipeline-actions";
@@ -383,7 +383,7 @@ export function PipelineConfig({
   const showMatrix = !showFree || transitions.some(t => t.id === "__placeholder__");
 
   return (
-    <Modal open={open} onClose={onClose} title="Configurar embudo" size="lg">
+    <Drawer open={open} onClose={onClose} title="Configurar embudo" side="right" size="xl">
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-(--color-line) -mx-4 -mt-1 px-4">
         {(["stages", "transitions", "pipelines"] as const).map((t) => (
@@ -709,6 +709,6 @@ export function PipelineConfig({
           </form>
         </div>
       )}
-    </Modal>
+    </Drawer>
   );
 }

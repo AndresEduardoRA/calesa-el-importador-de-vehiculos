@@ -1,0 +1,312 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  Phone,
+  PhoneOff,
+  MessageSquare,
+  Mail,
+  Users,
+  MapPin,
+  FileText,
+  Clock,
+  Car,
+  ExternalLink,
+  Copy,
+} from "lucide-react";
+import { Card, LeadTypeBadge } from "@/components/ui";
+import { Drawer } from "@/components/drawer";
+import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
+import type { LeadSafe } from "@/types/database";
+
+export type LeadFollowUpPreview = {
+  id: string;
+  lead_id: string;
+  type: string;
+  summary: string;
+  happened_at: string;
+};
+
+export type LeadQuotePreview = {
+  id: string;
+  lead_id: string;
+  created_at: string;
+  computed_total_usd: number | null;
+  computed_total_bob: number | null;
+  kind: string;
+  status: string;
+  title: string | null;
+  vehicle: { id: string; name: string; lot: string } | null;
+};
+
+const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
+  call: <Phone size={13} />,
+  whatsapp: <MessageSquare size={13} />,
+  email: <Mail size={13} />,
+  meeting: <Users size={13} />,
+  visit: <MapPin size={13} />,
+  note: <FileText size={13} />,
+  other: <Clock size={13} />,
+};
+
+const STATUS_CLASS: Record<string, string> = {
+  active: "badge",
+  reported: "badge badge-rust",
+  hidden: "badge",
+  invalid: "badge badge-rust",
+};
+const STATUS_LABEL: Record<string, string> = {
+  active: "Activa",
+  reported: "Reportada",
+  hidden: "Oculta",
+  invalid: "Inválida",
+};
+
+export function LeadsListClient({
+  leads,
+  oppCountMap,
+  followUpsByLead,
+  quotesByLead,
+  creatorNames,
+  isAdmin,
+  currentProfileId,
+}: {
+  leads: LeadSafe[];
+  oppCountMap: Map<string, number>;
+  followUpsByLead: Map<string, LeadFollowUpPreview[]>;
+  quotesByLead: Map<string, LeadQuotePreview[]>;
+  creatorNames: Map<string, string>;
+  isAdmin: boolean;
+  currentProfileId: string;
+}) {
+  const [selected, setSelected] = useState<LeadSafe | null>(null);
+
+  const followUps = selected ? (followUpsByLead.get(selected.id) ?? []) : [];
+  const quotes = selected ? (quotesByLead.get(selected.id) ?? []) : [];
+
+  return (
+    <>
+      <div className="grid gap-3">
+        {leads.map((lead) => {
+          const openOpps = oppCountMap.get(lead.id) ?? 0;
+          return (
+            <button
+              key={lead.id}
+              type="button"
+              onClick={() => setSelected(lead)}
+              className="w-full text-left"
+            >
+              <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-(--color-copper)">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate font-semibold">{lead.full_name}</p>
+                    <LeadTypeBadge type={lead.type} />
+                    {openOpps > 0 && (
+                      <span className="badge badge-copper shrink-0">
+                        {openOpps} oport.
+                      </span>
+                    )}
+                    {lead.creator_seq != null && (
+                      <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
+                        {isAdmin && lead.created_by !== currentProfileId
+                          ? `${creatorNames.get(lead.created_by) ?? "?"} #${lead.creator_seq}`
+                          : `#${lead.creator_seq}`}
+                      </span>
+                    )}
+                    <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
+                      {lead.id.slice(0, 8)}
+                    </span>
+                  </div>
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-(--color-ink-soft)">
+                    {lead.phone_visible ? (
+                      <>
+                        <Phone size={13} /> {lead.primary_phone}
+                      </>
+                    ) : (
+                      <>
+                        <PhoneOff size={13} />{" "}
+                        {lead.primary_phone ?? "Oculto"}
+                      </>
+                    )}
+                    {(lead.city || lead.country) && (
+                      <span className="text-(--color-ink-faint)">
+                        · {[lead.city, lead.country].filter(Boolean).join(", ")}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="text-right">
+                    <p className="text-xs text-(--color-ink-faint)">
+                      Último contacto
+                    </p>
+                    <p className="text-sm">
+                      {lead.last_follow_up_at
+                        ? relativeTime(lead.last_follow_up_at)
+                        : "Nunca"}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            </button>
+          );
+        })}
+      </div>
+
+      <Drawer
+        open={selected !== null}
+        onClose={() => setSelected(null)}
+        title={selected?.full_name ?? "Lead"}
+        side="right"
+        size="md"
+      >
+        {selected && (
+          <div className="space-y-6">
+            {/* Contact */}
+            <section>
+              <p className="kicker mb-3">Contacto</p>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <LeadTypeBadge type={selected.type} />
+                  {selected.creator_seq != null && (
+                    <span className="font-mono text-xs text-(--color-ink-faint)">
+                      #{selected.creator_seq}
+                    </span>
+                  )}
+                </div>
+                <p className="flex items-center gap-2">
+                  {selected.phone_visible ? (
+                    <Phone size={14} className="shrink-0 text-(--color-ink-faint)" />
+                  ) : (
+                    <PhoneOff size={14} className="shrink-0 text-(--color-ink-faint)" />
+                  )}
+                  <span className={selected.phone_visible ? "" : "text-(--color-ink-faint) italic"}>
+                    {selected.primary_phone ?? "Sin teléfono"}
+                  </span>
+                </p>
+                {(selected.city || selected.country) && (
+                  <p className="flex items-center gap-2 text-(--color-ink-soft)">
+                    <MapPin size={14} className="shrink-0 text-(--color-ink-faint)" />
+                    {[selected.city, selected.country].filter(Boolean).join(", ")}
+                  </p>
+                )}
+                <p className="text-xs text-(--color-ink-faint)">
+                  Último contacto:{" "}
+                  {selected.last_follow_up_at
+                    ? relativeTime(selected.last_follow_up_at)
+                    : "Nunca"}
+                </p>
+              </div>
+            </section>
+
+            {/* Follow-ups */}
+            <section>
+              <p className="kicker mb-3">Últimos seguimientos</p>
+              {followUps.length === 0 ? (
+                <p className="text-sm text-(--color-ink-faint) italic">Sin seguimientos registrados.</p>
+              ) : (
+                <div className="space-y-2">
+                  {followUps.map((fu) => (
+                    <div
+                      key={fu.id}
+                      className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs text-(--color-ink-soft)">
+                        {FOLLOW_UP_ICON[fu.type] ?? <Clock size={13} />}
+                        <span className="font-medium">
+                          {followUpTypeLabel[fu.type as keyof typeof followUpTypeLabel] ?? fu.type}
+                        </span>
+                        <span className="ml-auto text-(--color-ink-faint)">
+                          {relativeTime(fu.happened_at)}
+                        </span>
+                      </div>
+                      {fu.summary && (
+                        <p className="mt-1.5 text-sm leading-snug">{fu.summary}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Quotes */}
+            <section>
+              <p className="kicker mb-3">Cotizaciones recientes</p>
+              {quotes.length === 0 ? (
+                <p className="text-sm text-(--color-ink-faint) italic">Sin cotizaciones.</p>
+              ) : (
+                <div className="space-y-2">
+                  {quotes.map((q) => {
+                    const prefill = new URLSearchParams({
+                      lead_id: selected.id,
+                      lead_name: selected.full_name,
+                    });
+                    if (q.vehicle) {
+                      prefill.set("vehicle_id", q.vehicle.id);
+                      prefill.set("vehicle_name", q.vehicle.name);
+                      prefill.set("vehicle_lot", q.vehicle.lot);
+                    }
+                    return (
+                      <div
+                        key={q.id}
+                        className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium leading-snug">
+                              {q.title ?? q.vehicle?.name ?? "Sin título"}
+                            </p>
+                            {q.vehicle?.lot && (
+                              <p className="text-xs text-(--color-ink-faint)">
+                                Lote {q.vehicle.lot}
+                              </p>
+                            )}
+                          </div>
+                          <span className={`${STATUS_CLASS[q.status] ?? "badge"} shrink-0 text-[11px]`}>
+                            {STATUS_LABEL[q.status] ?? q.status}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold tabular-nums text-(--color-copper)">
+                              {fmtUsd(q.computed_total_usd)}
+                            </p>
+                            <p className="text-xs text-(--color-ink-faint) tabular-nums">
+                              {fmtBob(q.computed_total_bob)}
+                            </p>
+                          </div>
+                          <Link
+                            href={`/cotizaciones/nuevo?${prefill.toString()}`}
+                            onClick={() => setSelected(null)}
+                            className="btn btn-ghost btn-sm gap-1 text-xs"
+                          >
+                            <Copy size={12} /> Cotizar de nuevo
+                          </Link>
+                        </div>
+                        <p className="mt-1 text-xs text-(--color-ink-faint)">
+                          {relativeTime(q.created_at)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Footer action */}
+            <div className="border-t border-(--color-line) pt-4">
+              <Link
+                href={`/leads/${selected.id}`}
+                onClick={() => setSelected(null)}
+                className="btn btn-copper w-full justify-center gap-2"
+              >
+                <ExternalLink size={14} /> Ver detalles
+              </Link>
+            </div>
+          </div>
+        )}
+      </Drawer>
+    </>
+  );
+}
