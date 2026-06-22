@@ -81,7 +81,13 @@ function buildVehicleText(quote: QuoteWithLinks): string {
 
   const lines: string[] = [quote.title ?? v.name];
 
-  if (v.source_url) lines.push(`URL Copart: ${v.source_url}`);
+  if (v.source_url) {
+    lines.push(`URL Copart: ${v.source_url}`);
+  } else if (v.lot) {
+    lines.push(`URL Copart: https://www.copart.com/lot/${v.lot}`);
+  } else {
+    lines.push("URL Copart: Falta poner número de lote del vehículo");
+  }
   if (v.lot) lines.push(`Lote: ${v.lot}`);
   if (v.auction_date) lines.push(`Fecha de subasta: ${v.auction_date}`);
 
@@ -292,7 +298,8 @@ export function QuoteAccordionItem({
 
     let res: { ok?: boolean; error?: string } | undefined;
     if (action === "hide" && onHide) res = await onHide(quote.id);
-    else if (action === "invalidate" && onInvalidate) res = await onInvalidate(quote.id);
+    else if (action === "invalidate" && onInvalidate)
+      res = await onInvalidate(quote.id);
     else if (action === "delete" && onDelete) res = await onDelete(quote.id);
 
     setActionSaving(false);
