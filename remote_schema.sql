@@ -156,7 +156,12 @@ CREATE TYPE "public"."log_action" AS ENUM (
     'profile_updated',
     'login',
     'logout',
-    'quote_constants_updated'
+    'quote_constants_updated',
+    'tag_created',
+    'tag_updated',
+    'tag_deleted',
+    'lead_tagged',
+    'lead_untagged'
 );
 
 
@@ -604,12 +609,14 @@ end; $$;
 ALTER FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text", "p_origin" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
 declare
-  v_caller uuid := auth.uid(); v_caller_p public.profiles;
-  v_existing public.leads; v_new_lead public.leads;
+  v_caller   uuid := auth.uid();
+  v_caller_p public.profiles;
+  v_existing public.leads;
+  v_new_lead public.leads;
 begin
   if v_caller is null then raise exception 'No autenticado'; end if;
   select * into v_caller_p from public.profiles where id = v_caller;
@@ -617,19 +624,24 @@ begin
   if coalesce(v_caller_p.is_blocked, false) then raise exception 'Usuario bloqueado'; end if;
   if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;
 
+  if p_origin is not null and p_origin not in
+     ('facebook','instagram','tiktok','x','whatsapp','youtube') then
+    raise exception 'Origen inválido: %', p_origin;
+  end if;
+
   select * into v_existing from public.leads
-   where primary_phone=p_primary_phone and deleted_at is null limit 1;
+   where primary_phone = p_primary_phone and deleted_at is null limit 1;
   if found then return public.notify_duplicate_lead_attempt(v_existing.id, v_caller); end if;
 
   begin
     insert into public.leads
-      (full_name, primary_phone, type, address, age, notes, city, country, gender, created_by)
+      (full_name, primary_phone, type, address, age, notes, city, country, gender, origin, created_by)
     values
-      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender, v_caller)
+      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender, p_origin, v_caller)
     returning * into v_new_lead;
   exception when unique_violation then
     select * into v_existing from public.leads
-     where primary_phone=p_primary_phone and deleted_at is null limit 1;
+     where primary_phone = p_primary_phone and deleted_at is null limit 1;
     return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
   end;
 
@@ -638,7 +650,7 @@ begin
 end; $$;
 
 
-ALTER FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text", "p_origin" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."create_lead_opportunity"() RETURNS "trigger"
@@ -1193,6 +1205,52 @@ $$;
 
 
 ALTER FUNCTION "public"."log_quote_changes"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."log_tag_assignment_changes"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+    values ('lead_tagged', auth.uid(), 'leads', new.lead_id,
+            jsonb_build_object('tag_id', new.tag_id));
+    return new;
+  elsif tg_op = 'DELETE' then
+    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)
+    values ('lead_untagged', auth.uid(), 'leads', old.lead_id,
+            jsonb_build_object('tag_id', old.tag_id));
+    return old;
+  end if;
+  return null;
+end; $$;
+
+
+ALTER FUNCTION "public"."log_tag_assignment_changes"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."log_tag_changes"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
+    values ('tag_created', new.owner_id, 'lead_tags', new.id, to_jsonb(new));
+    return new;
+  elsif tg_op = 'UPDATE' then
+    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)
+    values ('tag_updated', auth.uid(), 'lead_tags', new.id, to_jsonb(old), to_jsonb(new));
+    return new;
+  elsif tg_op = 'DELETE' then
+    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data)
+    values ('tag_deleted', auth.uid(), 'lead_tags', old.id, to_jsonb(old));
+    return old;
+  end if;
+  return null;
+end; $$;
+
+
+ALTER FUNCTION "public"."log_tag_changes"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."log_vehicle_changes"() RETURNS "trigger"
@@ -2007,6 +2065,102 @@ $$;
 ALTER FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare
+  v_caller      uuid      := auth.uid();
+  v_caller_role user_role := public.get_my_role();
+  v_lead        public.leads;
+  v_target      public.profiles;
+  v_old_owner   uuid;
+  v_opps        int := 0;
+begin
+  if v_caller is null then raise exception 'No autenticado'; end if;
+
+  select * into v_lead from public.leads
+   where id = p_lead_id and deleted_at is null;
+  if not found then raise exception 'Lead no encontrado'; end if;
+
+  -- Permiso: dueño actual del lead, o admin/owner del sistema
+  if v_caller_role not in ('admin','owner') then
+    if not exists (
+      select 1 from public.lead_advisors
+      where lead_id = p_lead_id and advisor_id = v_caller
+        and access_type = 'owner' and revoked_at is null
+    ) then
+      raise exception 'Solo el dueño del lead o un admin/owner puede transferir la propiedad';
+    end if;
+  end if;
+
+  -- Validar asesor destino
+  select * into v_target from public.profiles where id = p_to_advisor_id;
+  if not found then raise exception 'Asesor destino no encontrado'; end if;
+  if coalesce(v_target.is_blocked, false) then raise exception 'El asesor destino está bloqueado'; end if;
+  if not v_target.is_active then raise exception 'El asesor destino no está activo'; end if;
+  if v_target.role not in ('advisor','admin','owner') then
+    raise exception 'El destino no es un asesor válido';
+  end if;
+
+  -- Dueño actual (defensivo: podría no existir en datos inconsistentes)
+  select advisor_id into v_old_owner from public.lead_advisors
+   where lead_id = p_lead_id and access_type = 'owner' and revoked_at is null
+   limit 1;
+
+  if v_old_owner = p_to_advisor_id then
+    raise exception 'El asesor destino ya es el dueño de este lead';
+  end if;
+
+  -- Degradar al dueño saliente a 'shared' (conserva acceso)
+  if v_old_owner is not null then
+    update public.lead_advisors
+       set access_type = 'shared', shared_by = v_caller, revoked_at = null
+     where lead_id = p_lead_id and advisor_id = v_old_owner;
+  end if;
+
+  -- Promover al nuevo dueño (reactiva si tenía acceso por shared/inactivity)
+  insert into public.lead_advisors (lead_id, advisor_id, access_type)
+  values (p_lead_id, p_to_advisor_id, 'owner')
+  on conflict (lead_id, advisor_id) do update
+    set access_type = 'owner', revoked_at = null, shared_by = null, acquired_at = now();
+
+  -- Reasignar las oportunidades del dueño saliente al nuevo dueño
+  if v_old_owner is not null then
+    update public.opportunities
+       set advisor_id = p_to_advisor_id
+     where lead_id = p_lead_id
+       and advisor_id = v_old_owner
+       and deleted_at is null;
+    get diagnostics v_opps = row_count;
+  end if;
+
+  -- Auditoría
+  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)
+  values ('lead_transferred', v_caller, 'leads', p_lead_id,
+          jsonb_build_object('from_advisor', v_old_owner),
+          jsonb_build_object('to_advisor', p_to_advisor_id));
+
+  -- Avisar al nuevo dueño (si no es quien ejecuta la acción)
+  if p_to_advisor_id is distinct from v_caller then
+    insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)
+    values (p_to_advisor_id, 'lead_shared', 'Te transfirieron un lead',
+            'Ahora eres el dueño del lead "' || v_lead.full_name || '".',
+            'leads', p_lead_id);
+  end if;
+
+  return jsonb_build_object(
+    'success',                  true,
+    'lead_id',                  p_lead_id,
+    'previous_owner',           v_old_owner,
+    'new_owner',                p_to_advisor_id,
+    'opportunities_reassigned', v_opps
+  );
+end; $$;
+
+
+ALTER FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."unlink_vehicle_from_lead"("p_vehicle_id" "uuid", "p_notes" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -2470,6 +2624,39 @@ COMMENT ON TABLE "public"."lead_phones" IS 'Teléfonos auxiliares del lead (sin 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."lead_tag_assignments" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "tag_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."lead_tag_assignments" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_tag_assignments" IS 'Asignación de etiquetas personales a leads (N:M). El dueño de la etiqueta es quien la asigna.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."lead_tags" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "owner_id" "uuid" NOT NULL,
+    "name" "text" NOT NULL,
+    "color" "text" DEFAULT '#6b7280'::"text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "lead_tags_name_not_empty" CHECK (("btrim"("name") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."lead_tags" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_tags" IS 'Etiquetas personales de cada asesor (owner_id). Catálogo privado por usuario, con color.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."leads" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "full_name" "text" NOT NULL,
@@ -2489,7 +2676,9 @@ CREATE TABLE IF NOT EXISTS "public"."leads" (
     "city" "text",
     "country" "text" DEFAULT 'Bolivia'::"text",
     "gender" "text",
-    CONSTRAINT "leads_gender_check" CHECK ((("gender" IS NULL) OR ("gender" = ANY (ARRAY['female'::"text", 'male'::"text", 'other'::"text", 'unspecified'::"text"]))))
+    "origin" "text",
+    CONSTRAINT "leads_gender_check" CHECK ((("gender" IS NULL) OR ("gender" = ANY (ARRAY['female'::"text", 'male'::"text", 'other'::"text", 'unspecified'::"text"])))),
+    CONSTRAINT "leads_origin_check" CHECK ((("origin" IS NULL) OR ("origin" = ANY (ARRAY['facebook'::"text", 'instagram'::"text", 'tiktok'::"text", 'x'::"text", 'whatsapp'::"text", 'youtube'::"text"]))))
 );
 
 
@@ -2520,6 +2709,10 @@ COMMENT ON COLUMN "public"."leads"."gender" IS 'female | male | other | unspecif
 
 
 
+COMMENT ON COLUMN "public"."leads"."origin" IS 'Red social de origen del lead: facebook | instagram | tiktok | x | whatsapp | youtube. NULL = sin especificar.';
+
+
+
 CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
  SELECT "id",
     "full_name",
@@ -2538,7 +2731,8 @@ CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
     "creator_seq",
     "city",
     "country",
-    "gender"
+    "gender",
+    "origin"
    FROM "public"."leads" "l"
   WHERE ("deleted_at" IS NULL);
 
@@ -3138,6 +3332,26 @@ ALTER TABLE ONLY "public"."lead_phones"
 
 
 
+ALTER TABLE ONLY "public"."lead_tag_assignments"
+    ADD CONSTRAINT "lead_tag_assignments_lead_tag_key" UNIQUE ("lead_id", "tag_id");
+
+
+
+ALTER TABLE ONLY "public"."lead_tag_assignments"
+    ADD CONSTRAINT "lead_tag_assignments_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."lead_tags"
+    ADD CONSTRAINT "lead_tags_owner_name_key" UNIQUE ("owner_id", "name");
+
+
+
+ALTER TABLE ONLY "public"."lead_tags"
+    ADD CONSTRAINT "lead_tags_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."leads"
     ADD CONSTRAINT "leads_pkey" PRIMARY KEY ("id");
 
@@ -3372,6 +3586,10 @@ CREATE UNIQUE INDEX "idx_leads_primary_phone_active" ON "public"."leads" USING "
 
 
 CREATE INDEX "idx_leads_type" ON "public"."leads" USING "btree" ("type");
+
+
+
+CREATE INDEX "idx_lta_tag" ON "public"."lead_tag_assignments" USING "btree" ("tag_id");
 
 
 
@@ -3623,6 +3841,10 @@ CREATE OR REPLACE TRIGGER "trg_follow_ups_upd" BEFORE UPDATE ON "public"."follow
 
 
 
+CREATE OR REPLACE TRIGGER "trg_lead_tags_upd" BEFORE UPDATE ON "public"."lead_tags" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_leads_upd" BEFORE UPDATE ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -3636,6 +3858,14 @@ CREATE OR REPLACE TRIGGER "trg_log_payments" AFTER INSERT OR UPDATE ON "public".
 
 
 CREATE OR REPLACE TRIGGER "trg_log_quotes" AFTER INSERT OR UPDATE ON "public"."quotes" FOR EACH ROW EXECUTE FUNCTION "public"."log_quote_changes"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_log_tag_assignments" AFTER INSERT OR DELETE ON "public"."lead_tag_assignments" FOR EACH ROW EXECUTE FUNCTION "public"."log_tag_assignment_changes"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_log_tags" AFTER INSERT OR DELETE OR UPDATE ON "public"."lead_tags" FOR EACH ROW EXECUTE FUNCTION "public"."log_tag_changes"();
 
 
 
@@ -3767,6 +3997,21 @@ ALTER TABLE ONLY "public"."lead_advisors"
 
 ALTER TABLE ONLY "public"."lead_phones"
     ADD CONSTRAINT "lead_phones_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_tag_assignments"
+    ADD CONSTRAINT "lead_tag_assignments_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_tag_assignments"
+    ADD CONSTRAINT "lead_tag_assignments_tag_id_fkey" FOREIGN KEY ("tag_id") REFERENCES "public"."lead_tags"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_tags"
+    ADD CONSTRAINT "lead_tags_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -4196,6 +4441,48 @@ CREATE POLICY "lead_phones: insertar con acceso" ON "public"."lead_phones" FOR I
 CREATE POLICY "lead_phones: leer con acceso activo" ON "public"."lead_phones" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
    FROM "public"."lead_advisors" "la"
   WHERE (("la"."lead_id" = "lead_phones"."lead_id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL)))));
+
+
+
+ALTER TABLE "public"."lead_tag_assignments" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "lead_tag_assignments: eliminar" ON "public"."lead_tag_assignments" FOR DELETE TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."lead_tags" "t"
+  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))));
+
+
+
+CREATE POLICY "lead_tag_assignments: insertar" ON "public"."lead_tag_assignments" FOR INSERT TO "authenticated" WITH CHECK (((EXISTS ( SELECT 1
+   FROM "public"."lead_tags" "t"
+  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))) AND "public"."can_access_lead"("lead_id")));
+
+
+
+CREATE POLICY "lead_tag_assignments: leer" ON "public"."lead_tag_assignments" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."lead_tags" "t"
+  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))));
+
+
+
+ALTER TABLE "public"."lead_tags" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "lead_tags: editar propias" ON "public"."lead_tags" FOR UPDATE TO "authenticated" USING (("owner_id" = "auth"."uid"())) WITH CHECK (("owner_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "lead_tags: eliminar propias" ON "public"."lead_tags" FOR DELETE TO "authenticated" USING (("owner_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "lead_tags: insertar propias" ON "public"."lead_tags" FOR INSERT TO "authenticated" WITH CHECK ((("owner_id" = "auth"."uid"()) AND (EXISTS ( SELECT 1
+   FROM "public"."profiles" "p"
+  WHERE (("p"."id" = "auth"."uid"()) AND ("p"."role" = ANY (ARRAY['advisor'::"public"."user_role", 'admin'::"public"."user_role", 'owner'::"public"."user_role"])) AND (COALESCE("p"."is_blocked", false) = false))))));
+
+
+
+CREATE POLICY "lead_tags: leer propias" ON "public"."lead_tags" FOR SELECT TO "authenticated" USING (("owner_id" = "auth"."uid"()));
 
 
 
@@ -4758,9 +5045,9 @@ GRANT ALL ON FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", 
 
 
 
-GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text", "p_origin" "text") TO "anon";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text", "p_origin" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type", "p_address" "text", "p_age" integer, "p_notes" "text", "p_city" "text", "p_country" "text", "p_gender" "text", "p_origin" "text") TO "service_role";
 
 
 
@@ -4882,6 +5169,18 @@ GRANT ALL ON FUNCTION "public"."log_payment_changes"() TO "service_role";
 GRANT ALL ON FUNCTION "public"."log_quote_changes"() TO "anon";
 GRANT ALL ON FUNCTION "public"."log_quote_changes"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."log_quote_changes"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."log_tag_assignment_changes"() TO "anon";
+GRANT ALL ON FUNCTION "public"."log_tag_assignment_changes"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."log_tag_assignment_changes"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."log_tag_changes"() TO "anon";
+GRANT ALL ON FUNCTION "public"."log_tag_changes"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."log_tag_changes"() TO "service_role";
 
 
 
@@ -5027,6 +5326,12 @@ GRANT ALL ON FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_id" "
 
 
 
+GRANT ALL ON FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."unaccent"("text") TO "postgres";
 GRANT ALL ON FUNCTION "public"."unaccent"("text") TO "anon";
 GRANT ALL ON FUNCTION "public"."unaccent"("text") TO "authenticated";
@@ -5163,6 +5468,18 @@ GRANT ALL ON TABLE "public"."lead_advisors" TO "service_role";
 GRANT ALL ON TABLE "public"."lead_phones" TO "anon";
 GRANT ALL ON TABLE "public"."lead_phones" TO "authenticated";
 GRANT ALL ON TABLE "public"."lead_phones" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_tag_assignments" TO "anon";
+GRANT ALL ON TABLE "public"."lead_tag_assignments" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_tag_assignments" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_tags" TO "anon";
+GRANT ALL ON TABLE "public"."lead_tags" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_tags" TO "service_role";
 
 
 
