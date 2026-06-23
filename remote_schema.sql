@@ -20,6 +20,13 @@ CREATE EXTENSION IF NOT EXISTS "pg_cron" WITH SCHEMA "pg_catalog";
 
 
 
+CREATE EXTENSION IF NOT EXISTS "pg_net" WITH SCHEMA "extensions";
+
+
+
+
+
+
 COMMENT ON SCHEMA "public" IS 'standard public schema';
 
 
@@ -2695,6 +2702,23 @@ COMMENT ON TABLE "public"."profiles" IS 'Perfiles de usuarios internos (asesores
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."push_subscriptions" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "endpoint" "text" NOT NULL,
+    "p256dh" "text" NOT NULL,
+    "auth" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."push_subscriptions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."push_subscriptions" IS 'Suscripciones Web Push por usuario para notificaciones PWA.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "vehicle_id" "uuid",
@@ -3179,6 +3203,16 @@ ALTER TABLE ONLY "public"."profiles"
 
 
 
+ALTER TABLE ONLY "public"."push_subscriptions"
+    ADD CONSTRAINT "push_subscriptions_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."push_subscriptions"
+    ADD CONSTRAINT "push_subscriptions_user_endpoint_key" UNIQUE ("user_id", "endpoint");
+
+
+
 ALTER TABLE ONLY "public"."quotes"
     ADD CONSTRAINT "quotes_pkey" PRIMARY KEY ("id");
 
@@ -3429,6 +3463,10 @@ CREATE INDEX "idx_pt_pipeline" ON "public"."pipeline_transitions" USING "btree" 
 
 
 
+CREATE INDEX "idx_push_subscriptions_user_id" ON "public"."push_subscriptions" USING "btree" ("user_id");
+
+
+
 CREATE INDEX "idx_quotes_created" ON "public"."quotes" USING "btree" ("created_by");
 
 
@@ -3550,6 +3588,10 @@ CREATE INDEX "idx_vsh_changed" ON "public"."vehicle_state_history" USING "btree"
 
 
 CREATE INDEX "idx_vsh_vehicle" ON "public"."vehicle_state_history" USING "btree" ("vehicle_id");
+
+
+
+CREATE OR REPLACE TRIGGER "my_notifications" AFTER INSERT ON "public"."notifications" FOR EACH ROW EXECUTE FUNCTION "supabase_functions"."http_request"('https://cli-el-importador-de-vehiculos.vercel.app/api/push/webhook', 'POST', '{"Content-type":"application/json","x-push-secret":"a78d000c8637b197b69a95cdd3a23b37ec81de9eacb81ed4cdc4fd0cc5c1483e"}', '{}', '5000');
 
 
 
@@ -3825,6 +3867,11 @@ ALTER TABLE ONLY "public"."profiles"
 
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_id_fkey" FOREIGN KEY ("id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."push_subscriptions"
+    ADD CONSTRAINT "push_subscriptions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -4298,6 +4345,17 @@ CREATE POLICY "profiles: owner eliminar" ON "public"."profiles" FOR DELETE TO "a
 
 
 
+ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "push_subscriptions: gestionar propias" ON "public"."push_subscriptions" TO "authenticated" USING (("user_id" = "auth"."uid"())) WITH CHECK (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "push_subscriptions: service role lee todas" ON "public"."push_subscriptions" FOR SELECT TO "service_role" USING (true);
+
+
+
 ALTER TABLE "public"."quotes" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4459,6 +4517,9 @@ CREATE POLICY "vr: leer" ON "public"."vehicle_reservations" FOR SELECT TO "authe
 
 
 ALTER PUBLICATION "supabase_realtime" OWNER TO "postgres";
+
+
+
 
 
 
@@ -5159,6 +5220,12 @@ GRANT ALL ON TABLE "public"."profiles" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."push_subscriptions" TO "anon";
+GRANT ALL ON TABLE "public"."push_subscriptions" TO "authenticated";
+GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."quotes" TO "anon";
 GRANT ALL ON TABLE "public"."quotes" TO "authenticated";
 GRANT ALL ON TABLE "public"."quotes" TO "service_role";
@@ -5279,8 +5346,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TAB
 
 
 
-
-drop extension if exists "pg_net";
 
 CREATE TRIGGER trg_block_signup_when_closed BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.block_signup_when_closed();
 

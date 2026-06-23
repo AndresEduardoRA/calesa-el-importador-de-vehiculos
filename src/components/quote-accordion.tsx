@@ -103,7 +103,7 @@ function buildVehicleText(quote: QuoteWithLinks): string {
   if (v.fuel_type) tech.push(`Combustible: ${v.fuel_type}`);
   // if (v.primary_damage) tech.push(`Daño primario: ${v.primary_damage}`);
   // if (v.secondary_damage) tech.push(`Daño secundario: ${v.secondary_damage}`);
-  if (v.has_key != null) tech.push(`Llave: ${v.has_key ? "Sí" : "No"}`);
+  // if (v.has_key != null) tech.push(`Llave: ${v.has_key ? "Sí" : "No"}`);
   if (v.run_and_drive != null)
     tech.push(`Run and drive: ${v.run_and_drive ? "Sí" : "No"}`);
   if (v.title_code) tech.push(`Título: ${v.title_code}`);
