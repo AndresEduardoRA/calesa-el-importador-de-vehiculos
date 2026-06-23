@@ -103,6 +103,7 @@ export async function createLead(
   const city    = s(formData.get("city"));
   const country = s(formData.get("country")) ?? "Bolivia";
   const gender  = s(formData.get("gender"));
+  const origin  = s(formData.get("origin"));
 
   const { data: rpcData, error: rpcError } = await supabase.rpc("create_lead", {
     p_full_name: s(formData.get("full_name")) ?? "",
@@ -114,6 +115,7 @@ export async function createLead(
     ...(city !== null ? { p_city: city } : {}),
     p_country: country,
     ...(gender !== null ? { p_gender: gender } : {}),
+    ...(origin !== null ? { p_origin: origin } : {}),
   });
 
   if (rpcError) return { error: rpcError.message };
@@ -165,6 +167,7 @@ export async function updateLead(id: string, formData: FormData) {
       city: s(formData.get("city")),
       country: s(formData.get("country")) ?? "Bolivia",
       gender: (s(formData.get("gender")) || null) as never,
+      origin: (s(formData.get("origin")) || null) as never,
     })
     .eq("id", id);
 
@@ -397,6 +400,67 @@ export async function removeVehicleInterest(leadId: string, vehicleId: string) {
   if (error) return { error: error.message };
   revalidatePath(`/leads/${leadId}`);
   return { ok: true };
+}
+
+export async function getMyLeadTags() {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("lead_tags")
+    .select("*")
+    .order("name");
+  return data ?? [];
+}
+
+export async function getLeadTagAssignments(leadId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("lead_tag_assignments")
+    .select("tag_id")
+    .eq("lead_id", leadId);
+  return (data ?? []).map((r) => r.tag_id);
+}
+
+export async function assignTagToLead(
+  leadId: string,
+  tagId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lead_tag_assignments")
+    .insert({ lead_id: leadId, tag_id: tagId });
+  if (error && error.code !== "23505")
+    return { ok: false, error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function unassignTagFromLead(
+  leadId: string,
+  tagId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("lead_tag_assignments")
+    .delete()
+    .eq("lead_id", leadId)
+    .eq("tag_id", tagId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true };
+}
+
+export async function transferLeadOwnership(
+  leadId: string,
+  toAdvisorId: string,
+) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("transfer_lead_ownership", {
+    p_lead_id: leadId,
+    p_to_advisor_id: toAdvisorId,
+  });
+  if (error) return { error: error.message };
+  revalidatePath(`/leads/${leadId}`);
+  return { ok: true, data: data as Record<string, unknown> };
 }
 
 export async function reportQuote(quoteId: string, reason: string | null) {

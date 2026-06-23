@@ -8,6 +8,7 @@ import { checkLeadPhone } from "@/app/(app)/leads/actions";
 import type { CheckLeadPhoneResult, DuplicateLeadInfo } from "@/app/(app)/leads/actions";
 import { CountryDialCodeSelect, parseDialCode } from "./country-dial-code-select";
 import type { CountryItem } from "./country-dial-code-select";
+import { LEAD_ORIGIN_OPTIONS } from "@/lib/lead-origin";
 
 type AuxPhone = { id?: string; local: string; label: string; key: string; country: CountryItem };
 
@@ -21,6 +22,7 @@ type LeadInitial = {
   city?: string | null;
   country?: string | null;
   gender?: string | null;
+  origin?: string | null;
 };
 
 export function LeadForm({
@@ -355,6 +357,17 @@ export function LeadForm({
               <p className="mt-1 text-sm text-(--color-rust)">{typeError}</p>
             )}
           </div>
+
+          <Field label="Origen">
+            <select name="origin" className="select" defaultValue={initial?.origin ?? ""}>
+              <option value="">— Sin especificar —</option>
+              {LEAD_ORIGIN_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </Field>
 
           {mode === "create" && states && states.length > 0 && (
             <Field label="Estado inicial">

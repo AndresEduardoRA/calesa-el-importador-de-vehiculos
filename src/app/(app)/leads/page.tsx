@@ -9,7 +9,8 @@ import {
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
 import { normalizeSearch } from "@/lib/utils";
-import type { LeadSafe, Profile } from "@/types/database";
+import type { LeadSafe, Profile, LeadTag } from "@/types/database";
+import { LEAD_ORIGIN_OPTIONS } from "@/lib/lead-origin";
 import {
   LeadsListClient,
   type LeadFollowUpPreview,
@@ -27,13 +28,14 @@ export default async function LeadsPage({
     q?: string;
     estado?: string;
     tipo?: string;
+    origen?: string;
     orden?: string;
     frio?: string;
     page?: string;
   }>;
 }) {
-  const { q, estado, tipo, orden, frio, page: pageParam } = await searchParams;
-  const sp = { q, estado, tipo, orden, frio, page: pageParam };
+  const { q, estado, tipo, origen, orden, frio, page: pageParam } = await searchParams;
+  const sp = { q, estado, tipo, origen, orden, frio, page: pageParam };
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
@@ -65,6 +67,7 @@ export default async function LeadsPage({
   }
   if (estado) query = query.eq("current_state_id", estado);
   if (tipo) query = query.eq("type", tipo);
+  if (origen) query = query.eq("origin", origen);
 
   // ── Filtro: leads fríos (sin contacto en N días) ────────────
   if (frio) {
@@ -175,6 +178,27 @@ export default async function LeadsPage({
     creatorNames = new Map((profs ?? []).map((p) => [p.id, p.full_name]));
   }
 
+  // Etiquetas personales + asignaciones para los leads de esta página
+  const [{ data: myTagsRaw }, { data: tagAssignmentsRaw }] = await Promise.all([
+    supabase.from("lead_tags").select("*").order("name").returns<LeadTag[]>(),
+    leadIds.length > 0
+      ? supabase
+          .from("lead_tag_assignments")
+          .select("lead_id, tag_id")
+          .in("lead_id", leadIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const myTags = myTagsRaw ?? [];
+  const tagMap = new Map<string, LeadTag>(myTags.map((t) => [t.id, t]));
+  const tagsByLead = new Map<string, LeadTag[]>();
+  for (const row of tagAssignmentsRaw ?? []) {
+    const tag = tagMap.get(row.tag_id);
+    if (!tag) continue;
+    const arr = tagsByLead.get(row.lead_id) ?? [];
+    arr.push(tag);
+    tagsByLead.set(row.lead_id, arr);
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -202,6 +226,14 @@ export default async function LeadsPage({
               { value: "prospect", label: "Prospecto" },
               { value: "client", label: "Cliente" },
             ],
+          },
+          {
+            param: "origen",
+            label: "Origen",
+            options: LEAD_ORIGIN_OPTIONS.map((o) => ({
+              value: o.value,
+              label: o.label,
+            })),
           },
           {
             param: "orden",
@@ -236,6 +268,7 @@ export default async function LeadsPage({
             creatorNames={creatorNames}
             isAdmin={isAdmin}
             currentProfileId={profile.id}
+            tagsByLead={tagsByLead}
           />
           <PaginationBar
             page={page}

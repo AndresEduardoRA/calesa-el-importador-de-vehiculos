@@ -463,6 +463,54 @@ export type Database = {
           },
         ]
       }
+      lead_tag_assignments: {
+        Row: {
+          created_at: string
+          id: string
+          lead_id: string
+          tag_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lead_id: string
+          tag_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lead_id?: string
+          tag_id?: string
+        }
+        Relationships: []
+      }
+      lead_tags: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          name: string
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          id?: string
+          name: string
+          owner_id: string
+          updated_at?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       leads: {
         Row: {
           address: string | null
@@ -478,6 +526,7 @@ export type Database = {
           id: string
           last_follow_up_at: string | null
           notes: string | null
+          origin: string | null
           portal_password_expires_at: string | null
           portal_password_hash: string | null
           primary_phone: string
@@ -498,6 +547,7 @@ export type Database = {
           id?: string
           last_follow_up_at?: string | null
           notes?: string | null
+          origin?: string | null
           portal_password_expires_at?: string | null
           portal_password_hash?: string | null
           primary_phone: string
@@ -518,6 +568,7 @@ export type Database = {
           id?: string
           last_follow_up_at?: string | null
           notes?: string | null
+          origin?: string | null
           portal_password_expires_at?: string | null
           portal_password_hash?: string | null
           primary_phone?: string
@@ -1983,6 +2034,7 @@ export type Database = {
           id: string | null
           last_follow_up_at: string | null
           notes: string | null
+          origin: string | null
           phone_visible: boolean | null
           primary_phone: string | null
           type: Database["public"]["Enums"]["lead_type"] | null
@@ -2001,6 +2053,7 @@ export type Database = {
           id?: string | null
           last_follow_up_at?: string | null
           notes?: string | null
+          origin?: string | null
           phone_visible?: never
           primary_phone?: never
           type?: Database["public"]["Enums"]["lead_type"] | null
@@ -2019,6 +2072,7 @@ export type Database = {
           id?: string | null
           last_follow_up_at?: string | null
           notes?: string | null
+          origin?: string | null
           phone_visible?: never
           primary_phone?: never
           type?: Database["public"]["Enums"]["lead_type"] | null
@@ -2068,6 +2122,7 @@ export type Database = {
           p_full_name: string
           p_gender?: string
           p_notes?: string
+          p_origin?: string
           p_primary_phone: string
           p_type?: Database["public"]["Enums"]["lead_type"]
         }
@@ -2189,6 +2244,10 @@ export type Database = {
       share_lead: {
         Args: { p_advisor_id: string; p_lead_id: string }
         Returns: undefined
+      }
+      transfer_lead_ownership: {
+        Args: { p_lead_id: string; p_to_advisor_id: string }
+        Returns: Json
       }
       unaccent: { Args: { "": string }; Returns: string }
       unlink_vehicle_from_lead: {

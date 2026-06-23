@@ -5,6 +5,9 @@ import {
   ProfileSocialForm,
 } from "@/components/profile-form";
 import { updateProfile, updateSocial } from "./actions";
+import { getMyTags } from "./tag-actions";
+import { MyTagsManager } from "@/components/my-tags-manager";
+import { Tag } from "lucide-react";
 import {
   Mail,
   Phone,
@@ -81,6 +84,7 @@ function SocialLink({ href, icon }: { href: string | null; icon: ReactNode }) {
 
 export default async function PerfilPage() {
   const profile = await requireProfile();
+  const myTags = await getMyTags();
 
   const hasSocials =
     profile.social_fb ||
@@ -95,6 +99,7 @@ export default async function PerfilPage() {
     <div className="space-y-6">
       {/* ── Main Grid ── */}
       <div className="grid gap-6 lg:grid-cols-3">
+
         {/* Left column (col-span-2) */}
         <div className="space-y-6 lg:col-span-2">
           {/* Personal Info */}
@@ -258,6 +263,19 @@ export default async function PerfilPage() {
           </SectionCard>
         </div>
       </div>
+
+      {/* ── Mis etiquetas ── */}
+      <section className="space-y-4">
+        <h2 className="flex items-center gap-2 kicker">
+          <Tag size={14} /> Mis etiquetas
+        </h2>
+        <Card className="p-6">
+          <p className="mb-4 text-sm text-(--color-ink-soft)">
+            Las etiquetas son personales: solo tú las ves y puedes asignarlas a tus leads.
+          </p>
+          <MyTagsManager initialTags={myTags} />
+        </Card>
+      </section>
     </div>
   );
 }

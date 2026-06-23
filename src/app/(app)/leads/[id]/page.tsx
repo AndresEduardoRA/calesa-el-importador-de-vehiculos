@@ -11,6 +11,7 @@ import {
   Plus,
   UserRound,
   FileText,
+  ArrowRightLeft,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
@@ -29,6 +30,7 @@ import {
   AcquireButton,
   OpportunitiesPanel,
   VehicleInterestsPanel,
+  TransferOwnershipButton,
 } from "@/components/lead-detail-parts";
 import {
   addFollowUp,
@@ -43,7 +45,11 @@ import {
   deleteOpportunity,
   addVehicleInterest,
   removeVehicleInterest,
+  getMyLeadTags,
+  getLeadTagAssignments,
+  transferLeadOwnership,
 } from "../actions";
+import { LeadTagsPanel } from "@/components/lead-tags-panel";
 import {
   fmtDateTime,
   fmtUsd,
@@ -51,6 +57,7 @@ import {
   relativeTime,
   followUpTypeLabel,
 } from "@/lib/utils";
+import { LeadOriginBadge } from "@/components/lead-origin-badge";
 import type {
   LeadSafe,
   LeadPhones,
@@ -98,6 +105,7 @@ export default async function LeadDetailPage({
     isAdvisorOwner = !!ownerRow;
   }
   const canShare = isAdmin || isAdvisorOwner;
+  const canTransfer = isAdmin || isAdvisorOwner;
 
   type OppWithPipelineStage = Opportunity & {
     pipeline: { id: string; name: string } | null;
@@ -169,12 +177,14 @@ export default async function LeadDetailPage({
   let advisors: Pick<Profile, "id" | "full_name">[] = [];
   let sharedWith: { advisor_id: string; name: string }[] = [];
   let profileNamesById: Map<string, string> = new Map();
+  let transferAdvisors: Pick<Profile, "id" | "full_name">[] = [];
   if (canShare) {
     const [{ data: profs }, { data: la }] = await Promise.all([
       supabase
         .from("profiles")
         .select("id, full_name")
         .eq("is_active", true)
+        .eq("is_blocked", false)
         .order("full_name")
         .returns<Pick<Profile, "id" | "full_name">[]>(),
       supabase
@@ -194,6 +204,11 @@ export default async function LeadDetailPage({
       }));
     const activeIds = new Set(allActive.map((row) => row.advisor_id));
     advisors = (profs ?? []).filter((p) => !activeIds.has(p.id));
+
+    // Para transferir: todos los activos no bloqueados excepto el dueño actual
+    const ownerRow = allActive.find((row) => row.access_type === "owner");
+    const currentOwnerId = ownerRow?.advisor_id ?? lead.created_by;
+    transferAdvisors = (profs ?? []).filter((p) => p.id !== currentOwnerId);
   }
 
   const [
@@ -201,6 +216,8 @@ export default async function LeadDetailPage({
     { data: phonesRaw },
     { data: quoteHistory },
     { data: vehicleInterests },
+    myTags,
+    assignedTagIds,
   ] = await Promise.all([
     supabase
       .from("vehicles")
@@ -224,6 +241,8 @@ export default async function LeadDetailPage({
       .eq("lead_id", id)
       .eq("is_active", true)
       .order("created_at", { ascending: false }),
+    getMyLeadTags(),
+    getLeadTagAssignments(id),
   ]);
   const leadPhones = phonesRaw as LeadPhones | null;
 
@@ -490,6 +509,13 @@ export default async function LeadDetailPage({
                 <LeadTypeBadge type={lead.type} />
               </div>
 
+              {lead.origin && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-(--color-ink-soft)">Origen</span>
+                  <LeadOriginBadge origin={lead.origin} />
+                </div>
+              )}
+
               {lead.creator_seq != null && (
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-(--color-ink-soft)">Número</span>
@@ -621,6 +647,31 @@ export default async function LeadDetailPage({
               )}
             </div>
           </Card>
+
+          {/* Mis etiquetas */}
+          {hasAccess && (
+            <Card className="p-5">
+              <LeadTagsPanel
+                leadId={id}
+                myTags={myTags}
+                assignedTagIds={assignedTagIds}
+              />
+            </Card>
+          )}
+
+          {/* Transferir propiedad */}
+          {canTransfer && (
+            <Card className="p-5">
+              <h2 className="mb-3 flex items-center gap-2 font-semibold">
+                <ArrowRightLeft size={16} className="text-(--color-copper)" />
+                Transferencia
+              </h2>
+              <TransferOwnershipButton
+                advisors={transferAdvisors}
+                onTransfer={transferLeadOwnership.bind(null, id)}
+              />
+            </Card>
+          )}
 
           {canShare && (
             <Card className="p-5">

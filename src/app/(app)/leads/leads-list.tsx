@@ -15,10 +15,11 @@ import {
   ExternalLink,
   Copy,
 } from "lucide-react";
+import { LeadOriginBadge } from "@/components/lead-origin-badge";
 import { Card, LeadTypeBadge } from "@/components/ui";
 import { Drawer } from "@/components/drawer";
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
-import type { LeadSafe } from "@/types/database";
+import type { LeadSafe, LeadTag } from "@/types/database";
 
 export type LeadFollowUpPreview = {
   id: string;
@@ -71,6 +72,7 @@ export function LeadsListClient({
   creatorNames,
   isAdmin,
   currentProfileId,
+  tagsByLead,
 }: {
   leads: LeadSafe[];
   oppCountMap: Map<string, number>;
@@ -79,17 +81,20 @@ export function LeadsListClient({
   creatorNames: Map<string, string>;
   isAdmin: boolean;
   currentProfileId: string;
+  tagsByLead: Map<string, LeadTag[]>;
 }) {
   const [selected, setSelected] = useState<LeadSafe | null>(null);
 
   const followUps = selected ? (followUpsByLead.get(selected.id) ?? []) : [];
   const quotes = selected ? (quotesByLead.get(selected.id) ?? []) : [];
+  const selectedTags = selected ? (tagsByLead.get(selected.id) ?? []) : [];
 
   return (
     <>
       <div className="grid gap-3">
         {leads.map((lead) => {
           const openOpps = oppCountMap.get(lead.id) ?? 0;
+          const leadTags = tagsByLead.get(lead.id) ?? [];
           return (
             <button
               key={lead.id}
@@ -102,6 +107,16 @@ export function LeadsListClient({
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate font-semibold">{lead.full_name}</p>
                     <LeadTypeBadge type={lead.type} />
+                    <LeadOriginBadge origin={lead.origin} compact />
+                    {leadTags.map((tag) => (
+                      <span
+                        key={tag.id}
+                        className="rounded-full px-2 py-0.5 text-xs font-medium"
+                        style={{ background: `${tag.color}20`, color: tag.color, border: `1px solid ${tag.color}` }}
+                      >
+                        {tag.name}
+                      </span>
+                    ))}
                     {openOpps > 0 && (
                       <span className="badge badge-copper shrink-0">
                         {openOpps} oport.
@@ -167,8 +182,18 @@ export function LeadsListClient({
             <section>
               <p className="kicker mb-3">Contacto</p>
               <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <LeadTypeBadge type={selected.type} />
+                  <LeadOriginBadge origin={selected.origin} />
+                  {selectedTags.map((tag) => (
+                    <span
+                      key={tag.id}
+                      className="rounded-full px-2 py-0.5 text-xs font-medium"
+                      style={{ background: `${tag.color}20`, color: tag.color, border: `1px solid ${tag.color}` }}
+                    >
+                      {tag.name}
+                    </span>
+                  ))}
                   {selected.creator_seq != null && (
                     <span className="font-mono text-xs text-(--color-ink-faint)">
                       #{selected.creator_seq}
