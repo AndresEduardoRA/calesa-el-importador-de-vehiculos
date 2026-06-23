@@ -221,6 +221,15 @@ export function useVehicleSearch({
     scraping.startScraping(pendingAuctionUrl);
   }, [pendingAuctionUrl, scraping]);
 
+  const handleStartScrapingLot = useCallback(
+    (url: string) => {
+      setLastScrapedUrl(url);
+      update({ lotOrUrl: url, title: url });
+      scraping.startScraping(url);
+    },
+    [scraping, update],
+  );
+
   const handleRetryAll = useCallback(() => {
     if (!lastScrapedUrl) return;
     scraping.startScraping(lastScrapedUrl);
@@ -327,6 +336,7 @@ export function useVehicleSearch({
     handleTitleChange,
     handleSelectVehicle,
     handleStartScraping,
+    handleStartScrapingLot,
     handleRetryAll,
     handleRetryInfo,
     handleRetryImages,

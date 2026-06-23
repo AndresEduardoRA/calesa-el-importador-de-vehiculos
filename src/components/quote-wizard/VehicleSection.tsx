@@ -32,6 +32,14 @@ export function isAuctionUrl(input: string): boolean {
   );
 }
 
+export function isCopartLot(input: string): boolean {
+  return /^\d{7,9}$/.test(input.trim());
+}
+
+function toCopartUrl(lot: string): string {
+  return `https://www.copart.com/lot/${lot}`;
+}
+
 function isCopartUrl(url: string): boolean {
   return url.includes("copart.com") || url.includes("/lot/");
 }
@@ -68,6 +76,7 @@ interface VehicleSectionProps {
   onShowScrapedModal: () => void;
   onSaveTitleOnly: () => void;
   onShowPreview?: () => void;
+  onStartScrapingLot?: (url: string) => void;
 }
 
 export function VehicleSection({
@@ -98,6 +107,7 @@ export function VehicleSection({
   onShowScrapedModal,
   onSaveTitleOnly,
   onShowPreview,
+  onStartScrapingLot,
 }: VehicleSectionProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [clientModalOpen, setClientModalOpen] = useState(false);
@@ -170,7 +180,7 @@ export function VehicleSection({
 
       {/* ── Título ──────────────────────────────────────────────────────── */}
       <div>
-        <div className="flex flex-row-reverseCotizador de importación items-center justify-between gap-2 mb-3">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
             {/* <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
               Título de cotización
@@ -202,7 +212,7 @@ export function VehicleSection({
           </div>
 
           {/* Toolbar: cliente + switch + invoice */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap justify-end items-center gap-2">
             {/* Client button */}
             <button
               type="button"
@@ -362,11 +372,25 @@ export function VehicleSection({
               {!isSearching &&
                 searchResults.length === 0 &&
                 trimmed.length >= 2 && (
-                  <div className="space-y-1 p-2">
+                  <div className="space-y-1.5 p-2">
                     <p className="px-1 text-xs text-(--color-ink-soft)">
                       Sin coincidencias en la BD
                     </p>
                     <div className="flex flex-wrap gap-1.5">
+                      {isCopartLot(trimmed) && onStartScrapingLot && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            onStartScrapingLot(toCopartUrl(trimmed));
+                            setDropdownOpen(false);
+                          }}
+                          className="btn btn-copper btn-sm gap-1.5"
+                        >
+                          <FileText size={13} />
+                          Buscar datos en Copart
+                        </button>
+                      )}
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}

@@ -162,6 +162,7 @@ export function QuoteWizard({
           onTitleChange={vehicle.handleTitleChange}
           onSelectVehicle={vehicle.handleSelectVehicle}
           onStartScraping={vehicle.handleStartScraping}
+          onStartScrapingLot={vehicle.handleStartScrapingLot}
           onRetryAll={vehicle.handleRetryAll}
           onRetryInfo={vehicle.handleRetryInfo}
           onRetryImages={vehicle.handleRetryImages}
