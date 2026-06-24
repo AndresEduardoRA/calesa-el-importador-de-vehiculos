@@ -939,6 +939,78 @@ export type Database = {
           },
         ]
       }
+      ports: {
+        Row: {
+          address: string | null
+          area: Json | null
+          city: string | null
+          code: string | null
+          color: string
+          country: string | null
+          created_at: string
+          created_by: string
+          id: string
+          is_available: boolean
+          latitude: number
+          longitude: number
+          name: string
+          notes: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          address?: string | null
+          area?: Json | null
+          city?: string | null
+          code?: string | null
+          color?: string
+          country?: string | null
+          created_at?: string
+          created_by: string
+          id?: string
+          is_available?: boolean
+          latitude: number
+          longitude: number
+          name: string
+          notes?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          address?: string | null
+          area?: Json | null
+          city?: string | null
+          code?: string | null
+          color?: string
+          country?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          is_available?: boolean
+          latitude?: number
+          longitude?: number
+          name?: string
+          notes?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ports_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           address: string | null
@@ -1868,6 +1940,7 @@ export type Database = {
           lot: string
           mileage: number | null
           name: string
+          port_id: string | null
           price: number | null
           primary_damage: string | null
           run_and_drive: boolean | null
@@ -1911,6 +1984,7 @@ export type Database = {
           lot: string
           mileage?: number | null
           name: string
+          port_id?: string | null
           price?: number | null
           primary_damage?: string | null
           run_and_drive?: boolean | null
@@ -1954,6 +2028,7 @@ export type Database = {
           lot?: string
           mileage?: number | null
           name?: string
+          port_id?: string | null
           price?: number | null
           primary_damage?: string | null
           run_and_drive?: boolean | null
@@ -2014,6 +2089,13 @@ export type Database = {
             columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicles_port_id_fkey"
+            columns: ["port_id"]
+            isOneToOne: false
+            referencedRelation: "ports"
             referencedColumns: ["id"]
           },
         ]

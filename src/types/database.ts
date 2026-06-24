@@ -45,6 +45,7 @@ export type Quote = Omit<Tables<"quotes">, "constants_snapshot"> & {
   constants_snapshot: Record<string, unknown> | null;
 };
 
+export type Port                    = Tables<"ports">;
 export type Opportunity             = Tables<"opportunities">;
 export type OpportunityStateHistory = Tables<"opportunity_state_history">;
 export type VehicleReservation      = Tables<"vehicle_reservations">;
