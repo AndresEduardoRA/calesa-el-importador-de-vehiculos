@@ -2861,6 +2861,49 @@ COMMENT ON TABLE "public"."pipelines" IS 'Embudos de oportunidades, configurable
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."ports" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "name" "text" NOT NULL,
+    "code" "text",
+    "country" "text",
+    "city" "text",
+    "address" "text",
+    "latitude" numeric(9,6) NOT NULL,
+    "longitude" numeric(9,6) NOT NULL,
+    "area" "jsonb",
+    "is_available" boolean DEFAULT true NOT NULL,
+    "color" "text" DEFAULT '#3b82f6'::"text" NOT NULL,
+    "notes" "text",
+    "created_by" "uuid" NOT NULL,
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "ports_area_object" CHECK ((("area" IS NULL) OR ("jsonb_typeof"("area") = 'object'::"text"))),
+    CONSTRAINT "ports_lat_range" CHECK ((("latitude" >= ('-90'::integer)::numeric) AND ("latitude" <= (90)::numeric))),
+    CONSTRAINT "ports_lng_range" CHECK ((("longitude" >= ('-180'::integer)::numeric) AND ("longitude" <= (180)::numeric))),
+    CONSTRAINT "ports_name_not_empty" CHECK (("btrim"("name") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."ports" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."ports" IS 'Puertos disponibles para la logística de importación. Punto (lat/lng) + zona opcional (GeoJSON en "area").';
+
+
+
+COMMENT ON COLUMN "public"."ports"."area" IS 'Geometría GeoJSON opcional (Polygon/MultiPolygon o Feature) de la zona del puerto. Coordenadas en orden [lng, lat].';
+
+
+
+COMMENT ON COLUMN "public"."ports"."is_available" IS 'Si el puerto está disponible para operar. Alternable por admin/owner.';
+
+
+
+COMMENT ON COLUMN "public"."ports"."color" IS 'Color del marcador/zona en el mapa.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "id" "uuid" NOT NULL,
     "email" "text" NOT NULL,
@@ -3236,6 +3279,7 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "vehicle_type" "text",
     "body_style" "text",
     "buy_now_price" numeric(14,2),
+    "port_id" "uuid",
     CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0)))
 );
 
@@ -3280,6 +3324,10 @@ COMMENT ON COLUMN "public"."vehicles"."title_code" IS 'Auction title code / docu
 
 
 COMMENT ON COLUMN "public"."vehicles"."run_and_drive" IS 'Whether the vehicle runs and drives per auction listing';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."port_id" IS 'Puerto asociado al vehículo (opcional). FK a public.ports; ON DELETE SET NULL.';
 
 
 
@@ -3399,6 +3447,11 @@ ALTER TABLE ONLY "public"."pipelines"
 
 ALTER TABLE ONLY "public"."pipelines"
     ADD CONSTRAINT "pipelines_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."ports"
+    ADD CONSTRAINT "ports_pkey" PRIMARY KEY ("id");
 
 
 
@@ -3665,6 +3718,14 @@ CREATE INDEX "idx_pipelines_owner" ON "public"."pipelines" USING "btree" ("owner
 
 
 
+CREATE INDEX "idx_ports_available" ON "public"."ports" USING "btree" ("is_available");
+
+
+
+CREATE INDEX "idx_ports_created" ON "public"."ports" USING "btree" ("created_by");
+
+
+
 CREATE INDEX "idx_profiles_active" ON "public"."profiles" USING "btree" ("is_active", "is_blocked");
 
 
@@ -3734,6 +3795,10 @@ CREATE INDEX "idx_vehicles_lot" ON "public"."vehicles" USING "btree" ("lot");
 
 
 CREATE UNIQUE INDEX "idx_vehicles_lot_active" ON "public"."vehicles" USING "btree" ("lot") WHERE ("deleted_at" IS NULL);
+
+
+
+CREATE INDEX "idx_vehicles_port" ON "public"."vehicles" USING "btree" ("port_id");
 
 
 
@@ -3886,6 +3951,10 @@ CREATE OR REPLACE TRIGGER "trg_pipeline_stages_upd" BEFORE UPDATE ON "public"."p
 
 
 CREATE OR REPLACE TRIGGER "trg_pipelines_upd" BEFORE UPDATE ON "public"."pipelines" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_ports_upd" BEFORE UPDATE ON "public"."ports" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -4105,6 +4174,16 @@ ALTER TABLE ONLY "public"."pipelines"
 
 
 
+ALTER TABLE ONLY "public"."ports"
+    ADD CONSTRAINT "ports_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."ports"
+    ADD CONSTRAINT "ports_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_blocked_by_fkey" FOREIGN KEY ("blocked_by") REFERENCES "public"."profiles"("id");
 
@@ -4317,6 +4396,11 @@ ALTER TABLE ONLY "public"."vehicles"
 
 ALTER TABLE ONLY "public"."vehicles"
     ADD CONSTRAINT "vehicles_deleted_by_fkey" FOREIGN KEY ("deleted_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."vehicles"
+    ADD CONSTRAINT "vehicles_port_id_fkey" FOREIGN KEY ("port_id") REFERENCES "public"."ports"("id") ON DELETE SET NULL;
 
 
 
@@ -4594,6 +4678,17 @@ CREATE POLICY "pipelines: dueño insertar" ON "public"."pipelines" FOR INSERT TO
 
 
 CREATE POLICY "pipelines: leer autenticado" ON "public"."pipelines" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."ports" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "ports: admin/owner gestionar" ON "public"."ports" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "ports: leer autenticado" ON "public"."ports" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -5528,6 +5623,12 @@ GRANT ALL ON TABLE "public"."pipeline_transitions" TO "service_role";
 GRANT ALL ON TABLE "public"."pipelines" TO "anon";
 GRANT ALL ON TABLE "public"."pipelines" TO "authenticated";
 GRANT ALL ON TABLE "public"."pipelines" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."ports" TO "anon";
+GRANT ALL ON TABLE "public"."ports" TO "authenticated";
+GRANT ALL ON TABLE "public"."ports" TO "service_role";
 
 
 
