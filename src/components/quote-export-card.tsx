@@ -434,7 +434,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         </tr>
 
         {/* ── Garantía ─────────────────────────────────────────────────── */}
-        <tr>
+        {/* <tr>
           <td colSpan={2} style={emptyCell} />
           <td colSpan={2} style={garantiaLabelCell}>
             {d.garantiaLabel}
@@ -442,7 +442,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           <td colSpan={2} style={garantiaValueCell}>
             {fmtUsd(d.garantiaValue)}
           </td>
-        </tr>
+        </tr> */}
       </tbody>
     </table>
   );

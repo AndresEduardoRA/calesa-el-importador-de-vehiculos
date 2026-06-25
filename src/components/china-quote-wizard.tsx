@@ -136,7 +136,7 @@ export function ChinaQuoteWizard({
     [vehicles],
   );
   const selectedVehicle = state.catalog_vehicle_id
-    ? activeVehicles.find((v) => v.id === state.catalog_vehicle_id) ?? null
+    ? (activeVehicles.find((v) => v.id === state.catalog_vehicle_id) ?? null)
     : null;
 
   // Al elegir un vehículo del catálogo: prellena título + compra + id (editable).
@@ -290,7 +290,7 @@ export function ChinaQuoteWizard({
               </div>
 
               <XCell
-                label="PRECIO COMPRA CHINA (FOB)"
+                label="COMPRA EN CHINA (VALOR TABLA MSRP)"
                 value={state.fob_or_msrp}
                 onChange={(v) => update({ fob_or_msrp: v })}
                 color="yellow"
@@ -349,7 +349,8 @@ export function ChinaQuoteWizard({
               value={computed.transfer}
               onChange={(v) =>
                 update({
-                  transfer_fixed: v - state.fob_or_msrp * state.transfer_percent,
+                  transfer_fixed:
+                    v - state.fob_or_msrp * state.transfer_percent,
                 })
               }
               defaultValue={
@@ -378,7 +379,7 @@ export function ChinaQuoteWizard({
                 color="green"
               />
               <XCell
-                label="Comisión logística"
+                label="Comisión"
                 value={state.logistics_commission}
                 onChange={(v) => update({ logistics_commission: v })}
                 onHelp={() => setCommissionHelpOpen(true)}
@@ -407,7 +408,10 @@ export function ChinaQuoteWizard({
                 const targetCif =
                   (newTotal - computed.poliza.computed_policy) / T;
                 const cifFixed =
-                  state.flete + state.gto_pto + state.gto_garage + state.utility;
+                  state.flete +
+                  state.gto_pto +
+                  state.gto_garage +
+                  state.utility;
                 const newFob =
                   (targetCif - cifFixed) /
                   (1 + state.sure_percent) /
@@ -512,7 +516,9 @@ export function ChinaQuoteWizard({
           )}
           Guardar cotización
         </button>
-        {saveError && <p className="text-sm text-(--color-rust)">{saveError}</p>}
+        {saveError && (
+          <p className="text-sm text-(--color-rust)">{saveError}</p>
+        )}
       </div>
 
       {/* ── Modal cliente ───────────────────────────────────────────────── */}
@@ -878,7 +884,8 @@ function CatalogPickerModal({
     )
     .sort(
       (a, b) =>
-        a.sort_order - b.sort_order || a.description.localeCompare(b.description),
+        a.sort_order - b.sort_order ||
+        a.description.localeCompare(b.description),
     );
 
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
@@ -907,7 +914,9 @@ function CatalogPickerModal({
           />
         </div>
 
-        <div className={cn("flex flex-wrap gap-1.5", searching && "opacity-50")}>
+        <div
+          className={cn("flex flex-wrap gap-1.5", searching && "opacity-50")}
+        >
           {categories.map((c) => (
             <button
               key={c.id}
@@ -1067,7 +1076,9 @@ function AdvancedChinaConfig({
       >
         <span className="flex items-center gap-2 text-sm font-semibold">
           Configuración avanzada (póliza)
-          {modified && <span className="badge badge-copper text-xs">modificada</span>}
+          {modified && (
+            <span className="badge badge-copper text-xs">modificada</span>
+          )}
         </span>
         {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
       </button>
@@ -1161,7 +1172,9 @@ function AdvancedChinaConfig({
             </div>
             <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
               <span>Total despacho</span>
-              <span className="font-mono font-medium">{fmtUsd(policyTotal)}</span>
+              <span className="font-mono font-medium">
+                {fmtUsd(policyTotal)}
+              </span>
             </div>
           </div>
 
