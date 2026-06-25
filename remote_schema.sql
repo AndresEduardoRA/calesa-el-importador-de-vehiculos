@@ -2345,27 +2345,35 @@ begin
   if v_role not in ('admin','owner') then raise exception 'Sin permisos'; end if;
 
   update public.app_settings set
-    quote_commission            = coalesce((p_constants->>'quote_commission')::numeric,            quote_commission),
-    quote_documentation         = coalesce((p_constants->>'quote_documentation')::numeric,         quote_documentation),
-    quote_official_dollar       = coalesce((p_constants->>'quote_official_dollar')::numeric,       quote_official_dollar),
-    quote_fees_percent          = coalesce((p_constants->>'quote_fees_percent')::numeric,          quote_fees_percent),
-    quote_transfer_percent      = coalesce((p_constants->>'quote_transfer_percent')::numeric,      quote_transfer_percent),
-    quote_gasoline_dp_factor    = coalesce((p_constants->>'quote_gasoline_dp_factor')::numeric,    quote_gasoline_dp_factor),
-    quote_sure_percent          = coalesce((p_constants->>'quote_sure_percent')::numeric,          quote_sure_percent),
-    quote_flete                 = coalesce((p_constants->>'quote_flete')::numeric,                 quote_flete),
-    quote_gto_pto               = coalesce((p_constants->>'quote_gto_pto')::numeric,               quote_gto_pto),
-    quote_gto_garage            = coalesce((p_constants->>'quote_gto_garage')::numeric,            quote_gto_garage),
-    quote_utility               = coalesce((p_constants->>'quote_utility')::numeric,               quote_utility),
-    quote_ga_percent            = coalesce((p_constants->>'quote_ga_percent')::numeric,            quote_ga_percent),
-    quote_iva_percent           = coalesce((p_constants->>'quote_iva_percent')::numeric,           quote_iva_percent),
-    quote_ice_percent           = coalesce((p_constants->>'quote_ice_percent')::numeric,           quote_ice_percent),
-    quote_policy_garage_invoice = coalesce((p_constants->>'quote_policy_garage_invoice')::numeric, quote_policy_garage_invoice),
-    quote_policy_agencia        = coalesce((p_constants->>'quote_policy_agencia')::numeric,        quote_policy_agencia),
-    quote_policy_gas_and_sao    = coalesce((p_constants->>'quote_policy_gas_and_sao')::numeric,    quote_policy_gas_and_sao),
-    quote_policy_sales_invoice  = coalesce((p_constants->>'quote_policy_sales_invoice')::numeric,  quote_policy_sales_invoice),
-    quote_policy_storage        = coalesce((p_constants->>'quote_policy_storage')::numeric,        quote_policy_storage),
-    quote_blue_dollar           = coalesce((p_constants->>'quote_blue_dollar')::numeric,           quote_blue_dollar),
-    quote_hybrid_export_cost    = coalesce((p_constants->>'quote_hybrid_export_cost')::numeric,    quote_hybrid_export_cost),
+    quote_commission                 = coalesce((p_constants->>'quote_commission')::numeric,                 quote_commission),
+    quote_documentation              = coalesce((p_constants->>'quote_documentation')::numeric,              quote_documentation),
+    quote_official_dollar            = coalesce((p_constants->>'quote_official_dollar')::numeric,            quote_official_dollar),
+    quote_fees_percent               = coalesce((p_constants->>'quote_fees_percent')::numeric,               quote_fees_percent),
+    quote_transfer_percent           = coalesce((p_constants->>'quote_transfer_percent')::numeric,           quote_transfer_percent),
+    quote_gasoline_dp_factor         = coalesce((p_constants->>'quote_gasoline_dp_factor')::numeric,         quote_gasoline_dp_factor),
+    quote_sure_percent               = coalesce((p_constants->>'quote_sure_percent')::numeric,               quote_sure_percent),
+    quote_flete                      = coalesce((p_constants->>'quote_flete')::numeric,                      quote_flete),
+    quote_gto_pto                    = coalesce((p_constants->>'quote_gto_pto')::numeric,                    quote_gto_pto),
+    quote_gto_garage                 = coalesce((p_constants->>'quote_gto_garage')::numeric,                 quote_gto_garage),
+    quote_utility                    = coalesce((p_constants->>'quote_utility')::numeric,                    quote_utility),
+    quote_ga_percent                 = coalesce((p_constants->>'quote_ga_percent')::numeric,                 quote_ga_percent),
+    quote_iva_percent                = coalesce((p_constants->>'quote_iva_percent')::numeric,                quote_iva_percent),
+    quote_ice_percent                = coalesce((p_constants->>'quote_ice_percent')::numeric,                quote_ice_percent),
+    quote_policy_garage_invoice      = coalesce((p_constants->>'quote_policy_garage_invoice')::numeric,      quote_policy_garage_invoice),
+    quote_policy_agencia             = coalesce((p_constants->>'quote_policy_agencia')::numeric,             quote_policy_agencia),
+    quote_policy_gas_and_sao         = coalesce((p_constants->>'quote_policy_gas_and_sao')::numeric,         quote_policy_gas_and_sao),
+    quote_policy_sales_invoice       = coalesce((p_constants->>'quote_policy_sales_invoice')::numeric,       quote_policy_sales_invoice),
+    quote_policy_storage             = coalesce((p_constants->>'quote_policy_storage')::numeric,             quote_policy_storage),
+    quote_blue_dollar                = coalesce((p_constants->>'quote_blue_dollar')::numeric,                quote_blue_dollar),
+    quote_hybrid_export_cost         = coalesce((p_constants->>'quote_hybrid_export_cost')::numeric,         quote_hybrid_export_cost),
+    quote_china_export_docs          = coalesce((p_constants->>'quote_china_export_docs')::numeric,          quote_china_export_docs),
+    quote_china_transfer_fixed       = coalesce((p_constants->>'quote_china_transfer_fixed')::numeric,       quote_china_transfer_fixed),
+    quote_china_crane                = coalesce((p_constants->>'quote_china_crane')::numeric,                quote_china_crane),
+    quote_china_logistics_commission = coalesce((p_constants->>'quote_china_logistics_commission')::numeric, quote_china_logistics_commission),
+    quote_china_entry_docs           = coalesce((p_constants->>'quote_china_entry_docs')::numeric,           quote_china_entry_docs),
+    quote_china_ga_percent           = coalesce((p_constants->>'quote_china_ga_percent')::numeric,           quote_china_ga_percent),
+    quote_china_iva_percent          = coalesce((p_constants->>'quote_china_iva_percent')::numeric,          quote_china_iva_percent),
+    quote_china_ice_percent          = coalesce((p_constants->>'quote_china_ice_percent')::numeric,          quote_china_ice_percent),
     updated_by = auth.uid()
   where id = 1;
 
@@ -2461,6 +2469,14 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "quote_blue_dollar" numeric(10,4) DEFAULT 10 NOT NULL,
     "quote_hybrid_export_cost" numeric(12,2) DEFAULT 0 NOT NULL,
     "importer_profile_id" "uuid",
+    "quote_china_export_docs" numeric(12,2) DEFAULT 1500 NOT NULL,
+    "quote_china_transfer_fixed" numeric(12,2) DEFAULT 60 NOT NULL,
+    "quote_china_crane" numeric(12,2) DEFAULT 1000 NOT NULL,
+    "quote_china_logistics_commission" numeric(12,2) DEFAULT 1000 NOT NULL,
+    "quote_china_entry_docs" numeric(12,2) DEFAULT 700 NOT NULL,
+    "quote_china_ga_percent" numeric(8,6) DEFAULT 0 NOT NULL,
+    "quote_china_iva_percent" numeric(8,6) DEFAULT 0.1494 NOT NULL,
+    "quote_china_ice_percent" numeric(8,6) DEFAULT 0 NOT NULL,
     CONSTRAINT "singleton" CHECK (("id" = 1))
 );
 
@@ -2477,6 +2493,38 @@ COMMENT ON COLUMN "public"."app_settings"."quote_hybrid_export_cost" IS 'Costo f
 
 
 COMMENT ON COLUMN "public"."app_settings"."importer_profile_id" IS '"El importador": hereda los leads de un asesor saliente. NULL -> usa owner por antigüedad.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_export_docs" IS 'China: documentos de exportación (USD). Default 1500.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_transfer_fixed" IS 'China: componente fijo de la transferencia. Transferencia = compra * quote_transfer_percent + este fijo. Default 60.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_crane" IS 'China: grúa / traslado al puerto en China (USD). Default 1000.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_logistics_commission" IS 'China: comisión por servicio de logística (USD). Default 1000.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_entry_docs" IS 'China: documentos de ingreso (USD). Default 700. (Distinto de quote_documentation, que es USA.)';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_ga_percent" IS 'China: Gravamen Arancelario (G.A.) %. Default 0.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_iva_percent" IS 'China: IVA %. Default 0.1494.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_china_ice_percent" IS 'China: ICE %. Default 0.';
 
 
 
@@ -2514,6 +2562,63 @@ ALTER SEQUENCE "public"."audit_logs_id_seq" OWNER TO "postgres";
 
 
 ALTER SEQUENCE "public"."audit_logs_id_seq" OWNED BY "public"."audit_logs"."id";
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."catalog_categories" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "name" "text" NOT NULL,
+    "description" "text",
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "catalog_categories_name_not_empty" CHECK (("btrim"("name") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."catalog_categories" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."catalog_categories" IS 'Categorías del catálogo de importación China (marcas + categorías como "Vehículos medio uso"). Gestiona admin/owner; asesores solo leen.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."catalog_vehicles" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "category_id" "uuid" NOT NULL,
+    "model" "text",
+    "description" "text" NOT NULL,
+    "fob_usd" numeric(14,2),
+    "purchase_price_china" numeric(14,2),
+    "dimensions" "text",
+    "qty_per_40hq" integer,
+    "condition" "text",
+    "image_url" "text",
+    "image_url_2" "text",
+    "image_url_3" "text",
+    "note" "text",
+    "is_active" boolean DEFAULT true NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "catalog_vehicles_condition_chk" CHECK ((("condition" IS NULL) OR ("condition" = ANY (ARRAY['new'::"text", 'used'::"text"])))),
+    CONSTRAINT "catalog_vehicles_desc_not_empty" CHECK (("btrim"("description") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."catalog_vehicles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."catalog_vehicles" IS 'Vehículos del catálogo China por categoría. "description" es el nombre largo usado al cotizar; "purchase_price_china" prellena el precio de compra.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."condition" IS 'new | used (nuevo | usado). NULL = sin especificar.';
 
 
 
@@ -3000,6 +3105,10 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "reported_at" timestamp with time zone,
     "report_reason" "text",
     "title" "text",
+    "import_source" "text" DEFAULT 'usa'::"text" NOT NULL,
+    "catalog_vehicle_id" "uuid",
+    "china_snapshot" "jsonb",
+    CONSTRAINT "quotes_import_source_check" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text"]))),
     CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
     CONSTRAINT "quotes_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'reported'::"text", 'hidden'::"text", 'invalid'::"text"])))
 );
@@ -3033,6 +3142,18 @@ COMMENT ON COLUMN "public"."quotes"."reference_url" IS 'Link del auto de referen
 
 
 COMMENT ON COLUMN "public"."quotes"."title" IS 'Título del vehículo/cotización mostrado al exportar la imagen; independiente del vehículo vinculado';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."import_source" IS 'usa | china. Diferencia el origen/motor de la cotización. Existentes = usa.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."catalog_vehicle_id" IS 'Vehículo del catálogo China del que se prellenó (opcional). ON DELETE SET NULL.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."china_snapshot" IS 'Desglose completo de la cotización China (componentes, TC y totales) al momento de crearla.';
 
 
 
@@ -3345,6 +3466,21 @@ ALTER TABLE ONLY "public"."audit_logs"
 
 
 
+ALTER TABLE ONLY "public"."catalog_categories"
+    ADD CONSTRAINT "catalog_categories_name_key" UNIQUE ("name");
+
+
+
+ALTER TABLE ONLY "public"."catalog_categories"
+    ADD CONSTRAINT "catalog_categories_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicles"
+    ADD CONSTRAINT "catalog_vehicles_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."event_recipients"
     ADD CONSTRAINT "event_recipients_event_advisor_key" UNIQUE ("event_id", "advisor_id");
 
@@ -3566,6 +3702,14 @@ CREATE INDEX "idx_audit_target" ON "public"."audit_logs" USING "btree" ("target_
 
 
 
+CREATE INDEX "idx_catalog_vehicles_active" ON "public"."catalog_vehicles" USING "btree" ("is_active");
+
+
+
+CREATE INDEX "idx_catalog_vehicles_category" ON "public"."catalog_vehicles" USING "btree" ("category_id");
+
+
+
 CREATE INDEX "idx_event_recipients_advisor" ON "public"."event_recipients" USING "btree" ("advisor_id");
 
 
@@ -3746,7 +3890,15 @@ CREATE INDEX "idx_push_subscriptions_user_id" ON "public"."push_subscriptions" U
 
 
 
+CREATE INDEX "idx_quotes_catalog" ON "public"."quotes" USING "btree" ("catalog_vehicle_id");
+
+
+
 CREATE INDEX "idx_quotes_created" ON "public"."quotes" USING "btree" ("created_by");
+
+
+
+CREATE INDEX "idx_quotes_import_source" ON "public"."quotes" USING "btree" ("import_source");
 
 
 
@@ -3886,6 +4038,14 @@ CREATE OR REPLACE TRIGGER "trg_assign_creator_seq" BEFORE INSERT ON "public"."le
 
 
 
+CREATE OR REPLACE TRIGGER "trg_catalog_categories_upd" BEFORE UPDATE ON "public"."catalog_categories" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_catalog_vehicles_upd" BEFORE UPDATE ON "public"."catalog_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_create_lead_opportunity" AFTER INSERT ON "public"."leads" FOR EACH ROW EXECUTE FUNCTION "public"."create_lead_opportunity"();
 
 
@@ -4011,6 +4171,31 @@ ALTER TABLE ONLY "public"."audit_logs"
 
 ALTER TABLE ONLY "public"."audit_logs"
     ADD CONSTRAINT "audit_logs_actor_lead_id_fkey" FOREIGN KEY ("actor_lead_id") REFERENCES "public"."leads"("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_categories"
+    ADD CONSTRAINT "catalog_categories_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_categories"
+    ADD CONSTRAINT "catalog_categories_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicles"
+    ADD CONSTRAINT "catalog_vehicles_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "public"."catalog_categories"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicles"
+    ADD CONSTRAINT "catalog_vehicles_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicles"
+    ADD CONSTRAINT "catalog_vehicles_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
 
 
 
@@ -4196,6 +4381,11 @@ ALTER TABLE ONLY "public"."profiles"
 
 ALTER TABLE ONLY "public"."push_subscriptions"
     ADD CONSTRAINT "push_subscriptions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quotes"
+    ADD CONSTRAINT "quotes_catalog_vehicle_id_fkey" FOREIGN KEY ("catalog_vehicle_id") REFERENCES "public"."catalog_vehicles"("id") ON DELETE SET NULL;
 
 
 
@@ -4434,6 +4624,28 @@ CREATE POLICY "audit_logs: nadie inserta directo" ON "public"."audit_logs" FOR I
 
 
 CREATE POLICY "audit_logs: solo owner lee" ON "public"."audit_logs" FOR SELECT TO "authenticated" USING (("public"."get_my_role"() = 'owner'::"public"."user_role"));
+
+
+
+ALTER TABLE "public"."catalog_categories" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "catalog_categories: admin/owner gestionar" ON "public"."catalog_categories" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "catalog_categories: leer autenticado" ON "public"."catalog_categories" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."catalog_vehicles" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "catalog_vehicles: admin/owner gestionar" ON "public"."catalog_vehicles" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "catalog_vehicles: leer autenticado" ON "public"."catalog_vehicles" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -5533,6 +5745,18 @@ GRANT ALL ON TABLE "public"."audit_logs" TO "service_role";
 GRANT ALL ON SEQUENCE "public"."audit_logs_id_seq" TO "anon";
 GRANT ALL ON SEQUENCE "public"."audit_logs_id_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."audit_logs_id_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."catalog_categories" TO "anon";
+GRANT ALL ON TABLE "public"."catalog_categories" TO "authenticated";
+GRANT ALL ON TABLE "public"."catalog_categories" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."catalog_vehicles" TO "anon";
+GRANT ALL ON TABLE "public"."catalog_vehicles" TO "authenticated";
+GRANT ALL ON TABLE "public"."catalog_vehicles" TO "service_role";
 
 
 
