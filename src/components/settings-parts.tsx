@@ -11,40 +11,59 @@ type ActionResult = { ok?: boolean; error?: string };
 
 /* ---------------- Settings form ---------------- */
 
-const GROUPS: { title: string; fields: { key: keyof AppSettings; label: string; step?: string }[] }[] = [
+type SettingsField = {
+  key: keyof AppSettings;
+  label: string;
+  step?: string;
+  hint?: string;
+};
+
+const GROUPS: { title: string; help?: string; fields: SettingsField[] }[] = [
   {
-    title: "Tipo de cambio y cargos base",
+    title: "Cotización USA",
+    help: "Impuestos y cargos que aplican solo a las cotizaciones de USA. Los porcentajes van en decimal (0.10 = 10%).",
     fields: [
-      { key: "quote_official_dollar", label: "Dólar oficial", step: "0.01" },
-      { key: "quote_blue_dollar", label: "Dólar paralelo", step: "0.01" },
+      { key: "quote_ga_percent", label: "GA (%)", step: "0.0001", hint: "Gravamen arancelario. USA suele ir en 0.10." },
+      { key: "quote_iva_percent", label: "IVA (%)", step: "0.0001" },
+      { key: "quote_ice_percent", label: "ICE (%)", step: "0.0001", hint: "USA suele ir en 0.15." },
       { key: "quote_commission", label: "Comisión (USD)" },
       { key: "quote_documentation", label: "Documentación (USD)" },
-      { key: "quote_flete", label: "Flete marítimo (USD)" },
+      { key: "quote_hybrid_export_cost", label: "Costo export. híbrido (USD)" },
     ],
   },
   {
-    title: "Porcentajes (en decimal: 0.13 = 13%)",
+    title: "Cotización China",
+    help: "Costos fijos e impuestos propios de China, independientes de USA. Los impuestos van en decimal (0.1494 = 14.94%). GA e ICE de China normalmente van en 0.",
     fields: [
-      { key: "quote_fees_percent", label: "Fees", step: "0.0001" },
-      { key: "quote_transfer_percent", label: "Transferencia", step: "0.0001" },
-      { key: "quote_sure_percent", label: "Seguro", step: "0.0001" },
-      { key: "quote_ga_percent", label: "GA", step: "0.0001" },
-      { key: "quote_iva_percent", label: "IVA", step: "0.0001" },
-      { key: "quote_ice_percent", label: "ICE", step: "0.0001" },
+      { key: "quote_china_export_docs", label: "Documentos exportación (USD)" },
+      { key: "quote_china_transfer_fixed", label: "Transferencia · fijo (USD)", hint: "Monto fijo que se suma a la transferencia (% × compra)." },
+      { key: "quote_china_crane", label: "Grúa (USD)" },
+      { key: "quote_china_logistics_commission", label: "Comisión logística (USD)" },
+      { key: "quote_china_entry_docs", label: "Documentos de ingreso (USD)" },
+      { key: "quote_china_ga_percent", label: "GA China (%)", step: "0.0001", hint: "Gravamen arancelario China. Por defecto 0." },
+      { key: "quote_china_iva_percent", label: "IVA China (%)", step: "0.0001", hint: "Por defecto 0.1494 (14.94%)." },
+      { key: "quote_china_ice_percent", label: "ICE China (%)", step: "0.0001", hint: "Por defecto 0." },
+    ],
+  },
+  {
+    title: "Compartidas (póliza y logística)",
+    help: "Constantes que afectan tanto a USA como a China: base CIF, despacho/póliza y tipos de cambio.",
+    fields: [
       { key: "quote_gasoline_dp_factor", label: "Factor gasolina/DP", step: "0.0001" },
-    ],
-  },
-  {
-    title: "Despacho / póliza (USD fijos)",
-    fields: [
-      { key: "quote_policy_garage_invoice", label: "Factura garaje" },
-      { key: "quote_policy_agencia", label: "Agencia" },
-      { key: "quote_policy_gas_and_sao", label: "Gas y SAO" },
-      { key: "quote_policy_sales_invoice", label: "Factura venta" },
-      { key: "quote_policy_storage", label: "Almacenaje" },
-      { key: "quote_gto_pto", label: "Gasto puerto" },
-      { key: "quote_gto_garage", label: "Gasto garaje" },
-      { key: "quote_utility", label: "Utilidad" },
+      { key: "quote_sure_percent", label: "Seguro (%)", step: "0.0001" },
+      { key: "quote_flete", label: "Flete marítimo (USD)" },
+      { key: "quote_gto_pto", label: "Gasto puerto (USD)" },
+      { key: "quote_gto_garage", label: "Gasto garaje (USD)" },
+      { key: "quote_utility", label: "Utilidad (USD)" },
+      { key: "quote_fees_percent", label: "Fees (%)", step: "0.0001" },
+      { key: "quote_transfer_percent", label: "Transferencia (%)", step: "0.0001" },
+      { key: "quote_policy_garage_invoice", label: "Factura garaje (USD)" },
+      { key: "quote_policy_agencia", label: "Agencia (USD)" },
+      { key: "quote_policy_gas_and_sao", label: "Gas y SAO (USD)" },
+      { key: "quote_policy_sales_invoice", label: "Factura venta (USD)" },
+      { key: "quote_policy_storage", label: "Almacenaje (USD)" },
+      { key: "quote_official_dollar", label: "Dólar oficial (Bs)", step: "0.01" },
+      { key: "quote_blue_dollar", label: "Dólar paralelo (Bs)", step: "0.01" },
     ],
   },
 ];
@@ -79,10 +98,15 @@ export function SettingsForm({
     <form action={submit} className="space-y-6">
       {GROUPS.map((g) => (
         <div key={g.title} className="card p-5">
-          <h3 className="mb-4 font-semibold">{g.title}</h3>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <h3 className="font-semibold">{g.title}</h3>
+          {g.help && (
+            <p className="mb-4 mt-1 max-w-3xl text-xs text-(--color-ink-faint)">
+              {g.help}
+            </p>
+          )}
+          <div className={g.help ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-4" : "mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"}>
             {g.fields.map((f) => (
-              <Field key={f.key} label={f.label}>
+              <Field key={f.key} label={f.label} hint={f.hint}>
                 <input
                   name={f.key}
                   type="number"

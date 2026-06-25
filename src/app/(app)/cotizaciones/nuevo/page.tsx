@@ -1,8 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card } from "@/components/ui";
-import { QuoteWizard } from "@/components/quote-wizard/quote-wizard";
-import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
+import { NewQuoteSwitcher } from "@/components/new-quote-switcher";
+import type { ChinaPrefill } from "@/components/china-quote-wizard";
+import type {
+  AppSettings,
+  CatalogCategory,
+  CatalogVehicle,
+  LeadSafe,
+  Vehicle,
+} from "@/types/database";
 import type { VehicleType, WizardPrefill } from "@/components/quote-wizard/types";
 
 export const dynamic = "force-dynamic";
@@ -22,25 +29,41 @@ export default async function NuevoPage({
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [{ data: settings }, { data: vehicles }, { data: leads }] =
-    await Promise.all([
-      supabase
-        .from("app_settings")
-        .select("*")
-        .eq("id", 1)
-        .maybeSingle<AppSettings>(),
-      supabase
-        .from("vehicles")
-        .select("id, name, lot")
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .returns<Pick<Vehicle, "id" | "name" | "lot">[]>(),
-      supabase
-        .from("leads_safe")
-        .select("id, full_name")
-        .order("full_name")
-        .returns<Pick<LeadSafe, "id" | "full_name">[]>(),
-    ]);
+  const [
+    { data: settings },
+    { data: vehicles },
+    { data: leads },
+    { data: categories },
+    { data: catalogVehicles },
+  ] = await Promise.all([
+    supabase
+      .from("app_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle<AppSettings>(),
+    supabase
+      .from("vehicles")
+      .select("id, name, lot")
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .returns<Pick<Vehicle, "id" | "name" | "lot">[]>(),
+    supabase
+      .from("leads_safe")
+      .select("id, full_name")
+      .order("full_name")
+      .returns<Pick<LeadSafe, "id" | "full_name">[]>(),
+    supabase
+      .from("catalog_categories")
+      .select("*")
+      .order("sort_order")
+      .order("name")
+      .returns<CatalogCategory[]>(),
+    supabase
+      .from("catalog_vehicles")
+      .select("*")
+      .order("sort_order")
+      .returns<CatalogVehicle[]>(),
+  ]);
 
   const VALID_VEHICLE_TYPES: VehicleType[] = ["auto", "moto", "hybrid", "usa_chile"];
 
@@ -100,6 +123,24 @@ export default async function NuevoPage({
       }
     : undefined;
 
+  const initialSource = sp.source === "china" ? "china" : "usa";
+
+  const chinaPrefill: ChinaPrefill | undefined =
+    sp.source === "china"
+      ? {
+          catalog_vehicle_id: sp.catalog_vehicle_id ?? null,
+          title: sp.title ?? sp.vehicle_name ?? undefined,
+          purchase_china: num(sp.purchase_china ?? sp.fob_or_msrp),
+          transport: num(sp.transport),
+          blue_dollar: num(sp.blue_dollar),
+          official_dollar: num(sp.official_dollar),
+          lead:
+            sp.lead_id && sp.lead_name
+              ? { id: sp.lead_id, name: sp.lead_name }
+              : null,
+        }
+      : undefined;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -108,12 +149,17 @@ export default async function NuevoPage({
         // subtitle="Calcula el costo total de importar un vehículo. Todos los valores son editables antes de guardar."
       />
       {settings ? (
-        <QuoteWizard
+        <NewQuoteSwitcher
           settings={settings}
           vehicles={vehicles ?? []}
           leads={leads ?? []}
-          prefill={prefill}
           asesor={profile.full_name || profile.handle || "—"}
+          usaPrefill={prefill}
+          categories={categories ?? []}
+          catalogVehicles={catalogVehicles ?? []}
+          chinaPrefill={chinaPrefill}
+          canManageCatalog={profile.role === "admin" || profile.role === "owner"}
+          initialSource={initialSource}
         />
       ) : (
         <Card className="p-6">

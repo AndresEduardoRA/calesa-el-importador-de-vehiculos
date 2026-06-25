@@ -34,6 +34,9 @@ export type QuoteWithLinks = {
   computed_total_bob: number | null;
   computed_total_usd_blue: number | null;
   constants_snapshot: Record<string, unknown> | null;
+  import_source: string;
+  china_snapshot: Record<string, unknown> | null;
+  catalog_vehicle_id: string | null;
   status: string;
   kind: string;
   reference_url: string | null;

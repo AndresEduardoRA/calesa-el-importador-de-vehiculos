@@ -19,6 +19,14 @@ export type Database = {
           id: number
           importer_profile_id: string | null
           quote_blue_dollar: number
+          quote_china_crane: number
+          quote_china_entry_docs: number
+          quote_china_export_docs: number
+          quote_china_ga_percent: number
+          quote_china_ice_percent: number
+          quote_china_iva_percent: number
+          quote_china_logistics_commission: number
+          quote_china_transfer_fixed: number
           quote_commission: number
           quote_documentation: number
           quote_fees_percent: number
@@ -47,6 +55,14 @@ export type Database = {
           id?: number
           importer_profile_id?: string | null
           quote_blue_dollar?: number
+          quote_china_crane?: number
+          quote_china_entry_docs?: number
+          quote_china_export_docs?: number
+          quote_china_ga_percent?: number
+          quote_china_ice_percent?: number
+          quote_china_iva_percent?: number
+          quote_china_logistics_commission?: number
+          quote_china_transfer_fixed?: number
           quote_commission?: number
           quote_documentation?: number
           quote_fees_percent?: number
@@ -75,6 +91,14 @@ export type Database = {
           id?: number
           importer_profile_id?: string | null
           quote_blue_dollar?: number
+          quote_china_crane?: number
+          quote_china_entry_docs?: number
+          quote_china_export_docs?: number
+          quote_china_ga_percent?: number
+          quote_china_ice_percent?: number
+          quote_china_iva_percent?: number
+          quote_china_logistics_commission?: number
+          quote_china_transfer_fixed?: number
           quote_commission?: number
           quote_documentation?: number
           quote_fees_percent?: number
@@ -176,6 +200,145 @@ export type Database = {
             columns: ["actor_lead_id"]
             isOneToOne: false
             referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalog_categories: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_categories_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_categories_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      catalog_vehicles: {
+        Row: {
+          category_id: string
+          condition: string | null
+          created_at: string
+          created_by: string
+          description: string
+          dimensions: string | null
+          fob_usd: number | null
+          id: string
+          image_url: string | null
+          image_url_2: string | null
+          image_url_3: string | null
+          is_active: boolean
+          model: string | null
+          note: string | null
+          purchase_price_china: number | null
+          qty_per_40hq: number | null
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          category_id: string
+          condition?: string | null
+          created_at?: string
+          created_by: string
+          description: string
+          dimensions?: string | null
+          fob_usd?: number | null
+          id?: string
+          image_url?: string | null
+          image_url_2?: string | null
+          image_url_3?: string | null
+          is_active?: boolean
+          model?: string | null
+          note?: string | null
+          purchase_price_china?: number | null
+          qty_per_40hq?: number | null
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          category_id?: string
+          condition?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          dimensions?: string | null
+          fob_usd?: number | null
+          id?: string
+          image_url?: string | null
+          image_url_2?: string | null
+          image_url_3?: string | null
+          is_active?: boolean
+          model?: string | null
+          note?: string | null
+          purchase_price_china?: number | null
+          qty_per_40hq?: number | null
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "catalog_vehicles_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_vehicles_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "catalog_vehicles_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1101,6 +1264,8 @@ export type Database = {
         Row: {
           auction: number
           blue_dollar: number
+          catalog_vehicle_id: string | null
+          china_snapshot: Json | null
           commission: number
           computed_cif: number | null
           computed_fees: number | null
@@ -1122,6 +1287,7 @@ export type Database = {
           fob_or_msrp: number
           hybrid_export_cost: number
           id: string
+          import_source: string
           invoice_amount_usd: number | null
           invoice_date: string | null
           invoice_number: string | null
@@ -1146,6 +1312,8 @@ export type Database = {
         Insert: {
           auction?: number
           blue_dollar?: number
+          catalog_vehicle_id?: string | null
+          china_snapshot?: Json | null
           commission?: number
           computed_cif?: number | null
           computed_fees?: number | null
@@ -1167,6 +1335,7 @@ export type Database = {
           fob_or_msrp?: number
           hybrid_export_cost?: number
           id?: string
+          import_source?: string
           invoice_amount_usd?: number | null
           invoice_date?: string | null
           invoice_number?: string | null
@@ -1191,6 +1360,8 @@ export type Database = {
         Update: {
           auction?: number
           blue_dollar?: number
+          catalog_vehicle_id?: string | null
+          china_snapshot?: Json | null
           commission?: number
           computed_cif?: number | null
           computed_fees?: number | null
@@ -1212,6 +1383,7 @@ export type Database = {
           fob_or_msrp?: number
           hybrid_export_cost?: number
           id?: string
+          import_source?: string
           invoice_amount_usd?: number | null
           invoice_date?: string | null
           invoice_number?: string | null
@@ -1234,6 +1406,13 @@ export type Database = {
           view_count?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "quotes_catalog_vehicle_id_fkey"
+            columns: ["catalog_vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_vehicles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "quotes_created_by_fkey"
             columns: ["created_by"]

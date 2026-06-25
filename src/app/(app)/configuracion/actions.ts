@@ -15,7 +15,9 @@ function s(v: FormDataEntryValue | null): string | null {
 const NUMERIC_KEYS = [
   "quote_commission",
   "quote_documentation",
+  "quote_hybrid_export_cost",
   "quote_official_dollar",
+  "quote_blue_dollar",
   "quote_fees_percent",
   "quote_transfer_percent",
   "quote_gasoline_dp_factor",
@@ -32,6 +34,14 @@ const NUMERIC_KEYS = [
   "quote_policy_gas_and_sao",
   "quote_policy_sales_invoice",
   "quote_policy_storage",
+  "quote_china_export_docs",
+  "quote_china_transfer_fixed",
+  "quote_china_crane",
+  "quote_china_logistics_commission",
+  "quote_china_entry_docs",
+  "quote_china_ga_percent",
+  "quote_china_iva_percent",
+  "quote_china_ice_percent",
 ] as const;
 
 export async function updateSettings(formData: FormData) {

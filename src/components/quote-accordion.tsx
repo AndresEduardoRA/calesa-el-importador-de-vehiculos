@@ -30,6 +30,7 @@ import { QuoteExportCard } from "@/components/quote-export-card";
 import { buildExportData } from "@/components/quote-list-item";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import type { QuoteExportData } from "@/components/quote-export-card";
+import { buildChinaExportData } from "@/lib/quote-china";
 
 const VEHICLE_TYPE_LABELS: Record<string, string> = {
   auto: "Auto",
@@ -266,7 +267,21 @@ export function QuoteAccordionItem({
   const [localStatus, setLocalStatus] = useState(quote.status);
   const [isDeleted, setIsDeleted] = useState(false);
 
-  const exportData: QuoteExportData = buildExportData(quote);
+  const isChina = quote.import_source === "china";
+  const exportData: QuoteExportData = isChina
+    ? buildChinaExportData({
+        quoteId: quote.id,
+        date: new Date(quote.created_at).toLocaleDateString("es-BO", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        }),
+        title: (quote.title ?? quote.vehicle?.name ?? "‎").toUpperCase(),
+        asesor: quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+        snapshot: quote.china_snapshot,
+      })
+    : buildExportData(quote);
   const { exportRef, logoBase64, copying, renderForCopy, copyImg, copyTxt } =
     useCopyVehicle(quote);
 
@@ -392,6 +407,28 @@ export function QuoteAccordionItem({
     prefillParams.set("lead_name", quote.lead.full_name);
   }
 
+  // China usa parámetros propios derivados del snapshot.
+  const chinaParams = new URLSearchParams({ source: "china" });
+  if (isChina) {
+    const cs = quote.china_snapshot;
+    const setNum = (param: string, key: string) => {
+      const v = snapNum(cs, key);
+      if (v !== undefined) chinaParams.set(param, String(v));
+    };
+    setNum("purchase_china", "purchase_china");
+    setNum("transport", "transport");
+    setNum("blue_dollar", "tc_paralelo");
+    setNum("official_dollar", "tc_oficial");
+    if (titleForPrefill) chinaParams.set("title", titleForPrefill);
+    if (quote.catalog_vehicle_id)
+      chinaParams.set("catalog_vehicle_id", quote.catalog_vehicle_id);
+    if (quote.lead) {
+      chinaParams.set("lead_id", quote.lead.id);
+      chinaParams.set("lead_name", quote.lead.full_name);
+    }
+  }
+  const prefillHref = `/cotizaciones/nuevo?${(isChina ? chinaParams : prefillParams).toString()}`;
+
   const isFinal = quote.kind === "final";
   const hasInvoice =
     isFinal &&
@@ -438,7 +475,14 @@ export function QuoteAccordionItem({
                 {quote.vehicle?.year && (
                   <span className="badge shrink-0">{quote.vehicle.year}</span>
                 )}
-                {vehicleTypeLabel && (
+                <span
+                  className={`badge shrink-0 text-[11px] ${
+                    isChina ? "badge-pine" : "badge-copper"
+                  }`}
+                >
+                  {isChina ? "China" : "USA"}
+                </span>
+                {vehicleTypeLabel && !isChina && (
                   <span className="badge badge-copper shrink-0 text-[11px]">
                     {vehicleTypeLabel}
                   </span>
@@ -578,10 +622,7 @@ export function QuoteAccordionItem({
 
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
-              <Link
-                href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
-                className="btn btn-copper btn-sm"
-              >
+              <Link href={prefillHref} className="btn btn-copper btn-sm">
                 <Copy size={13} /> Cotizar de nuevo
               </Link>
               <QuoteDownloadButton data={exportData} />

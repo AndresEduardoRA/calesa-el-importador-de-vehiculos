@@ -40,10 +40,14 @@ export type NotificationRow = Tables<"notifications">;
 // export type StateTransition = Tables<"lead_state_transitions">;
 // export type StateHistory    = Tables<"lead_state_history">;
 
-// Quote: constants_snapshot se usa como Record en el código
-export type Quote = Omit<Tables<"quotes">, "constants_snapshot"> & {
+// Quote: constants_snapshot y china_snapshot se usan como Record en el código
+export type Quote = Omit<Tables<"quotes">, "constants_snapshot" | "china_snapshot"> & {
   constants_snapshot: Record<string, unknown> | null;
+  china_snapshot: Record<string, unknown> | null;
 };
+
+export type CatalogCategory         = Tables<"catalog_categories">;
+export type CatalogVehicle          = Tables<"catalog_vehicles">;
 
 export type Port                    = Tables<"ports">;
 export type Opportunity             = Tables<"opportunities">;
