@@ -36,86 +36,33 @@ export function buildVehicleText(quote: QuoteWithLinks): string {
   return lines.join("\n");
 }
 
-// ── Share formatters ────────────────────────────────────────────────────────
+// ── Share helpers ───────────────────────────────────────────────────────────
 
 /**
- * Formatea el texto base para cada red. SIEMPRE parte de `base` (texto limpio)
- * para no acumular decoraciones al alternar entre redes.
+ * Fallback mínimo cuando la IA no está disponible. El copy real ahora lo genera
+ * la IA por red (ver `/api/share/generate`); aquí sólo devolvemos el texto base
+ * limpio para no quedarnos sin nada que mostrar.
  */
-export function formatForNetwork(
-  base: string,
-  net: Network,
-  ctx: { title: string },
-): { text: string; subject?: string } {
-  const t = base.trim();
-
-  switch (net) {
-    case "whatsapp":
-      return {
-        text: `👋 ¡Hola!
-
-${t}
-
-🚗 Si deseas conocer el precio estimado puesto en Bolivia, el proceso de importación o cómo participar en la subasta, escríbeme y con gusto te asesoro.
-
-📲 David Bustos
-WhatsApp: 78425433
-https://wa.me/59178425433`,
-      };
-
-    case "facebook":
-      return {
-        text: t,
-      };
-
-    case "tiktok": {
-      const tags = `
-
-#AutosUSA
-#Importación
-#Bolivia
-#Copart
-#IAAI
-#SubastasUSA
-#AutosBolivia`;
-
-      const limit = 2200;
-
-      let body = t;
-
-      if ((body + tags).length > limit) {
-        body = body.slice(0, Math.max(0, limit - tags.length - 1)).trimEnd();
-
-        const lastSpace = body.lastIndexOf(" ");
-        if (lastSpace > 0) {
-          body = body.slice(0, lastSpace);
-        }
-
-        body += "…";
-      }
-
-      return {
-        text: body + tags,
-      };
-    }
-
-    default:
-      return {
-        text: t,
-      };
-  }
+export function formatForNetwork(base: string): { text: string } {
+  return { text: base.trim() };
 }
 
+/**
+ * URL de compartir por red. El Estado de WhatsApp no tiene intent web (se pega
+ * manualmente en el estado), por eso devuelve `null` y el caller copia el texto.
+ */
 export function buildShareUrl(
   net: Network,
   text: string,
   refUrl: string,
-): string {
+): string | null {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const u = refUrl || origin;
   switch (net) {
     case "whatsapp":
       return `https://wa.me/?text=${encodeURIComponent(text)}`;
+    case "wa_status":
+      return null;
     case "facebook":
       return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}`;
     case "tiktok":

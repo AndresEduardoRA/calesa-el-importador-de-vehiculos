@@ -1,4 +1,4 @@
-export type Network = "whatsapp" | "facebook" | "tiktok";
+export type Network = "whatsapp" | "wa_status" | "facebook" | "tiktok";
 
 export type ActionResult = Promise<{ ok?: boolean; error?: string }>;
 
