@@ -3,19 +3,30 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Car, User2, Loader2 } from "lucide-react";
+import {
+  Car,
+  User2,
+  Loader2,
+  ChevronDown,
+  Share2,
+  Copy,
+  Flag,
+  EyeOff,
+  ShieldX,
+  Trash2,
+} from "lucide-react";
+import Link from "next/link";
 import { Modal } from "@/components/modal";
-import { Drawer } from "@/components/drawer";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { buildExportData } from "@/components/quote-list-item";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import type { QuoteExportData } from "@/components/quote-export-card";
 import { buildChinaExportData } from "@/lib/quote-china";
-import { VEHICLE_TYPE_LABELS, STATUS_CLASS, STATUS_LABEL } from "./constants";
+import { STATUS_CLASS, STATUS_LABEL } from "./constants";
 import { snapNum, snapStr } from "./utils";
 import { ShareModal } from "./ShareModal";
 import type { ActionResult } from "./types";
-import QuoteDetail from "./quote-detail";
+import { QuoteDownloadButton } from "../quote-download-button";
 
 export function QuoteAccordionItem({
   quote,
@@ -35,7 +46,7 @@ export function QuoteAccordionItem({
   onDelete?: (quoteId: string) => ActionResult;
 }) {
   const router = useRouter();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reportSaving, setReportSaving] = useState(false);
@@ -133,10 +144,6 @@ export function QuoteAccordionItem({
 
   const snap = quote.constants_snapshot;
   const cs = quote.china_snapshot;
-  const vehicleTypeLabel = snapStr(snap, "vehicle_type")
-    ? (VEHICLE_TYPE_LABELS[snapStr(snap, "vehicle_type")!] ??
-      snapStr(snap, "vehicle_type"))
-    : undefined;
 
   const prefillParams = new URLSearchParams({
     auction: String(quote.auction),
@@ -210,143 +217,170 @@ export function QuoteAccordionItem({
   }
   const prefillHref = `/cotizaciones/nuevo?${(isChina ? chinaParams : prefillParams).toString()}`;
 
-  const isFinal = quote.kind === "final";
-  const hasInvoice =
-    isFinal &&
-    (quote.invoice_number ||
-      quote.invoice_date ||
-      quote.invoice_amount_usd != null ||
-      quote.invoice_url);
-
-  // Datos técnicos del vehículo (columna derecha del drawer).
-  const v = quote.vehicle;
-  const techRows: Array<[string, string]> = [];
-  if (v?.year) techRows.push(["Año", String(v.year)]);
-  if (v?.color) techRows.push(["Color", v.color]);
-  if (v?.transmission) techRows.push(["Transmisión", v.transmission]);
-  if (v?.mileage != null)
-    techRows.push(["Odómetro", `${v.mileage.toLocaleString("en-US")} mi`]);
-  if (v?.engine_type) techRows.push(["Motor", v.engine_type]);
-  if (v?.drivetrain) techRows.push(["Tracción", v.drivetrain]);
-  if (v?.fuel_type) techRows.push(["Combustible", v.fuel_type]);
-  if (v?.run_and_drive != null)
-    techRows.push(["Run and drive", v.run_and_drive ? "Sí" : "No"]);
-  if (v?.title_code) techRows.push(["Título", v.title_code]);
-
-  // Supuestos del cálculo (constants_snapshot USA · constants_used China).
-  const assumptions: Record<string, unknown> | null = isChina
-    ? ((cs?.["constants_used"] as Record<string, unknown> | undefined) ??
-      cs ??
-      null)
-    : snap;
-  const assumptionEntries = assumptions
-    ? Object.entries(assumptions).filter(
-        ([, val]) => typeof val === "number" || typeof val === "string",
-      )
-    : [];
-
   return (
     <>
-      {/* ── Summary card ── */}
-      <button
-        type="button"
-        onClick={() => setDrawerOpen(true)}
-        className="card flex w-full items-center gap-3 p-4 transition-colors hover:bg-(--color-surface-2) min-w-0 flex-1 text-left"
-      >
-        {/* Vehicle thumbnail */}
-        {quote.vehicle?.image_url ? (
-          <img
-            src={quote.vehicle.image_url}
-            alt=""
-            className="h-10 w-14 shrink-0 rounded object-cover"
+      {/* ── Accordion item ── */}
+      <div className="card overflow-hidden p-0">
+        {/* Summary (toggle) */}
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-(--color-surface-2)"
+        >
+          {/* Vehicle thumbnail */}
+          {quote.vehicle?.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={quote.vehicle.image_url}
+              alt=""
+              className="h-10 w-14 shrink-0 rounded object-cover"
+            />
+          ) : (
+            <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+              <Car size={16} className="text-(--color-ink-faint)" />
+            </div>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {titleText ? (
+                <span className="truncate font-semibold leading-snug">
+                  {titleText}
+                </span>
+              ) : (
+                <span className="text-sm text-(--color-ink-faint) italic">
+                  Sin título
+                </span>
+              )}
+              <span
+                className={`badge shrink-0 text-[11px] ${
+                  isChina ? "badge-pine" : "badge-copper"
+                }`}
+              >
+                {isChina ? "China" : "USA"}
+              </span>
+              <span
+                className={`${STATUS_CLASS[localStatus] ?? "badge"} shrink-0 text-[11px]`}
+              >
+                {STATUS_LABEL[localStatus] ?? localStatus}
+              </span>
+              {quote.lead && (
+                <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
+                  <User2 size={13} className="shrink-0" />
+                  <span className="truncate">{quote.lead.full_name}</span>
+                </div>
+              )}
+            </div>
+
+            <p className="mt-0.5 text-xs text-(--color-ink-faint)">
+              {relativeTime(quote.created_at)}
+            </p>
+          </div>
+
+          <div className="shrink-0 text-right">
+            <p className="text-sm font-semibold tabular-nums">
+              {fmtUsd(quote.computed_total_usd_blue)}
+            </p>
+            <p className="text-xs text-(--color-ink-soft) tabular-nums">
+              {fmtBob(quote.computed_total_bob)}
+            </p>
+          </div>
+
+          <ChevronDown
+            size={18}
+            className={`shrink-0 text-(--color-ink-faint) transition-transform duration-300 ${
+              expanded ? "rotate-180" : ""
+            }`}
           />
-        ) : (
-          <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
-            <Car size={16} className="text-(--color-ink-faint)" />
-          </div>
-        )}
+        </button>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {titleText ? (
-              <span className="truncate font-semibold leading-snug">
-                {titleText}
-              </span>
-            ) : (
-              <span className="text-sm text-(--color-ink-faint) italic">
-                Sin título
-              </span>
-            )}
-            <span
-              className={`badge shrink-0 text-[11px] ${
-                isChina ? "badge-pine" : "badge-copper"
-              }`}
-            >
-              {isChina ? "China" : "USA"}
-            </span>
-            <span
-              className={`${STATUS_CLASS[localStatus] ?? "badge"} shrink-0 text-[11px]`}
-            >
-              {STATUS_LABEL[localStatus] ?? localStatus}
-            </span>
-            {quote.lead && (
-              <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
-                <User2 size={13} className="shrink-0" />
-                <span className="truncate">{quote.lead.full_name}</span>
+        {/* Expandable content (smooth height animation via grid-rows) */}
+        <div
+          className={`grid transition-[grid-template-rows] duration-300 ease-out ${
+            expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) p-4">
+              {/* Primary actions */}
+              <div className="flex flex-1 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  className="btn btn-primary btn-md"
+                >
+                  <Share2 size={15} />
+                  Compartir
+                </button>
+
+                <Link href={prefillHref} className="btn btn-secondary btn-md">
+                  <Copy size={15} />
+                  Cotizar de nuevo
+                </Link>
+
+                <QuoteDownloadButton data={exportData} />
               </div>
-            )}
+
+              {/* Admin actions */}
+              <div className="flex items-center gap-1 border-l border-(--color-line) pl-3">
+                {onReport &&
+                  localStatus === "active" &&
+                  currentUserId !== quote.created_by && (
+                    <button
+                      type="button"
+                      title="Reportar"
+                      aria-label="Reportar"
+                      onClick={() => {
+                        setReporting(true);
+                        setConfirming(null);
+                      }}
+                      className="btn btn-icon btn-icon-danger"
+                    >
+                      <Flag size={15} />
+                    </button>
+                  )}
+
+                {onHide && isAdminOrOwner && localStatus !== "hidden" && (
+                  <button
+                    type="button"
+                    title="Ocultar"
+                    aria-label="Ocultar"
+                    onClick={() => openConfirm("hide")}
+                    className="btn btn-icon"
+                  >
+                    <EyeOff size={15} />
+                  </button>
+                )}
+
+                {onInvalidate && isAdminOrOwner && localStatus !== "invalid" && (
+                  <button
+                    type="button"
+                    title="Invalidar"
+                    aria-label="Invalidar"
+                    onClick={() => openConfirm("invalidate")}
+                    className="btn btn-icon"
+                  >
+                    <ShieldX size={15} />
+                  </button>
+                )}
+
+                {onDelete && canDelete && (
+                  <button
+                    type="button"
+                    title="Eliminar"
+                    aria-label="Eliminar"
+                    onClick={() => openConfirm("delete")}
+                    className="btn btn-icon btn-icon-danger"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-
-          <p className="mt-0.5 text-xs text-(--color-ink-faint)">
-            {relativeTime(quote.created_at)}
-          </p>
         </div>
-
-        <div className="shrink-0 text-right">
-          <p className="text-sm font-semibold tabular-nums">
-            {fmtUsd(quote.computed_total_usd_blue)}
-          </p>
-          <p className="text-xs text-(--color-ink-soft) tabular-nums">
-            {fmtBob(quote.computed_total_bob)}
-          </p>
-        </div>
-      </button>
-
-      {/* ── Details drawer ── */}
-      <Drawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title={"Detalle de cotización"}
-        size="lg"
-        side="bottom"
-      >
-        <QuoteDetail
-          quote={quote}
-          isChina={isChina}
-          localStatus={localStatus}
-          shareTitle={shareTitle}
-          vehicleTypeLabel={vehicleTypeLabel}
-          techRows={techRows}
-          assumptionEntries={assumptionEntries}
-          isFinal={isFinal}
-          hasInvoice={!!hasInvoice}
-          prefillHref={prefillHref}
-          exportData={exportData}
-          currentUserId={currentUserId}
-          isAdminOrOwner={isAdminOrOwner}
-          canDelete={canDelete}
-          onReport={onReport}
-          onHide={onHide}
-          onInvalidate={onInvalidate}
-          onDelete={onDelete}
-          onShareClick={() => setShareOpen(true)}
-          onReportClick={() => {
-            setReporting(true);
-            setConfirming(null);
-          }}
-          onConfirmAction={openConfirm}
-        />
-      </Drawer>
+      </div>
 
       {/* ── Share modal (tabs: Texto / Imagen) ── */}
       <ShareModal
