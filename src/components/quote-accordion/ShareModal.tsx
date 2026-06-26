@@ -130,7 +130,11 @@ export function ShareModal({
   // Generamos con IA solo cuando el usuario está en la pestaña de texto (y una
   // sola vez). Abrir la modal solo para ver imágenes no gasta tokens.
   useEffect(() => {
-    if (open && shareTab === "texto" && cacheRef.current.whatsapp === undefined) {
+    if (
+      open &&
+      shareTab === "texto" &&
+      cacheRef.current.whatsapp === undefined
+    ) {
       void generateFor("whatsapp");
     }
   }, [open, shareTab, generateFor]);
@@ -295,7 +299,9 @@ export function ShareModal({
                   value={text}
                   onChange={(e) => handleTextChange(e.target.value)}
                   placeholder={
-                    generating ? "Generando con IA…" : "Tu mensaje aparecerá aquí…"
+                    generating
+                      ? "Generando con IA…"
+                      : "Tu mensaje aparecerá aquí…"
                   }
                   disabled={generating}
                 />
@@ -350,11 +356,22 @@ export function ShareModal({
 
                 {/* Share + Copy buttons */}
                 <div className="flex gap-2">
+                  {activeNetwork !== "wa_status" && (
+                    <button
+                      type="button"
+                      onClick={copyCurrentText}
+                      disabled={generating || !text.trim()}
+                      title="Copiar texto"
+                      className="btn btn-primary btn-sm flex-1"
+                    >
+                      <Copy size={14} /> Copiar
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleShareTo}
                     disabled={generating || !text.trim()}
-                    className="btn btn-primary btn-sm flex-1"
+                    className="btn btn-ghost btn-sm"
                   >
                     {activeNetwork === "wa_status" ? (
                       <>
@@ -367,17 +384,6 @@ export function ShareModal({
                       </>
                     )}
                   </button>
-                  {activeNetwork !== "wa_status" && (
-                    <button
-                      type="button"
-                      onClick={copyCurrentText}
-                      disabled={generating || !text.trim()}
-                      title="Copiar texto"
-                      className="btn btn-ghost btn-sm"
-                    >
-                      <Copy size={14} /> Copiar
-                    </button>
-                  )}
                 </div>
               </div>
             ) : (
