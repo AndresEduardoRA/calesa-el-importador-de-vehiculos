@@ -114,6 +114,55 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderForCopy, copyMode]);
 
+  // ── Copia de imágenes remotas (fotos del auto) ──────────────────────────
+  // Vía proxy same-origin para evitar CORS / canvas "tainted", y normalizando
+  // a PNG porque es el único tipo que el portapapeles acepta de forma fiable.
+  const [copyingImages, setCopyingImages] = useState(false);
+
+  const copyImageUrl = useCallback(async (url: string) => {
+    if (typeof ClipboardItem === "undefined") {
+      toast.error("Tu navegador no soporta copiar imágenes");
+      return;
+    }
+    setCopyingImages(true);
+    try {
+      const item = await imageUrlToClipboardItem(url);
+      await navigator.clipboard.write([item]);
+      toast.success("Imagen copiada");
+    } catch {
+      toast.error("No se pudo copiar la imagen");
+    } finally {
+      setCopyingImages(false);
+    }
+  }, []);
+
+  const copyAllImages = useCallback(async (urls: string[]) => {
+    if (urls.length === 0) return;
+    if (typeof ClipboardItem === "undefined") {
+      toast.error("Tu navegador no soporta copiar imágenes");
+      return;
+    }
+    setCopyingImages(true);
+    try {
+      const items = await Promise.all(urls.map(imageUrlToClipboardItem));
+      try {
+        // Intento óptimo: varias imágenes en una sola escritura.
+        await navigator.clipboard.write(items);
+        toast.success(`${items.length} imágenes copiadas`);
+      } catch {
+        // Fallback: la mayoría de navegadores sólo aceptan una imagen.
+        await navigator.clipboard.write([items[0]]);
+        toast.info(
+          "Tu navegador sólo permite copiar una imagen; copiamos la primera",
+        );
+      }
+    } catch {
+      toast.error("No se pudieron copiar las imágenes");
+    } finally {
+      setCopyingImages(false);
+    }
+  }, []);
+
   return {
     exportRef,
     logoBase64,
@@ -121,5 +170,34 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
     renderForCopy,
     copyImg,
     copyTxt,
+    copyingImages,
+    copyImageUrl,
+    copyAllImages,
   };
+}
+
+/** Descarga una imagen remota (vía proxy) y la normaliza a un ClipboardItem PNG. */
+async function imageUrlToClipboardItem(url: string): Promise<ClipboardItem> {
+  const resp = await fetch(`/api/share/image?url=${encodeURIComponent(url)}`);
+  if (!resp.ok) throw new Error("fetch failed");
+  const blob = await resp.blob();
+  const png = blob.type === "image/png" ? blob : await blobToPng(blob);
+  return new ClipboardItem({ "image/png": png });
+}
+
+/** Convierte cualquier imagen a PNG vía canvas (el blob es same-origin, no taint). */
+async function blobToPng(blob: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas ctx");
+  ctx.drawImage(bitmap, 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (out) => (out ? resolve(out) : reject(new Error("toBlob failed"))),
+      "image/png",
+    );
+  });
 }

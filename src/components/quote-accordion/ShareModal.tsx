@@ -38,7 +38,11 @@ export function ShareModal({
   shareTitle: string;
   titleText?: string;
 }) {
-  const [shareTab, setShareTab] = useState<"texto" | "imagen">("texto");
+  const [shareTab, setShareTab] = useState<"texto" | "imagen">("imagen");
+  // Dentro de "imagen": tarjeta de cotización vs. fotos del auto.
+  const [imageMode, setImageMode] = useState<"cotizacion" | "fotos">(
+    "cotizacion",
+  );
   // Texto visible/editable de la red activa. El copy lo genera la IA por red.
   const [text, setText] = useState("");
   const [activeNetwork, setActiveNetwork] = useState<Network>("whatsapp");
@@ -50,11 +54,41 @@ export function ShareModal({
   // Caché por red: evita re-llamar a la IA (y gastar tokens) al volver a una red.
   const cacheRef = useRef<Partial<Record<Network, string>>>({});
 
-  const { exportRef, logoBase64, copying, renderForCopy, copyImg } =
-    useCopyVehicle(quote);
+  const {
+    exportRef,
+    logoBase64,
+    copying,
+    renderForCopy,
+    copyImg,
+    copyingImages,
+    copyImageUrl,
+    copyAllImages,
+  } = useCopyVehicle(quote);
 
   // Datos compactos del vehículo que alimentan a la IA.
   const vehicleText = useMemo(() => buildVehicleText(quote), [quote]);
+
+  // Fotos del auto: columnas planas image_url..image_url_5 (no nulas).
+  const vehicleImages = useMemo(() => {
+    const v = quote.vehicle;
+    if (!v) return [];
+    return [
+      v.image_url,
+      v.image_url_2,
+      v.image_url_3,
+      v.image_url_4,
+      v.image_url_5,
+    ].filter((u): u is string => typeof u === "string" && u.trim() !== "");
+  }, [quote.vehicle]);
+
+  async function copyCurrentText() {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Texto copiado");
+    } catch {
+      toast.error("No se pudo copiar el texto");
+    }
+  }
 
   // Genera el copy de una red con la IA (servidor usa el perfil del asesor).
   const generateFor = useCallback(
@@ -193,7 +227,7 @@ export function ShareModal({
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Tabs */}
           <div className="flex shrink-0 border-b border-(--color-line)">
-            {(["texto", "imagen"] as const).map((tk) => (
+            {(["imagen", "texto"] as const).map((tk) => (
               <button
                 key={tk}
                 type="button"
@@ -313,62 +347,146 @@ export function ShareModal({
                   </div>
                 </div>
 
-                {/* Share button */}
-                <button
-                  type="button"
-                  onClick={handleShareTo}
-                  disabled={generating || !text.trim()}
-                  className="btn btn-primary btn-sm w-full"
-                >
-                  {activeNetwork === "wa_status" ? (
-                    <>
-                      <Copy size={14} /> Copiar para Estado
-                    </>
-                  ) : (
-                    <>
-                      <Share2 size={14} /> Compartir en{" "}
-                      {BRAND[activeNetwork].label}
-                    </>
+                {/* Share + Copy buttons */}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleShareTo}
+                    disabled={generating || !text.trim()}
+                    className="btn btn-primary btn-sm flex-1"
+                  >
+                    {activeNetwork === "wa_status" ? (
+                      <>
+                        <Copy size={14} /> Copiar para Estado
+                      </>
+                    ) : (
+                      <>
+                        <Share2 size={14} /> Compartir en{" "}
+                        {BRAND[activeNetwork].label}
+                      </>
+                    )}
+                  </button>
+                  {activeNetwork !== "wa_status" && (
+                    <button
+                      type="button"
+                      onClick={copyCurrentText}
+                      disabled={generating || !text.trim()}
+                      title="Copiar texto"
+                      className="btn btn-ghost btn-sm"
+                    >
+                      <Copy size={14} /> Copiar
+                    </button>
                   )}
-                </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="overflow-x-auto rounded-lg border border-(--color-line)">
-                  <div ref={imageRef} className="inline-block">
-                    <QuoteExportCard
-                      data={{ ...exportData, logoUrl: logoBase64 }}
-                    />
-                  </div>
+                {/* Modo: cotización vs. fotos del auto */}
+                <div className="flex gap-1 rounded-lg bg-(--color-surface-2) p-1">
+                  {(
+                    [
+                      ["cotizacion", "Cotización"],
+                      ["fotos", "Fotos del auto"],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setImageMode(mode)}
+                      className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                        imageMode === mode
+                          ? "bg-(--color-surface) text-(--color-ink) shadow-sm"
+                          : "text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={copyImg}
-                    disabled={copying}
-                    className="btn btn-primary btn-sm flex-1"
-                  >
-                    {copying ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <ImageIcon size={13} />
-                    )}
-                    Copiar al portapapeles
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadImage}
-                    disabled={downloading}
-                    className="btn btn-ghost btn-sm flex-1"
-                  >
-                    {downloading ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Download size={13} />
-                    )}
-                    Descargar imagen
-                  </button>
-                </div>
+
+                {imageMode === "cotizacion" ? (
+                  <>
+                    <div className="overflow-x-auto rounded-lg border border-(--color-line)">
+                      <div ref={imageRef} className="inline-block">
+                        <QuoteExportCard
+                          data={{ ...exportData, logoUrl: logoBase64 }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={copyImg}
+                        disabled={copying}
+                        className="btn btn-primary btn-sm flex-1"
+                      >
+                        {copying ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <ImageIcon size={13} />
+                        )}
+                        Copiar al portapapeles
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadImage}
+                        disabled={downloading}
+                        className="btn btn-ghost btn-sm flex-1"
+                      >
+                        {downloading ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Download size={13} />
+                        )}
+                        Descargar imagen
+                      </button>
+                    </div>
+                  </>
+                ) : vehicleImages.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-(--color-ink-faint)">
+                    Este vehículo no tiene fotos cargadas.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {vehicleImages.map((url, i) => (
+                        <div
+                          key={url}
+                          className="group relative overflow-hidden rounded-lg border border-(--color-line)"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt={`Foto ${i + 1}`}
+                            className="aspect-video w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => copyImageUrl(url)}
+                            disabled={copyingImages}
+                            title="Copiar imagen"
+                            className="btn btn-primary btn-sm absolute right-1.5 bottom-1.5 opacity-0 transition-opacity group-hover:opacity-100 disabled:opacity-50"
+                          >
+                            <Copy size={12} /> Copiar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyAllImages(vehicleImages)}
+                      disabled={copyingImages}
+                      className="btn btn-primary btn-sm w-full"
+                    >
+                      {copyingImages ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <ImageIcon size={13} />
+                      )}
+                      Copiar todas ({vehicleImages.length})
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>

@@ -52,6 +52,10 @@ export type QuoteWithLinks = {
     lot: string;
     year: number | null;
     image_url: string | null;
+    image_url_2?: string | null;
+    image_url_3?: string | null;
+    image_url_4?: string | null;
+    image_url_5?: string | null;
     source_url: string | null;
     auction_date: string | null;
     // Technical details (optional — only present when query fetches them)
