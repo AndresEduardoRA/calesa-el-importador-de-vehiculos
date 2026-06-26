@@ -102,6 +102,7 @@ export function ShareModal({
             network: net,
             vehicle: vehicleText,
             referenceUrl: quote.reference_url ?? "",
+            lot: quote.vehicle?.lot ?? "",
           }),
         });
         const data = (await resp.json()) as { text?: string; error?: string };
@@ -124,7 +125,7 @@ export function ShareModal({
         setGenerating(false);
       }
     },
-    [vehicleText, quote.reference_url],
+    [vehicleText, quote.reference_url, quote.vehicle],
   );
 
   // Al abrir el modal, generamos una sola vez la red por defecto (WhatsApp).

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { fmtUsd, fmtBob } from "@/lib/utils";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { BreakdownRow, SectionLabel } from "./parts";
@@ -16,9 +17,10 @@ export function QuoteBreakdown({
   const participationGuarantee = quote.participation_guarantee ?? 0;
 
   return (
-    <div className="space-y-4">
-      {/* Hero total */}
-      <div className="rounded-xl border border-(--color-line) bg-(--color-surface-2) p-4">
+    <details className="group space-y-4">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        {/* Hero total (resumen del acordeón) */}
+        <div className="relative rounded-xl border border-(--color-line) bg-(--color-surface-2) p-4">
         <p className="text-[11px] uppercase tracking-wide text-(--color-ink-soft)">
           Total estimado
         </p>
@@ -45,9 +47,15 @@ export function QuoteBreakdown({
           TC oficial{" "}
           {fmtRate(isChina ? snapNum(cs, "tc_oficial") : quote.official_dollar)}
         </p>
-      </div>
+          <ChevronDown
+            size={18}
+            className="absolute right-4 top-4 text-(--color-ink-faint) transition-transform group-open:rotate-180"
+          />
+        </div>
+      </summary>
 
       {/* Breakdown */}
+      <div className="space-y-4">
       {isChina ? (
         <div className="space-y-3">
           <SectionLabel>Tipo de cambio paralelo</SectionLabel>
@@ -219,6 +227,7 @@ export function QuoteBreakdown({
           )}
         </div>
       )}
-    </div>
+      </div>
+    </details>
   );
 }

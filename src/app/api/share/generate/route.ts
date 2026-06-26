@@ -10,11 +10,14 @@ export const dynamic = "force-dynamic";
  * redacción la hace la IA (no plantillas). Los datos del asesor salen del perfil
  * autenticado en el servidor — nunca llegan desde el cliente ni hardcodeados.
  *
- *   Request:  { network: Network, vehicle?: string, referenceUrl?: string }
+ *   Request:  { network, vehicle?, referenceUrl?, lot? }
  *   Response: { text: string }   |   { error: string }
  */
 
 type Network = "whatsapp" | "wa_status" | "facebook" | "tiktok";
+
+// Ubicación física de la importadora (siempre se incluye en el copy).
+const LOCATION_URL = "https://maps.app.goo.gl/K2Zb1uym7n2Pu9KY9";
 
 // Estilo + presupuesto de tokens por red. max_tokens acotado = menos gasto.
 const NETWORK_SPEC: Record<
@@ -22,28 +25,27 @@ const NETWORK_SPEC: Record<
   { label: string; maxTokens: number; style: string }
 > = {
   whatsapp: {
-    label: "WhatsApp (chat directo)",
+    label: "WhatsApp",
     maxTokens: 260,
     style:
-      "Mensaje conversacional en primera persona para INICIAR un chat con un cliente potencial. NO es un anuncio: es cercano, breve y natural, como si le escribieras tú. Termina invitando a responder y firma con tu nombre.",
+      "Mensaje en 1ª persona para iniciar chat con un cliente. No es anuncio: cercano y breve. Cierra invitando a responder y firma con tu nombre.",
   },
   wa_status: {
     label: "Estado de WhatsApp",
     maxTokens: 110,
-    style:
-      "Estado de WhatsApp: MÁXIMO 40 palabras, muy llamativo, con emojis. Una sola idea de impacto + un CTA corto. Sin párrafos largos.",
+    style: "Estado: máx 40 palabras, muy llamativo, con emojis. Una idea de impacto + CTA corto.",
   },
   facebook: {
-    label: "Facebook (anuncio)",
+    label: "Facebook",
     maxTokens: 650,
     style:
-      "Anuncio largo, emocional y premium. Gancho potente en la primera línea, beneficios en viñetas con emojis, menciona la fecha de subasta si existe, cierra con un CTA claro y los datos de contacto del asesor.",
+      "Anuncio largo, emocional, premium. Gancho fuerte, beneficios en viñetas con emojis, fecha de subasta si existe, CTA y datos del asesor.",
   },
   tiktok: {
     label: "TikTok",
     maxTokens: 220,
     style:
-      "Gancho fuerte en la primera línea, texto muy corto y dinámico. Cierra con 4 a 6 hashtags relevantes al vehículo y a la importación de autos en Bolivia.",
+      "Gancho fuerte, texto corto y dinámico. Cierra con 4-6 hashtags del vehículo e importación de autos en Bolivia.",
   },
 };
 
@@ -56,7 +58,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { network?: unknown; vehicle?: unknown; referenceUrl?: unknown };
+  let body: {
+    network?: unknown;
+    vehicle?: unknown;
+    referenceUrl?: unknown;
+    lot?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -73,13 +80,36 @@ export async function POST(req: NextRequest) {
     typeof body.vehicle === "string" ? body.vehicle.trim() : "";
   const referenceUrl =
     typeof body.referenceUrl === "string" ? body.referenceUrl.trim() : "";
+  const lot = typeof body.lot === "string" ? body.lot.trim() : "";
   const hasVehicle = vehicleRaw !== "" && vehicleRaw !== "Sin vehículo";
+
+  // El número de lote SOLO va en el mensaje directo de WhatsApp; en Facebook,
+  // TikTok y Estado de WhatsApp no debe aparecer.
+  const includeLot = network === "whatsapp";
+
+  // Contexto del vehículo para la IA. Si la red no lleva lote, quitamos las
+  // líneas que lo revelan (Lote y URL de Copart) antes de enviarlo al modelo.
+  const vehicleForAi =
+    hasVehicle && !includeLot
+      ? vehicleRaw
+          .split("\n")
+          .filter((l) => {
+            const t = l.trim();
+            return !/^lote:/i.test(t) && !/^url copart:/i.test(t);
+          })
+          .join("\n")
+      : vehicleRaw;
+
+  // Etiqueta corta del vehículo (1ª línea = título o nombre) para el link de WA.
+  const vehicleLabel = hasVehicle ? (vehicleRaw.split("\n")[0] ?? "").trim() : "";
 
   // ── Datos reales del asesor (perfil autenticado) ─────────────────────────
   const profile = await getCurrentProfile();
   if (!profile) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   }
+
+  const firstName = profile.full_name.split(" ")[0] || profile.full_name;
 
   const advisor: string[] = [`Nombre: ${profile.full_name}`];
   if (profile.phone) advisor.push(`Teléfono: ${profile.phone}`);
@@ -90,9 +120,37 @@ export async function POST(req: NextRequest) {
   if (profile.social_ig) advisor.push(`Instagram: ${profile.social_ig}`);
   if (profile.social_tiktok) advisor.push(`TikTok: ${profile.social_tiktok}`);
 
+  // ── Link de contacto WhatsApp (click-to-chat con mensaje predeterminado) ──
+  // Número dinámico del asesor (social_wa). Si no existe, se omite el enlace.
+  const waNumber = profile.social_wa?.replace(/\D/g, "") ?? "";
+  let contactLink = "";
+  if (waNumber) {
+    const ident = hasVehicle
+      ? includeLot && lot
+        ? `${vehicleLabel} (lote N° ${lot})`
+        : vehicleLabel || "vehículo"
+      : "";
+    const msg = hasVehicle
+      ? `Hola ${firstName}, quiero más información sobre el ${ident}.`
+      : `Hola ${firstName}, quiero más información sobre el servicio de importación de vehículos.`;
+    contactLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
+  }
+
+  // Footer determinista que se añade al copy de la IA (no lo redacta el modelo).
+  const footer = [
+    `📍 Ubicación: ${LOCATION_URL}`,
+    contactLink ? `💬 Escríbeme por WhatsApp: ${contactLink}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const lotRule = includeLot
+    ? "Puedes mencionar el lote si aparece."
+    : "No menciones el lote.";
+
   const vehicleBlock = hasVehicle
-    ? `Vehículo:\n${vehicleRaw}${referenceUrl ? `\nURL: ${referenceUrl}` : ""}`
-    : "Vehículo: NINGUNO. Promociona el SERVICIO de importación de vehículos (subastas de EE.UU. y proveedores de China hacia Bolivia: asesoría, transparencia, entrega puesta en Bolivia). No inventes datos de un vehículo específico.";
+    ? `Vehículo:\n${vehicleForAi}${referenceUrl && includeLot ? `\nURL: ${referenceUrl}` : ""}`
+    : "Vehículo: NINGUNO. Promociona el SERVICIO de importación (subastas EE.UU. y China → Bolivia: asesoría, transparencia, entrega en Bolivia). No inventes un vehículo.";
 
   try {
     const resp = await fetch("https://api.deepseek.com/chat/completions", {
@@ -110,14 +168,14 @@ export async function POST(req: NextRequest) {
           {
             role: "system",
             content:
-              "Eres el redactor de marketing de una importadora de vehículos en Bolivia (trae autos de subastas de EE.UU. y de China). " +
-              "Escribe en español boliviano, persuasivo y cercano. " +
-              "Usa SOLO los datos de contacto del asesor que se te dan; no inventes nombres, teléfonos ni enlaces. " +
-              "Devuelve ÚNICAMENTE el texto final listo para publicar: sin comillas, sin markdown y sin explicaciones.",
+              "Redactor de marketing de una importadora de autos en Bolivia (subastas de EE.UU. y China). " +
+              "Español boliviano, persuasivo. Usa solo los datos del asesor dados; no inventes datos. " +
+              "No agregues enlaces ni ubicación (se añaden aparte). " +
+              "Devuelve solo el texto final, sin comillas ni markdown.",
           },
           {
             role: "user",
-            content: `Red: ${spec.label}\nEstilo: ${spec.style}\n\nDatos del asesor (úsalos tal cual donde corresponda):\n${advisor.join("\n")}\n\n${vehicleBlock}`,
+            content: `Red: ${spec.label}\nEstilo: ${spec.style}\n${lotRule}\n\nAsesor:\n${advisor.join("\n")}\n\n${vehicleBlock}`,
           },
         ],
       }),
@@ -141,7 +199,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ text: out });
+    const text = footer ? `${out}\n\n${footer}` : out;
+    return NextResponse.json({ text });
   } catch {
     return NextResponse.json(
       { error: "No se pudo conectar con el asistente." },

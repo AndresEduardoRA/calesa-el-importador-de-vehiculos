@@ -49,14 +49,14 @@ export async function POST(req: NextRequest) {
         model: "deepseek-chat",
         stream: false,
         temperature: 1.3,
+        max_tokens: 700,
         messages: [
           {
             role: "system",
             content:
-              "Eres un asistente que reescribe mensajes para una importadora de vehículos en Bolivia. " +
-              "Aplica la instrucción del usuario al texto y devuelve ÚNICAMENTE el texto reescrito, " +
-              "sin explicaciones, sin comillas y sin envolverlo en markdown. " +
-              "Conserva siempre los datos clave (precios, lote, año, URLs) tal cual.",
+              "Reescribes mensajes de una importadora de autos en Bolivia. " +
+              "Aplica la instrucción y devuelve solo el texto reescrito (sin comillas ni markdown). " +
+              "Conserva intactos precios, lote, año y URLs.",
           },
           {
             role: "user",
