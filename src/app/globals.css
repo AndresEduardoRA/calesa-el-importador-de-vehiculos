@@ -197,8 +197,18 @@
   }
 
   .btn-primary {
-    @apply bg-brand-500 text-white border-brand-500 hover:bg-brand-600 hover:border-brand-600;
+    @apply bg-brand-500
+    text-white
+    border-brand-500
+    hover:bg-brand-600
+    hover:border-brand-600;
+
+    box-shadow: var(--shadow-theme-sm);
   }
+
+  /* .btn-primary:hover {
+    box-shadow: var(--shadow-theme-md);
+  } */
 
   .btn-copper {
     @apply bg-copper text-white border-copper hover:bg-copper-dark hover:border-copper-dark;
@@ -230,6 +240,49 @@
 
   .btn-sm {
     @apply px-3 py-1.5 text-xs;
+  }
+
+  .btn-md {
+    @apply px-4 py-2 text-sm;
+  }
+
+  .btn-secondary {
+    @apply bg-white
+    text-gray-700
+    border-gray-200
+    hover:bg-gray-50
+    hover:text-gray-900
+    dark:bg-gray-dark
+    dark:text-gray-200
+    dark:border-gray-700
+    dark:hover:bg-gray-800;
+  }
+
+  .btn-icon {
+    @apply h-9
+    w-9
+    p-0
+    rounded-lg
+    inline-flex
+    items-center
+    justify-center
+    bg-transparent
+    border
+    border-transparent
+    text-gray-500
+    hover:bg-gray-100
+    hover:text-gray-900
+    dark:text-gray-400
+    dark:hover:bg-gray-800
+    dark:hover:text-white;
+  }
+
+  .btn-icon-danger {
+    color: var(--color-rust);
+  }
+
+  .btn-icon-danger:hover {
+    background: var(--color-rust-soft);
   }
 
   .input,
@@ -276,8 +329,6 @@
   .dark .select.input-green {
     @apply bg-emerald-900/25 border-emerald-700/50;
   }
-
-  
 
   .label {
     @apply mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-gray-500;

@@ -97,7 +97,7 @@ export function QuoteDownloadButton({
       <button
         onClick={handleClick}
         disabled={busy}
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-md"
         title="Descargar cotización como imagen"
         aria-label="Descargar cotización"
       >

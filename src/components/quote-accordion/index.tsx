@@ -1,0 +1,461 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Car, User2, Loader2 } from "lucide-react";
+import { Modal } from "@/components/modal";
+import { Drawer } from "@/components/drawer";
+import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
+import { buildExportData } from "@/components/quote-list-item";
+import type { QuoteWithLinks } from "@/components/quote-list-item";
+import type { QuoteExportData } from "@/components/quote-export-card";
+import { buildChinaExportData } from "@/lib/quote-china";
+import { VEHICLE_TYPE_LABELS, STATUS_CLASS, STATUS_LABEL } from "./constants";
+import { snapNum, snapStr } from "./utils";
+import { ShareModal } from "./ShareModal";
+import type { ActionResult } from "./types";
+import QuoteDetail from "./quote-detail";
+
+export function QuoteAccordionItem({
+  quote,
+  currentUserId,
+  currentUserRole,
+  onReport,
+  onHide,
+  onInvalidate,
+  onDelete,
+}: {
+  quote: QuoteWithLinks;
+  currentUserId?: string;
+  currentUserRole?: string;
+  onReport?: (quoteId: string, reason: string | null) => ActionResult;
+  onHide?: (quoteId: string) => ActionResult;
+  onInvalidate?: (quoteId: string) => ActionResult;
+  onDelete?: (quoteId: string) => ActionResult;
+}) {
+  const router = useRouter();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [reportSaving, setReportSaving] = useState(false);
+  const [confirming, setConfirming] = useState<
+    "hide" | "invalidate" | "delete" | null
+  >(null);
+  const [actionSaving, setActionSaving] = useState(false);
+  // Optimistic local state
+  const [localStatus, setLocalStatus] = useState(quote.status);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const isChina = quote.import_source === "china";
+
+  const titleText = quote.title ?? quote.vehicle?.name;
+  const shareTitle = titleText ?? "Cotización";
+
+  const exportData: QuoteExportData = isChina
+    ? buildChinaExportData({
+        quoteId: quote.id,
+        date: new Date(quote.created_at).toLocaleDateString("es-BO", {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        }),
+        title: (quote.title ?? quote.vehicle?.name ?? "‎").toUpperCase(),
+        asesor: quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+        snapshot: quote.china_snapshot,
+      })
+    : buildExportData(quote);
+
+  if (isDeleted) return null;
+
+  const isAdminOrOwner =
+    currentUserRole === "owner" || currentUserRole === "admin";
+  const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
+
+  const ACTION_SUCCESS: Record<string, string> = {
+    hide: "Cotización ocultada",
+    invalidate: "Cotización invalidada",
+    delete: "Cotización eliminada",
+  };
+
+  async function handleConfirm() {
+    if (!confirming) return;
+    const action = confirming;
+    const prevStatus = localStatus;
+
+    // Optimistic update — close modal and reflect change immediately
+    if (action === "hide") setLocalStatus("hidden");
+    else if (action === "invalidate") setLocalStatus("invalid");
+    else if (action === "delete") setIsDeleted(true);
+    setConfirming(null);
+    setActionSaving(true);
+
+    let res: { ok?: boolean; error?: string } | undefined;
+    if (action === "hide" && onHide) res = await onHide(quote.id);
+    else if (action === "invalidate" && onInvalidate)
+      res = await onInvalidate(quote.id);
+    else if (action === "delete" && onDelete) res = await onDelete(quote.id);
+
+    setActionSaving(false);
+    if (res?.error) {
+      // Revert on failure
+      if (action === "delete") setIsDeleted(false);
+      else setLocalStatus(prevStatus);
+      toast.error(res.error);
+      return;
+    }
+    toast.success(ACTION_SUCCESS[action] ?? "Listo");
+    router.refresh();
+  }
+
+  function openConfirm(action: "hide" | "invalidate" | "delete") {
+    setConfirming(action);
+    setReporting(false);
+  }
+
+  async function handleReport() {
+    if (!onReport) return;
+    setReportSaving(true);
+    const res = await onReport(quote.id, reportReason || null);
+    setReportSaving(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    setLocalStatus("reported");
+    toast.success("Cotización reportada");
+    setReporting(false);
+    setReportReason("");
+    router.refresh();
+  }
+
+  const snap = quote.constants_snapshot;
+  const cs = quote.china_snapshot;
+  const vehicleTypeLabel = snapStr(snap, "vehicle_type")
+    ? (VEHICLE_TYPE_LABELS[snapStr(snap, "vehicle_type")!] ??
+      snapStr(snap, "vehicle_type"))
+    : undefined;
+
+  const prefillParams = new URLSearchParams({
+    auction: String(quote.auction),
+    fob_or_msrp: String(quote.fob_or_msrp),
+    crane: String(quote.crane),
+    transport: String(quote.transport),
+    commission: String(quote.commission),
+    documentation: String(quote.documentation),
+    hybrid_export_cost: String(quote.hybrid_export_cost),
+    blue_dollar: String(quote.blue_dollar),
+    official_dollar: String(quote.official_dollar),
+    fees_percent: String(quote.fees_percent),
+    transfer_percent: String(quote.transfer_percent),
+  });
+  const snapFields: Array<[string, string]> = [
+    "gasoline_dp_factor",
+    "flete",
+    "sure_percent",
+    "gto_pto",
+    "gto_garage",
+    "utility",
+    "ga_percent",
+    "iva_percent",
+    "ice_percent",
+    "policy_garage_invoice",
+    "policy_agencia",
+    "policy_gas_and_sao",
+    "policy_sales_invoice",
+    "policy_storage",
+  ].flatMap((k) => {
+    const v = snapNum(snap, k);
+    return v !== undefined ? [[k, String(v)] as [string, string]] : [];
+  });
+  for (const [k, v] of snapFields) prefillParams.set(k, v);
+  const vt = snapStr(snap, "vehicle_type");
+  if (vt) prefillParams.set("vehicle_type", vt);
+
+  const titleForPrefill = quote.title ?? quote.vehicle?.name;
+  if (titleForPrefill) prefillParams.set("title", titleForPrefill);
+
+  if (quote.vehicle) {
+    prefillParams.set("vehicle_id", quote.vehicle.id);
+    prefillParams.set("vehicle_name", quote.vehicle.name);
+    prefillParams.set("vehicle_lot", quote.vehicle.lot);
+    if (quote.vehicle.image_url)
+      prefillParams.set("vehicle_image", quote.vehicle.image_url);
+  }
+  if (quote.lead) {
+    prefillParams.set("lead_id", quote.lead.id);
+    prefillParams.set("lead_name", quote.lead.full_name);
+  }
+
+  // China usa parámetros propios derivados del snapshot.
+  const chinaParams = new URLSearchParams({ source: "china" });
+  if (isChina) {
+    const setNum = (param: string, key: string) => {
+      const v = snapNum(cs, key);
+      if (v !== undefined) chinaParams.set(param, String(v));
+    };
+    setNum("purchase_china", "purchase_china");
+    setNum("transport", "transport");
+    setNum("blue_dollar", "tc_paralelo");
+    setNum("official_dollar", "tc_oficial");
+    if (titleForPrefill) chinaParams.set("title", titleForPrefill);
+    if (quote.catalog_vehicle_id)
+      chinaParams.set("catalog_vehicle_id", quote.catalog_vehicle_id);
+    if (quote.lead) {
+      chinaParams.set("lead_id", quote.lead.id);
+      chinaParams.set("lead_name", quote.lead.full_name);
+    }
+  }
+  const prefillHref = `/cotizaciones/nuevo?${(isChina ? chinaParams : prefillParams).toString()}`;
+
+  const isFinal = quote.kind === "final";
+  const hasInvoice =
+    isFinal &&
+    (quote.invoice_number ||
+      quote.invoice_date ||
+      quote.invoice_amount_usd != null ||
+      quote.invoice_url);
+
+  // Datos técnicos del vehículo (columna derecha del drawer).
+  const v = quote.vehicle;
+  const techRows: Array<[string, string]> = [];
+  if (v?.year) techRows.push(["Año", String(v.year)]);
+  if (v?.color) techRows.push(["Color", v.color]);
+  if (v?.transmission) techRows.push(["Transmisión", v.transmission]);
+  if (v?.mileage != null)
+    techRows.push(["Odómetro", `${v.mileage.toLocaleString("en-US")} mi`]);
+  if (v?.engine_type) techRows.push(["Motor", v.engine_type]);
+  if (v?.drivetrain) techRows.push(["Tracción", v.drivetrain]);
+  if (v?.fuel_type) techRows.push(["Combustible", v.fuel_type]);
+  if (v?.run_and_drive != null)
+    techRows.push(["Run and drive", v.run_and_drive ? "Sí" : "No"]);
+  if (v?.title_code) techRows.push(["Título", v.title_code]);
+
+  // Supuestos del cálculo (constants_snapshot USA · constants_used China).
+  const assumptions: Record<string, unknown> | null = isChina
+    ? ((cs?.["constants_used"] as Record<string, unknown> | undefined) ??
+      cs ??
+      null)
+    : snap;
+  const assumptionEntries = assumptions
+    ? Object.entries(assumptions).filter(
+        ([, val]) => typeof val === "number" || typeof val === "string",
+      )
+    : [];
+
+  return (
+    <>
+      {/* ── Summary card ── */}
+      <button
+        type="button"
+        onClick={() => setDrawerOpen(true)}
+        className="card flex w-full items-center gap-3 p-4 transition-colors hover:bg-(--color-surface-2) min-w-0 flex-1 text-left"
+      >
+        {/* Vehicle thumbnail */}
+        {quote.vehicle?.image_url ? (
+          <img
+            src={quote.vehicle.image_url}
+            alt=""
+            className="h-10 w-14 shrink-0 rounded object-cover"
+          />
+        ) : (
+          <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+            <Car size={16} className="text-(--color-ink-faint)" />
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {titleText ? (
+              <span className="truncate font-semibold leading-snug">
+                {titleText}
+              </span>
+            ) : (
+              <span className="text-sm text-(--color-ink-faint) italic">
+                Sin título
+              </span>
+            )}
+            <span
+              className={`badge shrink-0 text-[11px] ${
+                isChina ? "badge-pine" : "badge-copper"
+              }`}
+            >
+              {isChina ? "China" : "USA"}
+            </span>
+            <span
+              className={`${STATUS_CLASS[localStatus] ?? "badge"} shrink-0 text-[11px]`}
+            >
+              {STATUS_LABEL[localStatus] ?? localStatus}
+            </span>
+            {quote.lead && (
+              <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
+                <User2 size={13} className="shrink-0" />
+                <span className="truncate">{quote.lead.full_name}</span>
+              </div>
+            )}
+          </div>
+
+          <p className="mt-0.5 text-xs text-(--color-ink-faint)">
+            {relativeTime(quote.created_at)}
+          </p>
+        </div>
+
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold tabular-nums">
+            {fmtUsd(quote.computed_total_usd_blue)}
+          </p>
+          <p className="text-xs text-(--color-ink-soft) tabular-nums">
+            {fmtBob(quote.computed_total_bob)}
+          </p>
+        </div>
+      </button>
+
+      {/* ── Details drawer ── */}
+      <Drawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={"Detalle de cotización"}
+        size="lg"
+        side="bottom"
+      >
+        <QuoteDetail
+          quote={quote}
+          isChina={isChina}
+          localStatus={localStatus}
+          shareTitle={shareTitle}
+          vehicleTypeLabel={vehicleTypeLabel}
+          techRows={techRows}
+          assumptionEntries={assumptionEntries}
+          isFinal={isFinal}
+          hasInvoice={!!hasInvoice}
+          prefillHref={prefillHref}
+          exportData={exportData}
+          currentUserId={currentUserId}
+          isAdminOrOwner={isAdminOrOwner}
+          canDelete={canDelete}
+          onReport={onReport}
+          onHide={onHide}
+          onInvalidate={onInvalidate}
+          onDelete={onDelete}
+          onShareClick={() => setShareOpen(true)}
+          onReportClick={() => {
+            setReporting(true);
+            setConfirming(null);
+          }}
+          onConfirmAction={openConfirm}
+        />
+      </Drawer>
+
+      {/* ── Share modal (tabs: Texto / Imagen) ── */}
+      <ShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        quote={quote}
+        exportData={exportData}
+        shareTitle={shareTitle}
+        titleText={titleText}
+      />
+
+      {/* ── Confirm modal ── */}
+      <Modal
+        open={!!confirming}
+        onClose={() => setConfirming(null)}
+        title={
+          confirming === "hide"
+            ? "Ocultar cotización"
+            : confirming === "invalidate"
+              ? "Invalidar cotización"
+              : "Eliminar cotización"
+        }
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-(--color-ink-soft)">
+            {confirming === "hide" &&
+              "La cotización quedará oculta para los asesores. Podrás reactivarla después."}
+            {confirming === "invalidate" &&
+              "La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos."}
+            {confirming === "delete" &&
+              "Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer."}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={actionSaving}
+              className="btn btn-sm"
+              style={
+                confirming === "delete"
+                  ? { background: "var(--color-rust)", color: "#fff" }
+                  : undefined
+              }
+            >
+              {actionSaving ? (
+                <Loader2 size={13} className="inline animate-spin" />
+              ) : null}
+              {actionSaving ? "…" : "Confirmar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(null)}
+              className="btn btn-ghost btn-sm"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ── Report modal ── */}
+      <Modal
+        open={reporting}
+        onClose={() => {
+          setReporting(false);
+          setReportReason("");
+        }}
+        title="Reportar cotización"
+        size="sm"
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-(--color-ink-soft)">
+            Indica si esta cotización tiene datos incorrectos o desactualizados.
+          </p>
+          <input
+            type="text"
+            className="input text-sm"
+            placeholder="Motivo (opcional)"
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            autoFocus
+          />
+          <div className="flex gap-2 border-t border-(--color-line) pt-3">
+            <button
+              type="button"
+              onClick={handleReport}
+              disabled={reportSaving}
+              className="btn btn-sm"
+              style={{ background: "var(--color-rust)", color: "#fff" }}
+            >
+              {reportSaving ? (
+                <Loader2 size={13} className="inline animate-spin" />
+              ) : null}
+              Confirmar reporte
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReporting(false);
+                setReportReason("");
+              }}
+              className="btn btn-ghost btn-sm"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}

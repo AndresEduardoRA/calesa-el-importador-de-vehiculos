@@ -75,7 +75,7 @@ export function CatalogCategoriesView({
             className="input w-full pl-9 text-sm"
           />
         </div>
-        <Link href="/catalogo/items" className="btn btn-ghost btn-sm">
+        <Link href="/catalogo-china/items" className="btn btn-ghost btn-sm">
           Ver todos los ítems
         </Link>
         {canManage && (

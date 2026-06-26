@@ -27,7 +27,7 @@ export default async function CatalogItemsPage() {
 
   return (
     <div className="space-y-6">
-      <BackLink href="/catalogo" label="Catálogo" />
+      <BackLink href="/catalogo-china" label="Catálogo" />
       <PageHeader
         kicker="China · Catálogo"
         title="Todos los vehículos"

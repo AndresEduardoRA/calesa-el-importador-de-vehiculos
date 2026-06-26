@@ -31,7 +31,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/leads", label: "Leads", icon: Users },
       { href: "/oportunidades", label: "Oportunidades", icon: Target },
       { href: "/cotizaciones", label: "Cotizaciones", icon: Calculator },
-      { href: "/catalogo", label: "Catálogo", icon: Ship },
+      { href: "/catalogo-china", label: "Catálogo China", icon: Ship },
       { href: "/agenda", label: "Agenda", icon: CalendarDays },
       { href: "/notificaciones", label: "Notificaciones", icon: Bell },
     ],

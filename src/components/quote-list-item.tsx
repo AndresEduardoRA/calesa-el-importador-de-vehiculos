@@ -33,6 +33,7 @@ export type QuoteWithLinks = {
   computed_total_usd: number | null;
   computed_total_bob: number | null;
   computed_total_usd_blue: number | null;
+  participation_guarantee: number | null;
   constants_snapshot: Record<string, unknown> | null;
   import_source: string;
   china_snapshot: Record<string, unknown> | null;

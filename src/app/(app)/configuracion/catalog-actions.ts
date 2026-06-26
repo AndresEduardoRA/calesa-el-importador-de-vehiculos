@@ -28,7 +28,7 @@ export async function createCategory(payload: CategoryPayload) {
   });
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
-  revalidatePath("/catalogo");
+  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -42,7 +42,7 @@ export async function updateCategory(id: string, payload: Partial<CategoryPayloa
     .eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
-  revalidatePath("/catalogo");
+  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -62,7 +62,7 @@ export async function deleteCategory(id: string) {
     return { error: error.message };
   }
   revalidatePath("/configuracion");
-  revalidatePath("/catalogo");
+  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -112,7 +112,7 @@ export async function createVehicle(payload: VehiclePayload) {
     .single();
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
-  revalidatePath("/catalogo");
+  revalidatePath("/catalogo-china");
   return { ok: true, id: data.id };
 }
 
@@ -126,7 +126,7 @@ export async function updateVehicle(id: string, payload: Partial<VehiclePayload>
     .eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
-  revalidatePath("/catalogo");
+  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -137,6 +137,6 @@ export async function deleteVehicle(id: string) {
   const { error } = await supabase.from("catalog_vehicles").delete().eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
-  revalidatePath("/catalogo");
+  revalidatePath("/catalogo-china");
   return { ok: true };
 }

@@ -42,7 +42,7 @@ export default async function CatalogCategoryPage({
 
   return (
     <div className="space-y-6">
-      <BackLink href="/catalogo" label="Catálogo" />
+      <BackLink href="/catalogo-china" label="Catálogo" />
       <PageHeader
         kicker="China · Categoría"
         title={category.name}
