@@ -102,7 +102,6 @@ export function ShareModal({
             network: net,
             vehicle: vehicleText,
             referenceUrl: quote.reference_url ?? "",
-            lot: quote.vehicle?.lot ?? "",
           }),
         });
         const data = (await resp.json()) as { text?: string; error?: string };
@@ -125,15 +124,16 @@ export function ShareModal({
         setGenerating(false);
       }
     },
-    [vehicleText, quote.reference_url, quote.vehicle],
+    [vehicleText, quote.reference_url],
   );
 
-  // Al abrir el modal, generamos una sola vez la red por defecto (WhatsApp).
+  // Generamos con IA solo cuando el usuario está en la pestaña de texto (y una
+  // sola vez). Abrir la modal solo para ver imágenes no gasta tokens.
   useEffect(() => {
-    if (open && cacheRef.current.whatsapp === undefined) {
+    if (open && shareTab === "texto" && cacheRef.current.whatsapp === undefined) {
       void generateFor("whatsapp");
     }
-  }, [open, generateFor]);
+  }, [open, shareTab, generateFor]);
 
   // Elegir red: usa la caché si existe; si no, genera con la IA.
   function selectNetwork(net: Network) {

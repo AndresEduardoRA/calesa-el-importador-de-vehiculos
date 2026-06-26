@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * redacción la hace la IA (no plantillas). Los datos del asesor salen del perfil
  * autenticado en el servidor — nunca llegan desde el cliente ni hardcodeados.
  *
- *   Request:  { network, vehicle?, referenceUrl?, lot? }
+ *   Request:  { network, vehicle?, referenceUrl? }
  *   Response: { text: string }   |   { error: string }
  */
 
@@ -33,7 +33,8 @@ const NETWORK_SPEC: Record<
   wa_status: {
     label: "Estado de WhatsApp",
     maxTokens: 110,
-    style: "Estado: máx 40 palabras, muy llamativo, con emojis. Una idea de impacto + CTA corto.",
+    style:
+      "Estado: máx 40 palabras, muy llamativo, con emojis. Una idea de impacto + CTA corto.",
   },
   facebook: {
     label: "Facebook",
@@ -62,7 +63,6 @@ export async function POST(req: NextRequest) {
     network?: unknown;
     vehicle?: unknown;
     referenceUrl?: unknown;
-    lot?: unknown;
   };
   try {
     body = await req.json();
@@ -80,7 +80,6 @@ export async function POST(req: NextRequest) {
     typeof body.vehicle === "string" ? body.vehicle.trim() : "";
   const referenceUrl =
     typeof body.referenceUrl === "string" ? body.referenceUrl.trim() : "";
-  const lot = typeof body.lot === "string" ? body.lot.trim() : "";
   const hasVehicle = vehicleRaw !== "" && vehicleRaw !== "Sin vehículo";
 
   // El número de lote SOLO va en el mensaje directo de WhatsApp; en Facebook,
@@ -101,7 +100,9 @@ export async function POST(req: NextRequest) {
       : vehicleRaw;
 
   // Etiqueta corta del vehículo (1ª línea = título o nombre) para el link de WA.
-  const vehicleLabel = hasVehicle ? (vehicleRaw.split("\n")[0] ?? "").trim() : "";
+  const vehicleLabel = hasVehicle
+    ? (vehicleRaw.split("\n")[0] ?? "").trim()
+    : "";
 
   // ── Datos reales del asesor (perfil autenticado) ─────────────────────────
   const profile = await getCurrentProfile();
@@ -111,27 +112,31 @@ export async function POST(req: NextRequest) {
 
   const firstName = profile.full_name.split(" ")[0] || profile.full_name;
 
-  const advisor: string[] = [`Nombre: ${profile.full_name}`];
-  if (profile.phone) advisor.push(`Teléfono: ${profile.phone}`);
-  if (profile.social_wa) advisor.push(`WhatsApp: ${profile.social_wa}`);
-  if (profile.address) advisor.push(`Dirección: ${profile.address}`);
-  if (profile.website) advisor.push(`Sitio web: ${profile.website}`);
-  if (profile.social_fb) advisor.push(`Facebook: ${profile.social_fb}`);
-  if (profile.social_ig) advisor.push(`Instagram: ${profile.social_ig}`);
-  if (profile.social_tiktok) advisor.push(`TikTok: ${profile.social_tiktok}`);
+  // Solo enviamos al modelo lo que cada red necesita (menos tokens):
+  // Facebook usa todos los datos del asesor; WhatsApp solo la firma; el Estado
+  // y TikTok no necesitan datos de contacto (van en el footer / hashtags).
+  let advisorBlock = "";
+  if (network === "facebook") {
+    const a = [`Nombre: ${profile.full_name}`];
+    if (profile.phone) a.push(`Tel: ${profile.phone}`);
+    if (profile.social_wa) a.push(`WhatsApp: ${profile.social_wa}`);
+    if (profile.address) a.push(`Dirección: ${profile.address}`);
+    if (profile.website) a.push(`Web: ${profile.website}`);
+    if (profile.social_fb) a.push(`FB: ${profile.social_fb}`);
+    if (profile.social_ig) a.push(`IG: ${profile.social_ig}`);
+    advisorBlock = `Asesor:\n${a.join("\n")}`;
+  } else if (network === "whatsapp") {
+    advisorBlock = `Firma con tu nombre: ${firstName}`;
+  }
 
-  // ── Link de contacto WhatsApp (click-to-chat con mensaje predeterminado) ──
-  // Número dinámico del asesor (social_wa). Si no existe, se omite el enlace.
+  // ── Link de contacto WhatsApp (click-to-chat) ──
+  // En el mensaje DIRECTO de WhatsApp es redundante (ya es un chat con el
+  // asesor), así que solo se añade en Estado, Facebook y TikTok.
   const waNumber = profile.social_wa?.replace(/\D/g, "") ?? "";
   let contactLink = "";
-  if (waNumber) {
-    const ident = hasVehicle
-      ? includeLot && lot
-        ? `${vehicleLabel} (lote N° ${lot})`
-        : vehicleLabel || "vehículo"
-      : "";
+  if (waNumber && network !== "whatsapp") {
     const msg = hasVehicle
-      ? `Hola ${firstName}, quiero más información sobre el ${ident}.`
+      ? `Hola ${firstName}, quiero más información sobre el ${vehicleLabel || "vehículo"}.`
       : `Hola ${firstName}, quiero más información sobre el servicio de importación de vehículos.`;
     contactLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
   }
@@ -144,13 +149,16 @@ export async function POST(req: NextRequest) {
     .filter(Boolean)
     .join("\n");
 
-  const lotRule = includeLot
-    ? "Puedes mencionar el lote si aparece."
-    : "No menciones el lote.";
-
   const vehicleBlock = hasVehicle
     ? `Vehículo:\n${vehicleForAi}${referenceUrl && includeLot ? `\nURL: ${referenceUrl}` : ""}`
     : "Vehículo: NINGUNO. Promociona el SERVICIO de importación (subastas EE.UU. y China → Bolivia: asesoría, transparencia, entrega en Bolivia). No inventes un vehículo.";
+
+  // Prompt de usuario: solo las líneas necesarias (menos tokens).
+  const parts = [`Red: ${spec.label}`, `Estilo: ${spec.style}`];
+  if (!includeLot) parts.push("No menciones el lote.");
+  if (advisorBlock) parts.push(advisorBlock);
+  parts.push(vehicleBlock);
+  const userContent = parts.join("\n\n");
 
   try {
     const resp = await fetch("https://api.deepseek.com/chat/completions", {
@@ -175,7 +183,7 @@ export async function POST(req: NextRequest) {
           },
           {
             role: "user",
-            content: `Red: ${spec.label}\nEstilo: ${spec.style}\n${lotRule}\n\nAsesor:\n${advisor.join("\n")}\n\n${vehicleBlock}`,
+            content: userContent,
           },
         ],
       }),

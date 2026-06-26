@@ -69,7 +69,7 @@ function QuoteDetail({
   return (
     <div className="space-y-5">
       {/* Previsualización de la imagen del vehículo */}
-      {v?.image_url ? (
+      {/* {v?.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={v.image_url}
@@ -80,7 +80,7 @@ function QuoteDetail({
         <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-dashed border-(--color-line) text-sm text-(--color-ink-faint)">
           Sin vehículo vinculado
         </div>
-      )}
+      )} */}
 
       {/* Header: título + badges + lote · fecha subasta */}
       <div className="space-y-2">
