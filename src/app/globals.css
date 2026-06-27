@@ -374,3 +374,133 @@
 .fade-up {
   animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   react-date-picker / react-datetime-picker
+   Estilos planos para que los segmentos (día/mes/año/hora/minuto) se vean como
+   un .input y sean editables por teclado y con flechas ↑↓.
+   ─────────────────────────────────────────────────────────────────────────── */
+.react-date-picker,
+.react-datetime-picker {
+  display: flex;
+  width: 100%;
+}
+
+.react-date-picker__wrapper,
+.react-datetime-picker__wrapper {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.react-date-picker--open .react-date-picker__wrapper,
+.react-datetime-picker--open .react-datetime-picker__wrapper,
+.react-date-picker__wrapper:focus-within,
+.react-datetime-picker__wrapper:focus-within {
+  border-color: var(--color-brand-500);
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+}
+
+/* Variante de error / advertencia: se aplica con .picker-error / .picker-warn */
+.react-date-picker.picker-error .react-date-picker__wrapper,
+.react-datetime-picker.picker-error .react-datetime-picker__wrapper {
+  border-color: var(--color-rust);
+}
+.react-date-picker.picker-warn .react-date-picker__wrapper,
+.react-datetime-picker.picker-warn .react-datetime-picker__wrapper {
+  border-color: #fb923c; /* orange-400 */
+}
+
+.react-date-picker__inputGroup,
+.react-datetime-picker__inputGroup {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  overflow: visible;
+}
+
+.react-date-picker__inputGroup__input,
+.react-datetime-picker__inputGroup__input {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.125rem 0.125rem;
+  border-radius: 0.25rem;
+  box-sizing: content-box;
+  min-width: 0.54em;
+  text-align: center;
+}
+
+.react-datetime-picker__inputGroup__hour,
+.react-datetime-picker__inputGroup__minute,
+.react-datetime-picker__inputGroup__day,
+.react-datetime-picker__inputGroup__month,
+.react-datetime-picker__inputGroup__year,
+.react-date-picker__inputGroup__day,
+.react-date-picker__inputGroup__month,
+.react-date-picker__inputGroup__year {
+  box-sizing: content-box;
+  min-width: 0.54em;
+  text-align: center;
+  padding: 0.125rem 0.125rem;
+}
+
+.react-datetime-picker__inputGroup__hour,
+.react-datetime-picker__inputGroup__minute {
+  min-width: 1.6em !important;
+}
+
+.react-date-picker__inputGroup__input:focus,
+.react-datetime-picker__inputGroup__input:focus {
+  outline: none;
+  background: var(--color-surface-2);
+}
+
+.react-date-picker__inputGroup__input:invalid,
+.react-datetime-picker__inputGroup__input:invalid {
+  background: var(--color-rust-soft);
+}
+
+/* Oculta los spinners nativos de los inputs numéricos (las flechas ↑↓ del
+   teclado siguen funcionando). */
+.react-date-picker__inputGroup__input::-webkit-inner-spin-button,
+.react-datetime-picker__inputGroup__input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.react-date-picker__inputGroup__divider,
+.react-datetime-picker__inputGroup__divider,
+.react-date-picker__inputGroup__leadingZero,
+.react-datetime-picker__inputGroup__leadingZero {
+  color: var(--color-line-strong);
+  padding: 0 0.0625rem;
+  white-space: pre;
+}
+
+.dark .react-date-picker__inputGroup__leadingZero,
+.dark .react-datetime-picker__inputGroup__leadingZero {
+  color: inherit;
+}
+
+.react-date-picker__button,
+.react-datetime-picker__button {
+  border: 0;
+  background: transparent;
+  padding: 0 0.25rem;
+  cursor: pointer;
+  color: var(--color-line-strong);
+}

@@ -55,6 +55,10 @@ function scrapedToFieldRecord(
     auction_date: s(data.auction_date),
     auction_end_at: s(data.auction_end_at),
     auction_note: "",
+    sale_status: s(data.sale_status),
+    yard_time_zone: s(data.yard_time_zone),
+    // sale_flags (array) no cabe en el Record<string,string> de pendientes;
+    // se precarga vacío y el usuario lo ajusta en el formulario.
     source_url: s(sourceUrl),
   };
 }

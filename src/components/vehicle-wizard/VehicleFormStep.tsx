@@ -99,7 +99,6 @@ export function VehicleFormStep({
         defaults={merged}
         fieldErrors={fieldErrors}
         onClearError={clearFieldError}
-        showTimezoneNote={scrapingStatus === "done"}
       />
 
       {saveError && (

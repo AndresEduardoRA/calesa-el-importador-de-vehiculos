@@ -13,6 +13,21 @@ import type { QuoteWithLinks } from "@/components/quote-list-item";
 const normFuel = (v: string | null) =>
   v?.toLowerCase() === "gas" ? "gasolina" : v;
 
+const ALLOWED_SALE_FLAGS = new Set([
+  "BUY_NOW",
+  "PRE_BID_OPEN",
+  "HAS_RESERVE",
+  "PURE_SALE",
+]);
+
+/** Lee el array de checkboxes sale_flags (text[]). Usa getAll, no get. */
+function readSaleFlags(formData: FormData): string[] {
+  return formData
+    .getAll("sale_flags")
+    .map((v) => String(v).trim())
+    .filter((v) => ALLOWED_SALE_FLAGS.has(v));
+}
+
 // ── Save quote ──────────────────────────────────────────────────────────────
 
 export async function saveQuote(
@@ -191,6 +206,8 @@ export async function createVehicleFromScrapedData(
       image_url_5: scraped.images?.[4] ?? null,
       auction_date: scraped.auction_date ?? null,
       auction_end_at: scraped.auction_end_at ?? null,
+      sale_status: (scraped.sale_status ?? "UNKNOWN") as never,
+      sale_flags: scraped.sale_flags ?? [],
       price: scraped.price ?? null,
       buy_now_price: scraped.buy_now_price ?? null,
       estimated_retail_value: scraped.estimated_retail_value ?? null,
@@ -243,12 +260,14 @@ export async function fetchVehicleById(id: string): Promise<{
   auction_date?: string;
   auction_end_at?: string;
   auction_note?: string;
+  sale_status?: string;
+  sale_flags?: string[];
 }> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("vehicles")
     .select(
-      "lot, name, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, price, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, auction_date, auction_end_at, auction_note",
+      "lot, name, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, price, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, auction_date, auction_end_at, auction_note, sale_status, sale_flags",
     )
     .eq("id", id)
     .is("deleted_at", null)
@@ -285,6 +304,8 @@ export async function fetchVehicleById(id: string): Promise<{
     auction_date: data.auction_date ?? undefined,
     auction_end_at: data.auction_end_at ?? undefined,
     auction_note: data.auction_note ?? undefined,
+    sale_status: data.sale_status ?? undefined,
+    sale_flags: data.sale_flags ?? undefined,
   };
 }
 
@@ -352,6 +373,8 @@ export async function updateVehicleFromForm(
       auction_date: fd("auction_date"),
       auction_end_at: fd("auction_end_at"),
       auction_note: fd("auction_note"),
+      sale_status: (fd("sale_status") ?? "UNKNOWN") as never,
+      sale_flags: readSaleFlags(formData),
       price: fdNum("price"),
       buy_now_price: fdNum("buy_now_price"),
       estimated_retail_value: fdNum("estimated_retail_value"),
@@ -428,6 +451,8 @@ export async function createVehicleFromForm(
       auction_date: fd("auction_date"),
       auction_end_at: fd("auction_end_at"),
       auction_note: fd("auction_note"),
+      sale_status: (fd("sale_status") ?? "UNKNOWN") as never,
+      sale_flags: readSaleFlags(formData),
       price: fdNum("price"),
       buy_now_price: fdNum("buy_now_price"),
       estimated_retail_value: fdNum("estimated_retail_value"),

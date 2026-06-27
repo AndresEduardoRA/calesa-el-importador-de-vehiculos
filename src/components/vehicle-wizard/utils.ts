@@ -183,6 +183,9 @@ export function mergeData(
     auction_end_at: scraped?.auction_end_at ?? "",
     auction_auto_state_id: "",
     auction_note: "",
+    sale_status: scraped?.sale_status ?? "UNKNOWN",
+    sale_flags: scraped?.sale_flags ?? [],
+    yard_time_zone: scraped?.yard_time_zone ?? "",
     current_state_id: "",
   };
 }

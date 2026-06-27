@@ -1177,7 +1177,7 @@ function AdvancedChinaConfig({
         className="flex w-full items-center justify-between px-5 py-4 text-left"
       >
         <span className="flex items-center gap-2 text-sm font-semibold">
-          Configuración avanzada (póliza)
+          Configuración avanzada
           {modified && (
             <span className="badge badge-copper text-xs">modificada</span>
           )}

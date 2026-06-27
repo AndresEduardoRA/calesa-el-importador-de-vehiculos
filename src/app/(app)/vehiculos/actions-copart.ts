@@ -15,9 +15,13 @@ export type CopartScrapedData = {
   mileage?: number;
   location?: string;
   images?: string[];
-  // Fechas ya convertidas a hora de Bolivia (UTC-4)
-  auction_date?: string; // YYYY-MM-DD
-  auction_end_at?: string; // YYYY-MM-DDTHH:mm
+  // Fechas en hora del yard (sin conversión a Bolivia). Se muestran tal cual.
+  auction_date?: string; // YYYY-MM-DD (hora local del yard)
+  auction_end_at?: string; // YYYY-MM-DDTHH:mm (hora local del yard)
+  yard_time_zone?: string; // IANA del yard (ianaTimeZone del payload)
+  // Estados de Copart (dos ejes simultáneos)
+  sale_status?: string; // uno solo (enum sale_status)
+  sale_flags?: string[]; // varias a la vez
   // Campos de detalle del lote
   engine_type?: string;
   drivetrain?: string;
@@ -359,13 +363,19 @@ function parseLotDetailsJson(
   const odo = pickOdometer(lot);
   if (odo) result.mileage = odo;
 
+  // Zona horaria del yard: SIEMPRE preferir ianaTimeZone del payload, luego la
+  // abreviatura `tz` (p.ej. "EDT"), y sólo si faltan ambas el default.
+  const yardTz = resolveYardTimeZone(str(lot.ianaTimeZone), str(lot.tz));
+  result.yard_time_zone = yardTz;
+
+  // Fecha/hora de subasta = `ad` (epoch UTC). La hora del día viene de `at`
+  // ("HH:mm:ss", hora local del yard). NO usar `lad` (subasta anterior) ni `lu`.
   const ad = num(lot.ad);
   if (ad && ad > 0) {
-    const d = new Date(ad);
-    if (!isNaN(d.getTime())) {
-      const bv = toBoliviaIso(ad);
-      result.auction_date = bv.date;
-      result.auction_end_at = bv.datetime;
+    const wc = buildAuctionWallClock(ad, str(lot.at), yardTz);
+    if (wc) {
+      result.auction_date = wc.date;
+      result.auction_end_at = wc.datetime;
     }
   }
 
@@ -430,7 +440,118 @@ function parseLotDetailsJson(
   const ln = str(lot.ln);
   if (ln) result.lot = ln;
 
+  // ── Estados de Copart (dos ejes) ───────────────────────────────────────────
+  result.sale_status = normalizeStatus(lot, dld, yardTz);
+  result.sale_flags = normalizeFlags(lot, dld);
+
   return result;
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// NORMALIZACIÓN DE ESTADOS DE COPART
+// Mapea los valores crudos del scrape a las columnas sale_status / sale_flags.
+// Claves confirmadas (payload data.lotDetails / dynamicLotDetails):
+//   saleStatus (dld), lotSold (lot/dld), ess, lsts, pbf, bnp.
+// ──────────────────────────────────────────────────────────────────────────────
+
+type SaleStatus =
+  | "FUTURE"
+  | "PRE_BID"
+  | "LIVE"
+  | "SOLD"
+  | "NO_SALE"
+  | "PENDING"
+  | "CANCELLED"
+  | "UNKNOWN";
+
+/** Lee el estado de venta crudo de Copart (dynamicLotDetails.saleStatus). */
+function rawSaleStatus(
+  lot: Record<string, unknown>,
+  dld: Record<string, unknown>,
+): string {
+  return (str(dld.saleStatus) ?? str(lot.saleStatus) ?? "").toUpperCase();
+}
+
+function normalizeStatus(
+  lot: Record<string, unknown>,
+  dld: Record<string, unknown>,
+  yardTz: string,
+): SaleStatus {
+  // Vendida: lotSold en lot o en dynamicLotDetails.
+  if (boolish(lot.lotSold) || boolish(dld.lotSold)) return "SOLD";
+
+  const status = rawSaleStatus(lot, dld);
+  const ess = (str(lot.ess) ?? "").toUpperCase();
+  const lsts = (str(lot.lsts) ?? "").toUpperCase();
+
+  if (status.includes("NO_SALE")) return "NO_SALE";
+  if (status.includes("CANCEL")) return "CANCELLED";
+
+  // Pendiente de aprobación. Espejos: ess "On Approval", lsts "O".
+  if (status === "ON_APPROVAL" || ess === "ON APPROVAL" || lsts === "O") {
+    return "PENDING";
+  }
+  // ON_MINIMUM_BID / cualquier variante con "MINIMUM_BID" ⇒ pendiente.
+  if (status.includes("MINIMUM_BID")) return "PENDING";
+
+  // Venta libre (sin reserva): LIVE si la subasta es hoy, si no FUTURE.
+  if (status === "PURE_SALE") {
+    return isAuctionToday(num(lot.ad), yardTz) ? "LIVE" : "FUTURE";
+  }
+
+  if (status) {
+    console.warn(
+      `[copart] saleStatus no reconocido: "${status}" (lote ${str(lot.ln) ?? "?"})`,
+    );
+  }
+  return "UNKNOWN";
+}
+
+function normalizeFlags(
+  lot: Record<string, unknown>,
+  dld: Record<string, unknown>,
+): string[] {
+  const flags = new Set<string>();
+  const status = rawSaleStatus(lot, dld);
+
+  // Puja preliminar abierta.
+  if (boolish(lot.pbf)) flags.add("PRE_BID_OPEN");
+
+  // Compra inmediata: precio buy-now > 0 (en muchos lotes bnp === 0).
+  const buyNow = num(lot.bnp);
+  if (buyNow && buyNow > 0) flags.add("BUY_NOW");
+
+  // Con reserva: estados ON_APPROVAL / ON_MINIMUM_BID.
+  if (status === "ON_APPROVAL" || status === "ON_MINIMUM_BID") {
+    flags.add("HAS_RESERVE");
+  }
+
+  // Venta libre (sin reserva).
+  if (status === "PURE_SALE") flags.add("PURE_SALE");
+
+  // Nota: sbf/sealedBid (sealed bid) no tiene flag en el enum actual; se omite.
+
+  return [...flags];
+}
+
+/** ¿La fecha de subasta (`ad`) cae hoy según el calendario local del yard? */
+function isAuctionToday(ad: number | undefined, yardTz: string): boolean {
+  if (!ad || ad <= 0) return false;
+  const dayIn = (ms: number) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: yardTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(ms));
+  return dayIn(ad) === dayIn(Date.now());
+}
+
+function boolish(v: unknown): boolean {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v !== 0;
+  if (typeof v === "string") return /^(yes|y|true|1)$/i.test(v.trim());
+  return false;
 }
 
 function pickOdometer(lot: Record<string, unknown>): number | undefined {
@@ -489,14 +610,85 @@ function isCopartImageUrl(u: string): boolean {
 // HELPERS GENÉRICOS
 // ──────────────────────────────────────────────────────────────────────────────
 
-const BOLIVIA_OFFSET_MS = -4 * 60 * 60 * 1000;
+// Huso por defecto del yard cuando el payload no informa una zona reconocible.
+// Debe coincidir con DEFAULT_YARD_TZ del componente VehicleAuctionCard.
+const DEFAULT_YARD_TZ = "America/Los_Angeles";
 
-function toBoliviaIso(utcMs: number): { date: string; datetime: string } {
-  const local = new Date(utcMs + BOLIVIA_OFFSET_MS);
-  return {
-    date: local.toISOString().slice(0, 10),
-    datetime: local.toISOString().slice(0, 16),
-  };
+// Abreviaturas de zona que Copart suele incluir en el campo `tz`.
+const TZ_ABBR: Record<string, string> = {
+  PST: "America/Los_Angeles",
+  PDT: "America/Los_Angeles",
+  PT: "America/Los_Angeles",
+  MST: "America/Denver",
+  MDT: "America/Denver",
+  MT: "America/Denver",
+  CST: "America/Chicago",
+  CDT: "America/Chicago",
+  CT: "America/Chicago",
+  EST: "America/New_York",
+  EDT: "America/New_York",
+  ET: "America/New_York",
+};
+
+/**
+ * Resuelve la zona IANA del yard. Prioridad:
+ *   1. `ianaTimeZone` del payload (si es un IANA con "/").
+ *   2. Abreviatura `tz` (p.ej. "EDT") mapeada a IANA.
+ *   3. Default sólo si faltan ambas.
+ */
+function resolveYardTimeZone(iana?: string, tzAbbr?: string): string {
+  if (iana && iana.includes("/")) return iana.trim();
+  if (tzAbbr) {
+    const key = tzAbbr.trim().toUpperCase();
+    if (TZ_ABBR[key]) return TZ_ABBR[key];
+  }
+  return DEFAULT_YARD_TZ;
+}
+
+/** Hora de pared del yard formateando un epoch UTC en la zona del yard. */
+function toYardWallClock(
+  utcMs: number,
+  timeZone: string,
+): { date: string; datetime: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date(utcMs));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  let hour = get("hour");
+  if (hour === "24") hour = "00";
+  const date = `${get("year")}-${get("month")}-${get("day")}`;
+  return { date, datetime: `${date}T${hour}:${get("minute")}` };
+}
+
+/**
+ * Combina la FECHA de `ad` (calendario UTC de la subasta) con la HORA del día de
+ * `at` ("HH:mm:ss", hora local del yard) → hora de pared local del yard.
+ * Si `at` falta, deriva la hora desde `ad` en la zona del yard.
+ */
+function buildAuctionWallClock(
+  ad: number,
+  at: string | undefined,
+  yardTz: string,
+): { date: string; datetime: string } | null {
+  const d = new Date(ad);
+  if (isNaN(d.getTime())) return null;
+
+  const date = d.toISOString().slice(0, 10); // YYYY-MM-DD (calendario UTC)
+
+  const tm = at?.match(/(\d{1,2}):(\d{2})/);
+  if (tm) {
+    const hhmm = `${String(Number(tm[1])).padStart(2, "0")}:${tm[2]}`;
+    return { date, datetime: `${date}T${hhmm}` };
+  }
+
+  // Sin `at`: tomamos fecha y hora directamente de `ad` en la zona del yard.
+  return toYardWallClock(ad, yardTz);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

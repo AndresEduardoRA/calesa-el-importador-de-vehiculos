@@ -2120,6 +2120,8 @@ export type Database = {
           price: number | null
           primary_damage: string | null
           run_and_drive: boolean | null
+          sale_flags: string[]
+          sale_status: Database["public"]["Enums"]["sale_status"]
           secondary_damage: string | null
           source_url: string | null
           title_code: string | null
@@ -2164,6 +2166,8 @@ export type Database = {
           price?: number | null
           primary_damage?: string | null
           run_and_drive?: boolean | null
+          sale_flags?: string[]
+          sale_status?: Database["public"]["Enums"]["sale_status"]
           secondary_damage?: string | null
           source_url?: string | null
           title_code?: string | null
@@ -2208,6 +2212,8 @@ export type Database = {
           price?: number | null
           primary_damage?: string | null
           run_and_drive?: boolean | null
+          sale_flags?: string[]
+          sale_status?: Database["public"]["Enums"]["sale_status"]
           secondary_damage?: string | null
           source_url?: string | null
           title_code?: string | null
@@ -2596,6 +2602,15 @@ export type Database = {
         | "lead_shared"
         | "general"
       payment_method: "cash" | "transfer" | "card" | "check" | "other"
+      sale_status:
+        | "FUTURE"
+        | "PRE_BID"
+        | "LIVE"
+        | "SOLD"
+        | "NO_SALE"
+        | "PENDING"
+        | "CANCELLED"
+        | "UNKNOWN"
       transmission_type: "automatic" | "manual" | "cvt" | "other"
       user_role: "owner" | "admin" | "advisor"
     }
@@ -2790,6 +2805,16 @@ export const Constants = {
         "general",
       ],
       payment_method: ["cash", "transfer", "card", "check", "other"],
+      sale_status: [
+        "FUTURE",
+        "PRE_BID",
+        "LIVE",
+        "SOLD",
+        "NO_SALE",
+        "PENDING",
+        "CANCELLED",
+        "UNKNOWN",
+      ],
       transmission_type: ["automatic", "manual", "cvt", "other"],
       user_role: ["owner", "admin", "advisor"],
     },

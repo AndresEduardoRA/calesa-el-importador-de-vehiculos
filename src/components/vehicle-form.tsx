@@ -11,9 +11,13 @@ import {
 
 function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
   if (!v) return {};
-  const toLocal = (iso?: string | null) =>
-    iso ? new Date(iso).toISOString().slice(0, 16) : "";
-  console.log("v", v)
+  // Sin conversión de zona: mostramos la hora tal como está guardada (hora de
+  // pared del yard). Sólo normalizamos el formato a "YYYY-MM-DDTHH:mm".
+  const wallClock = (ts?: string | null) => {
+    if (!ts) return "";
+    const m = ts.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : "";
+  };
   return {
     lot: v.lot ?? "",
     name: v.name ?? "",
@@ -33,8 +37,10 @@ function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
     image_url_4: v.image_url_4 ?? "",
     image_url_5: v.image_url_5 ?? "",
     auction_date: v.auction_date ?? "",
-    auction_end_at: toLocal(v.auction_end_at),
+    auction_end_at: wallClock(v.auction_end_at),
     auction_note: v.auction_note ?? "",
+    sale_status: v.sale_status ?? "UNKNOWN",
+    sale_flags: v.sale_flags ?? [],
   };
 }
 

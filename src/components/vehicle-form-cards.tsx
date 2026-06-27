@@ -40,6 +40,8 @@ export type VehicleFormDefaults = Partial<{
   auction_date: string;
   auction_end_at: string;
   auction_note: string;
+  sale_status: string;
+  sale_flags: string[];
   price: string;
   buy_now_price: string;
   estimated_retail_value: string;
@@ -47,6 +49,8 @@ export type VehicleFormDefaults = Partial<{
   secondary_damage: string;
   vehicle_type: string;
   body_style: string;
+  /** Zona horaria IANA del yard (origen de la hora escrapeada). */
+  yard_time_zone: string;
 }>;
 
 function InlineError({ message }: { message?: string }) {
@@ -58,7 +62,6 @@ interface Props {
   defaults?: VehicleFormDefaults;
   fieldErrors?: Record<string, string>;
   onClearError?: (key: string) => void;
-  showTimezoneNote?: boolean;
   onIgnoreIncomplete?: () => void;
   warnEmpty?: boolean;
 }
@@ -443,7 +446,6 @@ export function VehicleFormCards({
   defaults = {},
   fieldErrors = {},
   onClearError,
-  showTimezoneNote = false,
   onIgnoreIncomplete,
   warnEmpty = false,
 }: Props) {
@@ -595,9 +597,10 @@ export function VehicleFormCards({
         defaults={defaults}
         fieldErrors={fieldErrors}
         onClearError={onClearError}
-        showTimezoneNote={showTimezoneNote}
         warnedFields={warnedFields}
         onClearWarn={clearWarn}
+        lotNumber={defaults.lot}
+        yardTimeZone={defaults.yard_time_zone}
       />
 
       {/* ── Imágenes ── */}

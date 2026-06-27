@@ -40,6 +40,9 @@ export interface VehicleValues {
   auction_end_at: string;
   auction_auto_state_id: string;
   auction_note: string;
+  sale_status: string;
+  sale_flags: string[];
+  yard_time_zone: string;
   current_state_id: string;
 }
 

@@ -133,7 +133,6 @@ export function ScrapedVehicleModal({
                 return rest;
               })
             }
-            showTimezoneNote={!!data && !isEdit}
             onIgnoreIncomplete={onIgnoreIncomplete}
             warnEmpty={warnEmpty}
           />

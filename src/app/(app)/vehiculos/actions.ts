@@ -28,6 +28,21 @@ function b(v: FormDataEntryValue | null): boolean | null {
   return t === "true" ? true : t === "false" ? false : null;
 }
 
+const ALLOWED_SALE_FLAGS = new Set([
+  "BUY_NOW",
+  "PRE_BID_OPEN",
+  "HAS_RESERVE",
+  "PURE_SALE",
+]);
+
+/** Lee un array de checkboxes (text[]). Usa getAll, no get. */
+function flags(formData: FormData, key: string): string[] {
+  return formData
+    .getAll(key)
+    .map((v) => String(v).trim())
+    .filter((v) => ALLOWED_SALE_FLAGS.has(v));
+}
+
 // ─── Vehicle CRUD ─────────────────────────────────────────────────────────────
 
 export async function createVehicle(formData: FormData) {
@@ -68,6 +83,8 @@ export async function createVehicle(formData: FormData) {
     auction_date: s(formData.get("auction_date")),
     auction_end_at: s(formData.get("auction_end_at")),
     auction_auto_state_id: s(formData.get("auction_auto_state_id")),
+    sale_status: (s(formData.get("sale_status")) ?? "UNKNOWN") as never,
+    sale_flags: flags(formData, "sale_flags"),
     source_url: s(formData.get("source_url")),
     created_by: user.id,
   };
@@ -133,6 +150,8 @@ export async function updateVehicle(id: string, formData: FormData) {
       auction_date: s(formData.get("auction_date")),
       auction_end_at: s(formData.get("auction_end_at")),
       auction_auto_state_id: s(formData.get("auction_auto_state_id")),
+      sale_status: (s(formData.get("sale_status")) ?? "UNKNOWN") as never,
+      sale_flags: flags(formData, "sale_flags"),
       source_url: s(formData.get("source_url")),
       updated_by: user.id,
     })
