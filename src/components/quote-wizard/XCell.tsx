@@ -14,12 +14,15 @@ export function XCell({
   className,
   formulaValue,
   onFormulaChange,
+  formulaDefaultValue,
   formulaHint,
   formulaFormat,
   inputStep,
   color,
   label,
   onHelp,
+  onRevert,
+  onRevertFormula,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -28,13 +31,19 @@ export function XCell({
   className?: string;
   formulaValue?: number;
   onFormulaChange?: (v: number) => void;
+  /** Valor por defecto del valor secundario (fórmula), para el botón revertir. */
+  formulaDefaultValue?: number;
   formulaHint?: string;
   /** Formato del valor secundario (clickeable para editar). */
   formulaFormat?: "usd" | "pct" | "raw";
   inputStep?: number;
-  color?: "yellow" | "green";
+  color?: "yellow" | "green" | "orange";
   label?: string;
   onHelp?: () => void;
+  /** Revierte todos los inputs base de la celda (fórmula + total) a sus defaults. */
+  onRevert?: () => void;
+  /** Revierte solo la fórmula a su default (usado al editar la fórmula). */
+  onRevertFormula?: () => void;
 }) {
   const [mode, setMode] = useState<XMode>("view");
   const [draft, setDraft] = useState<string | null>(null);
@@ -52,14 +61,15 @@ export function XCell({
   }
 
   const isModified = defaultValue !== undefined && value !== defaultValue;
+  const isFormulaModified =
+    onFormulaChange !== undefined &&
+    formulaDefaultValue !== undefined &&
+    (formulaValue ?? 0) !== formulaDefaultValue;
   const editing = mode !== "view";
   const isFormula = mode === "formula";
 
   // En modo formula con formato pct, mostramos y editamos el valor ×100
   const formulaRaw = formulaValue ?? 0;
-  const propVal = isFormula
-    ? formulaFormat === "pct" ? formulaRaw * 100 : formulaRaw
-    : format === "pct" ? value * 100 : value;
   const commit = isFormula
     ? (v: number) => (onFormulaChange ?? onChange)(formulaFormat === "pct" ? v / 100 : v)
     : format === "pct" ? (v: number) => onChange(v / 100) : onChange;
@@ -68,13 +78,27 @@ export function XCell({
     ? (formulaFormat === "pct" ? 0.1 : 1)
     : format === "pct" ? (inputStep ?? 1) * 100 : (inputStep ?? 1);
 
+  // El draft inicial debe corresponder al modo destino `m`, no al `mode` del
+  // render actual (que sigue siendo "view" al hacer clic). Sin esto, editar la
+  // fórmula se prellenaría con el total calculado en vez del valor base.
+  function valueForMode(m: XMode): number {
+    if (m === "formula") {
+      return formulaFormat === "pct" ? formulaRaw * 100 : formulaRaw;
+    }
+    return format === "pct" ? value * 100 : value;
+  }
+
   function enterEdit(m: XMode) {
-    setDraft(String(propVal || ""));
+    setDraft(String(valueForMode(m) || ""));
     setMode(m);
   }
 
   function confirmEdit() {
-    if (draft !== null) commit(Number(draft) || 0);
+    if (draft !== null) {
+      // Límite de 3 decimales en todas las celdas.
+      const n = Math.round((Number(draft) || 0) * 1000) / 1000;
+      commit(n);
+    }
     setDraft(null);
     setMode("view");
   }
@@ -92,7 +116,9 @@ export function XCell({
           ? "border-amber-300/70 bg-amber-50 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-900/25 dark:hover:bg-amber-900/35"
           : color === "green"
             ? "border-emerald-300/70 bg-emerald-50 hover:bg-emerald-100 dark:border-emerald-700/50 dark:bg-emerald-900/25 dark:hover:bg-emerald-900/35"
-            : "border-(--color-line) bg-(--color-surface) hover:bg-(--color-surface-2)",
+            : color === "orange"
+              ? "border-orange-400/70 bg-orange-50 hover:bg-orange-100 dark:border-orange-600/50 dark:bg-orange-900/25 dark:hover:bg-orange-900/35"
+              : "border-(--color-line) bg-(--color-surface) hover:bg-(--color-surface-2)",
         "hover:border-(--color-copper) focus-within:border-(--color-copper) focus-within:ring-1 focus-within:ring-(--color-copper)",
         isModified && "ring-1 ring-(--color-copper)/30",
         className,
@@ -169,12 +195,33 @@ export function XCell({
         </button>
       )}
 
-      {/* Botón de reset */}
-      {isModified && !editing && (
+      {/* Botón de reset (vista): revierte ambos — fórmula + total. */}
+      {!editing && (isModified || isFormulaModified) && (
         <button
           type="button"
-          onClick={() => onChange(defaultValue!)}
-          title={`Revertir a ${fmt(defaultValue!)}`}
+          onClick={() => (onRevert ? onRevert() : onChange(defaultValue!))}
+          title="Revertir a los valores por defecto"
+          className="mr-1.5 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
+        >
+          <RotateCcw size={11} />
+        </button>
+      )}
+
+      {/* Botón de reset (editando fórmula): revierte solo la fórmula. */}
+      {isFormula && isFormulaModified && (
+        <button
+          type="button"
+          // Evita que el blur del input confirme antes de revertir.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            onRevertFormula?.();
+            const dv =
+              formulaFormat === "pct"
+                ? formulaDefaultValue! * 100
+                : formulaDefaultValue!;
+            setDraft(String(dv));
+          }}
+          title="Revertir solo la fórmula"
           className="mr-1.5 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
         >
           <RotateCcw size={11} />

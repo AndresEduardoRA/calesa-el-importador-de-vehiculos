@@ -85,9 +85,12 @@ export function CostsColumn({
         defaultValue={state.auction * defaults.fees_percent}
         formulaValue={state.fees_percent}
         onFormulaChange={(v) => update({ fees_percent: v })}
+        formulaDefaultValue={defaults.fees_percent}
         formulaHint={`Editar % · ahora: ${(state.fees_percent * 100).toFixed(2)}% de la subasta`}
         formulaFormat="pct"
         color="yellow"
+        onRevert={() => update({ fees_percent: defaults.fees_percent })}
+        onRevertFormula={() => update({ fees_percent: defaults.fees_percent })}
       />
 
       {/* Transferencia */}
@@ -103,9 +106,14 @@ export function CostsColumn({
         defaultValue={(state.auction + fees) * defaults.transfer_percent}
         formulaValue={state.transfer_percent}
         onFormulaChange={(v) => update({ transfer_percent: v })}
+        formulaDefaultValue={defaults.transfer_percent}
         formulaHint={`Editar % · ahora: ${(state.transfer_percent * 100).toFixed(2)}% de (subasta + fees)`}
         formulaFormat="pct"
         color="yellow"
+        onRevert={() => update({ transfer_percent: defaults.transfer_percent })}
+        onRevertFormula={() =>
+          update({ transfer_percent: defaults.transfer_percent })
+        }
       />
 
       {/* Tipo de vehículo */}

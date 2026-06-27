@@ -36,6 +36,8 @@ export function QuoteAccordionItem({
   onHide,
   onInvalidate,
   onDelete,
+  hideShare = false,
+  onRequote,
 }: {
   quote: QuoteWithLinks;
   currentUserId?: string;
@@ -44,6 +46,13 @@ export function QuoteAccordionItem({
   onHide?: (quoteId: string) => ActionResult;
   onInvalidate?: (quoteId: string) => ActionResult;
   onDelete?: (quoteId: string) => ActionResult;
+  /** Oculta el botón "Compartir" y su modal (p. ej. previsualización en el wizard). */
+  hideShare?: boolean;
+  /**
+   * Si se provee, "Cotizar de nuevo" no navega: invoca este callback con los
+   * parámetros de prellenado para autorrellenar el wizard en su lugar.
+   */
+  onRequote?: (params: URLSearchParams) => void;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
@@ -305,19 +314,34 @@ export function QuoteAccordionItem({
             <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) p-4">
               {/* Primary actions */}
               <div className="flex flex-1 flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShareOpen(true)}
-                  className="btn btn-primary btn-md"
-                >
-                  <Share2 size={15} />
-                  Compartir
-                </button>
+                {!hideShare && (
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(true)}
+                    className="btn btn-primary btn-md"
+                  >
+                    <Share2 size={15} />
+                    Compartir
+                  </button>
+                )}
 
-                <Link href={prefillHref} className="btn btn-secondary btn-md">
-                  <Copy size={15} />
-                  Cotizar de nuevo
-                </Link>
+                {onRequote ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onRequote(isChina ? chinaParams : prefillParams)
+                    }
+                    className="btn btn-secondary btn-md"
+                  >
+                    <Copy size={15} />
+                    Cotizar de nuevo
+                  </button>
+                ) : (
+                  <Link href={prefillHref} className="btn btn-secondary btn-md">
+                    <Copy size={15} />
+                    Cotizar de nuevo
+                  </Link>
+                )}
 
                 <QuoteDownloadButton data={exportData} />
               </div>
@@ -383,14 +407,16 @@ export function QuoteAccordionItem({
       </div>
 
       {/* ── Share modal (tabs: Texto / Imagen) ── */}
-      <ShareModal
-        open={shareOpen}
-        onClose={() => setShareOpen(false)}
-        quote={quote}
-        exportData={exportData}
-        shareTitle={shareTitle}
-        titleText={titleText}
-      />
+      {!hideShare && (
+        <ShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          quote={quote}
+          exportData={exportData}
+          shareTitle={shareTitle}
+          titleText={titleText}
+        />
+      )}
 
       {/* ── Confirm modal ── */}
       <Modal

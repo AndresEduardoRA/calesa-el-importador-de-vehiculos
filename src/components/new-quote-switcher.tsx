@@ -27,6 +27,8 @@ export function NewQuoteSwitcher({
   chinaPrefill,
   canManageCatalog = false,
   initialSource = "usa",
+  currentUserId,
+  currentUserRole,
 }: {
   settings: AppSettings;
   vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
@@ -38,6 +40,8 @@ export function NewQuoteSwitcher({
   chinaPrefill?: ChinaPrefill;
   canManageCatalog?: boolean;
   initialSource?: ImportSource;
+  currentUserId?: string;
+  currentUserRole?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -55,7 +59,7 @@ export function NewQuoteSwitcher({
   return (
     <div className="space-y-4">
       {/* ── Selector de origen ──────────────────────────────────────────── */}
-      <div className="inline-flex rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
+      <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
         <button
           type="button"
           onClick={() => selectSource("usa")}
@@ -87,6 +91,8 @@ export function NewQuoteSwitcher({
           leads={leads}
           prefill={usaPrefill}
           asesor={asesor}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
         />
       ) : (
         <ChinaQuoteWizard

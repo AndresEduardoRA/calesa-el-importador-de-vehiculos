@@ -36,7 +36,6 @@ const GROUPS: { title: string; help?: string; fields: SettingsField[] }[] = [
     help: "Costos fijos e impuestos propios de China, independientes de USA. Los impuestos van en decimal (0.1494 = 14.94%). GA e ICE de China normalmente van en 0.",
     fields: [
       { key: "quote_china_export_docs", label: "Documentos exportación (USD)" },
-      { key: "quote_china_transfer_fixed", label: "Transferencia · fijo (USD)", hint: "Monto fijo que se suma a la transferencia (% × compra)." },
       { key: "quote_china_crane", label: "Grúa (USD)" },
       { key: "quote_china_logistics_commission", label: "Comisión logística (USD)" },
       { key: "quote_china_entry_docs", label: "Documentos de ingreso (USD)" },

@@ -33,7 +33,6 @@ export interface ChinaInputs {
 
   // Componentes a TC paralelo (default de app_settings, editables)
   export_docs: number;
-  transfer_fixed: number;
   transfer_percent: number;
   crane: number;
   transport: number;
@@ -63,7 +62,6 @@ export function defaultChinaInputs(s: AppSettings): ChinaInputs {
     official_dollar: s.quote_official_dollar,
     gasoline_dp_factor: s.quote_gasoline_dp_factor,
     export_docs: s.quote_china_export_docs,
-    transfer_fixed: s.quote_china_transfer_fixed,
     transfer_percent: s.quote_transfer_percent,
     crane: s.quote_china_crane,
     transport: 0,
@@ -148,7 +146,8 @@ function toPolizaInputs(i: ChinaInputs): QuoteInputs {
 export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
   const poliza = computeQuote(toPolizaInputs(i));
 
-  const transfer = round(i.fob_or_msrp * i.transfer_percent + i.transfer_fixed);
+  // La transferencia es el % sobre (compra China + documentos de exportación).
+  const transfer = round((i.fob_or_msrp + i.export_docs) * i.transfer_percent);
 
   // Impuestos + póliza (USD oficiales)
   const poliza_usd = round(poliza.computed_tax_total + poliza.computed_policy);
@@ -192,7 +191,6 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     total_bob,
     constants_used: {
       quote_china_export_docs: i.export_docs,
-      quote_china_transfer_fixed: i.transfer_fixed,
       quote_china_crane: i.crane,
       quote_china_logistics_commission: i.logistics_commission,
       quote_china_entry_docs: i.entry_docs,

@@ -1,13 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FileClock, Eye, User2 } from "lucide-react";
 import { computeQuote } from "@/lib/quote";
 import type { QuoteComputed } from "@/lib/quote";
 import { QuoteExportCard } from "@/components/quote-export-card";
 import { buildQuoteExportData } from "@/lib/quote-export";
 import { Modal } from "@/components/modal";
+import { relativeTime } from "@/lib/utils";
+import { QuoteAccordionItem } from "@/components/quote-accordion";
+import type { QuoteWithLinks } from "@/components/quote-list-item";
+import { getDeliveredQuoteForVehicle } from "@/app/(app)/cotizaciones/nuevo/actions";
+import {
+  reportQuote,
+  hideQuote,
+  invalidateQuote,
+  deleteQuote,
+} from "@/app/(app)/cotizaciones/actions";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
 import { initState, makeDefaults, toQuoteInputs } from "./utils";
+import { buildWizardPrefillFromParams } from "./prefill";
 import type { WizardPrefill, WizardState } from "./types";
 import type { WizardUpdate } from "./wizard-view-types";
 import {
@@ -71,12 +83,16 @@ export function QuoteWizard({
   leads: _leads,
   prefill,
   asesor = "—",
+  currentUserId,
+  currentUserRole,
 }: {
   settings: AppSettings;
   vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
   leads: Pick<LeadSafe, "id" | "full_name">[];
   prefill?: WizardPrefill;
   asesor?: string;
+  currentUserId?: string;
+  currentUserRole?: string;
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings]);
 
@@ -137,10 +153,76 @@ export function QuoteWizard({
   const [showTaxModal, setShowTaxModal] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
 
+  // ── Cotización entregada previa del vehículo vinculado ──────────────────
+  const linkedVehicleId = state.linkedVehicle?.id;
+  const [deliveredQuote, setDeliveredQuote] = useState<QuoteWithLinks | null>(
+    null,
+  );
+  const [showPrevPreview, setShowPrevPreview] = useState(false);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const q = linkedVehicleId
+        ? await getDeliveredQuoteForVehicle(linkedVehicleId)
+        : null;
+      if (active) setDeliveredQuote(q);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [linkedVehicleId]);
+  const deliveredAuthor =
+    deliveredQuote?.creator?.full_name ??
+    deliveredQuote?.creator?.handle ??
+    "—";
+
+  // "Cotizar de nuevo" desde el aviso: autorrellena las celdas en su lugar
+  // (sin navegar) y cierra el modal de previsualización.
+  const handleRequote = useCallback(
+    (params: URLSearchParams) => {
+      const pf = buildWizardPrefillFromParams(
+        Object.fromEntries(params.entries()),
+      );
+      if (pf?.state) setState((prev) => ({ ...prev, ...pf.state }));
+      if (pf?.lead) handleLeadChange({ id: pf.lead.id, name: pf.lead.name });
+      setShowPrevPreview(false);
+    },
+    [handleLeadChange],
+  );
+
   const sectionProps = { state, update, defaults, computed };
 
   return (
     <div className="space-y-4">
+      {/* ── Aviso: el vehículo ya tiene una cotización entregada ─────────── */}
+      {deliveredQuote && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm dark:border-amber-700/50 dark:bg-amber-900/20">
+          <FileClock
+            size={18}
+            className="shrink-0 text-amber-600 dark:text-amber-400"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-amber-800 dark:text-amber-200">
+              Este vehículo ya tiene una cotización entregada.
+            </p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-amber-700 dark:text-amber-300/90">
+              <User2 size={12} className="shrink-0" />
+              <span>Por {deliveredAuthor}</span>
+              <span>·</span>
+              <span>{relativeTime(deliveredQuote.created_at)}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPrevPreview(true)}
+            className="btn btn-secondary btn-sm shrink-0"
+          >
+            <Eye size={14} />
+            Previsualizar
+          </button>
+        </div>
+      )}
+
       {/* ── Formulario principal ─────────────────────────────────────────── */}
       <div className="card p-5">
         <VehicleSection
@@ -238,6 +320,27 @@ export function QuoteWizard({
         <QuoteExportCard
           data={{ ...buildWizardPreview(state, computed, asesor), logoUrl: logoBase64 }}
         />
+      </Modal>
+
+      {/* ── Cotización entregada previa (mismas acciones, sin Compartir) ─── */}
+      <Modal
+        open={showPrevPreview}
+        onClose={() => setShowPrevPreview(false)}
+        title="Última cotización entregada"
+      >
+        {deliveredQuote && (
+          <QuoteAccordionItem
+            quote={deliveredQuote}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            onReport={reportQuote}
+            onHide={hideQuote}
+            onInvalidate={invalidateQuote}
+            onDelete={deleteQuote}
+            hideShare
+            onRequote={handleRequote}
+          />
+        )}
       </Modal>
     </div>
   );

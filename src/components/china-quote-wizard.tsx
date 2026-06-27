@@ -26,6 +26,7 @@ import { LeadCombobox } from "@/components/quote-wizard/LeadCombobox";
 import { DP_BY_YEAR_CHINA } from "@/components/quote-wizard/const";
 import { ChinaTransportModal } from "@/components/quote-wizard/ChinaTransportModal";
 import { ChinaCommissionModal } from "@/components/quote-wizard/ChinaCommissionModal";
+import { TaxModal } from "@/components/quote-wizard/TaxModal";
 import { ChinaQuoteExportCard } from "@/components/china-quote-export-card";
 import { CatalogVehicleModal } from "@/components/catalog/catalog-vehicle-modal";
 import {
@@ -57,6 +58,10 @@ type ChinaState = ChinaInputs & {
   title: string;
   catalog_vehicle_id: string | null;
   kind: ChinaKind;
+  /** Precio negociado: cuando está desvinculado reemplaza al MSRP en el cálculo. */
+  negotiated_price: number;
+  /** true = sincronizado con el MSRP de tabla (`fob_or_msrp`). */
+  negotiated_linked: boolean;
 };
 
 type SelectedLead = { id: string; name: string } | null;
@@ -92,6 +97,8 @@ export function ChinaQuoteWizard({
     catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
     kind: initialKind,
     fob_or_msrp: prefill?.purchase_china ?? 0,
+    negotiated_price: prefill?.purchase_china ?? 0,
+    negotiated_linked: true,
     transport: prefill?.transport ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
@@ -113,7 +120,28 @@ export function ChinaQuoteWizard({
     [update, searchParams, pathname, router],
   );
 
-  const computed = useMemo(() => computeChinaQuote(state), [state]);
+  // Compra usada en el cálculo: el MSRP de tabla mientras está sincronizado, o
+  // el precio negociado una vez desvinculado.
+  const effectivePurchase = state.negotiated_linked
+    ? state.fob_or_msrp
+    : state.negotiated_price;
+
+  const computed = useMemo(
+    () => computeChinaQuote({ ...state, fob_or_msrp: effectivePurchase }),
+    [state, effectivePurchase],
+  );
+
+  // Escribe la compra: si está sincronizada, mantiene MSRP y negociado en par;
+  // si está desvinculada, solo actualiza el negociado.
+  const setPurchase = useCallback(
+    (v: number) =>
+      setState((prev) =>
+        prev.negotiated_linked
+          ? { ...prev, fob_or_msrp: v, negotiated_price: v }
+          : { ...prev, negotiated_price: v },
+      ),
+    [],
+  );
 
   const [selectedLead, setSelectedLead] = useState<SelectedLead>(
     prefill?.lead ?? null,
@@ -126,6 +154,7 @@ export function ChinaQuoteWizard({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [transportHelpOpen, setTransportHelpOpen] = useState(false);
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false);
+  const [taxHelpOpen, setTaxHelpOpen] = useState(false);
   const [vehicleModal, setVehicleModal] = useState<{
     open: boolean;
     vehicle: CatalogVehicle | null;
@@ -146,6 +175,8 @@ export function ChinaQuoteWizard({
         catalog_vehicle_id: v.id,
         title: v.description,
         fob_or_msrp: v.purchase_price_china ?? 0,
+        negotiated_price: v.purchase_price_china ?? 0,
+        negotiated_linked: true,
       });
     },
     [update],
@@ -178,23 +209,37 @@ export function ChinaQuoteWizard({
   });
 
   async function handleSave() {
-    if (state.fob_or_msrp <= 0) {
+    if (effectivePurchase <= 0) {
       setSaveError("Ingresa el precio de compra China.");
       return;
     }
     setSaving(true);
     setSaveError(null);
-    // Extrae solo los inputs del motor (descarta title/catalog_vehicle_id/kind).
-    const { title: _t, catalog_vehicle_id: _c, kind: _k, ...inputs } = state;
+    // Extrae solo los inputs del motor (descarta title/catalog_vehicle_id/kind
+    // y los campos de precio negociado, que no son inputs del motor).
+    const {
+      title: _t,
+      catalog_vehicle_id: _c,
+      kind: _k,
+      negotiated_price: _np,
+      negotiated_linked: _nl,
+      ...inputs
+    } = state;
     void _t;
     void _c;
     void _k;
-    await saveChinaQuote(inputs, {
-      catalog_vehicle_id: state.catalog_vehicle_id,
-      lead_id: selectedLead?.id ?? null,
-      title: state.title.trim() || null,
-      kind: state.kind,
-    }).catch((e: unknown) => {
+    void _np;
+    void _nl;
+    // Usa la compra efectiva (negociado si está desvinculado) en el cálculo.
+    await saveChinaQuote(
+      { ...inputs, fob_or_msrp: effectivePurchase },
+      {
+        catalog_vehicle_id: state.catalog_vehicle_id,
+        lead_id: selectedLead?.id ?? null,
+        title: state.title.trim() || null,
+        kind: state.kind,
+      },
+    ).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);
       }
@@ -290,9 +335,15 @@ export function ChinaQuoteWizard({
               </div>
 
               <XCell
-                label="COMPRA EN CHINA (VALOR TABLA MSRP)"
+                label="VALOR TABLA MSRP"
                 value={state.fob_or_msrp}
-                onChange={(v) => update({ fob_or_msrp: v })}
+                onChange={(v) =>
+                  update({
+                    fob_or_msrp: v,
+                    negotiated_price: v,
+                    negotiated_linked: true,
+                  })
+                }
                 color="yellow"
               />
 
@@ -337,6 +388,38 @@ export function ChinaQuoteWizard({
 
           {/* Columna costos (componentes a TC paralelo) */}
           <div className="space-y-3">
+            {/* Precio negociado: espejo del MSRP; al editarlo se desvincula y
+                reemplaza al MSRP en el cálculo. */}
+            <div>
+              <XCell
+                label="Compra en china"
+                value={state.negotiated_price}
+                onChange={(v) =>
+                  update({ negotiated_price: v, negotiated_linked: false })
+                }
+                color="orange"
+              />
+              {!state.negotiated_linked && (
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-orange-600 dark:text-orange-400">
+                  <span>
+                    Ahora se usa el precio de compra en China en lugar del MSRP.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      update({
+                        negotiated_price: state.fob_or_msrp,
+                        negotiated_linked: true,
+                      })
+                    }
+                    className="font-medium underline hover:text-orange-700 dark:hover:text-orange-300"
+                  >
+                    Volver a usar MSRP
+                  </button>
+                </p>
+              )}
+            </div>
+
             <XCell
               label="Documentos de exportación"
               value={state.export_docs}
@@ -347,21 +430,28 @@ export function ChinaQuoteWizard({
             <XCell
               label="Transferencia a China"
               value={computed.transfer}
-              onChange={(v) =>
-                update({
-                  transfer_fixed:
-                    v - state.fob_or_msrp * state.transfer_percent,
-                })
-              }
+              onChange={(v) => {
+                // Base del %: compra China + documentos de exportación.
+                // Editar el total recalcula el % (bilateral).
+                const base = effectivePurchase + state.export_docs;
+                if (base > 0) update({ transfer_percent: v / base });
+              }}
               defaultValue={
-                state.fob_or_msrp * defaults.transfer_percent +
-                defaults.transfer_fixed
+                (effectivePurchase + state.export_docs) *
+                defaults.transfer_percent
               }
               formulaValue={state.transfer_percent}
               onFormulaChange={(v) => update({ transfer_percent: v })}
-              formulaHint={`Editar % · ahora: ${(state.transfer_percent * 100).toFixed(2)}% de la compra + ${fmtUsd(state.transfer_fixed)} fijo`}
+              formulaDefaultValue={defaults.transfer_percent}
+              formulaHint={`Editar % · ahora: ${(state.transfer_percent * 100).toFixed(2)}% de (compra + docs. exportación)`}
               formulaFormat="pct"
               color="green"
+              onRevert={() =>
+                update({ transfer_percent: defaults.transfer_percent })
+              }
+              onRevertFormula={() =>
+                update({ transfer_percent: defaults.transfer_percent })
+              }
             />
             <div className="grid grid-cols-2 gap-3">
               <XCell
@@ -416,7 +506,7 @@ export function ChinaQuoteWizard({
                   (targetCif - cifFixed) /
                   (1 + state.sure_percent) /
                   state.gasoline_dp_factor;
-                if (newFob >= 0) update({ fob_or_msrp: newFob });
+                if (newFob >= 0) setPurchase(newFob);
               }}
               color="yellow"
             />
@@ -443,6 +533,7 @@ export function ChinaQuoteWizard({
             }
             formulaFormat="usd"
             formulaHint="Editar monto GA en USD (recalcula el %)"
+            onHelp={() => setTaxHelpOpen(true)}
           />
           <XCell
             label="IVA %"
@@ -460,6 +551,7 @@ export function ChinaQuoteWizard({
             }
             formulaFormat="usd"
             formulaHint="Editar monto IVA en USD (recalcula el %)"
+            onHelp={() => setTaxHelpOpen(true)}
           />
           <XCell
             label="ICE %"
@@ -478,6 +570,7 @@ export function ChinaQuoteWizard({
             }
             formulaFormat="usd"
             formulaHint="Editar monto ICE en USD (recalcula el %)"
+            onHelp={() => setTaxHelpOpen(true)}
           />
         </div>
 
@@ -596,6 +689,15 @@ export function ChinaQuoteWizard({
         open={commissionHelpOpen}
         onClose={() => setCommissionHelpOpen(false)}
         onSelect={(total) => update({ logistics_commission: total })}
+      />
+
+      {/* ── Referencia de impuestos (reutiliza el modal de USA) ──────────── */}
+      <TaxModal
+        open={taxHelpOpen}
+        onClose={() => setTaxHelpOpen(false)}
+        onSelectGa={(v) => update({ ga_percent: v })}
+        onSelectIva={(v) => update({ iva_percent: v })}
+        onSelectIce={(v) => update({ ice_percent: v })}
       />
     </div>
   );

@@ -35,7 +35,6 @@ const NUMERIC_KEYS = [
   "quote_policy_sales_invoice",
   "quote_policy_storage",
   "quote_china_export_docs",
-  "quote_china_transfer_fixed",
   "quote_china_crane",
   "quote_china_logistics_commission",
   "quote_china_entry_docs",

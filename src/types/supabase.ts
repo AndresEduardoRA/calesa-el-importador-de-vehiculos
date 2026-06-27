@@ -26,7 +26,6 @@ export type Database = {
           quote_china_ice_percent: number
           quote_china_iva_percent: number
           quote_china_logistics_commission: number
-          quote_china_transfer_fixed: number
           quote_commission: number
           quote_documentation: number
           quote_fees_percent: number
@@ -62,7 +61,6 @@ export type Database = {
           quote_china_ice_percent?: number
           quote_china_iva_percent?: number
           quote_china_logistics_commission?: number
-          quote_china_transfer_fixed?: number
           quote_commission?: number
           quote_documentation?: number
           quote_fees_percent?: number
@@ -98,7 +96,6 @@ export type Database = {
           quote_china_ice_percent?: number
           quote_china_iva_percent?: number
           quote_china_logistics_commission?: number
-          quote_china_transfer_fixed?: number
           quote_commission?: number
           quote_documentation?: number
           quote_fees_percent?: number

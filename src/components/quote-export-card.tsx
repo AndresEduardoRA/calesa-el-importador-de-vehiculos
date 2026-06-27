@@ -113,6 +113,7 @@ const titleCell: CSSProperties = {
   color: "#ffffff",
   fontWeight: 900,
   fontSize: 24,
+  textAlign: "center",
   letterSpacing: "0.01em",
   padding: "8px 14px",
 };
