@@ -196,6 +196,21 @@ CREATE TYPE "public"."payment_method" AS ENUM (
 ALTER TYPE "public"."payment_method" OWNER TO "postgres";
 
 
+CREATE TYPE "public"."sale_status" AS ENUM (
+    'FUTURE',
+    'PRE_BID',
+    'LIVE',
+    'SOLD',
+    'NO_SALE',
+    'PENDING',
+    'CANCELLED',
+    'UNKNOWN'
+);
+
+
+ALTER TYPE "public"."sale_status" OWNER TO "postgres";
+
+
 CREATE TYPE "public"."transmission_type" AS ENUM (
     'automatic',
     'manual',
@@ -3395,7 +3410,14 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "body_style" "text",
     "buy_now_price" numeric(14,2),
     "port_id" "uuid",
-    CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0)))
+    "sale_status" "public"."sale_status" DEFAULT 'UNKNOWN'::"public"."sale_status" NOT NULL,
+    "sale_flags" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "yard_time_zone" "text",
+    "auction_instant_utc" timestamp with time zone,
+    "auction_end_utc" timestamp with time zone,
+    "last_scraped_at" timestamp with time zone,
+    CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0))),
+    CONSTRAINT "vehicles_sale_flags_check" CHECK (("sale_flags" <@ ARRAY['BUY_NOW'::"text", 'PRE_BID_OPEN'::"text", 'HAS_RESERVE'::"text", 'PURE_SALE'::"text"]))
 );
 
 
@@ -3443,6 +3465,14 @@ COMMENT ON COLUMN "public"."vehicles"."run_and_drive" IS 'Whether the vehicle ru
 
 
 COMMENT ON COLUMN "public"."vehicles"."port_id" IS 'Puerto asociado al vehículo (opcional). FK a public.ports; ON DELETE SET NULL.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."sale_status" IS 'Estado del ciclo de venta de Copart (uno solo): FUTURE, PRE_BID, LIVE, SOLD, NO_SALE, PENDING, CANCELLED, UNKNOWN';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."sale_flags" IS 'Modalidades de venta de Copart que pueden coexistir: BUY_NOW, PRE_BID_OPEN, HAS_RESERVE, PURE_SALE';
 
 
 
@@ -3948,7 +3978,15 @@ CREATE INDEX "idx_vehicles_port" ON "public"."vehicles" USING "btree" ("port_id"
 
 
 
+CREATE INDEX "idx_vehicles_sale_flags" ON "public"."vehicles" USING "gin" ("sale_flags");
+
+
+
 CREATE INDEX "idx_vehicles_state" ON "public"."vehicles" USING "btree" ("current_state_id");
+
+
+
+CREATE INDEX "idx_vehicles_status_instant" ON "public"."vehicles" USING "btree" ("sale_status", "auction_instant_utc");
 
 
 
