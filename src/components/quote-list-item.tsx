@@ -58,6 +58,8 @@ export type QuoteWithLinks = {
     image_url_5?: string | null;
     source_url: string | null;
     auction_date: string | null;
+    auction_end_at?: string | null;
+    yard_time_zone?: string | null;
     // Technical details (optional — only present when query fetches them)
     color?: string | null;
     mileage?: number | null;

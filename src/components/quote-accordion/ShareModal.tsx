@@ -13,6 +13,8 @@ import {
   Download,
   RefreshCw,
   Copy,
+  ExternalLink,
+  AlignLeft,
 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { QuoteExportCard } from "@/components/quote-export-card";
@@ -20,9 +22,17 @@ import type { QuoteExportData } from "@/components/quote-export-card";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { BRAND, NETWORK_ORDER, AI_CHIPS } from "./constants";
 import { BrandGlyph } from "./parts";
-import { buildVehicleText, formatForNetwork, buildShareUrl } from "./share";
+import {
+  buildVehicleText,
+  formatForNetwork,
+  buildShareUrl,
+  SHARE_ZONES,
+  type ShareZoneKey,
+} from "./share";
 import { useCopyVehicle } from "./useCopyVehicle";
 import type { Network } from "./types";
+
+type ActiveSelection = Network | "raw";
 
 export function ShareModal({
   open,
@@ -39,20 +49,20 @@ export function ShareModal({
   titleText?: string;
 }) {
   const [shareTab, setShareTab] = useState<"texto" | "imagen">("imagen");
-  // Dentro de "imagen": tarjeta de cotización vs. fotos del auto.
-  const [imageMode, setImageMode] = useState<"cotizacion" | "fotos">(
-    "cotizacion",
-  );
-  // Texto visible/editable de la red activa. El copy lo genera la IA por red.
+  const [imageMode, setImageMode] = useState<"cotizacion" | "fotos">("cotizacion");
+
+  // Timezone zone — only applies to raw text mode
+  const [zone, setZone] = useState<ShareZoneKey>("bolivia");
+
+  // Active selection: "raw" = no AI, Network = AI-generated for that network
+  const [activeSelection, setActiveSelection] = useState<ActiveSelection>("raw");
   const [text, setText] = useState("");
-  const [activeNetwork, setActiveNetwork] = useState<Network>("whatsapp");
   const [aiInstruction, setAiInstruction] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const imageRef = useRef<HTMLDivElement>(null);
-  // Caché por red: evita re-llamar a la IA (y gastar tokens) al volver a una red.
-  const cacheRef = useRef<Partial<Record<Network, string>>>({});
+  const cacheRef = useRef<Partial<Record<ActiveSelection, string>>>({});
 
   const {
     exportRef,
@@ -65,10 +75,30 @@ export function ShareModal({
     copyAllImages,
   } = useCopyVehicle(quote);
 
-  // Datos compactos del vehículo que alimentan a la IA.
-  const vehicleText = useMemo(() => buildVehicleText(quote), [quote]);
+  const vehicleText = useMemo(() => buildVehicleText(quote, zone), [quote, zone]);
 
-  // Fotos del auto: columnas planas image_url..image_url_5 (no nulas).
+  // Ref so effects always read the latest vehicleText without stale closures
+  const vehicleTextRef = useRef(vehicleText);
+  vehicleTextRef.current = vehicleText;
+
+  // Reset state on (re)open
+  useEffect(() => {
+    if (open) {
+      const rawText = vehicleTextRef.current;
+      setActiveSelection("raw");
+      setText(rawText);
+      cacheRef.current = { raw: rawText };
+    }
+  }, [open]);
+
+  // In raw mode: keep text in sync when zone changes (updates vehicleText)
+  useEffect(() => {
+    if (activeSelection === "raw") {
+      setText(vehicleText);
+      cacheRef.current["raw"] = vehicleText;
+    }
+  }, [vehicleText, activeSelection]);
+
   const vehicleImages = useMemo(() => {
     const v = quote.vehicle;
     if (!v) return [];
@@ -81,6 +111,12 @@ export function ShareModal({
     ].filter((u): u is string => typeof u === "string" && u.trim() !== "");
   }, [quote.vehicle]);
 
+  const copartUrl = useMemo(() => {
+    if (quote.reference_url) return quote.reference_url;
+    if (quote.vehicle?.lot) return `https://www.copart.com/lot/${quote.vehicle.lot}`;
+    return null;
+  }, [quote.reference_url, quote.vehicle?.lot]);
+
   async function copyCurrentText() {
     try {
       await navigator.clipboard.writeText(text);
@@ -90,7 +126,6 @@ export function ShareModal({
     }
   }
 
-  // Genera el copy de una red con la IA (servidor usa el perfil del asesor).
   const generateFor = useCallback(
     async (net: Network) => {
       setGenerating(true);
@@ -100,14 +135,13 @@ export function ShareModal({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             network: net,
-            vehicle: vehicleText,
+            vehicle: vehicleTextRef.current,
             referenceUrl: quote.reference_url ?? "",
           }),
         });
         const data = (await resp.json()) as { text?: string; error?: string };
         if (!resp.ok || !data.text) {
-          // Sin IA: caemos al texto base limpio para no quedarnos sin nada.
-          const fb = formatForNetwork(vehicleText).text;
+          const fb = formatForNetwork(vehicleTextRef.current).text;
           cacheRef.current[net] = fb;
           setText(fb);
           toast.error(data.error ?? "No se pudo generar el texto");
@@ -116,7 +150,7 @@ export function ShareModal({
         cacheRef.current[net] = data.text;
         setText(data.text);
       } catch {
-        const fb = formatForNetwork(vehicleText).text;
+        const fb = formatForNetwork(vehicleTextRef.current).text;
         cacheRef.current[net] = fb;
         setText(fb);
         toast.error("Error al conectar con el asistente");
@@ -124,37 +158,29 @@ export function ShareModal({
         setGenerating(false);
       }
     },
-    [vehicleText, quote.reference_url],
+    [quote.reference_url],
   );
 
-  // Generamos con IA solo cuando el usuario está en la pestaña de texto (y una
-  // sola vez). Abrir la modal solo para ver imágenes no gasta tokens.
-  useEffect(() => {
-    if (
-      open &&
-      shareTab === "texto" &&
-      cacheRef.current.whatsapp === undefined
-    ) {
-      void generateFor("whatsapp");
-    }
-  }, [open, shareTab, generateFor]);
-
-  // Elegir red: usa la caché si existe; si no, genera con la IA.
-  function selectNetwork(net: Network) {
+  function select(sel: ActiveSelection) {
     if (generating) return;
-    setActiveNetwork(net);
-    const cached = cacheRef.current[net];
-    if (cached !== undefined) {
-      setText(cached);
+    setActiveSelection(sel);
+    if (sel === "raw") {
+      const cached = cacheRef.current["raw"];
+      setText(cached ?? vehicleTextRef.current);
+      if (cached === undefined) cacheRef.current["raw"] = vehicleTextRef.current;
     } else {
-      void generateFor(net);
+      const cached = cacheRef.current[sel];
+      if (cached !== undefined) {
+        setText(cached);
+      } else {
+        void generateFor(sel);
+      }
     }
   }
 
-  // Edición manual: persiste en la caché de la red activa.
   function handleTextChange(value: string) {
     setText(value);
-    cacheRef.current[activeNetwork] = value;
+    cacheRef.current[activeSelection] = value;
   }
 
   async function runAi(instruction: string) {
@@ -173,7 +199,7 @@ export function ShareModal({
         return;
       }
       setText(data.text);
-      cacheRef.current[activeNetwork] = data.text;
+      cacheRef.current[activeSelection] = data.text;
       setAiInstruction("");
       toast.success("Texto actualizado");
     } catch {
@@ -184,9 +210,9 @@ export function ShareModal({
   }
 
   async function handleShareTo() {
-    const url = buildShareUrl(activeNetwork, text, quote.reference_url ?? "");
+    if (activeSelection === "raw") return;
+    const url = buildShareUrl(activeSelection, text, quote.reference_url ?? "");
     if (!url) {
-      // Estado de WhatsApp: no hay intent web, se pega manualmente.
       try {
         await navigator.clipboard.writeText(text);
         toast.success("Texto copiado. Pégalo en tu estado de WhatsApp.");
@@ -220,6 +246,9 @@ export function ShareModal({
     }
   }
 
+  const isRaw = activeSelection === "raw";
+  const isAiNetwork = !isRaw;
+
   return (
     <>
       <Modal
@@ -252,23 +281,61 @@ export function ShareModal({
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {shareTab === "texto" ? (
               <div className="space-y-4">
-                {/* Network row */}
+                {/* Copart verification link */}
+                {copartUrl && (
+                  <div className="flex items-center gap-1.5 text-sm">
+                    <span className="text-(--color-ink-faint)">Verificar fecha en Copart:</span>
+                    <a
+                      href={copartUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 font-medium text-(--color-copper) hover:underline"
+                    >
+                      {quote.vehicle?.lot ? `Lote ${quote.vehicle.lot}` : "Abrir lote"}
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                )}
+
+                {/* Selector row: raw + network options */}
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Raw text option */}
+                  <button
+                    type="button"
+                    onClick={() => select("raw")}
+                    title="Texto base (sin IA)"
+                    aria-label="Texto base (sin IA)"
+                    className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                      isRaw
+                        ? "border-(--color-copper) bg-(--color-copper)/10"
+                        : "border-(--color-line) hover:bg-(--color-surface-2)"
+                    }`}
+                  >
+                    <AlignLeft
+                      size={16}
+                      className={isRaw ? "text-(--color-copper)" : "text-(--color-ink-soft)"}
+                    />
+                  </button>
+
+                  {/* Vertical divider */}
+                  <span className="h-6 w-px bg-(--color-line)" />
+
+                  {/* Network buttons (AI) */}
                   {NETWORK_ORDER.map((net) => (
                     <button
                       key={net}
                       type="button"
-                      onClick={() => selectNetwork(net)}
+                      onClick={() => select(net)}
                       disabled={generating}
                       title={BRAND[net].label}
                       aria-label={BRAND[net].label}
                       className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors disabled:opacity-50 ${
-                        activeNetwork === net
+                        activeSelection === net
                           ? "border-(--color-copper) bg-(--color-copper)/10"
                           : "border-(--color-line) hover:bg-(--color-surface-2)"
                       }`}
                     >
-                      {generating && activeNetwork === net ? (
+                      {generating && activeSelection === net ? (
                         <Loader2 size={16} className="animate-spin" />
                       ) : (
                         <BrandGlyph
@@ -278,31 +345,54 @@ export function ShareModal({
                       )}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => void generateFor(activeNetwork)}
-                    disabled={generating}
-                    title="Regenerar con IA"
-                    aria-label="Regenerar con IA"
-                    className="ml-auto flex h-10 w-10 items-center justify-center rounded-full border border-(--color-line) transition-colors hover:bg-(--color-surface-2) disabled:opacity-50"
-                  >
-                    <RefreshCw
-                      size={16}
-                      className={generating ? "animate-spin" : ""}
-                    />
-                  </button>
+
+                  {/* Regenerate — only for AI networks */}
+                  {isAiNetwork && (
+                    <button
+                      type="button"
+                      onClick={() => void generateFor(activeSelection as Network)}
+                      disabled={generating}
+                      title="Regenerar con IA"
+                      aria-label="Regenerar con IA"
+                      className="ml-auto flex h-10 w-10 items-center justify-center rounded-full border border-(--color-line) transition-colors hover:bg-(--color-surface-2) disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        size={16}
+                        className={generating ? "animate-spin" : ""}
+                      />
+                    </button>
+                  )}
                 </div>
 
-                {/* Live editable preview */}
+                {/* Zone selector — only in raw mode */}
+                {isRaw && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-(--color-ink-faint)">Zona horaria:</span>
+                    <div className="flex gap-1">
+                      {SHARE_ZONES.map((z) => (
+                        <button
+                          key={z.key}
+                          type="button"
+                          onClick={() => setZone(z.key)}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                            zone === z.key
+                              ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-ink)"
+                              : "border-(--color-line) text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                          }`}
+                        >
+                          {z.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Live editable text */}
                 <textarea
                   className="input min-h-45 w-full resize-y font-sans text-sm leading-relaxed"
                   value={text}
                   onChange={(e) => handleTextChange(e.target.value)}
-                  placeholder={
-                    generating
-                      ? "Generando con IA…"
-                      : "Tu mensaje aparecerá aquí…"
-                  }
+                  placeholder={generating ? "Generando con IA…" : "Tu mensaje aparecerá aquí…"}
                   disabled={generating}
                 />
 
@@ -354,36 +444,36 @@ export function ShareModal({
                   </div>
                 </div>
 
-                {/* Share + Copy buttons */}
+                {/* Action buttons */}
                 <div className="flex gap-2">
-                  {activeNetwork !== "wa_status" && (
-                    <button
-                      type="button"
-                      onClick={copyCurrentText}
-                      disabled={generating || !text.trim()}
-                      title="Copiar texto"
-                      className="btn btn-primary btn-sm flex-1"
-                    >
-                      <Copy size={14} /> Copiar
-                    </button>
-                  )}
                   <button
                     type="button"
-                    onClick={handleShareTo}
+                    onClick={copyCurrentText}
                     disabled={generating || !text.trim()}
-                    className="btn btn-ghost btn-sm"
+                    title="Copiar texto"
+                    className="btn btn-primary btn-sm flex-1"
                   >
-                    {activeNetwork === "wa_status" ? (
-                      <>
-                        <Copy size={14} /> Copiar para Estado
-                      </>
-                    ) : (
-                      <>
-                        <Share2 size={14} /> Compartir en{" "}
-                        {BRAND[activeNetwork].label}
-                      </>
-                    )}
+                    <Copy size={14} /> Copiar
                   </button>
+                  {isAiNetwork && (
+                    <button
+                      type="button"
+                      onClick={handleShareTo}
+                      disabled={generating || !text.trim()}
+                      className="btn btn-ghost btn-sm"
+                    >
+                      {activeSelection === "wa_status" ? (
+                        <>
+                          <Copy size={14} /> Copiar para Estado
+                        </>
+                      ) : (
+                        <>
+                          <Share2 size={14} /> Compartir en{" "}
+                          {BRAND[activeSelection as Network].label}
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
