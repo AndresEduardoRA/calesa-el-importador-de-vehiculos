@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Car } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PhotoSwipeViewer } from "./photo-swipe-viewer";
 
 interface VehicleImageGalleryProps {
   images: string[];
@@ -18,11 +19,21 @@ export function VehicleImageGallery({
   children,
 }: VehicleImageGalleryProps) {
   const [idx, setIdx] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const src = images[idx] ?? null;
 
   return (
     <div>
-      <div className={cn("relative overflow-hidden bg-(--color-surface-2)", containerClassName)}>
+      <div
+        className={cn(
+          "relative overflow-hidden bg-(--color-surface-2)",
+          containerClassName,
+          src && "cursor-zoom-in",
+        )}
+        onClick={() => {
+          if (src) setLightboxIndex(idx);
+        }}
+      >
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -45,7 +56,10 @@ export function VehicleImageGallery({
             <button
               key={i}
               type="button"
-              onClick={() => setIdx(i)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIdx(i);
+              }}
               aria-label={`Imagen ${i + 1}`}
               className={cn(
                 "h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition-all",
@@ -59,6 +73,14 @@ export function VehicleImageGallery({
             </button>
           ))}
         </div>
+      )}
+
+      {lightboxIndex !== null && (
+        <PhotoSwipeViewer
+          images={images}
+          index={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
       )}
     </div>
   );

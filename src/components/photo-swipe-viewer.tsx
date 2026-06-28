@@ -1,0 +1,53 @@
+"use client";
+
+import "photoswipe/style.css";
+import { useEffect } from "react";
+
+interface Props {
+  images: string[];
+  index?: number;
+  onClose: () => void;
+}
+
+export function PhotoSwipeViewer({ images, index = 0, onClose }: Props) {
+  useEffect(() => {
+    if (images.length === 0) {
+      onClose();
+      return;
+    }
+
+    let closed = false;
+
+    import("photoswipe").then(({ default: PhotoSwipe }) => {
+      if (closed) return;
+
+      const pswp = new PhotoSwipe({
+        dataSource: images.map((src) => ({ src, width: 1080, height: 720 })),
+        index,
+        showHideAnimationType: "fade" as const,
+        bgOpacity: 0.92,
+        closeTitle: "Cerrar",
+        zoomTitle: "Zoom",
+        arrowPrevTitle: "Anterior",
+        arrowNextTitle: "Siguiente",
+        errorMsg: "No se pudo cargar la imagen",
+      });
+
+      pswp.on("close", () => {
+        if (!closed) {
+          closed = true;
+          onClose();
+        }
+      });
+
+      pswp.init();
+    });
+
+    return () => {
+      closed = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}

@@ -54,7 +54,7 @@ function convertZone(d: Date, fromTz: string, toTz: string): Date {
   return toZonedTime(fromZonedTime(d, fromTz), toTz);
 }
 
-const humanFmt = new Intl.DateTimeFormat("es-ES", {
+const humanFmt = new Intl.DateTimeFormat("es-BO", {
   weekday: "short",
   day: "2-digit",
   month: "short",
@@ -266,7 +266,7 @@ export function VehicleAuctionCard({
         value={auctionDate}
         onChange={handleDateChange}
         format="dd/MM/yyyy"
-        locale="es-ES"
+        locale="es-BO"
         calendarIcon={null}
         clearIcon={null}
         disableCalendar
@@ -286,7 +286,7 @@ export function VehicleAuctionCard({
         value={endDisplay}
         onChange={handleEndChange}
         format="dd/MM/yyyy HH:mm"
-        locale="es-ES"
+        locale="es-BO"
         calendarIcon={null}
         clearIcon={null}
         disableCalendar

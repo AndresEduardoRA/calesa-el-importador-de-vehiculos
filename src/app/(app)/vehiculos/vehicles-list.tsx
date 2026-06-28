@@ -2,12 +2,37 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Car, Gavel, Clock, ExternalLink, FileText, Phone, MessageSquare, Mail, Users, MapPin } from "lucide-react";
+import {
+  Car,
+  Gavel,
+  Clock,
+  ExternalLink,
+  FileText,
+  Phone,
+  MessageSquare,
+  Mail,
+  Users,
+  MapPin,
+  Share2,
+  Images,
+  Plus,
+  User,
+} from "lucide-react";
 import { StatePill } from "@/components/ui";
 import { Drawer } from "@/components/drawer";
-import { VehicleQuoteButton, type VehicleQuoteSummary } from "@/components/vehicle-quote-button";
-import { fmtUsd, fmtDateTime, relativeTime, followUpTypeLabel } from "@/lib/utils";
+import { ShareModal } from "@/components/quote-accordion/ShareModal";
+import { buildExportData } from "@/components/quote-list-item";
+import { buildChinaExportData } from "@/lib/quote-china";
+import {
+  fmtUsd,
+  fmtDateTime,
+  relativeTime,
+  followUpTypeLabel,
+} from "@/lib/utils";
 import type { Vehicle } from "@/types/database";
+import type { QuoteWithLinks } from "@/components/quote-list-item";
+import { VehicleImagesModal } from "./VehicleImagesModal";
+import { PhotoSwipeViewer } from "@/components/photo-swipe-viewer";
 
 export type VehicleFollowUpPreview = {
   id: string;
@@ -50,45 +75,109 @@ const STATUS_LABEL: Record<string, string> = {
   invalid: "Inválida",
 };
 
+function buildExportDataForQuote(q: QuoteWithLinks) {
+  if (q.import_source === "china") {
+    return buildChinaExportData({
+      quoteId: q.id,
+      date: new Date(q.created_at).toLocaleDateString("es-BO", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      }),
+      title: (q.title ?? q.vehicle?.name ?? "‎").toUpperCase(),
+      asesor: q.creator?.full_name ?? q.creator?.handle ?? "—",
+      snapshot: q.china_snapshot,
+    });
+  }
+  return buildExportData(q);
+}
+
 export function VehiclesListClient({
   list,
   stateMap,
   resSummary,
   quotesByVehicle,
   vFollowUpsByVehicle,
+  creatorsByVehicle,
+  advisor,
 }: {
   list: Vehicle[];
   stateMap: Map<string, VehicleState>;
   resSummary: Map<string, ResSummary>;
-  quotesByVehicle: Map<string, VehicleQuoteSummary[]>;
+  quotesByVehicle: Map<string, QuoteWithLinks[]>;
   vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>;
+  creatorsByVehicle: Map<string, string>;
+  advisor?: { name: string | null; phone: string | null };
 }) {
   const [selected, setSelected] = useState<Vehicle | null>(null);
+  const [shareState, setShareState] = useState<{
+    quote: QuoteWithLinks;
+    defaultMode: "cotizacion" | "fotos" | "social";
+  } | null>(null);
+  const [imagesVehicle, setImagesVehicle] = useState<Vehicle | null>(null);
+  const [photoSwipe, setPhotoSwipe] = useState<{
+    images: string[];
+    index: number;
+  } | null>(null);
+
+  function vehicleImageUrls(v: Vehicle): string[] {
+    return [
+      v.image_url,
+      v.image_url_2,
+      v.image_url_3,
+      v.image_url_4,
+      v.image_url_5,
+    ].filter((u): u is string => typeof u === "string" && u.trim() !== "");
+  }
 
   const selQuotes = selected ? (quotesByVehicle.get(selected.id) ?? []) : [];
   const selFollowUps = selected
     ? (vFollowUpsByVehicle.get(selected.id) ?? [])
     : [];
 
+  function openShare(q: QuoteWithLinks, defaultMode: "cotizacion" | "fotos" | "social") {
+    setShareState({ quote: q, defaultMode });
+  }
+
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((v) => {
-          const st = v.current_state_id ? stateMap.get(v.current_state_id) : null;
+          const st = v.current_state_id
+            ? stateMap.get(v.current_state_id)
+            : null;
           const auctionLive =
             v.auction_end_at && new Date(v.auction_end_at) > new Date();
           const res = resSummary.get(v.id);
           const latestQuote = quotesByVehicle.get(v.id)?.[0];
+          const creatorName = creatorsByVehicle.get(v.id);
 
           return (
-            <button
+            <div
               key={v.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => setSelected(v)}
-              className="group text-left"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelected(v);
+                }
+              }}
+              className="group cursor-pointer text-left"
             >
               <div className="card overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md">
-                <div className="relative aspect-[16/10] bg-(--color-surface-2)">
+                <div
+                  className={`relative aspect-16/10 bg-(--color-surface-2)${v.image_url ? " cursor-zoom-in" : ""}`}
+                  onClick={(e) => {
+                    const imgs = vehicleImageUrls(v);
+                    if (imgs.length > 0) {
+                      e.stopPropagation();
+                      setPhotoSwipe({ images: imgs, index: 0 });
+                    }
+                  }}
+                >
                   {v.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -96,54 +185,84 @@ export function VehiclesListClient({
                       alt={v.name}
                       className="h-full w-full object-cover"
                     />
+                  ) : !latestQuote ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
+                      <Car size={32} className="text-(--color-ink-faint)" />
+
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Link
+                          href={`/cotizaciones/nuevo?vehicle_id=${v.id}`}
+                          className="btn btn-primary btn-sm gap-1"
+                        >
+                          <Plus size={13} />
+                          Cotiza ahora
+                        </Link>
+                      </div>
+                    </div>
                   ) : (
                     <div className="flex h-full items-center justify-center text-(--color-ink-faint)">
                       <Car size={36} />
                     </div>
                   )}
+
                   {auctionLive && (
                     <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-(--color-rust) px-2 py-0.5 text-[0.65rem] font-semibold text-white">
-                      <Gavel size={11} /> En subasta
+                      <Gavel size={11} />
+                      En subasta
                     </span>
                   )}
+
                   <span className="absolute right-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[0.65rem] font-medium text-white">
                     Lote {v.lot}
                   </span>
                 </div>
+
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold leading-tight">{v.name}</h3>
-                    <div className="flex items-center gap-1.5 shrink-0">
+
+                    <div className="flex shrink-0 items-center gap-1.5">
                       {res?.has_confirmed && (
                         <span className="badge badge-pine text-[0.65rem]">
                           reservado
                         </span>
                       )}
+
                       {!res?.has_confirmed && res && res.pending > 0 && (
                         <span className="badge text-[0.65rem]">
                           {res.pending} reserva{res.pending > 1 ? "s" : ""}{" "}
                           pend.
                         </span>
                       )}
-                      <StatePill
-                        name={st?.name ?? null}
-                        color={st?.color}
-                      />
+
+                      <StatePill name={st?.name ?? null} color={st?.color} />
                     </div>
                   </div>
+
                   <div className="mt-1 flex items-center gap-2 text-xs text-(--color-ink-faint)">
                     <span>{v.year ?? "—"}</span>
+
                     {v.color && <span>· {v.color}</span>}
+
+                    {creatorName && (
+                      <span className="ml-auto flex items-center gap-1">
+                        <User size={10} />
+                        {creatorName}
+                      </span>
+                    )}
                   </div>
+
                   <div className="mt-3 flex items-end justify-between">
                     <div className="flex flex-col gap-0.5">
                       <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">
                         Precio aprox.
                       </span>
+
                       <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
                         {fmtUsd(v.price)}
                       </span>
                     </div>
+
                     {auctionLive && (
                       <span className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-1 text-[0.65rem] font-medium text-(--color-rust)">
                         <Clock size={11} />
@@ -151,14 +270,65 @@ export function VehiclesListClient({
                       </span>
                     )}
                   </div>
-                  {latestQuote && (
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <VehicleQuoteButton quote={latestQuote} />
+
+                  {latestQuote ? (
+                    <div
+                      className="mt-3 border-t border-(--color-line) pt-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <p className="mb-2 text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-ink-faint)">
+                        Última cotización
+                      </p>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1 text-xs text-(--color-ink-faint)">
+                          <User size={11} className="shrink-0" />
+
+                          <span className="truncate">
+                            {latestQuote.creator?.full_name ??
+                              latestQuote.creator?.handle ??
+                              "—"}
+                          </span>
+                        </span>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Link
+                            href={`/cotizaciones?vehicle_id=${v.id}`}
+                            className="btn btn-ghost btn-sm gap-1 text-xs"
+                            title="Ver cotizaciones del vehículo"
+                          >
+                            <FileText size={12} />
+                            Ver
+                          </Link>
+
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm gap-1 text-xs"
+                            onClick={() => openShare(latestQuote, "social")}
+                          >
+                            <Share2 size={12} />
+                            Compartir
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  )}
+                  ) : v.image_url ? (
+                    <div
+                      className="mt-3 border-t border-(--color-line) pt-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Link
+                        href={`/cotizaciones/nuevo?vehicle_id=${v.id}`}
+                        className="btn btn-ghost btn-sm flex w-full justify-center gap-1 text-xs"
+                      >
+                        <Plus size={12} />
+                        Cotiza ahora
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -172,52 +342,32 @@ export function VehiclesListClient({
       >
         {selected && (
           <div className="space-y-6">
-            {/* Vehicle details */}
-            <section>
-              <p className="kicker mb-3">Detalle del vehículo</p>
-              <div className="rounded-lg border border-(--color-line) divide-y divide-(--color-line)">
-                {[
-                  ["Lote", selected.lot],
-                  ["Año", selected.year?.toString() ?? "—"],
-                  ["Color", selected.color ?? "—"],
-                  ["Precio aprox.", fmtUsd(selected.price)],
-                ]
-                  .filter(([, v]) => v)
-                  .map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="flex items-center justify-between gap-3 px-3 py-2"
-                    >
-                      <span className="text-xs text-(--color-ink-faint)">{label}</span>
-                      <span className="text-sm font-medium">{value}</span>
-                    </div>
-                  ))}
-                {selected.current_state_id &&
-                  (() => {
-                    const st = stateMap.get(selected.current_state_id!);
-                    return st ? (
-                      <div className="flex items-center justify-between gap-3 px-3 py-2">
-                        <span className="text-xs text-(--color-ink-faint)">Estado</span>
-                        <StatePill name={st.name} color={st.color} />
-                      </div>
-                    ) : null;
-                  })()}
-                {selected.auction_end_at && (
-                  <div className="flex items-center justify-between gap-3 px-3 py-2">
-                    <span className="text-xs text-(--color-ink-faint)">Subasta</span>
-                    <span className="text-sm font-medium text-(--color-rust)">
-                      {fmtDateTime(selected.auction_end_at)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </section>
+            {/* Vehicle creator */}
+            {creatorsByVehicle.get(selected.id) && (
+              <p className="flex items-center gap-1.5 text-xs text-(--color-ink-faint)">
+                <User size={11} /> Registrado por{" "}
+                <span className="font-medium">
+                  {creatorsByVehicle.get(selected.id)}
+                </span>
+              </p>
+            )}
 
             {/* Quotes */}
             <section>
               <p className="kicker mb-3">Cotizaciones recientes</p>
               {selQuotes.length === 0 ? (
-                <p className="text-sm text-(--color-ink-faint) italic">Sin cotizaciones.</p>
+                <div className="space-y-2">
+                  <p className="text-sm text-(--color-ink-faint) italic">
+                    Sin cotizaciones.
+                  </p>
+                  <Link
+                    href={`/cotizaciones/nuevo?vehicle_id=${selected.id}`}
+                    onClick={() => setSelected(null)}
+                    className="btn btn-primary btn-sm w-full justify-center gap-1"
+                  >
+                    <Plus size={12} /> Cotiza ahora
+                  </Link>
+                </div>
               ) : (
                 <div className="space-y-2">
                   {selQuotes.map((q) => (
@@ -227,24 +377,40 @@ export function VehiclesListClient({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{q.vehicleName}</p>
-                          {q.leadName && (
-                            <p className="text-xs text-(--color-ink-faint)">
-                              {q.leadName}
+                          {q.lead?.full_name && (
+                            <p className="truncate text-sm font-medium">
+                              {q.lead.full_name}
+                            </p>
+                          )}
+                          {(q.creator?.full_name ?? q.creator?.handle) && (
+                            <p className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
+                              <User size={10} />
+                              {q.creator?.full_name ?? q.creator?.handle}
                             </p>
                           )}
                         </div>
-                        <span className={`${STATUS_CLASS[q.status] ?? "badge"} shrink-0 text-[11px]`}>
+                        <span
+                          className={`${STATUS_CLASS[q.status] ?? "badge"} shrink-0 text-[11px]`}
+                        >
                           {STATUS_LABEL[q.status] ?? q.status}
                         </span>
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
-                          {fmtUsd(q.computedTotalUsd)}
+                          {fmtUsd(q.computed_total_usd)}
                         </span>
-                        <span className="text-xs text-(--color-ink-faint)">
-                          {relativeTime(q.createdAt)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-(--color-ink-faint)">
+                            {relativeTime(q.created_at)}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm gap-1 text-xs"
+                            onClick={() => openShare(q, "fotos")}
+                          >
+                            <Share2 size={11} /> Compartir
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -263,7 +429,9 @@ export function VehiclesListClient({
             <section>
               <p className="kicker mb-3">Seguimiento</p>
               {selFollowUps.length === 0 ? (
-                <p className="text-sm text-(--color-ink-faint) italic">Sin notas registradas.</p>
+                <p className="text-sm text-(--color-ink-faint) italic">
+                  Sin notas registradas.
+                </p>
               ) : (
                 <div className="space-y-2">
                   {selFollowUps.map((fu) => (
@@ -274,14 +442,18 @@ export function VehiclesListClient({
                       <div className="flex items-center gap-1.5 text-xs text-(--color-ink-soft)">
                         {FOLLOW_UP_ICON[fu.type] ?? <Clock size={13} />}
                         <span className="font-medium">
-                          {followUpTypeLabel[fu.type as keyof typeof followUpTypeLabel] ?? fu.type}
+                          {followUpTypeLabel[
+                            fu.type as keyof typeof followUpTypeLabel
+                          ] ?? fu.type}
                         </span>
                         <span className="ml-auto text-(--color-ink-faint)">
                           {relativeTime(fu.happened_at)}
                         </span>
                       </div>
                       {fu.summary && (
-                        <p className="mt-1.5 text-sm leading-snug">{fu.summary}</p>
+                        <p className="mt-1.5 text-sm leading-snug">
+                          {fu.summary}
+                        </p>
                       )}
                     </div>
                   ))}
@@ -290,11 +462,21 @@ export function VehiclesListClient({
             </section>
 
             {/* Footer */}
-            <div className="border-t border-(--color-line) pt-4">
+            <div className="flex gap-2 border-t border-(--color-line) pt-4">
+              <button
+                type="button"
+                className="btn btn-ghost gap-2"
+                onClick={() => {
+                  setImagesVehicle(selected);
+                  setSelected(null);
+                }}
+              >
+                <Images size={14} /> Fotos
+              </button>
               <Link
                 href={`/vehiculos/${selected.id}`}
                 onClick={() => setSelected(null)}
-                className="btn btn-copper w-full justify-center gap-2"
+                className="btn btn-copper flex-1 justify-center gap-2"
               >
                 <ExternalLink size={14} /> Ver detalles
               </Link>
@@ -302,6 +484,35 @@ export function VehiclesListClient({
           </div>
         )}
       </Drawer>
+
+      {shareState && (
+        <ShareModal
+          open
+          onClose={() => setShareState(null)}
+          quote={shareState.quote}
+          exportData={buildExportDataForQuote(shareState.quote)}
+          titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
+          shareTitle={shareState.quote.vehicle?.name ?? ""}
+          defaultMode={shareState.defaultMode}
+          advisor={advisor}
+        />
+      )}
+
+      {imagesVehicle && (
+        <VehicleImagesModal
+          open
+          onClose={() => setImagesVehicle(null)}
+          vehicle={imagesVehicle}
+        />
+      )}
+
+      {photoSwipe && (
+        <PhotoSwipeViewer
+          images={photoSwipe.images}
+          index={photoSwipe.index}
+          onClose={() => setPhotoSwipe(null)}
+        />
+      )}
     </>
   );
 }

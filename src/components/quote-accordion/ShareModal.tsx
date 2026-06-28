@@ -15,6 +15,7 @@ import {
   Copy,
   ExternalLink,
   AlignLeft,
+  Plus,
 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { QuoteExportCard } from "@/components/quote-export-card";
@@ -31,6 +32,9 @@ import {
 } from "./share";
 import { useCopyVehicle } from "./useCopyVehicle";
 import type { Network } from "./types";
+import { SocialArtCard, type ArtType } from "@/components/social-art-card";
+import DateTimePicker from "react-datetime-picker";
+import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
 type ActiveSelection = Network | "raw";
 
@@ -40,6 +44,8 @@ export function ShareModal({
   quote,
   exportData,
   titleText,
+  defaultMode = "cotizacion",
+  advisor,
 }: {
   open: boolean;
   onClose: () => void;
@@ -47,15 +53,27 @@ export function ShareModal({
   exportData: QuoteExportData;
   shareTitle: string;
   titleText?: string;
+  defaultMode?: "cotizacion" | "fotos" | "social";
+  advisor?: { name: string | null; phone: string | null };
 }) {
   const [shareTab, setShareTab] = useState<"texto" | "imagen">("imagen");
-  const [imageMode, setImageMode] = useState<"cotizacion" | "fotos">("cotizacion");
+  const [imageMode, setImageMode] = useState<"cotizacion" | "fotos" | "social">(
+    defaultMode,
+  );
+  const [artType, setArtType] = useState<ArtType>("collage-light");
+  const [imageFit, setImageFit] = useState<"cover" | "contain">("cover");
+  const [socialMainIdx, setSocialMainIdx] = useState(0);
+  const [copyingSocial, setCopyingSocial] = useState(false);
+  const [downloadingSocial, setDownloadingSocial] = useState(false);
+  const socialExportRef = useRef<HTMLDivElement>(null);
 
-  // Timezone zone — only applies to raw text mode
+  // Timezone zone — applies to raw text and social art
   const [zone, setZone] = useState<ShareZoneKey>("bolivia");
+  const [overrideEndAt, setOverrideEndAt] = useState<Date | null>(null);
 
   // Active selection: "raw" = no AI, Network = AI-generated for that network
-  const [activeSelection, setActiveSelection] = useState<ActiveSelection>("raw");
+  const [activeSelection, setActiveSelection] =
+    useState<ActiveSelection>("raw");
   const [text, setText] = useState("");
   const [aiInstruction, setAiInstruction] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -75,7 +93,10 @@ export function ShareModal({
     copyAllImages,
   } = useCopyVehicle(quote);
 
-  const vehicleText = useMemo(() => buildVehicleText(quote, zone), [quote, zone]);
+  const vehicleText = useMemo(
+    () => buildVehicleText(quote, zone),
+    [quote, zone],
+  );
 
   // Ref so effects always read the latest vehicleText without stale closures
   const vehicleTextRef = useRef(vehicleText);
@@ -88,8 +109,13 @@ export function ShareModal({
       setActiveSelection("raw");
       setText(rawText);
       cacheRef.current = { raw: rawText };
+      setImageMode(defaultMode as "cotizacion" | "fotos" | "social");
+      setSocialMainIdx(0);
+      setArtType("collage-light");
+      setImageFit("cover");
+      setOverrideEndAt(null);
     }
-  }, [open]);
+  }, [open, defaultMode]);
 
   // In raw mode: keep text in sync when zone changes (updates vehicleText)
   useEffect(() => {
@@ -113,7 +139,8 @@ export function ShareModal({
 
   const copartUrl = useMemo(() => {
     if (quote.reference_url) return quote.reference_url;
-    if (quote.vehicle?.lot) return `https://www.copart.com/lot/${quote.vehicle.lot}`;
+    if (quote.vehicle?.lot)
+      return `https://www.copart.com/lot/${quote.vehicle.lot}`;
     return null;
   }, [quote.reference_url, quote.vehicle?.lot]);
 
@@ -167,7 +194,8 @@ export function ShareModal({
     if (sel === "raw") {
       const cached = cacheRef.current["raw"];
       setText(cached ?? vehicleTextRef.current);
-      if (cached === undefined) cacheRef.current["raw"] = vehicleTextRef.current;
+      if (cached === undefined)
+        cacheRef.current["raw"] = vehicleTextRef.current;
     } else {
       const cached = cacheRef.current[sel];
       if (cached !== undefined) {
@@ -246,8 +274,62 @@ export function ShareModal({
     }
   }
 
+  async function handleCopySocial() {
+    const node = socialExportRef.current;
+    if (!node || copyingSocial) return;
+    setCopyingSocial(true);
+    try {
+      const dataUrl = await toPng(node, {
+        width: 1080,
+        height: 1920,
+        pixelRatio: 1,
+        cacheBust: true,
+      });
+      const blob = await fetch(dataUrl).then((r) => r.blob());
+      await navigator.clipboard.write([
+        new ClipboardItem({ [blob.type]: blob }),
+      ]);
+      toast.success("Arte copiado al portapapeles");
+    } catch {
+      toast.error("No se pudo copiar el arte");
+    } finally {
+      setCopyingSocial(false);
+    }
+  }
+
+  async function handleDownloadSocial() {
+    const node = socialExportRef.current;
+    if (!node || downloadingSocial) return;
+    setDownloadingSocial(true);
+    try {
+      const dataUrl = await toPng(node, {
+        width: 1080,
+        height: 1920,
+        pixelRatio: 1,
+        cacheBust: true,
+      });
+      const link = document.createElement("a");
+      link.download = `${titleText ?? "arte"}-social-${artType}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch {
+      toast.error("No se pudo descargar el arte");
+    } finally {
+      setDownloadingSocial(false);
+    }
+  }
+
   const isRaw = activeSelection === "raw";
   const isAiNetwork = !isRaw;
+
+  // Social art preview dimensions (fixed 1080×1920 story format)
+  const SOCIAL_W = 1080;
+  const SOCIAL_H = 1920;
+  const SOCIAL_PREVIEW_H = 480;
+  const socialScale = SOCIAL_PREVIEW_H / SOCIAL_H;
+  const socialPreviewW = Math.round(SOCIAL_W * socialScale);
+  const yardTz = quote.vehicle?.yard_time_zone ?? "America/Los_Angeles";
+  const displayTz = SHARE_ZONES.find((z) => z.key === zone)?.tz ?? yardTz;
 
   return (
     <>
@@ -284,14 +366,18 @@ export function ShareModal({
                 {/* Copart verification link */}
                 {copartUrl && (
                   <div className="flex items-center gap-1.5 text-sm">
-                    <span className="text-(--color-ink-faint)">Verificar fecha en Copart:</span>
+                    <span className="text-(--color-ink-faint)">
+                      Verificar fecha en Copart:
+                    </span>
                     <a
                       href={copartUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1 font-medium text-(--color-copper) hover:underline"
                     >
-                      {quote.vehicle?.lot ? `Lote ${quote.vehicle.lot}` : "Abrir lote"}
+                      {quote.vehicle?.lot
+                        ? `Lote ${quote.vehicle.lot}`
+                        : "Abrir lote"}
                       <ExternalLink size={12} />
                     </a>
                   </div>
@@ -313,7 +399,11 @@ export function ShareModal({
                   >
                     <AlignLeft
                       size={16}
-                      className={isRaw ? "text-(--color-copper)" : "text-(--color-ink-soft)"}
+                      className={
+                        isRaw
+                          ? "text-(--color-copper)"
+                          : "text-(--color-ink-soft)"
+                      }
                     />
                   </button>
 
@@ -350,7 +440,9 @@ export function ShareModal({
                   {isAiNetwork && (
                     <button
                       type="button"
-                      onClick={() => void generateFor(activeSelection as Network)}
+                      onClick={() =>
+                        void generateFor(activeSelection as Network)
+                      }
                       disabled={generating}
                       title="Regenerar con IA"
                       aria-label="Regenerar con IA"
@@ -367,7 +459,9 @@ export function ShareModal({
                 {/* Zone selector — only in raw mode */}
                 {isRaw && (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-(--color-ink-faint)">Zona horaria:</span>
+                    <span className="text-xs text-(--color-ink-faint)">
+                      Zona horaria:
+                    </span>
                     <div className="flex gap-1">
                       {SHARE_ZONES.map((z) => (
                         <button
@@ -392,7 +486,11 @@ export function ShareModal({
                   className="input min-h-45 w-full resize-y font-sans text-sm leading-relaxed"
                   value={text}
                   onChange={(e) => handleTextChange(e.target.value)}
-                  placeholder={generating ? "Generando con IA…" : "Tu mensaje aparecerá aquí…"}
+                  placeholder={
+                    generating
+                      ? "Generando con IA…"
+                      : "Tu mensaje aparecerá aquí…"
+                  }
                   disabled={generating}
                 />
 
@@ -478,12 +576,13 @@ export function ShareModal({
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Modo: cotización vs. fotos del auto */}
+                {/* Modo: cotización / fotos / social */}
                 <div className="flex gap-1 rounded-lg bg-(--color-surface-2) p-1">
                   {(
                     [
                       ["cotizacion", "Cotización"],
-                      ["fotos", "Fotos del auto"],
+                      ["social", "Social"],
+                      ["fotos", "Fotos"],
                     ] as const
                   ).map(([mode, label]) => (
                     <button
@@ -538,7 +637,282 @@ export function ShareModal({
                         Descargar imagen
                       </button>
                     </div>
+                    {quote.vehicle?.id && (
+                      <a
+                        href={`/cotizaciones/nuevo?vehicle_id=${quote.vehicle.id}`}
+                        className="btn btn-ghost btn-sm w-full justify-center gap-1"
+                        onClick={onClose}
+                      >
+                        <Plus size={13} /> Nueva cotización
+                      </a>
+                    )}
                   </>
+                ) : imageMode === "social" ? (
+                  <div className="space-y-3">
+                    {copartUrl && (
+                      <div className="flex items-center gap-1.5 text-sm">
+                        <span className="text-(--color-ink-faint)">
+                          Verificar fecha en Copart:
+                        </span>
+                        <a
+                          href={copartUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 font-medium text-(--color-copper) hover:underline"
+                        >
+                          {quote.vehicle?.lot
+                            ? `Lote ${quote.vehicle.lot}`
+                            : "Abrir lote"}
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    )}
+                    {/* ── Compact controls ── */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Layout: Collage / Simple */}
+                      <div className="flex overflow-hidden rounded-md border border-(--color-line)">
+                        {(["collage", "simple"] as const).map((layout) => {
+                          const isActive = artType.startsWith(layout);
+                          const theme = artType.endsWith("-light")
+                            ? "light"
+                            : "bg";
+                          return (
+                            <button
+                              key={layout}
+                              type="button"
+                              onClick={() =>
+                                setArtType(`${layout}-${theme}` as ArtType)
+                              }
+                              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                isActive
+                                  ? "bg-(--color-copper)/12 text-(--color-ink)"
+                                  : "text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                              }`}
+                            >
+                              {layout === "collage" ? "Collage" : "Simple"}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Theme: Claro / Foto */}
+                      <div className="flex overflow-hidden rounded-md border border-(--color-line)">
+                        {(["light", "bg"] as const).map((theme) => {
+                          const isActive = artType.endsWith(`-${theme}`);
+                          const layout = artType.startsWith("collage")
+                            ? "collage"
+                            : "simple";
+                          return (
+                            <button
+                              key={theme}
+                              type="button"
+                              onClick={() =>
+                                setArtType(`${layout}-${theme}` as ArtType)
+                              }
+                              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                isActive
+                                  ? "bg-(--color-copper)/12 text-(--color-ink)"
+                                  : "text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                              }`}
+                            >
+                              {theme === "light" ? "Claro" : "Foto"}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Image fit: Recortar / Completa */}
+                      <div className="flex overflow-hidden rounded-md border border-(--color-line)">
+                        {(["cover", "contain"] as const).map((fit) => (
+                          <button
+                            key={fit}
+                            type="button"
+                            onClick={() => setImageFit(fit)}
+                            className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                              imageFit === fit
+                                ? "bg-(--color-copper)/12 text-(--color-ink)"
+                                : "text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                            }`}
+                          >
+                            {fit === "cover" ? "Recortar" : "Completa"}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Zone */}
+                      <div className="ml-auto flex gap-1">
+                        {SHARE_ZONES.map((z) => (
+                          <button
+                            key={z.key}
+                            type="button"
+                            onClick={() => setZone(z.key)}
+                            className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${
+                              zone === z.key
+                                ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-ink)"
+                                : "border-(--color-line) text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                            }`}
+                          >
+                            {z.short}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* ── Date/time override ── */}
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
+                        Subasta:
+                      </span>
+                      <DateTimePicker
+                        value={
+                          overrideEndAt
+                            ? toZonedTime(overrideEndAt, displayTz)
+                            : null
+                        }
+                        onChange={(v: unknown) => {
+                          const d = (
+                            Array.isArray(v) ? v[0] : v
+                          ) as Date | null;
+                          setOverrideEndAt(
+                            d ? fromZonedTime(d, displayTz) : null,
+                          );
+                        }}
+                        format="dd/MM/yy HH:mm"
+                        locale="es-BO"
+                        calendarIcon={null}
+                        clearIcon={null}
+                        disableCalendar
+                        disableClock
+                        dayPlaceholder="dd"
+                        monthPlaceholder="mm"
+                        yearPlaceholder="aa"
+                        hourPlaceholder="HH"
+                        minutePlaceholder="mm"
+                      />
+
+                      {overrideEndAt ? (
+                        <button
+                          type="button"
+                          onClick={() => setOverrideEndAt(null)}
+                          className="text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
+                        >
+                          limpiar
+                        </button>
+                      ) : (
+                        <span className="text-[0.65rem] text-(--color-ink-faint)">
+                          — del vehículo
+                        </span>
+                      )}
+                    </div>
+
+                    {/* ── Compact photo strip ── */}
+                    {vehicleImages.length > 1 && (
+                      <div className="flex items-center gap-2">
+                        <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
+                          Foto:
+                        </span>
+                        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                          {vehicleImages.map((url, i) => (
+                            <button
+                              key={url}
+                              type="button"
+                              onClick={() => setSocialMainIdx(i)}
+                              className={`relative h-10 w-14 shrink-0 overflow-hidden rounded border-2 transition-all ${
+                                i === socialMainIdx
+                                  ? "border-(--color-copper) opacity-100"
+                                  : "border-transparent opacity-50 hover:opacity-80"
+                              }`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={url}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* ── Preview (protagonista) ── */}
+                    <div className="flex justify-center">
+                      <div
+                        className="overflow-hidden rounded-xl border border-(--color-line) shadow-md"
+                        style={{
+                          width: socialPreviewW,
+                          height: SOCIAL_PREVIEW_H,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: SOCIAL_W,
+                            height: SOCIAL_H,
+                            transform: `scale(${socialScale})`,
+                            transformOrigin: "top left",
+                            pointerEvents: "none",
+                          }}
+                        >
+                          <SocialArtCard
+                            artType={artType}
+                            vehicleName={
+                              quote.vehicle?.name ?? quote.title ?? ""
+                            }
+                            year={quote.vehicle?.year ?? null}
+                            price={quote.vehicle?.price ?? null}
+                            auctionDate={quote.vehicle?.auction_date ?? null}
+                            auctionEndAt={
+                              overrideEndAt
+                                ? overrideEndAt.toISOString()
+                                : (quote.vehicle?.auction_end_at ?? null)
+                            }
+                            images={vehicleImages}
+                            mainImageIndex={socialMainIdx}
+                            logoUrl={logoBase64 ?? null}
+                            advisorName={advisor?.name ?? null}
+                            advisorPhone={advisor?.phone ?? null}
+                            imageFit={imageFit}
+                            displayTz={displayTz}
+                            yardTz={yardTz}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ── Actions ── */}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopySocial}
+                        disabled={copyingSocial}
+                        className="btn btn-primary btn-sm flex-1"
+                      >
+                        {copyingSocial ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <ImageIcon size={13} />
+                        )}
+                        Copiar al portapapeles
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadSocial}
+                        disabled={downloadingSocial}
+                        className="btn btn-ghost btn-sm flex-1"
+                      >
+                        {downloadingSocial ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Download size={13} />
+                        )}
+                        Descargar
+                      </button>
+                    </div>
+
+                    <p className="text-center text-xs text-(--color-ink-faint)">
+                      1080 × 1920 px · Story
+                    </p>
+                  </div>
                 ) : vehicleImages.length === 0 ? (
                   <p className="py-8 text-center text-sm text-(--color-ink-faint)">
                     Este vehículo no tiene fotos cargadas.
@@ -606,6 +980,46 @@ export function ShareModal({
           >
             <div ref={exportRef}>
               <QuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Off-screen social art for full-res export */}
+      {imageMode === "social" &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              position: "fixed",
+              top: 0,
+              left: -10000,
+              pointerEvents: "none",
+              zIndex: -1,
+            }}
+          >
+            <div ref={socialExportRef}>
+              <SocialArtCard
+                artType={artType}
+                vehicleName={quote.vehicle?.name ?? quote.title ?? ""}
+                year={quote.vehicle?.year ?? null}
+                price={quote.vehicle?.price ?? null}
+                auctionDate={quote.vehicle?.auction_date ?? null}
+                auctionEndAt={
+                  overrideEndAt
+                    ? overrideEndAt.toISOString()
+                    : (quote.vehicle?.auction_end_at ?? null)
+                }
+                images={vehicleImages}
+                mainImageIndex={socialMainIdx}
+                logoUrl={logoBase64 ?? null}
+                advisorName={advisor?.name ?? null}
+                advisorPhone={advisor?.phone ?? null}
+                imageFit={imageFit}
+                displayTz={displayTz}
+                yardTz={yardTz}
+              />
             </div>
           </div>,
           document.body,

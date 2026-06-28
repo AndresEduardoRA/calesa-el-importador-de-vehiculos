@@ -162,6 +162,30 @@ export async function updateVehicle(id: string, formData: FormData) {
   redirect(`/vehiculos/${id}`);
 }
 
+export async function updateVehicleImages(vehicleId: string, urls: string[]) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+
+  const { error } = await supabase
+    .from("vehicles")
+    .update({
+      image_url: urls[0] ?? null,
+      image_url_2: urls[1] ?? null,
+      image_url_3: urls[2] ?? null,
+      image_url_4: urls[3] ?? null,
+      image_url_5: urls[4] ?? null,
+      updated_by: user.id,
+    })
+    .eq("id", vehicleId);
+
+  if (error) return { error: error.message };
+  revalidatePath("/vehiculos");
+  return { ok: true };
+}
+
 export async function deleteVehicle(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_vehicle", { p_vehicle_id: id });

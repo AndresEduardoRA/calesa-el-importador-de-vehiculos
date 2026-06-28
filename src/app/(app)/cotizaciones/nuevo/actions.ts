@@ -61,7 +61,7 @@ export async function saveQuote(
   if (links.vehicle_id) {
     const { error: vehicleError } = await supabase.rpc("update_vehicle_price", {
       p_vehicle_id: links.vehicle_id,
-      p_price: computed.computed_total_usd,
+      p_price: computed.computed_total_usd_blue,
     });
 
     if (vehicleError) return { error: vehicleError.message };
