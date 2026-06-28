@@ -2347,7 +2347,9 @@ begin
   update public.app_settings set
     quote_commission                 = coalesce((p_constants->>'quote_commission')::numeric,                 quote_commission),
     quote_documentation              = coalesce((p_constants->>'quote_documentation')::numeric,              quote_documentation),
+    quote_hybrid_export_cost         = coalesce((p_constants->>'quote_hybrid_export_cost')::numeric,         quote_hybrid_export_cost),
     quote_official_dollar            = coalesce((p_constants->>'quote_official_dollar')::numeric,            quote_official_dollar),
+    quote_blue_dollar                = coalesce((p_constants->>'quote_blue_dollar')::numeric,                quote_blue_dollar),
     quote_fees_percent               = coalesce((p_constants->>'quote_fees_percent')::numeric,               quote_fees_percent),
     quote_transfer_percent           = coalesce((p_constants->>'quote_transfer_percent')::numeric,           quote_transfer_percent),
     quote_gasoline_dp_factor         = coalesce((p_constants->>'quote_gasoline_dp_factor')::numeric,         quote_gasoline_dp_factor),
@@ -2364,10 +2366,7 @@ begin
     quote_policy_gas_and_sao         = coalesce((p_constants->>'quote_policy_gas_and_sao')::numeric,         quote_policy_gas_and_sao),
     quote_policy_sales_invoice       = coalesce((p_constants->>'quote_policy_sales_invoice')::numeric,       quote_policy_sales_invoice),
     quote_policy_storage             = coalesce((p_constants->>'quote_policy_storage')::numeric,             quote_policy_storage),
-    quote_blue_dollar                = coalesce((p_constants->>'quote_blue_dollar')::numeric,                quote_blue_dollar),
-    quote_hybrid_export_cost         = coalesce((p_constants->>'quote_hybrid_export_cost')::numeric,         quote_hybrid_export_cost),
     quote_china_export_docs          = coalesce((p_constants->>'quote_china_export_docs')::numeric,          quote_china_export_docs),
-    quote_china_transfer_fixed       = coalesce((p_constants->>'quote_china_transfer_fixed')::numeric,       quote_china_transfer_fixed),
     quote_china_crane                = coalesce((p_constants->>'quote_china_crane')::numeric,                quote_china_crane),
     quote_china_logistics_commission = coalesce((p_constants->>'quote_china_logistics_commission')::numeric, quote_china_logistics_commission),
     quote_china_entry_docs           = coalesce((p_constants->>'quote_china_entry_docs')::numeric,           quote_china_entry_docs),
@@ -2470,7 +2469,6 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "quote_hybrid_export_cost" numeric(12,2) DEFAULT 0 NOT NULL,
     "importer_profile_id" "uuid",
     "quote_china_export_docs" numeric(12,2) DEFAULT 1500 NOT NULL,
-    "quote_china_transfer_fixed" numeric(12,2) DEFAULT 60 NOT NULL,
     "quote_china_crane" numeric(12,2) DEFAULT 1000 NOT NULL,
     "quote_china_logistics_commission" numeric(12,2) DEFAULT 1000 NOT NULL,
     "quote_china_entry_docs" numeric(12,2) DEFAULT 700 NOT NULL,
@@ -2497,10 +2495,6 @@ COMMENT ON COLUMN "public"."app_settings"."importer_profile_id" IS '"El importad
 
 
 COMMENT ON COLUMN "public"."app_settings"."quote_china_export_docs" IS 'China: documentos de exportación (USD). Default 1500.';
-
-
-
-COMMENT ON COLUMN "public"."app_settings"."quote_china_transfer_fixed" IS 'China: componente fijo de la transferencia. Transferencia = compra * quote_transfer_percent + este fijo. Default 60.';
 
 
 
