@@ -185,21 +185,34 @@ export default async function VehicleDetailPage({
     vehicle.image_url_5,
   ].filter((u): u is string => !!u);
 
-  const { data: quoteHistory } = await supabase
-    .from("quotes")
-    .select(
-      "id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, creator:profiles!quotes_created_by_fkey(full_name)",
-    )
-    .eq("vehicle_id", id)
-    .order("created_at", { ascending: false })
-    .limit(10);
+  const [{ data: quoteHistory }, estimateResult, settingsResult] = await Promise.all([
+    supabase
+      .from("quotes")
+      .select(
+        "id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, creator:profiles!quotes_created_by_fkey(full_name)",
+      )
+      .eq("vehicle_id", id)
+      .order("created_at", { ascending: false })
+      .limit(10),
+    supabase.rpc("get_vehicle_estimate", { p_vehicle_id: id }),
+    supabase.from("app_settings").select("quote_exchange_mode").eq("id", 1).maybeSingle(),
+  ]);
 
-  // Build "Nueva cotización" URL prefilling vehicle + price
+  const estimate = estimateResult.data as {
+    total_usd: number;
+    total_usd_blue: number;
+    total_bob: number;
+    total_unified: number;
+    kind: string;
+    quote_id: string | null;
+  } | null;
+  const exchangeMode = (settingsResult.data?.quote_exchange_mode ?? "both") as string;
+
+  // Build "Nueva cotización" URL prefilling vehicle
   const newQuoteParams = new URLSearchParams({
     vehicle_id: vehicle.id,
     vehicle_name: vehicle.name,
     vehicle_lot: vehicle.lot,
-    ...(vehicle.price ? { auction: String(vehicle.price) } : {}),
   });
   if (vehicle.image_url) newQuoteParams.set("vehicle_image", vehicle.image_url);
 
@@ -250,7 +263,22 @@ export default async function VehicleDetailPage({
               containerClassName="aspect-[16/9] w-full"
             />
             <div className="grid grid-cols-2 gap-px bg-(--color-line) sm:grid-cols-3">
-              <Spec label="Precio" value={fmtUsd(vehicle.price)} />
+              {estimate ? (
+                <div className="bg-(--color-surface-1) p-3">
+                  <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wider text-(--color-ink-faint)">Estimado</p>
+                  {(exchangeMode === "both" || exchangeMode === "blue") && (
+                    <p className="tabular text-sm font-semibold text-(--color-copper)">{fmtUsd(estimate.total_usd_blue)}</p>
+                  )}
+                  {(exchangeMode === "both" || exchangeMode === "unified") && (
+                    <p className="tabular text-xs text-(--color-ink-soft)">{fmtUsd(estimate.total_unified)} unif.</p>
+                  )}
+                  {(exchangeMode === "both" || exchangeMode === "official") && (
+                    <p className="tabular text-xs text-(--color-ink-faint)">{fmtBob(estimate.total_bob)}</p>
+                  )}
+                </div>
+              ) : (
+                <Spec label="Estimado" value="—" />
+              )}
               <Spec label="Año" value={vehicle.year ?? "—"} />
               <Spec
                 label="Fin subasta"

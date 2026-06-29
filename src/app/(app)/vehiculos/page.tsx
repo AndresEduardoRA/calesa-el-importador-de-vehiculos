@@ -48,6 +48,16 @@ export default async function VehiclesPage({
         }))
     : null;
 
+  const { data: settingsRow } = await supabase
+    .from("app_settings")
+    .select("quote_exchange_mode")
+    .eq("id", 1)
+    .maybeSingle();
+  const exchangeMode = (settingsRow?.quote_exchange_mode ?? "both") as
+    | "official"
+    | "blue"
+    | "both";
+
   const { data: states } = await supabase
     .from("vehicle_states")
     .select("*")
@@ -151,6 +161,7 @@ export default async function VehiclesPage({
       computed_total_bob: number | null;
       computed_total_usd_blue: number | null;
       participation_guarantee: number | null;
+      show_participation_guarantee?: boolean | null;
       constants_snapshot: Record<string, unknown> | null;
       import_source: string;
       china_snapshot: Record<string, unknown> | null;
@@ -183,7 +194,7 @@ export default async function VehiclesPage({
             "computed_fees, computed_transfer_usa, computed_cif",
             "computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total",
             "computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue",
-            "participation_guarantee, constants_snapshot, import_source, china_snapshot, catalog_vehicle_id",
+            "participation_guarantee, show_participation_guarantee, constants_snapshot, import_source, china_snapshot, catalog_vehicle_id",
             "status, kind, reference_url, title",
             "invoice_number, invoice_url, invoice_amount_usd, invoice_date",
             "creator:profiles!quotes_created_by_fkey(full_name, handle)",
@@ -241,6 +252,7 @@ export default async function VehiclesPage({
           computed_total_bob: q.computed_total_bob,
           computed_total_usd_blue: q.computed_total_usd_blue,
           participation_guarantee: q.participation_guarantee,
+          show_participation_guarantee: q.show_participation_guarantee,
           constants_snapshot: q.constants_snapshot,
           import_source: q.import_source,
           china_snapshot: q.china_snapshot,
@@ -258,7 +270,6 @@ export default async function VehiclesPage({
             name: vehicle.name,
             lot: vehicle.lot,
             year: vehicle.year,
-            price: vehicle.price,
             image_url: vehicle.image_url,
             image_url_2: vehicle.image_url_2,
             image_url_3: vehicle.image_url_3,
@@ -365,6 +376,7 @@ export default async function VehiclesPage({
             vFollowUpsByVehicle={vFollowUpsByVehicle}
             creatorsByVehicle={creatorsByVehicle}
             advisor={advisor ?? undefined}
+            exchangeMode={exchangeMode}
           />
           <PaginationBar
             page={page}

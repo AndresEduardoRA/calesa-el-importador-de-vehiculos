@@ -60,7 +60,7 @@ export function LeadForm({
     DuplicateLeadInfo["creator"] | null
   >(null);
   const [typeError, setTypeError] = useState<string | null>(null);
-  const [type, setType] = useState<LeadType>(initial?.type ?? "prospect");
+  const [type, setType] = useState<LeadType>(initial?.type ?? "lead");
   const [country, setCountry] = useState<CountryItem>(() => parseDialCode("").country);
   const [editCountry, setEditCountry] = useState<CountryItem>(() => parseDialCode(initialPrimaryPhone ?? "").country);
   const [editLocalPhone, setEditLocalPhone] = useState<string>(() => parseDialCode(initialPrimaryPhone ?? "").local);
@@ -344,6 +344,7 @@ export function LeadForm({
                 onChange={(e) => setType(e.target.value as LeadType)}
                 disabled={isClient}
               >
+                <option value="lead">Lead</option>
                 <option value="prospect">Prospecto</option>
                 <option value="client">Cliente</option>
               </select>

@@ -18,6 +18,7 @@ const NUMERIC_KEYS = [
   "quote_hybrid_export_cost",
   "quote_official_dollar",
   "quote_blue_dollar",
+  "quote_unified_dollar",
   "quote_fees_percent",
   "quote_transfer_percent",
   "quote_gasoline_dp_factor",
@@ -41,6 +42,7 @@ const NUMERIC_KEYS = [
   "quote_china_ga_percent",
   "quote_china_iva_percent",
   "quote_china_ice_percent",
+  "quote_participation_guarantee_percent",
 ] as const;
 
 export async function updateSettings(formData: FormData) {
@@ -52,6 +54,7 @@ export async function updateSettings(formData: FormData) {
 
   const payload: Record<string, number | boolean | string> = {
     registration_open: formData.get("registration_open") === "on",
+    quote_exchange_mode: (formData.get("quote_exchange_mode") as string) || "both",
     updated_by: user.id,
   };
   for (const k of NUMERIC_KEYS) payload[k] = num(formData.get(k));
@@ -67,7 +70,9 @@ export async function updateSettings(formData: FormData) {
 
 export async function updateQuoteConstants(formData: FormData) {
   const supabase = await createClient();
-  const constants: Record<string, number> = {};
+  const constants: Record<string, number | string> = {
+    quote_exchange_mode: (formData.get("quote_exchange_mode") as string) || "both",
+  };
   for (const k of NUMERIC_KEYS) constants[k] = num(formData.get(k));
   const { error } = await supabase.rpc("update_quote_constants", {
     p_constants: constants,

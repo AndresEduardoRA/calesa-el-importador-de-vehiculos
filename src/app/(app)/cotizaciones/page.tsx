@@ -8,7 +8,7 @@ import { PaginationBar } from "@/components/pagination";
 import { QuoteAccordionItem } from "@/components/quote-accordion";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { normalizeSearch } from "@/lib/utils";
-import { reportQuote, hideQuote, invalidateQuote, deleteQuote } from "./actions";
+import { reportQuote, invalidateQuote, deleteQuote, toggleQuoteFavorite } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +17,11 @@ export const dynamic = "force-dynamic";
 const SELECT = [
   "id, created_at, created_by",
   "auction, fob_or_msrp, crane, transport, commission, documentation",
-  "blue_dollar, official_dollar, fees_percent, transfer_percent",
+  "blue_dollar, official_dollar, unified_dollar, fees_percent, transfer_percent",
   "computed_fees, computed_transfer_usa, computed_cif",
   "computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total",
-  "computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue",
-  "participation_guarantee",
+  "computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified",
+  "participation_guarantee, show_participation_guarantee, favorites_count, reports_count",
   "hybrid_export_cost, constants_snapshot",
   "import_source, china_snapshot, catalog_vehicle_id",
   "status, kind, reference_url, title",
@@ -47,6 +47,20 @@ export default async function CotizacionesPage({
   const isAdminOrOwner = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
+  // Fetch all quote IDs favorited by the current user (used for filter + isFav init)
+  const { data: allFavData } = await supabase
+    .from("quote_favorites")
+    .select("quote_id");
+  const userFavSet = new Set((allFavData ?? []).map((f) => f.quote_id as string));
+  const userFavIds = [...userFavSet];
+
+  const { data: settingsRow } = await supabase
+    .from("app_settings")
+    .select("quote_exchange_mode")
+    .eq("id", 1)
+    .maybeSingle();
+  const exchangeMode = (settingsRow?.quote_exchange_mode ?? "both") as "official" | "blue" | "unified" | "both";
+
   let quotes: QuoteWithLinks[] | null = null;
   let total = 0;
   let page = 1;
@@ -65,7 +79,13 @@ export default async function CotizacionesPage({
     filteredVehicleLot = vd?.lot ?? null;
   }
 
-  if (vehicleIdFilter) {
+  const isFavoritesFilter = ownerFilter === "favorites";
+
+  if (isFavoritesFilter && userFavIds.length === 0) {
+    // User has no favorites — skip DB query, show empty state
+    quotes = [];
+    total = 0;
+  } else if (vehicleIdFilter) {
     // Filter by specific vehicle — server-side paginated
     page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
     const from = (page - 1) * PAGE_SIZE;
@@ -79,8 +99,7 @@ export default async function CotizacionesPage({
 
     if (statusFilter) query = query.eq("status", statusFilter);
     if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
-    if (!isAdminOrOwner && !statusFilter)
-      query = query.or(`status.neq.hidden,created_by.eq.${profile.id}`);
+    if (isFavoritesFilter) query = query.in("id", userFavIds);
 
     const { data, count, error } = await query.range(from, to);
     if (error) {
@@ -100,8 +119,7 @@ export default async function CotizacionesPage({
 
     if (statusFilter) query = query.eq("status", statusFilter);
     if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
-    if (!isAdminOrOwner && !statusFilter)
-      query = query.or(`status.neq.hidden,created_by.eq.${profile.id}`);
+    if (isFavoritesFilter) query = query.in("id", userFavIds);
 
     const { data, error } = await query;
     if (error) {
@@ -131,8 +149,7 @@ export default async function CotizacionesPage({
 
     if (statusFilter) query = query.eq("status", statusFilter);
     if (ownerFilter === "mine") query = query.eq("created_by", profile.id);
-    if (!isAdminOrOwner && !statusFilter)
-      query = query.or(`status.neq.hidden,created_by.eq.${profile.id}`);
+    if (isFavoritesFilter) query = query.in("id", userFavIds);
 
     const { data, count, error } = await query.range(from, to);
     if (error) {
@@ -185,6 +202,7 @@ export default async function CotizacionesPage({
             label: "Ver",
             options: [
               { value: "mine", label: "Mis cotizaciones" },
+              { value: "favorites", label: "Mis favoritos" },
             ],
           },
           {
@@ -193,7 +211,6 @@ export default async function CotizacionesPage({
             options: [
               { value: "active", label: "Activas" },
               { value: "reported", label: "Reportadas" },
-              { value: "hidden", label: "Ocultas" },
               { value: "invalid", label: "Inválidas" },
             ],
           },
@@ -223,9 +240,11 @@ export default async function CotizacionesPage({
                 currentUserId={profile.id}
                 currentUserRole={profile.role}
                 onReport={reportQuote}
-                onHide={hideQuote}
                 onInvalidate={invalidateQuote}
                 onDelete={deleteQuote}
+                onToggleFavorite={toggleQuoteFavorite}
+                exchangeMode={exchangeMode}
+                initialIsFav={userFavSet.has(qt.id)}
               />
             ))}
           </div>

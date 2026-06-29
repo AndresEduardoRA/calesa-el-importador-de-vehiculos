@@ -63,6 +63,7 @@ const GROUPS: { title: string; help?: string; fields: SettingsField[] }[] = [
       { key: "quote_policy_storage", label: "Almacenaje (USD)" },
       { key: "quote_official_dollar", label: "Dólar oficial (Bs)", step: "0.01" },
       { key: "quote_blue_dollar", label: "Dólar paralelo (Bs)", step: "0.01" },
+      { key: "quote_participation_guarantee_percent", label: "Garantía participación (%)", step: "0.0001", hint: "Base: precio remate. Ej: 0.15 = 15%." },
     ],
   },
 ];
@@ -118,6 +119,26 @@ export function SettingsForm({
           </div>
         </div>
       ))}
+
+      <div className="card p-5">
+        <h3 className="mb-3 font-semibold">Modo de cotización</h3>
+        <p className="mb-3 text-xs text-(--color-ink-faint) max-w-3xl">
+          Controla qué totales se muestran en las cotizaciones. «Ambos» muestra solo el dólar paralelo (sin bolivianos). «Oficial» y «Paralelo» incluyen el total en Bs.
+        </p>
+        <div className="flex flex-wrap gap-4">
+          {(["both", "official", "blue"] as const).map((mode) => (
+            <label key={mode} className="flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="radio"
+                name="quote_exchange_mode"
+                value={mode}
+                defaultChecked={(settings.quote_exchange_mode ?? "both") === mode}
+              />
+              {mode === "both" ? "Ambos" : mode === "official" ? "Oficial" : "Paralelo"}
+            </label>
+          ))}
+        </div>
+      </div>
 
       <div className="card p-5">
         <div className="flex items-start justify-between gap-6">

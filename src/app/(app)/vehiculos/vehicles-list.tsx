@@ -25,6 +25,7 @@ import { buildExportData } from "@/components/quote-list-item";
 import { buildChinaExportData } from "@/lib/quote-china";
 import {
   fmtUsd,
+  fmtBob,
   fmtDateTime,
   relativeTime,
   followUpTypeLabel,
@@ -93,6 +94,16 @@ function buildExportDataForQuote(q: QuoteWithLinks) {
   return buildExportData(q);
 }
 
+function newQuoteHref(v: Vehicle): string {
+  const params = new URLSearchParams({
+    vehicle_id: v.id,
+    vehicle_name: v.name,
+    vehicle_lot: v.lot,
+  });
+  if (v.image_url) params.set("vehicle_image", v.image_url);
+  return `/cotizaciones/nuevo?${params.toString()}`;
+}
+
 export function VehiclesListClient({
   list,
   stateMap,
@@ -101,6 +112,7 @@ export function VehiclesListClient({
   vFollowUpsByVehicle,
   creatorsByVehicle,
   advisor,
+  exchangeMode = "both",
 }: {
   list: Vehicle[];
   stateMap: Map<string, VehicleState>;
@@ -109,6 +121,7 @@ export function VehiclesListClient({
   vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>;
   creatorsByVehicle: Map<string, string>;
   advisor?: { name: string | null; phone: string | null };
+  exchangeMode?: "official" | "blue" | "both";
 }) {
   const [selected, setSelected] = useState<Vehicle | null>(null);
   const [shareState, setShareState] = useState<{
@@ -136,7 +149,10 @@ export function VehiclesListClient({
     ? (vFollowUpsByVehicle.get(selected.id) ?? [])
     : [];
 
-  function openShare(q: QuoteWithLinks, defaultMode: "cotizacion" | "fotos" | "social") {
+  function openShare(
+    q: QuoteWithLinks,
+    defaultMode: "cotizacion" | "fotos" | "social",
+  ) {
     setShareState({ quote: q, defaultMode });
   }
 
@@ -185,20 +201,6 @@ export function VehiclesListClient({
                       alt={v.name}
                       className="h-full w-full object-cover"
                     />
-                  ) : !latestQuote ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
-                      <Car size={32} className="text-(--color-ink-faint)" />
-
-                      <div onClick={(e) => e.stopPropagation()}>
-                        <Link
-                          href={`/cotizaciones/nuevo?vehicle_id=${v.id}`}
-                          className="btn btn-primary btn-sm gap-1"
-                        >
-                          <Plus size={13} />
-                          Cotiza ahora
-                        </Link>
-                      </div>
-                    </div>
                   ) : (
                     <div className="flex h-full items-center justify-center text-(--color-ink-faint)">
                       <Car size={36} />
@@ -254,13 +256,45 @@ export function VehiclesListClient({
 
                   <div className="mt-3 flex items-end justify-between">
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">
-                        Precio aprox.
-                      </span>
-
-                      <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
-                        {fmtUsd(v.price)}
-                      </span>
+                      {(() => {
+                        if (!latestQuote) return null;
+                        const usd =
+                          exchangeMode === "official"
+                            ? latestQuote.computed_total_usd
+                            : latestQuote.computed_total_usd_blue;
+                        if (usd == null) return null;
+                        return (
+                          <>
+                            <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">
+                              Última cot.
+                            </span>
+                            <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
+                              {fmtUsd(usd)}
+                            </span>
+                            {exchangeMode === "both" &&
+                              latestQuote?.computed_total_bob != null && (
+                                <span className="text-xs text-(--color-ink-faint) tabular-nums">
+                                  {fmtBob(latestQuote.computed_total_bob)}
+                                </span>
+                              )}
+                            {exchangeMode !== "both" && (
+                              <span className="text-[0.6rem] text-(--color-ink-faint)">
+                                {exchangeMode === "official"
+                                  ? "Oficial"
+                                  : "Paralelo"}
+                              </span>
+                            )}
+                            <span className="flex min-w-0 items-center gap-1 text-xs text-(--color-ink-faint) mt-0.5">
+                              <User size={11} className="shrink-0" />
+                              <span className="truncate">
+                                {latestQuote.creator?.full_name ??
+                                  latestQuote.creator?.handle ??
+                                  "—"}
+                              </span>
+                            </span>
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {auctionLive && (
@@ -271,61 +305,41 @@ export function VehiclesListClient({
                     )}
                   </div>
 
-                  {latestQuote ? (
-                    <div
-                      className="mt-3 border-t border-(--color-line) pt-3"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <p className="mb-2 text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-ink-faint)">
-                        Última cotización
-                      </p>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-1 text-xs text-(--color-ink-faint)">
-                          <User size={11} className="shrink-0" />
-
-                          <span className="truncate">
-                            {latestQuote.creator?.full_name ??
-                              latestQuote.creator?.handle ??
-                              "—"}
-                          </span>
-                        </span>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Link
-                            href={`/cotizaciones?vehicle_id=${v.id}`}
-                            className="btn btn-ghost btn-sm gap-1 text-xs"
-                            title="Ver cotizaciones del vehículo"
-                          >
-                            <FileText size={12} />
-                            Ver
-                          </Link>
-
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm gap-1 text-xs"
-                            onClick={() => openShare(latestQuote, "social")}
-                          >
-                            <Share2 size={12} />
-                            Compartir
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : v.image_url ? (
-                    <div
-                      className="mt-3 border-t border-(--color-line) pt-3"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                  <div
+                    className="mt-3 border-t border-(--color-line) pt-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center gap-1.5">
                       <Link
-                        href={`/cotizaciones/nuevo?vehicle_id=${v.id}`}
-                        className="btn btn-ghost btn-sm flex w-full justify-center gap-1 text-xs"
+                        href={newQuoteHref(v)}
+                        className="btn btn-primary btn-sm flex-1 justify-center gap-1 text-xs"
                       >
                         <Plus size={12} />
-                        Cotiza ahora
+                        {latestQuote ? "Nueva cotización" : "Cotizar ahora"}
                       </Link>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm gap-1 text-xs"
+                        title="Compartir"
+                        onClick={() =>
+                          latestQuote
+                            ? openShare(latestQuote, "social")
+                            : setImagesVehicle(v)
+                        }
+                      >
+                        <Share2 size={12} />
+                      </button>
                     </div>
-                  ) : null}
+                    {latestQuote && (
+                      <Link
+                        href={`/cotizaciones?vehicle_id=${v.id}`}
+                        className="mt-2 btn btn-ghost btn-sm w-full justify-center gap-1 text-xs"
+                      >
+                        <FileText size={12} />
+                        Ver cotizaciones
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -361,11 +375,11 @@ export function VehiclesListClient({
                     Sin cotizaciones.
                   </p>
                   <Link
-                    href={`/cotizaciones/nuevo?vehicle_id=${selected.id}`}
+                    href={newQuoteHref(selected)}
                     onClick={() => setSelected(null)}
                     className="btn btn-primary btn-sm w-full justify-center gap-1"
                   >
-                    <Plus size={12} /> Cotiza ahora
+                    <Plus size={12} /> Cotizar ahora
                   </Link>
                 </div>
               ) : (
@@ -397,7 +411,11 @@ export function VehiclesListClient({
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
-                          {fmtUsd(q.computed_total_usd)}
+                          {fmtUsd(
+                            (exchangeMode === "official"
+                              ? q.computed_total_usd
+                              : q.computed_total_usd_blue) ?? 0,
+                          )}
                         </span>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-(--color-ink-faint)">

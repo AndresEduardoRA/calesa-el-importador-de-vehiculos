@@ -334,22 +334,34 @@ export function ChinaQuoteExportCard({ data: d }: { data: QuoteExportData }) {
         })}
 
         {/* ── Total dólares + nota + logo ─────────────────────────────── */}
-        <tr>
-          <td style={totalLabelCell}>TOTAL APROX. DÓLARES AMERICANOS:</td>
-          <td style={totalValueCell}>{fmtUsd(d.totalUsd)}</td>
-          <td colSpan={2} rowSpan={2} style={totalNoteCell}>
-            {d.totalNote}
-          </td>
-          <td colSpan={2} rowSpan={2} style={logoCell}>
-            <BrandLogo logoUrl={d.logoUrl} />
-          </td>
-        </tr>
-
-        {/* ── Total bolivianos ────────────────────────────────────────── */}
-        <tr>
-          <td style={bobLabelCell}>TOTAL BOLIVIANOS:</td>
-          <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
-        </tr>
+        {(() => {
+          const mode = d.exchangeMode ?? "both";
+          const showOfficial = mode === "official";
+          // const showBob = mode === "official" || mode === "blue";
+          const showBob = true;
+          const usdLabel = showOfficial ? "TOTAL DÓLARES:" : "TOTAL DÓLARES:";
+          const usdValue = showOfficial ? fmtUsd(d.totalUsdOfficial ?? d.totalUsd) : fmtUsd(d.totalUsd);
+          return (
+            <>
+              <tr>
+                <td style={totalLabelCell}>{usdLabel}</td>
+                <td style={totalValueCell}>{usdValue}</td>
+                <td colSpan={2} rowSpan={showBob ? 2 : 1} style={totalNoteCell}>
+                  {d.totalNote}
+                </td>
+                <td colSpan={2} rowSpan={showBob ? 2 : 1} style={logoCell}>
+                  <BrandLogo logoUrl={d.logoUrl} />
+                </td>
+              </tr>
+              {showBob && (
+                <tr>
+                  <td style={bobLabelCell}>TOTAL BOLIVIANOS:</td>
+                  <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
+                </tr>
+              )}
+            </>
+          );
+        })()}
 
         {/* ── Nota referencial ────────────────────────────────────────── */}
         <tr>

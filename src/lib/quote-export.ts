@@ -37,6 +37,13 @@ export type QuoteBuildParams = {
   computed_tax_iva: number;
   computed_total_usd_blue: number;
   computed_total_bob: number;
+  computed_total_usd?: number;
+  computed_total_unified?: number;
+  exchangeMode?: "official" | "blue" | "unified" | "both";
+  /** Valor pre-calculado de la garantía en USD. Si no se provee, usa auction * 0.15. */
+  garantiaValue?: number;
+  /** Si es false, oculta la garantía en el export. Default true. */
+  showParticipationGuarantee?: boolean;
 };
 
 export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
@@ -195,14 +202,18 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
     asesor: p.asesor,
     groups,
     totalUsd: p.computed_total_usd_blue,
+    totalUsdOfficial: p.computed_total_usd,
+    totalUnified: p.computed_total_unified,
     totalBob: p.computed_total_bob,
+    exchangeMode: p.exchangeMode,
     totalNote:
       p.vehicleType === "usa_chile"
         ? "No incluye reparación"
         : "Todo con papeles, fuera de Aduana Nacional Cochabamba (No incluye reparación)",
     disclaimer:
       "Nota: Está es una cotización referencial. Los valores deben ajustarse según el resultado final de la subasta y el tipo de cambio del día.",
-    garantiaLabel: "15% GARANTÍA PARA LA PARTICIPACIÓN:",
-    garantiaValue: Math.round(p.auction * 0.15),
+    garantiaLabel: "GARANTÍA PARA LA PARTICIPACIÓN:",
+    garantiaValue: p.garantiaValue ?? Math.round(p.auction * 0.15),
+    showParticipationGuarantee: p.showParticipationGuarantee,
   };
 }

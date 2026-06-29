@@ -46,6 +46,8 @@ export interface WizardState {
   policy_storage: number;
   official_dollar: number;
   blue_dollar: number;
+  participation_guarantee_percent: number;
+  showParticipationGuarantee: boolean;
   // Final
   leadId: string;
   kind: "preliminary" | "final";
@@ -85,4 +87,5 @@ export interface WizardDefaults {
   policy_storage: number;
   official_dollar: number;
   blue_dollar: number;
+  participation_guarantee_percent: number;
 }

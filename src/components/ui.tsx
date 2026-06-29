@@ -64,19 +64,32 @@ export function StatePill({
 }
 
 export function LeadTypeBadge({ type }: { type: LeadType }) {
-  return type === "client" ? (
+  if (type === "client") {
+    return (
+      <span
+        className="badge border-transparent"
+        style={{ background: "var(--color-pine-soft)", color: "var(--color-pine)" }}
+      >
+        Cliente
+      </span>
+    );
+  }
+  if (type === "prospect") {
+    return (
+      <span
+        className="badge border-transparent"
+        style={{ background: "var(--color-surface-2)", color: "var(--color-ink-soft)" }}
+      >
+        Prospecto
+      </span>
+    );
+  }
+  return (
     <span
       className="badge border-transparent"
-      style={{ background: "var(--color-pine-soft)", color: "var(--color-pine)" }}
+      style={{ background: "var(--color-surface-3)", color: "var(--color-ink-faint)" }}
     >
-      Cliente
-    </span>
-  ) : (
-    <span
-      className="badge border-transparent"
-      style={{ background: "var(--color-surface-2)", color: "var(--color-ink-soft)" }}
-    >
-      Prospecto
+      Lead
     </span>
   );
 }

@@ -43,6 +43,7 @@ export async function saveQuote(
     invoice_amount_usd?: number | null;
     invoice_date?: string | null;
     title?: string | null;
+    show_participation_guarantee?: boolean;
   },
 ) {
   const supabase = await createClient();
@@ -82,7 +83,7 @@ const DELIVERED_QUOTE_SELECT = [
   "computed_fees, computed_transfer_usa, computed_cif",
   "computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total",
   "computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue",
-  "participation_guarantee",
+  "participation_guarantee, show_participation_guarantee",
   "hybrid_export_cost, constants_snapshot",
   "import_source, china_snapshot, catalog_vehicle_id",
   "status, kind, reference_url, title",

@@ -313,26 +313,38 @@ export function ChinaQuoteWizard({
           {/* Columna referencia */}
           <div className="flex flex-col justify-between gap-6">
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <XCell
-                  label="Dólar oficial (Bs)"
-                  value={state.official_dollar}
-                  onChange={(v) => update({ official_dollar: v })}
-                  defaultValue={defaults.official_dollar}
-                  format="raw"
-                  inputStep={0.01}
-                  color="yellow"
-                />
-                <XCell
-                  label="Dólar paralelo (Bs)"
-                  value={state.blue_dollar}
-                  onChange={(v) => update({ blue_dollar: v })}
-                  defaultValue={defaults.blue_dollar}
-                  format="raw"
-                  inputStep={0.01}
-                  color="yellow"
-                />
-              </div>
+              {(() => {
+                const mode = (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both";
+                const showOfficial = mode === "official" || mode === "both";
+                const showBlue = mode === "blue" || mode === "both";
+                const cols = showOfficial && showBlue ? "grid-cols-2" : "grid-cols-1";
+                return (
+                  <div className={`grid ${cols} gap-3`}>
+                    {showOfficial && (
+                      <XCell
+                        label="Dólar oficial (Bs)"
+                        value={state.official_dollar}
+                        onChange={(v) => update({ official_dollar: v })}
+                        defaultValue={defaults.official_dollar}
+                        format="raw"
+                        inputStep={0.01}
+                        color="yellow"
+                      />
+                    )}
+                    {showBlue && (
+                      <XCell
+                        label="Dólar paralelo (Bs)"
+                        value={state.blue_dollar}
+                        onChange={(v) => update({ blue_dollar: v })}
+                        defaultValue={defaults.blue_dollar}
+                        format="raw"
+                        inputStep={0.01}
+                        color="yellow"
+                      />
+                    )}
+                  </div>
+                );
+              })()}
 
               <XCell
                 label="VALOR TABLA MSRP"

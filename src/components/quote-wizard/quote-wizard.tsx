@@ -35,6 +35,7 @@ import { QuoteTotalCard } from "./QuoteTotalCard";
 import { AdvancedConfigSection } from "./AdvancedConfigSection";
 import { ClientSaveSection } from "./ClientSaveSection";
 import { QuoteModals } from "./QuoteModals";
+import { XCell } from "./XCell";
 
 type SelectedLead = { id: string; name: string } | null;
 
@@ -53,9 +54,7 @@ function buildWizardPreview(
     }),
     vehicleType: state.vehicleType ?? undefined,
     kind: state.kind,
-    title:
-      (state.title || state.linkedVehicle?.name)?.toUpperCase() ??
-      "‎",
+    title: (state.title || state.linkedVehicle?.name)?.toUpperCase() ?? "‎",
     asesor,
     auction: state.auction,
     transfer_percent: state.transfer_percent,
@@ -74,6 +73,8 @@ function buildWizardPreview(
     computed_tax_iva: computed.computed_tax_iva,
     computed_total_usd_blue: computed.computed_total_usd_blue,
     computed_total_bob: computed.computed_total_bob,
+    garantiaValue: computed.computed_participation_guarantee,
+    showParticipationGuarantee: state.showParticipationGuarantee,
   });
 }
 
@@ -261,6 +262,10 @@ export function QuoteWizard({
             {...sectionProps}
             isUsaChile={isUsaChile}
             onShowFob={() => setShowFobModal(true)}
+            exchangeMode={
+              (settings.quote_exchange_mode as "official" | "blue" | "both") ??
+              "both"
+            }
           />
           <CostsColumn
             {...sectionProps}
@@ -278,7 +283,11 @@ export function QuoteWizard({
 
         {/* Total — al final, solo en mobile */}
         <div className="mt-6 md:hidden">
-          <QuoteTotalCard computed={computed} />
+          <QuoteTotalCard
+            computed={computed}
+            warranty={state.showParticipationGuarantee}
+            participationGuaranteePercent={state.participation_guarantee_percent}
+          />
         </div>
       </div>
 
@@ -318,7 +327,10 @@ export function QuoteWizard({
         title="Vista previa de la cotización"
       >
         <QuoteExportCard
-          data={{ ...buildWizardPreview(state, computed, asesor), logoUrl: logoBase64 }}
+          data={{
+            ...buildWizardPreview(state, computed, asesor),
+            logoUrl: logoBase64,
+          }}
         />
       </Modal>
 

@@ -417,6 +417,7 @@ export function useQuoteSave(state: WizardState) {
           ? state.invoice_date
           : null,
       title: state.title || null,
+      show_participation_guarantee: state.showParticipationGuarantee,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);

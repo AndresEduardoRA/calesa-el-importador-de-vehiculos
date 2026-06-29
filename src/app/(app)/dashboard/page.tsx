@@ -204,7 +204,7 @@ export default async function DashboardPage() {
     const [sRes, pRes] = await Promise.all([
       supabase
         .from("app_settings")
-        .select("quote_official_dollar, quote_blue_dollar")
+        .select("quote_official_dollar, quote_blue_dollar, quote_exchange_mode")
         .eq("id", 1)
         .maybeSingle<AppSettings>(),
       supabase.from("ports").select("*").order("name").returns<Port[]>(),
@@ -325,6 +325,7 @@ export default async function DashboardPage() {
                 <DollarInputs
                   initialOfficial={settings.quote_official_dollar}
                   initialBlue={settings.quote_blue_dollar}
+                  exchangeMode={(settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both"}
                 />
               ) : (
                 <p className="text-sm text-(--color-ink-faint)">

@@ -1,7 +1,19 @@
 import { fmtBob, fmtUsd } from "@/lib/utils";
 import type { QuoteComputed } from "./wizard-view-types";
 
-export function QuoteTotalCard({ computed }: { computed: QuoteComputed }) {
+export function QuoteTotalCard({
+  computed,
+  warranty,
+  participationGuaranteePercent,
+}: {
+  computed: QuoteComputed;
+  warranty: boolean;
+  participationGuaranteePercent?: number;
+}) {
+  const pct = participationGuaranteePercent !== undefined
+    ? `${(participationGuaranteePercent * 100).toFixed(0)}%`
+    : "15%";
+
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
       <div className="flex items-center justify-between">
@@ -24,9 +36,9 @@ export function QuoteTotalCard({ computed }: { computed: QuoteComputed }) {
         </div>
       </div>
 
-      {computed.computed_participation_guarantee > 0 && (
+      {warranty && computed.computed_participation_guarantee > 0 && (
         <div className="mt-3 flex items-center justify-between rounded-md bg-amber-50 px-2.5 py-1.5 text-xs dark:bg-amber-900/20">
-          <span className="text-amber-700">Garantía (15%)</span>
+          <span className="text-amber-700">Garantía ({pct})</span>
           <span className="font-medium tabular-nums text-amber-800">
             {fmtUsd(computed.computed_participation_guarantee)}
           </span>

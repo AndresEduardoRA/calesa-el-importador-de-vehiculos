@@ -58,6 +58,7 @@ export const roleLabel: Record<UserRole, string> = {
 };
 
 export const leadTypeLabel: Record<LeadType, string> = {
+  lead: "Lead",
   prospect: "Prospecto",
   client: "Cliente",
 };

@@ -38,8 +38,6 @@ export type QuoteExportData = {
   /** Para nombre del archivo descargado */
   quoteId: string;
   logoUrl?: string | null;
-  /** Foto del vehículo — se muestra como banner superior si se provee */
-  // vehicleImageUrl?: string | null;
   /** Fecha ya formateada, ej. "Sunday, June 07, 2026" */
   date: string;
   /** Título superior centrado, ej. "COTIZACIÓN HÍBRIDOS Y ELÉCTRICOS" */
@@ -49,18 +47,26 @@ export type QuoteExportData = {
   /** Iniciales / nombre del asesor, ej. "D.B." */
   asesor: string;
   groups: QuoteGroup[];
-  /** Total en dólares, ej. 25720 */
+  /** Total dólar paralelo */
   totalUsd: number;
-  /** Total en bolivianos, ej. 246910 */
+  /** Total dólar oficial (USD) */
+  totalUsdOfficial?: number;
+  /** Total dólar unificado */
+  totalUnified?: number;
+  /** Total en bolivianos */
   totalBob: number;
-  /** Nota junto al total, ej. "Todo con papeles, fuera de Aduana Nacional (No incluye reparación)" */
+  /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
+  exchangeMode?: "official" | "blue" | "unified" | "both";
+  /** Nota junto al total */
   totalNote: string;
   /** Nota referencial inferior */
   disclaimer: string;
-  /** Etiqueta de garantía, ej. "15% GARANTIA PARA PARTICIPACION:" */
+  /** Etiqueta de garantía */
   garantiaLabel: string;
-  /** Monto de garantía en USD, ej. 1500 */
+  /** Monto de garantía en USD */
   garantiaValue: number;
+  /** Si es false, oculta la fila de garantía en el export. Default true. */
+  showParticipationGuarantee?: boolean;
 };
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -409,23 +415,36 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           )),
         )}
 
-        {/* ── Total dólares + nota + logo (nota y logo abarcan 2 filas) ── */}
-        <tr>
-          <td style={totalLabelCell}>TOTAL DOLARES:</td>
-          <td style={totalValueCell}>{fmtUsd(d.totalUsd)}</td>
-          <td rowSpan={2} style={totalNoteCell}>
-            {d.totalNote}
-          </td>
-          <td rowSpan={2} colSpan={3} style={logoCell}>
-            <BrandLogo logoUrl={d.logoUrl} />
-          </td>
-        </tr>
+        {/* ── Filas de totales según exchangeMode ── */}
+        {(() => {
+          const mode = d.exchangeMode ?? "both";
+          const showBlue = mode === "both" || mode === "blue";
+          const showOfficial = mode === "official";
+          const showBob = mode === "both";
 
-        {/* ── Total bolivianos (nota/logo provienen del rowSpan superior) ─ */}
-        <tr>
-          <td style={bobLabelCell}>TOTAL BOLIVIANOS:</td>
-          <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
-        </tr>
+          const totalRows = [
+            showBlue && { label: "TOTAL DÓLARES:", value: fmtUsd(d.totalUsd), style: totalValueCell, labelStyle: totalLabelCell },
+            showOfficial && { label: "TOTAL DÓLARES:", value: fmtUsd(d.totalUsdOfficial ?? d.totalUsd), style: totalValueCell, labelStyle: totalLabelCell },
+            showBob && { label: "TOTAL BOLIVIANOS:", value: fmtBob(d.totalBob), style: bobValueCell, labelStyle: bobLabelCell },
+          ].filter(Boolean) as { label: string; value: string; style: CSSProperties; labelStyle: CSSProperties }[];
+
+          return totalRows.map((row, i) => (
+            <tr key={row.label}>
+              <td style={row.labelStyle}>{row.label}</td>
+              <td style={row.style}>{row.value}</td>
+              {i === 0 && (
+                <>
+                  <td rowSpan={totalRows.length} style={totalNoteCell}>
+                    {d.totalNote}
+                  </td>
+                  <td rowSpan={totalRows.length} colSpan={3} style={logoCell}>
+                    <BrandLogo logoUrl={d.logoUrl} />
+                  </td>
+                </>
+              )}
+            </tr>
+          ));
+        })()}
 
         {/* ── Nota referencial (ancho completo, fondo teal) ────────────── */}
         <tr>
@@ -435,15 +454,17 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         </tr>
 
         {/* ── Garantía ─────────────────────────────────────────────────── */}
-        {/* <tr>
-          <td colSpan={2} style={emptyCell} />
-          <td colSpan={2} style={garantiaLabelCell}>
-            {d.garantiaLabel}
-          </td>
-          <td colSpan={2} style={garantiaValueCell}>
-            {fmtUsd(d.garantiaValue)}
-          </td>
-        </tr> */}
+        {d.showParticipationGuarantee !== false && (
+          <tr>
+            <td colSpan={2} style={emptyCell} />
+            <td colSpan={2} style={garantiaLabelCell}>
+              {d.garantiaLabel}
+            </td>
+            <td colSpan={2} style={garantiaValueCell}>
+              {fmtUsd(d.garantiaValue)}
+            </td>
+          </tr>
+        )}
       </tbody>
     </table>
   );

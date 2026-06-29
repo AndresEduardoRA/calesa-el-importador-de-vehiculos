@@ -140,6 +140,7 @@ function toPolizaInputs(i: ChinaInputs): QuoteInputs {
     policy_gas_and_sao: i.policy_gas_and_sao,
     policy_sales_invoice: i.policy_sales_invoice,
     policy_storage: i.policy_storage,
+    participation_guarantee_percent: 0,
   };
 }
 
@@ -246,6 +247,7 @@ export function buildChinaExportData(params: {
   title: string;
   asesor: string;
   snapshot: Record<string, unknown> | null;
+  exchangeMode?: "official" | "blue" | "unified" | "both";
 }): QuoteExportData {
   const s = params.snapshot;
 
@@ -353,6 +355,7 @@ export function buildChinaExportData(params: {
     groups,
     totalUsd,
     totalBob,
+    exchangeMode: params.exchangeMode,
     totalNote: "Todo con papeles, fuera de Aduana Nacional CBBA",
     disclaimer:
       "Nota: Está es una cotización referencial. Los valores deben ajustarse según el tipo de cambio del día que se realicen los pagos.",

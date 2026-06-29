@@ -9,14 +9,21 @@ import { updateDollarRates } from "@/app/(app)/dashboard/actions";
 export function DollarInputs({
   initialOfficial,
   initialBlue,
+  exchangeMode = "both",
 }: {
   initialOfficial: number;
   initialBlue: number;
+  exchangeMode?: "official" | "blue" | "both";
 }) {
   const [official, setOfficial] = useState(String(initialOfficial));
   const [blue, setBlue] = useState(String(initialBlue));
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+
+  const showOfficial = exchangeMode === "official" || exchangeMode === "both";
+  const showBlue = exchangeMode === "blue" || exchangeMode === "both";
+  // const cols = showOfficial && showBlue ? "grid-cols-2" : "grid-cols-1";
+  const cols = "grid-cols-2";
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -25,7 +32,10 @@ export function DollarInputs({
     const fd = new FormData(e.currentTarget);
     const res = await updateDollarRates(fd);
     setSaving(false);
-    if (res.error) { toast.error(res.error); return; }
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
     setDone(true);
     toast.success("Tipo de cambio actualizado");
     setTimeout(() => setDone(false), 2500);
@@ -37,7 +47,7 @@ export function DollarInputs({
         <DollarSign size={15} className="text-(--color-copper)" />
         <h3 className="font-semibold">Tipo de cambio</h3>
       </div>
-      <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-3">
+      <form onSubmit={handleSubmit} className={`grid ${cols} gap-3`}>
         <Field label="Dólar oficial">
           <input
             name="quote_official_dollar"
@@ -62,7 +72,8 @@ export function DollarInputs({
             required
           />
         </Field>
-        <div className="col-span-2">
+        {/* <div className={showOfficial && showBlue ? "col-span-2" : ""}> */}
+        <div className={"col-span-2"}>
           <button
             type="submit"
             disabled={saving}

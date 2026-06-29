@@ -8,8 +8,8 @@ export const VEHICLE_TYPE_LABELS: Record<string, string> = {
 };
 
 export const STATUS_CLASS: Record<string, string> = {
-  active: "badge",
-  reported: "badge badge-rust",
+  active: "badge badge-pine",
+  reported: "badge badge-copper",
   hidden: "badge",
   invalid: "badge badge-rust",
 };

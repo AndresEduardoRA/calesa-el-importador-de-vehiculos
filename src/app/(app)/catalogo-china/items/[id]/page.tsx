@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, BackLink } from "@/components/ui";
 import { CatalogItemDetail } from "@/components/catalog/catalog-item-detail";
-import type { CatalogCategory, CatalogVehicle } from "@/types/database";
+import type { CatalogCategory, CatalogVehicle, CatalogVehicleImage } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export default async function CatalogItemDetailPage({
   const canManage = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
-  const [{ data: vehicle }, { data: categories }] = await Promise.all([
+  const [{ data: vehicle }, { data: categories }, { data: images }] = await Promise.all([
     supabase
       .from("catalog_vehicles")
       .select("*")
@@ -29,6 +29,12 @@ export default async function CatalogItemDetailPage({
       .order("sort_order")
       .order("name")
       .returns<CatalogCategory[]>(),
+    supabase
+      .from("catalog_vehicle_images")
+      .select("*")
+      .eq("catalog_vehicle_id", id)
+      .order("sort_order")
+      .returns<CatalogVehicleImage[]>(),
   ]);
 
   if (!vehicle) notFound();
@@ -47,6 +53,7 @@ export default async function CatalogItemDetailPage({
         categories={categories ?? []}
         categoryName={category?.name ?? null}
         canManage={canManage}
+        images={images ?? []}
       />
     </div>
   );

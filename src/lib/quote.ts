@@ -39,6 +39,9 @@ export interface QuoteInputs {
   policy_gas_and_sao: number;
   policy_sales_invoice: number;
   policy_storage: number;
+
+  // Participation guarantee (% of auction, displayed separately)
+  participation_guarantee_percent: number;
 }
 
 /** All computed values returned by computeQuote. */
@@ -92,6 +95,7 @@ export function defaultInputs(s: AppSettings): QuoteInputs {
     policy_gas_and_sao: s.quote_policy_gas_and_sao,
     policy_sales_invoice: s.quote_policy_sales_invoice,
     policy_storage: s.quote_policy_storage,
+    participation_guarantee_percent: s.quote_participation_guarantee_percent ?? 0.15,
   };
 }
 
@@ -152,7 +156,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
     input.blue_dollar > 0 ? totalBob / input.blue_dollar : 0;
 
   // Separate charge; not included in totals.
-  const participationGuarantee = input.auction * 0.15;
+  const participationGuarantee = input.auction * input.participation_guarantee_percent;
 
   const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -211,6 +215,7 @@ export function quoteInsertRow(
     invoice_amount_usd?: number | null;
     invoice_date?: string | null;
     title?: string | null;
+    show_participation_guarantee?: boolean;
   } = {},
 ): Partial<Quote> {
   return {
@@ -239,6 +244,8 @@ export function quoteInsertRow(
     computed_total_bob: computed.computed_total_bob,
     computed_total_usd_blue: computed.computed_total_usd_blue,
     participation_guarantee: computed.computed_participation_guarantee,
+    participation_guarantee_percent: input.participation_guarantee_percent,
+    show_participation_guarantee: links.show_participation_guarantee ?? true,
     // JSONB snapshot of overridable constants + classification fields
     constants_snapshot: {
       ...computed.constants_snapshot,

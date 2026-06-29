@@ -14,6 +14,7 @@ import {
   EyeOff,
   ShieldX,
   Trash2,
+  Heart,
 } from "lucide-react";
 import Link from "next/link";
 import { Modal } from "@/components/modal";
@@ -27,6 +28,7 @@ import { snapNum, snapStr } from "./utils";
 import { ShareModal } from "./ShareModal";
 import type { ActionResult } from "./types";
 import { QuoteDownloadButton } from "../quote-download-button";
+import { QuoteComments } from "./QuoteComments";
 
 export function QuoteAccordionItem({
   quote,
@@ -38,6 +40,9 @@ export function QuoteAccordionItem({
   onDelete,
   hideShare = false,
   onRequote,
+  exchangeMode,
+  onToggleFavorite,
+  initialIsFav,
 }: {
   quote: QuoteWithLinks;
   currentUserId?: string;
@@ -48,11 +53,10 @@ export function QuoteAccordionItem({
   onDelete?: (quoteId: string) => ActionResult;
   /** Oculta el botón "Compartir" y su modal (p. ej. previsualización en el wizard). */
   hideShare?: boolean;
-  /**
-   * Si se provee, "Cotizar de nuevo" no navega: invoca este callback con los
-   * parámetros de prellenado para autorrellenar el wizard en su lugar.
-   */
   onRequote?: (params: URLSearchParams) => void;
+  exchangeMode?: "official" | "blue" | "unified" | "both";
+  onToggleFavorite?: (quoteId: string) => Promise<{ ok?: boolean; favorited?: boolean; count?: number; error?: string }>;
+  initialIsFav?: boolean;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
@@ -67,6 +71,9 @@ export function QuoteAccordionItem({
   const [localStatus, setLocalStatus] = useState(quote.status);
   const [isDeleted, setIsDeleted] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [localFavCount, setLocalFavCount] = useState(quote.favorites_count ?? 0);
+  const [isFav, setIsFav] = useState<boolean>(initialIsFav ?? false);
+  const [favLoading, setFavLoading] = useState(false);
 
   const isChina = quote.import_source === "china";
 
@@ -85,8 +92,9 @@ export function QuoteAccordionItem({
         title: (quote.title ?? quote.vehicle?.name ?? "‎").toUpperCase(),
         asesor: quote.creator?.full_name ?? quote.creator?.handle ?? "—",
         snapshot: quote.china_snapshot,
+        exchangeMode,
       })
-    : buildExportData(quote);
+    : buildExportData(quote, exchangeMode);
 
   if (isDeleted) return null;
 
@@ -128,6 +136,16 @@ export function QuoteAccordionItem({
     }
     toast.success(ACTION_SUCCESS[action] ?? "Listo");
     router.refresh();
+  }
+
+  async function handleToggleFavorite() {
+    if (!onToggleFavorite || favLoading) return;
+    setFavLoading(true);
+    const res = await onToggleFavorite(quote.id);
+    setFavLoading(false);
+    if (res.error) { toast.error(res.error); return; }
+    if (res.favorited !== undefined) setIsFav(res.favorited);
+    if (res.count !== undefined) setLocalFavCount(res.count);
   }
 
   function openConfirm(action: "hide" | "invalidate" | "delete") {
@@ -229,7 +247,18 @@ export function QuoteAccordionItem({
   return (
     <>
       {/* ── Accordion item ── */}
-      <div className="card overflow-hidden p-0">
+      <div
+        className="card overflow-hidden p-0"
+        style={{
+          borderLeft: localStatus === "active"
+            ? "3px solid var(--color-pine)"
+            : localStatus === "reported"
+            ? "3px solid var(--color-copper)"
+            : localStatus === "invalid"
+            ? "3px solid var(--color-rust)"
+            : undefined,
+        }}
+      >
         {/* Summary (toggle) */}
         <button
           type="button"
@@ -288,12 +317,46 @@ export function QuoteAccordionItem({
           </div>
 
           <div className="shrink-0 text-right">
-            <p className="text-sm font-semibold tabular-nums">
-              {fmtUsd(quote.computed_total_usd_blue)}
-            </p>
-            <p className="text-xs text-(--color-ink-soft) tabular-nums">
-              {fmtBob(quote.computed_total_bob)}
-            </p>
+            {exchangeMode === "official" ? (
+              <>
+                <p className="text-[10px] uppercase tracking-wider text-(--color-ink-faint) leading-none mb-0.5">
+                  Oficial
+                </p>
+                <p className="text-sm font-semibold tabular-nums">
+                  {fmtUsd(quote.computed_total_usd ?? 0)}
+                </p>
+              </>
+            ) : (
+              <>
+                {exchangeMode === "blue" && (
+                  <p className="text-[10px] uppercase tracking-wider text-(--color-ink-faint) leading-none mb-0.5">
+                    Paralelo
+                  </p>
+                )}
+                <p className="text-sm font-semibold tabular-nums">
+                  {fmtUsd(quote.computed_total_usd_blue ?? 0)}
+                </p>
+              </>
+            )}
+            {(!exchangeMode || exchangeMode === "both") && (
+              <p className="text-xs text-(--color-ink-soft) tabular-nums">
+                {fmtBob(quote.computed_total_bob ?? 0)}
+              </p>
+            )}
+          </div>
+
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {localFavCount > 0 && (
+              <span className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
+                <Heart size={11} fill={isFav ? "currentColor" : "none"} className={isFav ? "text-(--color-rust)" : ""} />
+                {localFavCount}
+              </span>
+            )}
+            {isAdminOrOwner && (quote.reports_count ?? 0) > 0 && (
+              <span className="badge badge-rust text-[10px]">
+                {quote.reports_count} rep.
+              </span>
+            )}
           </div>
 
           <ChevronDown
@@ -344,12 +407,29 @@ export function QuoteAccordionItem({
                 )}
 
                 <QuoteDownloadButton data={exportData} />
+
+                {onToggleFavorite && (
+                  <button
+                    type="button"
+                    onClick={handleToggleFavorite}
+                    disabled={favLoading}
+                    title={isFav ? "Quitar de favoritos" : "Agregar a favoritos"}
+                    className={`btn btn-icon gap-1 ${isFav ? "text-(--color-rust)" : ""}`}
+                  >
+                    {favLoading
+                      ? <Loader2 size={15} className="animate-spin" />
+                      : <Heart size={15} fill={isFav ? "currentColor" : "none"} />}
+                    {localFavCount > 0 && (
+                      <span className="text-xs tabular-nums">{localFavCount}</span>
+                    )}
+                  </button>
+                )}
               </div>
 
               {/* Admin actions */}
               <div className="flex items-center gap-1 border-l border-(--color-line) pl-3">
                 {onReport &&
-                  localStatus === "active" &&
+                  localStatus !== "invalid" &&
                   currentUserId !== quote.created_by && (
                     <button
                       type="button"
@@ -402,6 +482,13 @@ export function QuoteAccordionItem({
                 )}
               </div>
             </div>
+            {expanded && currentUserId && (
+              <QuoteComments
+                quoteId={quote.id}
+                currentUserId={currentUserId}
+                currentUserRole={currentUserRole}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -50,3 +50,49 @@ export async function deleteQuote(quoteId: string) {
   revalidatePath("/cotizaciones");
   return { ok: true };
 }
+
+export async function toggleQuoteFavorite(quoteId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("toggle_quote_favorite", {
+    p_quote_id: quoteId,
+  });
+  if (error) return { error: error.message };
+  const row = (Array.isArray(data) ? data[0] : data) as { favorited: boolean; count: number } | null;
+  return { ok: true, favorited: row?.favorited ?? false, count: row?.count ?? 0 };
+}
+
+export async function addQuoteComment(quoteId: string, body: string, parentId?: string | null) {
+  console.log(
+    quoteId,
+    body,
+    parentId
+  )
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "No autenticado" };
+  const { error } = await supabase.from("quote_comments").insert({
+    quote_id: quoteId,
+    body: body.trim(),
+    parent_id: parentId ?? null,
+    author_id: user.id,
+  });
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function editQuoteComment(id: string, body: string) {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("quote_comments")
+    .update({ body: body.trim(), updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  return { ok: true };
+}
+
+export async function deleteQuoteComment(commentId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_quote_comment", { p_comment_id: commentId });
+  if (error) return { error: error.message };
+  return { ok: true };
+}

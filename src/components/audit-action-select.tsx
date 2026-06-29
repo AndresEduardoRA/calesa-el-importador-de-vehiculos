@@ -48,6 +48,12 @@ export const ACTION_LABELS: Record<LogAction, string> = {
   user_unblocked: "Usuario desbloqueado",
   user_role_changed: "Rol cambiado",
   profile_updated: "Perfil actualizado",
+  // Etiquetas
+  tag_created: "Etiqueta creada",
+  tag_updated: "Etiqueta editada",
+  tag_deleted: "Etiqueta eliminada",
+  lead_tagged: "Etiqueta aplicada",
+  lead_untagged: "Etiqueta removida",
   // Sistema
   login: "Inicio de sesión",
   logout: "Cierre de sesión",
@@ -96,6 +102,10 @@ const GROUPS: { label: string; actions: LogAction[] }[] = [
   {
     label: "Usuarios",
     actions: ["user_blocked", "user_unblocked", "user_role_changed", "profile_updated"],
+  },
+  {
+    label: "Etiquetas",
+    actions: ["tag_created", "tag_updated", "tag_deleted", "lead_tagged", "lead_untagged"],
   },
   {
     label: "Sistema",

@@ -10,7 +10,9 @@ import {
   createVehicle,
   updateVehicle,
 } from "@/app/(app)/configuracion/catalog-actions";
-import type { CatalogCategory, CatalogVehicle } from "@/types/database";
+import type { CatalogCategory, CatalogVehicle, CatalogFuelType } from "@/types/database";
+
+type CustomField = { key: string; value: string };
 
 type VehicleDraft = {
   category_id: string;
@@ -21,10 +23,21 @@ type VehicleDraft = {
   dimensions: string;
   qty_per_40hq: string;
   condition: "" | "new" | "used";
+  year: string;
+  fuel_type: "" | CatalogFuelType;
+  custom_fields: CustomField[];
   note: string;
   is_active: boolean;
   sort_order: string;
 };
+
+function customFieldsFromJson(cf: unknown): CustomField[] {
+  if (!cf || typeof cf !== "object" || Array.isArray(cf)) return [];
+  return Object.entries(cf as Record<string, unknown>).map(([key, value]) => ({
+    key,
+    value: String(value ?? ""),
+  }));
+}
 
 function draftFromVehicle(
   v: CatalogVehicle | null,
@@ -40,6 +53,9 @@ function draftFromVehicle(
     dimensions: v?.dimensions ?? "",
     qty_per_40hq: v?.qty_per_40hq != null ? String(v.qty_per_40hq) : "",
     condition: (v?.condition as "new" | "used" | null) ?? "",
+    year: v?.year != null ? String(v.year) : "",
+    fuel_type: (v?.fuel_type as CatalogFuelType | null) ?? "",
+    custom_fields: customFieldsFromJson(v?.custom_fields),
     note: v?.note ?? "",
     is_active: v?.is_active ?? true,
     sort_order: v?.sort_order != null ? String(v.sort_order) : "0",
@@ -88,6 +104,10 @@ export function CatalogVehicleModal({
       return;
     }
     setSaving(true);
+    const customFieldsObj = draft.custom_fields.length > 0
+      ? Object.fromEntries(draft.custom_fields.filter(f => f.key.trim()).map(f => [f.key.trim(), f.value]))
+      : null;
+
     const payload = {
       category_id: draft.category_id,
       description: draft.description.trim(),
@@ -97,6 +117,9 @@ export function CatalogVehicleModal({
       dimensions: draft.dimensions.trim() || null,
       qty_per_40hq: numOrNull(draft.qty_per_40hq),
       condition: (draft.condition || null) as "new" | "used" | null,
+      year: numOrNull(draft.year),
+      fuel_type: (draft.fuel_type || null) as CatalogFuelType | null,
+      custom_fields: customFieldsObj,
       note: draft.note.trim() || null,
       is_active: draft.is_active,
       sort_order: numOrNull(draft.sort_order) ?? 0,
@@ -203,6 +226,76 @@ export function CatalogVehicleModal({
               className="input tabular text-sm"
             />
           </Field>
+          <Field label="Año">
+            <input
+              type="number"
+              value={draft.year}
+              onChange={(e) => set("year", e.target.value)}
+              className="input tabular text-sm"
+              placeholder="2025"
+            />
+          </Field>
+          <Field label="Combustible">
+            <select
+              value={draft.fuel_type}
+              onChange={(e) => set("fuel_type", e.target.value as VehicleDraft["fuel_type"])}
+              className="select text-sm"
+            >
+              <option value="">—</option>
+              <option value="electric">Eléctrico</option>
+              <option value="hybrid">Híbrido</option>
+              <option value="plugin_hybrid">Híbrido enchufable</option>
+              <option value="gasoline">Gasolina</option>
+              <option value="diesel">Diésel</option>
+              <option value="other">Otro</option>
+            </select>
+          </Field>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-(--color-ink-soft)">
+            Campos adicionales
+          </label>
+          <div className="space-y-1">
+            {draft.custom_fields.map((f, i) => (
+              <div key={i} className="flex gap-1">
+                <input
+                  value={f.key}
+                  onChange={(e) => {
+                    const next = [...draft.custom_fields];
+                    next[i] = { ...next[i], key: e.target.value };
+                    set("custom_fields", next);
+                  }}
+                  placeholder="Clave"
+                  className="input text-sm w-36"
+                />
+                <input
+                  value={f.value}
+                  onChange={(e) => {
+                    const next = [...draft.custom_fields];
+                    next[i] = { ...next[i], value: e.target.value };
+                    set("custom_fields", next);
+                  }}
+                  placeholder="Valor"
+                  className="input text-sm flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={() => set("custom_fields", draft.custom_fields.filter((_, idx) => idx !== i))}
+                  className="btn btn-ghost btn-sm text-(--color-rust) px-2"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => set("custom_fields", [...draft.custom_fields, { key: "", value: "" }])}
+              className="btn btn-ghost btn-sm text-sm"
+            >
+              + Agregar campo
+            </button>
+          </div>
         </div>
 
         <Field label="Nota">

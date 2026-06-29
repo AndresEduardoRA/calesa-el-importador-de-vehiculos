@@ -8,7 +8,6 @@ import {
 } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
-import { normalizeSearch } from "@/lib/utils";
 import type { LeadSafe, Profile, LeadTag } from "@/types/database";
 import { LEAD_ORIGIN_OPTIONS } from "@/lib/lead-origin";
 import {
@@ -50,74 +49,70 @@ export default async function LeadsPage({
   //   .order("sort_order")
   //   .returns<StateRow[]>();
 
-  let query = supabase.from("leads_safe").select("*", { count: "exact" });
+  let leads: LeadSafe[] | null = null;
+  let total = 0;
 
-  // ── Búsqueda ────────────────────────────────────────────────
   if (q) {
-    const trimmedQ = normalizeSearch(q.trim()).replace(/[(),]/g, ""); // evita romper el parser del .or
-    const conditions = [
-      `full_name.ilike.%${trimmedQ}%`,
-      `primary_phone.ilike.%${trimmedQ}%`,
-    ];
-    const numericQ = Number(trimmedQ);
-    if (Number.isInteger(numericQ) && String(numericQ) === trimmedQ) {
-      conditions.push(`creator_seq.eq.${numericQ}`);
+    // Usa RPC search_leads para búsqueda sin acento y con acceso respetado
+    const { data } = await supabase
+      .rpc("search_leads", { p_q: q.trim(), p_limit: PAGE_SIZE });
+    leads = (data as LeadSafe[] | null) ?? [];
+    total = leads.length;
+  } else {
+    let query = supabase.from("leads_safe").select("*", { count: "exact" });
+
+    if (estado) query = query.eq("current_state_id", estado);
+    if (tipo) query = query.eq("type", tipo);
+    if (origen) query = query.eq("origin", origen);
+
+    // ── Filtro: leads fríos (sin contacto en N días) ────────────
+    if (frio) {
+      const days = parseInt(frio, 10);
+      if (!isNaN(days)) {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - days);
+        query = query.or(
+          `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff.toISOString()}`,
+        );
+      }
     }
-    query = query.or(conditions.join(","));
-  }
-  if (estado) query = query.eq("current_state_id", estado);
-  if (tipo) query = query.eq("type", tipo);
-  if (origen) query = query.eq("origin", origen);
 
-  // ── Filtro: leads fríos (sin contacto en N días) ────────────
-  if (frio) {
-    const days = parseInt(frio, 10);
-    if (!isNaN(days)) {
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - days);
-      query = query.or(
-        `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff.toISOString()}`,
-      );
+    // ── Ordenamiento ─────────────────────────────────────────────
+    switch (orden) {
+      case "reciente":
+        query = query.order("created_at", { ascending: false });
+        break;
+      case "antiguo":
+        query = query.order("created_at", { ascending: true });
+        break;
+      case "ultimo_contacto":
+        query = query.order("last_follow_up_at", {
+          ascending: false,
+          nullsFirst: false,
+        });
+        break;
+      case "sin_contacto":
+        query = query.order("last_follow_up_at", {
+          ascending: true,
+          nullsFirst: true,
+        });
+        break;
+      case "numero":
+        query = query.order("creator_seq", { ascending: true });
+        break;
+      default:
+        query = query.order("last_follow_up_at", {
+          ascending: false,
+          nullsFirst: false,
+        });
     }
-  }
 
-  // ── Ordenamiento ─────────────────────────────────────────────
-  switch (orden) {
-    case "reciente":
-      query = query.order("created_at", { ascending: false });
-      break;
-    case "antiguo":
-      query = query.order("created_at", { ascending: true });
-      break;
-    case "ultimo_contacto":
-      query = query.order("last_follow_up_at", {
-        ascending: false,
-        nullsFirst: false,
-      });
-      break;
-    case "sin_contacto":
-      // Primero los que nunca se contactaron, luego los más fríos
-      query = query.order("last_follow_up_at", {
-        ascending: true,
-        nullsFirst: true,
-      });
-      break;
-    case "numero":
-      query = query.order("creator_seq", { ascending: true });
-      break;
-    default:
-      // Default: último contacto descendente (comportamiento original)
-      query = query.order("last_follow_up_at", {
-        ascending: false,
-        nullsFirst: false,
-      });
+    const { data, count } = await query
+      .range(from, to)
+      .returns<LeadSafe[]>();
+    leads = data ?? [];
+    total = count ?? 0;
   }
-
-  const { data: leads, count } = await query
-    .range(from, to)
-    .returns<LeadSafe[]>();
-  // const stateById = new Map((states ?? []).map((st) => [st.id, st]));
-  const total = count ?? 0;
 
   // Batch fetches for drawer previews
   const leadIds = (leads ?? []).map((l) => l.id);
@@ -223,6 +218,7 @@ export default async function LeadsPage({
             param: "tipo",
             label: "Tipo",
             options: [
+              { value: "lead", label: "Lead" },
               { value: "prospect", label: "Prospecto" },
               { value: "client", label: "Cliente" },
             ],

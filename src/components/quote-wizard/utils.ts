@@ -26,6 +26,7 @@ export function makeDefaults(s: AppSettings): WizardDefaults {
     policy_storage: d.policy_storage,
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
+    participation_guarantee_percent: d.participation_guarantee_percent,
   };
 }
 
@@ -61,6 +62,8 @@ export function initState(s: AppSettings): WizardState {
     policy_storage: d.policy_storage,
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
+    participation_guarantee_percent: d.participation_guarantee_percent,
+    showParticipationGuarantee: true,
     leadId: "",
     kind: "preliminary",
     invoice_number: "",
@@ -101,6 +104,7 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
     policy_gas_and_sao: hasPolicy ? s.policy_gas_and_sao : 0,
     policy_sales_invoice: hasPolicy ? s.policy_sales_invoice : 0,
     policy_storage: hasPolicy ? s.policy_storage : 0,
+    participation_guarantee_percent: s.participation_guarantee_percent,
   };
 }
 

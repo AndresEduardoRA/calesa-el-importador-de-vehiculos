@@ -33,7 +33,12 @@ export type QuoteWithLinks = {
   computed_total_usd: number | null;
   computed_total_bob: number | null;
   computed_total_usd_blue: number | null;
+  computed_total_unified?: number | null;
+  unified_dollar?: number;
   participation_guarantee: number | null;
+  show_participation_guarantee?: boolean | null;
+  favorites_count?: number;
+  reports_count?: number;
   constants_snapshot: Record<string, unknown> | null;
   import_source: string;
   china_snapshot: Record<string, unknown> | null;
@@ -80,7 +85,10 @@ export type QuoteWithLinks = {
 };
 
 /** Convierte un QuoteWithLinks al formato que necesita QuoteExportCard. */
-export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
+export function buildExportData(
+  quote: QuoteWithLinks,
+  exchangeMode?: "official" | "blue" | "unified" | "both",
+): QuoteExportData {
   const snap = quote.constants_snapshot;
   const vehicleType =
     typeof snap?.["vehicle_type"] === "string" ? snap["vehicle_type"] : undefined;
@@ -116,6 +124,11 @@ export function buildExportData(quote: QuoteWithLinks): QuoteExportData {
     computed_tax_iva: quote.computed_tax_iva ?? 0,
     computed_total_usd_blue: quote.computed_total_usd_blue ?? 0,
     computed_total_bob: quote.computed_total_bob ?? 0,
+    computed_total_usd: quote.computed_total_usd ?? 0,
+    computed_total_unified: quote.computed_total_unified ?? 0,
+    exchangeMode,
+    garantiaValue: quote.participation_guarantee ?? 0,
+    showParticipationGuarantee: quote.show_participation_guarantee ?? true,
   });
 }
 

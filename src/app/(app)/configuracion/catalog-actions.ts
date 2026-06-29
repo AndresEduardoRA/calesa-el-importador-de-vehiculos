@@ -77,9 +77,9 @@ type VehiclePayload = {
   dimensions?: string | null;
   qty_per_40hq?: number | null;
   condition?: "new" | "used" | null;
-  image_url?: string | null;
-  image_url_2?: string | null;
-  image_url_3?: string | null;
+  year?: number | null;
+  fuel_type?: "gasoline" | "hybrid" | "plugin_hybrid" | "diesel" | "electric" | "other" | null;
+  custom_fields?: Record<string, string> | null;
   note?: string | null;
   is_active?: boolean;
   sort_order?: number;
@@ -100,9 +100,9 @@ export async function createVehicle(payload: VehiclePayload) {
       dimensions: payload.dimensions ?? null,
       qty_per_40hq: payload.qty_per_40hq ?? null,
       condition: payload.condition ?? null,
-      image_url: payload.image_url ?? null,
-      image_url_2: payload.image_url_2 ?? null,
-      image_url_3: payload.image_url_3 ?? null,
+      year: payload.year ?? null,
+      fuel_type: payload.fuel_type ?? null,
+      custom_fields: payload.custom_fields ?? null,
       note: payload.note ?? null,
       is_active: payload.is_active ?? true,
       sort_order: payload.sort_order ?? 0,
@@ -137,6 +137,47 @@ export async function deleteVehicle(id: string) {
   const { error } = await supabase.from("catalog_vehicles").delete().eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/configuracion");
+  revalidatePath("/catalogo-china");
+  return { ok: true };
+}
+
+// ── Imágenes de vehículos de catálogo ────────────────────────────────────────
+
+export async function addCatalogImage(vehicleId: string, url: string, sortOrder: number) {
+  await requireRole("admin", "owner");
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("catalog_vehicle_images").insert({
+    catalog_vehicle_id: vehicleId,
+    url,
+    sort_order: sortOrder,
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/catalogo-china");
+  return { ok: true };
+}
+
+export async function deleteCatalogImage(id: string) {
+  await requireRole("admin", "owner");
+  const supabase = await createClient();
+
+  const { error } = await supabase.from("catalog_vehicle_images").delete().eq("id", id);
+  if (error) return { error: error.message };
+  revalidatePath("/catalogo-china");
+  return { ok: true };
+}
+
+export async function reorderCatalogImages(updates: { id: string; sort_order: number }[]) {
+  await requireRole("admin", "owner");
+  const supabase = await createClient();
+
+  const results = await Promise.all(
+    updates.map(({ id, sort_order }) =>
+      supabase.from("catalog_vehicle_images").update({ sort_order }).eq("id", id),
+    ),
+  );
+  const err = results.find((r) => r.error);
+  if (err?.error) return { error: err.error.message };
   revalidatePath("/catalogo-china");
   return { ok: true };
 }
