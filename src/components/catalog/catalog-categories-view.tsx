@@ -177,7 +177,7 @@ function CategoryCard({
   return (
     <div className="card overflow-hidden">
       <Link
-        href={`/catalogo/${category.id}`}
+        href={`/catalogo-china/${category.id}`}
         className="flex items-center gap-3 p-4 transition-colors hover:bg-(--color-surface-2)"
       >
         <div className="min-w-0 flex-1">

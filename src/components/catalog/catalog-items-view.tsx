@@ -113,7 +113,7 @@ export function CatalogItemsView({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((v) => (
           <div key={v.id} className="card flex flex-col gap-3 p-4">
-            <Link href={`/catalogo/items/${v.id}`} className="min-w-0">
+            <Link href={`/catalogo-china/items/${v.id}`} className="min-w-0">
               <p className="truncate font-medium hover:text-(--color-copper)">
                 {v.description}
               </p>

@@ -38,7 +38,7 @@ export default async function CatalogItemDetailPage({
   return (
     <div className="space-y-6">
       <BackLink
-        href={`/catalogo/${vehicle.category_id}`}
+        href={`/catalogo-china/${vehicle.category_id}`}
         label={category?.name ?? "Catálogo"}
       />
       <PageHeader kicker="China · Vehículo" title={vehicle.description} />

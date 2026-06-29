@@ -30,7 +30,7 @@ export function CatalogItemDetail({
     const res = await deleteVehicle(vehicle.id);
     if (res.error) return toast.error(res.error);
     toast.success("Vehículo eliminado");
-    router.push(`/catalogo/${vehicle.category_id}`);
+    router.push(`/catalogo-china/${vehicle.category_id}`);
   }
 
   const rows: { label: string; value: string }[] = [
