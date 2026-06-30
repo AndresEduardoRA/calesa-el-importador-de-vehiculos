@@ -38,6 +38,13 @@ CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA "extensions";
 
 
 
+CREATE EXTENSION IF NOT EXISTS "pg_trgm" WITH SCHEMA "extensions";
+
+
+
+
+
+
 CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA "extensions";
 
 
@@ -64,6 +71,19 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
 
 
 
+
+
+CREATE TYPE "public"."catalog_fuel_type" AS ENUM (
+    'gasoline',
+    'hybrid',
+    'plugin_hybrid',
+    'diesel',
+    'electric',
+    'other'
+);
+
+
+ALTER TYPE "public"."catalog_fuel_type" OWNER TO "postgres";
 
 
 CREATE TYPE "public"."event_visibility" AS ENUM (
@@ -109,7 +129,23 @@ CREATE TYPE "public"."follow_up_visibility" AS ENUM (
 ALTER TYPE "public"."follow_up_visibility" OWNER TO "postgres";
 
 
+CREATE TYPE "public"."lead_origin" AS ENUM (
+    'facebook',
+    'instagram',
+    'tiktok',
+    'x',
+    'whatsapp',
+    'youtube',
+    'referido',
+    'paracaidista'
+);
+
+
+ALTER TYPE "public"."lead_origin" OWNER TO "postgres";
+
+
 CREATE TYPE "public"."lead_type" AS ENUM (
+    'lead',
     'prospect',
     'client'
 );
@@ -624,7 +660,7 @@ end; $$;
 ALTER FUNCTION "public"."confirm_reservation"("p_reservation_id" "uuid", "p_create_payment" boolean) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text", "p_origin" "text" DEFAULT NULL::"text") RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."create_lead"("p_full_name" "text", "p_primary_phone" "text", "p_type" "public"."lead_type" DEFAULT 'lead'::"public"."lead_type", "p_address" "text" DEFAULT NULL::"text", "p_age" integer DEFAULT NULL::integer, "p_notes" "text" DEFAULT NULL::"text", "p_city" "text" DEFAULT NULL::"text", "p_country" "text" DEFAULT 'Bolivia'::"text", "p_gender" "text" DEFAULT NULL::"text", "p_origin" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
 declare
@@ -640,7 +676,7 @@ begin
   if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;
 
   if p_origin is not null and p_origin not in
-     ('facebook','instagram','tiktok','x','whatsapp','youtube') then
+     ('facebook','instagram','tiktok','x','whatsapp','youtube','referido','paracaidista') then
     raise exception 'Origen inválido: %', p_origin;
   end if;
 
@@ -652,7 +688,8 @@ begin
     insert into public.leads
       (full_name, primary_phone, type, address, age, notes, city, country, gender, origin, created_by)
     values
-      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender, p_origin, v_caller)
+      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender,
+       p_origin::public.lead_origin, v_caller)
     returning * into v_new_lead;
   exception when unique_violation then
     select * into v_existing from public.leads
@@ -832,6 +869,27 @@ $$;
 ALTER FUNCTION "public"."delete_quote"("p_quote_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_c public.quote_comments; v_role user_role := public.get_my_role();
+begin
+  if auth.uid() is null then raise exception 'No autenticado'; end if;
+  select * into v_c from public.quote_comments where id = p_comment_id;
+  if not found then raise exception 'Comentario no encontrado'; end if;
+  if v_c.author_id <> auth.uid() and v_role not in ('admin','owner') then
+    raise exception 'Sin permiso para eliminar este comentario';
+  end if;
+
+  update public.quote_comments
+     set is_deleted = true, deleted_by = auth.uid(), deleted_at = now(), body = ''
+   where id = p_comment_id;
+end; $$;
+
+
+ALTER FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -861,6 +919,16 @@ end; $$;
 
 
 ALTER FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."f_unaccent"("text") RETURNS "text"
+    LANGUAGE "sql" IMMUTABLE STRICT PARALLEL SAFE
+    AS $_$
+  select public.unaccent('public.unaccent'::regdictionary, $1)
+$_$;
+
+
+ALTER FUNCTION "public"."f_unaccent"("text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."get_analytics"("p_from" timestamp with time zone DEFAULT ("now"() - '30 days'::interval), "p_to" timestamp with time zone DEFAULT "now"()) RETURNS "jsonb"
@@ -1053,6 +1121,28 @@ $$;
 
 
 ALTER FUNCTION "public"."get_registration_open"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."get_vehicle_estimate"("p_vehicle_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    AS $$
+  select jsonb_build_object(
+    'quote_id',       q.id,
+    'kind',           q.kind,
+    'total_usd',      q.computed_total_usd,
+    'total_usd_blue', q.computed_total_usd_blue,
+    'total_bob',      q.computed_total_bob,
+    'total_unified',  q.computed_total_unified,
+    'created_at',     q.created_at
+  )
+  from public.quotes q
+  where q.vehicle_id = p_vehicle_id and q.status = 'active'
+  order by q.created_at desc
+  limit 1;
+$$;
+
+
+ALTER FUNCTION "public"."get_vehicle_estimate"("p_vehicle_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
@@ -1804,25 +1894,24 @@ CREATE OR REPLACE FUNCTION "public"."report_quote"("p_quote_id" "uuid", "p_reaso
 declare v_quote public.quotes; v_admin record;
 begin
   if auth.uid() is null then raise exception 'No autenticado'; end if;
-
   select * into v_quote from public.quotes where id = p_quote_id;
   if not found then raise exception 'Cotización no encontrada'; end if;
 
-  update public.quotes
-     set status='reported', reported_by=auth.uid(), reported_at=now(), report_reason=p_reason
-   where id = p_quote_id;
+  begin
+    insert into public.quote_reports (quote_id, reporter_id, reason)
+    values (p_quote_id, auth.uid(), p_reason);
+  exception when unique_violation then
+    raise exception 'Ya reportaste esta cotización';
+  end;
 
-  -- admins y owner
   for v_admin in
     select id from public.profiles where role in ('admin','owner') and is_active and not is_blocked
   loop
     insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)
     values (v_admin.id, 'general', 'Cotización reportada',
-            coalesce('Motivo: ' || p_reason, 'Una cotización fue reportada.'),
-            'quotes', p_quote_id);
+            coalesce('Motivo: ' || p_reason, 'Una cotización fue reportada.'), 'quotes', p_quote_id);
   end loop;
 
-  -- creador de la cotización (si no es quien reporta ni un admin/owner ya avisado)
   if v_quote.created_by is distinct from auth.uid()
      and not exists (select 1 from public.profiles
                      where id = v_quote.created_by and role in ('admin','owner')) then
@@ -1863,6 +1952,130 @@ $$;
 
 
 ALTER FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid") OWNER TO "postgres";
+
+SET default_tablespace = '';
+
+SET default_table_access_method = "heap";
+
+
+CREATE TABLE IF NOT EXISTS "public"."lead_advisors" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "advisor_id" "uuid" NOT NULL,
+    "access_type" "text" NOT NULL,
+    "shared_by" "uuid",
+    "acquired_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "revoked_at" timestamp with time zone,
+    "revoked_by" "uuid",
+    CONSTRAINT "lead_advisors_access_type_check" CHECK (("access_type" = ANY (ARRAY['owner'::"text", 'shared'::"text", 'inactivity'::"text"])))
+);
+
+
+ALTER TABLE "public"."lead_advisors" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_advisors" IS 'Controla qué asesores tienen acceso a qué leads y cómo lo obtuvieron';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."leads" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "full_name" "text" NOT NULL,
+    "primary_phone" "text" NOT NULL,
+    "type" "public"."lead_type" DEFAULT 'lead'::"public"."lead_type" NOT NULL,
+    "address" "text",
+    "age" integer,
+    "notes" "text",
+    "portal_password_hash" "text",
+    "portal_password_expires_at" timestamp with time zone,
+    "created_by" "uuid" NOT NULL,
+    "last_follow_up_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    "creator_seq" integer,
+    "city" "text",
+    "country" "text" DEFAULT 'Bolivia'::"text",
+    "gender" "text",
+    "origin" "public"."lead_origin",
+    CONSTRAINT "leads_gender_check" CHECK ((("gender" IS NULL) OR ("gender" = ANY (ARRAY['female'::"text", 'male'::"text", 'other'::"text", 'unspecified'::"text"]))))
+);
+
+
+ALTER TABLE "public"."leads" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."leads" IS 'Leads: prospectos y clientes';
+
+
+
+COMMENT ON COLUMN "public"."leads"."primary_phone" IS 'Teléfono principal. SIEMPRE usar leads_safe o get_lead_phone() en el cliente, nunca exponer directo.';
+
+
+
+COMMENT ON COLUMN "public"."leads"."creator_seq" IS 'Número secuencial del lead por asesor creador (created_by), por orden de creación. Estable; puede tener huecos si se borran leads.';
+
+
+
+COMMENT ON COLUMN "public"."leads"."city" IS 'Ciudad del lead';
+
+
+
+COMMENT ON COLUMN "public"."leads"."country" IS 'País del lead (default Bolivia)';
+
+
+
+COMMENT ON COLUMN "public"."leads"."gender" IS 'female | male | other | unspecified';
+
+
+
+COMMENT ON COLUMN "public"."leads"."origin" IS 'Red social de origen del lead: facebook | instagram | tiktok | x | whatsapp | youtube. NULL = sin especificar.';
+
+
+
+CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
+ SELECT "id",
+    "full_name",
+    "public"."get_lead_phone"("id") AS "primary_phone",
+    (EXISTS ( SELECT 1
+           FROM "public"."lead_advisors" "la"
+          WHERE (("la"."lead_id" = "l"."id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL)))) AS "phone_visible",
+    "type",
+    "address",
+    "age",
+    "notes",
+    "created_by",
+    "last_follow_up_at",
+    "created_at",
+    "updated_at",
+    "creator_seq",
+    "city",
+    "country",
+    "gender",
+    "origin"
+   FROM "public"."leads" "l"
+  WHERE ("deleted_at" IS NULL);
+
+
+ALTER VIEW "public"."leads_safe" OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer DEFAULT 20) RETURNS SETOF "public"."leads_safe"
+    LANGUAGE "sql" STABLE
+    AS $$
+  select *
+  from public.leads_safe
+  where p_q is not null and btrim(p_q) <> ''
+    and (
+      public.f_unaccent(lower("full_name"))            like '%' || public.f_unaccent(lower(p_q)) || '%'
+      or public.f_unaccent(lower(coalesce("city",''))) like '%' || public.f_unaccent(lower(p_q)) || '%'
+    )
+  order by "full_name"
+  limit greatest(1, least(coalesce(p_limit, 20), 100));
+$$;
+
+
+ALTER FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") RETURNS "uuid"
@@ -1906,6 +2119,19 @@ end; $$;
 ALTER FUNCTION "public"."seed_pipeline_on_profile"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."set_comment_author"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+begin
+  new.author_id := coalesce(new.author_id, auth.uid());
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_comment_author"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."set_payment_refund"("p_payment_id" "uuid", "p_refund_status" "text", "p_amount_usd" numeric DEFAULT NULL::numeric, "p_amount_bob" numeric DEFAULT NULL::numeric, "p_method" "public"."payment_method" DEFAULT NULL::"public"."payment_method", "p_reference" "text" DEFAULT NULL::"text", "p_reason" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -1944,27 +2170,20 @@ CREATE OR REPLACE FUNCTION "public"."set_quote_status"("p_quote_id" "uuid", "p_s
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
-DECLARE
+declare
   v_uid  uuid := auth.uid();
   v_role text;
-BEGIN
-  SELECT role INTO v_role FROM profiles WHERE id = v_uid;
-
-  IF v_role NOT IN ('owner', 'admin') THEN
-    RAISE EXCEPTION 'sin permiso para cambiar estado de cotización';
-  END IF;
-
-  IF p_status NOT IN ('active', 'hidden', 'invalid') THEN
-    RAISE EXCEPTION 'estado inválido: %', p_status;
-  END IF;
-
-  UPDATE quotes SET status = p_status, updated_at = now()
-  WHERE id = p_quote_id;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'cotización no encontrada';
-  END IF;
-END;
+begin
+  select role into v_role from profiles where id = v_uid;
+  if v_role not in ('owner', 'admin') then
+    raise exception 'sin permiso para cambiar estado de cotización';
+  end if;
+  if p_status not in ('active', 'invalid') then
+    raise exception 'estado inválido: %', p_status;
+  end if;
+  update quotes set status = p_status, updated_at = now() where id = p_quote_id;
+  if not found then raise exception 'cotización no encontrada'; end if;
+end;
 $$;
 
 
@@ -2078,6 +2297,83 @@ $$;
 
 
 ALTER FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."tg_quote_favorites_count"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    update public.quotes set favorites_count = favorites_count + 1 where id = new.quote_id;
+    return new;
+  elsif tg_op = 'DELETE' then
+    update public.quotes set favorites_count = greatest(0, favorites_count - 1) where id = old.quote_id;
+    return old;
+  end if;
+  return null;
+end; $$;
+
+
+ALTER FUNCTION "public"."tg_quote_favorites_count"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."tg_quote_reports_apply"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_qid uuid; v_count int;
+begin
+  v_qid := coalesce(new.quote_id, old.quote_id);
+  select count(*) into v_count from public.quote_reports where quote_id = v_qid;
+
+  if v_count >= 3 then
+    update public.quotes set reports_count = v_count, status = 'invalid' where id = v_qid;
+  else
+    update public.quotes
+       set reports_count = v_count,
+           status = case when status = 'active' and v_count > 0 then 'reported' else status end
+     where id = v_qid;
+  end if;
+
+  if tg_op = 'INSERT' then
+    -- keep legacy single-report columns pointing at the latest report (for display)
+    update public.quotes
+       set reported_by = new.reporter_id, reported_at = now(), report_reason = new.reason
+     where id = v_qid;
+    return new;
+  end if;
+  return old;
+end; $$;
+
+
+ALTER FUNCTION "public"."tg_quote_reports_apply"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    AS $$
+declare v_uid uuid := auth.uid(); v_exists boolean; v_count int;
+begin
+  if v_uid is null then raise exception 'No autenticado'; end if;
+  if not exists (select 1 from public.quotes where id = p_quote_id) then
+    raise exception 'Cotización no encontrada';
+  end if;
+
+  select exists(select 1 from public.quote_favorites where quote_id = p_quote_id and user_id = v_uid)
+    into v_exists;
+
+  if v_exists then
+    delete from public.quote_favorites where quote_id = p_quote_id and user_id = v_uid;
+  else
+    insert into public.quote_favorites (quote_id, user_id) values (p_quote_id, v_uid)
+    on conflict (quote_id, user_id) do nothing;
+  end if;
+
+  select favorites_count into v_count from public.quotes where id = p_quote_id;
+  return jsonb_build_object('favorited', not v_exists, 'count', coalesce(v_count, 0));
+end; $$;
+
+
+ALTER FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."transfer_lead_ownership"("p_lead_id" "uuid", "p_to_advisor_id" "uuid") RETURNS "jsonb"
@@ -2359,12 +2655,20 @@ declare v_role user_role := public.get_my_role();
 begin
   if v_role not in ('admin','owner') then raise exception 'Sin permisos'; end if;
 
+  if p_constants ? 'quote_exchange_mode'
+     and (p_constants->>'quote_exchange_mode') not in ('official','blue','unified','both') then
+    raise exception 'Modo de cambio inválido: %', p_constants->>'quote_exchange_mode';
+  end if;
+
   update public.app_settings set
     quote_commission                 = coalesce((p_constants->>'quote_commission')::numeric,                 quote_commission),
     quote_documentation              = coalesce((p_constants->>'quote_documentation')::numeric,              quote_documentation),
     quote_hybrid_export_cost         = coalesce((p_constants->>'quote_hybrid_export_cost')::numeric,         quote_hybrid_export_cost),
     quote_official_dollar            = coalesce((p_constants->>'quote_official_dollar')::numeric,            quote_official_dollar),
     quote_blue_dollar                = coalesce((p_constants->>'quote_blue_dollar')::numeric,                quote_blue_dollar),
+    quote_unified_dollar             = coalesce((p_constants->>'quote_unified_dollar')::numeric,             quote_unified_dollar),
+    quote_exchange_mode              = coalesce(p_constants->>'quote_exchange_mode',                         quote_exchange_mode),
+    quote_participation_guarantee_percent = coalesce((p_constants->>'quote_participation_guarantee_percent')::numeric, quote_participation_guarantee_percent),
     quote_fees_percent               = coalesce((p_constants->>'quote_fees_percent')::numeric,               quote_fees_percent),
     quote_transfer_percent           = coalesce((p_constants->>'quote_transfer_percent')::numeric,           quote_transfer_percent),
     quote_gasoline_dp_factor         = coalesce((p_constants->>'quote_gasoline_dp_factor')::numeric,         quote_gasoline_dp_factor),
@@ -2399,44 +2703,6 @@ end; $$;
 ALTER FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) RETURNS "void"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    AS $$
-declare
-  v_caller_role user_role := public.get_my_role();
-  v_creator     uuid;
-begin
-  if auth.uid() is null then
-    raise exception 'No autenticado';
-  end if;
-
-  if (select is_blocked from public.profiles where id = auth.uid()) then
-    raise exception 'Usuario bloqueado';
-  end if;
-
-  select created_by into v_creator
-    from public.vehicles
-    where id = p_vehicle_id and deleted_at is null;
-
-  if not found then
-    raise exception 'Vehículo no encontrado';
-  end if;
-
-  if v_caller_role not in ('admin', 'owner', 'advisor') and v_creator <> auth.uid() then
-    raise exception 'Sin permiso para editar este vehículo';
-  end if;
-
-  update public.vehicles
-    set price      = p_price,
-        updated_by = auth.uid()
-    where id = p_vehicle_id;
-end;
-$$;
-
-
-ALTER FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") RETURNS "jsonb"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     AS $$
@@ -2450,10 +2716,6 @@ $$;
 
 
 ALTER FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") OWNER TO "postgres";
-
-SET default_tablespace = '';
-
-SET default_table_access_method = "heap";
 
 
 CREATE TABLE IF NOT EXISTS "public"."app_settings" (
@@ -2490,6 +2752,10 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "quote_china_ga_percent" numeric(8,6) DEFAULT 0 NOT NULL,
     "quote_china_iva_percent" numeric(8,6) DEFAULT 0.1494 NOT NULL,
     "quote_china_ice_percent" numeric(8,6) DEFAULT 0 NOT NULL,
+    "quote_exchange_mode" "text" DEFAULT 'both'::"text" NOT NULL,
+    "quote_unified_dollar" numeric(10,4) DEFAULT 6.97 NOT NULL,
+    "quote_participation_guarantee_percent" numeric(8,6) DEFAULT 0.15 NOT NULL,
+    CONSTRAINT "app_settings_exchange_mode_chk" CHECK (("quote_exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"]))),
     CONSTRAINT "singleton" CHECK (("id" = 1))
 );
 
@@ -2534,6 +2800,18 @@ COMMENT ON COLUMN "public"."app_settings"."quote_china_iva_percent" IS 'China: I
 
 
 COMMENT ON COLUMN "public"."app_settings"."quote_china_ice_percent" IS 'China: ICE %. Default 0.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_exchange_mode" IS 'Modo de tipo de cambio de referencia para el frontend: official | blue | both.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_unified_dollar" IS 'Tipo de cambio único (unificado) usado cuando el modo es unified/both.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_participation_guarantee_percent" IS 'Porcentaje por defecto de garantía de participación (USA). Base = auction. Default 0.15.';
 
 
 
@@ -2595,6 +2873,22 @@ COMMENT ON TABLE "public"."catalog_categories" IS 'Categorías del catálogo de 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."catalog_vehicle_images" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "catalog_vehicle_id" "uuid" NOT NULL,
+    "url" "text" NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."catalog_vehicle_images" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."catalog_vehicle_images" IS 'Imágenes (múltiples, ordenadas) de cada vehículo del catálogo China.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."catalog_vehicles" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "category_id" "uuid" NOT NULL,
@@ -2605,9 +2899,6 @@ CREATE TABLE IF NOT EXISTS "public"."catalog_vehicles" (
     "dimensions" "text",
     "qty_per_40hq" integer,
     "condition" "text",
-    "image_url" "text",
-    "image_url_2" "text",
-    "image_url_3" "text",
     "note" "text",
     "is_active" boolean DEFAULT true NOT NULL,
     "sort_order" integer DEFAULT 0 NOT NULL,
@@ -2615,8 +2906,12 @@ CREATE TABLE IF NOT EXISTS "public"."catalog_vehicles" (
     "updated_by" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "year" integer,
+    "fuel_type" "public"."catalog_fuel_type",
+    "custom_fields" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     CONSTRAINT "catalog_vehicles_condition_chk" CHECK ((("condition" IS NULL) OR ("condition" = ANY (ARRAY['new'::"text", 'used'::"text"])))),
-    CONSTRAINT "catalog_vehicles_desc_not_empty" CHECK (("btrim"("description") <> ''::"text"))
+    CONSTRAINT "catalog_vehicles_desc_not_empty" CHECK (("btrim"("description") <> ''::"text")),
+    CONSTRAINT "catalog_vehicles_year_chk" CHECK ((("year" IS NULL) OR (("year" >= 1900) AND ("year" <= 2100))))
 );
 
 
@@ -2628,6 +2923,18 @@ COMMENT ON TABLE "public"."catalog_vehicles" IS 'Vehículos del catálogo China 
 
 
 COMMENT ON COLUMN "public"."catalog_vehicles"."condition" IS 'new | used (nuevo | usado). NULL = sin especificar.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."year" IS 'Año del modelo (opcional).';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."fuel_type" IS 'gasoline | hybrid | plugin_hybrid | diesel | electric | other.';
+
+
+
+COMMENT ON COLUMN "public"."catalog_vehicles"."custom_fields" IS 'Campos personalizados libres { etiqueta: valor }.';
 
 
 
@@ -2702,26 +3009,6 @@ COMMENT ON TABLE "public"."follow_ups" IS 'Seguimientos y recordatorios de leads
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."lead_advisors" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "lead_id" "uuid" NOT NULL,
-    "advisor_id" "uuid" NOT NULL,
-    "access_type" "text" NOT NULL,
-    "shared_by" "uuid",
-    "acquired_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "revoked_at" timestamp with time zone,
-    "revoked_by" "uuid",
-    CONSTRAINT "lead_advisors_access_type_check" CHECK (("access_type" = ANY (ARRAY['owner'::"text", 'shared'::"text", 'inactivity'::"text"])))
-);
-
-
-ALTER TABLE "public"."lead_advisors" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."lead_advisors" IS 'Controla qué asesores tienen acceso a qué leads y cómo lo obtuvieron';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."lead_phones" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "lead_id" "uuid" NOT NULL,
@@ -2769,89 +3056,6 @@ ALTER TABLE "public"."lead_tags" OWNER TO "postgres";
 
 COMMENT ON TABLE "public"."lead_tags" IS 'Etiquetas personales de cada asesor (owner_id). Catálogo privado por usuario, con color.';
 
-
-
-CREATE TABLE IF NOT EXISTS "public"."leads" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "full_name" "text" NOT NULL,
-    "primary_phone" "text" NOT NULL,
-    "type" "public"."lead_type" DEFAULT 'prospect'::"public"."lead_type" NOT NULL,
-    "address" "text",
-    "age" integer,
-    "notes" "text",
-    "portal_password_hash" "text",
-    "portal_password_expires_at" timestamp with time zone,
-    "created_by" "uuid" NOT NULL,
-    "last_follow_up_at" timestamp with time zone,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "deleted_at" timestamp with time zone,
-    "creator_seq" integer,
-    "city" "text",
-    "country" "text" DEFAULT 'Bolivia'::"text",
-    "gender" "text",
-    "origin" "text",
-    CONSTRAINT "leads_gender_check" CHECK ((("gender" IS NULL) OR ("gender" = ANY (ARRAY['female'::"text", 'male'::"text", 'other'::"text", 'unspecified'::"text"])))),
-    CONSTRAINT "leads_origin_check" CHECK ((("origin" IS NULL) OR ("origin" = ANY (ARRAY['facebook'::"text", 'instagram'::"text", 'tiktok'::"text", 'x'::"text", 'whatsapp'::"text", 'youtube'::"text"]))))
-);
-
-
-ALTER TABLE "public"."leads" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."leads" IS 'Leads: prospectos y clientes';
-
-
-
-COMMENT ON COLUMN "public"."leads"."primary_phone" IS 'Teléfono principal. SIEMPRE usar leads_safe o get_lead_phone() en el cliente, nunca exponer directo.';
-
-
-
-COMMENT ON COLUMN "public"."leads"."creator_seq" IS 'Número secuencial del lead por asesor creador (created_by), por orden de creación. Estable; puede tener huecos si se borran leads.';
-
-
-
-COMMENT ON COLUMN "public"."leads"."city" IS 'Ciudad del lead';
-
-
-
-COMMENT ON COLUMN "public"."leads"."country" IS 'País del lead (default Bolivia)';
-
-
-
-COMMENT ON COLUMN "public"."leads"."gender" IS 'female | male | other | unspecified';
-
-
-
-COMMENT ON COLUMN "public"."leads"."origin" IS 'Red social de origen del lead: facebook | instagram | tiktok | x | whatsapp | youtube. NULL = sin especificar.';
-
-
-
-CREATE OR REPLACE VIEW "public"."leads_safe" WITH ("security_invoker"='true') AS
- SELECT "id",
-    "full_name",
-    "public"."get_lead_phone"("id") AS "primary_phone",
-    (EXISTS ( SELECT 1
-           FROM "public"."lead_advisors" "la"
-          WHERE (("la"."lead_id" = "l"."id") AND ("la"."advisor_id" = "auth"."uid"()) AND ("la"."revoked_at" IS NULL)))) AS "phone_visible",
-    "type",
-    "address",
-    "age",
-    "notes",
-    "created_by",
-    "last_follow_up_at",
-    "created_at",
-    "updated_at",
-    "creator_seq",
-    "city",
-    "country",
-    "gender",
-    "origin"
-   FROM "public"."leads" "l"
-  WHERE ("deleted_at" IS NULL);
-
-
-ALTER VIEW "public"."leads_safe" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."notifications" (
@@ -3070,6 +3274,59 @@ COMMENT ON TABLE "public"."push_subscriptions" IS 'Suscripciones Web Push por us
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."quote_comments" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "quote_id" "uuid" NOT NULL,
+    "parent_id" "uuid",
+    "author_id" "uuid" NOT NULL,
+    "body" "text" NOT NULL,
+    "is_deleted" boolean DEFAULT false NOT NULL,
+    "deleted_by" "uuid",
+    "deleted_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "quote_comments_body_not_empty" CHECK (("is_deleted" OR ("btrim"("body") <> ''::"text")))
+);
+
+
+ALTER TABLE "public"."quote_comments" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_comments" IS 'Comentarios de cotizaciones con anidamiento infinito (parent_id). Soft delete conserva el hilo.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."quote_favorites" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "quote_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."quote_favorites" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_favorites" IS 'Favoritos de cotizaciones por usuario interno. El conteo vive en quotes.favorites_count.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."quote_reports" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "quote_id" "uuid" NOT NULL,
+    "reporter_id" "uuid" NOT NULL,
+    "reason" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."quote_reports" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_reports" IS 'Reportes únicos por usuario. 3 reportes => quotes.status = invalid (vía trigger).';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "vehicle_id" "uuid",
@@ -3117,9 +3374,15 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "import_source" "text" DEFAULT 'usa'::"text" NOT NULL,
     "catalog_vehicle_id" "uuid",
     "china_snapshot" "jsonb",
+    "unified_dollar" numeric(10,4) DEFAULT 0 NOT NULL,
+    "computed_total_unified" numeric(14,2),
+    "participation_guarantee_percent" numeric(8,6) DEFAULT 0.15 NOT NULL,
+    "favorites_count" integer DEFAULT 0 NOT NULL,
+    "reports_count" integer DEFAULT 0 NOT NULL,
+    "show_participation_guarantee" boolean DEFAULT true NOT NULL,
     CONSTRAINT "quotes_import_source_check" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text"]))),
     CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
-    CONSTRAINT "quotes_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'reported'::"text", 'hidden'::"text", 'invalid'::"text"])))
+    CONSTRAINT "quotes_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'reported'::"text", 'invalid'::"text"])))
 );
 
 
@@ -3138,7 +3401,7 @@ COMMENT ON COLUMN "public"."quotes"."participation_guarantee" IS 'Monto cobrado 
 
 
 
-COMMENT ON COLUMN "public"."quotes"."status" IS 'active | reported | hidden | invalid';
+COMMENT ON COLUMN "public"."quotes"."status" IS 'active | reported (1-2 reportes) | invalid (>=3 reportes o forzado)';
 
 
 
@@ -3163,6 +3426,30 @@ COMMENT ON COLUMN "public"."quotes"."catalog_vehicle_id" IS 'Vehículo del catá
 
 
 COMMENT ON COLUMN "public"."quotes"."china_snapshot" IS 'Desglose completo de la cotización China (componentes, TC y totales) al momento de crearla.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."unified_dollar" IS 'Tipo de cambio unificado snapshot al crear la cotización.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."computed_total_unified" IS 'Total estimado en bolivianos usando el TC unificado.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."participation_guarantee_percent" IS 'Porcentaje de garantía de participación (base = auction).';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."favorites_count" IS 'Cantidad de usuarios internos que marcaron esta cotización como favorita.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."reports_count" IS 'Cantidad de reportes únicos. Al llegar a 3 la cotización pasa a invalid.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."show_participation_guarantee" IS 'Controla si se muestra la garantía de participación en el export/impresión de la cotización.';
 
 
 
@@ -3371,7 +3658,6 @@ CREATE TABLE IF NOT EXISTS "public"."vehicles" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "lot" "text" NOT NULL,
     "name" "text" NOT NULL,
-    "price" numeric(14,2),
     "year" integer,
     "transmission" "public"."transmission_type",
     "color" "text",
@@ -3497,6 +3783,11 @@ ALTER TABLE ONLY "public"."catalog_categories"
 
 ALTER TABLE ONLY "public"."catalog_categories"
     ADD CONSTRAINT "catalog_categories_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicle_images"
+    ADD CONSTRAINT "catalog_vehicle_images_pkey" PRIMARY KEY ("id");
 
 
 
@@ -3640,6 +3931,31 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."quote_comments"
+    ADD CONSTRAINT "quote_comments_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."quote_favorites"
+    ADD CONSTRAINT "quote_favorites_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."quote_favorites"
+    ADD CONSTRAINT "quote_favorites_quote_id_user_id_key" UNIQUE ("quote_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."quote_reports"
+    ADD CONSTRAINT "quote_reports_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."quote_reports"
+    ADD CONSTRAINT "quote_reports_quote_id_reporter_id_key" UNIQUE ("quote_id", "reporter_id");
+
+
+
 ALTER TABLE ONLY "public"."quotes"
     ADD CONSTRAINT "quotes_pkey" PRIMARY KEY ("id");
 
@@ -3734,6 +4050,10 @@ CREATE INDEX "idx_catalog_vehicles_category" ON "public"."catalog_vehicles" USIN
 
 
 
+CREATE INDEX "idx_cvi_vehicle" ON "public"."catalog_vehicle_images" USING "btree" ("catalog_vehicle_id", "sort_order");
+
+
+
 CREATE INDEX "idx_event_recipients_advisor" ON "public"."event_recipients" USING "btree" ("advisor_id");
 
 
@@ -3790,6 +4110,10 @@ CREATE INDEX "idx_leads_active" ON "public"."leads" USING "btree" ("deleted_at")
 
 
 
+CREATE INDEX "idx_leads_city_trgm" ON "public"."leads" USING "gin" ("public"."f_unaccent"("lower"(COALESCE("city", ''::"text"))) "extensions"."gin_trgm_ops") WHERE ("deleted_at" IS NULL);
+
+
+
 CREATE INDEX "idx_leads_created" ON "public"."leads" USING "btree" ("created_by");
 
 
@@ -3799,6 +4123,10 @@ CREATE UNIQUE INDEX "idx_leads_creator_seq" ON "public"."leads" USING "btree" ("
 
 
 CREATE INDEX "idx_leads_inactivity" ON "public"."leads" USING "btree" ("last_follow_up_at");
+
+
+
+CREATE INDEX "idx_leads_name_trgm" ON "public"."leads" USING "gin" ("public"."f_unaccent"("lower"("full_name")) "extensions"."gin_trgm_ops") WHERE ("deleted_at" IS NULL);
 
 
 
@@ -3911,6 +4239,26 @@ CREATE INDEX "idx_pt_pipeline" ON "public"."pipeline_transitions" USING "btree" 
 
 
 CREATE INDEX "idx_push_subscriptions_user_id" ON "public"."push_subscriptions" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "idx_qcom_parent" ON "public"."quote_comments" USING "btree" ("parent_id");
+
+
+
+CREATE INDEX "idx_qcom_quote" ON "public"."quote_comments" USING "btree" ("quote_id");
+
+
+
+CREATE INDEX "idx_qfav_quote" ON "public"."quote_favorites" USING "btree" ("quote_id");
+
+
+
+CREATE INDEX "idx_qfav_user" ON "public"."quote_favorites" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "idx_qrep_quote" ON "public"."quote_reports" USING "btree" ("quote_id");
 
 
 
@@ -4158,6 +4506,22 @@ CREATE OR REPLACE TRIGGER "trg_profiles_upd" BEFORE UPDATE ON "public"."profiles
 
 
 
+CREATE OR REPLACE TRIGGER "trg_qcom_set_author" BEFORE INSERT ON "public"."quote_comments" FOR EACH ROW EXECUTE FUNCTION "public"."set_comment_author"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_qcom_upd" BEFORE UPDATE ON "public"."quote_comments" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_qfav_count" AFTER INSERT OR DELETE ON "public"."quote_favorites" FOR EACH ROW EXECUTE FUNCTION "public"."tg_quote_favorites_count"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_qrep_apply" AFTER INSERT OR DELETE ON "public"."quote_reports" FOR EACH ROW EXECUTE FUNCTION "public"."tg_quote_reports_apply"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_quotes_upd" BEFORE UPDATE ON "public"."quotes" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -4213,6 +4577,11 @@ ALTER TABLE ONLY "public"."catalog_categories"
 
 ALTER TABLE ONLY "public"."catalog_categories"
     ADD CONSTRAINT "catalog_categories_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."catalog_vehicle_images"
+    ADD CONSTRAINT "catalog_vehicle_images_catalog_vehicle_id_fkey" FOREIGN KEY ("catalog_vehicle_id") REFERENCES "public"."catalog_vehicles"("id") ON DELETE CASCADE;
 
 
 
@@ -4413,6 +4782,46 @@ ALTER TABLE ONLY "public"."profiles"
 
 ALTER TABLE ONLY "public"."push_subscriptions"
     ADD CONSTRAINT "push_subscriptions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_comments"
+    ADD CONSTRAINT "quote_comments_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_comments"
+    ADD CONSTRAINT "quote_comments_deleted_by_fkey" FOREIGN KEY ("deleted_by") REFERENCES "public"."profiles"("id");
+
+
+
+ALTER TABLE ONLY "public"."quote_comments"
+    ADD CONSTRAINT "quote_comments_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "public"."quote_comments"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_comments"
+    ADD CONSTRAINT "quote_comments_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_favorites"
+    ADD CONSTRAINT "quote_favorites_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_favorites"
+    ADD CONSTRAINT "quote_favorites_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_reports"
+    ADD CONSTRAINT "quote_reports_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_reports"
+    ADD CONSTRAINT "quote_reports_reporter_id_fkey" FOREIGN KEY ("reporter_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -4667,6 +5076,17 @@ CREATE POLICY "catalog_categories: admin/owner gestionar" ON "public"."catalog_c
 
 
 CREATE POLICY "catalog_categories: leer autenticado" ON "public"."catalog_categories" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."catalog_vehicle_images" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "catalog_vehicle_images: admin/owner gestionar" ON "public"."catalog_vehicle_images" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "catalog_vehicle_images: leer autenticado" ON "public"."catalog_vehicle_images" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -4982,6 +5402,59 @@ CREATE POLICY "push_subscriptions: service role lee todas" ON "public"."push_sub
 
 
 
+ALTER TABLE "public"."quote_comments" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_comments: editar" ON "public"."quote_comments" FOR UPDATE TO "authenticated" USING ((("author_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])))) WITH CHECK ((("author_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+
+
+
+CREATE POLICY "quote_comments: eliminar" ON "public"."quote_comments" FOR DELETE TO "authenticated" USING ((("author_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+
+
+
+CREATE POLICY "quote_comments: insertar" ON "public"."quote_comments" FOR INSERT TO "authenticated" WITH CHECK ((("author_id" = "auth"."uid"()) AND (EXISTS ( SELECT 1
+   FROM "public"."profiles" "p"
+  WHERE (("p"."id" = "auth"."uid"()) AND ("p"."role" = ANY (ARRAY['advisor'::"public"."user_role", 'admin'::"public"."user_role", 'owner'::"public"."user_role"])) AND (COALESCE("p"."is_blocked", false) = false))))));
+
+
+
+CREATE POLICY "quote_comments: leer" ON "public"."quote_comments" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."quote_favorites" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_favorites: eliminar propias" ON "public"."quote_favorites" FOR DELETE TO "authenticated" USING (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "quote_favorites: insertar propias" ON "public"."quote_favorites" FOR INSERT TO "authenticated" WITH CHECK (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "quote_favorites: leer propias" ON "public"."quote_favorites" FOR SELECT TO "authenticated" USING (("user_id" = "auth"."uid"()));
+
+
+
+ALTER TABLE "public"."quote_reports" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_reports: eliminar admin/owner" ON "public"."quote_reports" FOR DELETE TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "quote_reports: insertar propio" ON "public"."quote_reports" FOR INSERT TO "authenticated" WITH CHECK ((("reporter_id" = "auth"."uid"()) AND (NOT COALESCE(( SELECT "profiles"."is_blocked"
+   FROM "public"."profiles"
+  WHERE ("profiles"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "quote_reports: leer" ON "public"."quote_reports" FOR SELECT TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("reporter_id" = "auth"."uid"())));
+
+
+
 ALTER TABLE "public"."quotes" ENABLE ROW LEVEL SECURITY;
 
 
@@ -5149,6 +5622,10 @@ ALTER PUBLICATION "supabase_realtime" OWNER TO "postgres";
 
 
 
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."quote_comments";
+
+
+
 
 
 
@@ -5159,6 +5636,99 @@ GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "anon";
 GRANT USAGE ON SCHEMA "public" TO "authenticated";
 GRANT USAGE ON SCHEMA "public" TO "service_role";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -5420,9 +5990,21 @@ GRANT ALL ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") TO "service_r
 
 
 
+GRANT ALL ON FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."f_unaccent"("text") TO "anon";
+GRANT ALL ON FUNCTION "public"."f_unaccent"("text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."f_unaccent"("text") TO "service_role";
 
 
 
@@ -5460,6 +6042,12 @@ REVOKE ALL ON FUNCTION "public"."get_registration_open"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."get_registration_open"() TO "anon";
 GRANT ALL ON FUNCTION "public"."get_registration_open"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_registration_open"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."get_vehicle_estimate"("p_vehicle_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."get_vehicle_estimate"("p_vehicle_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."get_vehicle_estimate"("p_vehicle_id" "uuid") TO "service_role";
 
 
 
@@ -5617,6 +6205,30 @@ GRANT ALL ON FUNCTION "public"."rotate_lead_portal_password"("p_lead_id" "uuid")
 
 
 
+GRANT ALL ON TABLE "public"."lead_advisors" TO "anon";
+GRANT ALL ON TABLE "public"."lead_advisors" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_advisors" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."leads" TO "anon";
+GRANT ALL ON TABLE "public"."leads" TO "authenticated";
+GRANT ALL ON TABLE "public"."leads" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."leads_safe" TO "anon";
+GRANT ALL ON TABLE "public"."leads_safe" TO "authenticated";
+GRANT ALL ON TABLE "public"."leads_safe" TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) TO "anon";
+GRANT ALL ON FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "service_role";
@@ -5626,6 +6238,12 @@ GRANT ALL ON FUNCTION "public"."seed_default_pipeline"("p_owner_id" "uuid") TO "
 GRANT ALL ON FUNCTION "public"."seed_pipeline_on_profile"() TO "anon";
 GRANT ALL ON FUNCTION "public"."seed_pipeline_on_profile"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."seed_pipeline_on_profile"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."set_comment_author"() TO "anon";
+GRANT ALL ON FUNCTION "public"."set_comment_author"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_comment_author"() TO "service_role";
 
 
 
@@ -5662,6 +6280,24 @@ GRANT ALL ON FUNCTION "public"."set_user_role"("p_user_id" "uuid", "p_role" "pub
 GRANT ALL ON FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."share_lead"("p_lead_id" "uuid", "p_advisor_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."tg_quote_favorites_count"() TO "anon";
+GRANT ALL ON FUNCTION "public"."tg_quote_favorites_count"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."tg_quote_favorites_count"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."tg_quote_reports_apply"() TO "anon";
+GRANT ALL ON FUNCTION "public"."tg_quote_reports_apply"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."tg_quote_reports_apply"() TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "service_role";
 
 
 
@@ -5729,12 +6365,6 @@ GRANT ALL ON FUNCTION "public"."update_quote_constants"("p_constants" "jsonb") T
 
 
 
-GRANT ALL ON FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) TO "anon";
-GRANT ALL ON FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."update_vehicle_price"("p_vehicle_id" "uuid", "p_price" numeric) TO "service_role";
-
-
-
 GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."vehicle_reservation_summary"("p_vehicle_id" "uuid") TO "service_role";
@@ -5786,6 +6416,12 @@ GRANT ALL ON TABLE "public"."catalog_categories" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."catalog_vehicle_images" TO "anon";
+GRANT ALL ON TABLE "public"."catalog_vehicle_images" TO "authenticated";
+GRANT ALL ON TABLE "public"."catalog_vehicle_images" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."catalog_vehicles" TO "anon";
 GRANT ALL ON TABLE "public"."catalog_vehicles" TO "authenticated";
 GRANT ALL ON TABLE "public"."catalog_vehicles" TO "service_role";
@@ -5810,12 +6446,6 @@ GRANT ALL ON TABLE "public"."follow_ups" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."lead_advisors" TO "anon";
-GRANT ALL ON TABLE "public"."lead_advisors" TO "authenticated";
-GRANT ALL ON TABLE "public"."lead_advisors" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."lead_phones" TO "anon";
 GRANT ALL ON TABLE "public"."lead_phones" TO "authenticated";
 GRANT ALL ON TABLE "public"."lead_phones" TO "service_role";
@@ -5831,18 +6461,6 @@ GRANT ALL ON TABLE "public"."lead_tag_assignments" TO "service_role";
 GRANT ALL ON TABLE "public"."lead_tags" TO "anon";
 GRANT ALL ON TABLE "public"."lead_tags" TO "authenticated";
 GRANT ALL ON TABLE "public"."lead_tags" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."leads" TO "anon";
-GRANT ALL ON TABLE "public"."leads" TO "authenticated";
-GRANT ALL ON TABLE "public"."leads" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."leads_safe" TO "anon";
-GRANT ALL ON TABLE "public"."leads_safe" TO "authenticated";
-GRANT ALL ON TABLE "public"."leads_safe" TO "service_role";
 
 
 
@@ -5897,6 +6515,24 @@ GRANT ALL ON TABLE "public"."profiles" TO "service_role";
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "anon";
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "authenticated";
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."quote_comments" TO "anon";
+GRANT ALL ON TABLE "public"."quote_comments" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_comments" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."quote_favorites" TO "anon";
+GRANT ALL ON TABLE "public"."quote_favorites" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_favorites" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."quote_reports" TO "anon";
+GRANT ALL ON TABLE "public"."quote_reports" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_reports" TO "service_role";
 
 
 
@@ -6059,6 +6695,42 @@ using ((bucket_id = 'avatars'::text));
   for update
   to authenticated
 using (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+
+
+
+  create policy "catalog_delete_admin"
+  on "storage"."objects"
+  as permissive
+  for delete
+  to authenticated
+using (((bucket_id = 'catalog'::text) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "catalog_insert_admin"
+  on "storage"."objects"
+  as permissive
+  for insert
+  to authenticated
+with check (((bucket_id = 'catalog'::text) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "catalog_read_public"
+  on "storage"."objects"
+  as permissive
+  for select
+  to public
+using ((bucket_id = 'catalog'::text));
+
+
+
+  create policy "catalog_update_admin"
+  on "storage"."objects"
+  as permissive
+  for update
+  to authenticated
+using (((bucket_id = 'catalog'::text) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
 
 
 
