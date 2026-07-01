@@ -69,6 +69,7 @@ function buildAuctionLine(
 export function buildVehicleText(
   quote: QuoteWithLinks,
   zoneKey: ShareZoneKey = "bolivia",
+  advisorName: string | null = null,
 ): string {
   const v = quote.vehicle;
   if (!v) return quote.title ?? "Sin vehículo";
@@ -110,7 +111,6 @@ export function buildVehicleText(
 
   if (tech.length > 0) lines.push(...tech);
 
-  const advisorName = quote.creator?.full_name ?? quote.creator?.handle ?? null;
   if (advisorName) lines.push(`Asesor: ${advisorName}`);
 
   return lines.join("\n");

@@ -47,6 +47,9 @@ export default async function CotizacionesPage({
   const isAdminOrOwner = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
+  // Current advisor profile — se usa como "Asesor" en el compartir, no el creador de la cotización.
+  const advisor = { name: profile.full_name ?? null, phone: profile.phone ?? null };
+
   // Fetch all quote IDs favorited by the current user (used for filter + isFav init)
   const { data: allFavData } = await supabase
     .from("quote_favorites")
@@ -253,6 +256,7 @@ export default async function CotizacionesPage({
                   onToggleFavorite={toggleQuoteFavorite}
                   exchangeMode={exchangeMode}
                   initialIsFav={userFavSet.has(qt.id)}
+                  advisor={advisor}
                 />
               </div>
             ))}

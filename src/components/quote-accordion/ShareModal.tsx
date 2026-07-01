@@ -54,7 +54,7 @@ export function ShareModal({
   shareTitle: string;
   titleText?: string;
   defaultMode?: "cotizacion" | "fotos" | "social";
-  advisor?: { name: string | null; phone: string | null };
+  advisor?: { name: string | null; phone: string | null } | null;
 }) {
   const [shareTab, setShareTab] = useState<"texto" | "imagen">("imagen");
   const [imageMode, setImageMode] = useState<"cotizacion" | "fotos" | "social">(
@@ -94,8 +94,8 @@ export function ShareModal({
   } = useCopyVehicle(quote);
 
   const vehicleText = useMemo(
-    () => buildVehicleText(quote, zone),
-    [quote, zone],
+    () => buildVehicleText(quote, zone, advisor?.name ?? null),
+    [quote, zone, advisor?.name],
   );
 
   // Ref so effects always read the latest vehicleText without stale closures
@@ -361,6 +361,9 @@ export function ShareModal({
 
           {/* Body */}
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <p className="mb-3 text-xs text-(--color-ink-faint)">
+              Creado por {quote.creator?.full_name ?? quote.creator?.handle ?? "—"}
+            </p>
             {shareTab === "texto" ? (
               <div className="space-y-4">
                 {/* Copart verification link */}

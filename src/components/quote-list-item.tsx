@@ -88,6 +88,7 @@ export type QuoteWithLinks = {
 export function buildExportData(
   quote: QuoteWithLinks,
   exchangeMode?: "official" | "blue" | "both",
+  advisorName?: string | null,
 ): QuoteExportData {
   const snap = quote.constants_snapshot;
   const vehicleType =
@@ -106,7 +107,7 @@ export function buildExportData(
     title:
       (quote.title ?? quote.vehicle?.name)?.toUpperCase() ??
       "‎",
-    asesor: quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+    asesor: advisorName ?? quote.creator?.full_name ?? quote.creator?.handle ?? "—",
     auction: quote.auction,
     transfer_percent: quote.transfer_percent,
     crane: quote.crane,

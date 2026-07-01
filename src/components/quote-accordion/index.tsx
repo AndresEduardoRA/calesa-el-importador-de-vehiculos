@@ -43,6 +43,7 @@ export function QuoteAccordionItem({
   exchangeMode,
   onToggleFavorite,
   initialIsFav,
+  advisor,
 }: {
   quote: QuoteWithLinks;
   currentUserId?: string;
@@ -57,6 +58,8 @@ export function QuoteAccordionItem({
   exchangeMode?: "official" | "blue" | "both";
   onToggleFavorite?: (quoteId: string) => Promise<{ ok?: boolean; favorited?: boolean; count?: number; error?: string }>;
   initialIsFav?: boolean;
+  /** Usuario actual (asesor) — se usa como "Asesor" en el texto/imagen compartible, no el creador. */
+  advisor?: { name: string | null; phone: string | null } | null;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
@@ -90,11 +93,11 @@ export function QuoteAccordionItem({
           day: "numeric",
         }),
         title: (quote.title ?? quote.vehicle?.name ?? "‎").toUpperCase(),
-        asesor: quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+        asesor: advisor?.name ?? quote.creator?.full_name ?? quote.creator?.handle ?? "—",
         snapshot: quote.china_snapshot,
         exchangeMode,
       })
-    : buildExportData(quote, exchangeMode);
+    : buildExportData(quote, exchangeMode, advisor?.name);
 
   if (isDeleted) return null;
 
@@ -502,6 +505,7 @@ export function QuoteAccordionItem({
           exportData={exportData}
           shareTitle={shareTitle}
           titleText={titleText}
+          advisor={advisor}
         />
       )}
 
