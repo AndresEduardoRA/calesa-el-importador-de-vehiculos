@@ -44,6 +44,8 @@ export async function saveQuote(
     invoice_date?: string | null;
     title?: string | null;
     show_participation_guarantee?: boolean;
+    exchange_mode?: "official" | "blue" | "both" | null;
+    show_bob?: boolean;
   },
 ) {
   const supabase = await createClient();

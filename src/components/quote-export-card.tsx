@@ -57,6 +57,8 @@ export type QuoteExportData = {
   totalBob: number;
   /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
   exchangeMode?: "official" | "blue" | "both";
+  /** Override explícito de si se muestra el total en bolivianos. Si se omite, se deriva de exchangeMode. */
+  showBob?: boolean;
   /** Nota junto al total */
   totalNote: string;
   /** Nota referencial inferior */
@@ -420,7 +422,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
           const mode = d.exchangeMode ?? "both";
           const showBlue = mode === "both" || mode === "blue";
           const showOfficial = mode === "official";
-          const showBob = mode === "both";
+          const showBob = d.showBob ?? mode === "both";
 
           const totalRows = [
             showBlue && { label: "TOTAL DÓLARES:", value: fmtUsd(d.totalUsd), style: totalValueCell, labelStyle: totalLabelCell },

@@ -65,6 +65,7 @@ export type Database = {
           quote_policy_gas_and_sao: number
           quote_policy_sales_invoice: number
           quote_policy_storage: number
+          quote_show_bob: boolean
           quote_sure_percent: number
           quote_transfer_percent: number
           quote_unified_dollar: number
@@ -103,6 +104,7 @@ export type Database = {
           quote_policy_gas_and_sao?: number
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
+          quote_show_bob?: boolean
           quote_sure_percent?: number
           quote_transfer_percent?: number
           quote_unified_dollar?: number
@@ -141,6 +143,7 @@ export type Database = {
           quote_policy_gas_and_sao?: number
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
+          quote_show_bob?: boolean
           quote_sure_percent?: number
           quote_transfer_percent?: number
           quote_unified_dollar?: number
@@ -397,6 +400,245 @@ export type Database = {
             columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contact_categories: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_categories_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contact_companies: {
+        Row: {
+          address: string | null
+          city: string | null
+          country: string | null
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          phone: string | null
+          relation: string | null
+          updated_at: string
+          updated_by: string | null
+          visibility: string
+        }
+        Insert: {
+          address?: string | null
+          city?: string | null
+          country?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          owner_id: string
+          phone?: string | null
+          relation?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          visibility?: string
+        }
+        Update: {
+          address?: string | null
+          city?: string | null
+          country?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          owner_id?: string
+          phone?: string | null
+          relation?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_companies_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_companies_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contact_company_categories: {
+        Row: {
+          category_id: string
+          company_id: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          category_id: string
+          company_id: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          category_id?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_company_categories_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "contact_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_company_categories_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "contact_companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contact_people: {
+        Row: {
+          company_id: string
+          created_at: string
+          email: string | null
+          full_name: string
+          id: string
+          notes: string | null
+          phone: string | null
+          position: string | null
+          profile_id: string | null
+          relation: string | null
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          email?: string | null
+          full_name: string
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          position?: string | null
+          profile_id?: string | null
+          relation?: string | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          email?: string | null
+          full_name?: string
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          position?: string | null
+          profile_id?: string | null
+          relation?: string | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_people_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "contact_companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_people_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contact_person_categories: {
+        Row: {
+          category_id: string
+          created_at: string
+          id: string
+          person_id: string
+        }
+        Insert: {
+          category_id: string
+          created_at?: string
+          id?: string
+          person_id: string
+        }
+        Update: {
+          category_id?: string
+          created_at?: string
+          id?: string
+          person_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_person_categories_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "contact_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_person_categories_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "contact_people"
             referencedColumns: ["id"]
           },
         ]
@@ -1383,6 +1625,60 @@ export type Database = {
           },
         ]
       }
+      quote_attachments: {
+        Row: {
+          created_at: string
+          filename: string | null
+          id: string
+          kind: string
+          mime_type: string | null
+          quote_id: string
+          size_bytes: number | null
+          storage_path: string
+          uploaded_by: string | null
+          url: string | null
+        }
+        Insert: {
+          created_at?: string
+          filename?: string | null
+          id?: string
+          kind?: string
+          mime_type?: string | null
+          quote_id: string
+          size_bytes?: number | null
+          storage_path: string
+          uploaded_by?: string | null
+          url?: string | null
+        }
+        Update: {
+          created_at?: string
+          filename?: string | null
+          id?: string
+          kind?: string
+          mime_type?: string | null
+          quote_id?: string
+          size_bytes?: number | null
+          storage_path?: string
+          uploaded_by?: string | null
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_attachments_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quote_comments: {
         Row: {
           author_id: string
@@ -1550,6 +1846,7 @@ export type Database = {
           created_at: string
           created_by: string
           documentation: number
+          exchange_mode: string | null
           favorites_count: number
           fees_percent: number
           fob_or_msrp: number
@@ -1566,12 +1863,13 @@ export type Database = {
           official_dollar: number
           participation_guarantee: number
           participation_guarantee_percent: number
-          show_participation_guarantee: boolean
           reference_url: string | null
           report_reason: string | null
           reported_at: string | null
           reported_by: string | null
           reports_count: number
+          show_bob: boolean
+          show_participation_guarantee: boolean
           status: string
           title: string | null
           transfer_percent: number
@@ -1604,6 +1902,7 @@ export type Database = {
           created_at?: string
           created_by: string
           documentation?: number
+          exchange_mode?: string | null
           favorites_count?: number
           fees_percent?: number
           fob_or_msrp?: number
@@ -1620,12 +1919,13 @@ export type Database = {
           official_dollar?: number
           participation_guarantee?: number
           participation_guarantee_percent?: number
-          show_participation_guarantee?: boolean
           reference_url?: string | null
           report_reason?: string | null
           reported_at?: string | null
           reported_by?: string | null
           reports_count?: number
+          show_bob?: boolean
+          show_participation_guarantee?: boolean
           status?: string
           title?: string | null
           transfer_percent?: number
@@ -1658,6 +1958,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           documentation?: number
+          exchange_mode?: string | null
           favorites_count?: number
           fees_percent?: number
           fob_or_msrp?: number
@@ -1674,12 +1975,13 @@ export type Database = {
           official_dollar?: number
           participation_guarantee?: number
           participation_guarantee_percent?: number
-          show_participation_guarantee?: boolean
           reference_url?: string | null
           report_reason?: string | null
           reported_at?: string | null
           reported_by?: string | null
           reports_count?: number
+          show_bob?: boolean
+          show_participation_guarantee?: boolean
           status?: string
           title?: string | null
           transfer_percent?: number
@@ -1730,6 +2032,299 @@ export type Database = {
             columns: ["vehicle_id"]
             isOneToOne: false
             referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales: {
+        Row: {
+          advisor_id: string
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          id: string
+          lead_id: string
+          notes: string | null
+          sale_date: string
+          sale_price_bob: number | null
+          sale_price_usd: number | null
+          updated_at: string
+          vehicle_id: string | null
+        }
+        Insert: {
+          advisor_id: string
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          id?: string
+          lead_id: string
+          notes?: string | null
+          sale_date?: string
+          sale_price_bob?: number | null
+          sale_price_usd?: number | null
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          advisor_id?: string
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          id?: string
+          lead_id?: string
+          notes?: string | null
+          sale_date?: string
+          sale_price_bob?: number | null
+          sale_price_usd?: number | null
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_advisor_id_fkey"
+            columns: ["advisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads_safe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tax_ice_brackets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          displacement: string
+          ice: number
+          id: string
+          is_active: boolean
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+          year_offset: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          displacement: string
+          ice: number
+          id?: string
+          is_active?: boolean
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+          year_offset: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          displacement?: string
+          ice?: number
+          id?: string
+          is_active?: boolean
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+          year_offset?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_ice_brackets_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_ice_brackets_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tax_vehicle_types: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          ga: number
+          ice: number | null
+          id: string
+          is_active: boolean
+          iva: number
+          label: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          ga: number
+          ice?: number | null
+          id?: string
+          is_active?: boolean
+          iva: number
+          label: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          ga?: number
+          ice?: number | null
+          id?: string
+          is_active?: boolean
+          iva?: number
+          label?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tax_vehicle_types_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tax_vehicle_types_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transport_rates: {
+        Row: {
+          category: string
+          client_price: number | null
+          created_at: string
+          id: string
+          is_active: boolean
+          office_price: number | null
+          route_id: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          client_price?: number | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          office_price?: number | null
+          route_id: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          client_price?: number | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          office_price?: number | null
+          route_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transport_rates_route_id_fkey"
+            columns: ["route_id"]
+            isOneToOne: false
+            referencedRelation: "transport_routes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transport_routes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          key: string
+          name: string
+          note: string | null
+          origins: string[]
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          key: string
+          name: string
+          note?: string | null
+          origins?: string[]
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          key?: string
+          name?: string
+          note?: string | null
+          origins?: string[]
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transport_routes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transport_routes_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2418,6 +3013,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           vehicle_type: string | null
+          vin: string | null
           yard_time_zone: string | null
           year: number | null
         }
@@ -2467,6 +3063,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           vehicle_type?: string | null
+          vin?: string | null
           yard_time_zone?: string | null
           year?: number | null
         }
@@ -2516,6 +3113,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           vehicle_type?: string | null
+          vin?: string | null
           yard_time_zone?: string | null
           year?: number | null
         }
@@ -2654,6 +3252,14 @@ export type Database = {
       authenticate_lead: {
         Args: { p_password: string; p_phone: string }
         Returns: string
+      }
+      can_access_contact_company: {
+        Args: { p_company_id: string }
+        Returns: boolean
+      }
+      can_access_contact_person: {
+        Args: { p_person_id: string }
+        Returns: boolean
       }
       can_access_lead: { Args: { p_lead_id: string }; Returns: boolean }
       change_opportunity_stage: {

@@ -216,6 +216,8 @@ export function quoteInsertRow(
     invoice_date?: string | null;
     title?: string | null;
     show_participation_guarantee?: boolean;
+    exchange_mode?: "official" | "blue" | "both" | null;
+    show_bob?: boolean;
   } = {},
 ): Partial<Quote> {
   return {
@@ -246,6 +248,8 @@ export function quoteInsertRow(
     participation_guarantee: computed.computed_participation_guarantee,
     participation_guarantee_percent: input.participation_guarantee_percent,
     show_participation_guarantee: links.show_participation_guarantee ?? true,
+    exchange_mode: links.exchange_mode ?? null,
+    show_bob: links.show_bob ?? false,
     // JSONB snapshot of overridable constants + classification fields
     constants_snapshot: {
       ...computed.constants_snapshot,

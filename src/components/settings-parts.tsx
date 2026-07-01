@@ -138,6 +138,14 @@ export function SettingsForm({
             </label>
           ))}
         </div>
+        <label className="mt-4 flex items-center gap-2 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            name="quote_show_bob"
+            defaultChecked={settings.quote_show_bob ?? false}
+          />
+          Mostrar total en bolivianos
+        </label>
       </div>
 
       <div className="card p-5">

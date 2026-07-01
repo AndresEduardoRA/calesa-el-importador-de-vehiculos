@@ -73,6 +73,8 @@ export function ChinaQuoteWizard({
   prefill,
   asesor = "—",
   canManageCatalog = false,
+  exchangeMode,
+  showBob,
 }: {
   settings: AppSettings;
   categories: CatalogCategory[];
@@ -80,6 +82,8 @@ export function ChinaQuoteWizard({
   prefill?: ChinaPrefill;
   asesor?: string;
   canManageCatalog?: boolean;
+  exchangeMode: "official" | "blue" | "both";
+  showBob: boolean;
 }) {
   const defaults = useMemo(() => defaultChinaInputs(settings), [settings]);
 
@@ -206,8 +210,8 @@ export function ChinaQuoteWizard({
     title: (state.title || "‎").toUpperCase(),
     asesor,
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
-    exchangeMode:
-      (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both",
+    exchangeMode,
+    showBob,
   });
 
   async function handleSave() {
@@ -240,6 +244,8 @@ export function ChinaQuoteWizard({
         lead_id: selectedLead?.id ?? null,
         title: state.title.trim() || null,
         kind: state.kind,
+        exchange_mode: exchangeMode,
+        show_bob: showBob,
       },
     ).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {

@@ -248,6 +248,7 @@ export function buildChinaExportData(params: {
   asesor: string;
   snapshot: Record<string, unknown> | null;
   exchangeMode?: "official" | "blue" | "both";
+  showBob?: boolean;
 }): QuoteExportData {
   const s = params.snapshot;
 
@@ -356,6 +357,7 @@ export function buildChinaExportData(params: {
     totalUsd,
     totalBob,
     exchangeMode: params.exchangeMode,
+    showBob: params.showBob,
     totalNote: "Todo con papeles, fuera de Aduana Nacional CBBA",
     disclaimer:
       "Nota: Está es una cotización referencial. Los valores deben ajustarse según el tipo de cambio del día que se realicen los pagos.",

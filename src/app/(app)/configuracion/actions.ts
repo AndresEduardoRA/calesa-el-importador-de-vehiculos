@@ -55,6 +55,7 @@ export async function updateSettings(formData: FormData) {
   const payload: Record<string, number | boolean | string> = {
     registration_open: formData.get("registration_open") === "on",
     quote_exchange_mode: (formData.get("quote_exchange_mode") as string) || "both",
+    quote_show_bob: formData.get("quote_show_bob") === "on",
     updated_by: user.id,
   };
   for (const k of NUMERIC_KEYS) payload[k] = num(formData.get(k));
@@ -70,8 +71,9 @@ export async function updateSettings(formData: FormData) {
 
 export async function updateQuoteConstants(formData: FormData) {
   const supabase = await createClient();
-  const constants: Record<string, number | string> = {
+  const constants: Record<string, number | boolean | string> = {
     quote_exchange_mode: (formData.get("quote_exchange_mode") as string) || "both",
+    quote_show_bob: formData.get("quote_show_bob") === "on",
   };
   for (const k of NUMERIC_KEYS) constants[k] = num(formData.get(k));
   const { error } = await supabase.rpc("update_quote_constants", {

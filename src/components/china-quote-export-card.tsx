@@ -337,8 +337,7 @@ export function ChinaQuoteExportCard({ data: d }: { data: QuoteExportData }) {
         {(() => {
           const mode = d.exchangeMode ?? "both";
           const showOfficial = mode === "official";
-          // const showBob = mode === "official" || mode === "blue";
-          const showBob = true;
+          const showBob = d.showBob ?? true;
           const usdLabel = showOfficial ? "TOTAL DÓLARES:" : "TOTAL DÓLARES:";
           const usdValue = showOfficial ? fmtUsd(d.totalUsdOfficial ?? d.totalUsd) : fmtUsd(d.totalUsd);
           return (

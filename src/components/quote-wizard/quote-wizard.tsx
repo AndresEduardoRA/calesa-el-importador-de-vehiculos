@@ -43,6 +43,8 @@ function buildWizardPreview(
   state: WizardState,
   computed: QuoteComputed,
   asesor: string,
+  exchangeMode: "official" | "blue" | "both",
+  showBob: boolean,
 ) {
   return buildQuoteExportData({
     quoteId: "preview",
@@ -52,6 +54,8 @@ function buildWizardPreview(
       month: "long",
       day: "numeric",
     }),
+    exchangeMode,
+    showBob,
     vehicleType: state.vehicleType ?? undefined,
     kind: state.kind,
     title: (state.title || state.linkedVehicle?.name)?.toUpperCase() ?? "‎",
@@ -86,6 +90,8 @@ export function QuoteWizard({
   asesor = "—",
   currentUserId,
   currentUserRole,
+  exchangeMode,
+  showBob,
 }: {
   settings: AppSettings;
   vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
@@ -94,6 +100,8 @@ export function QuoteWizard({
   asesor?: string;
   currentUserId?: string;
   currentUserRole?: string;
+  exchangeMode: "official" | "blue" | "both";
+  showBob: boolean;
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings]);
 
@@ -129,7 +137,10 @@ export function QuoteWizard({
 
   // ── Hooks de funcionalidad ──────────────────────────────────────────────
   const vehicle = useVehicleSearch({ state, update });
-  const { saving, saveError, handleSave } = useQuoteSave(state);
+  const { saving, saveError, handleSave } = useQuoteSave(state, {
+    exchangeMode,
+    showBob,
+  });
   const { advancedModified, resetAdvanced } = useAdvancedConfig({
     state,
     defaults,
@@ -262,10 +273,7 @@ export function QuoteWizard({
             {...sectionProps}
             isUsaChile={isUsaChile}
             onShowFob={() => setShowFobModal(true)}
-            exchangeMode={
-              (settings.quote_exchange_mode as "official" | "blue" | "both") ??
-              "both"
-            }
+            exchangeMode={exchangeMode}
           />
           <CostsColumn
             {...sectionProps}
@@ -328,7 +336,7 @@ export function QuoteWizard({
       >
         <QuoteExportCard
           data={{
-            ...buildWizardPreview(state, computed, asesor),
+            ...buildWizardPreview(state, computed, asesor, exchangeMode, showBob),
             logoUrl: logoBase64,
           }}
         />

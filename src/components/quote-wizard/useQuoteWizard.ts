@@ -368,7 +368,10 @@ export function useVehicleSearch({
 
 /* ───────────────────────────── Guardado ──────────────────────────────── */
 
-export function useQuoteSave(state: WizardState) {
+export function useQuoteSave(
+  state: WizardState,
+  quoteMeta: { exchangeMode: "official" | "blue" | "both"; showBob: boolean },
+) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -418,6 +421,8 @@ export function useQuoteSave(state: WizardState) {
           : null,
       title: state.title || null,
       show_participation_guarantee: state.showParticipationGuarantee,
+      exchange_mode: quoteMeta.exchangeMode,
+      show_bob: quoteMeta.showBob,
     }).catch((e: unknown) => {
       if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
         setSaveError(e.message);
@@ -425,7 +430,7 @@ export function useQuoteSave(state: WizardState) {
     });
 
     setSaving(false);
-  }, [state]);
+  }, [state, quoteMeta]);
 
   return { saving, saveError, handleSave };
 }

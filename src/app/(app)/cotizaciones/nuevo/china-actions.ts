@@ -12,6 +12,8 @@ export async function saveChinaQuote(
     lead_id?: string | null;
     title?: string | null;
     kind?: "preliminary" | "final";
+    exchange_mode?: "official" | "blue" | "both" | null;
+    show_bob?: boolean;
   },
 ) {
   const supabase = await createClient();
@@ -29,6 +31,8 @@ export async function saveChinaQuote(
     catalog_vehicle_id: links.catalog_vehicle_id ?? null,
     lead_id: links.lead_id ?? null,
     title: links.title ?? null,
+    exchange_mode: links.exchange_mode ?? null,
+    show_bob: links.show_bob ?? false,
     fob_or_msrp: inputs.fob_or_msrp,
     transport: inputs.transport,
     blue_dollar: inputs.blue_dollar,

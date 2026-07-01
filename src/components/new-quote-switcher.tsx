@@ -15,6 +15,13 @@ import type {
 } from "@/types/database";
 
 type ImportSource = "usa" | "china";
+type ExchangeMode = "official" | "blue" | "both";
+
+const EXCHANGE_MODE_OPTIONS: { value: ExchangeMode; label: string }[] = [
+  { value: "official", label: "Oficial" },
+  { value: "blue", label: "Paralelo" },
+  { value: "both", label: "Ambos" },
+];
 
 export function NewQuoteSwitcher({
   settings,
@@ -47,6 +54,10 @@ export function NewQuoteSwitcher({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [source, setSource] = useState<ImportSource>(initialSource);
+  const [exchangeMode, setExchangeMode] = useState<ExchangeMode>(
+    (settings.quote_exchange_mode as ExchangeMode) ?? "both",
+  );
+  const [showBob, setShowBob] = useState<boolean>(settings.quote_show_bob ?? false);
 
   // Refleja el tab en ?source= para que persista al recargar.
   const selectSource = (next: ImportSource) => {
@@ -58,30 +69,58 @@ export function NewQuoteSwitcher({
 
   return (
     <div className="space-y-4">
-      {/* ── Selector de origen ──────────────────────────────────────────── */}
-      <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
-        <button
-          type="button"
-          onClick={() => selectSource("usa")}
-          className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-            source === "usa"
-              ? "bg-(--color-copper) text-white"
-              : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
-          }`}
-        >
-          <Flag size={14} /> USA
-        </button>
-        <button
-          type="button"
-          onClick={() => selectSource("china")}
-          className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-            source === "china"
-              ? "bg-(--color-copper) text-white"
-              : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
-          }`}
-        >
-          <Ship size={14} /> China
-        </button>
+      {/* ── Selector de origen + modo de cambio de la cotización ─────────── */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
+          <button
+            type="button"
+            onClick={() => selectSource("usa")}
+            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              source === "usa"
+                ? "bg-(--color-copper) text-white"
+                : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
+            }`}
+          >
+            <Flag size={14} /> USA
+          </button>
+          <button
+            type="button"
+            onClick={() => selectSource("china")}
+            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              source === "china"
+                ? "bg-(--color-copper) text-white"
+                : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
+            }`}
+          >
+            <Ship size={14} /> China
+          </button>
+        </div>
+
+        <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
+          {EXCHANGE_MODE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setExchangeMode(opt.value)}
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                exchangeMode === opt.value
+                  ? "bg-(--color-copper) text-white"
+                  : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="flex items-center gap-2 text-sm text-(--color-ink-soft)">
+          <input
+            type="checkbox"
+            checked={showBob}
+            onChange={(e) => setShowBob(e.target.checked)}
+          />
+          Mostrar total en bolivianos
+        </label>
       </div>
 
       {source === "usa" ? (
@@ -93,6 +132,8 @@ export function NewQuoteSwitcher({
           asesor={asesor}
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}
+          exchangeMode={exchangeMode}
+          showBob={showBob}
         />
       ) : (
         <ChinaQuoteWizard
@@ -102,6 +143,8 @@ export function NewQuoteSwitcher({
           prefill={chinaPrefill}
           asesor={asesor}
           canManageCatalog={canManageCatalog}
+          exchangeMode={exchangeMode}
+          showBob={showBob}
         />
       )}
     </div>

@@ -40,6 +40,7 @@ export type QuoteBuildParams = {
   computed_total_usd?: number;
   computed_total_unified?: number;
   exchangeMode?: "official" | "blue" | "both";
+  showBob?: boolean;
   /** Valor pre-calculado de la garantía en USD. Si no se provee, usa auction * 0.15. */
   garantiaValue?: number;
   /** Si es false, oculta la garantía en el export. Default true. */
@@ -206,6 +207,7 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
     totalUnified: p.computed_total_unified,
     totalBob: p.computed_total_bob,
     exchangeMode: p.exchangeMode,
+    showBob: p.showBob,
     totalNote:
       p.vehicleType === "usa_chile"
         ? "No incluye reparación"
