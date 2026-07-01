@@ -12,6 +12,7 @@ import {
 import { QuoteAppraisalButton } from "@/components/quote-appraisal-modal";
 import { StatusSemaphore } from "@/components/quote-list-item";
 import { QuoteModerationActions } from "@/components/quote-accordion/QuoteModerationActions";
+import { QuoteAttachmentsSection } from "@/components/quote-accordion/QuoteAttachmentsSection";
 
 export const dynamic = "force-dynamic";
 
@@ -91,6 +92,7 @@ export default async function CotizacionDetailPage({
         sizeBytes: a.size_bytes,
         createdAt: a.created_at,
         signedUrl: signed?.signedUrl ?? null,
+        storagePath: a.storage_path,
       };
     }),
   );
@@ -253,34 +255,11 @@ export default async function CotizacionDetailPage({
       )}
 
       {/* ── Adjuntos ── */}
-      <Card className="p-5">
-        <h3 className="mb-3 font-semibold">Adjuntos</h3>
-        {appraisal.attachments.length === 0 ? (
-          <p className="text-sm text-(--color-ink-faint)">Sin adjuntos.</p>
-        ) : (
-          <ul className="space-y-1.5 text-sm">
-            {appraisal.attachments.map((a) => (
-              <li key={a.id}>
-                {a.signedUrl ? (
-                  <a
-                    href={a.signedUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-(--color-copper) hover:underline"
-                  >
-                    {a.filename}
-                  </a>
-                ) : (
-                  <span>{a.filename}</span>
-                )}
-                <span className="ml-1.5 text-xs text-(--color-ink-faint)">
-                  ({a.kind})
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <QuoteAttachmentsSection
+        quoteId={quote.id}
+        attachments={appraisal.attachments}
+        canManage={canManage}
+      />
     </div>
   );
 }

@@ -40,6 +40,7 @@ export type QuoteAppraisalAttachment = {
   sizeBytes: number | null;
   createdAt: string;
   signedUrl: string | null;
+  storagePath: string;
 };
 
 export type QuoteAppraisalVehicle = {
