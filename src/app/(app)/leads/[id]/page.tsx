@@ -58,6 +58,7 @@ import {
   followUpTypeLabel,
 } from "@/lib/utils";
 import { LeadOriginBadge } from "@/components/lead-origin-badge";
+import { LeadSalesPanel } from "@/components/clientes/lead-sales-panel";
 import type {
   LeadSafe,
   LeadPhones,
@@ -218,6 +219,8 @@ export default async function LeadDetailPage({
     { data: vehicleInterests },
     myTags,
     assignedTagIds,
+    { data: salesRaw },
+    { data: saleAdvisors },
   ] = await Promise.all([
     supabase
       .from("vehicles")
@@ -243,8 +246,33 @@ export default async function LeadDetailPage({
       .order("created_at", { ascending: false }),
     getMyLeadTags(),
     getLeadTagAssignments(id),
+    supabase
+      .from("sales")
+      .select(
+        "id, sale_date, sale_price_usd, sale_price_bob, vehicle:vehicles(id, name, lot), advisor:profiles!sales_advisor_id_fkey(full_name)",
+      )
+      .eq("lead_id", id)
+      .is("deleted_at", null)
+      .order("sale_date", { ascending: false }),
+    isAdmin
+      ? supabase
+          .from("profiles")
+          .select("id, full_name")
+          .eq("is_active", true)
+          .eq("is_blocked", false)
+          .order("full_name")
+          .returns<Pick<Profile, "id" | "full_name">[]>()
+      : Promise.resolve({ data: [] as Pick<Profile, "id" | "full_name">[] }),
   ]);
   const leadPhones = phonesRaw as LeadPhones | null;
+  const sales = (salesRaw ?? []) as unknown as Array<{
+    id: string;
+    sale_date: string;
+    sale_price_usd: number | null;
+    sale_price_bob: number | null;
+    vehicle: { id: string; name: string; lot: string } | null;
+    advisor: { full_name: string } | null;
+  }>;
 
   // Build "Nueva cotización" URL pre-selecting this lead
   const newQuoteParams = new URLSearchParams({
@@ -260,7 +288,7 @@ export default async function LeadDetailPage({
         kicker={lead.type === "client" ? "Cliente" : "Prospecto"}
         title={lead.full_name}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link
               href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
               className="btn btn-copper btn-sm"
@@ -418,6 +446,19 @@ export default async function LeadDetailPage({
               onRemove={removeVehicleInterest.bind(null, id)}
             />
           </Card>
+
+          {/* Ventas */}
+          {(sales.length > 0 || isAdmin) && (
+            <Card className="p-5">
+              <LeadSalesPanel
+                leadId={id}
+                leadName={lead.full_name}
+                sales={sales}
+                advisors={saleAdvisors ?? []}
+                canManage={isAdmin}
+              />
+            </Card>
+          )}
 
           {/* Quote history */}
           <Card className="p-5">
