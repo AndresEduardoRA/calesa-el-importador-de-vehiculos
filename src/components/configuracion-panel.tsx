@@ -1,55 +1,104 @@
 import { createClient } from "@/lib/supabase/server";
 import { Card } from "@/components/ui";
-import { SettingsForm, StatesManager, ContactCategoriesManager } from "@/components/settings-parts";
+import {
+  SettingsForm,
+  StatesManager,
+  ContactCategoriesManager,
+  TaxVehicleTypesManager,
+  TaxIceBracketsManager,
+  TransportRoutesManager,
+} from "@/components/settings-parts";
 import {
   updateSettings,
   updateQuoteConstants,
   createState,
   addTransition,
   removeTransition,
+  createTaxVehicleType,
+  updateTaxVehicleType,
+  deleteTaxVehicleType,
+  createTaxIceBracket,
+  updateTaxIceBracket,
+  deleteTaxIceBracket,
+  updateTransportRoute,
+  createTransportRate,
+  updateTransportRate,
+  deleteTransportRate,
 } from "@/app/(app)/configuracion/actions";
 import {
   createContactCategory,
   updateContactCategory,
   deleteContactCategory,
 } from "@/app/(app)/contactos/actions";
-import type { AppSettings, ContactCategory, Profile } from "@/types/database";
+import type {
+  AppSettings,
+  ContactCategory,
+  Profile,
+  TaxVehicleType,
+  TaxIceBracket,
+  TransportRoute,
+  TransportRate,
+} from "@/types/database";
 
 export async function ConfiguracionPanel({ profile }: { profile: Profile }) {
   const isOwner = profile.role === "owner";
   const supabase = await createClient();
 
-  const [{ data: settings }, { data: vStates }, { data: vTrans }, { data: contactCategories }] =
-    await Promise.all([
-      supabase
-        .from("app_settings")
-        .select("*")
-        .eq("id", 1)
-        .maybeSingle<AppSettings>(),
-      supabase
-        .from("vehicle_states")
-        .select("*")
-        .order("sort_order")
-        .returns<
-          {
-            id: string;
-            name: string;
-            color: string;
-            is_initial: boolean;
-            allowed_roles: string[];
-            is_final: boolean;
-          }[]
-        >(),
-      supabase
-        .from("vehicle_state_transitions")
-        .select("*")
-        .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
-      supabase
-        .from("contact_categories")
-        .select("*")
-        .order("sort_order")
-        .returns<ContactCategory[]>(),
-    ]);
+  const [
+    { data: settings },
+    { data: vStates },
+    { data: vTrans },
+    { data: contactCategories },
+    { data: taxVehicleTypes },
+    { data: taxIceBrackets },
+    { data: transportRoutesRaw },
+  ] = await Promise.all([
+    supabase
+      .from("app_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle<AppSettings>(),
+    supabase
+      .from("vehicle_states")
+      .select("*")
+      .order("sort_order")
+      .returns<
+        {
+          id: string;
+          name: string;
+          color: string;
+          is_initial: boolean;
+          allowed_roles: string[];
+          is_final: boolean;
+        }[]
+      >(),
+    supabase
+      .from("vehicle_state_transitions")
+      .select("*")
+      .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
+    supabase
+      .from("contact_categories")
+      .select("*")
+      .order("sort_order")
+      .returns<ContactCategory[]>(),
+    supabase
+      .from("tax_vehicle_types")
+      .select("*")
+      .order("sort_order")
+      .returns<TaxVehicleType[]>(),
+    supabase
+      .from("tax_ice_brackets")
+      .select("*")
+      .order("sort_order")
+      .returns<TaxIceBracket[]>(),
+    supabase
+      .from("transport_routes")
+      .select("*, rates:transport_rates(*)")
+      .order("sort_order")
+      .order("sort_order", { referencedTable: "transport_rates" })
+      .returns<(TransportRoute & { rates: TransportRate[] })[]>(),
+  ]);
+  const transportRoutes = transportRoutesRaw ?? [];
 
   return (
     <div className="space-y-8">
@@ -93,6 +142,31 @@ export async function ConfiguracionPanel({ profile }: { profile: Profile }) {
           onCreate={createContactCategory}
           onUpdate={updateContactCategory}
           onDelete={deleteContactCategory}
+        />
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="kicker">Ayudas del cotizador</h2>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <TaxVehicleTypesManager
+            rows={taxVehicleTypes ?? []}
+            onCreate={createTaxVehicleType}
+            onUpdate={updateTaxVehicleType}
+            onDelete={deleteTaxVehicleType}
+          />
+          <TaxIceBracketsManager
+            rows={taxIceBrackets ?? []}
+            onCreate={createTaxIceBracket}
+            onUpdate={updateTaxIceBracket}
+            onDelete={deleteTaxIceBracket}
+          />
+        </div>
+        <TransportRoutesManager
+          routes={transportRoutes}
+          onUpdateRoute={updateTransportRoute}
+          onCreateRate={createTransportRate}
+          onUpdateRate={updateTransportRate}
+          onDeleteRate={deleteTransportRate}
         />
       </section>
     </div>
