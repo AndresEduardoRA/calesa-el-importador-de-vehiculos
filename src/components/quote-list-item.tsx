@@ -6,6 +6,7 @@ import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
 import type { QuoteExportData } from "@/components/quote-export-card";
 import { buildQuoteExportData } from "@/lib/quote-export";
+import { STATUS_LABEL } from "@/components/quote-accordion/constants";
 
 export type QuoteWithLinks = {
   id: string;
@@ -133,11 +134,45 @@ export function buildExportData(
   });
 }
 
+/**
+ * Semáforo de estado: invalid → rojo, reportes pendientes (reports_count > 0
+ * y no invalid) → amarillo, resto → verde. Las luces inactivas quedan atenuadas.
+ */
+export function StatusSemaphore({
+  status,
+  reportsCount,
+}: {
+  status: string;
+  reportsCount?: number | null;
+}) {
+  const active =
+    status === "invalid" ? "red" : (reportsCount ?? 0) > 0 ? "yellow" : "green";
+  const dot = (key: "red" | "yellow" | "green", color: string) => (
+    <span
+      key={key}
+      className="h-2.5 w-2.5 rounded-full transition-opacity"
+      style={{ background: color, opacity: active === key ? 1 : 0.2 }}
+    />
+  );
+  return (
+    <div
+      className="flex items-center gap-1"
+      title={STATUS_LABEL[status] ?? status}
+      aria-label={`Estado: ${STATUS_LABEL[status] ?? status}`}
+    >
+      {dot("red", "var(--color-rust)")}
+      {dot("yellow", "var(--color-copper)")}
+      {dot("green", "var(--color-pine)")}
+    </div>
+  );
+}
+
 export function QuoteListItem({ quote }: { quote: QuoteWithLinks }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3">
+          <StatusSemaphore status={quote.status} reportsCount={quote.reports_count} />
           {(quote.title ?? quote.vehicle?.name) ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <Car size={14} className="shrink-0 text-(--color-ink-faint)" />
