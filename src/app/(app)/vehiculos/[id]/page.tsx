@@ -285,6 +285,7 @@ export default async function VehicleDetailPage({
                     : "—"
                 }
               />
+              <Spec label="VIN" value={vehicle.vin ?? "—"} />
             </div>
           </Card>
 

@@ -20,6 +20,7 @@ import {
 export type VehicleFormDefaults = Partial<{
   lot: string;
   name: string;
+  vin: string;
   year: string;
   transmission: string;
   color: string;
@@ -588,6 +589,16 @@ export function VehicleFormCards({
               placeholder="SUV, Sedan, Coupe…"
               className="input"
             />
+          </Field>
+          <Field label="VIN / Nº de chasis">
+            <input
+              name="vin"
+              defaultValue={defaults.vin}
+              placeholder="1HGCM82633A004352"
+              className={inputCls("vin")}
+              onChange={clearOn("vin")}
+            />
+            <InlineError message={err("vin")} />
           </Field>
         </div>
       </Card>

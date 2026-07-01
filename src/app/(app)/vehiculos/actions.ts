@@ -55,6 +55,7 @@ export async function createVehicle(formData: FormData) {
   const payload = {
     lot: s(formData.get("lot")) ?? "",
     name: s(formData.get("name")) ?? "",
+    vin: s(formData.get("vin")),
     year: n(formData.get("year")),
     transmission: s(formData.get("transmission")) as never,
     color: s(formData.get("color")),
@@ -122,6 +123,7 @@ export async function updateVehicle(id: string, formData: FormData) {
     .update({
       lot: s(formData.get("lot")) ?? "",
       name: s(formData.get("name")) ?? "",
+      vin: s(formData.get("vin")),
       year: n(formData.get("year")),
       transmission: s(formData.get("transmission")) as never,
       color: s(formData.get("color")),
