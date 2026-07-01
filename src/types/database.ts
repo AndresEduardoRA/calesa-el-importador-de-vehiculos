@@ -3845,6 +3845,23 @@ export type PipelineTransition    = Tables<"pipeline_transitions">;
 export type QuoteComment          = Tables<"quote_comments">;
 export type QuoteFavorite         = Tables<"quote_favorites">;
 export type QuoteReport           = Tables<"quote_reports">;
+export type QuoteAttachment       = Tables<"quote_attachments">;
+
+// ── Directorio de contactos ────────────────────────────────────────────────
+export type ContactCategory       = Tables<"contact_categories">;
+export type ContactCompany        = Tables<"contact_companies">;
+export type ContactPerson         = Tables<"contact_people">;
+export type ContactCompanyCategory = Tables<"contact_company_categories">;
+export type ContactPersonCategory = Tables<"contact_person_categories">;
+
+// ── Ventas / ficha de cliente ──────────────────────────────────────────────
+export type Sale                  = Tables<"sales">;
+
+// ── Ayudas estáticas (impuestos / transporte) ──────────────────────────────
+export type TaxVehicleType        = Tables<"tax_vehicle_types">;
+export type TaxIceBracket         = Tables<"tax_ice_brackets">;
+export type TransportRoute        = Tables<"transport_routes">;
+export type TransportRate         = Tables<"transport_rates">;
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código
 export type Quote = Omit<Tables<"quotes">, "constants_snapshot" | "china_snapshot"> & {

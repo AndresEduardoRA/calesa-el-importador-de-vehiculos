@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Check, Plus, Trash2, ArrowRight } from "lucide-react";
+import { Loader2, Check, Plus, Trash2, ArrowRight, Pencil } from "lucide-react";
 import { Field } from "@/components/ui";
 import { contrastText } from "@/lib/utils";
-import type { AppSettings } from "@/types/database";
+import type { AppSettings, ContactCategory } from "@/types/database";
 
 type ActionResult = { ok?: boolean; error?: string };
 
@@ -343,6 +343,157 @@ export function StatesManager({
           )}
         </ul>
       </div>
+
+      {error && <p className="mt-3 text-sm text-(--color-rust)">{error}</p>}
+    </div>
+  );
+}
+
+/* ---------------- Contact categories manager ---------------- */
+
+export function ContactCategoriesManager({
+  categories,
+  onCreate,
+  onUpdate,
+  onDelete,
+}: {
+  categories: ContactCategory[];
+  onCreate: (fd: FormData) => Promise<ActionResult>;
+  onUpdate: (id: string, fd: FormData) => Promise<ActionResult>;
+  onDelete: (id: string) => Promise<ActionResult>;
+}) {
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create(fd: FormData) {
+    setBusy(true);
+    setError(null);
+    const res = await onCreate(fd);
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    setAdding(false);
+    router.refresh();
+  }
+
+  async function update(id: string, fd: FormData) {
+    setBusy(true);
+    setError(null);
+    const res = await onUpdate(id, fd);
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    setEditingId(null);
+    router.refresh();
+  }
+
+  async function remove(id: string) {
+    setBusy(true);
+    const res = await onDelete(id);
+    setBusy(false);
+    if (res.error) return setError(res.error);
+    router.refresh();
+  }
+
+  return (
+    <div className="card p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="font-semibold">Áreas de contactos</h3>
+        <button onClick={() => setAdding((a) => !a)} className="btn btn-ghost btn-sm">
+          <Plus size={14} /> Nueva área
+        </button>
+      </div>
+
+      {adding && (
+        <form action={create} className="mb-4 grid gap-3 rounded border border-(--color-line) bg-(--color-surface-2) p-4 sm:grid-cols-2">
+          <Field label="Nombre *">
+            <input name="name" required className="input" />
+          </Field>
+          <Field label="Orden">
+            <input name="sort_order" type="number" defaultValue={categories.length} className="input" />
+          </Field>
+          <Field label="Descripción">
+            <input name="description" className="input" />
+          </Field>
+          <div className="sm:col-span-2">
+            <button type="submit" disabled={busy} className="btn btn-copper btn-sm">
+              {busy && <Loader2 size={14} className="animate-spin" />} Crear área
+            </button>
+          </div>
+        </form>
+      )}
+
+      <ul className="space-y-1.5">
+        {categories.map((c) => (
+          <li key={c.id} className="rounded border border-(--color-line) px-3 py-2 text-sm">
+            {editingId === c.id ? (
+              <form
+                action={(fd) => update(c.id, fd)}
+                className="grid gap-3 sm:grid-cols-2"
+              >
+                <Field label="Nombre *">
+                  <input name="name" required defaultValue={c.name} className="input" />
+                </Field>
+                <Field label="Orden">
+                  <input
+                    name="sort_order"
+                    type="number"
+                    defaultValue={c.sort_order}
+                    className="input"
+                  />
+                </Field>
+                <Field label="Descripción">
+                  <input name="description" defaultValue={c.description ?? ""} className="input" />
+                </Field>
+                <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                  <input type="checkbox" name="is_active" defaultChecked={c.is_active} />
+                  Activa
+                </label>
+                <div className="flex gap-2 sm:col-span-2">
+                  <button type="submit" disabled={busy} className="btn btn-copper btn-sm">
+                    {busy && <Loader2 size={14} className="animate-spin" />} Guardar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  {c.name}
+                  {!c.is_active && (
+                    <span className="badge text-[10px] text-(--color-ink-faint)">Inactiva</span>
+                  )}
+                </span>
+                <span className="flex items-center gap-1">
+                  <button
+                    onClick={() => setEditingId(c.id)}
+                    className="text-(--color-ink-faint) hover:text-(--color-copper)"
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    onClick={() => remove(c.id)}
+                    disabled={busy}
+                    className="text-(--color-ink-faint) hover:text-(--color-rust)"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </span>
+              </div>
+            )}
+          </li>
+        ))}
+        {categories.length === 0 && (
+          <li className="text-sm text-(--color-ink-faint)">Sin áreas configuradas.</li>
+        )}
+      </ul>
 
       {error && <p className="mt-3 text-sm text-(--color-rust)">{error}</p>}
     </div>

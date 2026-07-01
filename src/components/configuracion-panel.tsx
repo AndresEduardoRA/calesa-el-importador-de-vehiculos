@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { Card } from "@/components/ui";
-import { SettingsForm, StatesManager } from "@/components/settings-parts";
+import { SettingsForm, StatesManager, ContactCategoriesManager } from "@/components/settings-parts";
 import {
   updateSettings,
   updateQuoteConstants,
@@ -8,13 +8,18 @@ import {
   addTransition,
   removeTransition,
 } from "@/app/(app)/configuracion/actions";
-import type { AppSettings, Profile } from "@/types/database";
+import {
+  createContactCategory,
+  updateContactCategory,
+  deleteContactCategory,
+} from "@/app/(app)/contactos/actions";
+import type { AppSettings, ContactCategory, Profile } from "@/types/database";
 
 export async function ConfiguracionPanel({ profile }: { profile: Profile }) {
   const isOwner = profile.role === "owner";
   const supabase = await createClient();
 
-  const [{ data: settings }, { data: vStates }, { data: vTrans }] =
+  const [{ data: settings }, { data: vStates }, { data: vTrans }, { data: contactCategories }] =
     await Promise.all([
       supabase
         .from("app_settings")
@@ -39,6 +44,11 @@ export async function ConfiguracionPanel({ profile }: { profile: Profile }) {
         .from("vehicle_state_transitions")
         .select("*")
         .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
+      supabase
+        .from("contact_categories")
+        .select("*")
+        .order("sort_order")
+        .returns<ContactCategory[]>(),
     ]);
 
   return (
@@ -75,6 +85,16 @@ export async function ConfiguracionPanel({ profile }: { profile: Profile }) {
           </div>
         </section>
       )}
+
+      <section className="space-y-4">
+        <h2 className="kicker">Directorio de contactos</h2>
+        <ContactCategoriesManager
+          categories={contactCategories ?? []}
+          onCreate={createContactCategory}
+          onUpdate={updateContactCategory}
+          onDelete={deleteContactCategory}
+        />
+      </section>
     </div>
   );
 }
