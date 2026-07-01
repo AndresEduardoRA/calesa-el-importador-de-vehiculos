@@ -93,7 +93,9 @@ export function buildExportData(
 ): QuoteExportData {
   const snap = quote.constants_snapshot;
   const vehicleType =
-    typeof snap?.["vehicle_type"] === "string" ? snap["vehicle_type"] : undefined;
+    typeof snap?.["vehicle_type"] === "string"
+      ? snap["vehicle_type"]
+      : undefined;
 
   return buildQuoteExportData({
     quoteId: quote.id,
@@ -105,10 +107,9 @@ export function buildExportData(
     }),
     vehicleType,
     kind: quote.kind,
-    title:
-      (quote.title ?? quote.vehicle?.name)?.toUpperCase() ??
-      "‎",
-    asesor: advisorName ?? quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+    title: (quote.title ?? quote.vehicle?.name)?.toUpperCase() ?? "‎",
+    asesor:
+      advisorName ?? quote.creator?.full_name ?? quote.creator?.handle ?? "—",
     auction: quote.auction,
     transfer_percent: quote.transfer_percent,
     crane: quote.crane,
@@ -156,13 +157,13 @@ export function StatusSemaphore({
   );
   return (
     <div
-      className="flex items-center gap-1"
+      className="flex flex-col items-center gap-1"
       title={STATUS_LABEL[status] ?? status}
       aria-label={`Estado: ${STATUS_LABEL[status] ?? status}`}
     >
-      {dot("red", "var(--color-rust)")}
-      {dot("yellow", "var(--color-copper)")}
       {dot("green", "var(--color-pine)")}
+      {dot("yellow", "var(--color-amber)")}
+      {dot("red", "var(--color-rust)")}
     </div>
   );
 }
@@ -172,7 +173,10 @@ export function QuoteListItem({ quote }: { quote: QuoteWithLinks }) {
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusSemaphore status={quote.status} reportsCount={quote.reports_count} />
+          <StatusSemaphore
+            status={quote.status}
+            reportsCount={quote.reports_count}
+          />
           {(quote.title ?? quote.vehicle?.name) ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <Car size={14} className="shrink-0 text-(--color-ink-faint)" />

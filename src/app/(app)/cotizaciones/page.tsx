@@ -237,15 +237,7 @@ export default async function CotizacionesPage({
         <>
           <div className="grid gap-3">
             {quotes.map((qt) => (
-              <div key={qt.id} className="space-y-1">
-                <div className="flex justify-end">
-                  <Link
-                    href={`/cotizaciones/${qt.id}`}
-                    className="btn btn-ghost btn-sm"
-                  >
-                    <Eye size={14} /> Ver detalle
-                  </Link>
-                </div>
+              <div key={qt.id}>
                 <QuoteAccordionItem
                   quote={qt}
                   currentUserId={profile.id}

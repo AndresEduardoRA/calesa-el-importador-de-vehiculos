@@ -164,7 +164,7 @@ export default async function CotizacionDetailPage({
       </Card>
 
       {/* ── Tipos de cambio ── */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Stat
           label="Dólar oficial"
           value={appraisal.officialDollar.toFixed(2)}
@@ -175,9 +175,6 @@ export default async function CotizacionDetailPage({
           value={appraisal.blueDollar.toFixed(2)}
           accent={showBlue}
         />
-        {appraisal.unifiedDollar != null && (
-          <Stat label="Dólar unificado" value={appraisal.unifiedDollar.toFixed(2)} />
-        )}
       </div>
 
       {/* ── Secciones de desglose (costos / impuestos / pólizas) ── */}
@@ -203,7 +200,7 @@ export default async function CotizacionDetailPage({
       ))}
 
       {/* ── Totales destacados ── */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={"grid gap-3 sm:grid-cols-" + (appraisal.showParticipationGuarantee ? "3" : "2")}>
         {showBlue && (
           <Stat label="Total (paralelo)" value={fmtUsd(appraisal.totalUsdBlue)} accent />
         )}
