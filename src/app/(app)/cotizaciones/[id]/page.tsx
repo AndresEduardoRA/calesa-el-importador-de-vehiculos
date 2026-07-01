@@ -10,6 +10,8 @@ import {
   type QuoteAppraisalAttachment,
 } from "@/lib/quote-appraisal";
 import { QuoteAppraisalButton } from "@/components/quote-appraisal-modal";
+import { StatusSemaphore } from "@/components/quote-list-item";
+import { QuoteModerationActions } from "@/components/quote-accordion/QuoteModerationActions";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +39,8 @@ export default async function CotizacionDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireProfile();
+  const profile = await requireProfile();
+  const canManage = profile.role === "admin" || profile.role === "owner";
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -48,6 +51,16 @@ export default async function CotizacionDetailPage({
 
   if (error || !data) notFound();
   const quote = data as unknown as QuoteDetail;
+
+  let reportedByName: string | null = null;
+  if (quote.reported_by) {
+    const { data: reporter } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", quote.reported_by)
+      .maybeSingle();
+    reportedByName = reporter?.full_name ?? null;
+  }
 
   const { data: settingsRow } = await supabase
     .from("app_settings")
@@ -98,7 +111,12 @@ export default async function CotizacionDetailPage({
         kicker="Cotización"
         title={appraisal.title}
         subtitle={`${appraisal.kindLabel} · ${appraisal.statusLabel} · creada ${relativeTime(quote.created_at)}`}
-        action={<QuoteAppraisalButton data={appraisal} />}
+        action={
+          <div className="flex items-center gap-3">
+            <StatusSemaphore status={quote.status} reportsCount={quote.reports_count} />
+            <QuoteAppraisalButton data={appraisal} />
+          </div>
+        }
       />
 
       {/* ── Identificación ── */}
@@ -206,16 +224,31 @@ export default async function CotizacionDetailPage({
       )}
 
       {/* ── Moderación ── */}
-      {appraisal.reportsCount > 0 && (
+      {(appraisal.reportsCount > 0 || quote.status === "invalid" || canManage) && (
         <Card className="p-5">
           <h3 className="mb-2 font-semibold">Moderación</h3>
-          <p className="text-sm text-(--color-ink-soft)">
-            {appraisal.reportsCount} reporte(s)
-            {appraisal.reportedAtLabel ? ` · último: ${appraisal.reportedAtLabel}` : ""}
-          </p>
-          {appraisal.reportReason && (
-            <p className="mt-1 text-sm">{appraisal.reportReason}</p>
+          {appraisal.reportsCount > 0 && (
+            <>
+              <p className="text-sm text-(--color-ink-soft)">
+                {appraisal.reportsCount} reporte(s)
+                {appraisal.reportedAtLabel ? ` · último: ${appraisal.reportedAtLabel}` : ""}
+                {reportedByName ? ` · por: ${reportedByName}` : ""}
+              </p>
+              {appraisal.reportReason && (
+                <p className="mt-1 text-sm">{appraisal.reportReason}</p>
+              )}
+            </>
           )}
+          {appraisal.reportsCount === 0 && quote.status === "invalid" && (
+            <p className="text-sm text-(--color-ink-soft)">
+              Cotización marcada como inválida.
+            </p>
+          )}
+          <QuoteModerationActions
+            quoteId={quote.id}
+            status={quote.status}
+            canManage={canManage}
+          />
         </Card>
       )}
 

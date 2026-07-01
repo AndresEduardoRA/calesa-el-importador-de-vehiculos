@@ -8,7 +8,7 @@ import { PaginationBar } from "@/components/pagination";
 import { QuoteAccordionItem } from "@/components/quote-accordion";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { normalizeSearch } from "@/lib/utils";
-import { reportQuote, invalidateQuote, deleteQuote, toggleQuoteFavorite } from "./actions";
+import { reportQuote, invalidateQuote, reactivateQuote, deleteQuote, toggleQuoteFavorite } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -252,6 +252,7 @@ export default async function CotizacionesPage({
                   currentUserRole={profile.role}
                   onReport={reportQuote}
                   onInvalidate={invalidateQuote}
+                  onReactivate={reactivateQuote}
                   onDelete={deleteQuote}
                   onToggleFavorite={toggleQuoteFavorite}
                   exchangeMode={exchangeMode}

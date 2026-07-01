@@ -19,17 +19,6 @@ export async function reportQuote(quoteId: string, reason: string | null) {
 const rpc = (supabase: any, name: string, args: Record<string, unknown>) =>
   supabase.rpc(name, args) as Promise<{ error: { message: string } | null }>;
 
-export async function hideQuote(quoteId: string) {
-  const supabase = await createClient();
-  const { error } = await rpc(supabase, "set_quote_status", {
-    p_quote_id: quoteId,
-    p_status: "hidden",
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/cotizaciones");
-  return { ok: true };
-}
-
 export async function invalidateQuote(quoteId: string) {
   const supabase = await createClient();
   const { error } = await rpc(supabase, "set_quote_status", {
@@ -38,6 +27,19 @@ export async function invalidateQuote(quoteId: string) {
   });
   if (error) return { error: error.message };
   revalidatePath("/cotizaciones");
+  revalidatePath(`/cotizaciones/${quoteId}`);
+  return { ok: true };
+}
+
+export async function reactivateQuote(quoteId: string) {
+  const supabase = await createClient();
+  const { error } = await rpc(supabase, "set_quote_status", {
+    p_quote_id: quoteId,
+    p_status: "active",
+  });
+  if (error) return { error: error.message };
+  revalidatePath("/cotizaciones");
+  revalidatePath(`/cotizaciones/${quoteId}`);
   return { ok: true };
 }
 

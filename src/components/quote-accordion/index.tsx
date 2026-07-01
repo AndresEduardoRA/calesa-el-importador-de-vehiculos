@@ -11,19 +11,18 @@ import {
   Share2,
   Copy,
   Flag,
-  EyeOff,
   ShieldX,
+  RotateCcw,
   Trash2,
   Heart,
 } from "lucide-react";
 import Link from "next/link";
 import { Modal } from "@/components/modal";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
-import { buildExportData } from "@/components/quote-list-item";
+import { buildExportData, StatusSemaphore } from "@/components/quote-list-item";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import type { QuoteExportData } from "@/components/quote-export-card";
 import { buildChinaExportData } from "@/lib/quote-china";
-import { STATUS_CLASS, STATUS_LABEL } from "./constants";
 import { snapNum, snapStr } from "./utils";
 import { ShareModal } from "./ShareModal";
 import type { ActionResult } from "./types";
@@ -35,8 +34,8 @@ export function QuoteAccordionItem({
   currentUserId,
   currentUserRole,
   onReport,
-  onHide,
   onInvalidate,
+  onReactivate,
   onDelete,
   hideShare = false,
   onRequote,
@@ -49,8 +48,8 @@ export function QuoteAccordionItem({
   currentUserId?: string;
   currentUserRole?: string;
   onReport?: (quoteId: string, reason: string | null) => ActionResult;
-  onHide?: (quoteId: string) => ActionResult;
   onInvalidate?: (quoteId: string) => ActionResult;
+  onReactivate?: (quoteId: string) => ActionResult;
   onDelete?: (quoteId: string) => ActionResult;
   /** Oculta el botón "Compartir" y su modal (p. ej. previsualización en el wizard). */
   hideShare?: boolean;
@@ -67,7 +66,7 @@ export function QuoteAccordionItem({
   const [reportReason, setReportReason] = useState("");
   const [reportSaving, setReportSaving] = useState(false);
   const [confirming, setConfirming] = useState<
-    "hide" | "invalidate" | "delete" | null
+    "invalidate" | "reactivate" | "delete" | null
   >(null);
   const [actionSaving, setActionSaving] = useState(false);
   // Optimistic local state
@@ -106,8 +105,8 @@ export function QuoteAccordionItem({
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner;
 
   const ACTION_SUCCESS: Record<string, string> = {
-    hide: "Cotización ocultada",
     invalidate: "Cotización invalidada",
+    reactivate: "Cotización reactivada",
     delete: "Cotización eliminada",
   };
 
@@ -117,16 +116,17 @@ export function QuoteAccordionItem({
     const prevStatus = localStatus;
 
     // Optimistic update — close modal and reflect change immediately
-    if (action === "hide") setLocalStatus("hidden");
-    else if (action === "invalidate") setLocalStatus("invalid");
+    if (action === "invalidate") setLocalStatus("invalid");
+    else if (action === "reactivate") setLocalStatus("active");
     else if (action === "delete") setIsDeleted(true);
     setConfirming(null);
     setActionSaving(true);
 
     let res: { ok?: boolean; error?: string } | undefined;
-    if (action === "hide" && onHide) res = await onHide(quote.id);
-    else if (action === "invalidate" && onInvalidate)
+    if (action === "invalidate" && onInvalidate)
       res = await onInvalidate(quote.id);
+    else if (action === "reactivate" && onReactivate)
+      res = await onReactivate(quote.id);
     else if (action === "delete" && onDelete) res = await onDelete(quote.id);
 
     setActionSaving(false);
@@ -151,7 +151,7 @@ export function QuoteAccordionItem({
     if (res.count !== undefined) setLocalFavCount(res.count);
   }
 
-  function openConfirm(action: "hide" | "invalidate" | "delete") {
+  function openConfirm(action: "invalidate" | "reactivate" | "delete") {
     setConfirming(action);
     setReporting(false);
   }
@@ -165,7 +165,7 @@ export function QuoteAccordionItem({
       toast.error(res.error);
       return;
     }
-    setLocalStatus("reported");
+    // report_quote sólo incrementa reports_count; no cambia el status.
     toast.success("Cotización reportada");
     setReporting(false);
     setReportReason("");
@@ -301,11 +301,7 @@ export function QuoteAccordionItem({
               >
                 {isChina ? "China" : "USA"}
               </span>
-              <span
-                className={`${STATUS_CLASS[localStatus] ?? "badge"} shrink-0 text-[11px]`}
-              >
-                {STATUS_LABEL[localStatus] ?? localStatus}
-              </span>
+              <StatusSemaphore status={localStatus} reportsCount={quote.reports_count} />
               {quote.lead && (
                 <div className="flex items-center gap-1 text-sm text-(--color-ink-soft)">
                   <User2 size={13} className="shrink-0" />
@@ -448,18 +444,6 @@ export function QuoteAccordionItem({
                     </button>
                   )}
 
-                {onHide && isAdminOrOwner && localStatus !== "hidden" && (
-                  <button
-                    type="button"
-                    title="Ocultar"
-                    aria-label="Ocultar"
-                    onClick={() => openConfirm("hide")}
-                    className="btn btn-icon"
-                  >
-                    <EyeOff size={15} />
-                  </button>
-                )}
-
                 {onInvalidate && isAdminOrOwner && localStatus !== "invalid" && (
                   <button
                     type="button"
@@ -469,6 +453,18 @@ export function QuoteAccordionItem({
                     className="btn btn-icon"
                   >
                     <ShieldX size={15} />
+                  </button>
+                )}
+
+                {onReactivate && isAdminOrOwner && localStatus === "invalid" && (
+                  <button
+                    type="button"
+                    title="Reactivar"
+                    aria-label="Reactivar"
+                    onClick={() => openConfirm("reactivate")}
+                    className="btn btn-icon"
+                  >
+                    <RotateCcw size={15} />
                   </button>
                 )}
 
@@ -514,20 +510,20 @@ export function QuoteAccordionItem({
         open={!!confirming}
         onClose={() => setConfirming(null)}
         title={
-          confirming === "hide"
-            ? "Ocultar cotización"
-            : confirming === "invalidate"
-              ? "Invalidar cotización"
+          confirming === "invalidate"
+            ? "Invalidar cotización"
+            : confirming === "reactivate"
+              ? "Reactivar cotización"
               : "Eliminar cotización"
         }
         size="sm"
       >
         <div className="space-y-4">
           <p className="text-sm text-(--color-ink-soft)">
-            {confirming === "hide" &&
-              "La cotización quedará oculta para los asesores. Podrás reactivarla después."}
             {confirming === "invalidate" &&
               "La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos."}
+            {confirming === "reactivate" &&
+              "La cotización volverá a marcarse como activa."}
             {confirming === "delete" &&
               "Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer."}
           </p>

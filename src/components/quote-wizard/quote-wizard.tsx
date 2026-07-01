@@ -13,8 +13,8 @@ import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { getDeliveredQuoteForVehicle } from "@/app/(app)/cotizaciones/nuevo/actions";
 import {
   reportQuote,
-  hideQuote,
   invalidateQuote,
+  reactivateQuote,
   deleteQuote,
 } from "@/app/(app)/cotizaciones/actions";
 import type { AppSettings, LeadSafe, Vehicle } from "@/types/database";
@@ -354,8 +354,8 @@ export function QuoteWizard({
             currentUserId={currentUserId}
             currentUserRole={currentUserRole}
             onReport={reportQuote}
-            onHide={hideQuote}
             onInvalidate={invalidateQuote}
+            onReactivate={reactivateQuote}
             onDelete={deleteQuote}
             hideShare
             onRequote={handleRequote}
