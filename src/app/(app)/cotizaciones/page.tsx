@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, FileText, X } from "lucide-react";
+import { Plus, FileText, X, Eye } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, EmptyState } from "@/components/ui";
@@ -234,18 +234,27 @@ export default async function CotizacionesPage({
         <>
           <div className="grid gap-3">
             {quotes.map((qt) => (
-              <QuoteAccordionItem
-                key={qt.id}
-                quote={qt}
-                currentUserId={profile.id}
-                currentUserRole={profile.role}
-                onReport={reportQuote}
-                onInvalidate={invalidateQuote}
-                onDelete={deleteQuote}
-                onToggleFavorite={toggleQuoteFavorite}
-                exchangeMode={exchangeMode}
-                initialIsFav={userFavSet.has(qt.id)}
-              />
+              <div key={qt.id} className="space-y-1">
+                <div className="flex justify-end">
+                  <Link
+                    href={`/cotizaciones/${qt.id}`}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    <Eye size={14} /> Ver detalle
+                  </Link>
+                </div>
+                <QuoteAccordionItem
+                  quote={qt}
+                  currentUserId={profile.id}
+                  currentUserRole={profile.role}
+                  onReport={reportQuote}
+                  onInvalidate={invalidateQuote}
+                  onDelete={deleteQuote}
+                  onToggleFavorite={toggleQuoteFavorite}
+                  exchangeMode={exchangeMode}
+                  initialIsFav={userFavSet.has(qt.id)}
+                />
+              </div>
             ))}
           </div>
           {(!lq || vehicleIdFilter) && (
