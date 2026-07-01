@@ -206,7 +206,8 @@ export function ChinaQuoteWizard({
     title: (state.title || "‎").toUpperCase(),
     asesor,
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
-    exchangeMode: (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both",
+    exchangeMode:
+      (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both",
   });
 
   async function handleSave() {
@@ -315,34 +316,31 @@ export function ChinaQuoteWizard({
           <div className="flex flex-col justify-between gap-6">
             <div className="space-y-3">
               {(() => {
-                const mode = (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both";
-                const showOfficial = mode === "official" || mode === "both";
-                const showBlue = mode === "blue" || mode === "both";
-                const cols = showOfficial && showBlue ? "grid-cols-2" : "grid-cols-1";
+                // const mode = (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both";
+                // const showOfficial = mode === "official" || mode === "both";
+                // const showBlue = mode === "blue" || mode === "both";
+                // const cols = showOfficial && showBlue ? "grid-cols-2" : "grid-cols-1";
+                const cols = "grid-cols-2";
                 return (
                   <div className={`grid ${cols} gap-3`}>
-                    {showOfficial && (
-                      <XCell
-                        label="Dólar oficial (Bs)"
-                        value={state.official_dollar}
-                        onChange={(v) => update({ official_dollar: v })}
-                        defaultValue={defaults.official_dollar}
-                        format="raw"
-                        inputStep={0.01}
-                        color="yellow"
-                      />
-                    )}
-                    {showBlue && (
-                      <XCell
-                        label="Dólar paralelo (Bs)"
-                        value={state.blue_dollar}
-                        onChange={(v) => update({ blue_dollar: v })}
-                        defaultValue={defaults.blue_dollar}
-                        format="raw"
-                        inputStep={0.01}
-                        color="yellow"
-                      />
-                    )}
+                    <XCell
+                      label="Dólar oficial (Bs)"
+                      value={state.official_dollar}
+                      onChange={(v) => update({ official_dollar: v })}
+                      defaultValue={defaults.official_dollar}
+                      format="raw"
+                      inputStep={0.01}
+                      color="yellow"
+                    />
+                    <XCell
+                      label="Dólar paralelo (Bs)"
+                      value={state.blue_dollar}
+                      onChange={(v) => update({ blue_dollar: v })}
+                      defaultValue={defaults.blue_dollar}
+                      format="raw"
+                      inputStep={0.01}
+                      color="yellow"
+                    />
                   </div>
                 );
               })()}
