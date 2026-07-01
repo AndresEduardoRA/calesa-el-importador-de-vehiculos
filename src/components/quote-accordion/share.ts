@@ -23,7 +23,7 @@ function shiftZone(d: Date, fromTz: string, toTz: string): Date {
   return toZonedTime(fromZonedTime(d, fromTz), toTz);
 }
 
-function parseWallClock(v: string | null | undefined): Date | null {
+export function parseWallClock(v: string | null | undefined): Date | null {
   if (!v) return null;
   const m = v.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
   if (!m) return null;

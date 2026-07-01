@@ -27,12 +27,13 @@ import {
   buildVehicleText,
   formatForNetwork,
   buildShareUrl,
+  parseWallClock,
   SHARE_ZONES,
   type ShareZoneKey,
 } from "./share";
 import { useCopyVehicle } from "./useCopyVehicle";
 import type { Network } from "./types";
-import { SocialArtCard, type ArtType } from "@/components/social-art-card";
+import { SocialArtCard, ART_FORMATS, type ArtType, type ArtFormat } from "@/components/social-art-card";
 import DateTimePicker from "react-datetime-picker";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
@@ -61,6 +62,7 @@ export function ShareModal({
     defaultMode,
   );
   const [artType, setArtType] = useState<ArtType>("collage-light");
+  const [artFormat, setArtFormat] = useState<ArtFormat>(ART_FORMATS[0]);
   const [imageFit, setImageFit] = useState<"cover" | "contain">("cover");
   const [socialMainIdx, setSocialMainIdx] = useState(0);
   const [copyingSocial, setCopyingSocial] = useState(false);
@@ -112,9 +114,21 @@ export function ShareModal({
       setImageMode(defaultMode as "cotizacion" | "fotos" | "social");
       setSocialMainIdx(0);
       setArtType("collage-light");
+      setArtFormat(ART_FORMATS[0]);
       setImageFit("cover");
-      setOverrideEndAt(null);
+
+      // Presetear fecha de subasta desde DB: vehículo vinculado (hora del yard),
+      // o la fecha de creación de la cotización si no hay vehículo.
+      const v = quote.vehicle;
+      if (v?.auction_end_at) {
+        const yardTz = v.yard_time_zone || "America/Los_Angeles";
+        const wc = parseWallClock(v.auction_end_at);
+        setOverrideEndAt(wc ? fromZonedTime(wc, yardTz) : null);
+      } else {
+        setOverrideEndAt(new Date(quote.created_at));
+      }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultMode]);
 
   // In raw mode: keep text in sync when zone changes (updates vehicleText)
@@ -280,8 +294,8 @@ export function ShareModal({
     setCopyingSocial(true);
     try {
       const dataUrl = await toPng(node, {
-        width: 1080,
-        height: 1920,
+        width: artFormat.width,
+        height: artFormat.height,
         pixelRatio: 1,
         cacheBust: true,
       });
@@ -303,8 +317,8 @@ export function ShareModal({
     setDownloadingSocial(true);
     try {
       const dataUrl = await toPng(node, {
-        width: 1080,
-        height: 1920,
+        width: artFormat.width,
+        height: artFormat.height,
         pixelRatio: 1,
         cacheBust: true,
       });
@@ -322,12 +336,13 @@ export function ShareModal({
   const isRaw = activeSelection === "raw";
   const isAiNetwork = !isRaw;
 
-  // Social art preview dimensions (fixed 1080×1920 story format)
-  const SOCIAL_W = 1080;
-  const SOCIAL_H = 1920;
-  const SOCIAL_PREVIEW_H = 480;
-  const socialScale = SOCIAL_PREVIEW_H / SOCIAL_H;
+  // Social art preview dimensions (formato seleccionado, escalado a un preview de hasta 480px)
+  const SOCIAL_W = artFormat.width;
+  const SOCIAL_H = artFormat.height;
+  const PREVIEW_MAX = 480;
+  const socialScale = Math.min(PREVIEW_MAX / SOCIAL_W, PREVIEW_MAX / SOCIAL_H);
   const socialPreviewW = Math.round(SOCIAL_W * socialScale);
+  const socialPreviewH = Math.round(SOCIAL_H * socialScale);
   const yardTz = quote.vehicle?.yard_time_zone ?? "America/Los_Angeles";
   const displayTz = SHARE_ZONES.find((z) => z.key === zone)?.tz ?? yardTz;
 
@@ -761,6 +776,29 @@ export function ShareModal({
                       </div>
                     </div>
 
+                    {/* ── Formato de imagen ── */}
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
+                        Formato:
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {ART_FORMATS.map((f) => (
+                          <button
+                            key={f.key}
+                            type="button"
+                            onClick={() => setArtFormat(f)}
+                            className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
+                              artFormat.key === f.key
+                                ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-ink)"
+                                : "border-(--color-line) text-(--color-ink-faint) hover:text-(--color-ink-soft)"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     {/* ── Date/time override ── */}
                     <div className="flex items-center gap-2">
                       <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
@@ -844,7 +882,7 @@ export function ShareModal({
                         className="overflow-hidden rounded-xl border border-(--color-line) shadow-md"
                         style={{
                           width: socialPreviewW,
-                          height: SOCIAL_PREVIEW_H,
+                          height: socialPreviewH,
                         }}
                       >
                         <div
@@ -858,6 +896,8 @@ export function ShareModal({
                         >
                           <SocialArtCard
                             artType={artType}
+                            width={artFormat.width}
+                            height={artFormat.height}
                             vehicleName={
                               quote.vehicle?.name ?? quote.title ?? ""
                             }
@@ -913,7 +953,7 @@ export function ShareModal({
                     </div>
 
                     <p className="text-center text-xs text-(--color-ink-faint)">
-                      1080 × 1920 px · Story
+                      {artFormat.width} × {artFormat.height} px · {artFormat.label}
                     </p>
                   </div>
                 ) : vehicleImages.length === 0 ? (
@@ -1005,6 +1045,8 @@ export function ShareModal({
             <div ref={socialExportRef}>
               <SocialArtCard
                 artType={artType}
+                width={artFormat.width}
+                height={artFormat.height}
                 vehicleName={quote.vehicle?.name ?? quote.title ?? ""}
                 year={quote.vehicle?.year ?? null}
                 price={quote.vehicle?.price ?? null}

@@ -8,6 +8,21 @@ export type ArtType =
   | "collage-bg"
   | "simple-bg";
 
+export type ArtFormat = {
+  key: "story" | "square" | "portrait" | "landscape" | "wide";
+  label: string;
+  width: number;
+  height: number;
+};
+
+export const ART_FORMATS: ArtFormat[] = [
+  { key: "story", label: "Story · 9:16", width: 1080, height: 1920 },
+  { key: "square", label: "Cuadrado · 1:1", width: 1080, height: 1080 },
+  { key: "portrait", label: "Retrato · 4:5", width: 1080, height: 1350 },
+  { key: "landscape", label: "Horizontal", width: 1200, height: 630 },
+  { key: "wide", label: "Wide · 16:9", width: 1920, height: 1080 },
+];
+
 interface SocialArtCardProps {
   artType: ArtType;
   vehicleName: string;
@@ -23,23 +38,40 @@ interface SocialArtCardProps {
   imageFit?: "cover" | "contain";
   displayTz?: string;
   yardTz?: string;
+  width?: number;
+  height?: number;
 }
 
-// ── Layout constants ──────────────────────────────────────────────────────────
-const W = 1080;
-const H = 1920;
-const SIDE = 64; // horizontal padding
+// ── Layout constants (base = story, 1080×1920) ─────────────────────────────────
 const BLUE = "#465fff";
 const COPPER = "#C0823A";
 const FONT = "-apple-system,'Helvetica Neue',Arial,sans-serif";
 const LIGHT_BG = "#ffffff"; // fondo variantes "light"
 const DARK_BG = "#0d1117"; // fondo variantes "bg"
-const THUMB_COLS = 4;
-const THUMB_GAP = 12;
-const THUMB_W = Math.floor(
-  (W - SIDE * 2 - THUMB_GAP * (THUMB_COLS - 1)) / THUMB_COLS,
-); // 229
-const THUMB_H = Math.round(THUMB_W * 0.6); // 137
+
+interface Dims {
+  W: number;
+  H: number;
+  SIDE: number;
+  THUMB_W: number;
+  THUMB_H: number;
+  THUMB_GAP: number;
+  THUMB_COLS: number;
+  scale: number;
+}
+
+function computeDims(width: number, height: number, baseWidth = 1080): Dims {
+  const scale = width / baseWidth;
+  const SIDE = Math.round(64 * scale);
+  const THUMB_GAP = Math.round(12 * scale);
+  const THUMB_COLS = width === height ? 3 : 4;
+  const THUMB_W = Math.max(
+    1,
+    Math.floor((width - SIDE * 2 - THUMB_GAP * (THUMB_COLS - 1)) / THUMB_COLS),
+  );
+  const THUMB_H = Math.round(THUMB_W * 0.6);
+  return { W: width, H: height, SIDE, THUMB_W, THUMB_H, THUMB_GAP, THUMB_COLS, scale };
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -101,17 +133,20 @@ interface VProps {
   cleanPhone: string | null;
   withThumbs: boolean;
   imageFit: "cover" | "contain";
+  dims: Dims;
+  /** Panel angosto (formatos horizontales) — oculta miniaturas y reduce paddings. */
+  compact?: boolean;
 }
 
 // ── Reusable logo badge (white, padded) ───────────────────────────────────────
 
-function LogoBadge({ logoUrl }: { logoUrl: string | null }) {
+function LogoBadge({ logoUrl, scale = 1 }: { logoUrl: string | null; scale?: number }) {
   return (
     <div
       style={{
         background: "#ffffff",
         borderRadius: 16,
-        padding: "14px 24px",
+        padding: `${Math.round(14 * scale)}px ${Math.round(24 * scale)}px`,
         display: "inline-flex",
         alignItems: "center",
         boxShadow: "0 4px 24px rgba(0,0,0,0.35)",
@@ -123,8 +158,8 @@ function LogoBadge({ logoUrl }: { logoUrl: string | null }) {
           src={logoUrl}
           alt="Logo"
           style={{
-            height: 54,
-            maxWidth: 260,
+            height: Math.round(54 * scale),
+            maxWidth: Math.round(260 * scale),
             objectFit: "contain",
             objectPosition: "left center",
             display: "block",
@@ -135,7 +170,7 @@ function LogoBadge({ logoUrl }: { logoUrl: string | null }) {
           style={{
             color: "#1e293b",
             fontWeight: 800,
-            fontSize: 30,
+            fontSize: Math.round(30 * scale),
             letterSpacing: "0.04em",
           }}
         >
@@ -149,19 +184,21 @@ function LogoBadge({ logoUrl }: { logoUrl: string | null }) {
 // ── Reusable dark-content block (name → advisor) ──────────────────────────────
 
 function DarkContent(p: VProps) {
+  const sc = p.dims.scale;
+  const n = (v: number) => Math.round(v * sc);
   return (
     <>
       {/* Vehicle name */}
       <div
         style={{
           color: "#ffffff",
-          fontSize: 60,
+          fontSize: n(60),
           fontWeight: 800,
           lineHeight: 1.1,
           letterSpacing: "-0.02em",
-          marginBottom: 20,
+          marginBottom: n(20),
           textShadow: "0 2px 16px rgba(0,0,0,0.6)",
-          paddingTop: 60,
+          paddingTop: p.compact ? 0 : n(60),
         }}
       >
         {p.vehicleName}
@@ -170,11 +207,11 @@ function DarkContent(p: VProps) {
       {/* Copper divider */}
       <div
         style={{
-          width: 80,
-          height: 4,
+          width: n(80),
+          height: Math.max(2, n(4)),
           background: COPPER,
           borderRadius: 3,
-          marginBottom: 20,
+          marginBottom: n(20),
         }}
       />
 
@@ -184,16 +221,16 @@ function DarkContent(p: VProps) {
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 16,
-            marginBottom: p.withThumbs ? 28 : 40,
+            gap: n(16),
+            marginBottom: p.withThumbs && !p.compact ? n(28) : n(40),
           }}
         >
-          <span style={{ fontSize: 34, lineHeight: 1 }}>🔨</span>
+          <span style={{ fontSize: n(34), lineHeight: 1 }}>🔨</span>
           <div>
             <div
               style={{
                 color: "#ffffff",
-                fontSize: 36,
+                fontSize: n(36),
                 fontWeight: 700,
                 letterSpacing: "0.06em",
                 lineHeight: 1.1,
@@ -206,9 +243,9 @@ function DarkContent(p: VProps) {
               <div
                 style={{
                   color: "rgba(255,255,255,0.7)",
-                  fontSize: 28,
+                  fontSize: n(28),
                   fontWeight: 400,
-                  marginTop: 4,
+                  marginTop: n(4),
                 }}
               >
                 {p.timeStr} hs
@@ -218,14 +255,14 @@ function DarkContent(p: VProps) {
         </div>
       )}
 
-      {/* Thumbnails (collage only) */}
-      {p.withThumbs && p.thumbnails.length > 0 && (
+      {/* Thumbnails (collage only, no cabe en paneles angostos) */}
+      {!p.compact && p.withThumbs && p.thumbnails.length > 0 && (
         <div
           style={{
             display: "flex",
             flexWrap: "wrap",
-            gap: THUMB_GAP,
-            marginBottom: 28,
+            gap: p.dims.THUMB_GAP,
+            marginBottom: n(28),
           }}
         >
           {p.thumbnails.map((url, i) => (
@@ -235,8 +272,8 @@ function DarkContent(p: VProps) {
               src={url}
               alt=""
               style={{
-                width: THUMB_W,
-                height: THUMB_H,
+                width: p.dims.THUMB_W,
+                height: p.dims.THUMB_H,
                 objectFit: "cover",
                 borderRadius: 10,
                 border: "1px solid rgba(255,255,255,0.18)",
@@ -252,20 +289,20 @@ function DarkContent(p: VProps) {
         style={{
           height: 1,
           background: "rgba(255,255,255,0.14)",
-          marginBottom: 22,
+          marginBottom: n(22),
         }}
       />
 
       {/* Price */}
-      <div style={{ marginBottom: 26 }}>
+      <div style={{ marginBottom: n(26) }}>
         <div
           style={{
             color: "rgba(255,255,255,0.55)",
-            fontSize: 23,
+            fontSize: n(23),
             fontWeight: 500,
             letterSpacing: "0.08em",
             textTransform: "uppercase",
-            marginBottom: 6,
+            marginBottom: n(6),
           }}
         >
           Costo aprox. puesto en Bolivia
@@ -273,7 +310,7 @@ function DarkContent(p: VProps) {
         <div
           style={{
             color: BLUE,
-            fontSize: 84,
+            fontSize: n(84),
             fontWeight: 900,
             letterSpacing: "-0.03em",
             lineHeight: 1,
@@ -289,14 +326,14 @@ function DarkContent(p: VProps) {
         style={{
           background: BLUE,
           color: "#ffffff",
-          fontSize: 30,
+          fontSize: n(30),
           fontWeight: 700,
           letterSpacing: "0.1em",
           textTransform: "uppercase",
-          padding: "22px 40px",
+          padding: `${n(22)}px ${n(40)}px`,
           borderRadius: 12,
           textAlign: "center",
-          marginBottom: 26,
+          marginBottom: n(26),
         }}
       >
         Solicita tu cotización
@@ -307,17 +344,17 @@ function DarkContent(p: VProps) {
         <div
           style={{
             borderTop: "1px solid rgba(255,255,255,0.14)",
-            paddingTop: 20,
+            paddingTop: n(20),
           }}
         >
           <div
             style={{
               color: "rgba(255,255,255,0.5)",
-              fontSize: 20,
+              fontSize: n(20),
               fontWeight: 600,
               letterSpacing: "0.1em",
               textTransform: "uppercase",
-              marginBottom: 6,
+              marginBottom: n(6),
             }}
           >
             Tu asesor
@@ -326,16 +363,16 @@ function DarkContent(p: VProps) {
             <div
               style={{
                 color: "#ffffff",
-                fontSize: 34,
+                fontSize: n(34),
                 fontWeight: 600,
-                marginBottom: 4,
+                marginBottom: n(4),
               }}
             >
               {p.advisorName}
             </div>
           )}
           {p.cleanPhone && (
-            <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 28 }}>
+            <div style={{ color: "rgba(255,255,255,0.65)", fontSize: n(28) }}>
               +{p.cleanPhone}
             </div>
           )}
@@ -348,7 +385,8 @@ function DarkContent(p: VProps) {
 // ── Light variant (white background, blue accent) ─────────────────────────────
 
 function LightVariant(p: VProps) {
-  const imgH = p.withThumbs ? 560 : 700;
+  const { W, H, SIDE } = p.dims;
+  const imgH = Math.round(H * (p.withThumbs ? 0.2917 : 0.3646));
   const nameFz = p.withThumbs ? 56 : 70;
   const priceFz = p.withThumbs ? 80 : 100;
 
@@ -502,7 +540,7 @@ function LightVariant(p: VProps) {
             style={{
               display: "flex",
               flexWrap: "wrap",
-              gap: THUMB_GAP,
+              gap: p.dims.THUMB_GAP,
               marginBottom: 24,
             }}
           >
@@ -513,8 +551,8 @@ function LightVariant(p: VProps) {
                 src={url}
                 alt=""
                 style={{
-                  width: THUMB_W,
-                  height: THUMB_H,
+                  width: p.dims.THUMB_W,
+                  height: p.dims.THUMB_H,
                   objectFit: "cover",
                   borderRadius: 10,
                   border: "1px solid #e2e8f0",
@@ -611,6 +649,7 @@ function LightVariant(p: VProps) {
 // ── Dark variant · COVER (full-bleed image + overlaid content) ────────────────
 
 function BgCover(p: VProps) {
+  const { W, H, SIDE } = p.dims;
   return (
     <div
       style={{
@@ -683,6 +722,8 @@ function BgCover(p: VProps) {
 // ── Dark variant · CONTAIN (image full, content flows right below) ────────────
 
 function BgContain(p: VProps) {
+  const { W, H, SIDE } = p.dims;
+  const maxImgH = Math.round(H * 0.6146);
   return (
     <div
       style={{
@@ -707,7 +748,7 @@ function BgContain(p: VProps) {
             style={{
               width: "100%",
               height: "auto",
-              maxHeight: 1180,
+              maxHeight: maxImgH,
               objectFit: "contain",
               objectPosition: "top center",
               display: "block",
@@ -718,7 +759,7 @@ function BgContain(p: VProps) {
           <div
             style={{
               width: "100%",
-              height: 760,
+              height: Math.round(H * 0.3958),
               background:
                 "linear-gradient(135deg,#1e3a5f 0%,#2d1b69 60%,#0d2137 100%)",
             }}
@@ -759,6 +800,93 @@ function BgVariant(p: VProps) {
   return p.imageFit === "contain" ? <BgContain {...p} /> : <BgCover {...p} />;
 }
 
+// ── Horizontal layout (landscape/wide — imagen a la izquierda, panel a la derecha) ──
+
+const COMPACT_CONTENT_BASE = 640;
+
+function HorizontalLayout(p: VProps) {
+  const { W, H } = p.dims;
+  const panelW = Math.round(W * 0.42);
+  const imgW = W - panelW;
+  const compactScale = Math.min(1, Math.max(0.45, panelW / COMPACT_CONTENT_BASE));
+  const compactSide = Math.round(40 * compactScale);
+  const compactDims: Dims = {
+    W: panelW,
+    H,
+    SIDE: compactSide,
+    THUMB_GAP: 0,
+    THUMB_COLS: 0,
+    THUMB_W: 0,
+    THUMB_H: 0,
+    scale: compactScale,
+  };
+
+  return (
+    <div
+      style={{
+        width: W,
+        height: H,
+        display: "flex",
+        overflow: "hidden",
+        backgroundColor: DARK_BG,
+        fontFamily: FONT,
+        userSelect: "none",
+      }}
+    >
+      {/* Imagen — izquierda */}
+      <div style={{ position: "relative", width: imgW, height: "100%", flexShrink: 0 }}>
+        {p.mainImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={p.mainImage}
+            alt=""
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: p.imageFit,
+              objectPosition: "center",
+              display: "block",
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
+              background: "linear-gradient(135deg,#1e3a5f 0%,#2d1b69 60%,#0d2137 100%)",
+            }}
+          />
+        )}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: "linear-gradient(to right, rgba(0,0,0,0) 72%, rgba(13,17,23,0.95) 100%)",
+          }}
+        />
+        <div style={{ position: "absolute", top: 28, left: 28 }}>
+          <LogoBadge logoUrl={p.logoUrl} scale={0.75} />
+        </div>
+      </div>
+
+      {/* Panel de contenido — derecha */}
+      <div
+        style={{
+          width: panelW,
+          height: "100%",
+          background: DARK_BG,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          padding: `0 ${compactSide}px`,
+        }}
+      >
+        <DarkContent {...p} dims={compactDims} compact />
+      </div>
+    </div>
+  );
+}
+
 // ── Public component ──────────────────────────────────────────────────────────
 
 export function SocialArtCard({
@@ -776,6 +904,8 @@ export function SocialArtCard({
   imageFit = "cover",
   displayTz = "America/La_Paz",
   yardTz = "America/Los_Angeles",
+  width = 1080,
+  height = 1920,
 }: SocialArtCardProps) {
   const withThumbs = artType.startsWith("collage");
   const isLight = artType.endsWith("-light");
@@ -794,6 +924,7 @@ export function SocialArtCard({
   );
 
   const cleanPhone = advisorPhone?.replace(/\D/g, "") || null;
+  const dims = computeDims(width, height);
 
   const shared: VProps = {
     vehicleName,
@@ -808,7 +939,9 @@ export function SocialArtCard({
     cleanPhone,
     withThumbs,
     imageFit,
+    dims,
   };
 
+  if (width > height) return <HorizontalLayout {...shared} />;
   return isLight ? <LightVariant {...shared} /> : <BgVariant {...shared} />;
 }
