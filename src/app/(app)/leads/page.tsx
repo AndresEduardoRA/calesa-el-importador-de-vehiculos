@@ -30,11 +30,12 @@ export default async function LeadsPage({
     origen?: string;
     orden?: string;
     frio?: string;
+    etiqueta?: string;
     page?: string;
   }>;
 }) {
-  const { q, estado, tipo, origen, orden, frio, page: pageParam } = await searchParams;
-  const sp = { q, estado, tipo, origen, orden, frio, page: pageParam };
+  const { q, estado, tipo, origen, orden, frio, etiqueta, page: pageParam } = await searchParams;
+  const sp = { q, estado, tipo, origen, orden, frio, etiqueta, page: pageParam };
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
@@ -59,11 +60,25 @@ export default async function LeadsPage({
     leads = (data as LeadSafe[] | null) ?? [];
     total = leads.length;
   } else {
+    // ── Filtro: leads con una etiqueta propia ───────────────────
+    let tagLeadIds: string[] | null = null;
+    if (etiqueta) {
+      const { data: assignRows } = await supabase
+        .from("lead_tag_assignments")
+        .select("lead_id")
+        .eq("tag_id", etiqueta);
+      tagLeadIds = (assignRows ?? []).map((r) => r.lead_id);
+      if (tagLeadIds.length === 0) {
+        tagLeadIds = ["00000000-0000-0000-0000-000000000000"];
+      }
+    }
+
     let query = supabase.from("leads_safe").select("*", { count: "exact" });
 
     if (estado) query = query.eq("current_state_id", estado);
     if (tipo) query = query.eq("type", tipo);
     if (origen) query = query.eq("origin", origen);
+    if (tagLeadIds) query = query.in("id", tagLeadIds);
 
     // ── Filtro: leads fríos (sin contacto en N días) ────────────
     if (frio) {
@@ -251,6 +266,15 @@ export default async function LeadsPage({
               { value: "30", label: "+30 días sin seguimiento" },
             ],
           },
+          ...(myTags.length > 0
+            ? [
+                {
+                  param: "etiqueta",
+                  label: "Etiqueta",
+                  options: myTags.map((t) => ({ value: t.id, label: t.name })),
+                },
+              ]
+            : []),
         ]}
       />
 
