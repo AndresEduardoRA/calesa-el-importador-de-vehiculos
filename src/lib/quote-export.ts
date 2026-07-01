@@ -39,7 +39,7 @@ export type QuoteBuildParams = {
   computed_total_bob: number;
   computed_total_usd?: number;
   computed_total_unified?: number;
-  exchangeMode?: "official" | "blue" | "unified" | "both";
+  exchangeMode?: "official" | "blue" | "both";
   /** Valor pre-calculado de la garantía en USD. Si no se provee, usa auction * 0.15. */
   garantiaValue?: number;
   /** Si es false, oculta la garantía en el export. Default true. */

@@ -87,7 +87,7 @@ export type QuoteWithLinks = {
 /** Convierte un QuoteWithLinks al formato que necesita QuoteExportCard. */
 export function buildExportData(
   quote: QuoteWithLinks,
-  exchangeMode?: "official" | "blue" | "unified" | "both",
+  exchangeMode?: "official" | "blue" | "both",
 ): QuoteExportData {
   const snap = quote.constants_snapshot;
   const vehicleType =

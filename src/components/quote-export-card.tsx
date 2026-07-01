@@ -56,7 +56,7 @@ export type QuoteExportData = {
   /** Total en bolivianos */
   totalBob: number;
   /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
-  exchangeMode?: "official" | "blue" | "unified" | "both";
+  exchangeMode?: "official" | "blue" | "both";
   /** Nota junto al total */
   totalNote: string;
   /** Nota referencial inferior */

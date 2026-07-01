@@ -247,7 +247,7 @@ export function buildChinaExportData(params: {
   title: string;
   asesor: string;
   snapshot: Record<string, unknown> | null;
-  exchangeMode?: "official" | "blue" | "unified" | "both";
+  exchangeMode?: "official" | "blue" | "both";
 }): QuoteExportData {
   const s = params.snapshot;
 

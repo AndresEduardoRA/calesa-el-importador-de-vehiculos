@@ -59,7 +59,7 @@ export default async function CotizacionesPage({
     .select("quote_exchange_mode")
     .eq("id", 1)
     .maybeSingle();
-  const exchangeMode = (settingsRow?.quote_exchange_mode ?? "both") as "official" | "blue" | "unified" | "both";
+  const exchangeMode = (settingsRow?.quote_exchange_mode ?? "both") as "official" | "blue" | "both";
 
   let quotes: QuoteWithLinks[] | null = null;
   let total = 0;

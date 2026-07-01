@@ -269,9 +269,6 @@ export default async function VehicleDetailPage({
                   {(exchangeMode === "both" || exchangeMode === "blue") && (
                     <p className="tabular text-sm font-semibold text-(--color-copper)">{fmtUsd(estimate.total_usd_blue)}</p>
                   )}
-                  {(exchangeMode === "both" || exchangeMode === "unified") && (
-                    <p className="tabular text-xs text-(--color-ink-soft)">{fmtUsd(estimate.total_unified)} unif.</p>
-                  )}
                   {(exchangeMode === "both" || exchangeMode === "official") && (
                     <p className="tabular text-xs text-(--color-ink-faint)">{fmtBob(estimate.total_bob)}</p>
                   )}

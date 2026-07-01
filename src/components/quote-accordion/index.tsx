@@ -54,7 +54,7 @@ export function QuoteAccordionItem({
   /** Oculta el botón "Compartir" y su modal (p. ej. previsualización en el wizard). */
   hideShare?: boolean;
   onRequote?: (params: URLSearchParams) => void;
-  exchangeMode?: "official" | "blue" | "unified" | "both";
+  exchangeMode?: "official" | "blue" | "both";
   onToggleFavorite?: (quoteId: string) => Promise<{ ok?: boolean; favorited?: boolean; count?: number; error?: string }>;
   initialIsFav?: boolean;
 }) {

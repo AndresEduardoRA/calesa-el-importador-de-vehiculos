@@ -206,6 +206,7 @@ export function ChinaQuoteWizard({
     title: (state.title || "‎").toUpperCase(),
     asesor,
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
+    exchangeMode: (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both",
   });
 
   async function handleSave() {
