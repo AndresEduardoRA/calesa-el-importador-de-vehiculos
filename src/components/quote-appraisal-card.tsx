@@ -156,7 +156,6 @@ export function QuoteAppraisalCard({ data: d }: { data: QuoteAppraisalData }) {
           <span style={{ fontWeight: d.exchangeMode === "blue" ? 700 : 400 }}>
             Paralelo: {fmtRateNum(d.blueDollar)} Bs
           </span>
-          {d.unifiedDollar != null && <span>Unificado: {fmtRateNum(d.unifiedDollar)} Bs</span>}
         </div>
       </div>
 

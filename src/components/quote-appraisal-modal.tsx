@@ -17,7 +17,7 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch("/img/logo-text.png")
+    fetch("/img/logo-text-dark.png")
       .then((r) => r.blob())
       .then((blob) => {
         const reader = new FileReader();
