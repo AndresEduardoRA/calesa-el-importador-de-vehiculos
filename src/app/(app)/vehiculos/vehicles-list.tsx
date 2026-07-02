@@ -23,13 +23,12 @@ import { Drawer } from "@/components/drawer";
 import { ShareModal } from "@/components/quote-accordion/ShareModal";
 import { buildExportData } from "@/components/quote-list-item";
 import { buildChinaExportData } from "@/lib/quote-china";
+import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
 import {
-  fmtUsd,
-  fmtBob,
-  fmtDateTime,
-  relativeTime,
-  followUpTypeLabel,
-} from "@/lib/utils";
+  parseWallClock,
+  shiftZone,
+  DEFAULT_YARD_TZ,
+} from "@/components/quote-accordion/share";
 import type { Vehicle } from "@/types/database";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { VehicleImagesModal } from "./VehicleImagesModal";
@@ -75,6 +74,16 @@ const STATUS_LABEL: Record<string, string> = {
   hidden: "Oculta",
   invalid: "Inválida",
 };
+
+// Hora de fin de subasta: se guarda como hora de pared del yard (sin zona).
+// Se formatea tal cual para "yard" y se recalcula a Bolivia sólo para mostrar.
+const auctionTimeFmt = new Intl.DateTimeFormat("es-BO", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
 
 function buildExportDataForQuote(
   q: QuoteWithLinks,
@@ -171,6 +180,8 @@ export function VehiclesListClient({
             : null;
           const auctionLive =
             v.auction_end_at && new Date(v.auction_end_at) > new Date();
+          const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ;
+          const auctionWallClock = parseWallClock(v.auction_end_at);
           const res = resSummary.get(v.id);
           const latestQuote = quotesByVehicle.get(v.id)?.[0];
           const creatorName = creatorsByVehicle.get(v.id);
@@ -264,8 +275,7 @@ export function VehiclesListClient({
                     <div className="flex flex-col gap-0.5">
                       {(() => {
                         if (!latestQuote) return null;
-                        const mode =
-                          latestQuote.exchange_mode ?? exchangeMode;
+                        const mode = latestQuote.exchange_mode ?? exchangeMode;
                         const usd =
                           mode === "official"
                             ? latestQuote.computed_total_usd
@@ -303,11 +313,33 @@ export function VehiclesListClient({
                       })()}
                     </div>
 
-                    {auctionLive && (
-                      <span className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-1 text-[0.65rem] font-medium text-(--color-rust)">
-                        <Clock size={11} />
-                        {fmtDateTime(v.auction_end_at)}
-                      </span>
+                    {auctionLive && auctionWallClock && (
+                      <div className="flex flex-col items-end gap-1">
+                        <span
+                          className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-0.5 text-[0.65rem] font-medium text-(--color-rust)"
+                          title={`Hora del yard (${yardTz})`}
+                        >
+                          <Clock size={11} />
+                          {auctionTimeFmt.format(auctionWallClock)}
+                          <span className="font-normal opacity-70">(yard)</span>
+                        </span>
+                        <span
+                          className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-0.5 text-[0.65rem] font-medium text-(--color-rust)"
+                          title="Hora de Bolivia (UTC-4)"
+                        >
+                          <Clock size={11} />
+                          {auctionTimeFmt.format(
+                            shiftZone(
+                              auctionWallClock,
+                              yardTz,
+                              "America/La_Paz",
+                            ),
+                          )}
+                          <span className="font-normal opacity-70">
+                            (Bolivia)
+                          </span>
+                        </span>
+                      </div>
                     )}
                   </div>
 

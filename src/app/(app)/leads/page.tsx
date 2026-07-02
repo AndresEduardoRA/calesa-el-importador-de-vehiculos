@@ -63,12 +63,19 @@ export default async function LeadsPage({
     // ── Filtro: leads con una etiqueta propia ───────────────────
     let tagLeadIds: string[] | null = null;
     if (etiqueta) {
-      const { data: assignRows } = await supabase
+      const { data: assignRows, error: assignErr } = await supabase
         .from("lead_tag_assignments")
         .select("lead_id")
         .eq("tag_id", etiqueta);
+      if (assignErr) {
+        console.error(
+          "[leads] filtro por etiqueta: fallo leyendo lead_tag_assignments",
+          assignErr,
+        );
+      }
       tagLeadIds = (assignRows ?? []).map((r) => r.lead_id);
       if (tagLeadIds.length === 0) {
+        // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
         tagLeadIds = ["00000000-0000-0000-0000-000000000000"];
       }
     }

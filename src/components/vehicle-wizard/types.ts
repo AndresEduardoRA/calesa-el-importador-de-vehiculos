@@ -7,6 +7,8 @@ export interface ParsedUrl {
   name: string;
   year: string;
   location: string;
+  /** URL de origen (enlace Copart normalizado). */
+  source_url: string;
 }
 
 export interface VehicleValues {
@@ -24,13 +26,13 @@ export interface VehicleValues {
   has_key: string; // "true" | "false" | ""
   title_code: string;
   run_and_drive: string; // "true" | "false" | ""
-  price: string;
   buy_now_price: string;
   estimated_retail_value: string;
   primary_damage: string;
   secondary_damage: string;
   vehicle_type: string;
   body_style: string;
+  source_url: string;
   image_url: string;
   image_url_2: string;
   image_url_3: string;
@@ -44,6 +46,8 @@ export interface VehicleValues {
   sale_flags: string[];
   yard_time_zone: string;
   current_state_id: string;
+  /** Todas las URLs de imágenes scrapeadas de Copart (para el selector "elegir 5"). */
+  all_images: string[];
 }
 
 export type ParseResult =

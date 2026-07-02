@@ -4,7 +4,7 @@ import type { Network } from "./types";
 
 // ── Timezone zones ──────────────────────────────────────────────────────────
 
-const DEFAULT_YARD_TZ = "America/Los_Angeles";
+export const DEFAULT_YARD_TZ = "America/Los_Angeles";
 
 const MONTH_ES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -19,7 +19,7 @@ export const SHARE_ZONES = [
 
 export type ShareZoneKey = (typeof SHARE_ZONES)[number]["key"];
 
-function shiftZone(d: Date, fromTz: string, toTz: string): Date {
+export function shiftZone(d: Date, fromTz: string, toTz: string): Date {
   return toZonedTime(fromZonedTime(d, fromTz), toTz);
 }
 

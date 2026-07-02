@@ -20,6 +20,7 @@
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.1",
     "country-codes-flags-phone-codes": "^1.1.1",
+    "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "html-to-image": "^1.11.13",
     "jose": "^6.2.3",

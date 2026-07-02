@@ -423,6 +423,20 @@ $$;
 ALTER FUNCTION "public"."can_access_lead"("p_lead_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."owns_lead_tag"("p_tag" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  select exists (
+    select 1 from public.lead_tags
+    where id = p_tag and owner_id = auth.uid()
+  );
+$$;
+
+
+ALTER FUNCTION "public"."owns_lead_tag"("p_tag" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."change_opportunity_stage"("p_opportunity_id" "uuid", "p_to_stage_id" "uuid", "p_note" "text" DEFAULT NULL::"text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -5195,21 +5209,15 @@ CREATE POLICY "lead_phones: leer con acceso activo" ON "public"."lead_phones" FO
 ALTER TABLE "public"."lead_tag_assignments" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "lead_tag_assignments: eliminar" ON "public"."lead_tag_assignments" FOR DELETE TO "authenticated" USING ((EXISTS ( SELECT 1
-   FROM "public"."lead_tags" "t"
-  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))));
+CREATE POLICY "lead_tag_assignments: eliminar" ON "public"."lead_tag_assignments" FOR DELETE TO "authenticated" USING ("public"."owns_lead_tag"("tag_id"));
 
 
 
-CREATE POLICY "lead_tag_assignments: insertar" ON "public"."lead_tag_assignments" FOR INSERT TO "authenticated" WITH CHECK (((EXISTS ( SELECT 1
-   FROM "public"."lead_tags" "t"
-  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))) AND "public"."can_access_lead"("lead_id")));
+CREATE POLICY "lead_tag_assignments: insertar" ON "public"."lead_tag_assignments" FOR INSERT TO "authenticated" WITH CHECK (("public"."owns_lead_tag"("tag_id") AND "public"."can_access_lead"("lead_id")));
 
 
 
-CREATE POLICY "lead_tag_assignments: leer" ON "public"."lead_tag_assignments" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
-   FROM "public"."lead_tags" "t"
-  WHERE (("t"."id" = "lead_tag_assignments"."tag_id") AND ("t"."owner_id" = "auth"."uid"())))));
+CREATE POLICY "lead_tag_assignments: leer" ON "public"."lead_tag_assignments" FOR SELECT TO "authenticated" USING ("public"."owns_lead_tag"("tag_id"));
 
 
 

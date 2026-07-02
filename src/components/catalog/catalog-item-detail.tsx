@@ -15,6 +15,7 @@ import {
   reorderCatalogImages,
 } from "@/app/(app)/configuracion/catalog-actions";
 import { createClient } from "@/lib/supabase/client";
+import { uploadCatalogImageByHash } from "@/lib/catalog-images";
 import type { CatalogCategory, CatalogVehicle, CatalogVehicleImage } from "@/types/database";
 
 const FUEL_LABEL: Record<string, string> = {
@@ -78,16 +79,17 @@ function ImageGallery({
     if (!files.length) return;
     setUploading(true);
     const supabase = createClient();
+    let order = images.length;
     for (const file of files) {
-      const path = `${vehicleId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const { error: uploadError } = await supabase.storage
-        .from("catalog")
-        .upload(path, file, { contentType: file.type, cacheControl: "3600" });
-      if (uploadError) { toast.error(uploadError.message); continue; }
-      const { data } = supabase.storage.from("catalog").getPublicUrl(path);
-      const sortOrder = images.length;
-      const res = await addCatalogImage(vehicleId, data.publicUrl, sortOrder);
-      if (res.error) { toast.error(res.error); continue; }
+      try {
+        // Nombrado por hash de contenido: dedupe automático.
+        const { url } = await uploadCatalogImageByHash(supabase, file);
+        const res = await addCatalogImage(vehicleId, url, order);
+        if (res.error) { toast.error(res.error); continue; }
+        order++;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Error al subir imagen");
+      }
     }
     setUploading(false);
     if (e.target) e.target.value = "";

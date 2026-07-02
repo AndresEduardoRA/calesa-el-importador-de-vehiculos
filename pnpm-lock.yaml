@@ -17,6 +17,9 @@ importers:
       country-codes-flags-phone-codes:
         specifier: ^1.1.1
         version: 1.1.1
+      date-fns:
+        specifier: ^4.4.0
+        version: 4.4.0
       date-fns-tz:
         specifier: ^3.2.0
         version: 3.2.0(date-fns@4.4.0)

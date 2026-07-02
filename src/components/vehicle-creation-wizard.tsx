@@ -77,7 +77,7 @@ export function VehicleCreationWizard({
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const EMPTY_URL_DATA = { lot: "", name: "", year: "", location: "" };
+  const EMPTY_URL_DATA = { lot: "", name: "", year: "", location: "", source_url: "" };
   const merged = mergeData(urlData ?? EMPTY_URL_DATA, scrapedData);
 
   return (

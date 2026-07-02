@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+
+// Pila de modales abiertos (ids, el último es el de más arriba). Permite que,
+// al anidar un Modal dentro de otro, Escape sólo cierre el que está encima en
+// vez de disparar el onClose de todas las instancias montadas.
+const openModalIds: string[] = [];
 
 export function Modal({
   open,
@@ -11,6 +16,7 @@ export function Modal({
   children,
   size = "md",
   noPadding = false,
+  zIndex,
 }: {
   open: boolean;
   onClose: () => void;
@@ -18,18 +24,34 @@ export function Modal({
   children: React.ReactNode;
   size?: "sm" | "md" | "lg" | "full";
   noPadding?: boolean;
+  /** Sobrescribe el z-index por defecto (9999) — útil para anidar un modal sobre otro. */
+  zIndex?: number;
 }) {
+  const id = useId();
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
 
+    openModalIds.push(id);
+
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (openModalIds[openModalIds.length - 1] !== id) return;
+      onCloseRef.current();
     }
 
     document.addEventListener("keydown", handleKey);
 
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      const idx = openModalIds.indexOf(id);
+      if (idx !== -1) openModalIds.splice(idx, 1);
+    };
+  }, [open, id]);
 
   if (!open) return null;
 
@@ -50,6 +72,7 @@ export function Modal({
   return createPortal(
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-2 sm:p-4"
+      style={zIndex != null ? { zIndex } : undefined}
       onClick={onClose}
     >
       <div

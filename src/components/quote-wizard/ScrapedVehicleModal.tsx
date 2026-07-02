@@ -33,7 +33,6 @@ function scrapedToDefaults(lot: string, data?: CopartScrapedData): VehicleFormDe
     image_url_5: data.images?.[4],
     auction_date: data.auction_date,
     auction_end_at: data.auction_end_at,
-    price: data.price != null ? String(data.price) : undefined,
     buy_now_price: data.buy_now_price != null ? String(data.buy_now_price) : undefined,
     estimated_retail_value: data.estimated_retail_value != null ? String(data.estimated_retail_value) : undefined,
     primary_damage: data.primary_damage,

@@ -40,7 +40,6 @@ function scrapedToFieldRecord(
     has_key: s(data.has_key),
     title_code: s(data.title_code),
     run_and_drive: s(data.run_and_drive),
-    price: s(data.price),
     buy_now_price: s(data.buy_now_price),
     estimated_retail_value: s(data.estimated_retail_value),
     primary_damage: s(data.primary_damage),

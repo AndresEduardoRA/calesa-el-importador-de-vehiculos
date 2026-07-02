@@ -29,7 +29,6 @@ export type CopartScrapedData = {
   title_code?: string;
   run_and_drive?: boolean;
   // Precios y daños
-  price?: number; // currentBid (puja actual)
   buy_now_price?: number;
   estimated_retail_value?: number;
   primary_damage?: string;
@@ -406,10 +405,6 @@ function parseLotDetailsJson(
       }
     }
   }
-
-  // ── Precios ──────────────────────────────────────────────────────────────
-  const currentBid = num(dld.currentBid) ?? num(lot.hb);
-  if (currentBid && currentBid > 0) result.price = currentBid;
 
   const bnp = num(lot.bnp) ?? num(dld.buyTodayBid);
   if (bnp && bnp > 0) result.buy_now_price = bnp;

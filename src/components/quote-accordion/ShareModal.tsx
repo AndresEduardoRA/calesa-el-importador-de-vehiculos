@@ -16,6 +16,7 @@ import {
   ExternalLink,
   AlignLeft,
   Plus,
+  Maximize2,
 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { QuoteExportCard } from "@/components/quote-export-card";
@@ -33,7 +34,14 @@ import {
 } from "./share";
 import { useCopyVehicle } from "./useCopyVehicle";
 import type { Network } from "./types";
-import { SocialArtCard, ART_FORMATS, type ArtType, type ArtFormat } from "@/components/social-art-card";
+import {
+  SocialArtCard,
+  ART_FORMATS,
+  type ArtType,
+  type ArtFormat,
+  type SocialArtCardProps,
+} from "@/components/social-art-card";
+import { SocialArtLightbox } from "./SocialArtLightbox";
 import DateTimePicker from "react-datetime-picker";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
@@ -67,6 +75,7 @@ export function ShareModal({
   const [socialMainIdx, setSocialMainIdx] = useState(0);
   const [copyingSocial, setCopyingSocial] = useState(false);
   const [downloadingSocial, setDownloadingSocial] = useState(false);
+  const [socialLightboxOpen, setSocialLightboxOpen] = useState(false);
   const socialExportRef = useRef<HTMLDivElement>(null);
 
   // Timezone zone — applies to raw text and social art
@@ -100,6 +109,13 @@ export function ShareModal({
     [quote, zone, advisor?.name],
   );
 
+  // Total a mostrar en el arte social: oficial usa el tipo de cambio oficial,
+  // "blue" y "both" usan el paralelo (mismo criterio que QuoteListItem/VehiclesList).
+  const socialTotalUsd =
+    (quote.exchange_mode ?? "both") === "official"
+      ? quote.computed_total_usd
+      : quote.computed_total_usd_blue;
+
   // Ref so effects always read the latest vehicleText without stale closures
   const vehicleTextRef = useRef(vehicleText);
   vehicleTextRef.current = vehicleText;
@@ -116,6 +132,7 @@ export function ShareModal({
       setArtType("collage-light");
       setArtFormat(ART_FORMATS[0]);
       setImageFit("cover");
+      setSocialLightboxOpen(false);
 
       // Presetear fecha de subasta desde DB: vehículo vinculado (hora del yard),
       // o la fecha de creación de la cotización si no hay vehículo.
@@ -345,6 +362,51 @@ export function ShareModal({
   const socialPreviewH = Math.round(SOCIAL_H * socialScale);
   const yardTz = quote.vehicle?.yard_time_zone ?? "America/Los_Angeles";
   const displayTz = SHARE_ZONES.find((z) => z.key === zone)?.tz ?? yardTz;
+
+  // Props de SocialArtCard — una sola fuente de verdad para el preview chico,
+  // el lightbox y el nodo off-screen usado para copiar/descargar en full-res.
+  const socialCardProps: SocialArtCardProps = useMemo(
+    () => ({
+      artType,
+      width: artFormat.width,
+      height: artFormat.height,
+      vehicleName: quote.vehicle?.name ?? quote.title ?? "",
+      year: quote.vehicle?.year ?? null,
+      price: socialTotalUsd,
+      auctionDate: quote.vehicle?.auction_date ?? null,
+      auctionEndAt: overrideEndAt
+        ? overrideEndAt.toISOString()
+        : (quote.vehicle?.auction_end_at ?? null),
+      images: vehicleImages,
+      mainImageIndex: socialMainIdx,
+      logoUrl: logoBase64 ?? null,
+      advisorName: advisor?.name ?? null,
+      advisorPhone: advisor?.phone ?? null,
+      imageFit,
+      displayTz,
+      yardTz,
+    }),
+    [
+      artType,
+      artFormat.width,
+      artFormat.height,
+      quote.vehicle?.name,
+      quote.title,
+      quote.vehicle?.year,
+      socialTotalUsd,
+      quote.vehicle?.auction_date,
+      overrideEndAt,
+      quote.vehicle?.auction_end_at,
+      vehicleImages,
+      socialMainIdx,
+      logoBase64,
+      advisor?.name,
+      advisor?.phone,
+      imageFit,
+      displayTz,
+      yardTz,
+    ],
+  );
 
   return (
     <>
@@ -876,14 +938,18 @@ export function ShareModal({
                       </div>
                     )}
 
-                    {/* ── Preview (protagonista) ── */}
+                    {/* ── Preview (protagonista) — click para ampliar ── */}
                     <div className="flex justify-center">
-                      <div
-                        className="overflow-hidden rounded-xl border border-(--color-line) shadow-md"
+                      <button
+                        type="button"
+                        onClick={() => setSocialLightboxOpen(true)}
+                        className="group relative cursor-zoom-in overflow-hidden rounded-xl border border-(--color-line) shadow-md transition-shadow hover:shadow-lg"
                         style={{
                           width: socialPreviewW,
                           height: socialPreviewH,
                         }}
+                        aria-label="Ver previsualización en grande"
+                        title="Ver en grande"
                       >
                         <div
                           style={{
@@ -894,32 +960,14 @@ export function ShareModal({
                             pointerEvents: "none",
                           }}
                         >
-                          <SocialArtCard
-                            artType={artType}
-                            width={artFormat.width}
-                            height={artFormat.height}
-                            vehicleName={
-                              quote.vehicle?.name ?? quote.title ?? ""
-                            }
-                            year={quote.vehicle?.year ?? null}
-                            price={quote.vehicle?.price ?? null}
-                            auctionDate={quote.vehicle?.auction_date ?? null}
-                            auctionEndAt={
-                              overrideEndAt
-                                ? overrideEndAt.toISOString()
-                                : (quote.vehicle?.auction_end_at ?? null)
-                            }
-                            images={vehicleImages}
-                            mainImageIndex={socialMainIdx}
-                            logoUrl={logoBase64 ?? null}
-                            advisorName={advisor?.name ?? null}
-                            advisorPhone={advisor?.phone ?? null}
-                            imageFit={imageFit}
-                            displayTz={displayTz}
-                            yardTz={yardTz}
-                          />
+                          <SocialArtCard {...socialCardProps} />
                         </div>
-                      </div>
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-all group-hover:bg-black/15 group-hover:opacity-100">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-(--color-ink) shadow">
+                            <Maximize2 size={16} />
+                          </span>
+                        </div>
+                      </button>
                     </div>
 
                     {/* ── Actions ── */}
@@ -1043,32 +1091,18 @@ export function ShareModal({
             }}
           >
             <div ref={socialExportRef}>
-              <SocialArtCard
-                artType={artType}
-                width={artFormat.width}
-                height={artFormat.height}
-                vehicleName={quote.vehicle?.name ?? quote.title ?? ""}
-                year={quote.vehicle?.year ?? null}
-                price={quote.vehicle?.price ?? null}
-                auctionDate={quote.vehicle?.auction_date ?? null}
-                auctionEndAt={
-                  overrideEndAt
-                    ? overrideEndAt.toISOString()
-                    : (quote.vehicle?.auction_end_at ?? null)
-                }
-                images={vehicleImages}
-                mainImageIndex={socialMainIdx}
-                logoUrl={logoBase64 ?? null}
-                advisorName={advisor?.name ?? null}
-                advisorPhone={advisor?.phone ?? null}
-                imageFit={imageFit}
-                displayTz={displayTz}
-                yardTz={yardTz}
-              />
+              <SocialArtCard {...socialCardProps} />
             </div>
           </div>,
           document.body,
         )}
+
+      {open && socialLightboxOpen && (
+        <SocialArtLightbox
+          onClose={() => setSocialLightboxOpen(false)}
+          cardProps={socialCardProps}
+        />
+      )}
     </>
   );
 }

@@ -104,7 +104,6 @@ function formatDateTime(d: Date): string {
 
 interface Props {
   defaults?: Partial<{
-    price: string;
     buy_now_price: string;
     estimated_retail_value: string;
     auction_date: string;
@@ -208,7 +207,6 @@ export function VehicleAuctionCard({
       <h2 className="mb-4 font-semibold">Subasta</h2>
 
       {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
-      <input type="hidden" name="price" defaultValue={defaults.price ?? ""} />
       <input type="hidden" name="buy_now_price" defaultValue={defaults.buy_now_price ?? ""} />
       <input type="hidden" name="estimated_retail_value" defaultValue={defaults.estimated_retail_value ?? ""} />
 
@@ -308,7 +306,7 @@ export function VehicleAuctionCard({
     </Field>
   </div>
 
-  {auctionEnd && (
+  {/* {auctionEnd && (
     <div className="mt-4">
       <p className="mb-1.5 text-xs font-medium text-(--color-ink-faint)">
         Hora de fin en cada zona — toca una para editarla en esa zona
@@ -346,7 +344,7 @@ export function VehicleAuctionCard({
         Se guarda la hora del yard. Las otras zonas son sólo referencia.
       </p>
     </div>
-  )}
+  )} */}
 </section>
 
       <div className="grid gap-4 sm:grid-cols-2">

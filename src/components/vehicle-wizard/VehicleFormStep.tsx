@@ -99,6 +99,7 @@ export function VehicleFormStep({
         defaults={merged}
         fieldErrors={fieldErrors}
         onClearError={clearFieldError}
+        mode={scrapingStatus === "done" ? "full" : "manual"}
       />
 
       {saveError && (

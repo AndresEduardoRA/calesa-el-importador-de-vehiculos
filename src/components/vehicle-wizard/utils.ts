@@ -101,7 +101,7 @@ export function parseCopartUrl(raw: string): ParseResult {
 
   const lot = lotMatch[1];
   const slug = lotMatch[2] ?? "";
-  const parsed: ParsedUrl = { lot, name: "", year: "", location: "" };
+  const parsed: ParsedUrl = { lot, name: "", year: "", location: "", source_url: "" };
 
   // Year must be >= MIN_YEAR (business rule)
   const yearStr = slug.match(/\b((?:19|20)\d{2})\b/)?.[1];
@@ -144,6 +144,7 @@ export function parseCopartUrl(raw: string): ParseResult {
   }
 
   const normalizedUrl = `https://www.copart.com/lot/${lot}${slug ? "/" + slug : ""}`;
+  parsed.source_url = normalizedUrl;
   return { ok: true, data: parsed, normalizedUrl };
 }
 
@@ -167,13 +168,13 @@ export function mergeData(
     has_key: scraped?.has_key != null ? String(scraped.has_key) : "",
     title_code: scraped?.title_code ?? "",
     run_and_drive: scraped?.run_and_drive != null ? String(scraped.run_and_drive) : "",
-    price: scraped?.price != null ? String(scraped.price) : "",
     buy_now_price: scraped?.buy_now_price != null ? String(scraped.buy_now_price) : "",
     estimated_retail_value: scraped?.estimated_retail_value != null ? String(scraped.estimated_retail_value) : "",
     primary_damage: scraped?.primary_damage ?? "",
     secondary_damage: scraped?.secondary_damage ?? "",
     vehicle_type: scraped?.vehicle_type ?? "",
     body_style: scraped?.body_style ?? "",
+    source_url: urlData.source_url ?? "",
     image_url: imgs[0] ?? "",
     image_url_2: imgs[1] ?? "",
     image_url_3: imgs[2] ?? "",
@@ -187,6 +188,7 @@ export function mergeData(
     sale_flags: scraped?.sale_flags ?? [],
     yard_time_zone: scraped?.yard_time_zone ?? "",
     current_state_id: "",
+    all_images: imgs,
   };
 }
 

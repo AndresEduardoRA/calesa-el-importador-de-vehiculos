@@ -2117,7 +2117,6 @@ export type Database = {
           mileage: number | null
           name: string
           port_id: string | null
-          price: number | null
           primary_damage: string | null
           run_and_drive: boolean | null
           sale_flags: string[]

@@ -1,16 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload, X, Star, GripVertical } from "lucide-react";
 import { Field } from "@/components/ui";
 import { Modal } from "@/components/modal";
+import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { uploadCatalogImageByHash } from "@/lib/catalog-images";
 import {
   createVehicle,
   updateVehicle,
+  syncCatalogImages,
 } from "@/app/(app)/configuracion/catalog-actions";
 import type { CatalogCategory, CatalogVehicle, CatalogFuelType } from "@/types/database";
+
+/** Imagen del editor: existente (URL persistida) o nueva (File sin subir aún). */
+type ImgItem =
+  | { kind: "existing"; url: string }
+  | { kind: "new"; file: File; preview: string };
 
 type CustomField = { key: string; value: string };
 
@@ -94,6 +103,83 @@ export function CatalogVehicleModal({
   const set = <K extends keyof VehicleDraft>(k: K, val: VehicleDraft[K]) =>
     setDraft((d) => ({ ...d, [k]: val }));
 
+  // ── Imágenes (commit diferido: se suben al bucket sólo al guardar) ──
+  const [imgItems, setImgItems] = useState<ImgItem[]>([]);
+  const [imgLoading, setImgLoading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [overIdx, setOverIdx] = useState<number | null>(null);
+
+  // Carga las imágenes existentes al abrir (edición); vacío al crear.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      if (!vehicle?.id) {
+        setImgItems([]);
+        return;
+      }
+      setImgLoading(true);
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("catalog_vehicle_images")
+        .select("url, sort_order")
+        .eq("catalog_vehicle_id", vehicle.id)
+        .order("sort_order");
+      if (cancelled) return;
+      setImgItems(
+        (data ?? []).map((r) => ({ kind: "existing" as const, url: r.url as string })),
+      );
+      setImgLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, vehicle?.id]);
+
+  function addFiles(files: File[]) {
+    if (!files.length) return;
+    setImgItems((prev) => [
+      ...prev,
+      ...files.map((file) => ({
+        kind: "new" as const,
+        file,
+        preview: URL.createObjectURL(file),
+      })),
+    ]);
+  }
+
+  function removeImg(i: number) {
+    setImgItems((prev) => {
+      const it = prev[i];
+      if (it?.kind === "new") URL.revokeObjectURL(it.preview);
+      return prev.filter((_, idx) => idx !== i);
+    });
+  }
+
+  function makeImgPrimary(i: number) {
+    setImgItems((prev) => {
+      if (i === 0) return prev;
+      const n = [...prev];
+      const [it] = n.splice(i, 1);
+      n.unshift(it);
+      return n;
+    });
+  }
+
+  function dropImg(i: number) {
+    const from = dragIdx;
+    setDragIdx(null);
+    setOverIdx(null);
+    if (from === null || from === i) return;
+    setImgItems((prev) => {
+      const n = [...prev];
+      const [it] = n.splice(from, 1);
+      n.splice(i, 0, it);
+      return n;
+    });
+  }
+
   async function save() {
     if (!draft.category_id) {
       toast.error("Elige una categoría.");
@@ -127,13 +213,36 @@ export function CatalogVehicleModal({
     const res = vehicle
       ? await updateVehicle(vehicle.id, payload)
       : await createVehicle(payload);
-    setSaving(false);
     if (res.error) {
+      setSaving(false);
       toast.error(res.error);
       return;
     }
-    toast.success(vehicle ? "Vehículo actualizado" : "Vehículo creado");
     const newId = (res as { id?: string }).id ?? vehicle?.id ?? null;
+
+    // Commit de imágenes: subir las nuevas (hash/dedupe) y sincronizar orden/borrados.
+    if (newId && (imgItems.length > 0 || vehicle)) {
+      try {
+        const supabase = createClient();
+        const orderedUrls: string[] = [];
+        for (const it of imgItems) {
+          if (it.kind === "existing") orderedUrls.push(it.url);
+          else orderedUrls.push((await uploadCatalogImageByHash(supabase, it.file)).url);
+        }
+        const sync = await syncCatalogImages(newId, orderedUrls);
+        if (sync.error) toast.error(`Vehículo guardado; error en imágenes: ${sync.error}`);
+      } catch (e) {
+        toast.error(
+          `Vehículo guardado; error subiendo imágenes: ${e instanceof Error ? e.message : "desconocido"}`,
+        );
+      }
+    }
+    imgItems.forEach((it) => {
+      if (it.kind === "new") URL.revokeObjectURL(it.preview);
+    });
+
+    setSaving(false);
+    toast.success(vehicle ? "Vehículo actualizado" : "Vehículo creado");
     onSaved?.(newId);
     onClose();
     router.refresh();
@@ -296,6 +405,107 @@ export function CatalogVehicleModal({
               + Agregar campo
             </button>
           </div>
+        </div>
+
+        {/* ── Imágenes ── */}
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <label className="block text-sm font-medium text-(--color-ink-soft)">
+              Imágenes
+            </label>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="btn btn-ghost btn-sm gap-1"
+            >
+              <Upload size={14} /> Subir
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                addFiles(Array.from(e.target.files ?? []));
+                if (e.target) e.target.value = "";
+              }}
+            />
+          </div>
+          {imgLoading ? (
+            <p className="py-3 text-center text-sm text-(--color-ink-faint)">
+              <Loader2 size={14} className="mr-1 inline animate-spin" />
+              Cargando imágenes…
+            </p>
+          ) : imgItems.length === 0 ? (
+            <p className="py-3 text-center text-sm italic text-(--color-ink-faint)">
+              Sin imágenes. Usa &ldquo;Subir&rdquo; para agregar.
+            </p>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {imgItems.map((it, i) => {
+                const src = it.kind === "existing" ? it.url : it.preview;
+                return (
+                  <div
+                    key={i}
+                    draggable
+                    onDragStart={() => setDragIdx(i)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setOverIdx(i);
+                    }}
+                    onDrop={() => dropImg(i)}
+                    onDragEnd={() => {
+                      setDragIdx(null);
+                      setOverIdx(null);
+                    }}
+                    className={cn(
+                      "group relative overflow-hidden rounded-lg border transition-all",
+                      overIdx === i && dragIdx !== i
+                        ? "border-(--color-copper) ring-1 ring-(--color-copper)"
+                        : "border-(--color-line)",
+                      dragIdx === i && "opacity-40",
+                    )}
+                  >
+                    <span className="absolute left-1 top-1 z-10 cursor-grab rounded bg-black/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                      <GripVertical size={13} />
+                    </span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={`Foto ${i + 1}`}
+                      className="aspect-video w-full object-cover"
+                    />
+                    {i === 0 ? (
+                      <span className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded bg-(--color-copper)/90 px-1.5 py-0.5 text-[0.6rem] font-semibold text-white">
+                        <Star size={9} fill="currentColor" /> Principal
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => makeImgPrimary(i)}
+                        title="Hacer principal"
+                        className="absolute bottom-1 left-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-(--color-copper) group-hover:opacity-100"
+                      >
+                        <Star size={11} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeImg(i)}
+                      title="Eliminar"
+                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="mt-1 text-xs text-(--color-ink-faint)">
+            Arrastra para reordenar · la primera es la principal · se suben al guardar
+          </p>
         </div>
 
         <Field label="Nota">
