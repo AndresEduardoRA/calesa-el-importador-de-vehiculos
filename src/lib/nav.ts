@@ -43,7 +43,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/actividad", label: "Actividad", icon: History, roles: ["owner", "admin"] },
       { href: "/analiticas", label: "Analíticas", icon: BarChart3, roles: ["owner"] },
-      { href: "/usuarios", label: "Usuarios", icon: UserCog, roles: ["admin", "owner", "admin"] },
+      { href: "/usuarios", label: "Usuarios", icon: UserCog, roles: ["admin", "owner"] },
       { href: "/contactos", label: "Contactos", icon: Building2, roles: ["admin", "owner"] },
       { href: "/clientes", label: "Ventas", icon: ShoppingBag, roles: ["admin", "owner"] },
       { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["owner", "admin"] },

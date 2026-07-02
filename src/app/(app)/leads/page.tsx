@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import {
   PageHeader,
   EmptyState,
@@ -41,7 +42,8 @@ export default async function LeadsPage({
   const to = from + PAGE_SIZE - 1;
 
   const profile = await requireProfile();
-  const isAdmin = profile.role === "admin" || profile.role === "owner";
+  const { role } = await getPerspective();
+  const isAdmin = role === "admin" || role === "owner";
   const supabase = await createClient();
 
   // const { data: states } = await supabase

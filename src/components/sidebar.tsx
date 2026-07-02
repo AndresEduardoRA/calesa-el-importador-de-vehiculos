@@ -3,14 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { visibleNav } from "@/lib/nav";
+import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
+import { PerspectiveSwitcher } from "@/components/perspective-switcher";
 import { cn, roleLabel } from "@/lib/utils";
-import type { Profile } from "@/types/database";
+import type { Profile, UserRole } from "@/types/database";
 import Image from "next/image";
 import { Plus } from "lucide-react";
 
-export function Sidebar({ profile }: { profile: Profile }) {
+export function Sidebar({
+  profile,
+  perspective,
+  allowed,
+}: {
+  profile: Profile;
+  perspective: UserRole;
+  allowed: UserRole[];
+}) {
   const pathname = usePathname();
-  const sections = visibleNav(profile.role);
+  const sections = visibleNav(perspective);
 
   return (
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-(--color-line) bg-(--color-surface) lg:flex">
@@ -34,6 +44,12 @@ export function Sidebar({ profile }: { profile: Profile }) {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-5 pb-8">
+        <PerspectiveSwitcher
+          current={perspective}
+          allowed={allowed}
+          labels={PERSPECTIVE_LABEL}
+        />
+
         <Link href="/cotizaciones/nuevo" className="btn btn-primary w-full mb-6">
           <Plus size={16} /> Nueva cotización
         </Link>

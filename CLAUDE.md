@@ -1,56 +1,48 @@
-# CLAUDE.md — Importadora CRM
+# Tarea: vistas dedicadas por perspectiva de rol
 
-## Stack
+## Objetivo
 
-- **Next.js 16** (App Router, `src/` layout) con **TypeScript**
-- **Supabase**: Postgres + Auth + RLS + Storage
-- **Tailwind CSS v4**
-- **pnpm** como gestor de paquetes
+3 roles reales: advisor, admin, owner (enum user_role; RLS usa get_my_role()).
+Hoy las páginas usan `if (profile.role === 'admin')` inline. Migrar a VISTAS DEDICADAS por perspectiva.
 
-## Flujo de trabajo
+## Contexto del proyecto (ya existe, reusar)
 
-**GitHub flow**: rama por feature → PR a `main` → merge cuando CI pasa.
+- Rol/usuario server: `getCurrentProfile()` en `src/lib/auth.ts` (cacheada con React cache()).
+  También `requireProfile()` y `requireRole()`. Supabase server en `src/lib/supabase/server.ts`.
+- Layout: `src/app/(app)/layout.tsx` es Server Component; resuelve `profile` y lo pasa a
+  `<Sidebar profile={...}/>` (src/components/sidebar.tsx) y `<TopbarApp/>`.
+- Nav config: array `NAV` + `visibleNav(role)` (mismo archivo del sidebar).
+- zustand ya instalado (no usar en esta tarea). cookies() solo se usa en supabase/server.ts.
+- Server actions usan revalidatePath; client components usan router.refresh().
 
-- Commits: Conventional Commits en español. Ver [docs/project-rules.md](docs/project-rules.md).
-- Formato: `<tipo>(<scope>): <descripción en imperativo, minúsculas, sin punto>`
-- Ejemplo: `feat(auth): redirigir a dashboard si sesión activa`
+## Reglas duras
 
-## Convenciones clave
+- Solo UI. NO tocar SQL/RLS/policies/actions. El rol REAL manda en la base de datos.
+- Perspectiva = presentacional. owner→[advisor,admin,owner]; admin→[advisor,admin]; advisor→[advisor].
+- Fuente de verdad de la perspectiva = COOKIE (leíble en server components). NO localStorage/zustand aquí.
+- Cambiar perspectiva = set cookie + router.refresh(). Sin flash.
+- Clamp: si la cookie pide una perspectiva no permitida por el rol real → usar el rol real.
+- La perspectiva se resuelve en el LAYOUT (para sidebar/switcher) y en cada PAGE (para elegir vista).
+  Reusar getCurrentProfile() (ya cacheada), no re-consultar profiles.
 
-### Proxy (Next.js 16)
+## Patrón
 
-Next.js 16 renombró `middleware.ts` → `proxy.ts` y la función `middleware` → `proxy`. El archivo activo es `src/proxy.ts`. No crear ni referenciar `middleware.ts`.
+- `src/lib/perspective.ts`:
+  - tabla ALLOWED por rol; tipo Perspective = UserRole.
+  - `getPerspective()` server: lee cookie + getCurrentProfile(), aplica clamp, retorna perspectiva.
+  - helper para setear la cookie (server action o route handler, lo que sea más simple).
+- Switcher (tabs sobre el sidebar): client component. Escribe cookie + router.refresh().
+  Tabs según rol real: advisor→sin tabs; admin→[Asesor,Admin]; owner→[Asesor,Admin,Dueño].
+- `visibleNav()` recibe la PERSPECTIVA activa, no el rol real.
+  BUG a corregir: `roles:["admin","owner","admin"]` (admin duplicado) → `["admin","owner"]`.
+- `page.tsx` (server) resuelve perspectiva → renderiza <XxxAdvisorView/>|<XxxAdminView/>|<XxxOwnerView/>.
+  Mover la lógica de los `if(profile.role===...)` a la vista correcta. Extraer subcomponentes compartidos
+  para no duplicar. Si el data fetching difiere por perspectiva (dashboard), separarlo por vista.
 
-### Supabase
+## NO hacer (aún)
 
-- Cliente de servidor: `createClient()` desde `@/lib/supabase/server`
-- Sesión/proxy: `updateSession()` desde `@/lib/supabase/session`
-- **Nunca usar la service-role key en la app**
-- Cambios de estado, vinculaciones, pagos y auditoría van por **RPC**, no escrituras directas a tablas
-- Autorización real vive en **RLS** y funciones `SECURITY DEFINER`
+- NO modo live. NO instalar nada. NO refactorizar páginas fuera del piloto.
 
-### Portal de clientes
+## Estilo
 
-`/cliente/*` usa JWT propio (`src/lib/client-session.ts`), separado de la sesión de Supabase. El proxy gate en `src/proxy.ts` maneja ambos flujos.
-
-### Rutas
-
-| Grupo | Descripción |
-|---|---|
-| `(auth)` | Login asesores (`/auth/panel`) y clientes (`/auth/login`) |
-| `(public)` | Inventario y asesores — acceso anónimo |
-| `(app)` | Panel protegido por sesión Supabase |
-| `auth/` | Callback y signout de Supabase (sin grupo) |
-| `cliente/` | Portal de clientes (JWT propio) |
-
-### Seguridad
-
-- Teléfonos de leads: sólo por RPC `get_lead_phone(s)`; la lista usa la vista `leads_safe`
-- Las páginas de login redirigen a `/dashboard` si el usuario ya tiene sesión activa
-
-## Lo que no hacer
-
-- No usar `middleware.ts` — está deprecado en Next.js 16
-- No escribir directamente a tablas para operaciones que tienen RPC (estados, pagos, roles, bloqueos)
-- No exponer la service-role key en código cliente ni en variables `NEXT_PUBLIC_*`
-- No agregar lógica de negocio al proxy — es sólo para auth gate y redirect
+Cambios mínimos y localizados. Reusar componentes UI actuales. TypeScript estricto. Rama feat/perspectivas.

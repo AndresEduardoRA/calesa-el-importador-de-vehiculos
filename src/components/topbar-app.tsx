@@ -6,18 +6,28 @@ import { usePathname } from "next/navigation";
 import { Menu, LogOut, Sun, Moon, Plus } from "lucide-react";
 import { NotificationsBell } from "./notifications-bell";
 import { visibleNav } from "@/lib/nav";
+import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
+import { PerspectiveSwitcher } from "@/components/perspective-switcher";
 import { cn, roleLabel } from "@/lib/utils";
-import type { Profile } from "@/types/database";
+import type { Profile, UserRole } from "@/types/database";
 import Image from "next/image";
 import { ThemeToggle } from "./theme-toggle";
 
-export function TopbarApp({ profile }: { profile: Profile }) {
+export function TopbarApp({
+  profile,
+  perspective,
+  allowed,
+}: {
+  profile: Profile;
+  perspective: UserRole;
+  allowed: UserRole[];
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signoutOpen, setSignoutOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
-  const sections = visibleNav(profile.role);
+  const sections = visibleNav(perspective);
 
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
@@ -159,6 +169,12 @@ export function TopbarApp({ profile }: { profile: Profile }) {
             </div>
 
             <nav className="flex-1 overflow-y-auto px-5 pb-8">
+              <PerspectiveSwitcher
+                current={perspective}
+                allowed={allowed}
+                labels={PERSPECTIVE_LABEL}
+              />
+
               <Link
                 href="/cotizaciones/nuevo"
                 className="btn btn-primary w-full mb-6"

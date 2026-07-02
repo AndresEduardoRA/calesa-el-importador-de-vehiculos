@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import {
   Card,
   PageHeader,
@@ -80,8 +81,9 @@ export default async function LeadDetailPage({
 }) {
   const { id } = await params;
   const profile = await requireProfile();
+  const { role } = await getPerspective();
   const supabase = await createClient();
-  const isAdmin = profile.role === "admin" || profile.role === "owner";
+  const isAdmin = role === "admin" || role === "owner";
 
   const { data: lead } = await supabase
     .from("leads_safe")
@@ -94,7 +96,7 @@ export default async function LeadDetailPage({
   const hasAccess = lead.phone_visible || isAdmin;
 
   let isAdvisorOwner = false;
-  if (profile.role === "advisor") {
+  if (role === "advisor") {
     const { data: ownerRow } = await supabase
       .from("lead_advisors")
       .select("id")
