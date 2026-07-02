@@ -36,6 +36,8 @@ export function NewQuoteSwitcher({
   initialSource = "usa",
   currentUserId,
   currentUserRole,
+  initialExchangeMode,
+  initialShowBob,
 }: {
   settings: AppSettings;
   vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
@@ -49,15 +51,20 @@ export function NewQuoteSwitcher({
   initialSource?: ImportSource;
   currentUserId?: string;
   currentUserRole?: string;
+  /** Preset al "cotizar de nuevo" desde una cotización existente; si no viene, se usa el default de app_settings. */
+  initialExchangeMode?: ExchangeMode;
+  initialShowBob?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [source, setSource] = useState<ImportSource>(initialSource);
   const [exchangeMode, setExchangeMode] = useState<ExchangeMode>(
-    (settings.quote_exchange_mode as ExchangeMode) ?? "both",
+    initialExchangeMode ?? (settings.quote_exchange_mode as ExchangeMode) ?? "both",
   );
-  const [showBob, setShowBob] = useState<boolean>(settings.quote_show_bob ?? false);
+  const [showBob, setShowBob] = useState<boolean>(
+    initialShowBob ?? settings.quote_show_bob ?? false,
+  );
 
   // Refleja el tab en ?source= para que persista al recargar.
   const selectSource = (next: ImportSource) => {

@@ -248,9 +248,10 @@ export function ChinaQuoteWizard({
         show_bob: showBob,
       },
     ).catch((e: unknown) => {
-      if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
-        setSaveError(e.message);
-      }
+      // redirect() lanza este error a propósito — debe seguir burbujeando para
+      // que Next.js complete la navegación (ver AppRouter's unhandledrejection).
+      if (e instanceof Error && e.message === "NEXT_REDIRECT") throw e;
+      if (e instanceof Error) setSaveError(e.message);
     });
     setSaving(false);
   }

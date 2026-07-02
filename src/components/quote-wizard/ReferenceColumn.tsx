@@ -8,6 +8,7 @@ interface ReferenceColumnProps extends WizardSectionProps {
   isUsaChile: boolean;
   onShowFob: () => void;
   exchangeMode?: "official" | "blue" | "both";
+  showBob?: boolean;
 }
 
 export function ReferenceColumn({
@@ -18,6 +19,7 @@ export function ReferenceColumn({
   isUsaChile,
   onShowFob,
   exchangeMode = "both",
+  showBob = true,
 }: ReferenceColumnProps) {
   const dpTable = state.vehicleType === "moto" ? DP_BY_YEAR_MOTO : DP_BY_YEAR;
 
@@ -182,6 +184,8 @@ export function ReferenceColumn({
           computed={computed}
           warranty={state.showParticipationGuarantee}
           participationGuaranteePercent={state.participation_guarantee_percent}
+          exchangeMode={exchangeMode}
+          showBob={showBob}
         />
       </div>
     </div>

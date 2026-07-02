@@ -55,6 +55,7 @@ export function QuoteAccordionItem({
   /** Oculta el botón "Compartir" y su modal (p. ej. previsualización en el wizard). */
   hideShare?: boolean;
   onRequote?: (params: URLSearchParams) => void;
+  /** Fallback cuando la cotización no tiene exchange_mode propio (p. ej. cotizaciones antiguas). */
   exchangeMode?: "official" | "blue" | "both";
   onToggleFavorite?: (quoteId: string) => Promise<{
     ok?: boolean;
@@ -86,6 +87,8 @@ export function QuoteAccordionItem({
   const [favLoading, setFavLoading] = useState(false);
 
   const isChina = quote.import_source === "china";
+  // La cotización manda; `exchangeMode` (prop) sólo cubre cotizaciones antiguas sin valor propio.
+  const resolvedExchangeMode = quote.exchange_mode ?? exchangeMode ?? "both";
 
   const titleText = quote.title ?? quote.vehicle?.name;
   const shareTitle = titleText ?? "Cotización";
@@ -106,9 +109,10 @@ export function QuoteAccordionItem({
           quote.creator?.handle ??
           "—",
         snapshot: quote.china_snapshot,
-        exchangeMode,
+        exchangeMode: resolvedExchangeMode,
+        showBob: quote.show_bob,
       })
-    : buildExportData(quote, exchangeMode, advisor?.name);
+    : buildExportData(quote, resolvedExchangeMode, advisor?.name);
 
   if (isDeleted) return null;
 
@@ -202,6 +206,8 @@ export function QuoteAccordionItem({
     official_dollar: String(quote.official_dollar),
     fees_percent: String(quote.fees_percent),
     transfer_percent: String(quote.transfer_percent),
+    exchange_mode: resolvedExchangeMode,
+    show_bob: String(quote.show_bob),
   });
   const snapFields: Array<[string, string]> = [
     "gasoline_dp_factor",
@@ -242,7 +248,11 @@ export function QuoteAccordionItem({
   }
 
   // China usa parámetros propios derivados del snapshot.
-  const chinaParams = new URLSearchParams({ source: "china" });
+  const chinaParams = new URLSearchParams({
+    source: "china",
+    exchange_mode: resolvedExchangeMode,
+    show_bob: String(quote.show_bob),
+  });
   if (isChina) {
     const setNum = (param: string, key: string) => {
       const v = snapNum(cs, key);
@@ -340,7 +350,7 @@ export function QuoteAccordionItem({
           </div>
 
           <div className="shrink-0 text-right">
-            {exchangeMode === "official" ? (
+            {resolvedExchangeMode === "official" ? (
               <>
                 <p className="mb-0.5 text-[10px] leading-none uppercase tracking-wider text-(--color-ink-faint)">
                   Oficial
@@ -351,7 +361,7 @@ export function QuoteAccordionItem({
               </>
             ) : (
               <>
-                {exchangeMode === "blue" && (
+                {resolvedExchangeMode === "blue" && (
                   <p className="mb-0.5 text-[10px] leading-none uppercase tracking-wider text-(--color-ink-faint)">
                     Paralelo
                   </p>
@@ -362,7 +372,7 @@ export function QuoteAccordionItem({
               </>
             )}
 
-            {(!exchangeMode || exchangeMode === "both") && (
+            {resolvedExchangeMode === "both" && (
               <p className="text-xs tabular-nums text-(--color-ink-soft)">
                 {fmtBob(quote.computed_total_bob ?? 0)}
               </p>

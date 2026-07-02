@@ -162,6 +162,8 @@ export default async function VehiclesPage({
       computed_total_usd_blue: number | null;
       participation_guarantee: number | null;
       show_participation_guarantee?: boolean | null;
+      exchange_mode: "official" | "blue" | "both" | null;
+      show_bob: boolean;
       constants_snapshot: Record<string, unknown> | null;
       import_source: string;
       china_snapshot: Record<string, unknown> | null;
@@ -197,6 +199,7 @@ export default async function VehiclesPage({
             "participation_guarantee, show_participation_guarantee, constants_snapshot, import_source, china_snapshot, catalog_vehicle_id",
             "status, kind, reference_url, title",
             "invoice_number, invoice_url, invoice_amount_usd, invoice_date",
+            "exchange_mode, show_bob",
             "creator:profiles!quotes_created_by_fkey(full_name, handle)",
             "lead:leads_safe(id, full_name)",
           ].join(", "),
@@ -253,6 +256,8 @@ export default async function VehiclesPage({
           computed_total_usd_blue: q.computed_total_usd_blue,
           participation_guarantee: q.participation_guarantee,
           show_participation_guarantee: q.show_participation_guarantee,
+          exchange_mode: q.exchange_mode,
+          show_bob: q.show_bob,
           constants_snapshot: q.constants_snapshot,
           import_source: q.import_source,
           china_snapshot: q.china_snapshot,

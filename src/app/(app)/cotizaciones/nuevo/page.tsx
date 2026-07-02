@@ -69,6 +69,14 @@ export default async function NuevoPage({
 
   const initialSource = sp.source === "china" ? "china" : "usa";
 
+  const EXCHANGE_MODES = ["official", "blue", "both"] as const;
+  const initialExchangeMode = EXCHANGE_MODES.includes(
+    sp.exchange_mode as (typeof EXCHANGE_MODES)[number],
+  )
+    ? (sp.exchange_mode as (typeof EXCHANGE_MODES)[number])
+    : undefined;
+  const initialShowBob = sp.show_bob != null ? sp.show_bob === "true" : undefined;
+
   const chinaPrefill: ChinaPrefill | undefined =
     sp.source === "china"
       ? {
@@ -106,6 +114,8 @@ export default async function NuevoPage({
           initialSource={initialSource}
           currentUserId={profile.id}
           currentUserRole={profile.role}
+          initialExchangeMode={initialExchangeMode}
+          initialShowBob={initialShowBob}
         />
       ) : (
         <Card className="p-6">

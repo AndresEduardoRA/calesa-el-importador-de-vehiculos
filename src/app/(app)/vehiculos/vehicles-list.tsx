@@ -76,7 +76,11 @@ const STATUS_LABEL: Record<string, string> = {
   invalid: "Inválida",
 };
 
-function buildExportDataForQuote(q: QuoteWithLinks) {
+function buildExportDataForQuote(
+  q: QuoteWithLinks,
+  fallbackExchangeMode: "official" | "blue" | "both",
+) {
+  const exchangeMode = q.exchange_mode ?? fallbackExchangeMode;
   if (q.import_source === "china") {
     return buildChinaExportData({
       quoteId: q.id,
@@ -89,9 +93,11 @@ function buildExportDataForQuote(q: QuoteWithLinks) {
       title: (q.title ?? q.vehicle?.name ?? "‎").toUpperCase(),
       asesor: q.creator?.full_name ?? q.creator?.handle ?? "—",
       snapshot: q.china_snapshot,
+      exchangeMode,
+      showBob: q.show_bob,
     });
   }
-  return buildExportData(q);
+  return buildExportData(q, exchangeMode);
 }
 
 function newQuoteHref(v: Vehicle): string {
@@ -258,8 +264,10 @@ export function VehiclesListClient({
                     <div className="flex flex-col gap-0.5">
                       {(() => {
                         if (!latestQuote) return null;
+                        const mode =
+                          latestQuote.exchange_mode ?? exchangeMode;
                         const usd =
-                          exchangeMode === "official"
+                          mode === "official"
                             ? latestQuote.computed_total_usd
                             : latestQuote.computed_total_usd_blue;
                         if (usd == null) return null;
@@ -271,17 +279,15 @@ export function VehiclesListClient({
                             <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
                               {fmtUsd(usd)}
                             </span>
-                            {exchangeMode === "both" &&
+                            {mode === "both" &&
                               latestQuote?.computed_total_bob != null && (
                                 <span className="text-xs text-(--color-ink-faint) tabular-nums">
                                   {fmtBob(latestQuote.computed_total_bob)}
                                 </span>
                               )}
-                            {exchangeMode !== "both" && (
+                            {mode !== "both" && (
                               <span className="text-[0.6rem] text-(--color-ink-faint)">
-                                {exchangeMode === "official"
-                                  ? "Oficial"
-                                  : "Paralelo"}
+                                {mode === "official" ? "Oficial" : "Paralelo"}
                               </span>
                             )}
                             <span className="flex min-w-0 items-center gap-1 text-xs text-(--color-ink-faint) mt-0.5">
@@ -412,7 +418,7 @@ export function VehiclesListClient({
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
                           {fmtUsd(
-                            (exchangeMode === "official"
+                            ((q.exchange_mode ?? exchangeMode) === "official"
                               ? q.computed_total_usd
                               : q.computed_total_usd_blue) ?? 0,
                           )}
@@ -508,7 +514,7 @@ export function VehiclesListClient({
           open
           onClose={() => setShareState(null)}
           quote={shareState.quote}
-          exportData={buildExportDataForQuote(shareState.quote)}
+          exportData={buildExportDataForQuote(shareState.quote, exchangeMode)}
           titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
           shareTitle={shareState.quote.vehicle?.name ?? ""}
           defaultMode={shareState.defaultMode}

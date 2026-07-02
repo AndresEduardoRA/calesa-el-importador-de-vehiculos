@@ -90,6 +90,7 @@ const DELIVERED_QUOTE_SELECT = [
   "import_source, china_snapshot, catalog_vehicle_id",
   "status, kind, reference_url, title",
   "invoice_number, invoice_url, invoice_amount_usd, invoice_date",
+  "exchange_mode, show_bob",
   "vehicle:vehicles(id, name, lot, year, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code)",
   "lead:leads_safe(id, full_name)",
   "creator:profiles!quotes_created_by_fkey(handle, full_name)",

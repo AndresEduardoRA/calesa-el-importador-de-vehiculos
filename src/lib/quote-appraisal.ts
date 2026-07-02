@@ -9,8 +9,6 @@ import {
 
 /** Superset de `QuoteWithLinks` con los campos que solo trae el detalle (A1/A2). */
 export type QuoteDetail = QuoteWithLinks & {
-  exchange_mode: "official" | "blue" | "both" | null;
-  show_bob: boolean;
   participation_guarantee_percent: number;
   reported_by: string | null;
   reported_at: string | null;

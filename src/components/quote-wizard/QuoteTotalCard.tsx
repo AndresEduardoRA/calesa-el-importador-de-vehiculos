@@ -5,35 +5,52 @@ export function QuoteTotalCard({
   computed,
   warranty,
   participationGuaranteePercent,
+  exchangeMode = "both",
+  showBob = true,
 }: {
   computed: QuoteComputed;
   warranty: boolean;
   participationGuaranteePercent?: number;
+  exchangeMode?: "official" | "blue" | "both";
+  showBob?: boolean;
 }) {
   const pct = participationGuaranteePercent !== undefined
     ? `${(participationGuaranteePercent * 100).toFixed(0)}%`
     : "15%";
+
+  const usd =
+    exchangeMode === "official"
+      ? computed.computed_total_usd
+      : computed.computed_total_usd_blue;
+  const usdLabel =
+    exchangeMode === "official"
+      ? "Total USD (oficial)"
+      : exchangeMode === "blue"
+        ? "Total USD (paralelo)"
+        : "Total USD";
 
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            Total USD
+            {usdLabel}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {fmtUsd(computed.computed_total_usd_blue)}
+            {fmtUsd(usd)}
           </p>
         </div>
 
-        <div>
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            Aprox. Bs
-          </p>
-          <p className="mt-1 text-lg font-medium tabular-nums">
-            {fmtBob(computed.computed_total_bob)}
-          </p>
-        </div>
+        {showBob && (
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+              Aprox. Bs
+            </p>
+            <p className="mt-1 text-lg font-medium tabular-nums">
+              {fmtBob(computed.computed_total_bob)}
+            </p>
+          </div>
+        )}
       </div>
 
       {warranty && computed.computed_participation_guarantee > 0 && (

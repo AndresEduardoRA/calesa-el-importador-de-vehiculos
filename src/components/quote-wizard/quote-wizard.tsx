@@ -274,6 +274,7 @@ export function QuoteWizard({
             isUsaChile={isUsaChile}
             onShowFob={() => setShowFobModal(true)}
             exchangeMode={exchangeMode}
+            showBob={showBob}
           />
           <CostsColumn
             {...sectionProps}
@@ -295,6 +296,8 @@ export function QuoteWizard({
             computed={computed}
             warranty={state.showParticipationGuarantee}
             participationGuaranteePercent={state.participation_guarantee_percent}
+            exchangeMode={exchangeMode}
+            showBob={showBob}
           />
         </div>
       </div>
@@ -359,6 +362,7 @@ export function QuoteWizard({
             onDelete={deleteQuote}
             hideShare
             onRequote={handleRequote}
+            exchangeMode={exchangeMode}
           />
         )}
       </Modal>

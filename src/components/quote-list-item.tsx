@@ -38,6 +38,8 @@ export type QuoteWithLinks = {
   unified_dollar?: number;
   participation_guarantee: number | null;
   show_participation_guarantee?: boolean | null;
+  exchange_mode: "official" | "blue" | "both" | null;
+  show_bob: boolean;
   favorites_count?: number;
   reports_count?: number;
   constants_snapshot: Record<string, unknown> | null;
@@ -129,7 +131,8 @@ export function buildExportData(
     computed_total_bob: quote.computed_total_bob ?? 0,
     computed_total_usd: quote.computed_total_usd ?? 0,
     computed_total_unified: quote.computed_total_unified ?? 0,
-    exchangeMode,
+    exchangeMode: exchangeMode ?? quote.exchange_mode ?? "both",
+    showBob: quote.show_bob,
     garantiaValue: quote.participation_guarantee ?? 0,
     showParticipationGuarantee: quote.show_participation_guarantee ?? true,
   });
@@ -168,7 +171,14 @@ export function StatusSemaphore({
   );
 }
 
-export function QuoteListItem({ quote }: { quote: QuoteWithLinks }) {
+export function QuoteListItem({
+  quote,
+  exchangeMode,
+}: {
+  quote: QuoteWithLinks;
+  exchangeMode?: "official" | "blue" | "both";
+}) {
+  const mode = quote.exchange_mode ?? exchangeMode ?? "both";
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div className="min-w-0 flex-1">
@@ -206,14 +216,34 @@ export function QuoteListItem({ quote }: { quote: QuoteWithLinks }) {
 
       <div className="flex items-center gap-4 shrink-0">
         <div className="text-right">
-          <p className="text-sm font-semibold tabular-nums">
-            {fmtUsd(quote.computed_total_usd)}
-          </p>
-          <p className="text-xs text-(--color-ink-soft) tabular-nums">
-            {fmtBob(quote.computed_total_bob)}
-          </p>
+          {mode === "official" ? (
+            <>
+              <p className="text-[10px] leading-none uppercase tracking-wider text-(--color-ink-faint)">
+                Oficial
+              </p>
+              <p className="text-sm font-semibold tabular-nums">
+                {fmtUsd(quote.computed_total_usd)}
+              </p>
+            </>
+          ) : (
+            <>
+              {mode === "blue" && (
+                <p className="text-[10px] leading-none uppercase tracking-wider text-(--color-ink-faint)">
+                  Paralelo
+                </p>
+              )}
+              <p className="text-sm font-semibold tabular-nums">
+                {fmtUsd(quote.computed_total_usd_blue)}
+              </p>
+            </>
+          )}
+          {mode === "both" && (
+            <p className="text-xs text-(--color-ink-soft) tabular-nums">
+              {fmtBob(quote.computed_total_bob)}
+            </p>
+          )}
         </div>
-        <QuoteDownloadButton data={buildExportData(quote)} />
+        <QuoteDownloadButton data={buildExportData(quote, exchangeMode)} />
       </div>
     </Card>
   );
