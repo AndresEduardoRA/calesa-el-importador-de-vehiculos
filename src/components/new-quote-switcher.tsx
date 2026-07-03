@@ -21,7 +21,7 @@ type ExchangeMode = "official" | "blue" | "both";
 const EXCHANGE_MODE_OPTIONS: { value: ExchangeMode; label: string }[] = [
   { value: "official", label: "Oficial" },
   { value: "blue", label: "Paralelo" },
-  { value: "both", label: "Ambos" },
+  // { value: "both", label: "Ambos" },
 ];
 
 export function NewQuoteSwitcher({

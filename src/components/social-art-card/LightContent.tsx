@@ -142,7 +142,7 @@ export function LightContent(p: VProps) {
       {/* Asesor */}
       {(p.advisorName || p.cleanPhone) && (
         <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: n(18) }}>
-          <div
+          {/* <div
             style={{
               color: "#94a3b8",
               fontSize: n(18),
@@ -153,7 +153,7 @@ export function LightContent(p: VProps) {
             }}
           >
             Tu asesor
-          </div>
+          </div> */}
           {p.advisorName && (
             <div
               style={{
@@ -167,7 +167,9 @@ export function LightContent(p: VProps) {
             </div>
           )}
           {p.cleanPhone && (
-            <div style={{ color: "#64748b", fontSize: n(26) }}>+{p.cleanPhone}</div>
+            <div style={{ color: "#64748b", fontSize: n(26) }}>
+              +{p.cleanPhone}
+            </div>
           )}
         </div>
       )}

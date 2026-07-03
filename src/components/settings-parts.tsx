@@ -133,7 +133,11 @@ export function SettingsForm({
           Controla qué totales se muestran en las cotizaciones. «Ambos» muestra solo el dólar paralelo (sin bolivianos). «Oficial» y «Paralelo» incluyen el total en Bs.
         </p>
         <div className="flex flex-wrap gap-4">
-          {(["both", "official", "blue"] as const).map((mode) => (
+          {([
+            // "both",
+            "official",
+            "blue"
+          ] as const).map((mode) => (
             <label key={mode} className="flex items-center gap-2 text-sm cursor-pointer">
               <input
                 type="radio"
@@ -141,7 +145,7 @@ export function SettingsForm({
                 value={mode}
                 defaultChecked={(settings.quote_exchange_mode ?? "both") === mode}
               />
-              {mode === "both" ? "Ambos" : mode === "official" ? "Oficial" : "Paralelo"}
+              {mode === "official" ? "Oficial" : "Paralelo"}
             </label>
           ))}
         </div>

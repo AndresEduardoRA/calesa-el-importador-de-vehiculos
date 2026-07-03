@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
           .split("\n")
           .filter((l) => {
             const t = l.trim();
-            return !/^lote:/i.test(t) && !/^url copart:/i.test(t);
+            return !/^lote:/i.test(t) && !/^url:/i.test(t);
           })
           .join("\n")
       : vehicleRaw;

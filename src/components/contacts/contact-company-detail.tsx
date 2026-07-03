@@ -14,7 +14,7 @@ import type { ContactPersonWithCategories } from "@/app/(app)/contactos/[id]/pag
 const RELATION_LABEL: Record<string, string> = {
   intermediary: "Intermediario",
   company: "Empresa",
-  both: "Ambos",
+  // both: "Ambos",
 };
 
 export function ContactCompanyDetail({

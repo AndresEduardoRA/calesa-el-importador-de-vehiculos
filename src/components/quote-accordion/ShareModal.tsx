@@ -776,7 +776,7 @@ export function ShareModal({
                       </div>
 
                       {/* Theme: Claro / Foto */}
-                      <div className="flex overflow-hidden rounded-md border border-(--color-line)">
+                      {/* <div className="flex overflow-hidden rounded-md border border-(--color-line)">
                         {(["light", "bg"] as const).map((theme) => {
                           const isActive = artType.endsWith(`-${theme}`);
                           const layout = artType.startsWith("collage")
@@ -799,7 +799,7 @@ export function ShareModal({
                             </button>
                           );
                         })}
-                      </div>
+                      </div> */}
 
                       {/* Image fit: Recortar / Completa */}
                       <div className="flex overflow-hidden rounded-md border border-(--color-line)">

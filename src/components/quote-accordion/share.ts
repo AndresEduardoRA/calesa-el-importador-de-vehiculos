@@ -77,11 +77,11 @@ export function buildVehicleText(
   const lines: string[] = [quote.title ?? v.name];
 
   if (v.source_url) {
-    lines.push(`URL Copart: ${v.source_url}`);
+    lines.push(`URL: ${v.source_url}`);
   } else if (v.lot) {
-    lines.push(`URL Copart: https://www.copart.com/lot/${v.lot}`);
+    lines.push(`URL: https://www.copart.com/lot/${v.lot}`);
   } else {
-    lines.push("URL Copart: Falta poner número de lote del vehículo");
+    lines.push("URL: Falta poner número de lote del vehículo");
   }
   if (v.lot) lines.push(`Lote: ${v.lot}`);
 
