@@ -192,14 +192,14 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         <span className="flex items-center gap-1.5 text-xs font-medium text-(--color-ink-soft)">
           <GripHorizontal size={14} /> Cámara
         </span>
-        <button
+        {/* <button
           type="button"
           onClick={close}
           aria-label="Cerrar cámara"
           className="rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
         >
           <X size={15} />
-        </button>
+        </button> */}
       </div>
 
       {/* Cuerpo: preview o placeholder por estado */}
