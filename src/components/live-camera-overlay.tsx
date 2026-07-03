@@ -12,11 +12,12 @@ import {
   Loader2,
 } from "lucide-react";
 import { useLiveCameraStore } from "@/lib/stores/live-camera-store";
+import { LiveMarketing, type LiveAdvisor } from "@/components/live-marketing";
 import { cn } from "@/lib/utils";
 
 const BOX_WIDTH = 288; // w-72
 
-export function LiveCameraOverlay() {
+export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   const {
     stream,
     status,
@@ -317,6 +318,9 @@ export function LiveCameraOverlay() {
           ))}
         </select>
       </div>
+
+      {/* Zona de marketing (CTA del asesor) pegada debajo del recuadro */}
+      <LiveMarketing advisor={advisor} />
     </div>
   );
 }

@@ -3,8 +3,10 @@ import { getPerspective } from "@/lib/perspective";
 import { getLiveMode } from "@/lib/live";
 import { LiveProvider } from "@/components/live-provider";
 import { LiveCameraOverlay } from "@/components/live-camera-overlay";
+import { LiveParticles } from "@/components/live-particles";
 import { Sidebar } from "@/components/sidebar";
 import { TopbarApp } from "@/components/topbar-app";
+import { cn } from "@/lib/utils";
 
 export default async function AppLayout({
   children,
@@ -17,7 +19,7 @@ export default async function AppLayout({
 
   return (
     <LiveProvider initialLive={live}>
-      <div className="flex min-h-screen">
+      <div className={cn("flex min-h-screen", live && "live-cursor")}>
         <Sidebar
           profile={profile}
           perspective={perspective}
@@ -38,8 +40,24 @@ export default async function AppLayout({
           </main>
         </div>
       </div>
+      {live && <LiveParticles />}
       {live && <div className="live-frame" aria-hidden />}
-      {live && <LiveCameraOverlay />}
+      {live && (
+        <LiveCameraOverlay
+          advisor={{
+            fullName: profile.full_name,
+            phone: profile.phone,
+            website: profile.website,
+            handle: profile.handle,
+            ig: profile.social_ig,
+            tiktok: profile.social_tiktok,
+            wa: profile.social_wa,
+            x: profile.social_x,
+            fb: profile.social_fb,
+            yt: profile.social_yt,
+          }}
+        />
+      )}
     </LiveProvider>
   );
 }

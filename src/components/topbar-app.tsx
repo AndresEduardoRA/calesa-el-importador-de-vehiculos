@@ -58,13 +58,13 @@ export function TopbarApp({
         <div className="flex items-center gap-2">
           {/* Acción rápida GLOBAL: nueva cotización, en todos los roles y modos
               (live o no). El header se monta siempre, así que está siempre visible. */}
-          <Link
+          {/* <Link
             href="/cotizaciones/nuevo"
             aria-label="Nueva cotización"
             className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2)"
           >
             <Plus size={18} />
-          </Link>
+          </Link> */}
           <LiveToggle />
           <ThemeToggle />
           <NotificationsBell userId={profile.id} />
