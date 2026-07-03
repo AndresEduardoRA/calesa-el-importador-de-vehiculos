@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { visibleNav } from "@/lib/nav";
+import { visibleNav, liveNav } from "@/lib/nav";
 import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
 import { PerspectiveSwitcher } from "@/components/perspective-switcher";
 import { cn, roleLabel } from "@/lib/utils";
@@ -14,13 +14,15 @@ export function Sidebar({
   profile,
   perspective,
   allowed,
+  live,
 }: {
   profile: Profile;
   perspective: UserRole;
   allowed: UserRole[];
+  live: boolean;
 }) {
   const pathname = usePathname();
-  const sections = visibleNav(perspective);
+  const sections = live ? liveNav() : visibleNav(perspective);
 
   return (
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-(--color-line) bg-(--color-surface) lg:flex">

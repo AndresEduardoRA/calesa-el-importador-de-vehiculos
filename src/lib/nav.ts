@@ -57,3 +57,15 @@ export function visibleNav(role: UserRole) {
     items: s.items.filter((i) => !i.roles || i.roles.includes(role)),
   })).filter((s) => s.items.length > 0);
 }
+
+// Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones y Catálogo China
+// (reutiliza los items existentes de NAV). Live restringe ADEMÁS de la
+// perspectiva; estos 3 items no tienen `roles`, así que son visibles a todos.
+const LIVE_HREFS = ["/vehiculos", "/cotizaciones", "/catalogo-china"];
+
+export function liveNav() {
+  const items = NAV.flatMap((s) => s.items).filter((i) =>
+    LIVE_HREFS.includes(i.href),
+  );
+  return [{ section: "Live", items }];
+}

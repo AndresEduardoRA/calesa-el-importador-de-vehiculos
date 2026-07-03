@@ -5,9 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, LogOut, Sun, Moon, Plus } from "lucide-react";
 import { NotificationsBell } from "./notifications-bell";
-import { visibleNav } from "@/lib/nav";
+import { visibleNav, liveNav } from "@/lib/nav";
 import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
 import { PerspectiveSwitcher } from "@/components/perspective-switcher";
+import { LiveToggle } from "@/components/live-toggle";
 import { cn, roleLabel } from "@/lib/utils";
 import type { Profile, UserRole } from "@/types/database";
 import Image from "next/image";
@@ -17,17 +18,19 @@ export function TopbarApp({
   profile,
   perspective,
   allowed,
+  live,
 }: {
   profile: Profile;
   perspective: UserRole;
   allowed: UserRole[];
+  live: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [signoutOpen, setSignoutOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
-  const sections = visibleNav(perspective);
+  const sections = live ? liveNav() : visibleNav(perspective);
 
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
@@ -53,6 +56,16 @@ export function TopbarApp({
         <div className="hidden lg:block" />
 
         <div className="flex items-center gap-2">
+          {/* Acción rápida GLOBAL: nueva cotización, en todos los roles y modos
+              (live o no). El header se monta siempre, así que está siempre visible. */}
+          <Link
+            href="/cotizaciones/nuevo"
+            aria-label="Nueva cotización"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2)"
+          >
+            <Plus size={18} />
+          </Link>
+          <LiveToggle />
           <ThemeToggle />
           <NotificationsBell userId={profile.id} />
 
