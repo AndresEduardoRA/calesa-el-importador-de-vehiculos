@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader } from "@/components/ui";
 import { CatalogCategoriesView } from "@/components/catalog/catalog-categories-view";
 import type { CatalogCategory, CatalogVehicle } from "@/types/database";
@@ -7,8 +8,9 @@ import type { CatalogCategory, CatalogVehicle } from "@/types/database";
 export const dynamic = "force-dynamic";
 
 export default async function CatalogoPage() {
-  const profile = await requireProfile();
-  const canManage = profile.role === "admin" || profile.role === "owner";
+  await requireProfile();
+  const { role } = await getPerspective();
+  const canManage = role === "admin" || role === "owner";
   const supabase = await createClient();
 
   const [{ data: categories }, { data: vehicles }] = await Promise.all([

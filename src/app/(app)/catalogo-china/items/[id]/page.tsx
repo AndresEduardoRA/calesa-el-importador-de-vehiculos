@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader, BackLink } from "@/components/ui";
 import { CatalogItemDetail } from "@/components/catalog/catalog-item-detail";
 import type { CatalogCategory, CatalogVehicle, CatalogVehicleImage } from "@/types/database";
@@ -13,8 +14,9 @@ export default async function CatalogItemDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const profile = await requireProfile();
-  const canManage = profile.role === "admin" || profile.role === "owner";
+  await requireProfile();
+  const { role } = await getPerspective();
+  const canManage = role === "admin" || role === "owner";
   const supabase = await createClient();
 
   const [{ data: vehicle }, { data: categories }, { data: images }] = await Promise.all([
