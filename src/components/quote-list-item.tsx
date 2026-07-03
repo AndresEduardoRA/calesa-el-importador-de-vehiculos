@@ -6,6 +6,7 @@ import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import { QuoteDownloadButton } from "@/components/quote-download-button";
 import type { QuoteExportData } from "@/components/quote-export-card";
 import { buildQuoteExportData } from "@/lib/quote-export";
+import { useLive } from "@/components/live-provider";
 import { STATUS_LABEL } from "@/components/quote-accordion/constants";
 
 export type QuoteWithLinks = {
@@ -179,6 +180,7 @@ export function QuoteListItem({
   exchangeMode?: "official" | "blue" | "both";
 }) {
   const mode = quote.exchange_mode ?? exchangeMode ?? "both";
+  const live = useLive();
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div className="min-w-0 flex-1">
@@ -243,7 +245,9 @@ export function QuoteListItem({
             </p>
           )}
         </div>
-        <QuoteDownloadButton data={buildExportData(quote, exchangeMode)} />
+        <QuoteDownloadButton
+          data={{ ...buildExportData(quote, exchangeMode), hideCurrency: live }}
+        />
       </div>
     </Card>
   );

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Search, Calculator } from "lucide-react";
 import { fmtUsd } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import { CatalogVehicleModal } from "@/components/catalog/catalog-vehicle-modal";
 import { deleteVehicle } from "@/app/(app)/configuracion/catalog-actions";
 import type { CatalogCategory, CatalogVehicle } from "@/types/database";
@@ -35,6 +36,7 @@ export function CatalogItemsView({
   showCategoryFilter?: boolean;
 }) {
   const router = useRouter();
+  const live = useLive();
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [modal, setModal] = useState<{
@@ -119,7 +121,7 @@ export function CatalogItemsView({
               </p>
               <p className="mt-0.5 text-xs text-(--color-ink-faint)">
                 {v.purchase_price_china != null
-                  ? `Compra China: ${fmtUsd(v.purchase_price_china)}`
+                  ? `Compra China: ${fmtUsd(v.purchase_price_china, live)}`
                   : "Sin precio"}
                 {v.condition === "new" && " · Nuevo"}
                 {v.condition === "used" && " · Usado"}

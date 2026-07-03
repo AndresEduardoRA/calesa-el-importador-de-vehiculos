@@ -23,6 +23,7 @@ import { Drawer } from "@/components/drawer";
 import { ShareModal } from "@/components/quote-accordion/ShareModal";
 import { buildExportData } from "@/components/quote-list-item";
 import { buildChinaExportData } from "@/lib/quote-china";
+import { useLive } from "@/components/live-provider";
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
 import {
   parseWallClock,
@@ -138,6 +139,7 @@ export function VehiclesListClient({
   advisor?: { name: string | null; phone: string | null };
   exchangeMode?: "official" | "blue" | "both";
 }) {
+  const live = useLive();
   const [selected, setSelected] = useState<Vehicle | null>(null);
   const [shareState, setShareState] = useState<{
     quote: QuoteWithLinks;
@@ -546,7 +548,10 @@ export function VehiclesListClient({
           open
           onClose={() => setShareState(null)}
           quote={shareState.quote}
-          exportData={buildExportDataForQuote(shareState.quote, exchangeMode)}
+          exportData={{
+            ...buildExportDataForQuote(shareState.quote, exchangeMode),
+            hideCurrency: live,
+          }}
           titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
           shareTitle={shareState.quote.vehicle?.name ?? ""}
           defaultMode={shareState.defaultMode}

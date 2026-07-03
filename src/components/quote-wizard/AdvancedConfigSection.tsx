@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { fmtUsd } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import { XCell } from "./XCell";
 import type { WizardSectionProps } from "./wizard-view-types";
 
@@ -20,6 +21,7 @@ export function AdvancedConfigSection({
   onReset,
 }: AdvancedConfigSectionProps) {
   const [open, setOpen] = useState(false);
+  const live = useLive();
 
   return (
     <div className="card overflow-hidden">
@@ -86,7 +88,7 @@ export function AdvancedConfigSection({
             <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
               <span>CIF (base imponible)</span>
               <span className="font-mono font-medium">
-                {fmtUsd(computed.computed_cif)}
+                {fmtUsd(computed.computed_cif, live)}
               </span>
             </div>
           </div>
@@ -132,7 +134,7 @@ export function AdvancedConfigSection({
               <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
                 <span>Total póliza</span>
                 <span className="font-mono font-medium">
-                  {fmtUsd(computed.computed_policy)}
+                  {fmtUsd(computed.computed_policy, live)}
                 </span>
               </div>
             </div>

@@ -45,6 +45,8 @@ export type QuoteBuildParams = {
   garantiaValue?: number;
   /** Si es false, oculta la garantía en el export. Default true. */
   showParticipationGuarantee?: boolean;
+  /** Modo Live: oculta los símbolos de moneda ($/Bs) en el export. */
+  hideCurrency?: boolean;
 };
 
 export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
@@ -217,5 +219,6 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
     garantiaLabel: "GARANTÍA PARA LA PARTICIPACIÓN:",
     garantiaValue: p.garantiaValue ?? Math.round(p.auction * 0.15),
     showParticipationGuarantee: p.showParticipationGuarantee,
+    hideCurrency: p.hideCurrency,
   };
 }

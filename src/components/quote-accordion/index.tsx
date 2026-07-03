@@ -20,6 +20,7 @@ import {
 import Link from "next/link";
 import { Modal } from "@/components/modal";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import { buildExportData, StatusSemaphore } from "@/components/quote-list-item";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import type { QuoteExportData } from "@/components/quote-export-card";
@@ -85,6 +86,7 @@ export function QuoteAccordionItem({
   );
   const [isFav, setIsFav] = useState<boolean>(initialIsFav ?? false);
   const [favLoading, setFavLoading] = useState(false);
+  const live = useLive();
 
   const isChina = quote.import_source === "china";
   // La cotización manda; `exchangeMode` (prop) sólo cubre cotizaciones antiguas sin valor propio.
@@ -93,26 +95,29 @@ export function QuoteAccordionItem({
   const titleText = quote.title ?? quote.vehicle?.name;
   const shareTitle = titleText ?? "Cotización";
 
-  const exportData: QuoteExportData = isChina
-    ? buildChinaExportData({
-        quoteId: quote.id,
-        date: new Date(quote.created_at).toLocaleDateString("es-BO", {
-          weekday: "long",
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-        }),
-        title: (quote.title ?? quote.vehicle?.name ?? "‎").toUpperCase(),
-        asesor:
-          advisor?.name ??
-          quote.creator?.full_name ??
-          quote.creator?.handle ??
-          "—",
-        snapshot: quote.china_snapshot,
-        exchangeMode: resolvedExchangeMode,
-        showBob: quote.show_bob,
-      })
-    : buildExportData(quote, resolvedExchangeMode, advisor?.name);
+  const exportData: QuoteExportData = {
+    ...(isChina
+      ? buildChinaExportData({
+          quoteId: quote.id,
+          date: new Date(quote.created_at).toLocaleDateString("es-BO", {
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          }),
+          title: (quote.title ?? quote.vehicle?.name ?? "‎").toUpperCase(),
+          asesor:
+            advisor?.name ??
+            quote.creator?.full_name ??
+            quote.creator?.handle ??
+            "—",
+          snapshot: quote.china_snapshot,
+          exchangeMode: resolvedExchangeMode,
+          showBob: quote.show_bob,
+        })
+      : buildExportData(quote, resolvedExchangeMode, advisor?.name)),
+    hideCurrency: live,
+  };
 
   if (isDeleted) return null;
 
@@ -356,7 +361,7 @@ export function QuoteAccordionItem({
                   Oficial
                 </p>
                 <p className="text-sm font-semibold tabular-nums">
-                  {fmtUsd(quote.computed_total_usd ?? 0)}
+                  {fmtUsd(quote.computed_total_usd ?? 0, live)}
                 </p>
               </>
             ) : (
@@ -367,14 +372,14 @@ export function QuoteAccordionItem({
                   </p>
                 )}
                 <p className="text-sm font-semibold tabular-nums">
-                  {fmtUsd(quote.computed_total_usd_blue ?? 0)}
+                  {fmtUsd(quote.computed_total_usd_blue ?? 0, live)}
                 </p>
               </>
             )}
 
             {resolvedExchangeMode === "both" && (
               <p className="text-xs tabular-nums text-(--color-ink-soft)">
-                {fmtBob(quote.computed_total_bob ?? 0)}
+                {fmtBob(quote.computed_total_bob ?? 0, live)}
               </p>
             )}
           </div>
@@ -540,7 +545,7 @@ export function QuoteAccordionItem({
                 )}
               </div>
             </div>
-            {expanded && currentUserId && (
+            {expanded && currentUserId && !live && (
               <QuoteComments
                 quoteId={quote.id}
                 currentUserId={currentUserId}

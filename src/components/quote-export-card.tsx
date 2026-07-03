@@ -69,6 +69,8 @@ export type QuoteExportData = {
   garantiaValue: number;
   /** Si es false, oculta la fila de garantía en el export. Default true. */
   showParticipationGuarantee?: boolean;
+  /** Modo Live: oculta los símbolos de moneda ($/Bs), conservando el número. */
+  hideCurrency?: boolean;
 };
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -92,9 +94,6 @@ const COLS = [270, 110, 290, 95, 70, 125];
 // FORMATO DE NÚMEROS  (a la usanza de la imagen)
 // ─────────────────────────────────────────────────────────────────────────
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
-const fmtItem = (v: number) => `${n(v)} $`; // "10,000 $"
-const fmtUsd = (v: number) => `$${n(v)}`; // "$25,720"
-const fmtBob = (v: number) => `Bs${n(v)}`; // "Bs246,910"
 
 // ─────────────────────────────────────────────────────────────────────────
 // ESTILOS DE CELDA
@@ -326,6 +325,10 @@ function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
 // COMPONENTE
 // ─────────────────────────────────────────────────────────────────────────
 export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
+  const hide = d.hideCurrency ?? false;
+  const fmtItem = (v: number) => (hide ? n(v) : `${n(v)} $`);
+  const fmtUsd = (v: number) => (hide ? n(v) : `$${n(v)}`);
+  const fmtBob = (v: number) => (hide ? n(v) : `Bs${n(v)}`);
   return (
     <table
       style={{

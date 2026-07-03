@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getPerspective } from "@/lib/perspective";
+import { getLiveMode } from "@/lib/live";
 import { PageHeader, BackLink, Card, Stat } from "@/components/ui";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import {
@@ -44,6 +45,7 @@ export default async function CotizacionDetailPage({
   await requireProfile();
   const { role } = await getPerspective();
   const canManage = role === "admin" || role === "owner";
+  const live = await getLiveMode();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -194,7 +196,7 @@ export default async function CotizacionDetailPage({
                     </span>
                   )}
                 </span>
-                <span className="font-medium tabular-nums">{fmtUsd(it.value)}</span>
+                <span className="font-medium tabular-nums">{fmtUsd(it.value, live)}</span>
               </div>
             ))}
           </div>
@@ -204,23 +206,23 @@ export default async function CotizacionDetailPage({
       {/* ── Totales destacados ── */}
       <div className={"grid gap-3 sm:grid-cols-" + (appraisal.showParticipationGuarantee ? "3" : "2")}>
         {showBlue && (
-          <Stat label="Total (paralelo)" value={fmtUsd(appraisal.totalUsdBlue)} accent />
+          <Stat label="Total (paralelo)" value={fmtUsd(appraisal.totalUsdBlue, live)} accent />
         )}
         {showOfficial && (
           <Stat
             label="Total (oficial)"
-            value={fmtUsd(appraisal.totalUsdOfficial ?? appraisal.totalUsdBlue)}
+            value={fmtUsd(appraisal.totalUsdOfficial ?? appraisal.totalUsdBlue, live)}
             accent
           />
         )}
         {appraisal.showBob && (
-          <Stat label="Total en bolivianos" value={fmtBob(appraisal.totalBob)} />
+          <Stat label="Total en bolivianos" value={fmtBob(appraisal.totalBob, live)} />
         )}
       </div>
       {appraisal.showParticipationGuarantee && appraisal.participationGuarantee > 0 && (
         <Stat
           label="Garantía de participación"
-          value={fmtUsd(appraisal.participationGuarantee)}
+          value={fmtUsd(appraisal.participationGuarantee, live)}
         />
       )}
 

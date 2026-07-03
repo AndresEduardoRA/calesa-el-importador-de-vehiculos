@@ -6,6 +6,7 @@ import { computeQuote } from "@/lib/quote";
 import type { QuoteComputed } from "@/lib/quote";
 import { QuoteExportCard } from "@/components/quote-export-card";
 import { buildQuoteExportData } from "@/lib/quote-export";
+import { useLive } from "@/components/live-provider";
 import { Modal } from "@/components/modal";
 import { relativeTime } from "@/lib/utils";
 import { QuoteAccordionItem } from "@/components/quote-accordion";
@@ -104,6 +105,7 @@ export function QuoteWizard({
   showBob: boolean;
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings]);
+  const live = useLive();
 
   const [state, setState] = useState<WizardState>(() => ({
     ...initState(settings),
@@ -341,6 +343,7 @@ export function QuoteWizard({
           data={{
             ...buildWizardPreview(state, computed, asesor, exchangeMode, showBob),
             logoUrl: logoBase64,
+            hideCurrency: live,
           }}
         />
       </Modal>

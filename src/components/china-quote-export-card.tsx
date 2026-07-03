@@ -33,9 +33,6 @@ const COLS = [325, 113, 309, 72, 50, 91];
 
 // ── Formato de números ──────────────────────────────────────────────────
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
-const fmtItem = (v: number) => `${n(v)} $`;
-const fmtUsd = (v: number) => `$${n(v)}`;
-const fmtBob = (v: number) => `Bs${n(v)}`;
 const fmtRate = (v: number) =>
   v.toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -240,6 +237,10 @@ function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
 // COMPONENTE
 // ─────────────────────────────────────────────────────────────────────────
 export function ChinaQuoteExportCard({ data: d }: { data: QuoteExportData }) {
+  const hide = d.hideCurrency ?? false;
+  const fmtItem = (v: number) => (hide ? n(v) : `${n(v)} $`);
+  const fmtUsd = (v: number) => (hide ? n(v) : `$${n(v)}`);
+  const fmtBob = (v: number) => (hide ? n(v) : `Bs${n(v)}`);
   // Contador de grupos paralelos para alternar gris → azul.
   let parallelSeen = 0;
 

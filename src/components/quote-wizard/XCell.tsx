@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { HelpCircle, RotateCcw } from "lucide-react";
 import { fmtUsd, cn } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 
 type XMode = "view" | "edit" | "formula";
 
@@ -47,15 +48,16 @@ export function XCell({
 }) {
   const [mode, setMode] = useState<XMode>("view");
   const [draft, setDraft] = useState<string | null>(null);
+  const live = useLive();
 
   function fmt(n: number) {
-    if (format === "usd") return fmtUsd(n);
+    if (format === "usd") return fmtUsd(n, live);
     if (format === "pct") return `${(n * 100).toFixed(2)}%`;
     return String(n);
   }
 
   function fmtF(n: number) {
-    if (formulaFormat === "usd") return fmtUsd(n);
+    if (formulaFormat === "usd") return fmtUsd(n, live);
     if (formulaFormat === "pct") return `${(n * 100).toFixed(2)}%`;
     return String(n);
   }

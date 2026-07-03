@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import type { LinkedVehicle } from "./types";
 import { LeadCombobox } from "./LeadCombobox";
 
@@ -109,6 +110,7 @@ export function VehicleSection({
   onShowPreview,
   onStartScrapingLot,
 }: VehicleSectionProps) {
+  const live = useLive();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
@@ -185,53 +187,61 @@ export function VehicleSection({
             {/* <p className="text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
               Título de cotización
             </p> */}
-            {/* Switch preventa / final */}
-            <button
-              type="button"
-              onClick={() =>
-                update({
-                  kind: state.kind === "preliminary" ? "final" : "preliminary",
-                })
-              }
-              className={cn(
-                "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                state.kind === "preliminary"
-                  ? "border-blue-200 bg-blue-50 text-blue-700"
-                  : "border-green-200 bg-green-50 text-green-700",
-              )}
-            >
-              <span
+            {/* Switch preventa / final — oculto en live */}
+            {!live && (
+              <button
+                type="button"
+                onClick={() =>
+                  update({
+                    kind: state.kind === "preliminary" ? "final" : "preliminary",
+                  })
+                }
                 className={cn(
-                  "h-2 w-2 rounded-full",
-                  state.kind === "preliminary" ? "bg-blue-500" : "bg-green-500",
+                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                  state.kind === "preliminary"
+                    ? "border-blue-200 bg-blue-50 text-blue-700"
+                    : "border-green-200 bg-green-50 text-green-700",
                 )}
-              />
+              >
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    state.kind === "preliminary"
+                      ? "bg-blue-500"
+                      : "bg-green-500",
+                  )}
+                />
 
-              <span>{state.kind === "preliminary" ? "Preventa" : "Final"}</span>
-            </button>
+                <span>
+                  {state.kind === "preliminary" ? "Preventa" : "Final"}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Toolbar: cliente + switch + invoice */}
           <div className="flex flex-wrap justify-end items-center gap-2">
-            {/* Client button */}
-            <button
-              type="button"
-              onClick={() => setClientModalOpen(true)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                selectedLead
-                  ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
-                  : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
-              )}
-            >
-              {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
-              <span className="max-w-35 truncate">
-                {selectedLead ? selectedLead.name : "Sin cliente"}
-              </span>
-              {!selectedLead && (
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
-              )}
-            </button>
+            {/* Client button — oculto en live */}
+            {!live && (
+              <button
+                type="button"
+                onClick={() => setClientModalOpen(true)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                  selectedLead
+                    ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
+                    : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+                )}
+              >
+                {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
+                <span className="max-w-35 truncate">
+                  {selectedLead ? selectedLead.name : "Sin cliente"}
+                </span>
+                {!selectedLead && (
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
+                )}
+              </button>
+            )}
 
             {/* Invoice button — solo cuando kind === "final" */}
             {isFinal && (

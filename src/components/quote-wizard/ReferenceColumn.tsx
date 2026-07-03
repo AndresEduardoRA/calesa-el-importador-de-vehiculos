@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import { XCell } from "./XCell";
 import { QuoteTotalCard } from "./QuoteTotalCard";
 import { DP_BY_YEAR, DP_BY_YEAR_MOTO } from "./const";
@@ -21,6 +22,7 @@ export function ReferenceColumn({
   exchangeMode = "both",
   showBob = true,
 }: ReferenceColumnProps) {
+  const live = useLive();
   const dpTable = state.vehicleType === "moto" ? DP_BY_YEAR_MOTO : DP_BY_YEAR;
 
   // const showOfficial = exchangeMode === "official" || exchangeMode === "both";
@@ -36,7 +38,7 @@ export function ReferenceColumn({
           className={`grid gap-3 ${bothVisible ? "grid-cols-2" : "grid-cols-1"}`}
         >
           <XCell
-            label="Dólar oficial (Bs)"
+            label={live ? "Dólar oficial" : "Dólar oficial (Bs)"}
             value={state.official_dollar}
             onChange={(v) => update({ official_dollar: v })}
             defaultValue={defaults.official_dollar}
@@ -45,7 +47,7 @@ export function ReferenceColumn({
             color="yellow"
           />
           <XCell
-            label="Dólar paralelo (Bs)"
+            label={live ? "Dólar paralelo" : "Dólar paralelo (Bs)"}
             value={state.blue_dollar}
             onChange={(v) => update({ blue_dollar: v })}
             defaultValue={defaults.blue_dollar}
@@ -58,7 +60,7 @@ export function ReferenceColumn({
         {/* FOB / MSRP */}
         {!isUsaChile && (
           <XCell
-            label="VALOR TABLA (FOB o MSRP)"
+            label={live ? "PRECIO BASE" : "VALOR TABLA (FOB o MSRP)"}
             value={state.fob_or_msrp}
             onChange={(v) => update({ fob_or_msrp: v })}
             color="yellow"
@@ -66,41 +68,54 @@ export function ReferenceColumn({
           />
         )}
 
-        {/* Factor DP */}
-        {!isUsaChile && (
-          <div>
-            <XCell
-              label={
-                state.vehicleType === "moto"
-                  ? "FACTOR DP GASOLINA MOTO"
-                  : "FACTOR DP GASOLINA"
-              }
-              value={state.gasoline_dp_factor}
-              onChange={(v) => update({ gasoline_dp_factor: v })}
-              defaultValue={defaults.gasoline_dp_factor}
-              format="raw"
-              inputStep={0.01}
-            />
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {dpTable.map(({ year, factor }) => (
-                <button
-                  key={year}
-                  type="button"
-                  onClick={() => update({ gasoline_dp_factor: factor })}
-                  className={cn(
-                    "rounded border px-2 py-0.5 text-xs transition-colors",
-                    state.gasoline_dp_factor === factor
-                      ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
-                      : "border-(--color-line) hover:border-(--color-copper)/50",
-                  )}
-                  title={`Factor ${factor}`}
-                >
-                  {year}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Factor DP — en live va dentro de una sección avanzada colapsada */}
+        {!isUsaChile &&
+          (() => {
+            const dpBlock = (
+              <div>
+                <XCell
+                  label={
+                    state.vehicleType === "moto"
+                      ? "FACTOR DP GASOLINA MOTO"
+                      : "FACTOR DP GASOLINA"
+                  }
+                  value={state.gasoline_dp_factor}
+                  onChange={(v) => update({ gasoline_dp_factor: v })}
+                  defaultValue={defaults.gasoline_dp_factor}
+                  format="raw"
+                  inputStep={0.01}
+                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {dpTable.map(({ year, factor }) => (
+                    <button
+                      key={year}
+                      type="button"
+                      onClick={() => update({ gasoline_dp_factor: factor })}
+                      className={cn(
+                        "rounded border px-2 py-0.5 text-xs transition-colors",
+                        state.gasoline_dp_factor === factor
+                          ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
+                          : "border-(--color-line) hover:border-(--color-copper)/50",
+                      )}
+                      title={`Factor ${factor}`}
+                    >
+                      {year}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+            return live ? (
+              <details className="rounded-md border border-(--color-line) px-3 py-2">
+                <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
+                  Configuración avanzada
+                </summary>
+                <div className="mt-3">{dpBlock}</div>
+              </details>
+            ) : (
+              dpBlock
+            );
+          })()}
       </div>
 
       {/* Toggle show/hide garantía */}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Calculator, Pencil, Trash2, GripVertical, X, Star, Upload, Loader2 } from "lucide-react";
 import { fmtUsd } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import { CatalogVehicleModal } from "@/components/catalog/catalog-vehicle-modal";
 import { cotizarHref } from "@/components/catalog/catalog-items-view";
 import {
@@ -189,6 +190,7 @@ export function CatalogItemDetail({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const live = useLive();
 
   async function remove() {
     if (!confirm(`¿Eliminar "${vehicle.description}"?`)) return;
@@ -207,9 +209,9 @@ export function CatalogItemDetail({
   const rows: { label: string; value: string }[] = [
     {
       label: "Compra China",
-      value: vehicle.purchase_price_china != null ? fmtUsd(vehicle.purchase_price_china) : "—",
+      value: vehicle.purchase_price_china != null ? fmtUsd(vehicle.purchase_price_china, live) : "—",
     },
-    { label: "FOB", value: vehicle.fob_usd != null ? fmtUsd(vehicle.fob_usd) : "—" },
+    { label: "FOB", value: vehicle.fob_usd != null ? fmtUsd(vehicle.fob_usd, live) : "—" },
     { label: "Modelo", value: vehicle.model || "—" },
     {
       label: "Condición",

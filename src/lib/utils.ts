@@ -25,14 +25,17 @@ const BOB = new Intl.NumberFormat("es-BO", {
   maximumFractionDigits: 0,
 });
 
-export function fmtUsd(n: number | null | undefined): string {
+const USD_BARE = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+// `bare` oculta el símbolo de moneda (para Modo Live) conservando el número.
+export function fmtUsd(n: number | null | undefined, bare = false): string {
   if (n == null) return "—";
-  return USD.format(n);
+  return bare ? USD_BARE.format(n) : USD.format(n);
 }
 
-export function fmtBob(n: number | null | undefined): string {
+export function fmtBob(n: number | null | undefined, bare = false): string {
   if (n == null) return "—";
-  return BOB.format(n);
+  return bare ? fmtNum(n) : BOB.format(n);
 }
 
 export function fmtNum(n: number | null | undefined): string {

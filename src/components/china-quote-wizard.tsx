@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { cn, fmtUsd, fmtBob } from "@/lib/utils";
+import { useLive } from "@/components/live-provider";
 import { Modal } from "@/components/modal";
 import { XCell } from "@/components/quote-wizard/XCell";
 import { LeadCombobox } from "@/components/quote-wizard/LeadCombobox";
@@ -86,6 +87,7 @@ export function ChinaQuoteWizard({
   showBob: boolean;
 }) {
   const defaults = useMemo(() => defaultChinaInputs(settings), [settings]);
+  const live = useLive();
 
   const router = useRouter();
   const pathname = usePathname();
@@ -212,6 +214,7 @@ export function ChinaQuoteWizard({
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
     exchangeMode,
     showBob,
+    hideCurrency: live,
   });
 
   async function handleSave() {
@@ -331,7 +334,7 @@ export function ChinaQuoteWizard({
                 return (
                   <div className={`grid ${cols} gap-3`}>
                     <XCell
-                      label="Dólar oficial (Bs)"
+                      label={live ? "Dólar oficial" : "Dólar oficial (Bs)"}
                       value={state.official_dollar}
                       onChange={(v) => update({ official_dollar: v })}
                       defaultValue={defaults.official_dollar}
@@ -340,7 +343,7 @@ export function ChinaQuoteWizard({
                       color="yellow"
                     />
                     <XCell
-                      label="Dólar paralelo (Bs)"
+                      label={live ? "Dólar paralelo" : "Dólar paralelo (Bs)"}
                       value={state.blue_dollar}
                       onChange={(v) => update({ blue_dollar: v })}
                       defaultValue={defaults.blue_dollar}
@@ -353,7 +356,7 @@ export function ChinaQuoteWizard({
               })()}
 
               <XCell
-                label="VALOR TABLA MSRP"
+                label={live ? "PRECIO BASE" : "VALOR TABLA MSRP"}
                 value={state.fob_or_msrp}
                 onChange={(v) =>
                   update({
@@ -365,34 +368,48 @@ export function ChinaQuoteWizard({
                 color="yellow"
               />
 
-              <div>
-                <XCell
-                  label="FACTOR DP GASOLINA"
-                  value={state.gasoline_dp_factor}
-                  onChange={(v) => update({ gasoline_dp_factor: v })}
-                  defaultValue={defaults.gasoline_dp_factor}
-                  format="raw"
-                  inputStep={0.01}
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {DP_BY_YEAR_CHINA.map(({ year, factor }) => (
-                    <button
-                      key={year}
-                      type="button"
-                      onClick={() => update({ gasoline_dp_factor: factor })}
-                      className={cn(
-                        "rounded border px-2 py-0.5 text-xs transition-colors",
-                        state.gasoline_dp_factor === factor
-                          ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
-                          : "border-(--color-line) hover:border-(--color-copper)/50",
-                      )}
-                      title={`Factor ${factor}`}
-                    >
-                      {year}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {(() => {
+                const dpBlock = (
+                  <div>
+                    <XCell
+                      label="FACTOR DP GASOLINA"
+                      value={state.gasoline_dp_factor}
+                      onChange={(v) => update({ gasoline_dp_factor: v })}
+                      defaultValue={defaults.gasoline_dp_factor}
+                      format="raw"
+                      inputStep={0.01}
+                    />
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {DP_BY_YEAR_CHINA.map(({ year, factor }) => (
+                        <button
+                          key={year}
+                          type="button"
+                          onClick={() => update({ gasoline_dp_factor: factor })}
+                          className={cn(
+                            "rounded border px-2 py-0.5 text-xs transition-colors",
+                            state.gasoline_dp_factor === factor
+                              ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
+                              : "border-(--color-line) hover:border-(--color-copper)/50",
+                          )}
+                          title={`Factor ${factor}`}
+                        >
+                          {year}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+                return live ? (
+                  <details className="rounded-md border border-(--color-line) px-3 py-2">
+                    <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
+                      Configuración avanzada
+                    </summary>
+                    <div className="mt-3">{dpBlock}</div>
+                  </details>
+                ) : (
+                  dpBlock
+                );
+              })()}
             </div>
 
             {/* Total — desktop */}
@@ -760,6 +777,7 @@ function CatalogTitleInput({
 }) {
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const live = useLive();
 
   const q = title.trim().toLowerCase();
   const results = useMemo(() => {
@@ -784,41 +802,46 @@ function CatalogTitleInput({
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-        {/* Switch preventa / final (reflejado en ?tab=) */}
-        <button
-          type="button"
-          onClick={onToggleKind}
-          className={cn(
-            "mr-auto flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-            kind === "preliminary"
-              ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400"
-              : "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400",
-          )}
-        >
-          <span
+        {/* Switch preventa / final — oculto en live */}
+        {!live && (
+          <button
+            type="button"
+            onClick={onToggleKind}
             className={cn(
-              "h-2 w-2 rounded-full",
-              kind === "preliminary" ? "bg-blue-500" : "bg-green-500",
+              "mr-auto flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+              kind === "preliminary"
+                ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400"
+                : "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400",
             )}
-          />
-          <span>{kind === "preliminary" ? "Preventa" : "Final"}</span>
-        </button>
+          >
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                kind === "preliminary" ? "bg-blue-500" : "bg-green-500",
+              )}
+            />
+            <span>{kind === "preliminary" ? "Preventa" : "Final"}</span>
+          </button>
+        )}
 
-        <button
-          type="button"
-          onClick={onOpenClient}
-          className={cn(
-            "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-            selectedLead
-              ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
-              : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
-          )}
-        >
-          {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
-          <span className="max-w-35 truncate">
-            {selectedLead ? selectedLead.name : "Sin cliente"}
-          </span>
-        </button>
+        {/* Asignar/quitar cliente — oculto en live */}
+        {!live && (
+          <button
+            type="button"
+            onClick={onOpenClient}
+            className={cn(
+              "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+              selectedLead
+                ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
+                : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+            )}
+          >
+            {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
+            <span className="max-w-35 truncate">
+              {selectedLead ? selectedLead.name : "Sin cliente"}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -1144,6 +1167,7 @@ function ChinaTotalCard({
   totalUsd: number;
   totalBob: number;
 }) {
+  const live = useLive();
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
       <div className="flex items-center justify-between">
@@ -1152,15 +1176,15 @@ function ChinaTotalCard({
             Total USD
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {fmtUsd(totalUsd)}
+            {fmtUsd(totalUsd, live)}
           </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            Aprox. Bs
+            {live ? "Aprox." : "Aprox. Bs"}
           </p>
           <p className="mt-1 text-lg font-medium tabular-nums">
-            {fmtBob(totalBob)}
+            {fmtBob(totalBob, live)}
           </p>
         </div>
       </div>
