@@ -2,6 +2,7 @@ import { requireProfile } from "@/lib/auth";
 import { getPerspective } from "@/lib/perspective";
 import { getLiveMode } from "@/lib/live";
 import { LiveProvider } from "@/components/live-provider";
+import { LiveCameraOverlay } from "@/components/live-camera-overlay";
 import { Sidebar } from "@/components/sidebar";
 import { TopbarApp } from "@/components/topbar-app";
 
@@ -38,6 +39,7 @@ export default async function AppLayout({
         </div>
       </div>
       {live && <div className="live-frame" aria-hidden />}
+      {live && <LiveCameraOverlay />}
     </LiveProvider>
   );
 }
