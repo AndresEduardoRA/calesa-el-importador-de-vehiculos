@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Pencil, History, MessageSquare, FileText, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { Card, PageHeader, BackLink } from "@/components/ui";
 import { StateChanger } from "@/components/state-changer";
 import {
@@ -57,9 +58,10 @@ export default async function VehicleDetailPage({
 }) {
   const { id } = await params;
   const profile = await requireProfile();
+  const { role } = await getPerspective();
   const supabase = await createClient();
-  const isOwner = profile.role === "owner";
-  const isAdminOrOwner = profile.role === "admin" || profile.role === "owner";
+  const isOwner = role === "owner";
+  const isAdminOrOwner = role === "admin" || role === "owner";
 
   const { data: vehicle } = await supabase
     .from("vehicles")
@@ -101,7 +103,7 @@ export default async function VehicleDetailPage({
   // Only show states this role may move to.
   targets = targets.filter(
     (st) =>
-      st.allowed_roles.length === 0 || st.allowed_roles.includes(profile.role),
+      st.allowed_roles.length === 0 || st.allowed_roles.includes(role),
   );
 
   // Accessible leads (for linking).
@@ -245,7 +247,7 @@ export default async function VehicleDetailPage({
               <Pencil size={14} /> Editar
             </Link>
             {(isOwner ||
-              profile.role === "admin" ||
+              role === "admin" ||
               profile.id === vehicle.created_by) && (
               <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
             )}

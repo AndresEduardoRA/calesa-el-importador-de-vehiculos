@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus, FileText, X, Eye } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { FilterBar } from "@/components/filter-bar";
 import { PaginationBar } from "@/components/pagination";
@@ -45,7 +46,7 @@ export default async function CotizacionesPage({
   const lq = q ? normalizeSearch(q.trim()) : "";
 
   const profile = await requireProfile();
-  const isAdminOrOwner = profile.role === "admin" || profile.role === "owner";
+  const { role } = await getPerspective();
   const supabase = await createClient();
 
   // Current advisor profile — se usa como "Asesor" en el compartir, no el creador de la cotización.
@@ -242,7 +243,7 @@ export default async function CotizacionesPage({
                 <QuoteAccordionItem
                   quote={qt}
                   currentUserId={profile.id}
-                  currentUserRole={profile.role}
+                  currentUserRole={role}
                   onReport={reportQuote}
                   onInvalidate={invalidateQuote}
                   onReactivate={reactivateQuote}

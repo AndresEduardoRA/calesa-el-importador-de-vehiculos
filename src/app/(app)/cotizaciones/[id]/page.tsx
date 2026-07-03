@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader, BackLink, Card, Stat } from "@/components/ui";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
 import {
@@ -40,8 +41,9 @@ export default async function CotizacionDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const profile = await requireProfile();
-  const canManage = profile.role === "admin" || profile.role === "owner";
+  await requireProfile();
+  const { role } = await getPerspective();
+  const canManage = role === "admin" || role === "owner";
   const supabase = await createClient();
 
   const { data, error } = await supabase
