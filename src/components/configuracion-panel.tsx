@@ -33,15 +33,15 @@ import {
 import type {
   AppSettings,
   ContactCategory,
-  Profile,
+  UserRole,
   TaxVehicleType,
   TaxIceBracket,
   TransportRoute,
   TransportRate,
 } from "@/types/database";
 
-export async function ConfiguracionPanel({ profile }: { profile: Profile }) {
-  const isOwner = profile.role === "owner";
+export async function ConfiguracionPanel({ role }: { role: UserRole }) {
+  const isOwner = role === "owner";
   const supabase = await createClient();
 
   const [

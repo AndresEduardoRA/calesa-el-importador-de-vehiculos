@@ -77,7 +77,7 @@ export async function AdminDashboard({ profile }: { profile: Profile }) {
 
         {/* Ver configuración completa */}
         <Card className="p-3">
-          <ConfiguracionModal panel={<ConfiguracionPanel profile={profile} />} />
+          <ConfiguracionModal panel={<ConfiguracionPanel role="admin" />} />
         </Card>
       </div>
     </div>

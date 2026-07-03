@@ -1,6 +1,7 @@
 import PortsMap from "@/components/ports-map";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader } from "@/components/ui";
 import { ConfiguracionPanel } from "@/components/configuracion-panel";
 import type { Port } from "@/types/database";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ConfiguracionPage() {
   const profile = await requireRole("owner", "admin");
+  const { role } = await getPerspective();
   const supabase = await createClient();
 
   const { data: initialPorts } = await supabase
@@ -23,13 +25,13 @@ export default async function ConfiguracionPage() {
         kicker="Administración"
         title="Configuración"
         subtitle={
-          profile.role === "owner"
+          role === "owner"
             ? "Constantes del cotizador, flujos de estados y puertos."
             : "Editar constantes del cotizador y gestionar puertos."
         }
       />
 
-      <ConfiguracionPanel profile={profile} />
+      <ConfiguracionPanel role={role} />
 
       <section className="space-y-4">
         <h2 className="kicker">Puertos</h2>

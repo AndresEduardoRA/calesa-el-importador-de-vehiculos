@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader } from "@/components/ui";
 import { ContactsCompaniesView } from "@/components/contacts/contacts-companies-view";
 import type { ContactCategory, ContactCompany } from "@/types/database";
@@ -11,8 +12,9 @@ export type ContactCompanyWithCategories = ContactCompany & {
 };
 
 export default async function ContactosPage() {
-  const profile = await requireRole("admin", "owner");
-  const canManage = profile.role === "admin" || profile.role === "owner";
+  await requireRole("admin", "owner");
+  const { role } = await getPerspective();
+  const canManage = role === "admin" || role === "owner";
   const supabase = await createClient();
 
   const [{ data: companiesRaw }, { data: categories }] = await Promise.all([

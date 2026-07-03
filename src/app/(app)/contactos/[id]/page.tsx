@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { BackLink } from "@/components/ui";
 import { ContactCompanyDetail } from "@/components/contacts/contact-company-detail";
 import type { ContactCategory, ContactCompany, ContactPerson, Profile } from "@/types/database";
@@ -18,8 +19,9 @@ export default async function ContactCompanyDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const profile = await requireRole("admin", "owner");
-  const canManage = profile.role === "admin" || profile.role === "owner";
+  await requireRole("admin", "owner");
+  const { role } = await getPerspective();
+  const canManage = role === "admin" || role === "owner";
   const supabase = await createClient();
 
   const [{ data: company }, { data: companyCats }, { data: peopleRaw }, { data: categories }] =

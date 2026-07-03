@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import { getPerspective } from "@/lib/perspective";
 import { PageHeader, Card } from "@/components/ui";
 import { UserRow } from "@/components/user-row";
 import { AdvisorReassignPanel } from "@/components/advisor-reassign";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function UsuariosPage() {
   const profile = await requireRole("admin", "owner");
+  const { role } = await getPerspective();
   const supabase = await createClient();
 
   const [{ data: users }, { data: settings }] = await Promise.all([
@@ -26,8 +28,8 @@ export default async function UsuariosPage() {
   ]);
 
   // Only owners may change roles / block / reassign. Admins can view.
-  const isOwner = profile.role === "owner";
-  const isAdmin = profile.role === "admin";
+  const isOwner = role === "owner";
+  const isAdmin = role === "admin";
 
   const canManage = isOwner;
   const allAdvisors = (users ?? []).filter((u) => u.is_active && !u.is_blocked);
