@@ -1459,6 +1459,21 @@ $$;
 ALTER FUNCTION "public"."mask_phone"("p_phone" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."normalize_catalog_custom_fields"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    AS $$
+begin
+  if new.custom_fields is null then
+    new.custom_fields := '{}'::jsonb;
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."normalize_catalog_custom_fields"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."notify_auction_ended"("p_vehicle_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     AS $$
@@ -2720,6 +2735,7 @@ begin
     quote_policy_gas_and_sao         = coalesce((p_constants->>'quote_policy_gas_and_sao')::numeric,         quote_policy_gas_and_sao),
     quote_policy_sales_invoice       = coalesce((p_constants->>'quote_policy_sales_invoice')::numeric,       quote_policy_sales_invoice),
     quote_policy_storage             = coalesce((p_constants->>'quote_policy_storage')::numeric,             quote_policy_storage),
+    quote_special_usa_account        = coalesce((p_constants->>'quote_special_usa_account')::numeric,        quote_special_usa_account),
     quote_china_export_docs          = coalesce((p_constants->>'quote_china_export_docs')::numeric,          quote_china_export_docs),
     quote_china_crane                = coalesce((p_constants->>'quote_china_crane')::numeric,                quote_china_crane),
     quote_china_logistics_commission = coalesce((p_constants->>'quote_china_logistics_commission')::numeric, quote_china_logistics_commission),
@@ -2791,6 +2807,7 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "quote_unified_dollar" numeric(10,4) DEFAULT 6.97 NOT NULL,
     "quote_participation_guarantee_percent" numeric(8,6) DEFAULT 0.15 NOT NULL,
     "quote_show_bob" boolean DEFAULT true NOT NULL,
+    "quote_special_usa_account" numeric(12,2) DEFAULT 1000 NOT NULL,
     CONSTRAINT "app_settings_exchange_mode_chk" CHECK (("quote_exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"]))),
     CONSTRAINT "singleton" CHECK (("id" = 1))
 );
@@ -2852,6 +2869,10 @@ COMMENT ON COLUMN "public"."app_settings"."quote_participation_guarantee_percent
 
 
 COMMENT ON COLUMN "public"."app_settings"."quote_show_bob" IS 'Default: mostrar u ocultar el total en bolivianos en las cotizaciones nuevas.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."quote_special_usa_account" IS 'Cuenta especial USA (USD). Se suma a remate + fees + transferencia USA cuando se habilita en la cotización. Default 1000. Solo aplica a import_source = usa.';
 
 
 
@@ -3145,6 +3166,42 @@ ALTER TABLE "public"."follow_ups" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."follow_ups" IS 'Seguimientos y recordatorios de leads';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."help_link_hidden" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "link_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."help_link_hidden" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."help_link_hidden" IS 'Ocultamiento por-usuario de links GLOBALES. Una fila = ese usuario ocultó ese link global. Los links personales no se ocultan (se borran).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."help_links" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "owner_id" "uuid",
+    "name" "text" NOT NULL,
+    "url" "text" NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "help_links_name_not_empty" CHECK (("btrim"("name") <> ''::"text")),
+    CONSTRAINT "help_links_url_not_empty" CHECK (("btrim"("url") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."help_links" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."help_links" IS 'Links de ayuda. owner_id NULL = link global por defecto (gestiona admin/owner). owner_id = link personal de ese usuario, mostrado encima de los globales.';
 
 
 
@@ -3543,6 +3600,8 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "show_participation_guarantee" boolean DEFAULT true NOT NULL,
     "show_bob" boolean DEFAULT true NOT NULL,
     "exchange_mode" "text",
+    "special_usa_account_enabled" boolean,
+    "special_usa_account" numeric(14,2),
     CONSTRAINT "quotes_exchange_mode_chk" CHECK ((("exchange_mode" IS NULL) OR ("exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"])))),
     CONSTRAINT "quotes_import_source_check" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text"]))),
     CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
@@ -3622,6 +3681,14 @@ COMMENT ON COLUMN "public"."quotes"."show_bob" IS 'Si se muestra el total en bol
 
 
 COMMENT ON COLUMN "public"."quotes"."exchange_mode" IS 'Modo de cambio a mostrar: official | blue | both. NULL = usar app_settings.quote_exchange_mode.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."special_usa_account_enabled" IS 'Cuenta especial USA activa en esta cotización. NULL = cotización previa a la feature (no aplica); false = disponible pero desactivada; true = sumada al total. Solo import_source = usa.';
+
+
+
+COMMENT ON COLUMN "public"."quotes"."special_usa_account" IS 'Monto (USD) de la cuenta especial USA aplicado (snapshot). NULL si no aplica.';
 
 
 
@@ -4141,6 +4208,21 @@ ALTER TABLE ONLY "public"."follow_ups"
 
 
 
+ALTER TABLE ONLY "public"."help_link_hidden"
+    ADD CONSTRAINT "help_link_hidden_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."help_link_hidden"
+    ADD CONSTRAINT "help_link_hidden_uniq" UNIQUE ("link_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."help_links"
+    ADD CONSTRAINT "help_links_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."lead_advisors"
     ADD CONSTRAINT "lead_advisors_lead_id_advisor_id_key" UNIQUE ("lead_id", "advisor_id");
 
@@ -4501,6 +4583,18 @@ CREATE INDEX "idx_fu_reminder" ON "public"."follow_ups" USING "btree" ("reminder
 
 
 
+CREATE INDEX "idx_help_links_global" ON "public"."help_links" USING "btree" ("sort_order") WHERE ("owner_id" IS NULL);
+
+
+
+CREATE INDEX "idx_help_links_owner" ON "public"."help_links" USING "btree" ("owner_id", "sort_order");
+
+
+
+CREATE INDEX "idx_hlh_user" ON "public"."help_link_hidden" USING "btree" ("user_id");
+
+
+
 CREATE INDEX "idx_la_active" ON "public"."lead_advisors" USING "btree" ("lead_id", "advisor_id") WHERE ("revoked_at" IS NULL);
 
 
@@ -4853,6 +4947,10 @@ CREATE OR REPLACE TRIGGER "trg_catalog_categories_upd" BEFORE UPDATE ON "public"
 
 
 
+CREATE OR REPLACE TRIGGER "trg_catalog_custom_fields_default" BEFORE INSERT OR UPDATE ON "public"."catalog_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."normalize_catalog_custom_fields"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_catalog_vehicles_upd" BEFORE UPDATE ON "public"."catalog_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -4886,6 +4984,10 @@ CREATE OR REPLACE TRIGGER "trg_follow_up_inserted" AFTER INSERT ON "public"."fol
 
 
 CREATE OR REPLACE TRIGGER "trg_follow_ups_upd" BEFORE UPDATE ON "public"."follow_ups" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_help_links_upd" BEFORE UPDATE ON "public"."help_links" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
 
@@ -5135,6 +5237,26 @@ ALTER TABLE ONLY "public"."follow_ups"
 
 ALTER TABLE ONLY "public"."follow_ups"
     ADD CONSTRAINT "follow_ups_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."help_link_hidden"
+    ADD CONSTRAINT "help_link_hidden_link_id_fkey" FOREIGN KEY ("link_id") REFERENCES "public"."help_links"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."help_link_hidden"
+    ADD CONSTRAINT "help_link_hidden_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."help_links"
+    ADD CONSTRAINT "help_links_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."help_links"
+    ADD CONSTRAINT "help_links_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -5775,6 +5897,32 @@ CREATE POLICY "follow_ups: insertar" ON "public"."follow_ups" FOR INSERT TO "aut
 
 
 CREATE POLICY "follow_ups: leer" ON "public"."follow_ups" FOR SELECT TO "authenticated" USING ((("deleted_at" IS NULL) AND "public"."can_access_lead"("lead_id") AND (("advisor_id" = "auth"."uid"()) OR ("visibility" = 'public'::"public"."follow_up_visibility") OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])))));
+
+
+
+ALTER TABLE "public"."help_link_hidden" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "help_link_hidden: gestionar propios" ON "public"."help_link_hidden" TO "authenticated" USING (("user_id" = "auth"."uid"())) WITH CHECK (("user_id" = "auth"."uid"()));
+
+
+
+ALTER TABLE "public"."help_links" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "help_links: editar" ON "public"."help_links" FOR UPDATE TO "authenticated" USING (((("owner_id" IS NULL) AND ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) OR ("owner_id" = "auth"."uid"()))) WITH CHECK (((("owner_id" IS NULL) AND ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) OR ("owner_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "help_links: eliminar" ON "public"."help_links" FOR DELETE TO "authenticated" USING (((("owner_id" IS NULL) AND ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) OR ("owner_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "help_links: insertar" ON "public"."help_links" FOR INSERT TO "authenticated" WITH CHECK (((("owner_id" IS NULL) AND ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) OR ("owner_id" = "auth"."uid"())));
+
+
+
+CREATE POLICY "help_links: leer" ON "public"."help_links" FOR SELECT TO "authenticated" USING ((("owner_id" IS NULL) OR ("owner_id" = "auth"."uid"())));
 
 
 
@@ -6853,6 +7001,12 @@ GRANT ALL ON FUNCTION "public"."mask_phone"("p_phone" "text") TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."normalize_catalog_custom_fields"() TO "anon";
+GRANT ALL ON FUNCTION "public"."normalize_catalog_custom_fields"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."normalize_catalog_custom_fields"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."notify_auction_ended"("p_vehicle_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."notify_auction_ended"("p_vehicle_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."notify_auction_ended"("p_vehicle_id" "uuid") TO "service_role";
@@ -7191,6 +7345,18 @@ GRANT ALL ON TABLE "public"."events" TO "service_role";
 GRANT ALL ON TABLE "public"."follow_ups" TO "anon";
 GRANT ALL ON TABLE "public"."follow_ups" TO "authenticated";
 GRANT ALL ON TABLE "public"."follow_ups" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."help_link_hidden" TO "anon";
+GRANT ALL ON TABLE "public"."help_link_hidden" TO "authenticated";
+GRANT ALL ON TABLE "public"."help_link_hidden" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."help_links" TO "anon";
+GRANT ALL ON TABLE "public"."help_links" TO "authenticated";
+GRANT ALL ON TABLE "public"."help_links" TO "service_role";
 
 
 
