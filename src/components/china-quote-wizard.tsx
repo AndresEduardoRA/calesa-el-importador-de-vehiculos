@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ChevronUp,
   Eye,
+  ImageOff,
   Loader2,
   Pencil,
   Plus,
@@ -30,6 +31,7 @@ import { ChinaCommissionModal } from "@/components/quote-wizard/ChinaCommissionM
 import { TaxModal } from "@/components/quote-wizard/TaxModal";
 import { ChinaQuoteExportCard } from "@/components/china-quote-export-card";
 import { CatalogVehicleModal } from "@/components/catalog/catalog-vehicle-modal";
+import type { CatalogVehicleCard } from "@/components/catalog/catalog-items-view";
 import {
   computeChinaQuote,
   defaultChinaInputs,
@@ -79,7 +81,7 @@ export function ChinaQuoteWizard({
 }: {
   settings: AppSettings;
   categories: CatalogCategory[];
-  vehicles: CatalogVehicle[];
+  vehicles: CatalogVehicleCard[];
   prefill?: ChinaPrefill;
   asesor?: string;
   canManageCatalog?: boolean;
@@ -1006,7 +1008,7 @@ function CatalogPickerModal({
   open: boolean;
   onClose: () => void;
   categories: CatalogCategory[];
-  vehicles: CatalogVehicle[];
+  vehicles: CatalogVehicleCard[];
   onPick: (v: CatalogVehicle) => void;
 }) {
   const PAGE_SIZE = 8;
@@ -1092,22 +1094,37 @@ function CatalogPickerModal({
               key={v.id}
               type="button"
               onClick={() => onPick(v)}
-              className="flex items-center justify-between gap-3 rounded-lg border border-(--color-line) p-2.5 text-left transition-colors hover:border-(--color-copper) hover:bg-(--color-surface-2)"
+              className="flex flex-col gap-2 rounded-lg border border-(--color-line) p-2.5 text-left transition-colors hover:border-(--color-copper) hover:bg-(--color-surface-2)"
             >
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">
-                  {v.description}
-                </span>
-                {v.condition && (
-                  <span className="text-xs text-(--color-ink-faint)">
-                    {v.condition === "new" ? "Nuevo" : "Usado"}
+              {v.images[0]?.url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={v.images[0].url}
+                  alt={v.description}
+                  className="aspect-video w-full rounded-lg border border-(--color-line) object-cover"
+                />
+              ) : (
+                <div className="flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-(--color-surface-3) text-(--color-ink-faint)">
+                  <ImageOff size={18} />
+                  <span className="text-xs">Sin imagen</span>
+                </div>
+              )}
+              <span className="flex w-full items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">
+                    {v.description}
                   </span>
-                )}
-              </span>
-              <span className="shrink-0 text-sm text-(--color-ink-soft)">
-                {v.purchase_price_china != null
-                  ? fmtUsd(v.purchase_price_china)
-                  : "—"}
+                  {v.condition && (
+                    <span className="text-xs text-(--color-ink-faint)">
+                      {v.condition === "new" ? "Nuevo" : "Usado"}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-sm text-(--color-ink-soft)">
+                  {v.purchase_price_china != null
+                    ? fmtUsd(v.purchase_price_china)
+                    : "—"}
+                </span>
               </span>
             </button>
           ))}

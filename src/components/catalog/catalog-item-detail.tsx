@@ -4,7 +4,7 @@ import { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Calculator, Pencil, Trash2, GripVertical, X, Star, Upload, Loader2 } from "lucide-react";
+import { Calculator, Pencil, Trash2, GripVertical, X, Star, Upload, Loader2, ImageOff } from "lucide-react";
 import { fmtUsd } from "@/lib/utils";
 import { useLive } from "@/components/live-provider";
 import { CatalogVehicleModal } from "@/components/catalog/catalog-vehicle-modal";
@@ -239,13 +239,18 @@ export function CatalogItemDetail({
       <div className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            {coverUrl && (
+            {coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={coverUrl}
                 alt={vehicle.description}
                 className="mb-3 aspect-video w-full max-w-sm rounded-lg object-cover"
               />
+            ) : (
+              <div className="mb-3 flex aspect-video w-full max-w-sm items-center justify-center gap-2 rounded-lg bg-(--color-surface-3) text-(--color-ink-faint)">
+                <ImageOff size={18} />
+                <span className="text-xs">Sin imagen</span>
+              </div>
             )}
             <h2 className="text-lg font-semibold">{vehicle.description}</h2>
             {!vehicle.is_active && (

@@ -7,10 +7,10 @@ import { QuoteWizard } from "@/components/quote-wizard/quote-wizard";
 import { ChinaQuoteWizard, type ChinaPrefill } from "@/components/china-quote-wizard";
 import { useLive } from "@/components/live-provider";
 import type { WizardPrefill } from "@/components/quote-wizard/types";
+import type { CatalogVehicleCard } from "@/components/catalog/catalog-items-view";
 import type {
   AppSettings,
   CatalogCategory,
-  CatalogVehicle,
   LeadSafe,
   Vehicle,
 } from "@/types/database";
@@ -46,7 +46,7 @@ export function NewQuoteSwitcher({
   asesor: string;
   usaPrefill?: WizardPrefill;
   categories: CatalogCategory[];
-  catalogVehicles: CatalogVehicle[];
+  catalogVehicles: CatalogVehicleCard[];
   chinaPrefill?: ChinaPrefill;
   canManageCatalog?: boolean;
   initialSource?: ImportSource;

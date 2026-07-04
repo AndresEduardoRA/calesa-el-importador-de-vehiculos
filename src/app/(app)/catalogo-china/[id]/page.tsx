@@ -3,8 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getPerspective } from "@/lib/perspective";
 import { PageHeader, BackLink } from "@/components/ui";
-import { CatalogItemsView } from "@/components/catalog/catalog-items-view";
-import type { CatalogCategory, CatalogVehicle } from "@/types/database";
+import {
+  CatalogItemsView,
+  type CatalogVehicleCard,
+} from "@/components/catalog/catalog-items-view";
+import type { CatalogCategory } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -32,12 +35,15 @@ export default async function CatalogCategoryPage({
         .order("sort_order")
         .order("name")
         .returns<CatalogCategory[]>(),
+      // Portada: solo la imagen de menor sort_order por vehículo (1 query, sin N+1).
       supabase
         .from("catalog_vehicles")
-        .select("*")
+        .select("*, images:catalog_vehicle_images(url)")
         .eq("category_id", id)
         .order("sort_order")
-        .returns<CatalogVehicle[]>(),
+        .order("sort_order", { referencedTable: "catalog_vehicle_images" })
+        .limit(1, { referencedTable: "catalog_vehicle_images" })
+        .returns<CatalogVehicleCard[]>(),
     ]);
 
   if (!category) notFound();

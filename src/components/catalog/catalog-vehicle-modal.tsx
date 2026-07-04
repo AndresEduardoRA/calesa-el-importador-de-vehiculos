@@ -190,9 +190,11 @@ export function CatalogVehicleModal({
       return;
     }
     setSaving(true);
+    // Nunca null: custom_fields es jsonb NOT NULL en DB (default '{}' solo
+    // aplica si la clave se omite, no si llega null).
     const customFieldsObj = draft.custom_fields.length > 0
       ? Object.fromEntries(draft.custom_fields.filter(f => f.key.trim()).map(f => [f.key.trim(), f.value]))
-      : null;
+      : {};
 
     const payload = {
       category_id: draft.category_id,

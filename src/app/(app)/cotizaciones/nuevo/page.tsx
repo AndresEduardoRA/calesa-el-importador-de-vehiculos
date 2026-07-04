@@ -3,10 +3,10 @@ import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card } from "@/components/ui";
 import { NewQuoteSwitcher } from "@/components/new-quote-switcher";
 import type { ChinaPrefill } from "@/components/china-quote-wizard";
+import type { CatalogVehicleCard } from "@/components/catalog/catalog-items-view";
 import type {
   AppSettings,
   CatalogCategory,
-  CatalogVehicle,
   LeadSafe,
   Vehicle,
 } from "@/types/database";
@@ -58,11 +58,14 @@ export default async function NuevoPage({
       .order("sort_order")
       .order("name")
       .returns<CatalogCategory[]>(),
+    // Portada: solo la imagen de menor sort_order por vehículo (1 query, sin N+1).
     supabase
       .from("catalog_vehicles")
-      .select("*")
+      .select("*, images:catalog_vehicle_images(url)")
       .order("sort_order")
-      .returns<CatalogVehicle[]>(),
+      .order("sort_order", { referencedTable: "catalog_vehicle_images" })
+      .limit(1, { referencedTable: "catalog_vehicle_images" })
+      .returns<CatalogVehicleCard[]>(),
   ]);
 
   const prefill = buildWizardPrefillFromParams(sp);

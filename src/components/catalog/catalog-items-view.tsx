@@ -4,12 +4,24 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Search, Calculator } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Calculator, ImageOff } from "lucide-react";
 import { fmtUsd } from "@/lib/utils";
 import { useLive } from "@/components/live-provider";
 import { CatalogVehicleModal } from "@/components/catalog/catalog-vehicle-modal";
 import { deleteVehicle } from "@/app/(app)/configuracion/catalog-actions";
-import type { CatalogCategory, CatalogVehicle } from "@/types/database";
+import type {
+  CatalogCategory,
+  CatalogVehicle,
+  CatalogVehicleImage,
+} from "@/types/database";
+
+/**
+ * Vehículo de catálogo con su imagen principal embebida (la de menor
+ * sort_order en catalog_vehicle_images; las queries limitan a 1 por vehículo).
+ */
+export type CatalogVehicleCard = CatalogVehicle & {
+  images: Pick<CatalogVehicleImage, "url">[];
+};
 
 /** URL del wizard China prellenado desde un ítem del catálogo. */
 export function cotizarHref(v: CatalogVehicle): string {
@@ -28,7 +40,7 @@ export function CatalogItemsView({
   defaultCategoryId,
   showCategoryFilter = false,
 }: {
-  vehicles: CatalogVehicle[];
+  vehicles: CatalogVehicleCard[];
   categories: CatalogCategory[];
   canManage: boolean;
   defaultCategoryId?: string;
@@ -116,6 +128,19 @@ export function CatalogItemsView({
         {filtered.map((v) => (
           <div key={v.id} className="card flex flex-col gap-3 p-4">
             <Link href={`/catalogo-china/items/${v.id}`} className="min-w-0">
+              {v.images[0]?.url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={v.images[0].url}
+                  alt={v.description}
+                  className="mb-2 aspect-video w-full rounded-lg border border-(--color-line) object-cover"
+                />
+              ) : (
+                <div className="mb-2 flex aspect-video w-full items-center justify-center gap-2 rounded-lg bg-(--color-surface-3) text-(--color-ink-faint)">
+                  <ImageOff size={18} />
+                  <span className="text-xs">Sin imagen</span>
+                </div>
+              )}
               <p className="truncate font-medium hover:text-(--color-copper)">
                 {v.description}
               </p>
