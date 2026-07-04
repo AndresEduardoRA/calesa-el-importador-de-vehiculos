@@ -25,11 +25,7 @@ import { buildExportData } from "@/components/quote-list-item";
 import { buildChinaExportData } from "@/lib/quote-china";
 import { useLive } from "@/components/live-provider";
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
-import {
-  parseWallClock,
-  shiftZone,
-  DEFAULT_YARD_TZ,
-} from "@/components/quote-accordion/share";
+import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from "@/lib/dates";
 import type { Vehicle } from "@/types/database";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import { VehicleImagesModal } from "./VehicleImagesModal";

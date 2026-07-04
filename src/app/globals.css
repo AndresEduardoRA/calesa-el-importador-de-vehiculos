@@ -494,131 +494,71 @@
 }
 
 /* ───────────────────────────────────────────────────────────────────────────
-   react-date-picker / react-datetime-picker
-   Estilos planos para que los segmentos (día/mes/año/hora/minuto) se vean como
-   un .input y sean editables por teclado y con flechas ↑↓.
+   react-day-picker (calendario del <DateTimePicker>)
+   La estructura la aporta react-day-picker/style.css (importado en el
+   componente). Aquí sólo mapeamos los colores a los tokens del tema.
+   El trigger es un `.input`; los estados de error/aviso se aplican con
+   `.picker-error` / `.picker-warn` sobre él.
    ─────────────────────────────────────────────────────────────────────────── */
-.react-date-picker,
-.react-datetime-picker {
-  display: flex;
-  width: 100%;
-}
-
-.react-date-picker__wrapper,
-.react-datetime-picker__wrapper {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  border: 1px solid var(--color-line-strong);
-  border-radius: 0.5rem;
-  background: var(--color-surface);
-  padding: 0.5rem 0.75rem;
+.rdp-root {
+  --rdp-accent-color: var(--color-copper);
+  --rdp-accent-background-color: var(--color-copper-soft);
+  --rdp-today-color: var(--color-copper);
+  --rdp-day-height: 2.25rem;
+  --rdp-day-width: 2.25rem;
+  --rdp-day_button-height: 2.25rem;
+  --rdp-day_button-width: 2.25rem;
+  --rdp-day_button-border-radius: 0.5rem;
+  --rdp-selected-border: 2px solid var(--color-copper);
+  --rdp-nav_button-height: 2rem;
+  --rdp-nav_button-width: 2rem;
   font-size: 0.875rem;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+  color: var(--color-ink);
 }
 
-.react-date-picker--open .react-date-picker__wrapper,
-.react-datetime-picker--open .react-datetime-picker__wrapper,
-.react-date-picker__wrapper:focus-within,
-.react-datetime-picker__wrapper:focus-within {
-  border-color: var(--color-brand-500);
-  box-shadow: var(--shadow-focus-ring);
-  outline: none;
+.rdp-month_caption {
+  font-weight: 600;
+  text-transform: capitalize;
 }
 
-/* Variante de error / advertencia: se aplica con .picker-error / .picker-warn */
-.react-date-picker.picker-error .react-date-picker__wrapper,
-.react-datetime-picker.picker-error .react-datetime-picker__wrapper {
-  border-color: var(--color-rust);
-}
-.react-date-picker.picker-warn .react-date-picker__wrapper,
-.react-datetime-picker.picker-warn .react-datetime-picker__wrapper {
-  border-color: #fb923c; /* orange-400 */
+.rdp-weekday {
+  color: var(--color-ink-faint);
+  text-transform: capitalize;
+  font-weight: 500;
 }
 
-.react-date-picker__inputGroup,
-.react-datetime-picker__inputGroup {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-  overflow: visible;
+.rdp-day_button {
+  color: var(--color-ink);
+  border-radius: 0.5rem;
 }
 
-.react-date-picker__inputGroup__input,
-.react-datetime-picker__inputGroup__input {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 0.125rem 0.125rem;
-  border-radius: 0.25rem;
-  box-sizing: content-box;
-  min-width: 0.54em;
-  text-align: center;
-}
-
-.react-datetime-picker__inputGroup__hour,
-.react-datetime-picker__inputGroup__minute,
-.react-datetime-picker__inputGroup__day,
-.react-datetime-picker__inputGroup__month,
-.react-datetime-picker__inputGroup__year,
-.react-date-picker__inputGroup__day,
-.react-date-picker__inputGroup__month,
-.react-date-picker__inputGroup__year {
-  box-sizing: content-box;
-  min-width: 0.54em;
-  text-align: center;
-  padding: 0.125rem 0.125rem;
-}
-
-.react-datetime-picker__inputGroup__hour,
-.react-datetime-picker__inputGroup__minute {
-  min-width: 1.6em !important;
-}
-
-.react-date-picker__inputGroup__input:focus,
-.react-datetime-picker__inputGroup__input:focus {
-  outline: none;
+.rdp-day_button:hover:not(:disabled) {
   background: var(--color-surface-2);
 }
 
-.react-date-picker__inputGroup__input:invalid,
-.react-datetime-picker__inputGroup__input:invalid {
-  background: var(--color-rust-soft);
+.rdp-selected .rdp-day_button {
+  background: var(--color-copper);
+  color: #fff;
+  font-weight: 600;
 }
 
-/* Oculta los spinners nativos de los inputs numéricos (las flechas ↑↓ del
-   teclado siguen funcionando). */
-.react-date-picker__inputGroup__input::-webkit-inner-spin-button,
-.react-datetime-picker__inputGroup__input::-webkit-inner-spin-button {
-  appearance: none;
-  margin: 0;
+.rdp-today:not(.rdp-outside) .rdp-day_button {
+  font-weight: 700;
 }
 
-.react-date-picker__inputGroup__divider,
-.react-datetime-picker__inputGroup__divider,
-.react-date-picker__inputGroup__leadingZero,
-.react-datetime-picker__inputGroup__leadingZero {
-  color: var(--color-line-strong);
-  padding: 0 0.0625rem;
-  white-space: pre;
+.rdp-chevron {
+  fill: var(--color-ink-soft);
 }
 
-.dark .react-date-picker__inputGroup__leadingZero,
-.dark .react-datetime-picker__inputGroup__leadingZero {
-  color: inherit;
+.rdp-button_previous:hover:not(:disabled) .rdp-chevron,
+.rdp-button_next:hover:not(:disabled) .rdp-chevron {
+  fill: var(--color-copper);
 }
 
-.react-date-picker__button,
-.react-datetime-picker__button {
-  border: 0;
-  background: transparent;
-  padding: 0 0.25rem;
-  cursor: pointer;
-  color: var(--color-line-strong);
+/* Estados de validación del trigger `.input`. */
+.input.picker-error {
+  border-color: var(--color-rust);
+}
+.input.picker-warn {
+  border-color: #fb923c; /* orange-400 */
 }

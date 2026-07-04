@@ -1,10 +1,11 @@
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import type { QuoteWithLinks } from "@/components/quote-list-item";
 import type { Network } from "./types";
+import { DEFAULT_YARD_TZ, parseWallClock, shiftZone } from "@/lib/dates";
 
 // ── Timezone zones ──────────────────────────────────────────────────────────
-
-export const DEFAULT_YARD_TZ = "America/Los_Angeles";
+// Los helpers de zona/parse viven en @/lib/dates (única fuente de verdad); se
+// re-exportan aquí por compatibilidad con consumidores existentes de `share`.
+export { DEFAULT_YARD_TZ, parseWallClock, shiftZone };
 
 const MONTH_ES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -18,18 +19,6 @@ export const SHARE_ZONES = [
 ] as const;
 
 export type ShareZoneKey = (typeof SHARE_ZONES)[number]["key"];
-
-export function shiftZone(d: Date, fromTz: string, toTz: string): Date {
-  return toZonedTime(fromZonedTime(d, fromTz), toTz);
-}
-
-export function parseWallClock(v: string | null | undefined): Date | null {
-  if (!v) return null;
-  const m = v.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
-  return isNaN(d.getTime()) ? null : d;
-}
 
 function fmt12h(d: Date): string {
   const h = d.getHours(), min = d.getMinutes();

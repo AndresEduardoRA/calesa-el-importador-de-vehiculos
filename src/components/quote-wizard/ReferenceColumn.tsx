@@ -119,78 +119,80 @@ export function ReferenceColumn({
       </div>
 
       {/* Toggle show/hide garantía */}
-      <label className="flex cursor-pointer items-center gap-2 select-none">
-        <div className="relative">
-          <input
-            type="checkbox"
-            className="sr-only"
-            checked={state.showParticipationGuarantee}
-            onChange={(e) =>
-              update({ showParticipationGuarantee: e.target.checked })
+      <div className="space-y-3">
+        <label className="flex cursor-pointer items-center gap-2 select-none">
+          <div className="relative">
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={state.showParticipationGuarantee}
+              onChange={(e) =>
+                update({ showParticipationGuarantee: e.target.checked })
+              }
+            />
+            <div
+              className={`h-5 w-9 rounded-full transition-colors ${
+                state.showParticipationGuarantee
+                  ? "bg-(--color-copper)"
+                  : "bg-(--color-line)"
+              }`}
+            />
+            <div
+              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                state.showParticipationGuarantee
+                  ? "translate-x-4"
+                  : "translate-x-0"
+              }`}
+            />
+          </div>
+          <span className="text-xs text-(--color-ink-soft)">
+            Mostrar garantía de participación
+          </span>
+        </label>
+
+        <div
+          className={
+            state.showParticipationGuarantee
+              ? undefined
+              : "opacity-40 pointer-events-none"
+          }
+        >
+          <XCell
+            label="Garantía de participación"
+            value={computed.computed_participation_guarantee}
+            onChange={(v) =>
+              update({
+                participation_guarantee_percent:
+                  state.auction > 0
+                    ? v / state.auction
+                    : state.participation_guarantee_percent,
+              })
+            }
+            defaultValue={
+              state.auction * defaults.participation_guarantee_percent
+            }
+            formulaValue={state.participation_guarantee_percent}
+            onFormulaChange={(v) =>
+              update({ participation_guarantee_percent: v })
+            }
+            formulaDefaultValue={defaults.participation_guarantee_percent}
+            formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
+            formulaFormat="pct"
+            color="yellow"
+            onRevert={() =>
+              update({
+                participation_guarantee_percent:
+                  defaults.participation_guarantee_percent,
+              })
+            }
+            onRevertFormula={() =>
+              update({
+                participation_guarantee_percent:
+                  defaults.participation_guarantee_percent,
+              })
             }
           />
-          <div
-            className={`h-5 w-9 rounded-full transition-colors ${
-              state.showParticipationGuarantee
-                ? "bg-(--color-copper)"
-                : "bg-(--color-line)"
-            }`}
-          />
-          <div
-            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-              state.showParticipationGuarantee
-                ? "translate-x-4"
-                : "translate-x-0"
-            }`}
-          />
         </div>
-        <span className="text-xs text-(--color-ink-soft)">
-          Mostrar garantía de participación
-        </span>
-      </label>
-
-      <div
-        className={
-          state.showParticipationGuarantee
-            ? undefined
-            : "opacity-40 pointer-events-none"
-        }
-      >
-        <XCell
-          label="Garantía de participación"
-          value={computed.computed_participation_guarantee}
-          onChange={(v) =>
-            update({
-              participation_guarantee_percent:
-                state.auction > 0
-                  ? v / state.auction
-                  : state.participation_guarantee_percent,
-            })
-          }
-          defaultValue={
-            state.auction * defaults.participation_guarantee_percent
-          }
-          formulaValue={state.participation_guarantee_percent}
-          onFormulaChange={(v) =>
-            update({ participation_guarantee_percent: v })
-          }
-          formulaDefaultValue={defaults.participation_guarantee_percent}
-          formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
-          formulaFormat="pct"
-          color="yellow"
-          onRevert={() =>
-            update({
-              participation_guarantee_percent:
-                defaults.participation_guarantee_percent,
-            })
-          }
-          onRevertFormula={() =>
-            update({
-              participation_guarantee_percent:
-                defaults.participation_guarantee_percent,
-            })
-          }
-        />
       </div>
 
       {/* Total — visible aquí solo en desktop */}

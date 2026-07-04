@@ -42,7 +42,7 @@ import {
   type SocialArtCardProps,
 } from "@/components/social-art-card";
 import { SocialArtLightbox } from "./SocialArtLightbox";
-import DateTimePicker from "react-datetime-picker";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
 type ActiveSelection = Network | "raw";
@@ -866,44 +866,26 @@ export function ShareModal({
                       <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
                         Subasta:
                       </span>
-                      <DateTimePicker
-                        value={
-                          overrideEndAt
-                            ? toZonedTime(overrideEndAt, displayTz)
-                            : null
-                        }
-                        onChange={(v: unknown) => {
-                          const d = (
-                            Array.isArray(v) ? v[0] : v
-                          ) as Date | null;
-                          setOverrideEndAt(
-                            d ? fromZonedTime(d, displayTz) : null,
-                          );
-                        }}
-                        format="dd/MM/yy HH:mm"
-                        locale="es-BO"
-                        calendarIcon={null}
-                        clearIcon={null}
-                        disableCalendar
-                        disableClock
-                        dayPlaceholder="dd"
-                        monthPlaceholder="mm"
-                        yearPlaceholder="aa"
-                        hourPlaceholder="HH"
-                        minutePlaceholder="mm"
-                      />
+                      <div className="flex-1">
+                        <DateTimePicker
+                          mode="datetime"
+                          value={
+                            overrideEndAt
+                              ? toZonedTime(overrideEndAt, displayTz)
+                              : null
+                          }
+                          onChange={(d) =>
+                            setOverrideEndAt(
+                              d ? fromZonedTime(d, displayTz) : null,
+                            )
+                          }
+                          placeholder="— del vehículo"
+                        />
+                      </div>
 
-                      {overrideEndAt ? (
-                        <button
-                          type="button"
-                          onClick={() => setOverrideEndAt(null)}
-                          className="text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
-                        >
-                          limpiar
-                        </button>
-                      ) : (
-                        <span className="text-[0.65rem] text-(--color-ink-faint)">
-                          — del vehículo
+                      {overrideEndAt && (
+                        <span className="shrink-0 text-[0.65rem] text-(--color-ink-faint)">
+                          override
                         </span>
                       )}
                     </div>

@@ -1,12 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import DatePicker from "react-date-picker";
-import DateTimePicker from "react-datetime-picker";
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import { ExternalLink, AlertTriangle, CalendarClock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card, Field } from "@/components/ui";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
+import {
+  DEFAULT_YARD_TZ,
+  ZONES,
+  type ZoneKey,
+  parseWallClock,
+  parseDateOnly,
+  serializeDateOnly,
+  serializeWallClock,
+  shiftZone,
+} from "@/lib/dates";
 
 function InlineError({ message }: { message?: string }) {
   if (!message) return null;
@@ -36,69 +44,9 @@ const SALE_FLAG_OPTIONS = [
 ] as const;
 
 // ─── Zonas horarias (sólo visualización) ────────────────────────────────────
-// La hora se guarda tal cual viene del yard. Las equivalencias se recalculan
+// La hora se guarda tal cual viene del yard. Los helpers de zona/parse/serialize
+// viven en @/lib/dates (única fuente de verdad). Las equivalencias se recalculan
 // SIEMPRE desde la hora original del yard (no acumulativo).
-
-const DEFAULT_YARD_TZ = "America/Los_Angeles";
-
-const ZONES = [
-  { key: "yard", short: "Hora del yard", tz: null },
-  { key: "bolivia", short: "Bolivia (UTC-4)", tz: "America/La_Paz" },
-  { key: "chile", short: "Chile", tz: "America/Santiago" },
-] as const;
-
-type ZoneKey = (typeof ZONES)[number]["key"];
-
-/** Reinterpreta la hora de pared de `d` desde `fromTz` hacia `toTz`. */
-function convertZone(d: Date, fromTz: string, toTz: string): Date {
-  return toZonedTime(fromZonedTime(d, fromTz), toTz);
-}
-
-const humanFmt = new Intl.DateTimeFormat("es-BO", {
-  weekday: "short",
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-const formatHuman = (d: Date) => humanFmt.format(d);
-
-// ─── Parse / serialize (sin conversión automática de zona) ──────────────────
-// Tratamos los strings escrapeados como "hora de pared" literal: los segmentos
-// se muestran exactamente como vienen, sin desplazar por la zona del navegador.
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-function parseDateOnly(v?: string | null): Date | null {
-  if (!v) return null;
-  const m = v.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return isNaN(d.getTime()) ? null : d;
-}
-
-function parseDateTime(v?: string | null): Date | null {
-  if (!v) return null;
-  const m = v.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (!m) return parseDateOnly(v);
-  const d = new Date(
-    Number(m[1]),
-    Number(m[2]) - 1,
-    Number(m[3]),
-    Number(m[4]),
-    Number(m[5]),
-  );
-  return isNaN(d.getTime()) ? null : d;
-}
-
-function formatDateOnly(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function formatDateTime(d: Date): string {
-  return `${formatDateOnly(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -139,8 +87,8 @@ export function VehicleAuctionCard({
   const [auctionDate, setAuctionDate] = useState<Date | null>(() =>
     parseDateOnly(defaults.auction_date),
   );
-  const [auctionEnd, setAuctionEnd] = useState<Date | null>(() =>
-    parseDateTime(defaults.auction_end_at),
+  const [auctionEnd, setAuctionEnd] = useState<Date | null>(
+    () => parseWallClock(defaults.auction_end_at) ?? parseDateOnly(defaults.auction_end_at),
   );
   const [zone, setZone] = useState<ZoneKey>("yard");
 
@@ -175,24 +123,22 @@ export function VehicleAuctionCard({
   // El picker de fin se edita en la zona activa; la fuente sigue siendo el yard.
   const activeZone = ZONES.find((z) => z.key === zone)!;
   const activeTz = activeZone.tz;
-  const toDisplay = (d: Date) => (activeTz ? convertZone(d, yardTz, activeTz) : d);
+  const toDisplay = (d: Date) => (activeTz ? shiftZone(d, yardTz, activeTz) : d);
   const endDisplay = auctionEnd ? toDisplay(auctionEnd) : null;
 
-  function handleEndChange(value: unknown) {
-    const v = Array.isArray(value) ? value[0] : (value as Date | null);
+  function handleEndChange(v: Date | null) {
     if (!v) {
       setAuctionEnd(null);
       clearOn("auction_end_at")();
       return;
     }
     // Lo que el usuario edita está en la zona activa → volvemos a la del yard.
-    setAuctionEnd(activeTz ? convertZone(v, activeTz, yardTz) : v);
+    setAuctionEnd(activeTz ? shiftZone(v, activeTz, yardTz) : v);
     clearOn("auction_end_at")();
   }
 
-  function handleDateChange(value: unknown) {
-    const v = Array.isArray(value) ? value[0] : (value as Date | null);
-    setAuctionDate(v ?? null);
+  function handleDateChange(v: Date | null) {
+    setAuctionDate(v);
     clearOn("auction_date")();
   }
 
@@ -214,12 +160,12 @@ export function VehicleAuctionCard({
       <input
         type="hidden"
         name="auction_date"
-        value={auctionDate ? formatDateOnly(auctionDate) : ""}
+        value={auctionDate ? serializeDateOnly(auctionDate) : ""}
       />
       <input
         type="hidden"
         name="auction_end_at"
-        value={auctionEnd ? formatDateTime(auctionEnd) : ""}
+        value={auctionEnd ? serializeWallClock(auctionEnd) : ""}
       />
 
       {/* ── Aviso Copart ── */}
@@ -258,42 +204,24 @@ export function VehicleAuctionCard({
     </span>
   </div>
 
-  <div className="grid gap-4 sm:grid-cols-2">
-    <Field label="Fecha de subasta">
-      <DatePicker
+  {/* <div className="grid gap-4 sm:grid-cols-2"> */}
+    {/* <Field label="Fecha de subasta">
+      <DateTimePicker
+        mode="date"
         value={auctionDate}
         onChange={handleDateChange}
-        format="dd/MM/yyyy"
-        locale="es-BO"
-        calendarIcon={null}
-        clearIcon={null}
-        disableCalendar
-        dayPlaceholder="dd"
-        monthPlaceholder="mm"
-        yearPlaceholder="aaaa"
+        placeholder="Selecciona la fecha"
         className={pickerCls("auction_date")}
       />
       <InlineError message={err("auction_date")} />
-    </Field>
+    </Field> */}
 
-    <Field
-      label="Hora de fin de subasta"
-      // hint="Edita por teclado o con las flechas ↑↓ en cada segmento."
-    >
+    <Field label="Hora de fin de subasta">
       <DateTimePicker
+        mode="datetime"
         value={endDisplay}
         onChange={handleEndChange}
-        format="dd/MM/yyyy HH:mm"
-        locale="es-BO"
-        calendarIcon={null}
-        clearIcon={null}
-        disableCalendar
-        disableClock
-        dayPlaceholder="dd"
-        monthPlaceholder="mm"
-        yearPlaceholder="aaaa"
-        hourPlaceholder="hh"
-        minutePlaceholder="mm"
+        placeholder="Selecciona fecha y hora"
         className={pickerCls("auction_end_at")}
       />
       <p className="mt-1 text-xs text-(--color-ink-faint)">
@@ -304,7 +232,7 @@ export function VehicleAuctionCard({
         .
       </p>
     </Field>
-  </div>
+  {/* </div> */}
 
   {/* {auctionEnd && (
     <div className="mt-4">

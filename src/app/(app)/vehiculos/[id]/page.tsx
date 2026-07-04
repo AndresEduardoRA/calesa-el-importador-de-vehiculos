@@ -36,6 +36,7 @@ import {
   relativeTime,
   followUpTypeLabel,
 } from "@/lib/utils";
+import { formatAuction } from "@/lib/dates";
 import { VehicleImageGallery } from "@/components/vehicle-image-gallery";
 import type {
   Vehicle,
@@ -283,7 +284,7 @@ export default async function VehicleDetailPage({
                 label="Fin subasta"
                 value={
                   vehicle.auction_end_at
-                    ? fmtDateTime(vehicle.auction_end_at)
+                    ? formatAuction(vehicle.auction_end_at, vehicle.yard_time_zone)
                     : "—"
                 }
               />
