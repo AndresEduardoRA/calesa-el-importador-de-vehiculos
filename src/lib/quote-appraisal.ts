@@ -176,6 +176,9 @@ export function buildAppraisalData(
         ...(quote.hybrid_export_cost > 0
           ? [{ label: "Costo exportación híbrido", value: quote.hybrid_export_cost }]
           : []),
+        ...(quote.special_usa_account_enabled === true && (quote.special_usa_account ?? 0) > 0
+          ? [{ label: "Cuenta especial USA", value: quote.special_usa_account! }]
+          : []),
       ],
     },
     {

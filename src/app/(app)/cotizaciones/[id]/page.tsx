@@ -21,6 +21,7 @@ export const dynamic = "force-dynamic";
 const SELECT = [
   "id, created_at, created_by",
   "auction, fob_or_msrp, crane, transport, commission, documentation, hybrid_export_cost",
+  "special_usa_account_enabled, special_usa_account",
   "blue_dollar, official_dollar, unified_dollar, fees_percent, transfer_percent",
   "computed_fees, computed_transfer_usa, computed_cif",
   "computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total",

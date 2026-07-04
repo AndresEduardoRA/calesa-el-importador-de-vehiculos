@@ -66,6 +66,7 @@ export type Database = {
           quote_policy_sales_invoice: number
           quote_policy_storage: number
           quote_show_bob: boolean
+          quote_special_usa_account: number
           quote_sure_percent: number
           quote_transfer_percent: number
           quote_unified_dollar: number
@@ -105,6 +106,7 @@ export type Database = {
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
           quote_show_bob?: boolean
+          quote_special_usa_account?: number
           quote_sure_percent?: number
           quote_transfer_percent?: number
           quote_unified_dollar?: number
@@ -144,6 +146,7 @@ export type Database = {
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
           quote_show_bob?: boolean
+          quote_special_usa_account?: number
           quote_sure_percent?: number
           quote_transfer_percent?: number
           quote_unified_dollar?: number
@@ -1870,6 +1873,8 @@ export type Database = {
           reports_count: number
           show_bob: boolean
           show_participation_guarantee: boolean
+          special_usa_account: number | null
+          special_usa_account_enabled: boolean | null
           status: string
           title: string | null
           transfer_percent: number
@@ -1926,6 +1931,8 @@ export type Database = {
           reports_count?: number
           show_bob?: boolean
           show_participation_guarantee?: boolean
+          special_usa_account?: number | null
+          special_usa_account_enabled?: boolean | null
           status?: string
           title?: string | null
           transfer_percent?: number
@@ -1982,6 +1989,8 @@ export type Database = {
           reports_count?: number
           show_bob?: boolean
           show_participation_guarantee?: boolean
+          special_usa_account?: number | null
+          special_usa_account_enabled?: boolean | null
           status?: string
           title?: string | null
           transfer_percent?: number

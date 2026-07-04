@@ -38,6 +38,10 @@ export function buildWizardPrefillFromParams(
       commission: num(sp.commission),
       documentation: num(sp.documentation),
       hybrid_export_cost: num(sp.hybrid_export_cost) ?? 0,
+      special_usa_account_enabled: sp.special_usa_account_enabled === "true",
+      ...(sp.special_usa_account
+        ? { special_usa_account: Number(sp.special_usa_account) }
+        : {}),
       blue_dollar: num(sp.blue_dollar),
       official_dollar: num(sp.official_dollar),
       fees_percent: num(sp.fees_percent),

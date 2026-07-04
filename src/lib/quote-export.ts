@@ -26,6 +26,8 @@ export type QuoteBuildParams = {
   transport: number;
   commission: number;
   documentation: number;
+  special_usa_account_enabled?: boolean | null;
+  special_usa_account?: number;
   blue_dollar: number;
   official_dollar: number;
   // computed
@@ -63,6 +65,15 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
         ? "Costo adquirido en subasta Copart/IAAI"
         : "Probabilidad de compra en subasta",
     },
+    ...(p.special_usa_account_enabled === true && (p.special_usa_account ?? 0) > 0
+      ? [
+          {
+            label: "Cuenta especial USA",
+            value: p.special_usa_account!,
+            description: "Cargo adicional USA",
+          },
+        ]
+      : []),
     ...(p.computed_fees > 0
       ? [
           {

@@ -145,6 +145,8 @@ export default async function VehiclesPage({
       commission: number;
       documentation: number;
       hybrid_export_cost: number;
+      special_usa_account_enabled: boolean | null;
+      special_usa_account: number | null;
       blue_dollar: number;
       official_dollar: number;
       fees_percent: number;
@@ -192,6 +194,7 @@ export default async function VehiclesPage({
           [
             "id, vehicle_id, created_at, created_by",
             "auction, fob_or_msrp, crane, transport, commission, documentation, hybrid_export_cost",
+            "special_usa_account_enabled, special_usa_account",
             "blue_dollar, official_dollar, fees_percent, transfer_percent",
             "computed_fees, computed_transfer_usa, computed_cif",
             "computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total",
@@ -239,6 +242,8 @@ export default async function VehiclesPage({
           commission: q.commission,
           documentation: q.documentation,
           hybrid_export_cost: q.hybrid_export_cost,
+          special_usa_account_enabled: q.special_usa_account_enabled,
+          special_usa_account: q.special_usa_account,
           blue_dollar: q.blue_dollar,
           official_dollar: q.official_dollar,
           fees_percent: q.fees_percent,

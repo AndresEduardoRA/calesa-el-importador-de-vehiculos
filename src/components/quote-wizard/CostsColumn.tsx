@@ -72,6 +72,48 @@ export function CostsColumn({
         color="yellow"
       />
 
+      {/* Cuenta especial USA (opcional) — se suma a costos USA (blue) cuando está activa */}
+      <div className="space-y-2">
+        <label className="flex cursor-pointer items-center gap-2 select-none">
+          <div className="relative">
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={state.special_usa_account_enabled}
+              onChange={(e) =>
+                update({ special_usa_account_enabled: e.target.checked })
+              }
+            />
+            <div
+              className={`h-5 w-9 rounded-full transition-colors ${
+                state.special_usa_account_enabled
+                  ? "bg-(--color-copper)"
+                  : "bg-(--color-line)"
+              }`}
+            />
+            <div
+              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                state.special_usa_account_enabled
+                  ? "translate-x-4"
+                  : "translate-x-0"
+              }`}
+            />
+          </div>
+          <span className="text-xs text-(--color-ink-soft)">
+            Cuenta especial USA
+          </span>
+        </label>
+        {state.special_usa_account_enabled && (
+          <XCell
+            label="Cuenta especial USA"
+            value={state.special_usa_account}
+            onChange={(v) => update({ special_usa_account: v })}
+            defaultValue={defaults.special_usa_account}
+            color="yellow"
+          />
+        )}
+      </div>
+
       {/* Fees */}
       <XCell
         label="Fees / Tarifa USA"
@@ -190,8 +232,7 @@ export function CostsColumn({
           onChange={(newTotal) => {
             const T =
               state.ga_percent +
-              (1 + state.ga_percent) *
-                (state.ice_percent + state.iva_percent);
+              (1 + state.ga_percent) * (state.ice_percent + state.iva_percent);
             if (T <= 0 || state.gasoline_dp_factor <= 0) return;
             const targetCif = (newTotal - computed.computed_policy) / T;
             const cifFixed =

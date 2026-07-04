@@ -12,6 +12,12 @@ export interface QuoteInputs {
   fob_or_msrp: number;
   hybrid_export_cost: number; // Additional cost for hybrid vehicles (blue $)
 
+  // Optional special USA account: when enabled, sums into usdCosts (blue $).
+  // NOT part of CIF/taxes. Starts OFF. Optional so non-USA callers (China,
+  // which reuse computeQuote) don't need to supply it — absent = disabled.
+  special_usa_account_enabled?: boolean;
+  special_usa_account?: number;
+
   // ── Business constants (default from app_settings, overridable) ────────
   commission: number;
   documentation: number;
@@ -65,7 +71,7 @@ export interface QuoteComputed {
     insurance: number;
     fixed_costs: number;
   };
-  constants_snapshot: Record<string, number>;
+  constants_snapshot: Record<string, number | boolean>;
 }
 
 export function defaultInputs(s: AppSettings): QuoteInputs {
@@ -75,6 +81,8 @@ export function defaultInputs(s: AppSettings): QuoteInputs {
     transport: 0,
     fob_or_msrp: 0,
     hybrid_export_cost: s.quote_hybrid_export_cost ?? 0,
+    special_usa_account_enabled: false,
+    special_usa_account: s.quote_special_usa_account ?? 1000,
     commission: s.quote_commission,
     documentation: s.quote_documentation,
     blue_dollar: s.quote_blue_dollar,
@@ -136,6 +144,11 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
   // USA-side costs convert at blue/parallel rate.
   // Bolivian import taxes + policy fees convert at official rate.
   // hybrid_export_cost is paid on the USA side → blue rate.
+  // Optional special USA account: only when enabled. Blue $, no CIF/taxes.
+  const specialUsa = input.special_usa_account_enabled
+    ? (input.special_usa_account ?? 0)
+    : 0;
+
   const usdCosts =
     input.auction +
     fees +
@@ -144,7 +157,8 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
     input.transport +
     input.commission +
     input.documentation +
-    input.hybrid_export_cost;
+    input.hybrid_export_cost +
+    specialUsa;
 
   const totalUsd = usdCosts + taxTotal + policy;
 
@@ -195,6 +209,8 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
       policy_sales_invoice: input.policy_sales_invoice,
       policy_storage: input.policy_storage,
       computed_policy_total: round(policy),
+      special_usa_account: input.special_usa_account ?? 0,
+      special_usa_account_enabled: input.special_usa_account_enabled ?? false,
     },
   };
 }
@@ -233,6 +249,8 @@ export function quoteInsertRow(
     fees_percent: input.fees_percent,
     transfer_percent: input.transfer_percent,
     hybrid_export_cost: input.hybrid_export_cost,
+    special_usa_account_enabled: input.special_usa_account_enabled ?? false,
+    special_usa_account: input.special_usa_account ?? null,
     // Computed columns
     computed_fees: computed.computed_fees,
     computed_transfer_usa: computed.computed_transfer_usa,

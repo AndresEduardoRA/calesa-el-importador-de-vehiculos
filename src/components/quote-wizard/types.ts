@@ -27,6 +27,8 @@ export interface WizardState {
   commission: number;
   documentation: number;
   hybrid_export_cost: number;
+  special_usa_account_enabled: boolean;
+  special_usa_account: number;
   // Step 4
   fob_or_msrp: number;
   gasoline_dp_factor: number;
@@ -71,6 +73,7 @@ export interface WizardDefaults {
   commission: number;
   documentation: number;
   hybrid_export_cost: number;
+  special_usa_account: number;
   gasoline_dp_factor: number;
   flete: number;
   sure_percent: number;

@@ -68,6 +68,8 @@ function buildWizardPreview(
     transport: state.transport,
     commission: state.commission,
     documentation: state.documentation,
+    special_usa_account_enabled: state.special_usa_account_enabled,
+    special_usa_account: state.special_usa_account,
     blue_dollar: state.blue_dollar,
     official_dollar: state.official_dollar,
     computed_fees: computed.computed_fees,

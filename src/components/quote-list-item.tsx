@@ -20,6 +20,8 @@ export type QuoteWithLinks = {
   commission: number;
   documentation: number;
   hybrid_export_cost: number;
+  special_usa_account_enabled: boolean | null;
+  special_usa_account: number | null;
   blue_dollar: number;
   official_dollar: number;
   fees_percent: number;
@@ -120,6 +122,8 @@ export function buildExportData(
     transport: quote.transport,
     commission: quote.commission,
     documentation: quote.documentation,
+    special_usa_account_enabled: quote.special_usa_account_enabled,
+    special_usa_account: quote.special_usa_account ?? 0,
     blue_dollar: quote.blue_dollar,
     official_dollar: quote.official_dollar,
     computed_fees: quote.computed_fees ?? 0,

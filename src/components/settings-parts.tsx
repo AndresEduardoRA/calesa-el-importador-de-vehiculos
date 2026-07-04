@@ -36,6 +36,7 @@ const GROUPS: { title: string; help?: string; fields: SettingsField[] }[] = [
       { key: "quote_commission", label: "Comisión (USD)" },
       { key: "quote_documentation", label: "Documentación (USD)" },
       { key: "quote_hybrid_export_cost", label: "Costo export. híbrido (USD)" },
+      { key: "quote_special_usa_account", label: "Cuenta especial USA (USD)", hint: "Monto por defecto del toggle opcional. Se suma a costos USA cuando se activa." },
     ],
   },
   {

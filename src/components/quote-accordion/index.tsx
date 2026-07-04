@@ -211,9 +211,12 @@ export function QuoteAccordionItem({
     official_dollar: String(quote.official_dollar),
     fees_percent: String(quote.fees_percent),
     transfer_percent: String(quote.transfer_percent),
+    special_usa_account_enabled: String(quote.special_usa_account_enabled === true),
     exchange_mode: resolvedExchangeMode,
     show_bob: String(quote.show_bob),
   });
+  if (quote.special_usa_account != null)
+    prefillParams.set("special_usa_account", String(quote.special_usa_account));
   const snapFields: Array<[string, string]> = [
     "gasoline_dp_factor",
     "flete",

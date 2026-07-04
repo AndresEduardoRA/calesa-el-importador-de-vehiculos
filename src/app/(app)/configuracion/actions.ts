@@ -16,6 +16,7 @@ const NUMERIC_KEYS = [
   "quote_commission",
   "quote_documentation",
   "quote_hybrid_export_cost",
+  "quote_special_usa_account",
   "quote_official_dollar",
   "quote_blue_dollar",
   "quote_unified_dollar",
