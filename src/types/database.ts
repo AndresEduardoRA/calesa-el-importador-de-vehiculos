@@ -821,6 +821,71 @@ export type Database = {
           },
         ]
       }
+      help_link_hidden: {
+        Row: {
+          link_id: string
+          user_id: string
+        }
+        Insert: {
+          link_id: string
+          user_id: string
+        }
+        Update: {
+          link_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "help_link_hidden_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "help_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "help_link_hidden_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      help_links: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          owner_id: string | null
+          sort_order: number
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          owner_id?: string | null
+          sort_order?: number
+          url: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          owner_id?: string | null
+          sort_order?: number
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "help_links_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_advisors: {
         Row: {
           access_type: string
@@ -3855,6 +3920,7 @@ export type QuoteComment          = Tables<"quote_comments">;
 export type QuoteFavorite         = Tables<"quote_favorites">;
 export type QuoteReport           = Tables<"quote_reports">;
 export type QuoteAttachment       = Tables<"quote_attachments">;
+export type HelpLink              = Tables<"help_links">;
 
 // ── Directorio de contactos ────────────────────────────────────────────────
 export type ContactCategory       = Tables<"contact_categories">;

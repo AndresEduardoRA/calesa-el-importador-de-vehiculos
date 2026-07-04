@@ -7,6 +7,7 @@ import {
   TaxVehicleTypesManager,
   TaxIceBracketsManager,
   TransportRoutesManager,
+  HelpLinksManager,
 } from "@/components/settings-parts";
 import {
   updateSettings,
@@ -24,6 +25,9 @@ import {
   createTransportRate,
   updateTransportRate,
   deleteTransportRate,
+  createGlobalHelpLink,
+  updateGlobalHelpLink,
+  deleteGlobalHelpLink,
 } from "@/app/(app)/configuracion/actions";
 import {
   createContactCategory,
@@ -33,6 +37,7 @@ import {
 import type {
   AppSettings,
   ContactCategory,
+  HelpLink,
   UserRole,
   TaxVehicleType,
   TaxIceBracket,
@@ -52,6 +57,7 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
     { data: taxVehicleTypes },
     { data: taxIceBrackets },
     { data: transportRoutesRaw },
+    { data: helpLinks },
   ] = await Promise.all([
     supabase
       .from("app_settings")
@@ -97,6 +103,12 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
       .order("sort_order")
       .order("sort_order", { referencedTable: "transport_rates" })
       .returns<(TransportRoute & { rates: TransportRate[] })[]>(),
+    supabase
+      .from("help_links")
+      .select("*")
+      .is("owner_id", null)
+      .order("sort_order")
+      .returns<HelpLink[]>(),
   ]);
   const transportRoutes = transportRoutesRaw ?? [];
 
@@ -167,6 +179,16 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
           onCreateRate={createTransportRate}
           onUpdateRate={updateTransportRate}
           onDeleteRate={deleteTransportRate}
+        />
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="kicker">Links de ayuda</h2>
+        <HelpLinksManager
+          rows={helpLinks ?? []}
+          onCreate={createGlobalHelpLink}
+          onUpdate={updateGlobalHelpLink}
+          onDelete={deleteGlobalHelpLink}
         />
       </section>
     </div>

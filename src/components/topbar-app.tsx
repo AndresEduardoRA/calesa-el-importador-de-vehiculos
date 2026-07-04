@@ -9,8 +9,9 @@ import { visibleNav, liveNav } from "@/lib/nav";
 import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
 import { PerspectiveSwitcher } from "@/components/perspective-switcher";
 import { LiveToggle } from "@/components/live-toggle";
+import { HelpButton } from "@/components/help-modal";
 import { cn, roleLabel } from "@/lib/utils";
-import type { Profile, UserRole } from "@/types/database";
+import type { HelpLink, Profile, UserRole } from "@/types/database";
 import Image from "next/image";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -19,11 +20,15 @@ export function TopbarApp({
   perspective,
   allowed,
   live,
+  helpLinks,
+  hiddenLinkIds,
 }: {
   profile: Profile;
   perspective: UserRole;
   allowed: UserRole[];
   live: boolean;
+  helpLinks: HelpLink[];
+  hiddenLinkIds: string[];
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,6 +70,8 @@ export function TopbarApp({
           >
             <Plus size={18} />
           </Link> */}
+          {/* Ayuda: disponible en todas las perspectivas y modos (live o no). */}
+          <HelpButton links={helpLinks} hiddenIds={hiddenLinkIds} />
           <LiveToggle />
           <ThemeToggle />
           <NotificationsBell userId={profile.id} />
