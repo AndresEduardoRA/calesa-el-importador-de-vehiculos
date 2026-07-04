@@ -250,6 +250,19 @@ export function OpportunitiesBoard({
   lastFollowUpByLead: Map<string, LastFollowUp>;
 }) {
   const router = useRouter();
+  // Optimistic mirror of the server-provided opportunities. `router.refresh()`
+  // can coalesce a second consecutive refresh against the server action's own
+  // revalidation, so the props stop updating after the first move even though
+  // the DB keeps changing. We update this locally on every move and re-sync
+  // whenever fresh props arrive.
+  const [opps, setOpps] = useState(opportunities);
+  const [prevOpps, setPrevOpps] = useState(opportunities);
+  if (prevOpps !== opportunities) {
+    // Fresh server props arrived — re-sync the optimistic mirror. Adjusting
+    // state during render (rather than in an effect) is the recommended pattern.
+    setPrevOpps(opportunities);
+    setOpps(opportunities);
+  }
   const [dragging, setDragging] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -279,17 +292,23 @@ export function OpportunitiesBoard({
   async function moveTo(oppId: string, toStageId: string) {
     setBusy(oppId);
     setError(null);
+    // Optimistic move so the UI reflects the change immediately and stays
+    // correct even if the subsequent refresh is a no-op.
+    setOpps((prev) =>
+      prev.map((o) => (o.id === oppId ? { ...o, stage_id: toStageId } : o)),
+    );
     const res = await onChangeStage(oppId, toStageId, null);
     setBusy(null);
     if (res.error) {
       setError(res.error);
+      setOpps(opportunities); // revert to server truth
       return;
     }
     router.refresh();
   }
 
   const byStage = new Map<string, OppForBoard[]>(stages.map((s) => [s.id, []]));
-  for (const opp of opportunities) {
+  for (const opp of opps) {
     if (!byStage.has(opp.stage_id)) byStage.set(opp.stage_id, []);
     byStage.get(opp.stage_id)!.push(opp);
   }
@@ -326,7 +345,7 @@ export function OpportunitiesBoard({
                 e.preventDefault();
                 const oppId = e.dataTransfer.getData("oppId");
                 if (!oppId) return;
-                const opp = opportunities.find((o) => o.id === oppId);
+                const opp = opps.find((o) => o.id === oppId);
                 if (!opp) return;
                 if (!isDropAllowed(opp, stage.id)) {
                   setError(

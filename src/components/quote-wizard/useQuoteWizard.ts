@@ -400,7 +400,7 @@ export function useQuoteSave(
         ? state.lotOrUrl
         : null;
 
-    await saveQuote(toQuoteInputs(state), {
+    const res = await saveQuote(toQuoteInputs(state), {
       vehicle_id: vehicleId,
       lead_id: state.leadId || null,
       vehicle_type: state.vehicleType,
@@ -423,10 +423,15 @@ export function useQuoteSave(
       exchange_mode: quoteMeta.exchangeMode,
       show_bob: quoteMeta.showBob,
     }).catch((e: unknown) => {
-      if (e instanceof Error && e.message !== "NEXT_REDIRECT") {
-        setSaveError(e.message);
-      }
+      // Let the redirect propagate so navigation actually happens.
+      if (e instanceof Error && e.message === "NEXT_REDIRECT") throw e;
+      setSaveError(e instanceof Error ? e.message : "Error al guardar.");
+      return undefined;
     });
+
+    // On success saveQuote redirects (throws NEXT_REDIRECT above); reaching here
+    // with a value means an error was returned instead of redirecting.
+    if (res?.error) setSaveError(res.error);
 
     setSaving(false);
   }, [state, quoteMeta]);

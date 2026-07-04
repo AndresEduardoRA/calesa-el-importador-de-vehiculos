@@ -1,4 +1,4 @@
-import type { VehicleType, WizardPrefill } from "./types";
+import type { VehicleType, WizardPrefill, WizardState } from "./types";
 
 const VALID_VEHICLE_TYPES: VehicleType[] = [
   "auto",
@@ -29,8 +29,11 @@ export function buildWizardPrefillFromParams(
   );
   if (!hasPrefill) return undefined;
 
-  return {
-    state: {
+  // `num()` returns `undefined` for absent/invalid params. These must NOT end up
+  // as `undefined` values in `state`, because merging (`{ ...defaults, ...state }`)
+  // would overwrite valid defaults with `undefined` → NaN in the computed totals
+  // → the quote insert fails and the wizard never redirects. Strip them below.
+  const rawState: Partial<WizardState> = {
       auction: num(sp.auction) ?? 0,
       fob_or_msrp: num(sp.fob_or_msrp) ?? 0,
       crane: num(sp.crane) ?? 0,
@@ -81,7 +84,14 @@ export function buildWizardPrefillFromParams(
           ? { title: sp.vehicle_name }
           : {}),
       ...(sp.lead_id ? { leadId: sp.lead_id } : {}),
-    },
+  };
+
+  const state = Object.fromEntries(
+    Object.entries(rawState).filter(([, v]) => v !== undefined),
+  ) as Partial<WizardState>;
+
+  return {
+    state,
     lead:
       sp.lead_id && sp.lead_name
         ? { id: sp.lead_id, name: sp.lead_name }
