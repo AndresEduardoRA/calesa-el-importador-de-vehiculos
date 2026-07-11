@@ -4,14 +4,19 @@
 -- -----------------------------------------------------------------------------
 -- Requiere 01_base.sql (usuarios + embudos por usuario + estados de vehículos).
 --
--- Cambios vs versión anterior:
+-- FIX de compatibilidad con el schema actualizado:
+--   · La tabla public.vehicles ya NO tiene la columna `price`. Fue reescrita con
+--     campos de scraper (buy_now_price, estimated_retail_value, mileage, vin,
+--     sale_status, sale_flags, ...). Los valores que antes iban en `price` ahora
+--     se cargan en `estimated_retail_value` (ver sección 4). Si prefieres otra
+--     columna (p. ej. buy_now_price), solo cambia el nombre en ese INSERT.
+--   · sale_status y sale_flags tienen DEFAULT (UNKNOWN / {}), así que no hace
+--     falta especificarlos.
+--
+-- Resto del seed sin cambios respecto a la versión post-pipelines:
 --   · leads ya no tiene current_state_id.
---   · Se eliminó el historial de estados de leads (lead_state_history no existe).
---   · El embudo de cada lead vive ahora en una OPORTUNIDAD (opportunities),
---     dentro del "Embudo principal" del asesor dueño. La etapa se resuelve
---     POR NOMBRE (los UUID de pipeline_stages son aleatorios por usuario).
---   · Se desactiva trg_create_lead_opportunity para insertar las oportunidades
---     a mano y controlar etapa/vehículo/estado.
+--   · El embudo de cada lead vive en una OPORTUNIDAD (opportunities), dentro del
+--     "Embudo principal" del asesor dueño. La etapa se resuelve POR NOMBRE.
 -- =============================================================================
 
 BEGIN;
@@ -179,11 +184,12 @@ INSERT INTO public.lead_phones (lead_id, phone, label) VALUES
 
 -- -----------------------------------------------------------------------------
 -- 4. VEHÍCULOS
+--    FIX: `price` -> `estimated_retail_value` (la columna price ya no existe).
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.vehicles DISABLE TRIGGER trg_log_vehicles;
 
 INSERT INTO public.vehicles (
-  id, lot, name, price, year, transmission, color, location,
+  id, lot, name, estimated_retail_value, year, transmission, color, location,
   auction_note, image_url, auction_date, auction_end_at,
   auction_auto_state_id, auction_processed_at,
   current_state_id, current_lead_id,
@@ -498,7 +504,7 @@ INSERT INTO public.vehicle_follow_ups (
   );
 
 -- -----------------------------------------------------------------------------
--- 11. HISTORIAL DE ESTADOS — VEHÍCULOS  (sin cambios)
+-- 11. HISTORIAL DE ESTADOS — VEHÍCULOS
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, note) VALUES
   ('d0000000-0000-0000-0000-000000000001', NULL, 'b0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'Ingresado a subasta'),

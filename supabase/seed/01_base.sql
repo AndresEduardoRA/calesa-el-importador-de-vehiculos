@@ -2,12 +2,11 @@
 -- SEED 1 — DATOS BASE (catálogo + usuarios)  ·  versión post-pipelines
 -- App de Importación de Vehículos · Supabase
 -- -----------------------------------------------------------------------------
--- Cambios vs versión anterior:
---   · Eliminadas las secciones de estados/transiciones de LEADS (lead_states,
---     lead_state_transitions ya no existen; el embudo vive en opportunities).
+-- Compatibilidad verificada contra el schema actualizado:
+--   · app_settings, profiles, vehicle_states y vehicle_state_transitions usan
+--     únicamente columnas que siguen existiendo. No requiere cambios.
 --   · El "Embudo principal" de cada usuario lo crea automáticamente el trigger
 --     trg_seed_pipeline_on_profile al insertarse el perfil. No se siembra a mano.
---   · Los estados/transiciones de VEHÍCULOS se conservan sin cambios.
 --
 -- Ejecutar ANTES que 02_test_data.sql.
 -- Password de todos los usuarios: "password123"
@@ -313,7 +312,7 @@ UPDATE public.profiles SET
 WHERE id = '00000000-0000-0000-0000-000000000006';
 
 -- -----------------------------------------------------------------------------
--- 4. ESTADOS DE VEHÍCULOS  (sin cambios; el embudo de vehículos sigue siendo global)
+-- 4. ESTADOS DE VEHÍCULOS  (el embudo de vehículos sigue siendo global)
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_states (
   id, name, description, color, icon,
@@ -336,7 +335,7 @@ INSERT INTO public.vehicle_states (
   ('b0000000-0000-0000-0000-000000000015', 'Cancelado', 'La operación fue cancelada antes de completarse. Estado final.', '#991b1b', 'ban', false, true, ARRAY['owner','admin']::public.user_role[], 999, '00000000-0000-0000-0000-000000000001');
 
 -- -----------------------------------------------------------------------------
--- 5. TRANSICIONES DE ESTADOS DE VEHÍCULOS  (sin cambios)
+-- 5. TRANSICIONES DE ESTADOS DE VEHÍCULOS
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicle_state_transitions (
   from_state_id, to_state_id, allowed_roles, created_by

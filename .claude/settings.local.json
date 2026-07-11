@@ -1,0 +1,51 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc *)",
+      "Bash(npx next *)",
+      "Bash(xargs cat)",
+      "Bash(grep -E '\\\\.\\(json|ts|tsx|js|ico|png\\)$')",
+      "Bash(identify /home/andres-alpiri/Andres/proyectos/ip/src/app/favicon.ico)",
+      "Bash(node -e ' *)",
+      "Bash(python3 -c ' *)",
+      "Bash(mkdir -p /home/andres-alpiri/Andres/proyectos/ip/public && cp /tmp/icon-192.png /tmp/icon-512.png /home/andres-alpiri/Andres/proyectos/ip/public/ && ls /home/andres-alpiri/Andres/proyectos/ip/public/)",
+      "Bash(pnpm typecheck *)",
+      "Bash(git -C /home/andres-alpiri/Andres/proyectos/ip status --short)",
+      "Bash(pnpm tsc *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(python3)",
+      "Bash(grep -E \"\\\\.\\(ts|tsx\\)$\")",
+      "Bash(supabase gen *)",
+      "Bash(supabase status *)",
+      "Bash(sed -n '1410,1430p' /home/andres-alpiri/Andres/proyectos/elimportadordevehiculos/ip/src/types/supabase.ts)",
+      "Bash(sed -n '2152,2210p' /home/andres-alpiri/Andres/proyectos/elimportadordevehiculos/ip/src/types/supabase.ts)",
+      "Bash(pnpm add *)",
+      "Bash(pnpm exec *)",
+      "Bash(pnpm build *)",
+      "Bash(node -e \"const webpush = require\\('web-push'\\); const keys = webpush.generateVAPIDKeys\\(\\); console.log\\('NEXT_PUBLIC_VAPID_PUBLIC_KEY=' + keys.publicKey\\); console.log\\('VAPID_PRIVATE_KEY=' + keys.privateKey\\);\")",
+      "Bash(node -e \"const c = require\\('crypto'\\); console.log\\('PUSH_WEBHOOK_SECRET=' + c.randomBytes\\(32\\).toString\\('hex'\\)\\);\")",
+      "Bash(xargs ls)",
+      "Bash(echo \"exit: $?\")",
+      "Bash(psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -At -c 'select table_type||'\\\\'': '\\\\''||table_name from information_schema.tables where table_schema='\\\\''public'\\\\'' and \\(table_name ~ '\\\\''conversation|message|whatsapp|app_settings|notification|profile'\\\\''\\) order by table_name;')",
+      "Bash(psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -At -c 'select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='\\\\''public'\\\\'' and p.proname ~ '\\\\''conversation|inbound|outbound|message|whatsapp|round_robin|channel|window|internal_note|mark_conversation|get_my_role'\\\\'' order by 1;')",
+      "Bash(docker exec *)",
+      "Bash(awk '/conversations_inbox: \\\\{/{f=1} f{print} /Relationships/{if\\(f\\)c++} f&&c>=1&&/\\\\]/{exit}' src/types/supabase.ts)",
+      "Bash(awk '/^      messages: \\\\{/{f=1} f{print} f&&/Insert:/{exit}' src/types/supabase.ts)",
+      "Bash(pnpm lint *)",
+      "Bash(grep -oE \"[a-z-]+/[a-z-]+$|no-img-element\")",
+      "Bash(pnpm run *)",
+      "Bash(awk '/^      profiles: \\\\{/{f=1} f{print} /^      [a-z_]+: \\\\{/{if\\(f && !/profiles/\\)exit}' src/types/database.ts)",
+      "Bash(awk '/profiles: \\\\{/{f=1} f{print; n++} f&&/Insert:/{exit}' src/types/supabase.ts)",
+      "Bash(git -C /home/andres-alpiri/Andres/proyectos/elimportadordevehiculos/ip show HEAD:src/types/database.ts)",
+      "Bash(npx supabase *)",
+      "Bash(npx eslint *)",
+      "Bash(git stash *)",
+      "Bash(ls ~/.cache/ms-playwright/ 2>/dev/null || echo \"no cache dir\")",
+      "Read(//home/andres-alpiri/.cache/ms-playwright/**)"
+    ],
+    "additionalDirectories": [
+      "/tmp"
+    ]
+  }
+}
