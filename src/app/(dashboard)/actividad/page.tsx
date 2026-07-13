@@ -1,12 +1,16 @@
 import { Activity } from "lucide-react";
+
 import { createClient } from "@/lib/supabase/server";
+import { fmtDateTime, normalizeSearch } from "@/lib/utils";
+
 import { requireRole } from "@/lib/auth";
+
 import { PageHeader, Card, EmptyState } from "@/components/ui/ui";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PaginationBar } from "@/components/ui/pagination";
-import { fmtDateTime, normalizeSearch } from "@/lib/utils";
-import type { AuditLog } from "@/types/database";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableHeadRow, TableRow } from "@/components/ui/table";
+
+import type { AuditLog } from "@/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -15,21 +19,6 @@ const SEARCH_CAP = 500;
 
 type AuditLogRow = AuditLog & {
   actor: { full_name: string } | null;
-};
-
-const TABLE_LABELS: Record<string, string> = {
-  vehicles: "Vehículos",
-  leads: "Leads",
-  vehicle_payments: "Pagos",
-  follow_ups: "Seguimientos",
-  vehicle_follow_ups: "Notas vehículo",
-  quotes: "Cotizaciones",
-  profiles: "Usuarios",
-  app_settings: "Configuración",
-  lead_state_history: "Estado lead",
-  vehicle_state_history: "Estado vehículo",
-  lead_advisors: "Acceso lead",
-  vehicle_state_transitions: "Transiciones",
 };
 
 const IDENTIFYING_KEYS = [
@@ -154,7 +143,6 @@ export default async function ActividadPage({
                   <TableHeadRow>
                     <TableHead>Fecha</TableHead>
                     <TableHead>Actor</TableHead>
-                    <TableHead>Entidad</TableHead>
                     <TableHead>ID</TableHead>
                     <TableHead>Detalle</TableHead>
                   </TableHeadRow>
@@ -171,9 +159,6 @@ export default async function ActividadPage({
                         {row.actor?.full_name ?? (
                           <span className="text-(--color-ink-faint)">Sistema</span>
                         )}
-                      </TableCell>
-                      <TableCell>
-                        {TABLE_LABELS[row.target_table ?? ""] ?? row.target_table ?? "—"}
                       </TableCell>
                       <TableCell>
                         {row.target_id ? row.target_id.slice(0, 8) + "…" : "—"}
