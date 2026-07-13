@@ -2,7 +2,7 @@ import type {
   QuoteExportData,
   QuoteGroup,
   QuoteLineItem,
-} from "@/components/quote-export-card";
+} from "@/features/share/components/quote-export-card";
 
 export const QUOTE_CATEGORIES: Record<string, string> = {
   auto: "COTIZACIÓN VEHÍCULOS A GASOLINA EEUU - BOLVIA",

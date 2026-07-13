@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Logo } from "@/components/logo";
-import { AdvisorLoginForm } from "./panel-form";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { Logo } from "@/components/ui/logo";
+import { AdvisorLoginForm } from "../../../../features/auth/components/panel-form";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 

@@ -8,7 +8,7 @@ import type {
   QuoteExportData,
   QuoteGroup,
   QuoteLineItem,
-} from "@/components/quote-export-card";
+} from "@/features/share/components/quote-export-card";
 
 /**
  * Motor de cálculo de cotizaciones China — espejo de `quote.ts`, con deltas.

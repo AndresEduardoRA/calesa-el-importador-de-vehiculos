@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Outfit, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
-import UpdateBanner from "@/components/UpdateBanner";
+import UpdateBanner from "@/components/layout/UpdateBanner";
 
 const outfit = Outfit({
   subsets: ["latin"],

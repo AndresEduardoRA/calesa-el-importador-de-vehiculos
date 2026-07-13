@@ -1,11 +1,11 @@
-import type { QuoteWithLinks } from "@/components/quote-list-item";
-import { snapNum, snapStr } from "@/components/quote-accordion/utils";
+import type { QuoteWithLinks } from "@/features/cotizaciones/components/quote-list-item";
+import { snapNum, snapStr } from "@/features/cotizaciones/components/quote-accordion/utils";
 import {
   STATUS_CLASS,
   STATUS_LABEL,
   KIND_LABEL,
   VEHICLE_TYPE_LABELS,
-} from "@/components/quote-accordion/constants";
+} from "@/features/cotizaciones/components/quote-accordion/constants";
 
 /** Superset de `QuoteWithLinks` con los campos que solo trae el detalle (A1/A2). */
 export type QuoteDetail = QuoteWithLinks & {

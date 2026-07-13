@@ -3,7 +3,7 @@ import {
   scrapeCopartImagesOnly,
   scrapeCopartInfoOnly,
   type CopartScrapedData,
-} from "@/app/(app)/vehiculos/actions-copart";
+} from "@/features/vehiculos/actions/actions-copart";
 import { create } from "zustand";
 
 export type ScrapingStatus = "idle" | "loading" | "done" | "error";
