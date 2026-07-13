@@ -7607,6 +7607,2425 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TAB
 
 
 
+drop trigger if exists "trg_app_settings_upd" on "public"."app_settings";
+
+drop trigger if exists "trg_catalog_categories_upd" on "public"."catalog_categories";
+
+drop trigger if exists "trg_catalog_custom_fields_default" on "public"."catalog_vehicles";
+
+drop trigger if exists "trg_catalog_vehicles_upd" on "public"."catalog_vehicles";
+
+drop trigger if exists "trg_contact_categories_upd" on "public"."contact_categories";
+
+drop trigger if exists "trg_contact_companies_upd" on "public"."contact_companies";
+
+drop trigger if exists "trg_contact_people_upd" on "public"."contact_people";
+
+drop trigger if exists "trg_events_upd" on "public"."events";
+
+drop trigger if exists "trg_follow_up_inserted" on "public"."follow_ups";
+
+drop trigger if exists "trg_follow_ups_upd" on "public"."follow_ups";
+
+drop trigger if exists "trg_help_links_upd" on "public"."help_links";
+
+drop trigger if exists "trg_log_tag_assignments" on "public"."lead_tag_assignments";
+
+drop trigger if exists "trg_lead_tags_upd" on "public"."lead_tags";
+
+drop trigger if exists "trg_log_tags" on "public"."lead_tags";
+
+drop trigger if exists "trg_assign_creator_seq" on "public"."leads";
+
+drop trigger if exists "trg_create_lead_opportunity" on "public"."leads";
+
+drop trigger if exists "trg_create_lead_owner_advisor" on "public"."leads";
+
+drop trigger if exists "trg_leads_upd" on "public"."leads";
+
+drop trigger if exists "trg_log_leads" on "public"."leads";
+
+drop trigger if exists "trg_prepare_lead" on "public"."leads";
+
+drop trigger if exists "trg_opportunities_upd" on "public"."opportunities";
+
+drop trigger if exists "trg_pipeline_stages_upd" on "public"."pipeline_stages";
+
+drop trigger if exists "trg_pipelines_upd" on "public"."pipelines";
+
+drop trigger if exists "trg_ports_upd" on "public"."ports";
+
+drop trigger if exists "trg_profiles_upd" on "public"."profiles";
+
+drop trigger if exists "trg_seed_pipeline_on_profile" on "public"."profiles";
+
+drop trigger if exists "trg_qcom_set_author" on "public"."quote_comments";
+
+drop trigger if exists "trg_qcom_upd" on "public"."quote_comments";
+
+drop trigger if exists "trg_qfav_count" on "public"."quote_favorites";
+
+drop trigger if exists "trg_qrep_apply" on "public"."quote_reports";
+
+drop trigger if exists "trg_log_quotes" on "public"."quotes";
+
+drop trigger if exists "trg_quotes_upd" on "public"."quotes";
+
+drop trigger if exists "trg_sales_upd" on "public"."sales";
+
+drop trigger if exists "trg_tax_ice_brackets_upd" on "public"."tax_ice_brackets";
+
+drop trigger if exists "trg_tax_vehicle_types_upd" on "public"."tax_vehicle_types";
+
+drop trigger if exists "trg_transport_rates_upd" on "public"."transport_rates";
+
+drop trigger if exists "trg_transport_routes_upd" on "public"."transport_routes";
+
+drop trigger if exists "trg_vfu_upd" on "public"."vehicle_follow_ups";
+
+drop trigger if exists "trg_vi_upd" on "public"."vehicle_interests";
+
+drop trigger if exists "trg_log_payments" on "public"."vehicle_payments";
+
+drop trigger if exists "trg_payments_upd" on "public"."vehicle_payments";
+
+drop trigger if exists "trg_vr_upd" on "public"."vehicle_reservations";
+
+drop trigger if exists "trg_vehicle_states_upd" on "public"."vehicle_states";
+
+drop trigger if exists "trg_log_vehicles" on "public"."vehicles";
+
+drop trigger if exists "trg_vehicles_upd" on "public"."vehicles";
+
+drop policy "app_settings: owner editar" on "public"."app_settings";
+
+drop policy "audit_logs: admin lee no-owner" on "public"."audit_logs";
+
+drop policy "audit_logs: solo owner lee" on "public"."audit_logs";
+
+drop policy "catalog_categories: admin/owner gestionar" on "public"."catalog_categories";
+
+drop policy "catalog_vehicle_images: admin/owner gestionar" on "public"."catalog_vehicle_images";
+
+drop policy "catalog_vehicles: admin/owner gestionar" on "public"."catalog_vehicles";
+
+drop policy "contact_categories: admin/owner" on "public"."contact_categories";
+
+drop policy "contact_companies: editar" on "public"."contact_companies";
+
+drop policy "contact_companies: eliminar" on "public"."contact_companies";
+
+drop policy "contact_companies: insertar" on "public"."contact_companies";
+
+drop policy "contact_companies: leer" on "public"."contact_companies";
+
+drop policy "ccc: acceso" on "public"."contact_company_categories";
+
+drop policy "contact_people: acceso" on "public"."contact_people";
+
+drop policy "cpc: acceso" on "public"."contact_person_categories";
+
+drop policy "event_recipients: eliminar" on "public"."event_recipients";
+
+drop policy "event_recipients: insertar" on "public"."event_recipients";
+
+drop policy "event_recipients: leer" on "public"."event_recipients";
+
+drop policy "events: editar" on "public"."events";
+
+drop policy "events: eliminar" on "public"."events";
+
+drop policy "events: insertar" on "public"."events";
+
+drop policy "events: leer" on "public"."events";
+
+drop policy "follow_ups: editar" on "public"."follow_ups";
+
+drop policy "follow_ups: eliminar" on "public"."follow_ups";
+
+drop policy "follow_ups: insertar" on "public"."follow_ups";
+
+drop policy "follow_ups: leer" on "public"."follow_ups";
+
+drop policy "help_links: editar" on "public"."help_links";
+
+drop policy "help_links: eliminar" on "public"."help_links";
+
+drop policy "help_links: insertar" on "public"."help_links";
+
+drop policy "lead_advisors: admin/owner gestionar" on "public"."lead_advisors";
+
+drop policy "lead_advisors: leer" on "public"."lead_advisors";
+
+drop policy "lead_phones: editar con acceso" on "public"."lead_phones";
+
+drop policy "lead_phones: eliminar admin/owner" on "public"."lead_phones";
+
+drop policy "lead_phones: insertar con acceso" on "public"."lead_phones";
+
+drop policy "lead_phones: leer con acceso activo" on "public"."lead_phones";
+
+drop policy "lead_tag_assignments: eliminar" on "public"."lead_tag_assignments";
+
+drop policy "lead_tag_assignments: insertar" on "public"."lead_tag_assignments";
+
+drop policy "lead_tag_assignments: leer" on "public"."lead_tag_assignments";
+
+drop policy "lead_tags: insertar propias" on "public"."lead_tags";
+
+drop policy "leads: admin/owner eliminar" on "public"."leads";
+
+drop policy "leads: editar" on "public"."leads";
+
+drop policy "leads: insertar" on "public"."leads";
+
+drop policy "leads: leer" on "public"."leads";
+
+drop policy "opportunities: editar" on "public"."opportunities";
+
+drop policy "opportunities: eliminar" on "public"."opportunities";
+
+drop policy "opportunities: insertar" on "public"."opportunities";
+
+drop policy "opportunities: leer" on "public"."opportunities";
+
+drop policy "osh: leer" on "public"."opportunity_state_history";
+
+drop policy "pipeline_stages: dueño gestionar" on "public"."pipeline_stages";
+
+drop policy "pipeline_transitions: dueño gestionar" on "public"."pipeline_transitions";
+
+drop policy "pipelines: dueño insertar" on "public"."pipelines";
+
+drop policy "ports: admin/owner gestionar" on "public"."ports";
+
+drop policy "profiles: admin editar" on "public"."profiles";
+
+drop policy "profiles: editar propio" on "public"."profiles";
+
+drop policy "profiles: owner editar" on "public"."profiles";
+
+drop policy "profiles: owner eliminar" on "public"."profiles";
+
+drop policy "quote_attachments: editar admin/owner" on "public"."quote_attachments";
+
+drop policy "quote_attachments: eliminar admin/owner" on "public"."quote_attachments";
+
+drop policy "quote_attachments: subir autenticado" on "public"."quote_attachments";
+
+drop policy "quote_comments: editar" on "public"."quote_comments";
+
+drop policy "quote_comments: eliminar" on "public"."quote_comments";
+
+drop policy "quote_comments: insertar" on "public"."quote_comments";
+
+drop policy "quote_reports: eliminar admin/owner" on "public"."quote_reports";
+
+drop policy "quote_reports: insertar propio" on "public"."quote_reports";
+
+drop policy "quote_reports: leer" on "public"."quote_reports";
+
+drop policy "quotes: editar" on "public"."quotes";
+
+drop policy "quotes: insertar" on "public"."quotes";
+
+drop policy "sales: editar" on "public"."sales";
+
+drop policy "sales: eliminar" on "public"."sales";
+
+drop policy "sales: insertar" on "public"."sales";
+
+drop policy "sales: leer" on "public"."sales";
+
+drop policy "tax_ice_brackets: gestionar" on "public"."tax_ice_brackets";
+
+drop policy "tax_vehicle_types: gestionar" on "public"."tax_vehicle_types";
+
+drop policy "transport_rates: gestionar" on "public"."transport_rates";
+
+drop policy "transport_routes: gestionar" on "public"."transport_routes";
+
+drop policy "vehicle_follow_ups: editar" on "public"."vehicle_follow_ups";
+
+drop policy "vehicle_follow_ups: eliminar" on "public"."vehicle_follow_ups";
+
+drop policy "vehicle_follow_ups: insertar" on "public"."vehicle_follow_ups";
+
+drop policy "vehicle_follow_ups: leer" on "public"."vehicle_follow_ups";
+
+drop policy "vehicle_interests: editar" on "public"."vehicle_interests";
+
+drop policy "vehicle_interests: eliminar" on "public"."vehicle_interests";
+
+drop policy "vehicle_interests: insertar" on "public"."vehicle_interests";
+
+drop policy "vehicle_interests: leer" on "public"."vehicle_interests";
+
+drop policy "vehicle_leads: admin/owner gestionar" on "public"."vehicle_leads";
+
+drop policy "vehicle_leads: leer" on "public"."vehicle_leads";
+
+drop policy "vehicle_payments: editar solo owner" on "public"."vehicle_payments";
+
+drop policy "vehicle_payments: eliminar solo owner" on "public"."vehicle_payments";
+
+drop policy "vehicle_payments: insertar solo owner" on "public"."vehicle_payments";
+
+drop policy "vehicle_payments: leer" on "public"."vehicle_payments";
+
+drop policy "vr: editar" on "public"."vehicle_reservations";
+
+drop policy "vr: eliminar" on "public"."vehicle_reservations";
+
+drop policy "vr: insertar" on "public"."vehicle_reservations";
+
+drop policy "vr: leer" on "public"."vehicle_reservations";
+
+drop policy "vehicle_state_transitions: owner CRUD" on "public"."vehicle_state_transitions";
+
+drop policy "vehicle_states: owner CRUD" on "public"."vehicle_states";
+
+drop policy "vehicles: editar" on "public"."vehicles";
+
+drop policy "vehicles: insertar" on "public"."vehicles";
+
+drop policy "vehicles: owner eliminar" on "public"."vehicles";
+
+alter table "public"."app_settings" drop constraint "app_settings_importer_profile_id_fkey";
+
+alter table "public"."app_settings" drop constraint "app_settings_updated_by_fkey";
+
+alter table "public"."audit_logs" drop constraint "audit_logs_actor_id_fkey";
+
+alter table "public"."audit_logs" drop constraint "audit_logs_actor_lead_id_fkey";
+
+alter table "public"."catalog_categories" drop constraint "catalog_categories_created_by_fkey";
+
+alter table "public"."catalog_categories" drop constraint "catalog_categories_updated_by_fkey";
+
+alter table "public"."catalog_vehicle_images" drop constraint "catalog_vehicle_images_catalog_vehicle_id_fkey";
+
+alter table "public"."catalog_vehicles" drop constraint "catalog_vehicles_category_id_fkey";
+
+alter table "public"."catalog_vehicles" drop constraint "catalog_vehicles_created_by_fkey";
+
+alter table "public"."catalog_vehicles" drop constraint "catalog_vehicles_updated_by_fkey";
+
+alter table "public"."contact_categories" drop constraint "contact_categories_created_by_fkey";
+
+alter table "public"."contact_companies" drop constraint "contact_companies_owner_id_fkey";
+
+alter table "public"."contact_companies" drop constraint "contact_companies_updated_by_fkey";
+
+alter table "public"."contact_company_categories" drop constraint "contact_company_categories_category_id_fkey";
+
+alter table "public"."contact_company_categories" drop constraint "contact_company_categories_company_id_fkey";
+
+alter table "public"."contact_people" drop constraint "contact_people_company_id_fkey";
+
+alter table "public"."contact_people" drop constraint "contact_people_profile_id_fkey";
+
+alter table "public"."contact_person_categories" drop constraint "contact_person_categories_category_id_fkey";
+
+alter table "public"."contact_person_categories" drop constraint "contact_person_categories_person_id_fkey";
+
+alter table "public"."event_recipients" drop constraint "event_recipients_advisor_id_fkey";
+
+alter table "public"."event_recipients" drop constraint "event_recipients_event_id_fkey";
+
+alter table "public"."events" drop constraint "events_created_by_fkey";
+
+alter table "public"."events" drop constraint "events_updated_by_fkey";
+
+alter table "public"."follow_ups" drop constraint "follow_ups_advisor_id_fkey";
+
+alter table "public"."follow_ups" drop constraint "follow_ups_lead_id_fkey";
+
+alter table "public"."help_link_hidden" drop constraint "help_link_hidden_link_id_fkey";
+
+alter table "public"."help_link_hidden" drop constraint "help_link_hidden_user_id_fkey";
+
+alter table "public"."help_links" drop constraint "help_links_created_by_fkey";
+
+alter table "public"."help_links" drop constraint "help_links_owner_id_fkey";
+
+alter table "public"."lead_advisors" drop constraint "lead_advisors_advisor_id_fkey";
+
+alter table "public"."lead_advisors" drop constraint "lead_advisors_lead_id_fkey";
+
+alter table "public"."lead_advisors" drop constraint "lead_advisors_revoked_by_fkey";
+
+alter table "public"."lead_advisors" drop constraint "lead_advisors_shared_by_fkey";
+
+alter table "public"."lead_phones" drop constraint "lead_phones_lead_id_fkey";
+
+alter table "public"."lead_tag_assignments" drop constraint "lead_tag_assignments_lead_id_fkey";
+
+alter table "public"."lead_tag_assignments" drop constraint "lead_tag_assignments_tag_id_fkey";
+
+alter table "public"."lead_tags" drop constraint "lead_tags_owner_id_fkey";
+
+alter table "public"."leads" drop constraint "leads_created_by_fkey";
+
+alter table "public"."notifications" drop constraint "notifications_recipient_id_fkey";
+
+alter table "public"."opportunities" drop constraint "opportunities_advisor_id_fkey";
+
+alter table "public"."opportunities" drop constraint "opportunities_created_by_fkey";
+
+alter table "public"."opportunities" drop constraint "opportunities_lead_id_fkey";
+
+alter table "public"."opportunities" drop constraint "opportunities_pipeline_id_fkey";
+
+alter table "public"."opportunities" drop constraint "opportunities_stage_id_fkey";
+
+alter table "public"."opportunities" drop constraint "opportunities_vehicle_id_fkey";
+
+alter table "public"."opportunity_state_history" drop constraint "opportunity_state_history_changed_by_fkey";
+
+alter table "public"."opportunity_state_history" drop constraint "opportunity_state_history_from_stage_id_fkey";
+
+alter table "public"."opportunity_state_history" drop constraint "opportunity_state_history_opportunity_id_fkey";
+
+alter table "public"."opportunity_state_history" drop constraint "opportunity_state_history_to_stage_id_fkey";
+
+alter table "public"."pipeline_stages" drop constraint "pipeline_stages_pipeline_id_fkey";
+
+alter table "public"."pipeline_transitions" drop constraint "pipeline_transitions_created_by_fkey";
+
+alter table "public"."pipeline_transitions" drop constraint "pipeline_transitions_from_stage_id_fkey";
+
+alter table "public"."pipeline_transitions" drop constraint "pipeline_transitions_pipeline_id_fkey";
+
+alter table "public"."pipeline_transitions" drop constraint "pipeline_transitions_to_stage_id_fkey";
+
+alter table "public"."pipelines" drop constraint "pipelines_owner_id_fkey";
+
+alter table "public"."ports" drop constraint "ports_created_by_fkey";
+
+alter table "public"."ports" drop constraint "ports_updated_by_fkey";
+
+alter table "public"."profiles" drop constraint "profiles_blocked_by_fkey";
+
+alter table "public"."push_subscriptions" drop constraint "push_subscriptions_user_id_fkey";
+
+alter table "public"."quote_attachments" drop constraint "quote_attachments_quote_id_fkey";
+
+alter table "public"."quote_attachments" drop constraint "quote_attachments_uploaded_by_fkey";
+
+alter table "public"."quote_comments" drop constraint "quote_comments_author_id_fkey";
+
+alter table "public"."quote_comments" drop constraint "quote_comments_deleted_by_fkey";
+
+alter table "public"."quote_comments" drop constraint "quote_comments_parent_id_fkey";
+
+alter table "public"."quote_comments" drop constraint "quote_comments_quote_id_fkey";
+
+alter table "public"."quote_favorites" drop constraint "quote_favorites_quote_id_fkey";
+
+alter table "public"."quote_favorites" drop constraint "quote_favorites_user_id_fkey";
+
+alter table "public"."quote_reports" drop constraint "quote_reports_quote_id_fkey";
+
+alter table "public"."quote_reports" drop constraint "quote_reports_reporter_id_fkey";
+
+alter table "public"."quotes" drop constraint "quotes_catalog_vehicle_id_fkey";
+
+alter table "public"."quotes" drop constraint "quotes_created_by_fkey";
+
+alter table "public"."quotes" drop constraint "quotes_lead_id_fkey";
+
+alter table "public"."quotes" drop constraint "quotes_reported_by_fkey";
+
+alter table "public"."quotes" drop constraint "quotes_vehicle_id_fkey";
+
+alter table "public"."sales" drop constraint "sales_advisor_id_fkey";
+
+alter table "public"."sales" drop constraint "sales_created_by_fkey";
+
+alter table "public"."sales" drop constraint "sales_lead_id_fkey";
+
+alter table "public"."sales" drop constraint "sales_vehicle_id_fkey";
+
+alter table "public"."tax_ice_brackets" drop constraint "tax_ice_brackets_created_by_fkey";
+
+alter table "public"."tax_ice_brackets" drop constraint "tax_ice_brackets_updated_by_fkey";
+
+alter table "public"."tax_vehicle_types" drop constraint "tax_vehicle_types_created_by_fkey";
+
+alter table "public"."tax_vehicle_types" drop constraint "tax_vehicle_types_updated_by_fkey";
+
+alter table "public"."transport_rates" drop constraint "transport_rates_route_id_fkey";
+
+alter table "public"."transport_routes" drop constraint "transport_routes_created_by_fkey";
+
+alter table "public"."transport_routes" drop constraint "transport_routes_updated_by_fkey";
+
+alter table "public"."vehicle_follow_ups" drop constraint "vehicle_follow_ups_created_by_fkey";
+
+alter table "public"."vehicle_follow_ups" drop constraint "vehicle_follow_ups_vehicle_id_fkey";
+
+alter table "public"."vehicle_interests" drop constraint "vehicle_interests_advisor_id_fkey";
+
+alter table "public"."vehicle_interests" drop constraint "vehicle_interests_lead_id_fkey";
+
+alter table "public"."vehicle_interests" drop constraint "vehicle_interests_vehicle_id_fkey";
+
+alter table "public"."vehicle_leads" drop constraint "vehicle_leads_lead_id_fkey";
+
+alter table "public"."vehicle_leads" drop constraint "vehicle_leads_linked_by_fkey";
+
+alter table "public"."vehicle_leads" drop constraint "vehicle_leads_unlinked_by_fkey";
+
+alter table "public"."vehicle_leads" drop constraint "vehicle_leads_vehicle_id_fkey";
+
+alter table "public"."vehicle_payments" drop constraint "vehicle_payments_confirmed_by_fkey";
+
+alter table "public"."vehicle_payments" drop constraint "vehicle_payments_created_by_fkey";
+
+alter table "public"."vehicle_payments" drop constraint "vehicle_payments_lead_id_fkey";
+
+alter table "public"."vehicle_payments" drop constraint "vehicle_payments_refunded_by_fkey";
+
+alter table "public"."vehicle_payments" drop constraint "vehicle_payments_updated_by_fkey";
+
+alter table "public"."vehicle_payments" drop constraint "vehicle_payments_vehicle_id_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_advisor_id_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_confirmed_by_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_created_by_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_deposit_payment_id_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_lead_id_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_vehicle_id_fkey";
+
+alter table "public"."vehicle_reservations" drop constraint "vehicle_reservations_win_reported_by_fkey";
+
+alter table "public"."vehicle_state_history" drop constraint "vehicle_state_history_changed_by_fkey";
+
+alter table "public"."vehicle_state_history" drop constraint "vehicle_state_history_from_state_id_fkey";
+
+alter table "public"."vehicle_state_history" drop constraint "vehicle_state_history_to_state_id_fkey";
+
+alter table "public"."vehicle_state_history" drop constraint "vehicle_state_history_vehicle_id_fkey";
+
+alter table "public"."vehicle_state_transitions" drop constraint "vehicle_state_transitions_created_by_fkey";
+
+alter table "public"."vehicle_state_transitions" drop constraint "vehicle_state_transitions_from_state_id_fkey";
+
+alter table "public"."vehicle_state_transitions" drop constraint "vehicle_state_transitions_to_state_id_fkey";
+
+alter table "public"."vehicle_states" drop constraint "vehicle_states_created_by_fkey";
+
+alter table "public"."vehicle_states" drop constraint "vehicle_states_updated_by_fkey";
+
+alter table "public"."vehicles" drop constraint "vehicles_auction_auto_state_fk";
+
+alter table "public"."vehicles" drop constraint "vehicles_created_by_fkey";
+
+alter table "public"."vehicles" drop constraint "vehicles_current_lead_fk";
+
+alter table "public"."vehicles" drop constraint "vehicles_current_state_fk";
+
+alter table "public"."vehicles" drop constraint "vehicles_deleted_by_fkey";
+
+alter table "public"."vehicles" drop constraint "vehicles_port_id_fkey";
+
+alter table "public"."vehicles" drop constraint "vehicles_updated_by_fkey";
+
+drop function if exists "public"."create_lead"(p_full_name text, p_primary_phone text, p_type lead_type, p_address text, p_age integer, p_notes text, p_city text, p_country text, p_gender text, p_origin text);
+
+drop function if exists "public"."create_reservation"(p_vehicle_id uuid, p_lead_id uuid, p_deposit_usd numeric, p_deposit_bob numeric, p_method payment_method, p_reference text, p_notes text);
+
+drop function if exists "public"."set_payment_refund"(p_payment_id uuid, p_refund_status text, p_amount_usd numeric, p_amount_bob numeric, p_method payment_method, p_reference text, p_reason text);
+
+drop function if exists "public"."set_user_role"(p_user_id uuid, p_role user_role);
+
+drop view if exists "public"."leads_safe";
+
+drop index if exists "public"."idx_leads_city_trgm";
+
+drop index if exists "public"."idx_leads_name_trgm";
+
+alter table "public"."audit_logs" alter column "action" set data type public.log_action using "action"::text::public.log_action;
+
+alter table "public"."audit_logs" alter column "id" set default nextval('public.audit_logs_id_seq'::regclass);
+
+alter table "public"."catalog_categories" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."catalog_vehicle_images" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."catalog_vehicles" alter column "fuel_type" set data type public.catalog_fuel_type using "fuel_type"::text::public.catalog_fuel_type;
+
+alter table "public"."catalog_vehicles" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."contact_categories" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."contact_companies" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."contact_company_categories" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."contact_people" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."contact_person_categories" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."event_recipients" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."events" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."events" alter column "status" set default 'pending'::public.follow_up_status;
+
+alter table "public"."events" alter column "status" set data type public.follow_up_status using "status"::text::public.follow_up_status;
+
+alter table "public"."events" alter column "visibility" set default 'private'::public.event_visibility;
+
+alter table "public"."events" alter column "visibility" set data type public.event_visibility using "visibility"::text::public.event_visibility;
+
+alter table "public"."follow_ups" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."follow_ups" alter column "status" set default 'pending'::public.follow_up_status;
+
+alter table "public"."follow_ups" alter column "status" set data type public.follow_up_status using "status"::text::public.follow_up_status;
+
+alter table "public"."follow_ups" alter column "type" set default 'note'::public.follow_up_type;
+
+alter table "public"."follow_ups" alter column "type" set data type public.follow_up_type using "type"::text::public.follow_up_type;
+
+alter table "public"."follow_ups" alter column "visibility" set default 'private'::public.follow_up_visibility;
+
+alter table "public"."follow_ups" alter column "visibility" set data type public.follow_up_visibility using "visibility"::text::public.follow_up_visibility;
+
+alter table "public"."help_link_hidden" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."help_links" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."lead_advisors" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."lead_phones" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."lead_tag_assignments" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."lead_tags" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."leads" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."leads" alter column "origin" set data type public.lead_origin using "origin"::text::public.lead_origin;
+
+alter table "public"."leads" alter column "type" set default 'lead'::public.lead_type;
+
+alter table "public"."leads" alter column "type" set data type public.lead_type using "type"::text::public.lead_type;
+
+alter table "public"."notifications" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."notifications" alter column "type" set default 'general'::public.notification_type;
+
+alter table "public"."notifications" alter column "type" set data type public.notification_type using "type"::text::public.notification_type;
+
+alter table "public"."opportunities" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."opportunity_state_history" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."pipeline_stages" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."pipeline_transitions" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."pipelines" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."ports" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."profiles" alter column "role" set default 'advisor'::public.user_role;
+
+alter table "public"."profiles" alter column "role" set data type public.user_role using "role"::text::public.user_role;
+
+alter table "public"."quote_attachments" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."quote_comments" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."quote_favorites" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."quote_reports" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."quotes" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."sales" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."tax_ice_brackets" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."tax_vehicle_types" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."transport_rates" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."transport_routes" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_follow_ups" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_follow_ups" alter column "status" set default 'pending'::public.follow_up_status;
+
+alter table "public"."vehicle_follow_ups" alter column "status" set data type public.follow_up_status using "status"::text::public.follow_up_status;
+
+alter table "public"."vehicle_follow_ups" alter column "type" set default 'note'::public.follow_up_type;
+
+alter table "public"."vehicle_follow_ups" alter column "type" set data type public.follow_up_type using "type"::text::public.follow_up_type;
+
+alter table "public"."vehicle_follow_ups" alter column "visibility" set default 'private'::public.follow_up_visibility;
+
+alter table "public"."vehicle_follow_ups" alter column "visibility" set data type public.follow_up_visibility using "visibility"::text::public.follow_up_visibility;
+
+alter table "public"."vehicle_interests" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_leads" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_payments" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_payments" alter column "payment_method" set default 'cash'::public.payment_method;
+
+alter table "public"."vehicle_payments" alter column "payment_method" set data type public.payment_method using "payment_method"::text::public.payment_method;
+
+alter table "public"."vehicle_payments" alter column "refund_method" set data type public.payment_method using "refund_method"::text::public.payment_method;
+
+alter table "public"."vehicle_reservations" alter column "deposit_method" set data type public.payment_method using "deposit_method"::text::public.payment_method;
+
+alter table "public"."vehicle_reservations" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_state_history" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_state_transitions" alter column "allowed_roles" set data type public.user_role[] using "allowed_roles"::public.user_role[];
+
+alter table "public"."vehicle_state_transitions" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicle_states" alter column "allowed_roles" set default ARRAY['owner'::public.user_role];
+
+alter table "public"."vehicle_states" alter column "allowed_roles" set data type public.user_role[] using "allowed_roles"::public.user_role[];
+
+alter table "public"."vehicle_states" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicles" alter column "id" set default extensions.uuid_generate_v4();
+
+alter table "public"."vehicles" alter column "sale_status" set default 'UNKNOWN'::public.sale_status;
+
+alter table "public"."vehicles" alter column "sale_status" set data type public.sale_status using "sale_status"::text::public.sale_status;
+
+alter table "public"."vehicles" alter column "transmission" set data type public.transmission_type using "transmission"::text::public.transmission_type;
+
+CREATE INDEX idx_leads_city_trgm ON public.leads USING gin (public.f_unaccent(lower(COALESCE(city, ''::text))) extensions.gin_trgm_ops) WHERE (deleted_at IS NULL);
+
+CREATE INDEX idx_leads_name_trgm ON public.leads USING gin (public.f_unaccent(lower(full_name)) extensions.gin_trgm_ops) WHERE (deleted_at IS NULL);
+
+alter table "public"."app_settings" add constraint "app_settings_importer_profile_id_fkey" FOREIGN KEY (importer_profile_id) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."app_settings" validate constraint "app_settings_importer_profile_id_fkey";
+
+alter table "public"."app_settings" add constraint "app_settings_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."app_settings" validate constraint "app_settings_updated_by_fkey";
+
+alter table "public"."audit_logs" add constraint "audit_logs_actor_id_fkey" FOREIGN KEY (actor_id) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."audit_logs" validate constraint "audit_logs_actor_id_fkey";
+
+alter table "public"."audit_logs" add constraint "audit_logs_actor_lead_id_fkey" FOREIGN KEY (actor_lead_id) REFERENCES public.leads(id) not valid;
+
+alter table "public"."audit_logs" validate constraint "audit_logs_actor_lead_id_fkey";
+
+alter table "public"."catalog_categories" add constraint "catalog_categories_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."catalog_categories" validate constraint "catalog_categories_created_by_fkey";
+
+alter table "public"."catalog_categories" add constraint "catalog_categories_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."catalog_categories" validate constraint "catalog_categories_updated_by_fkey";
+
+alter table "public"."catalog_vehicle_images" add constraint "catalog_vehicle_images_catalog_vehicle_id_fkey" FOREIGN KEY (catalog_vehicle_id) REFERENCES public.catalog_vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."catalog_vehicle_images" validate constraint "catalog_vehicle_images_catalog_vehicle_id_fkey";
+
+alter table "public"."catalog_vehicles" add constraint "catalog_vehicles_category_id_fkey" FOREIGN KEY (category_id) REFERENCES public.catalog_categories(id) ON DELETE RESTRICT not valid;
+
+alter table "public"."catalog_vehicles" validate constraint "catalog_vehicles_category_id_fkey";
+
+alter table "public"."catalog_vehicles" add constraint "catalog_vehicles_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."catalog_vehicles" validate constraint "catalog_vehicles_created_by_fkey";
+
+alter table "public"."catalog_vehicles" add constraint "catalog_vehicles_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."catalog_vehicles" validate constraint "catalog_vehicles_updated_by_fkey";
+
+alter table "public"."contact_categories" add constraint "contact_categories_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."contact_categories" validate constraint "contact_categories_created_by_fkey";
+
+alter table "public"."contact_companies" add constraint "contact_companies_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."contact_companies" validate constraint "contact_companies_owner_id_fkey";
+
+alter table "public"."contact_companies" add constraint "contact_companies_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."contact_companies" validate constraint "contact_companies_updated_by_fkey";
+
+alter table "public"."contact_company_categories" add constraint "contact_company_categories_category_id_fkey" FOREIGN KEY (category_id) REFERENCES public.contact_categories(id) ON DELETE CASCADE not valid;
+
+alter table "public"."contact_company_categories" validate constraint "contact_company_categories_category_id_fkey";
+
+alter table "public"."contact_company_categories" add constraint "contact_company_categories_company_id_fkey" FOREIGN KEY (company_id) REFERENCES public.contact_companies(id) ON DELETE CASCADE not valid;
+
+alter table "public"."contact_company_categories" validate constraint "contact_company_categories_company_id_fkey";
+
+alter table "public"."contact_people" add constraint "contact_people_company_id_fkey" FOREIGN KEY (company_id) REFERENCES public.contact_companies(id) ON DELETE CASCADE not valid;
+
+alter table "public"."contact_people" validate constraint "contact_people_company_id_fkey";
+
+alter table "public"."contact_people" add constraint "contact_people_profile_id_fkey" FOREIGN KEY (profile_id) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."contact_people" validate constraint "contact_people_profile_id_fkey";
+
+alter table "public"."contact_person_categories" add constraint "contact_person_categories_category_id_fkey" FOREIGN KEY (category_id) REFERENCES public.contact_categories(id) ON DELETE CASCADE not valid;
+
+alter table "public"."contact_person_categories" validate constraint "contact_person_categories_category_id_fkey";
+
+alter table "public"."contact_person_categories" add constraint "contact_person_categories_person_id_fkey" FOREIGN KEY (person_id) REFERENCES public.contact_people(id) ON DELETE CASCADE not valid;
+
+alter table "public"."contact_person_categories" validate constraint "contact_person_categories_person_id_fkey";
+
+alter table "public"."event_recipients" add constraint "event_recipients_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."event_recipients" validate constraint "event_recipients_advisor_id_fkey";
+
+alter table "public"."event_recipients" add constraint "event_recipients_event_id_fkey" FOREIGN KEY (event_id) REFERENCES public.events(id) ON DELETE CASCADE not valid;
+
+alter table "public"."event_recipients" validate constraint "event_recipients_event_id_fkey";
+
+alter table "public"."events" add constraint "events_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."events" validate constraint "events_created_by_fkey";
+
+alter table "public"."events" add constraint "events_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."events" validate constraint "events_updated_by_fkey";
+
+alter table "public"."follow_ups" add constraint "follow_ups_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."follow_ups" validate constraint "follow_ups_advisor_id_fkey";
+
+alter table "public"."follow_ups" add constraint "follow_ups_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."follow_ups" validate constraint "follow_ups_lead_id_fkey";
+
+alter table "public"."help_link_hidden" add constraint "help_link_hidden_link_id_fkey" FOREIGN KEY (link_id) REFERENCES public.help_links(id) ON DELETE CASCADE not valid;
+
+alter table "public"."help_link_hidden" validate constraint "help_link_hidden_link_id_fkey";
+
+alter table "public"."help_link_hidden" add constraint "help_link_hidden_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."help_link_hidden" validate constraint "help_link_hidden_user_id_fkey";
+
+alter table "public"."help_links" add constraint "help_links_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."help_links" validate constraint "help_links_created_by_fkey";
+
+alter table "public"."help_links" add constraint "help_links_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."help_links" validate constraint "help_links_owner_id_fkey";
+
+alter table "public"."lead_advisors" add constraint "lead_advisors_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."lead_advisors" validate constraint "lead_advisors_advisor_id_fkey";
+
+alter table "public"."lead_advisors" add constraint "lead_advisors_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."lead_advisors" validate constraint "lead_advisors_lead_id_fkey";
+
+alter table "public"."lead_advisors" add constraint "lead_advisors_revoked_by_fkey" FOREIGN KEY (revoked_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."lead_advisors" validate constraint "lead_advisors_revoked_by_fkey";
+
+alter table "public"."lead_advisors" add constraint "lead_advisors_shared_by_fkey" FOREIGN KEY (shared_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."lead_advisors" validate constraint "lead_advisors_shared_by_fkey";
+
+alter table "public"."lead_phones" add constraint "lead_phones_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."lead_phones" validate constraint "lead_phones_lead_id_fkey";
+
+alter table "public"."lead_tag_assignments" add constraint "lead_tag_assignments_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."lead_tag_assignments" validate constraint "lead_tag_assignments_lead_id_fkey";
+
+alter table "public"."lead_tag_assignments" add constraint "lead_tag_assignments_tag_id_fkey" FOREIGN KEY (tag_id) REFERENCES public.lead_tags(id) ON DELETE CASCADE not valid;
+
+alter table "public"."lead_tag_assignments" validate constraint "lead_tag_assignments_tag_id_fkey";
+
+alter table "public"."lead_tags" add constraint "lead_tags_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."lead_tags" validate constraint "lead_tags_owner_id_fkey";
+
+alter table "public"."leads" add constraint "leads_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."leads" validate constraint "leads_created_by_fkey";
+
+alter table "public"."notifications" add constraint "notifications_recipient_id_fkey" FOREIGN KEY (recipient_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."notifications" validate constraint "notifications_recipient_id_fkey";
+
+alter table "public"."opportunities" add constraint "opportunities_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."opportunities" validate constraint "opportunities_advisor_id_fkey";
+
+alter table "public"."opportunities" add constraint "opportunities_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."opportunities" validate constraint "opportunities_created_by_fkey";
+
+alter table "public"."opportunities" add constraint "opportunities_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."opportunities" validate constraint "opportunities_lead_id_fkey";
+
+alter table "public"."opportunities" add constraint "opportunities_pipeline_id_fkey" FOREIGN KEY (pipeline_id) REFERENCES public.pipelines(id) not valid;
+
+alter table "public"."opportunities" validate constraint "opportunities_pipeline_id_fkey";
+
+alter table "public"."opportunities" add constraint "opportunities_stage_id_fkey" FOREIGN KEY (stage_id) REFERENCES public.pipeline_stages(id) not valid;
+
+alter table "public"."opportunities" validate constraint "opportunities_stage_id_fkey";
+
+alter table "public"."opportunities" add constraint "opportunities_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) not valid;
+
+alter table "public"."opportunities" validate constraint "opportunities_vehicle_id_fkey";
+
+alter table "public"."opportunity_state_history" add constraint "opportunity_state_history_changed_by_fkey" FOREIGN KEY (changed_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."opportunity_state_history" validate constraint "opportunity_state_history_changed_by_fkey";
+
+alter table "public"."opportunity_state_history" add constraint "opportunity_state_history_from_stage_id_fkey" FOREIGN KEY (from_state_id) REFERENCES public.pipeline_stages(id) not valid;
+
+alter table "public"."opportunity_state_history" validate constraint "opportunity_state_history_from_stage_id_fkey";
+
+alter table "public"."opportunity_state_history" add constraint "opportunity_state_history_opportunity_id_fkey" FOREIGN KEY (opportunity_id) REFERENCES public.opportunities(id) ON DELETE CASCADE not valid;
+
+alter table "public"."opportunity_state_history" validate constraint "opportunity_state_history_opportunity_id_fkey";
+
+alter table "public"."opportunity_state_history" add constraint "opportunity_state_history_to_stage_id_fkey" FOREIGN KEY (to_state_id) REFERENCES public.pipeline_stages(id) not valid;
+
+alter table "public"."opportunity_state_history" validate constraint "opportunity_state_history_to_stage_id_fkey";
+
+alter table "public"."pipeline_stages" add constraint "pipeline_stages_pipeline_id_fkey" FOREIGN KEY (pipeline_id) REFERENCES public.pipelines(id) ON DELETE CASCADE not valid;
+
+alter table "public"."pipeline_stages" validate constraint "pipeline_stages_pipeline_id_fkey";
+
+alter table "public"."pipeline_transitions" add constraint "pipeline_transitions_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."pipeline_transitions" validate constraint "pipeline_transitions_created_by_fkey";
+
+alter table "public"."pipeline_transitions" add constraint "pipeline_transitions_from_stage_id_fkey" FOREIGN KEY (from_stage_id) REFERENCES public.pipeline_stages(id) ON DELETE CASCADE not valid;
+
+alter table "public"."pipeline_transitions" validate constraint "pipeline_transitions_from_stage_id_fkey";
+
+alter table "public"."pipeline_transitions" add constraint "pipeline_transitions_pipeline_id_fkey" FOREIGN KEY (pipeline_id) REFERENCES public.pipelines(id) ON DELETE CASCADE not valid;
+
+alter table "public"."pipeline_transitions" validate constraint "pipeline_transitions_pipeline_id_fkey";
+
+alter table "public"."pipeline_transitions" add constraint "pipeline_transitions_to_stage_id_fkey" FOREIGN KEY (to_stage_id) REFERENCES public.pipeline_stages(id) ON DELETE CASCADE not valid;
+
+alter table "public"."pipeline_transitions" validate constraint "pipeline_transitions_to_stage_id_fkey";
+
+alter table "public"."pipelines" add constraint "pipelines_owner_id_fkey" FOREIGN KEY (owner_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."pipelines" validate constraint "pipelines_owner_id_fkey";
+
+alter table "public"."ports" add constraint "ports_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."ports" validate constraint "ports_created_by_fkey";
+
+alter table "public"."ports" add constraint "ports_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."ports" validate constraint "ports_updated_by_fkey";
+
+alter table "public"."profiles" add constraint "profiles_blocked_by_fkey" FOREIGN KEY (blocked_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."profiles" validate constraint "profiles_blocked_by_fkey";
+
+alter table "public"."push_subscriptions" add constraint "push_subscriptions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."push_subscriptions" validate constraint "push_subscriptions_user_id_fkey";
+
+alter table "public"."quote_attachments" add constraint "quote_attachments_quote_id_fkey" FOREIGN KEY (quote_id) REFERENCES public.quotes(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_attachments" validate constraint "quote_attachments_quote_id_fkey";
+
+alter table "public"."quote_attachments" add constraint "quote_attachments_uploaded_by_fkey" FOREIGN KEY (uploaded_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."quote_attachments" validate constraint "quote_attachments_uploaded_by_fkey";
+
+alter table "public"."quote_comments" add constraint "quote_comments_author_id_fkey" FOREIGN KEY (author_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_comments" validate constraint "quote_comments_author_id_fkey";
+
+alter table "public"."quote_comments" add constraint "quote_comments_deleted_by_fkey" FOREIGN KEY (deleted_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."quote_comments" validate constraint "quote_comments_deleted_by_fkey";
+
+alter table "public"."quote_comments" add constraint "quote_comments_parent_id_fkey" FOREIGN KEY (parent_id) REFERENCES public.quote_comments(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_comments" validate constraint "quote_comments_parent_id_fkey";
+
+alter table "public"."quote_comments" add constraint "quote_comments_quote_id_fkey" FOREIGN KEY (quote_id) REFERENCES public.quotes(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_comments" validate constraint "quote_comments_quote_id_fkey";
+
+alter table "public"."quote_favorites" add constraint "quote_favorites_quote_id_fkey" FOREIGN KEY (quote_id) REFERENCES public.quotes(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_favorites" validate constraint "quote_favorites_quote_id_fkey";
+
+alter table "public"."quote_favorites" add constraint "quote_favorites_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_favorites" validate constraint "quote_favorites_user_id_fkey";
+
+alter table "public"."quote_reports" add constraint "quote_reports_quote_id_fkey" FOREIGN KEY (quote_id) REFERENCES public.quotes(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_reports" validate constraint "quote_reports_quote_id_fkey";
+
+alter table "public"."quote_reports" add constraint "quote_reports_reporter_id_fkey" FOREIGN KEY (reporter_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."quote_reports" validate constraint "quote_reports_reporter_id_fkey";
+
+alter table "public"."quotes" add constraint "quotes_catalog_vehicle_id_fkey" FOREIGN KEY (catalog_vehicle_id) REFERENCES public.catalog_vehicles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."quotes" validate constraint "quotes_catalog_vehicle_id_fkey";
+
+alter table "public"."quotes" add constraint "quotes_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."quotes" validate constraint "quotes_created_by_fkey";
+
+alter table "public"."quotes" add constraint "quotes_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) not valid;
+
+alter table "public"."quotes" validate constraint "quotes_lead_id_fkey";
+
+alter table "public"."quotes" add constraint "quotes_reported_by_fkey" FOREIGN KEY (reported_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."quotes" validate constraint "quotes_reported_by_fkey";
+
+alter table "public"."quotes" add constraint "quotes_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) not valid;
+
+alter table "public"."quotes" validate constraint "quotes_vehicle_id_fkey";
+
+alter table "public"."sales" add constraint "sales_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."sales" validate constraint "sales_advisor_id_fkey";
+
+alter table "public"."sales" add constraint "sales_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."sales" validate constraint "sales_created_by_fkey";
+
+alter table "public"."sales" add constraint "sales_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."sales" validate constraint "sales_lead_id_fkey";
+
+alter table "public"."sales" add constraint "sales_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."sales" validate constraint "sales_vehicle_id_fkey";
+
+alter table "public"."tax_ice_brackets" add constraint "tax_ice_brackets_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."tax_ice_brackets" validate constraint "tax_ice_brackets_created_by_fkey";
+
+alter table "public"."tax_ice_brackets" add constraint "tax_ice_brackets_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."tax_ice_brackets" validate constraint "tax_ice_brackets_updated_by_fkey";
+
+alter table "public"."tax_vehicle_types" add constraint "tax_vehicle_types_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."tax_vehicle_types" validate constraint "tax_vehicle_types_created_by_fkey";
+
+alter table "public"."tax_vehicle_types" add constraint "tax_vehicle_types_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."tax_vehicle_types" validate constraint "tax_vehicle_types_updated_by_fkey";
+
+alter table "public"."transport_rates" add constraint "transport_rates_route_id_fkey" FOREIGN KEY (route_id) REFERENCES public.transport_routes(id) ON DELETE CASCADE not valid;
+
+alter table "public"."transport_rates" validate constraint "transport_rates_route_id_fkey";
+
+alter table "public"."transport_routes" add constraint "transport_routes_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."transport_routes" validate constraint "transport_routes_created_by_fkey";
+
+alter table "public"."transport_routes" add constraint "transport_routes_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) ON DELETE SET NULL not valid;
+
+alter table "public"."transport_routes" validate constraint "transport_routes_updated_by_fkey";
+
+alter table "public"."vehicle_follow_ups" add constraint "vehicle_follow_ups_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_follow_ups" validate constraint "vehicle_follow_ups_created_by_fkey";
+
+alter table "public"."vehicle_follow_ups" add constraint "vehicle_follow_ups_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_follow_ups" validate constraint "vehicle_follow_ups_vehicle_id_fkey";
+
+alter table "public"."vehicle_interests" add constraint "vehicle_interests_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_interests" validate constraint "vehicle_interests_advisor_id_fkey";
+
+alter table "public"."vehicle_interests" add constraint "vehicle_interests_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_interests" validate constraint "vehicle_interests_lead_id_fkey";
+
+alter table "public"."vehicle_interests" add constraint "vehicle_interests_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_interests" validate constraint "vehicle_interests_vehicle_id_fkey";
+
+alter table "public"."vehicle_leads" add constraint "vehicle_leads_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) not valid;
+
+alter table "public"."vehicle_leads" validate constraint "vehicle_leads_lead_id_fkey";
+
+alter table "public"."vehicle_leads" add constraint "vehicle_leads_linked_by_fkey" FOREIGN KEY (linked_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_leads" validate constraint "vehicle_leads_linked_by_fkey";
+
+alter table "public"."vehicle_leads" add constraint "vehicle_leads_unlinked_by_fkey" FOREIGN KEY (unlinked_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_leads" validate constraint "vehicle_leads_unlinked_by_fkey";
+
+alter table "public"."vehicle_leads" add constraint "vehicle_leads_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_leads" validate constraint "vehicle_leads_vehicle_id_fkey";
+
+alter table "public"."vehicle_payments" add constraint "vehicle_payments_confirmed_by_fkey" FOREIGN KEY (confirmed_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_payments" validate constraint "vehicle_payments_confirmed_by_fkey";
+
+alter table "public"."vehicle_payments" add constraint "vehicle_payments_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_payments" validate constraint "vehicle_payments_created_by_fkey";
+
+alter table "public"."vehicle_payments" add constraint "vehicle_payments_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) not valid;
+
+alter table "public"."vehicle_payments" validate constraint "vehicle_payments_lead_id_fkey";
+
+alter table "public"."vehicle_payments" add constraint "vehicle_payments_refunded_by_fkey" FOREIGN KEY (refunded_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_payments" validate constraint "vehicle_payments_refunded_by_fkey";
+
+alter table "public"."vehicle_payments" add constraint "vehicle_payments_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_payments" validate constraint "vehicle_payments_updated_by_fkey";
+
+alter table "public"."vehicle_payments" add constraint "vehicle_payments_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_payments" validate constraint "vehicle_payments_vehicle_id_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_advisor_id_fkey" FOREIGN KEY (advisor_id) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_advisor_id_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_confirmed_by_fkey" FOREIGN KEY (confirmed_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_confirmed_by_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_created_by_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_deposit_payment_id_fkey" FOREIGN KEY (deposit_payment_id) REFERENCES public.vehicle_payments(id) not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_deposit_payment_id_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_lead_id_fkey" FOREIGN KEY (lead_id) REFERENCES public.leads(id) not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_lead_id_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_vehicle_id_fkey";
+
+alter table "public"."vehicle_reservations" add constraint "vehicle_reservations_win_reported_by_fkey" FOREIGN KEY (win_reported_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_reservations" validate constraint "vehicle_reservations_win_reported_by_fkey";
+
+alter table "public"."vehicle_state_history" add constraint "vehicle_state_history_changed_by_fkey" FOREIGN KEY (changed_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_state_history" validate constraint "vehicle_state_history_changed_by_fkey";
+
+alter table "public"."vehicle_state_history" add constraint "vehicle_state_history_from_state_id_fkey" FOREIGN KEY (from_state_id) REFERENCES public.vehicle_states(id) not valid;
+
+alter table "public"."vehicle_state_history" validate constraint "vehicle_state_history_from_state_id_fkey";
+
+alter table "public"."vehicle_state_history" add constraint "vehicle_state_history_to_state_id_fkey" FOREIGN KEY (to_state_id) REFERENCES public.vehicle_states(id) not valid;
+
+alter table "public"."vehicle_state_history" validate constraint "vehicle_state_history_to_state_id_fkey";
+
+alter table "public"."vehicle_state_history" add constraint "vehicle_state_history_vehicle_id_fkey" FOREIGN KEY (vehicle_id) REFERENCES public.vehicles(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_state_history" validate constraint "vehicle_state_history_vehicle_id_fkey";
+
+alter table "public"."vehicle_state_transitions" add constraint "vehicle_state_transitions_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_state_transitions" validate constraint "vehicle_state_transitions_created_by_fkey";
+
+alter table "public"."vehicle_state_transitions" add constraint "vehicle_state_transitions_from_state_id_fkey" FOREIGN KEY (from_state_id) REFERENCES public.vehicle_states(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_state_transitions" validate constraint "vehicle_state_transitions_from_state_id_fkey";
+
+alter table "public"."vehicle_state_transitions" add constraint "vehicle_state_transitions_to_state_id_fkey" FOREIGN KEY (to_state_id) REFERENCES public.vehicle_states(id) ON DELETE CASCADE not valid;
+
+alter table "public"."vehicle_state_transitions" validate constraint "vehicle_state_transitions_to_state_id_fkey";
+
+alter table "public"."vehicle_states" add constraint "vehicle_states_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_states" validate constraint "vehicle_states_created_by_fkey";
+
+alter table "public"."vehicle_states" add constraint "vehicle_states_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicle_states" validate constraint "vehicle_states_updated_by_fkey";
+
+alter table "public"."vehicles" add constraint "vehicles_auction_auto_state_fk" FOREIGN KEY (auction_auto_state_id) REFERENCES public.vehicle_states(id) ON DELETE RESTRICT not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_auction_auto_state_fk";
+
+alter table "public"."vehicles" add constraint "vehicles_created_by_fkey" FOREIGN KEY (created_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_created_by_fkey";
+
+alter table "public"."vehicles" add constraint "vehicles_current_lead_fk" FOREIGN KEY (current_lead_id) REFERENCES public.leads(id) not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_current_lead_fk";
+
+alter table "public"."vehicles" add constraint "vehicles_current_state_fk" FOREIGN KEY (current_state_id) REFERENCES public.vehicle_states(id) not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_current_state_fk";
+
+alter table "public"."vehicles" add constraint "vehicles_deleted_by_fkey" FOREIGN KEY (deleted_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_deleted_by_fkey";
+
+alter table "public"."vehicles" add constraint "vehicles_port_id_fkey" FOREIGN KEY (port_id) REFERENCES public.ports(id) ON DELETE SET NULL not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_port_id_fkey";
+
+alter table "public"."vehicles" add constraint "vehicles_updated_by_fkey" FOREIGN KEY (updated_by) REFERENCES public.profiles(id) not valid;
+
+alter table "public"."vehicles" validate constraint "vehicles_updated_by_fkey";
+
+set check_function_bodies = off;
+
+CREATE OR REPLACE FUNCTION public.create_lead(p_full_name text, p_primary_phone text, p_type public.lead_type DEFAULT 'lead'::public.lead_type, p_address text DEFAULT NULL::text, p_age integer DEFAULT NULL::integer, p_notes text DEFAULT NULL::text, p_city text DEFAULT NULL::text, p_country text DEFAULT 'Bolivia'::text, p_gender text DEFAULT NULL::text, p_origin text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+AS $function$
+declare
+  v_caller   uuid := auth.uid();
+  v_caller_p public.profiles;
+  v_existing public.leads;
+  v_new_lead public.leads;
+begin
+  if v_caller is null then raise exception 'No autenticado'; end if;
+  select * into v_caller_p from public.profiles where id = v_caller;
+  if not found then raise exception 'Perfil no encontrado'; end if;
+  if coalesce(v_caller_p.is_blocked, false) then raise exception 'Usuario bloqueado'; end if;
+  if v_caller_p.role not in ('advisor','admin','owner') then raise exception 'Sin permisos'; end if;
+
+  if p_origin is not null and p_origin not in
+     ('facebook','instagram','tiktok','x','whatsapp','youtube','referido','paracaidista') then
+    raise exception 'Origen inválido: %', p_origin;
+  end if;
+
+  select * into v_existing from public.leads
+   where primary_phone = p_primary_phone and deleted_at is null limit 1;
+  if found then return public.notify_duplicate_lead_attempt(v_existing.id, v_caller); end if;
+
+  begin
+    insert into public.leads
+      (full_name, primary_phone, type, address, age, notes, city, country, gender, origin, created_by)
+    values
+      (p_full_name, p_primary_phone, p_type, p_address, p_age, p_notes, p_city, p_country, p_gender,
+       p_origin::public.lead_origin, v_caller)
+    returning * into v_new_lead;
+  exception when unique_violation then
+    select * into v_existing from public.leads
+     where primary_phone = p_primary_phone and deleted_at is null limit 1;
+    return public.notify_duplicate_lead_attempt(v_existing.id, v_caller);
+  end;
+
+  return jsonb_build_object('success', true,
+    'lead', to_jsonb(v_new_lead) - 'portal_password_hash' - 'portal_password_expires_at');
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.create_reservation(p_vehicle_id uuid, p_lead_id uuid, p_deposit_usd numeric DEFAULT NULL::numeric, p_deposit_bob numeric DEFAULT NULL::numeric, p_method public.payment_method DEFAULT 'cash'::public.payment_method, p_reference text DEFAULT NULL::text, p_notes text DEFAULT NULL::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+AS $function$
+declare v_caller uuid := auth.uid(); v_id uuid;
+begin
+  if v_caller is null then raise exception 'No autenticado'; end if;
+  if not public.can_access_lead(p_lead_id) then raise exception 'Sin acceso a este lead'; end if;
+  if exists (select 1 from public.vehicle_reservations
+             where vehicle_id = p_vehicle_id and status = 'confirmed') then
+    raise exception 'El vehículo ya tiene una reserva confirmada';
+  end if;
+
+  begin
+    insert into public.vehicle_reservations
+      (vehicle_id, lead_id, advisor_id, deposit_amount_usd, deposit_amount_bob,
+       deposit_method, deposit_reference, deposit_paid_at, notes, created_by)
+    values
+      (p_vehicle_id, p_lead_id, v_caller, p_deposit_usd, p_deposit_bob,
+       p_method, p_reference,
+       case when p_deposit_usd is not null or p_deposit_bob is not null then now() end,
+       p_notes, v_caller)
+    returning id into v_id;
+  exception when unique_violation then
+    raise exception 'Este cliente ya tiene una reserva pendiente para este vehículo';
+  end;
+
+  return v_id;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.set_payment_refund(p_payment_id uuid, p_refund_status text, p_amount_usd numeric DEFAULT NULL::numeric, p_amount_bob numeric DEFAULT NULL::numeric, p_method public.payment_method DEFAULT NULL::public.payment_method, p_reference text DEFAULT NULL::text, p_reason text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+AS $function$
+declare v_pay public.vehicle_payments;
+begin
+  if public.get_my_role() not in ('admin','owner') then
+    raise exception 'Solo admin/owner puede gestionar devoluciones';
+  end if;
+  if p_refund_status not in ('none','pending','partial','refunded','forfeited') then
+    raise exception 'Estado de devolución inválido: %', p_refund_status;
+  end if;
+
+  select * into v_pay from public.vehicle_payments where id = p_payment_id and deleted_at is null;
+  if not found then raise exception 'Pago no encontrado'; end if;
+
+  update public.vehicle_payments set
+    refund_status     = p_refund_status,
+    refund_amount_usd = case when p_refund_status='refunded' then coalesce(p_amount_usd, amount_usd)
+                             when p_refund_status='partial'  then p_amount_usd else null end,
+    refund_amount_bob = case when p_refund_status='refunded' then coalesce(p_amount_bob, amount_bob)
+                             when p_refund_status='partial'  then p_amount_bob else null end,
+    refund_method     = case when p_refund_status in ('partial','refunded','forfeited') then p_method    else null end,
+    refund_reference  = case when p_refund_status in ('partial','refunded','forfeited') then p_reference else null end,
+    refund_reason     = p_reason,
+    refunded_by       = case when p_refund_status in ('partial','refunded','forfeited') then auth.uid() else null end,
+    refunded_at       = case when p_refund_status in ('partial','refunded','forfeited') then now()      else null end,
+    updated_by        = auth.uid()
+  where id = p_payment_id;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.set_user_role(p_user_id uuid, p_role public.user_role)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+AS $function$
+declare
+  v_caller_role user_role := public.get_my_role();
+  v_old_role    user_role;
+begin
+  select role into v_old_role from public.profiles where id = p_user_id;
+  if not found then raise exception 'Usuario no encontrado'; end if;
+  if p_user_id = auth.uid() then raise exception 'No puedes cambiar tu propio rol'; end if;
+  if v_caller_role = 'admin' and (v_old_role = 'owner' or p_role = 'owner') then
+    raise exception 'Un admin no puede asignar ni quitar el rol owner';
+  end if;
+  if v_caller_role not in ('admin', 'owner') then raise exception 'Sin permisos'; end if;
+
+  update public.profiles set role = p_role where id = p_user_id;
+
+  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)
+  values ('user_role_changed', auth.uid(), 'profiles', p_user_id,
+          jsonb_build_object('role', v_old_role), jsonb_build_object('role', p_role));
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.get_my_role()
+ RETURNS public.user_role
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+AS $function$
+  select role from public.profiles where id = auth.uid();
+$function$
+;
+
+create or replace view "public"."leads_safe" as  SELECT id,
+    full_name,
+    public.get_lead_phone(id) AS primary_phone,
+    (EXISTS ( SELECT 1
+           FROM public.lead_advisors la
+          WHERE ((la.lead_id = l.id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL)))) AS phone_visible,
+    type,
+    address,
+    age,
+    notes,
+    created_by,
+    last_follow_up_at,
+    created_at,
+    updated_at,
+    creator_seq,
+    city,
+    country,
+    gender,
+    origin
+   FROM public.leads l
+  WHERE (deleted_at IS NULL);
+
+
+CREATE OR REPLACE FUNCTION public.search_leads(p_q text, p_limit integer DEFAULT 20)
+ RETURNS SETOF public.leads_safe
+ LANGUAGE sql
+ STABLE
+AS $function$
+  select *
+  from public.leads_safe
+  where p_q is not null and btrim(p_q) <> ''
+    and (
+      public.f_unaccent(lower("full_name"))            like '%' || public.f_unaccent(lower(p_q)) || '%'
+      or public.f_unaccent(lower(coalesce("city",''))) like '%' || public.f_unaccent(lower(p_q)) || '%'
+    )
+  order by "full_name"
+  limit greatest(1, least(coalesce(p_limit, 20), 100));
+$function$
+;
+
+
+  create policy "app_settings: owner editar"
+  on "public"."app_settings"
+  as permissive
+  for update
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role))
+with check ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "audit_logs: admin lee no-owner"
+  on "public"."audit_logs"
+  as permissive
+  for select
+  to authenticated
+using (((public.get_my_role() = 'admin'::public.user_role) AND ((actor_id IS NULL) OR (NOT (EXISTS ( SELECT 1
+   FROM public.profiles p
+  WHERE ((p.id = audit_logs.actor_id) AND (p.role = 'owner'::public.user_role))))))));
+
+
+
+  create policy "audit_logs: solo owner lee"
+  on "public"."audit_logs"
+  as permissive
+  for select
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "catalog_categories: admin/owner gestionar"
+  on "public"."catalog_categories"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "catalog_vehicle_images: admin/owner gestionar"
+  on "public"."catalog_vehicle_images"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "catalog_vehicles: admin/owner gestionar"
+  on "public"."catalog_vehicles"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "contact_categories: admin/owner"
+  on "public"."contact_categories"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "contact_companies: editar"
+  on "public"."contact_companies"
+  as permissive
+  for update
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))))
+with check (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
+
+
+
+  create policy "contact_companies: eliminar"
+  on "public"."contact_companies"
+  as permissive
+  for delete
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
+
+
+
+  create policy "contact_companies: insertar"
+  on "public"."contact_companies"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) AND (owner_id = auth.uid()) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM public.profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+
+
+  create policy "contact_companies: leer"
+  on "public"."contact_companies"
+  as permissive
+  for select
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
+
+
+
+  create policy "ccc: acceso"
+  on "public"."contact_company_categories"
+  as permissive
+  for all
+  to authenticated
+using (public.can_access_contact_company(company_id))
+with check (public.can_access_contact_company(company_id));
+
+
+
+  create policy "contact_people: acceso"
+  on "public"."contact_people"
+  as permissive
+  for all
+  to authenticated
+using (public.can_access_contact_company(company_id))
+with check (public.can_access_contact_company(company_id));
+
+
+
+  create policy "cpc: acceso"
+  on "public"."contact_person_categories"
+  as permissive
+  for all
+  to authenticated
+using (public.can_access_contact_person(person_id))
+with check (public.can_access_contact_person(person_id));
+
+
+
+  create policy "event_recipients: eliminar"
+  on "public"."event_recipients"
+  as permissive
+  for delete
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.is_event_creator(event_id)));
+
+
+
+  create policy "event_recipients: insertar"
+  on "public"."event_recipients"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.is_event_creator(event_id)));
+
+
+
+  create policy "event_recipients: leer"
+  on "public"."event_recipients"
+  as permissive
+  for select
+  to authenticated
+using (((advisor_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.is_event_creator(event_id)));
+
+
+
+  create policy "events: editar"
+  on "public"."events"
+  as permissive
+  for update
+  to authenticated
+using (((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "events: eliminar"
+  on "public"."events"
+  as permissive
+  for delete
+  to authenticated
+using (((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "events: insertar"
+  on "public"."events"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (created_by = auth.uid()) AND (NOT ( SELECT profiles.is_blocked
+   FROM public.profiles
+  WHERE (profiles.id = auth.uid())))));
+
+
+
+  create policy "events: leer"
+  on "public"."events"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (visibility = 'public'::public.event_visibility) OR ((visibility = 'selected'::public.event_visibility) AND public.is_event_recipient(id)))));
+
+
+
+  create policy "follow_ups: editar"
+  on "public"."follow_ups"
+  as permissive
+  for update
+  to authenticated
+using (((deleted_at IS NULL) AND ((advisor_id = auth.uid()) OR public.is_lead_owner(lead_id) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))))
+with check (((advisor_id = auth.uid()) OR public.is_lead_owner(lead_id) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "follow_ups: eliminar"
+  on "public"."follow_ups"
+  as permissive
+  for delete
+  to authenticated
+using (((advisor_id = auth.uid()) OR public.is_lead_owner(lead_id) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "follow_ups: insertar"
+  on "public"."follow_ups"
+  as permissive
+  for insert
+  to authenticated
+with check ((public.can_access_lead(lead_id) AND (advisor_id = auth.uid())));
+
+
+
+  create policy "follow_ups: leer"
+  on "public"."follow_ups"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND public.can_access_lead(lead_id) AND ((advisor_id = auth.uid()) OR (visibility = 'public'::public.follow_up_visibility) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))));
+
+
+
+  create policy "help_links: editar"
+  on "public"."help_links"
+  as permissive
+  for update
+  to authenticated
+using ((((owner_id IS NULL) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))) OR (owner_id = auth.uid())))
+with check ((((owner_id IS NULL) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))) OR (owner_id = auth.uid())));
+
+
+
+  create policy "help_links: eliminar"
+  on "public"."help_links"
+  as permissive
+  for delete
+  to authenticated
+using ((((owner_id IS NULL) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))) OR (owner_id = auth.uid())));
+
+
+
+  create policy "help_links: insertar"
+  on "public"."help_links"
+  as permissive
+  for insert
+  to authenticated
+with check ((((owner_id IS NULL) AND (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))) OR (owner_id = auth.uid())));
+
+
+
+  create policy "lead_advisors: admin/owner gestionar"
+  on "public"."lead_advisors"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "lead_advisors: leer"
+  on "public"."lead_advisors"
+  as permissive
+  for select
+  to authenticated
+using (((advisor_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.is_lead_owner(lead_id)));
+
+
+
+  create policy "lead_phones: editar con acceso"
+  on "public"."lead_phones"
+  as permissive
+  for update
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (EXISTS ( SELECT 1
+   FROM public.lead_advisors la
+  WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL))))));
+
+
+
+  create policy "lead_phones: eliminar admin/owner"
+  on "public"."lead_phones"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "lead_phones: insertar con acceso"
+  on "public"."lead_phones"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (EXISTS ( SELECT 1
+   FROM public.lead_advisors la
+  WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL))))));
+
+
+
+  create policy "lead_phones: leer con acceso activo"
+  on "public"."lead_phones"
+  as permissive
+  for select
+  to authenticated
+using ((EXISTS ( SELECT 1
+   FROM public.lead_advisors la
+  WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL)))));
+
+
+
+  create policy "lead_tag_assignments: eliminar"
+  on "public"."lead_tag_assignments"
+  as permissive
+  for delete
+  to authenticated
+using ((EXISTS ( SELECT 1
+   FROM public.lead_tags t
+  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))));
+
+
+
+  create policy "lead_tag_assignments: insertar"
+  on "public"."lead_tag_assignments"
+  as permissive
+  for insert
+  to authenticated
+with check (((EXISTS ( SELECT 1
+   FROM public.lead_tags t
+  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))) AND public.can_access_lead(lead_id)));
+
+
+
+  create policy "lead_tag_assignments: leer"
+  on "public"."lead_tag_assignments"
+  as permissive
+  for select
+  to authenticated
+using ((EXISTS ( SELECT 1
+   FROM public.lead_tags t
+  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))));
+
+
+
+  create policy "lead_tags: insertar propias"
+  on "public"."lead_tags"
+  as permissive
+  for insert
+  to authenticated
+with check (((owner_id = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM public.profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+
+
+  create policy "leads: admin/owner eliminar"
+  on "public"."leads"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "leads: editar"
+  on "public"."leads"
+  as permissive
+  for update
+  to authenticated
+using (((deleted_at IS NULL) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (created_by = auth.uid()) OR public.can_access_lead(id))));
+
+
+
+  create policy "leads: insertar"
+  on "public"."leads"
+  as permissive
+  for insert
+  to authenticated
+with check (((created_by = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM public.profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+
+
+  create policy "leads: leer"
+  on "public"."leads"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (created_by = auth.uid()) OR public.can_access_lead(id))));
+
+
+
+  create policy "opportunities: editar"
+  on "public"."opportunities"
+  as permissive
+  for update
+  to authenticated
+using (((deleted_at IS NULL) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid()))))
+with check (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid())));
+
+
+
+  create policy "opportunities: eliminar"
+  on "public"."opportunities"
+  as permissive
+  for delete
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid())));
+
+
+
+  create policy "opportunities: insertar"
+  on "public"."opportunities"
+  as permissive
+  for insert
+  to authenticated
+with check (((advisor_id = auth.uid()) AND public.can_access_lead(lead_id)));
+
+
+
+  create policy "opportunities: leer"
+  on "public"."opportunities"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid()) OR public.can_access_lead(lead_id))));
+
+
+
+  create policy "osh: leer"
+  on "public"."opportunity_state_history"
+  as permissive
+  for select
+  to authenticated
+using ((EXISTS ( SELECT 1
+   FROM public.opportunities o
+  WHERE ((o.id = opportunity_state_history.opportunity_id) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.can_access_lead(o.lead_id))))));
+
+
+
+  create policy "pipeline_stages: dueño gestionar"
+  on "public"."pipeline_stages"
+  as permissive
+  for all
+  to authenticated
+using (public.owns_pipeline(pipeline_id))
+with check (public.owns_pipeline(pipeline_id));
+
+
+
+  create policy "pipeline_transitions: dueño gestionar"
+  on "public"."pipeline_transitions"
+  as permissive
+  for all
+  to authenticated
+using (public.owns_pipeline(pipeline_id))
+with check (public.owns_pipeline(pipeline_id));
+
+
+
+  create policy "pipelines: dueño insertar"
+  on "public"."pipelines"
+  as permissive
+  for insert
+  to authenticated
+with check (((owner_id = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM public.profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+
+
+  create policy "ports: admin/owner gestionar"
+  on "public"."ports"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "profiles: admin editar"
+  on "public"."profiles"
+  as permissive
+  for update
+  to authenticated
+using (((public.get_my_role() = 'admin'::public.user_role) AND (id <> auth.uid()) AND (role <> 'owner'::public.user_role)))
+with check ((role <> 'owner'::public.user_role));
+
+
+
+  create policy "profiles: editar propio"
+  on "public"."profiles"
+  as permissive
+  for update
+  to authenticated
+using ((id = auth.uid()))
+with check (((id = auth.uid()) AND (role = ( SELECT profiles_1.role
+   FROM public.profiles profiles_1
+  WHERE (profiles_1.id = auth.uid()))) AND (is_blocked = ( SELECT profiles_1.is_blocked
+   FROM public.profiles profiles_1
+  WHERE (profiles_1.id = auth.uid())))));
+
+
+
+  create policy "profiles: owner editar"
+  on "public"."profiles"
+  as permissive
+  for update
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "profiles: owner eliminar"
+  on "public"."profiles"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "quote_attachments: editar admin/owner"
+  on "public"."quote_attachments"
+  as permissive
+  for update
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "quote_attachments: eliminar admin/owner"
+  on "public"."quote_attachments"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "quote_attachments: subir autenticado"
+  on "public"."quote_attachments"
+  as permissive
+  for insert
+  to authenticated
+with check (((uploaded_by = auth.uid()) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM public.profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+
+
+  create policy "quote_comments: editar"
+  on "public"."quote_comments"
+  as permissive
+  for update
+  to authenticated
+using (((author_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))))
+with check (((author_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "quote_comments: eliminar"
+  on "public"."quote_comments"
+  as permissive
+  for delete
+  to authenticated
+using (((author_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "quote_comments: insertar"
+  on "public"."quote_comments"
+  as permissive
+  for insert
+  to authenticated
+with check (((author_id = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM public.profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+
+
+  create policy "quote_reports: eliminar admin/owner"
+  on "public"."quote_reports"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "quote_reports: insertar propio"
+  on "public"."quote_reports"
+  as permissive
+  for insert
+  to authenticated
+with check (((reporter_id = auth.uid()) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM public.profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+
+
+  create policy "quote_reports: leer"
+  on "public"."quote_reports"
+  as permissive
+  for select
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (reporter_id = auth.uid())));
+
+
+
+  create policy "quotes: editar"
+  on "public"."quotes"
+  as permissive
+  for update
+  to authenticated
+using (((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "quotes: insertar"
+  on "public"."quotes"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (created_by = auth.uid())));
+
+
+
+  create policy "sales: editar"
+  on "public"."sales"
+  as permissive
+  for update
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "sales: eliminar"
+  on "public"."sales"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "sales: insertar"
+  on "public"."sales"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) AND (created_by = auth.uid())));
+
+
+
+  create policy "sales: leer"
+  on "public"."sales"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid()) OR public.can_access_lead(lead_id))));
+
+
+
+  create policy "tax_ice_brackets: gestionar"
+  on "public"."tax_ice_brackets"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "tax_vehicle_types: gestionar"
+  on "public"."tax_vehicle_types"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "transport_rates: gestionar"
+  on "public"."transport_rates"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "transport_routes: gestionar"
+  on "public"."transport_routes"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "vehicle_follow_ups: editar"
+  on "public"."vehicle_follow_ups"
+  as permissive
+  for update
+  to authenticated
+using (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))));
+
+
+
+  create policy "vehicle_follow_ups: eliminar"
+  on "public"."vehicle_follow_ups"
+  as permissive
+  for delete
+  to authenticated
+using (((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "vehicle_follow_ups: insertar"
+  on "public"."vehicle_follow_ups"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (created_by = auth.uid())));
+
+
+
+  create policy "vehicle_follow_ups: leer"
+  on "public"."vehicle_follow_ups"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (visibility = 'public'::public.follow_up_visibility) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))));
+
+
+
+  create policy "vehicle_interests: editar"
+  on "public"."vehicle_interests"
+  as permissive
+  for update
+  to authenticated
+using (((advisor_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "vehicle_interests: eliminar"
+  on "public"."vehicle_interests"
+  as permissive
+  for delete
+  to authenticated
+using (((advisor_id = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "vehicle_interests: insertar"
+  on "public"."vehicle_interests"
+  as permissive
+  for insert
+  to authenticated
+with check (((advisor_id = auth.uid()) AND public.can_access_lead(lead_id)));
+
+
+
+  create policy "vehicle_interests: leer"
+  on "public"."vehicle_interests"
+  as permissive
+  for select
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid()) OR public.can_access_lead(lead_id)));
+
+
+
+  create policy "vehicle_leads: admin/owner gestionar"
+  on "public"."vehicle_leads"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))
+with check ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])));
+
+
+
+  create policy "vehicle_leads: leer"
+  on "public"."vehicle_leads"
+  as permissive
+  for select
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.can_access_lead(lead_id)));
+
+
+
+  create policy "vehicle_payments: editar solo owner"
+  on "public"."vehicle_payments"
+  as permissive
+  for update
+  to authenticated
+using (((deleted_at IS NULL) AND (public.get_my_role() = 'owner'::public.user_role)))
+with check ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "vehicle_payments: eliminar solo owner"
+  on "public"."vehicle_payments"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "vehicle_payments: insertar solo owner"
+  on "public"."vehicle_payments"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = 'owner'::public.user_role) AND (created_by = auth.uid())));
+
+
+
+  create policy "vehicle_payments: leer"
+  on "public"."vehicle_payments"
+  as permissive
+  for select
+  to authenticated
+using (((deleted_at IS NULL) AND ((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR public.can_access_lead(lead_id))));
+
+
+
+  create policy "vr: editar"
+  on "public"."vehicle_reservations"
+  as permissive
+  for update
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid())));
+
+
+
+  create policy "vr: eliminar"
+  on "public"."vehicle_reservations"
+  as permissive
+  for delete
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid())));
+
+
+
+  create policy "vr: insertar"
+  on "public"."vehicle_reservations"
+  as permissive
+  for insert
+  to authenticated
+with check (((advisor_id = auth.uid()) AND public.can_access_lead(lead_id)));
+
+
+
+  create policy "vr: leer"
+  on "public"."vehicle_reservations"
+  as permissive
+  for select
+  to authenticated
+using (((public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])) OR (advisor_id = auth.uid()) OR public.can_access_lead(lead_id)));
+
+
+
+  create policy "vehicle_state_transitions: owner CRUD"
+  on "public"."vehicle_state_transitions"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role))
+with check ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "vehicle_states: owner CRUD"
+  on "public"."vehicle_states"
+  as permissive
+  for all
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role))
+with check ((public.get_my_role() = 'owner'::public.user_role));
+
+
+
+  create policy "vehicles: editar"
+  on "public"."vehicles"
+  as permissive
+  for update
+  to authenticated
+using (((deleted_at IS NULL) AND (NOT ( SELECT profiles.is_blocked
+   FROM public.profiles
+  WHERE (profiles.id = auth.uid()))) AND ((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])))))
+with check (((created_by = auth.uid()) OR (public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "vehicles: insertar"
+  on "public"."vehicles"
+  as permissive
+  for insert
+  to authenticated
+with check (((public.get_my_role() = ANY (ARRAY['advisor'::public.user_role, 'admin'::public.user_role, 'owner'::public.user_role])) AND (NOT ( SELECT profiles.is_blocked
+   FROM public.profiles
+  WHERE (profiles.id = auth.uid()))) AND (created_by = auth.uid())));
+
+
+
+  create policy "vehicles: owner eliminar"
+  on "public"."vehicles"
+  as permissive
+  for delete
+  to authenticated
+using ((public.get_my_role() = 'owner'::public.user_role));
+
+
+CREATE TRIGGER trg_app_settings_upd BEFORE UPDATE ON public.app_settings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_catalog_categories_upd BEFORE UPDATE ON public.catalog_categories FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_catalog_custom_fields_default BEFORE INSERT OR UPDATE ON public.catalog_vehicles FOR EACH ROW EXECUTE FUNCTION public.normalize_catalog_custom_fields();
+
+CREATE TRIGGER trg_catalog_vehicles_upd BEFORE UPDATE ON public.catalog_vehicles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_contact_categories_upd BEFORE UPDATE ON public.contact_categories FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_contact_companies_upd BEFORE UPDATE ON public.contact_companies FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_contact_people_upd BEFORE UPDATE ON public.contact_people FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_events_upd BEFORE UPDATE ON public.events FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_follow_up_inserted AFTER INSERT ON public.follow_ups FOR EACH ROW EXECUTE FUNCTION public.update_last_follow_up();
+
+CREATE TRIGGER trg_follow_ups_upd BEFORE UPDATE ON public.follow_ups FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_help_links_upd BEFORE UPDATE ON public.help_links FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_log_tag_assignments AFTER INSERT OR DELETE ON public.lead_tag_assignments FOR EACH ROW EXECUTE FUNCTION public.log_tag_assignment_changes();
+
+CREATE TRIGGER trg_lead_tags_upd BEFORE UPDATE ON public.lead_tags FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_log_tags AFTER INSERT OR DELETE OR UPDATE ON public.lead_tags FOR EACH ROW EXECUTE FUNCTION public.log_tag_changes();
+
+CREATE TRIGGER trg_assign_creator_seq BEFORE INSERT ON public.leads FOR EACH ROW EXECUTE FUNCTION public.assign_creator_seq();
+
+CREATE TRIGGER trg_create_lead_opportunity AFTER INSERT ON public.leads FOR EACH ROW EXECUTE FUNCTION public.create_lead_opportunity();
+
+CREATE TRIGGER trg_create_lead_owner_advisor AFTER INSERT ON public.leads FOR EACH ROW EXECUTE FUNCTION public.create_lead_owner_advisor();
+
+CREATE TRIGGER trg_leads_upd BEFORE UPDATE ON public.leads FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_log_leads AFTER INSERT OR UPDATE ON public.leads FOR EACH ROW EXECUTE FUNCTION public.log_lead_changes();
+
+CREATE TRIGGER trg_prepare_lead BEFORE INSERT ON public.leads FOR EACH ROW EXECUTE FUNCTION public.prepare_lead();
+
+CREATE TRIGGER trg_opportunities_upd BEFORE UPDATE ON public.opportunities FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_pipeline_stages_upd BEFORE UPDATE ON public.pipeline_stages FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_pipelines_upd BEFORE UPDATE ON public.pipelines FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_ports_upd BEFORE UPDATE ON public.ports FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_profiles_upd BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_seed_pipeline_on_profile AFTER INSERT ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.seed_pipeline_on_profile();
+
+CREATE TRIGGER trg_qcom_set_author BEFORE INSERT ON public.quote_comments FOR EACH ROW EXECUTE FUNCTION public.set_comment_author();
+
+CREATE TRIGGER trg_qcom_upd BEFORE UPDATE ON public.quote_comments FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_qfav_count AFTER INSERT OR DELETE ON public.quote_favorites FOR EACH ROW EXECUTE FUNCTION public.tg_quote_favorites_count();
+
+CREATE TRIGGER trg_qrep_apply AFTER INSERT OR DELETE ON public.quote_reports FOR EACH ROW EXECUTE FUNCTION public.tg_quote_reports_apply();
+
+CREATE TRIGGER trg_log_quotes AFTER INSERT OR UPDATE ON public.quotes FOR EACH ROW EXECUTE FUNCTION public.log_quote_changes();
+
+CREATE TRIGGER trg_quotes_upd BEFORE UPDATE ON public.quotes FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_sales_upd BEFORE UPDATE ON public.sales FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_tax_ice_brackets_upd BEFORE UPDATE ON public.tax_ice_brackets FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_tax_vehicle_types_upd BEFORE UPDATE ON public.tax_vehicle_types FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_transport_rates_upd BEFORE UPDATE ON public.transport_rates FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_transport_routes_upd BEFORE UPDATE ON public.transport_routes FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_vfu_upd BEFORE UPDATE ON public.vehicle_follow_ups FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_vi_upd BEFORE UPDATE ON public.vehicle_interests FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_log_payments AFTER INSERT OR UPDATE ON public.vehicle_payments FOR EACH ROW EXECUTE FUNCTION public.log_payment_changes();
+
+CREATE TRIGGER trg_payments_upd BEFORE UPDATE ON public.vehicle_payments FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_vr_upd BEFORE UPDATE ON public.vehicle_reservations FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_vehicle_states_upd BEFORE UPDATE ON public.vehicle_states FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_log_vehicles AFTER INSERT OR UPDATE ON public.vehicles FOR EACH ROW EXECUTE FUNCTION public.log_vehicle_changes();
+
+CREATE TRIGGER trg_vehicles_upd BEFORE UPDATE ON public.vehicles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
 CREATE TRIGGER trg_block_signup_when_closed BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.block_signup_when_closed();
 
 CREATE TRIGGER trg_on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
