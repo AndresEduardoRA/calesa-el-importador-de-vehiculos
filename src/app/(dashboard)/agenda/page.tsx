@@ -1,29 +1,16 @@
-import { CalendarClock, MapPin } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card, EmptyState } from "@/components/ui/ui";
 import { PaginationBar } from "@/components/ui/pagination";
 import { NewEventForm } from "@/features/agenda/components/agenda-parts";
-import { createEvent, setEventStatus } from "../../../features/agenda/actions";
-import { fmtDateTime } from "@/lib/utils";
-import type { EventRow, EventVisibility, Profile } from "@/types/database";
-import { EventActions } from "@/features/agenda/components/event-actions";
+import { createEvent } from "../../../features/agenda/actions";
+import type { EventRow, Profile } from "@/types/database";
+import { EventCard } from "@/features/agenda/components/event-card";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 20;
-
-const statusLabel: Record<string, string> = {
-  pending: "Pendiente",
-  completed: "Completado",
-  cancelled: "Cancelado",
-};
-
-const visibilityLabel: Record<EventVisibility, string> = {
-  private: "Privado",
-  public: "Todos",
-  selected: "Seleccionados",
-};
 
 export default async function AgendaPage({
   searchParams,
@@ -119,38 +106,5 @@ export default async function AgendaPage({
         </section>
       )}
     </div>
-  );
-}
-
-function EventCard({ event, dim }: { event: EventRow; dim?: boolean }) {
-  return (
-    <Card className={`flex items-start justify-between gap-4 p-4 ${dim ? "opacity-70" : ""}`}>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <p className="font-semibold">{event.title}</p>
-          {event.status !== "pending" && (
-            <span className="badge text-xs">{statusLabel[event.status]}</span>
-          )}
-          <span className="badge text-xs">{visibilityLabel[event.visibility ?? "private"]}</span>
-        </div>
-        <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
-          <CalendarClock size={13} /> {fmtDateTime(event.starts_at)}
-          {event.ends_at && <> – {fmtDateTime(event.ends_at)}</>}
-        </p>
-        {event.location && (
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--color-ink-faint)]">
-            <MapPin size={13} /> {event.location}
-          </p>
-        )}
-        {event.description && (
-          <p className="mt-2 text-sm text-[var(--color-ink-soft)]">{event.description}</p>
-        )}
-      </div>
-      <EventActions
-        id={event.id}
-        status={event.status}
-        onStatus={setEventStatus}
-      />
-    </Card>
   );
 }

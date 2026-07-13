@@ -5,9 +5,8 @@ import { useRouter } from "next/navigation";
 import { Plus, Loader2, Check, X } from "lucide-react";
 import { Field } from "@/components/ui/ui";
 import { Modal } from "@/components/ui/modal";
-import { ActionResult } from "../types";
+import { ActionResult } from "../../types";
 
-// type ActionResult = { ok?: boolean; error?: string };
 type EventVisibility = "private" | "public" | "selected";
 
 export function NewEventForm({
@@ -105,47 +104,3 @@ export function NewEventForm({
   );
 }
 
-// export function EventActions({
-//   id,
-//   status,
-//   onStatus,
-// }: {
-//   id: string;
-//   status: string;
-//   onStatus: (id: string, status: "pending" | "completed" | "cancelled") => Promise<ActionResult>;
-// }) {
-//   const router = useRouter();
-//   const [busy, setBusy] = useState(false);
-
-//   async function go(fn: () => Promise<ActionResult>) {
-//     setBusy(true);
-//     await fn();
-//     setBusy(false);
-//     router.refresh();
-//   }
-
-//   return (
-//     <div className="flex items-center gap-1">
-//       {status !== "completed" && (
-//         <button
-//           onClick={() => go(() => onStatus(id, "completed"))}
-//           disabled={busy}
-//           title="Marcar completado"
-//           className="rounded p-1.5 text-(--color-ink-faint) hover:bg-(--color-pine-soft) hover:text-pine"
-//         >
-//           <Check size={15} />
-//         </button>
-//       )}
-//       {status !== "cancelled" && (
-//         <button
-//           onClick={() => go(() => onStatus(id, "cancelled"))}
-//           disabled={busy}
-//           title="Cancelar"
-//           className="rounded p-1.5 text-(--color-ink-faint) hover:bg-(--color-surface-2)"
-//         >
-//           <X size={15} />
-//         </button>
-//       )}
-//     </div>
-//   );
-// }

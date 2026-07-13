@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ActionResult } from "../types";
+import { ActionResult } from "../../types";
 
 export function EventActions({
   id,
