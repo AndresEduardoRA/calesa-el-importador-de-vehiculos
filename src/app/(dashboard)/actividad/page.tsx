@@ -4,13 +4,13 @@ import { requireRole } from "@/lib/auth";
 import { PageHeader, Card, EmptyState } from "@/components/ui/ui";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PaginationBar } from "@/components/ui/pagination";
-import { AuditActionSelect, ACTION_LABELS } from "@/features/actividad/components/audit-action-select";
 import { fmtDateTime, normalizeSearch } from "@/lib/utils";
-import type { AuditLog, LogAction } from "@/types/database";
+import type { AuditLog } from "@/types/database";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableHeadRow, TableRow } from "@/components/ui/table";
 
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 10;
 const SEARCH_CAP = 500;
 
 type AuditLogRow = AuditLog & {
@@ -50,25 +50,6 @@ function summarize(row: AuditLog): string {
   const idKey = IDENTIFYING_KEYS.find((k) => data[k] != null);
   if (idKey) return String(data[idKey]);
   return Object.keys(data).slice(0, 3).join(", ") || "—";
-}
-
-function actionStyle(action: LogAction): React.CSSProperties {
-  if (
-    action.endsWith("_created") ||
-    action.endsWith("_linked") ||
-    action === "login"
-  ) {
-    return { background: "var(--color-pine)", color: "#fff", borderColor: "transparent" };
-  }
-  if (
-    action.endsWith("_deleted") ||
-    action.endsWith("_unlinked") ||
-    action === "user_blocked" ||
-    action === "logout"
-  ) {
-    return { background: "var(--color-rust)", color: "#fff", borderColor: "transparent" };
-  }
-  return { background: "var(--color-copper)", color: "#fff", borderColor: "transparent" };
 }
 
 export default async function ActividadPage({
@@ -140,7 +121,6 @@ export default async function ActividadPage({
         <div className="min-w-0 flex-1">
           <FilterBar placeholder="Buscar por actor, tabla o ID…" />
         </div>
-        <AuditActionSelect />
       </div>
 
       {lq && total >= SEARCH_CAP && (
@@ -169,49 +149,42 @@ export default async function ActividadPage({
         <>
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-(--color-line) text-left text-xs text-(--color-ink-faint)">
-                    <th className="px-4 py-3 font-medium">Fecha</th>
-                    <th className="px-4 py-3 font-medium">Acción</th>
-                    <th className="px-4 py-3 font-medium">Actor</th>
-                    <th className="px-4 py-3 font-medium">Entidad</th>
-                    <th className="px-4 py-3 font-medium">ID</th>
-                    <th className="px-4 py-3 font-medium">Detalle</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableHeadRow>
+                    <TableHead>Fecha</TableHead>
+                    <TableHead>Actor</TableHead>
+                    <TableHead>Entidad</TableHead>
+                    <TableHead>ID</TableHead>
+                    <TableHead>Detalle</TableHead>
+                  </TableHeadRow>
+                </TableHeader>
+                <TableBody>
                   {rows.map((row) => (
-                    <tr
+                    <TableRow
                       key={row.id}
-                      className="border-b border-(--color-line)/60 hover:bg-(--color-surface-2)"
                     >
-                      <td className="whitespace-nowrap px-4 py-3 text-(--color-ink-soft)">
+                      <TableCell>
                         {fmtDateTime(row.created_at)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="badge" style={actionStyle(row.action)}>
-                          {ACTION_LABELS[row.action] ?? row.action}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell>
                         {row.actor?.full_name ?? (
                           <span className="text-(--color-ink-faint)">Sistema</span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-(--color-ink-soft)">
+                      </TableCell>
+                      <TableCell>
                         {TABLE_LABELS[row.target_table ?? ""] ?? row.target_table ?? "—"}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-(--color-ink-faint)">
+                      </TableCell>
+                      <TableCell>
                         {row.target_id ? row.target_id.slice(0, 8) + "…" : "—"}
-                      </td>
-                      <td className="max-w-xs truncate px-4 py-3 text-(--color-ink-soft)">
+                      </TableCell>
+                      <TableCell>
                         {summarize(row)}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </Card>
           {!lq && (

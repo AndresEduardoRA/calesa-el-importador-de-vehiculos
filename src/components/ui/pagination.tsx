@@ -45,11 +45,11 @@ export function PaginationBar({
       <div className="flex items-center gap-2">
         {hasPrev ? (
           <Link href={buildUrl(page - 1)} className={activeCls}>
-            <ChevronLeft size={14} /> Anterior
+            <ChevronLeft size={14} />
           </Link>
         ) : (
           <span className={disabledCls}>
-            <ChevronLeft size={14} /> Anterior
+            <ChevronLeft size={14} />
           </span>
         )}
         <span className="px-2 text-xs text-[var(--color-ink-soft)]">
@@ -57,11 +57,11 @@ export function PaginationBar({
         </span>
         {hasNext ? (
           <Link href={buildUrl(page + 1)} className={activeCls}>
-            Siguiente <ChevronRight size={14} />
+            <ChevronRight size={14} />
           </Link>
         ) : (
           <span className={disabledCls}>
-            Siguiente <ChevronRight size={14} />
+            <ChevronRight size={14} />
           </span>
         )}
       </div>
