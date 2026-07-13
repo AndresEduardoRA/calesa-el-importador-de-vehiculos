@@ -61,14 +61,14 @@ export async function saveQuote(
 
   if (error) return { error: error.message };
 
-  if (links.vehicle_id) {
-    const { error: vehicleError } = await supabase.rpc("update_vehicle_price", {
-      p_vehicle_id: links.vehicle_id,
-      p_price: computed.computed_total_usd_blue,
-    });
+  // if (links.vehicle_id) {
+  //   const { error: vehicleError } = await supabase.rpc("update_vehicle_price", {
+  //     p_vehicle_id: links.vehicle_id,
+  //     p_price: computed.computed_total_usd_blue,
+  //   });
 
-    if (vehicleError) return { error: vehicleError.message };
-  }
+  //   if (vehicleError) return { error: vehicleError.message };
+  // }
 
   revalidatePath("/cotizaciones");
   redirect("/cotizaciones");
@@ -260,6 +260,7 @@ export async function fetchVehicleById(id: string): Promise<{
   image_url_3?: string;
   image_url_4?: string;
   image_url_5?: string;
+  source_url?: string;
   auction_date?: string;
   auction_end_at?: string;
   auction_note?: string;
@@ -270,7 +271,7 @@ export async function fetchVehicleById(id: string): Promise<{
   const { data, error } = await supabase
     .from("vehicles")
     .select(
-      "lot, name, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, price, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, auction_date, auction_end_at, auction_note, sale_status, sale_flags",
+      "lot, name, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, price, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, auction_note, sale_status, sale_flags",
     )
     .eq("id", id)
     .is("deleted_at", null)
@@ -303,6 +304,7 @@ export async function fetchVehicleById(id: string): Promise<{
     image_url_3: data.image_url_3 ?? undefined,
     image_url_4: data.image_url_4 ?? undefined,
     image_url_5: data.image_url_5 ?? undefined,
+    source_url: data.source_url ?? undefined,
     auction_date: data.auction_date ?? undefined,
     auction_end_at: data.auction_end_at ?? undefined,
     auction_note: data.auction_note ?? undefined,
@@ -372,6 +374,7 @@ export async function updateVehicleFromForm(
       image_url_3: fd("image_url_3"),
       image_url_4: fd("image_url_4"),
       image_url_5: fd("image_url_5"),
+      source_url: fd("source_url"),
       auction_date: fd("auction_date"),
       auction_end_at: fd("auction_end_at"),
       auction_note: fd("auction_note"),
@@ -460,7 +463,7 @@ export async function createVehicleFromForm(
       secondary_damage: fd("secondary_damage"),
       vehicle_type: fd("vehicle_type"),
       body_style: fd("body_style"),
-      source_url: sourceUrl ?? null,
+      source_url: fd("source_url") ?? sourceUrl ?? null,
       created_by: user.id,
     })
     .select("id")

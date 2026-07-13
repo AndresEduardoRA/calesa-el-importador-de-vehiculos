@@ -279,6 +279,17 @@ export function VehicleSection({
                 <span>Preview</span>
               </button>
             )}
+
+            {/* Crear vehículo manualmente — siempre visible */}
+            <button
+              type="button"
+              onClick={onOpenManual}
+              className="flex items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium transition-colors hover:bg-(--color-surface)"
+              title="Crear vehículo manualmente"
+            >
+              <PenLine size={14} />
+              <span>Crear vehículo manualmente</span>
+            </button>
           </div>
         </div>
 

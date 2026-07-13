@@ -1,7 +1,5 @@
 import type { CopartScrapedData } from "@/features/vehiculos/actions/actions-copart";
 
-export type WizardStep = "url" | "loading" | "form";
-
 export interface ParsedUrl {
   lot: string;
   name: string;

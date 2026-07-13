@@ -77,7 +77,7 @@ export function buildVehicleText(
   const zone = SHARE_ZONES.find((z) => z.key === zoneKey)!;
   const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ;
   const auctionLine = buildAuctionLine(
-    v.auction_date,
+    v.auction_date, 
     v.auction_end_at,
     yardTz,
     zone.tz,

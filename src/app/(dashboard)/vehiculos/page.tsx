@@ -327,11 +327,6 @@ export default async function VehiclesPage({
         kicker="Inventario"
         title="Vehículos"
         subtitle="Inventario de unidades importadas y en proceso."
-        action={
-          <Link href="/vehiculos/nuevo" className="btn btn-copper">
-            <Plus size={16} /> Nuevo vehículo
-          </Link>
-        }
       />
 
       <FilterBar

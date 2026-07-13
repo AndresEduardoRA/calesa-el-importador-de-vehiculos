@@ -50,6 +50,7 @@ export function QuoteModals({
         <ScrapedVehicleModal
           lot={lot}
           sourceUrl={sourceUrl}
+          editDefaults={{ lot, name: state.title.trim() || undefined, source_url: sourceUrl }}
           onSave={vehicle.handleManualSave}
           onClose={vehicle.closeManualModal}
         />

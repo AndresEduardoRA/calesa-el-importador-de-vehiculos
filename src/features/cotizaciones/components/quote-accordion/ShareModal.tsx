@@ -169,11 +169,12 @@ export function ShareModal({
   }, [quote.vehicle]);
 
   const copartUrl = useMemo(() => {
+    if (quote.vehicle?.source_url) return quote.vehicle.source_url;
     if (quote.reference_url) return quote.reference_url;
     if (quote.vehicle?.lot)
       return `https://www.copart.com/lot/${quote.vehicle.lot}`;
     return null;
-  }, [quote.reference_url, quote.vehicle?.lot]);
+  }, [quote.vehicle?.source_url, quote.reference_url, quote.vehicle?.lot]);
 
   async function copyCurrentText() {
     try {

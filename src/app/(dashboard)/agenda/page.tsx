@@ -3,10 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, Card, EmptyState } from "@/components/ui/ui";
 import { PaginationBar } from "@/components/ui/pagination";
-import { NewEventForm, EventActions } from "@/features/agenda/components/agenda-parts";
+import { NewEventForm } from "@/features/agenda/components/agenda-parts";
 import { createEvent, setEventStatus } from "../../../features/agenda/actions";
 import { fmtDateTime } from "@/lib/utils";
 import type { EventRow, EventVisibility, Profile } from "@/types/database";
+import { EventActions } from "@/features/agenda/components/event-actions";
 
 export const dynamic = "force-dynamic";
 
