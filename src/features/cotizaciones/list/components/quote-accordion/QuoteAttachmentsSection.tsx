@@ -1,46 +1,49 @@
-"use client";
+'use client'
 
-import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { Loader2, Paperclip, Trash2, Upload } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import type { QuoteAppraisalAttachment } from "@/lib/quote-appraisal";
+import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Loader2, Paperclip, Trash2, Upload } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 
-const BUCKET = "quote-files";
-const KIND_LABEL: Record<string, string> = { invoice: "Factura", other: "Otro" };
+const BUCKET = 'quote-files'
+const KIND_LABEL: Record<string, string> = { invoice: 'Factura', other: 'Otro' }
 
 export function QuoteAttachmentsSection({
   quoteId,
   attachments,
   canManage,
 }: {
-  quoteId: string;
-  attachments: QuoteAppraisalAttachment[];
-  canManage: boolean;
+  quoteId: string
+  attachments: QuoteAppraisalAttachment[]
+  canManage: boolean
 }) {
-  const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [kind, setKind] = useState<"invoice" | "other">("invoice");
-  const [uploading, setUploading] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const router = useRouter()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [kind, setKind] = useState<'invoice' | 'other'>('invoice')
+  const [uploading, setUploading] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   async function handleUpload(file: File) {
-    setUploading(true);
-    const supabase = createClient();
-    const path = `${quoteId}/${Date.now()}-${file.name}`;
+    setUploading(true)
+    const supabase = createClient()
+    const path = `${quoteId}/${Date.now()}-${file.name}`
     const { error: upErr } = await supabase.storage
       .from(BUCKET)
-      .upload(path, file, { upsert: false, contentType: file.type || undefined });
+      .upload(path, file, {
+        upsert: false,
+        contentType: file.type || undefined,
+      })
     if (upErr) {
-      setUploading(false);
-      toast.error(upErr.message);
-      return;
+      setUploading(false)
+      toast.error(upErr.message)
+      return
     }
     const {
       data: { user },
-    } = await supabase.auth.getUser();
-    const { error: insErr } = await supabase.from("quote_attachments").insert({
+    } = await supabase.auth.getUser()
+    const { error: insErr } = await supabase.from('quote_attachments').insert({
       quote_id: quoteId,
       kind,
       storage_path: path,
@@ -48,30 +51,33 @@ export function QuoteAttachmentsSection({
       mime_type: file.type || null,
       size_bytes: file.size,
       uploaded_by: user?.id,
-    });
-    setUploading(false);
+    })
+    setUploading(false)
     if (insErr) {
-      toast.error(insErr.message);
-      return;
+      toast.error(insErr.message)
+      return
     }
-    toast.success("Adjunto subido");
-    if (fileRef.current) fileRef.current.value = "";
-    router.refresh();
+    toast.success('Adjunto subido')
+    if (fileRef.current) fileRef.current.value = ''
+    router.refresh()
   }
 
   async function handleDelete(id: string, storagePath: string) {
-    if (!confirm("¿Eliminar este adjunto?")) return;
-    setDeletingId(id);
-    const supabase = createClient();
-    await supabase.storage.from(BUCKET).remove([storagePath]);
-    const { error } = await supabase.from("quote_attachments").delete().eq("id", id);
-    setDeletingId(null);
+    if (!confirm('¿Eliminar este adjunto?')) return
+    setDeletingId(id)
+    const supabase = createClient()
+    await supabase.storage.from(BUCKET).remove([storagePath])
+    const { error } = await supabase
+      .from('quote_attachments')
+      .delete()
+      .eq('id', id)
+    setDeletingId(null)
     if (error) {
-      toast.error(error.message);
-      return;
+      toast.error(error.message)
+      return
     }
-    toast.success("Adjunto eliminado");
-    router.refresh();
+    toast.success('Adjunto eliminado')
+    router.refresh()
   }
 
   return (
@@ -85,7 +91,10 @@ export function QuoteAttachmentsSection({
           {attachments.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-1.5">
-                <Paperclip size={12} className="shrink-0 text-(--color-ink-faint)" />
+                <Paperclip
+                  size={12}
+                  className="shrink-0 text-(--color-ink-faint)"
+                />
                 {a.signedUrl ? (
                   <a
                     href={a.signedUrl}
@@ -125,7 +134,7 @@ export function QuoteAttachmentsSection({
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
         <select
           value={kind}
-          onChange={(e) => setKind(e.target.value as "invoice" | "other")}
+          onChange={(e) => setKind(e.target.value as 'invoice' | 'other')}
           className="select w-auto text-sm"
         >
           <option value="invoice">Factura</option>
@@ -135,15 +144,22 @@ export function QuoteAttachmentsSection({
           ref={fileRef}
           type="file"
           onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handleUpload(file);
+            const file = e.target.files?.[0]
+            if (file) void handleUpload(file)
           }}
           disabled={uploading}
           className="text-sm"
         />
-        {uploading && <Loader2 size={14} className="animate-spin text-(--color-ink-faint)" />}
-        {!uploading && <Upload size={14} className="text-(--color-ink-faint)" />}
+        {uploading && (
+          <Loader2
+            size={14}
+            className="animate-spin text-(--color-ink-faint)"
+          />
+        )}
+        {!uploading && (
+          <Upload size={14} className="text-(--color-ink-faint)" />
+        )}
       </div>
     </div>
-  );
+  )
 }

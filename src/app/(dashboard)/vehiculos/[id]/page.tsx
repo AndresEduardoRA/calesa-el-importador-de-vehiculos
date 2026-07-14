@@ -1,11 +1,11 @@
-import { notFound } from "next/navigation";
-import Link from "next/link";
-import { Pencil, History, MessageSquare, FileText, Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/features/auth/lib/auth";
-import { getPerspective } from "@/features/live/lib/perspective";
-import { Card, PageHeader, BackLink } from "@/components/ui/ui";
-import { StateChanger } from "@/features/vehiculos/components/state-changer";
+import { notFound } from 'next/navigation'
+import Link from 'next/link'
+import { Pencil, History, MessageSquare, FileText, Plus } from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
+import { Card, PageHeader, BackLink } from '@/components/ui/ui'
+import { StateChanger } from '@/features/vehiculos/components/state-changer'
 import {
   AddVehicleFollowUp,
   LeadLinker,
@@ -13,7 +13,7 @@ import {
   VehicleInterests,
   VehicleReservations,
   PaymentsPanel,
-} from "@/features/vehiculos/components/vehicle-detail-parts";
+} from '@/features/vehiculos/components/vehicle-detail-parts'
 import {
   changeVehicleState,
   linkVehicleToLead,
@@ -28,103 +28,116 @@ import {
   releaseVehicleReservation,
   notifyReservationWin,
   setPaymentRefund,
-} from "../../../../features/vehiculos/actions/actions";
+} from '@/features/vehiculos/actions/actions'
 import {
   fmtUsd,
   fmtDateTime,
   fmtBob,
   relativeTime,
   followUpTypeLabel,
-} from "@/lib/utils";
-import { formatAuction } from "@/lib/dates";
-import { VehicleImageGallery } from "@/features/vehiculos/components/vehicle-image-gallery";
+} from '@/lib/utils'
+import { formatAuction } from '@/lib/dates'
+import { VehicleImageGallery } from '@/features/vehiculos/components/vehicle-image-gallery'
 import type {
   Vehicle,
-  // StateRow,
-  // StateTransition,
   LeadSafe,
   VehiclePayment,
   VehicleFollowUp,
   VehicleInterest,
   VehicleReservation,
   // StateHistory,
-} from "@/types/database";
+} from '@/types/database'
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic'
 
 export default async function VehicleDetailPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ id: string }>
 }) {
-  const { id } = await params;
-  const profile = await requireProfile();
-  const { role } = await getPerspective();
-  const supabase = await createClient();
-  const isOwner = role === "owner";
-  const isAdminOrOwner = role === "admin" || role === "owner";
+  const { id } = await params
+  const profile = await requireProfile()
+  const { role } = await getPerspective()
+  const supabase = await createClient()
+  const isOwner = role === 'owner'
+  const isAdminOrOwner = role === 'admin' || role === 'owner'
 
   const { data: vehicle } = await supabase
-    .from("vehicles")
-    .select("*")
-    .eq("id", id)
-    .is("deleted_at", null)
-    .maybeSingle<Vehicle>();
+    .from('vehicles')
+    .select('*')
+    .eq('id', id)
+    .is('deleted_at', null)
+    .maybeSingle<Vehicle>()
 
-  if (!vehicle) notFound();
+  if (!vehicle) notFound()
 
   // Load all states + transitions for the vehicle workflow.
   const [{ data: states }, { data: transitions }] = await Promise.all([
     supabase
-      .from("vehicle_states")
-      .select("*")
-      .order("sort_order")
-      .returns<{ id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[]>(),
+      .from('vehicle_states')
+      .select('*')
+      .order('sort_order')
+      .returns<
+        {
+          id: string
+          name: string
+          color: string
+          is_initial: boolean
+          allowed_roles: string[]
+          is_final: boolean
+        }[]
+      >(),
     supabase
-      .from("vehicle_state_transitions")
-      .select("*")
+      .from('vehicle_state_transitions')
+      .select('*')
       .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
-  ]);
+  ])
 
-  const allStates = states ?? [];
+  const allStates = states ?? []
   const currentState =
-    allStates.find((st) => st.id === vehicle.current_state_id) ?? null;
+    allStates.find((st) => st.id === vehicle.current_state_id) ?? null
 
   // Allowed targets: configured transitions from current state, otherwise the
   // initial states (matching the RPC's behaviour when no state is set).
-  let targets: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[] = [];
+  let targets: {
+    id: string
+    name: string
+    color: string
+    is_initial: boolean
+    allowed_roles: string[]
+    is_final: boolean
+  }[] = []
   if (currentState) {
     const allowed = (transitions ?? [])
       .filter((t) => t.from_state_id === currentState.id)
-      .map((t) => t.to_state_id);
-    targets = allStates.filter((st) => allowed.includes(st.id));
+      .map((t) => t.to_state_id)
+    targets = allStates.filter((st) => allowed.includes(st.id))
   } else {
-    targets = allStates.filter((st) => st.is_initial);
+    targets = allStates.filter((st) => st.is_initial)
   }
   // Only show states this role may move to.
   targets = targets.filter(
-    (st) =>
-      st.allowed_roles.length === 0 || st.allowed_roles.includes(role),
-  );
+    (st) => st.allowed_roles.length === 0 || st.allowed_roles.includes(role),
+  )
 
   // Accessible leads (for linking).
   const { data: leads } = await supabase
-    .from("leads_safe")
-    .select("id, full_name, type")
-    .order("full_name")
-    .returns<LeadSafe[]>();
+    .from('leads_safe')
+    .select('id, full_name, type')
+    .order('full_name')
+    .returns<LeadSafe[]>()
 
   // Payments (admin/owner per RLS).
-  let payments: VehiclePayment[] = [];
+  let payments: VehiclePayment[] = []
   if (isAdminOrOwner) {
     const { data } = await supabase
-      .from("vehicle_payments")
-      .select("*")
-      .eq("vehicle_id", id)
-      .is("deleted_at", null)
-      .order("payment_date", { ascending: false })
-      .returns<VehiclePayment[]>();
-    payments = data ?? [];
+      .from('vehicle_payments')
+      .select('*')
+      .eq('vehicle_id', id)
+      .is('deleted_at', null)
+      .order('payment_date', { ascending: false })
+      .returns<VehiclePayment[]>()
+    payments = data ?? []
   }
 
   // Follow-ups, history, interests, reservations.
@@ -135,50 +148,50 @@ export default async function VehicleDetailPage({
     { data: reservations },
   ] = await Promise.all([
     supabase
-      .from("vehicle_follow_ups")
-      .select("*")
-      .eq("vehicle_id", id)
-      .is("deleted_at", null)
-      .order("happened_at", { ascending: false })
+      .from('vehicle_follow_ups')
+      .select('*')
+      .eq('vehicle_id', id)
+      .is('deleted_at', null)
+      .order('happened_at', { ascending: false })
       .returns<VehicleFollowUp[]>(),
     supabase
-      .from("vehicle_state_history")
-      .select("*")
-      .eq("vehicle_id", id)
-      .order("changed_at", { ascending: false })
+      .from('vehicle_state_history')
+      .select('*')
+      .eq('vehicle_id', id)
+      .order('changed_at', { ascending: false })
       .returns<
         {
-          id: string;
-          vehicle_id: string;
-          from_state_id: string;
-          to_state_id: string;
-          changed_at: string;
-          note: string | null;
+          id: string
+          vehicle_id: string
+          from_state_id: string
+          to_state_id: string
+          changed_at: string
+          note: string | null
         }[]
       >(),
     supabase
-      .from("vehicle_interests")
-      .select("*")
-      .eq("vehicle_id", id)
-      .eq("is_active", true)
-      .order("created_at", { ascending: false })
+      .from('vehicle_interests')
+      .select('*')
+      .eq('vehicle_id', id)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
       .returns<VehicleInterest[]>(),
     supabase
-      .from("vehicle_reservations")
-      .select("*")
-      .eq("vehicle_id", id)
-      .order("created_at", { ascending: false })
+      .from('vehicle_reservations')
+      .select('*')
+      .eq('vehicle_id', id)
+      .order('created_at', { ascending: false })
       .returns<VehicleReservation[]>(),
-  ]);
+  ])
 
   const stateName = (sid: string | null) =>
-    allStates.find((st) => st.id === sid)?.name ?? "—";
+    allStates.find((st) => st.id === sid)?.name ?? '—'
 
   const hasConfirmedReservation = (reservations ?? []).some(
-    (r) => r.status === "confirmed",
-  );
+    (r) => r.status === 'confirmed',
+  )
   const canCreateReservation =
-    !hasConfirmedReservation && !vehicle.current_lead_id;
+    !hasConfirmedReservation && !vehicle.current_lead_id
 
   const vehicleImages = [
     vehicle.image_url,
@@ -186,38 +199,44 @@ export default async function VehicleDetailPage({
     vehicle.image_url_3,
     vehicle.image_url_4,
     vehicle.image_url_5,
-  ].filter((u): u is string => !!u);
+  ].filter((u): u is string => !!u)
 
-  const [{ data: quoteHistory }, estimateResult, settingsResult] = await Promise.all([
-    supabase
-      .from("quotes")
-      .select(
-        "id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, creator:profiles!quotes_created_by_fkey(full_name)",
-      )
-      .eq("vehicle_id", id)
-      .order("created_at", { ascending: false })
-      .limit(10),
-    supabase.rpc("get_vehicle_estimate", { p_vehicle_id: id }),
-    supabase.from("app_settings").select("quote_exchange_mode").eq("id", 1).maybeSingle(),
-  ]);
+  const [{ data: quoteHistory }, estimateResult, settingsResult] =
+    await Promise.all([
+      supabase
+        .from('quotes')
+        .select(
+          'id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, creator:profiles!quotes_created_by_fkey(full_name)',
+        )
+        .eq('vehicle_id', id)
+        .order('created_at', { ascending: false })
+        .limit(10),
+      supabase.rpc('get_vehicle_estimate', { p_vehicle_id: id }),
+      supabase
+        .from('app_settings')
+        .select('quote_exchange_mode')
+        .eq('id', 1)
+        .maybeSingle(),
+    ])
 
   const estimate = estimateResult.data as {
-    total_usd: number;
-    total_usd_blue: number;
-    total_bob: number;
-    total_unified: number;
-    kind: string;
-    quote_id: string | null;
-  } | null;
-  const exchangeMode = (settingsResult.data?.quote_exchange_mode ?? "both") as string;
+    total_usd: number
+    total_usd_blue: number
+    total_bob: number
+    total_unified: number
+    kind: string
+    quote_id: string | null
+  } | null
+  const exchangeMode = (settingsResult.data?.quote_exchange_mode ??
+    'both') as string
 
   // Build "Nueva cotización" URL prefilling vehicle
   const newQuoteParams = new URLSearchParams({
     vehicle_id: vehicle.id,
     vehicle_name: vehicle.name,
     vehicle_lot: vehicle.lot,
-  });
-  if (vehicle.image_url) newQuoteParams.set("vehicle_image", vehicle.image_url);
+  })
+  if (vehicle.image_url) newQuoteParams.set('vehicle_image', vehicle.image_url)
 
   return (
     <div className="space-y-6">
@@ -232,7 +251,7 @@ export default async function VehicleDetailPage({
           vehicle.location,
         ]
           .filter(Boolean)
-          .join(" · ")}
+          .join(' · ')}
         action={
           <div className="flex items-center gap-2">
             <Link
@@ -248,7 +267,7 @@ export default async function VehicleDetailPage({
               <Pencil size={14} /> Editar
             </Link>
             {(isOwner ||
-              role === "admin" ||
+              role === 'admin' ||
               profile.id === vehicle.created_by) && (
               <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
             )}
@@ -268,27 +287,36 @@ export default async function VehicleDetailPage({
             <div className="grid grid-cols-2 gap-px bg-(--color-line) sm:grid-cols-3">
               {estimate ? (
                 <div className="bg-(--color-surface-1) p-3">
-                  <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wider text-(--color-ink-faint)">Estimado</p>
-                  {(exchangeMode === "both" || exchangeMode === "blue") && (
-                    <p className="tabular text-sm font-semibold text-(--color-copper)">{fmtUsd(estimate.total_usd_blue)}</p>
+                  <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wider text-(--color-ink-faint)">
+                    Estimado
+                  </p>
+                  {(exchangeMode === 'both' || exchangeMode === 'blue') && (
+                    <p className="tabular text-sm font-semibold text-(--color-copper)">
+                      {fmtUsd(estimate.total_usd_blue)}
+                    </p>
                   )}
-                  {(exchangeMode === "both" || exchangeMode === "official") && (
-                    <p className="tabular text-xs text-(--color-ink-faint)">{fmtBob(estimate.total_bob)}</p>
+                  {(exchangeMode === 'both' || exchangeMode === 'official') && (
+                    <p className="tabular text-xs text-(--color-ink-faint)">
+                      {fmtBob(estimate.total_bob)}
+                    </p>
                   )}
                 </div>
               ) : (
                 <Spec label="Estimado" value="—" />
               )}
-              <Spec label="Año" value={vehicle.year ?? "—"} />
+              <Spec label="Año" value={vehicle.year ?? '—'} />
               <Spec
                 label="Fin subasta"
                 value={
                   vehicle.auction_end_at
-                    ? formatAuction(vehicle.auction_end_at, vehicle.yard_time_zone)
-                    : "—"
+                    ? formatAuction(
+                        vehicle.auction_end_at,
+                        vehicle.yard_time_zone,
+                      )
+                    : '—'
                 }
               />
-              <Spec label="VIN" value={vehicle.vin ?? "—"} />
+              <Spec label="VIN" value={vehicle.vin ?? '—'} />
             </div>
           </Card>
 
@@ -319,7 +347,7 @@ export default async function VehicleDetailPage({
           <Card className="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold">
-                <MessageSquare size={16} className="text-(--color-copper)" />{" "}
+                <MessageSquare size={16} className="text-(--color-copper)" />{' '}
                 Seguimiento
               </h2>
               <AddVehicleFollowUp action={addVehicleFollowUp.bind(null, id)} />
@@ -362,7 +390,7 @@ export default async function VehicleDetailPage({
           <Card className="p-5">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 font-semibold">
-                <FileText size={16} className="text-(--color-copper)" />{" "}
+                <FileText size={16} className="text-(--color-copper)" />{' '}
                 Cotizaciones
                 {quoteHistory && quoteHistory.length > 0 && (
                   <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
@@ -382,7 +410,7 @@ export default async function VehicleDetailPage({
                 {quoteHistory.map((q) => {
                   const cr = (
                     Array.isArray(q.creator) ? q.creator[0] : q.creator
-                  ) as { full_name: string } | null;
+                  ) as { full_name: string } | null
                   return (
                     <li
                       key={q.id}
@@ -390,8 +418,8 @@ export default async function VehicleDetailPage({
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium">
-                          {(q.title as string | null) ?? "Sin título"}
-                          {q.kind === "final" && (
+                          {(q.title as string | null) ?? 'Sin título'}
+                          {q.kind === 'final' && (
                             <span className="ml-1.5 badge badge-pine text-[10px]">
                               Final
                             </span>
@@ -399,7 +427,7 @@ export default async function VehicleDetailPage({
                         </p>
                         <p className="text-xs text-(--color-ink-faint)">
                           {relativeTime(q.created_at as string)}
-                          {cr?.full_name ? ` · ${cr.full_name}` : ""}
+                          {cr?.full_name ? ` · ${cr.full_name}` : ''}
                         </p>
                       </div>
                       <div className="shrink-0 text-right tabular-nums">
@@ -411,7 +439,7 @@ export default async function VehicleDetailPage({
                         </p>
                       </div>
                     </li>
-                  );
+                  )
                 })}
               </ul>
             ) : (
@@ -499,8 +527,8 @@ export default async function VehicleDetailPage({
                       <p>
                         <span className="text-(--color-ink-faint)">
                           {stateName(h.from_state_id)}
-                        </span>{" "}
-                        →{" "}
+                        </span>{' '}
+                        →{' '}
                         <span className="font-medium">
                           {stateName(h.to_state_id)}
                         </span>
@@ -526,7 +554,7 @@ export default async function VehicleDetailPage({
         </div>
       </div>
     </div>
-  );
+  )
 }
 
 function Spec({ label, value }: { label: string; value: React.ReactNode }) {
@@ -535,5 +563,5 @@ function Spec({ label, value }: { label: string; value: React.ReactNode }) {
       <p className="text-xs text-(--color-ink-faint)">{label}</p>
       <p className="tabular mt-0.5 text-sm font-medium">{value}</p>
     </div>
-  );
+  )
 }

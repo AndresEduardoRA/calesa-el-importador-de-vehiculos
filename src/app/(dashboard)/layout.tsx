@@ -1,38 +1,38 @@
-import { requireProfile } from "@/features/auth/lib/auth";
-import { getPerspective } from "@/features/live/lib/perspective";
-import { getLiveMode } from "@/lib/live";
-import { createClient } from "@/lib/supabase/server";
-import { LiveProvider } from "@/features/live/components/live-provider";
-import { LiveCameraOverlay } from "@/features/live/components/live-camera-overlay";
-import { LiveParticles } from "@/features/live/components/live-particles";
-import { Sidebar } from "@/components/layout/sidebar";
-import { TopbarApp } from "@/components/layout/topbar-app";
-import { cn } from "@/lib/utils";
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
+import { getLiveMode } from '@/lib/layout/live'
+import { createClient } from '@/lib/supabase/server'
+import { LiveProvider } from '@/features/live/components/live-provider'
+import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
+import { LiveParticles } from '@/features/live/components/live-particles'
+import { Sidebar } from '@/components/layout/sidebar'
+import { TopbarApp } from '@/components/layout/topbar-app'
+import { cn } from '@/lib/utils'
 
 export default async function AppLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: React.ReactNode
 }) {
-  const profile = await requireProfile();
-  const { role: perspective, allowed } = await getPerspective();
-  const live = await getLiveMode();
+  const profile = await requireProfile()
+  const { role: perspective, allowed } = await getPerspective()
+  const live = await getLiveMode()
 
   // Links de ayuda: la RLS ya mezcla globales + personales del usuario, y
   // help_link_hidden devuelve solo sus ocultamientos. Tablas chicas.
-  const supabase = await createClient();
+  const supabase = await createClient()
   const [{ data: helpLinks }, { data: hiddenRows }] = await Promise.all([
     supabase
-      .from("help_links")
-      .select("*")
-      .order("sort_order")
-      .order("created_at"),
-    supabase.from("help_link_hidden").select("link_id"),
-  ]);
+      .from('help_links')
+      .select('*')
+      .order('sort_order')
+      .order('created_at'),
+    supabase.from('help_link_hidden').select('link_id'),
+  ])
 
   return (
     <LiveProvider initialLive={live}>
-      <div className={cn("flex min-h-screen", live && "live-cursor")}>
+      <div className={cn('flex min-h-screen', live && 'live-cursor')}>
         <Sidebar
           profile={profile}
           perspective={perspective}
@@ -74,5 +74,5 @@ export default async function AppLayout({
         />
       )}
     </LiveProvider>
-  );
+  )
 }

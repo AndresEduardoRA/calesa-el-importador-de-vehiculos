@@ -1,0 +1,167 @@
+import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
+
+// Runtime de la cámara del Modo Live (puro cliente, NO cookie). Solo se persiste
+// posición + deviceIds; el MediaStream nunca se persiste.
+
+export type CameraStatus = 'off' | 'requesting' | 'on' | 'denied' | 'error'
+
+interface LiveCameraState {
+  // Runtime (no persistido)
+  stream: MediaStream | null
+  status: CameraStatus
+  errorMsg: string | null
+  cameras: MediaDeviceInfo[]
+  mics: MediaDeviceInfo[]
+  micEnabled: boolean
+  open: boolean
+  // Persistido
+  camDeviceId: string | null
+  micDeviceId: string | null
+  position: { x: number; y: number }
+  // Acciones
+  start: () => Promise<void>
+  stop: () => void
+  close: () => void
+  reopen: () => void
+  setCamDevice: (id: string) => Promise<void>
+  setMicDevice: (id: string) => Promise<void>
+  toggleMic: () => void
+  refreshDevices: () => Promise<void>
+  setPosition: (p: { x: number; y: number }) => void
+}
+
+// Storage neutro para SSR (cuando no hay window/localStorage).
+const noopStorage: Storage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+  clear: () => {},
+  key: () => null,
+  length: 0,
+}
+
+export const useLiveCameraStore = create<LiveCameraState>()(
+  persist(
+    (set, get) => ({
+      stream: null,
+      status: 'off',
+      errorMsg: null,
+      cameras: [],
+      mics: [],
+      micEnabled: true,
+      open: true,
+      camDeviceId: null,
+      micDeviceId: null,
+      position: { x: 24, y: 96 },
+
+      start: async () => {
+        if (
+          typeof navigator === 'undefined' ||
+          !navigator.mediaDevices?.getUserMedia
+        ) {
+          set({
+            status: 'error',
+            errorMsg: 'Cámara no disponible en este navegador.',
+          })
+          return
+        }
+        // Corta cualquier stream previo antes de re-adquirir.
+        get()
+          .stream?.getTracks()
+          .forEach((t) => t.stop())
+        set({ status: 'requesting', errorMsg: null, stream: null })
+        const { camDeviceId, micDeviceId, micEnabled } = get()
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: camDeviceId ? { deviceId: { exact: camDeviceId } } : true,
+            audio: micDeviceId ? { deviceId: { exact: micDeviceId } } : true,
+          })
+          stream.getAudioTracks().forEach((t) => (t.enabled = micEnabled))
+          set({ stream, status: 'on', errorMsg: null })
+          // Tras conceder permiso, los labels de dispositivos ya están disponibles.
+          await get().refreshDevices()
+        } catch (e) {
+          const name = e instanceof DOMException ? e.name : ''
+          const denied = name === 'NotAllowedError' || name === 'SecurityError'
+          set({
+            stream: null,
+            status: denied ? 'denied' : 'error',
+            errorMsg: denied
+              ? 'Permiso de cámara/micrófono denegado.'
+              : name === 'NotFoundError'
+                ? 'No se encontró cámara o micrófono.'
+                : 'No se pudo acceder a la cámara.',
+          })
+        }
+      },
+
+      stop: () => {
+        get()
+          .stream?.getTracks()
+          .forEach((t) => t.stop())
+        set({ stream: null, status: 'off', errorMsg: null })
+      },
+
+      close: () => {
+        get().stop()
+        set({ open: false })
+      },
+
+      reopen: () => set({ open: true }),
+
+      setCamDevice: async (id) => {
+        set({ camDeviceId: id })
+        if (get().status === 'on' || get().status === 'requesting') {
+          await get().start()
+        }
+      },
+
+      setMicDevice: async (id) => {
+        set({ micDeviceId: id })
+        if (get().status === 'on' || get().status === 'requesting') {
+          await get().start()
+        }
+      },
+
+      toggleMic: () => {
+        const micEnabled = !get().micEnabled
+        get()
+          .stream?.getAudioTracks()
+          .forEach((t) => (t.enabled = micEnabled))
+        set({ micEnabled })
+      },
+
+      refreshDevices: async () => {
+        if (
+          typeof navigator === 'undefined' ||
+          !navigator.mediaDevices?.enumerateDevices
+        ) {
+          return
+        }
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices()
+          set({
+            cameras: devices.filter((d) => d.kind === 'videoinput'),
+            mics: devices.filter((d) => d.kind === 'audioinput'),
+          })
+        } catch {
+          // enumerateDevices puede fallar sin permisos; se ignora silenciosamente.
+        }
+      },
+
+      setPosition: (position) => set({ position }),
+    }),
+    {
+      name: 'live-camera',
+      storage: createJSONStorage(() =>
+        typeof window !== 'undefined' ? window.localStorage : noopStorage,
+      ),
+      partialize: (s) => ({
+        camDeviceId: s.camDeviceId,
+        micDeviceId: s.micDeviceId,
+        position: s.position,
+      }),
+    },
+  ),
+)

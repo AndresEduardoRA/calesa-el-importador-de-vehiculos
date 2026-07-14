@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
-import { getPerspective } from '@/features/live/lib/perspective'
+import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader, BackLink, LeadTypeBadge } from '@/components/ui/ui'
 import {
   AddFollowUp,

@@ -1,19 +1,19 @@
-"use client";
+'use client'
 
-import { useState, useRef, useEffect } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, LogOut, Sun, Moon, Plus } from "lucide-react";
-import { NotificationsBell } from "../../features/notificaciones/components/notifications-bell";
-import { visibleNav, liveNav } from "@/lib/nav";
-import { PerspectiveSwitcher } from "@/components/layout/perspective-switcher";
-import { LiveToggle } from "@/features/live/components/live-toggle";
-import { HelpButton } from "@/components/layout/help-modal";
-import { cn, roleLabel } from "@/lib/utils";
-import type { HelpLink, Profile, UserRole } from "@/types/database";
-import Image from "next/image";
-import { ThemeToggle } from "./theme-toggle";
-import { PERSPECTIVE_LABEL } from "@/features/live/lib/perspective-shared";
+import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { Menu, LogOut, Sun, Moon, Plus } from 'lucide-react'
+import { NotificationsBell } from '../../features/notificaciones/components/notifications-bell'
+import { visibleNav, liveNav } from '@/lib/layout/nav'
+import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
+import { LiveToggle } from '@/features/live/components/live-toggle'
+import { HelpButton } from '@/components/layout/help-modal'
+import { cn, roleLabel } from '@/lib/utils'
+import type { HelpLink, Profile, UserRole } from '@/types/database'
+import Image from 'next/image'
+import { ThemeToggle } from './theme-toggle'
+import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
 
 export function TopbarApp({
   profile,
@@ -23,29 +23,29 @@ export function TopbarApp({
   helpLinks,
   hiddenLinkIds,
 }: {
-  profile: Profile;
-  perspective: UserRole;
-  allowed: UserRole[];
-  live: boolean;
-  helpLinks: HelpLink[];
-  hiddenLinkIds: string[];
+  profile: Profile
+  perspective: UserRole
+  allowed: UserRole[]
+  live: boolean
+  helpLinks: HelpLink[]
+  hiddenLinkIds: string[]
 }) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [signoutOpen, setSignoutOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const pathname = usePathname();
-  const sections = live ? liveNav() : visibleNav(perspective);
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [signoutOpen, setSignoutOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+  const sections = live ? liveNav() : visibleNav(perspective)
 
-  useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => setMobileOpen(false), [pathname])
   useEffect(() => {
     function onClick(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node))
-        setMenuOpen(false);
+        setMenuOpen(false)
     }
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [])
 
   return (
     <>
@@ -85,7 +85,7 @@ export function TopbarApp({
                 {profile.full_name.slice(0, 1).toUpperCase()}
               </span>
               <span className="hidden text-sm font-medium sm:block">
-                {profile.full_name.split(" ")[0]}
+                {profile.full_name.split(' ')[0]}
               </span>
             </button>
             {menuOpen && (
@@ -111,8 +111,8 @@ export function TopbarApp({
                 <button
                   type="button"
                   onClick={() => {
-                    setMenuOpen(false);
-                    setSignoutOpen(true);
+                    setMenuOpen(false)
+                    setSignoutOpen(true)
                   }}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-(--color-rust) hover:bg-(--color-rust-soft)"
                 >
@@ -212,7 +212,7 @@ export function TopbarApp({
                     {section.items.map((item) => {
                       const active =
                         pathname === item.href ||
-                        pathname.startsWith(`${item.href}/`);
+                        pathname.startsWith(`${item.href}/`)
 
                       return (
                         <li key={item.href}>
@@ -220,17 +220,17 @@ export function TopbarApp({
                             href={item.href}
                             onClick={() => setMobileOpen(false)}
                             className={cn(
-                              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                              'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
                               active
-                                ? "bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400"
-                                : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90",
+                                ? 'bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400'
+                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90',
                             )}
                           >
                             <item.icon size={20} className="shrink-0" />
                             {item.label}
                           </Link>
                         </li>
-                      );
+                      )
                     })}
                   </ul>
                 </div>
@@ -257,5 +257,5 @@ export function TopbarApp({
         </div>
       )}
     </>
-  );
+  )
 }

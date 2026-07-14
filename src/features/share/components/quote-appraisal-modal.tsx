@@ -1,63 +1,66 @@
-"use client";
+'use client'
 
-import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { toCanvas, toPng } from "html-to-image";
-import { jsPDF } from "jspdf";
-import { Download, FileText, Loader2 } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
-import { QuoteAppraisalCard } from "@/features/share/components/quote-appraisal-card";
-import type { QuoteAppraisalData } from "@/lib/quote-appraisal";
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { toCanvas, toPng } from 'html-to-image'
+import { jsPDF } from 'jspdf'
+import { Download, FileText, Loader2 } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import { QuoteAppraisalCard } from '@/features/share/components/quote-appraisal-card'
+import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
 
 export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
-  const [open, setOpen] = useState(false);
-  const [logoBase64, setLogoBase64] = useState<string | null>(null);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [downloadingImg, setDownloadingImg] = useState(false);
-  const cardRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false)
+  const [logoBase64, setLogoBase64] = useState<string | null>(null)
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
+  const [downloadingImg, setDownloadingImg] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    fetch("/img/logo-text-dark.png")
+    fetch('/img/logo-text-dark.png')
       .then((r) => r.blob())
       .then((blob) => {
-        const reader = new FileReader();
-        reader.onloadend = () => setLogoBase64(reader.result as string);
-        reader.readAsDataURL(blob);
+        const reader = new FileReader()
+        reader.onloadend = () => setLogoBase64(reader.result as string)
+        reader.readAsDataURL(blob)
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {})
+  }, [])
 
   async function handleDownloadPdf() {
-    const node = cardRef.current;
-    if (!node || downloadingPdf) return;
-    setDownloadingPdf(true);
+    const node = cardRef.current
+    if (!node || downloadingPdf) return
+    setDownloadingPdf(true)
     try {
       const canvas = await toCanvas(node, {
         cacheBust: true,
         pixelRatio: 2,
         width: node.scrollWidth,
         height: node.scrollHeight,
-      });
-      const pdf = new jsPDF({ unit: "px", format: "a4" });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const ratio = pageW / canvas.width;
-      const scaledH = canvas.height * ratio;
+      })
+      const pdf = new jsPDF({ unit: 'px', format: 'a4' })
+      const pageW = pdf.internal.pageSize.getWidth()
+      const pageH = pdf.internal.pageSize.getHeight()
+      const ratio = pageW / canvas.width
+      const scaledH = canvas.height * ratio
 
       if (scaledH <= pageH) {
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, pageW, scaledH);
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageW, scaledH)
       } else {
         // Recorta el canvas en franjas de alto de página y agrega una página por franja.
-        const sliceHeightPx = Math.floor(pageH / ratio);
-        let renderedHeightPx = 0;
-        let first = true;
+        const sliceHeightPx = Math.floor(pageH / ratio)
+        let renderedHeightPx = 0
+        let first = true
         while (renderedHeightPx < canvas.height) {
-          const sliceHeight = Math.min(sliceHeightPx, canvas.height - renderedHeightPx);
-          const sliceCanvas = document.createElement("canvas");
-          sliceCanvas.width = canvas.width;
-          sliceCanvas.height = sliceHeight;
-          const ctx = sliceCanvas.getContext("2d");
-          if (!ctx) break;
+          const sliceHeight = Math.min(
+            sliceHeightPx,
+            canvas.height - renderedHeightPx,
+          )
+          const sliceCanvas = document.createElement('canvas')
+          sliceCanvas.width = canvas.width
+          sliceCanvas.height = sliceHeight
+          const ctx = sliceCanvas.getContext('2d')
+          if (!ctx) break
           ctx.drawImage(
             canvas,
             0,
@@ -68,47 +71,47 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
             0,
             canvas.width,
             sliceHeight,
-          );
-          if (!first) pdf.addPage();
+          )
+          if (!first) pdf.addPage()
           pdf.addImage(
-            sliceCanvas.toDataURL("image/png"),
-            "PNG",
+            sliceCanvas.toDataURL('image/png'),
+            'PNG',
             0,
             0,
             pageW,
             sliceHeight * ratio,
-          );
-          renderedHeightPx += sliceHeight;
-          first = false;
+          )
+          renderedHeightPx += sliceHeight
+          first = false
         }
       }
-      pdf.save(`avaluo-${data.quoteId.slice(0, 8)}.pdf`);
+      pdf.save(`avaluo-${data.quoteId.slice(0, 8)}.pdf`)
     } catch {
-      toast.error("No se pudo generar el PDF");
+      toast.error('No se pudo generar el PDF')
     } finally {
-      setDownloadingPdf(false);
+      setDownloadingPdf(false)
     }
   }
 
   async function handleDownloadImage() {
-    const node = cardRef.current;
-    if (!node || downloadingImg) return;
-    setDownloadingImg(true);
+    const node = cardRef.current
+    if (!node || downloadingImg) return
+    setDownloadingImg(true)
     try {
       const dataUrl = await toPng(node, {
         cacheBust: true,
         pixelRatio: 2,
         width: node.scrollWidth,
         height: node.scrollHeight,
-      });
-      const link = document.createElement("a");
-      link.download = `avaluo-${data.quoteId.slice(0, 8)}.png`;
-      link.href = dataUrl;
-      link.click();
+      })
+      const link = document.createElement('a')
+      link.download = `avaluo-${data.quoteId.slice(0, 8)}.png`
+      link.href = dataUrl
+      link.click()
     } catch {
-      toast.error("No se pudo descargar la imagen");
+      toast.error('No se pudo descargar la imagen')
     } finally {
-      setDownloadingImg(false);
+      setDownloadingImg(false)
     }
   }
 
@@ -167,5 +170,5 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
         </div>
       </Modal>
     </>
-  );
+  )
 }

@@ -1,7 +1,7 @@
-"use client";
+'use client'
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   ExternalLink,
   Eye,
@@ -11,19 +11,19 @@ import {
   Pencil,
   Plus,
   Trash2,
-} from "lucide-react";
-import { toast } from "sonner";
-import { Modal } from "@/components/ui/modal";
-import { Field } from "@/components/ui/ui";
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Modal } from '@/components/ui/modal'
+import { Field } from '@/components/ui/ui'
 import {
   createMyHelpLink,
   updateMyHelpLink,
   deleteMyHelpLink,
   setGlobalLinkHidden,
-} from "@/lib/help-link-actions";
-import type { HelpLink } from "@/types/database";
+} from '@/lib/layout/help-link-actions'
+import type { HelpLink } from '@/types/database'
 
-type ActionResult = { ok?: boolean; error?: string };
+type ActionResult = { ok?: boolean; error?: string }
 
 /**
  * Botón Ayuda del topbar + modal de links. Disponible en todas las
@@ -35,38 +35,36 @@ export function HelpButton({
   links,
   hiddenIds,
 }: {
-  links: HelpLink[];
-  hiddenIds: string[];
+  links: HelpLink[]
+  hiddenIds: string[]
 }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [manage, setManage] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [manage, setManage] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
-  const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds]);
-  const globals = links.filter((l) => l.owner_id === null);
-  const personal = links.filter((l) => l.owner_id !== null);
-  const visible = links.filter(
-    (l) => l.owner_id !== null || !hidden.has(l.id),
-  );
+  const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds])
+  const globals = links.filter((l) => l.owner_id === null)
+  const personal = links.filter((l) => l.owner_id !== null)
+  const visible = links.filter((l) => l.owner_id !== null || !hidden.has(l.id))
 
   async function run(
     fn: () => Promise<ActionResult>,
     okMsg: string,
     after?: () => void,
   ) {
-    setBusy(true);
-    const res = await fn();
-    setBusy(false);
+    setBusy(true)
+    const res = await fn()
+    setBusy(false)
     if (res.error) {
-      toast.error(res.error);
-      return;
+      toast.error(res.error)
+      return
     }
-    toast.success(okMsg);
-    after?.();
-    router.refresh();
+    toast.success(okMsg)
+    after?.()
+    router.refresh()
   }
 
   return (
@@ -111,7 +109,7 @@ export function HelpButton({
           onClick={() => setManage((m) => !m)}
           className="btn btn-ghost btn-sm mt-4"
         >
-          {manage ? "Ocultar personalización" : "Personalizar"}
+          {manage ? 'Ocultar personalización' : 'Personalizar'}
         </button>
 
         {manage && (
@@ -123,12 +121,12 @@ export function HelpButton({
               </p>
               <ul className="space-y-1.5">
                 {globals.map((l) => {
-                  const isHidden = hidden.has(l.id);
+                  const isHidden = hidden.has(l.id)
                   return (
                     <li
                       key={l.id}
                       className={`flex items-center justify-between gap-3 rounded border border-(--color-line) px-3 py-2 text-sm ${
-                        isHidden ? "opacity-40" : ""
+                        isHidden ? 'opacity-40' : ''
                       }`}
                     >
                       <span className="truncate">{l.name}</span>
@@ -138,16 +136,16 @@ export function HelpButton({
                         onClick={() =>
                           run(
                             () => setGlobalLinkHidden(l.id, !isHidden),
-                            isHidden ? "Link visible" : "Link oculto",
+                            isHidden ? 'Link visible' : 'Link oculto',
                           )
                         }
-                        aria-label={isHidden ? "Mostrar link" : "Ocultar link"}
+                        aria-label={isHidden ? 'Mostrar link' : 'Ocultar link'}
                         className="shrink-0 text-(--color-ink-faint) hover:text-(--color-copper)"
                       >
                         {isHidden ? <EyeOff size={14} /> : <Eye size={14} />}
                       </button>
                     </li>
-                  );
+                  )
                 })}
                 {globals.length === 0 && (
                   <li className="text-sm text-(--color-ink-faint)">
@@ -175,8 +173,10 @@ export function HelpButton({
               {adding && (
                 <form
                   action={(fd) =>
-                    run(() => createMyHelpLink(fd), "Link creado", () =>
-                      setAdding(false),
+                    run(
+                      () => createMyHelpLink(fd),
+                      'Link creado',
+                      () => setAdding(false),
                     )
                   }
                   className="mb-3 grid gap-3 rounded border border-(--color-line) bg-(--color-surface-2) p-4"
@@ -184,7 +184,10 @@ export function HelpButton({
                   <Field label="Nombre *">
                     <input name="name" required className="input" />
                   </Field>
-                  <Field label="URL *" hint="Si no lleva protocolo, se antepone https://">
+                  <Field
+                    label="URL *"
+                    hint="Si no lleva protocolo, se antepone https://"
+                  >
                     <input
                       name="url"
                       required
@@ -198,7 +201,7 @@ export function HelpButton({
                       disabled={busy}
                       className="btn btn-copper btn-sm"
                     >
-                      {busy && <Loader2 size={14} className="animate-spin" />}{" "}
+                      {busy && <Loader2 size={14} className="animate-spin" />}{' '}
                       Crear
                     </button>
                   </div>
@@ -216,7 +219,7 @@ export function HelpButton({
                         action={(fd) =>
                           run(
                             () => updateMyHelpLink(l.id, fd),
-                            "Link actualizado",
+                            'Link actualizado',
                             () => setEditingId(null),
                           )
                         }
@@ -246,7 +249,7 @@ export function HelpButton({
                           >
                             {busy && (
                               <Loader2 size={14} className="animate-spin" />
-                            )}{" "}
+                            )}{' '}
                             Guardar
                           </button>
                           <button
@@ -280,7 +283,7 @@ export function HelpButton({
                             onClick={() =>
                               run(
                                 () => deleteMyHelpLink(l.id),
-                                "Link eliminado",
+                                'Link eliminado',
                               )
                             }
                             className="text-(--color-ink-faint) hover:text-(--color-rust)"
@@ -303,5 +306,5 @@ export function HelpButton({
         )}
       </Modal>
     </>
-  );
+  )
 }
