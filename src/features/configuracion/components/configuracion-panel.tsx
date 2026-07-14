@@ -3,7 +3,6 @@ import { Card } from "@/components/ui/ui";
 import {
   SettingsForm,
   StatesManager,
-  ContactCategoriesManager,
   TaxVehicleTypesManager,
   TaxIceBracketsManager,
   TransportRoutesManager,
@@ -29,11 +28,11 @@ import {
   updateGlobalHelpLink,
   deleteGlobalHelpLink,
 } from "@/features/configuracion/actions/actions";
-import {
-  createContactCategory,
-  updateContactCategory,
-  deleteContactCategory,
-} from "@/features/contactos/actions";
+// import {
+//   createContactCategory,
+//   updateContactCategory,
+//   deleteContactCategory,
+// } from "@/features/contactos/actions";
 import type {
   AppSettings,
   ContactCategory,
@@ -146,16 +145,6 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
           </div>
         </section>
       )}
-
-      <section className="space-y-4">
-        <h2 className="kicker">Directorio de contactos</h2>
-        <ContactCategoriesManager
-          categories={contactCategories ?? []}
-          onCreate={createContactCategory}
-          onUpdate={updateContactCategory}
-          onDelete={deleteContactCategory}
-        />
-      </section>
 
       <section className="space-y-4">
         <h2 className="kicker">Ayudas del cotizador</h2>

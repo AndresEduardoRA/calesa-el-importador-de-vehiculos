@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
 function num(v: FormDataEntryValue | null): number {
@@ -66,7 +65,6 @@ export async function updateSettings(formData: FormData) {
     .update(payload)
     .eq("id", 1);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -81,7 +79,6 @@ export async function updateQuoteConstants(formData: FormData) {
     p_constants: constants,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -105,7 +102,6 @@ export async function createState(formData: FormData) {
     created_by: user.id,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -125,7 +121,6 @@ export async function updateState(
     .update(patch)
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -142,7 +137,6 @@ export async function addTransition(fromStateId: string, toStateId: string) {
     created_by: user.id,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -150,7 +144,6 @@ export async function removeTransition(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from(transTable()).delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -173,7 +166,6 @@ export async function createTaxVehicleType(formData: FormData) {
     created_by: user.id,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -197,7 +189,6 @@ export async function updateTaxVehicleType(id: string, formData: FormData) {
     })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -205,7 +196,6 @@ export async function deleteTaxVehicleType(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("tax_vehicle_types").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -226,7 +216,6 @@ export async function createTaxIceBracket(formData: FormData) {
     created_by: user.id,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -248,7 +237,6 @@ export async function updateTaxIceBracket(id: string, formData: FormData) {
     })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -256,7 +244,6 @@ export async function deleteTaxIceBracket(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("tax_ice_brackets").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -279,7 +266,6 @@ export async function updateTransportRoute(id: string, formData: FormData) {
     })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -299,7 +285,6 @@ export async function createTransportRate(routeId: string, formData: FormData) {
     sort_order: num(formData.get("sort_order")),
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -319,7 +304,6 @@ export async function updateTransportRate(id: string, formData: FormData) {
     })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -327,7 +311,6 @@ export async function deleteTransportRate(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("transport_rates").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -352,7 +335,6 @@ export async function createGlobalHelpLink(formData: FormData) {
     owner_id: null,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -368,7 +350,6 @@ export async function updateGlobalHelpLink(id: string, formData: FormData) {
     })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }
 
@@ -376,6 +357,5 @@ export async function deleteGlobalHelpLink(id: string) {
   const supabase = await createClient();
   const { error } = await supabase.from("help_links").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
   return { ok: true };
 }

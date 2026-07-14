@@ -8,13 +8,10 @@ import {
   Bell,
   Settings,
   UserCog,
-  BarChart3,
   type LucideIcon,
   History,
   Target,
-  Ship,
   Building2,
-  ShoppingBag,
 } from "lucide-react";
 
 export interface NavItem {
@@ -45,8 +42,8 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       // { href: "/analiticas", label: "Analíticas", icon: BarChart3, roles: ["owner"] },
       { href: "/usuarios", label: "Usuarios", icon: UserCog, roles: ["admin", "owner"] },
       { href: "/contactos", label: "Contactos", icon: Building2, roles: ["admin", "owner"] },
-      { href: "/clientes", label: "Ventas", icon: ShoppingBag, roles: ["admin", "owner"] },
-      { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["owner", "admin"] },
+      // { href: "/clientes", label: "Ventas", icon: ShoppingBag, roles: ["admin", "owner"] },
+      // { href: "/configuracion", label: "Configuración", icon: Settings, roles: ["owner", "admin"] },
     ],
   },
 ];

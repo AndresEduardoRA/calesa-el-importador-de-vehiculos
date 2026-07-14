@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/features/auth/lib/auth";
 import { CATALOG_BUCKET, catalogPathFromPublicUrl } from "@/lib/catalog-images";
@@ -52,8 +51,6 @@ export async function createCategory(payload: CategoryPayload) {
     created_by: profile.id,
   });
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -66,8 +63,6 @@ export async function updateCategory(id: string, payload: Partial<CategoryPayloa
     .update({ ...payload, updated_by: profile.id, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -86,8 +81,6 @@ export async function deleteCategory(id: string) {
     }
     return { error: error.message };
   }
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -136,8 +129,6 @@ export async function createVehicle(payload: VehiclePayload) {
     .select("id")
     .single();
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true, id: data.id };
 }
 
@@ -150,8 +141,6 @@ export async function updateVehicle(id: string, payload: Partial<VehiclePayload>
     .update({ ...payload, updated_by: profile.id, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -161,8 +150,6 @@ export async function deleteVehicle(id: string) {
 
   const { error } = await supabase.from("catalog_vehicles").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -178,7 +165,6 @@ export async function addCatalogImage(vehicleId: string, url: string, sortOrder:
     sort_order: sortOrder,
   });
   if (error) return { error: error.message };
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -198,7 +184,6 @@ export async function deleteCatalogImage(id: string) {
   // Borrado seguro: elimina el objeto sólo si ya nadie lo referencia.
   if (row?.url) await cleanupOrphanCatalogObjects(supabase, [row.url]);
 
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -238,8 +223,6 @@ export async function syncCatalogImages(vehicleId: string, orderedUrls: string[]
   const removed = currentUrls.filter((u) => !clean.includes(u));
   if (removed.length > 0) await cleanupOrphanCatalogObjects(supabase, removed);
 
-  revalidatePath("/configuracion");
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }
 
@@ -254,6 +237,5 @@ export async function reorderCatalogImages(updates: { id: string; sort_order: nu
   );
   const err = results.find((r) => r.error);
   if (err?.error) return { error: err.error.message };
-  revalidatePath("/catalogo-china");
   return { ok: true };
 }

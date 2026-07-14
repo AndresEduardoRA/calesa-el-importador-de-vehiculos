@@ -58,7 +58,6 @@ import {
   followUpTypeLabel,
 } from "@/lib/utils";
 import { LeadOriginBadge } from "@/features/leads/components/lead-origin-badge";
-import { LeadSalesPanel } from "@/features/leads/components/lead-sales-panel";
 import type {
   LeadSafe,
   LeadPhones,
@@ -449,7 +448,7 @@ export default async function LeadDetailPage({
           </Card>
 
           {/* Ventas */}
-          {(sales.length > 0 || isAdmin) && (
+          {/* {(sales.length > 0 || isAdmin) && (
             <Card className="p-5">
               <LeadSalesPanel
                 leadId={id}
@@ -459,7 +458,7 @@ export default async function LeadDetailPage({
                 canManage={isAdmin}
               />
             </Card>
-          )}
+          )} */}
 
           {/* Quote history */}
           <Card className="p-5">
