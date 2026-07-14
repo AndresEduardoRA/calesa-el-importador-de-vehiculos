@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader } from "@/components/ui/ui";
 import { PaginationBar } from "@/components/ui/pagination";
 import { NotificationList } from "@/features/notificaciones/components/notification-list";

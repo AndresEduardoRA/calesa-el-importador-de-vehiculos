@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireProfile } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { getLiveMode } from "@/lib/live";
 import { PageHeader, BackLink, Card, Stat } from "@/components/ui/ui";
 import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";

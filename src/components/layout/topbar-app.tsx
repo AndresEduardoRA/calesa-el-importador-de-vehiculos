@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { Menu, LogOut, Sun, Moon, Plus } from "lucide-react";
 import { NotificationsBell } from "../../features/notificaciones/components/notifications-bell";
 import { visibleNav, liveNav } from "@/lib/nav";
-import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
 import { PerspectiveSwitcher } from "@/components/layout/perspective-switcher";
 import { LiveToggle } from "@/features/live/components/live-toggle";
 import { HelpButton } from "@/components/layout/help-modal";
@@ -14,6 +13,7 @@ import { cn, roleLabel } from "@/lib/utils";
 import type { HelpLink, Profile, UserRole } from "@/types/database";
 import Image from "next/image";
 import { ThemeToggle } from "./theme-toggle";
+import { PERSPECTIVE_LABEL } from "@/features/live/lib/perspective-shared";
 
 export function TopbarApp({
   profile,

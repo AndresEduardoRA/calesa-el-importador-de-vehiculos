@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireRole } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { PageHeader, Card } from "@/components/ui/ui";
 import { UserRow } from "@/features/usuarios/components/user-row";
 import { AdvisorReassignPanel } from "@/features/usuarios/components/advisor-reassign";

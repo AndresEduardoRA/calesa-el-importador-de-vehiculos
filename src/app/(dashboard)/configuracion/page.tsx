@@ -1,7 +1,7 @@
 import PortsMap from "@/features/configuracion/components/ports-map";
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireRole } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { PageHeader } from "@/components/ui/ui";
 import { ConfiguracionPanel } from "@/features/configuracion/components/configuracion-panel";
 import type { Port } from "@/types/database";

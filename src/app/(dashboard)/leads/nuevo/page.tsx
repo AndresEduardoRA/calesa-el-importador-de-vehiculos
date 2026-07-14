@@ -1,5 +1,5 @@
 // import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader, Card, BackLink } from "@/components/ui/ui";
 import { LeadForm } from "@/features/leads/components/lead-form";
 import { createLead } from "../../../../features/leads/actions";

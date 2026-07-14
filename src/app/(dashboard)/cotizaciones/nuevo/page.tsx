@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader, Card } from "@/components/ui/ui";
 import { NewQuoteSwitcher } from "@/features/cotizaciones/components/new-quote-switcher";
 import type { ChinaPrefill } from "@/features/cotizaciones/components/china-quote-wizard";

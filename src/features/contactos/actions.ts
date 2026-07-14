@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
+import { requireRole } from "@/features/auth/lib/auth";
 
 // El gating por rol aquí es de UX; la seguridad real la aplica RLS.
 

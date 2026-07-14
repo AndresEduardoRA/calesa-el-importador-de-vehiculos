@@ -1,5 +1,5 @@
-import { requireProfile } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireProfile } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { PageHeader } from "@/components/ui/ui";
 import { DashboardStats } from "../../../features/dashboard/components/stats";
 import { AdvisorDashboard } from "../../../features/dashboard/views/advisor-view";

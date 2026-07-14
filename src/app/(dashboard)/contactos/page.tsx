@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireRole } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { PageHeader } from "@/components/ui/ui";
 import { ContactsCompaniesView } from "@/features/contactos/components/contacts/contacts-companies-view";
 import type { ContactCategory, ContactCompany } from "@/types/database";

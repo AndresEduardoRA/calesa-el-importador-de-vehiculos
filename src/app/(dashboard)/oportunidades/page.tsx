@@ -1,6 +1,6 @@
 import { Settings2, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader, EmptyState } from "@/components/ui/ui";
 import type { OppForBoard } from "@/features/oportunidades/components/opportunities-board";
 import { PipelineSelectorAndConfig } from "../../../features/oportunidades/components/pipeline-shell";

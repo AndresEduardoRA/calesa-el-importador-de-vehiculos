@@ -2,9 +2,9 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { setPerspective } from "@/lib/perspective-actions";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/database";
+import { setPerspective } from "@/features/live/lib/perspective-actions";
 
 export function PerspectiveSwitcher({
   current,

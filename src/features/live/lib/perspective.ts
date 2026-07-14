@@ -1,12 +1,12 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { getCurrentProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/features/auth/lib/auth";
 import type { UserRole } from "@/types/database";
 import {
   ALLOWED,
   PERSPECTIVE_COOKIE,
   type Perspective,
-} from "@/lib/perspective-shared";
+} from "@/features/live/lib/perspective-shared";
 
 /**
  * Perspectiva activa del usuario actual: valor de la cookie clampeado a

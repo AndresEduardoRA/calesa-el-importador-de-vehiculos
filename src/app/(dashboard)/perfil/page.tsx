@@ -1,4 +1,4 @@
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { Card, RoleBadge } from "@/components/ui/ui";
 import {
   ProfilePersonalForm,

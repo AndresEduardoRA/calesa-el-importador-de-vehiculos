@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Plus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireProfile } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import {
   PageHeader,
   EmptyState,

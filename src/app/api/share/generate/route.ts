@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth";
+import { getCurrentProfile } from "@/features/auth/lib/auth";
 
 export const dynamic = "force-dynamic";
 

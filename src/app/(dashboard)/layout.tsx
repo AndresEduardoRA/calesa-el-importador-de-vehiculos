@@ -1,5 +1,5 @@
-import { requireProfile } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireProfile } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { getLiveMode } from "@/lib/live";
 import { createClient } from "@/lib/supabase/server";
 import { LiveProvider } from "@/features/live/components/live-provider";

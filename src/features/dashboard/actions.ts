@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
+import { requireRole } from "@/features/auth/lib/auth";
 
 export async function updateDollarRates(formData: FormData) {
   await requireRole("admin", "owner");

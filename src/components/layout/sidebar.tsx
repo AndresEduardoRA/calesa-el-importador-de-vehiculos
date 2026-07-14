@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { visibleNav, liveNav } from "@/lib/nav";
-import { PERSPECTIVE_LABEL } from "@/lib/perspective-shared";
 import { PerspectiveSwitcher } from "@/components/layout/perspective-switcher";
 import { cn, roleLabel } from "@/lib/utils";
 import type { Profile, UserRole } from "@/types/database";
 import Image from "next/image";
 import { Plus } from "lucide-react";
+import { PERSPECTIVE_LABEL } from "@/features/live/lib/perspective-shared";
 
 export function Sidebar({
   profile,

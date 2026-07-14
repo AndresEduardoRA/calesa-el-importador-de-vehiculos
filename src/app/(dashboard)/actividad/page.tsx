@@ -3,7 +3,7 @@ import { Activity } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDateTime, normalizeSearch } from "@/lib/utils";
 
-import { requireRole } from "@/lib/auth";
+import { requireRole } from "@/features/auth/lib/auth";
 
 import { PageHeader, Card, EmptyState } from "@/components/ui/ui";
 import { FilterBar } from "@/components/ui/filter-bar";

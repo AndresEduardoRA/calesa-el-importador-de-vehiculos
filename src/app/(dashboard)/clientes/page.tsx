@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
+import { requireRole } from "@/features/auth/lib/auth";
 import { PageHeader } from "@/components/ui/ui";
 import { SalesListView } from "@/features/clientes/components/clientes/sales-list-view";
 import type { Profile } from "@/types/database";

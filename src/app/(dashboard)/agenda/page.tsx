@@ -1,6 +1,6 @@
 import { CalendarClock } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader, Card, EmptyState } from "@/components/ui/ui";
 import { PaginationBar } from "@/components/ui/pagination";
 import { NewEventForm } from "@/features/agenda/components/agenda-parts";

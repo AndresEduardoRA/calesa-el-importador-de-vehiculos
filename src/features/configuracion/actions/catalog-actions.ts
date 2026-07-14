@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
+import { requireRole } from "@/features/auth/lib/auth";
 import { CATALOG_BUCKET, catalogPathFromPublicUrl } from "@/lib/catalog-images";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;

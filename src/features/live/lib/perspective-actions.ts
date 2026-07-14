@@ -1,9 +1,9 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { getCurrentProfile } from "@/lib/auth";
-import { ALLOWED, PERSPECTIVE_COOKIE } from "@/lib/perspective-shared";
+import { getCurrentProfile } from "@/features/auth/lib/auth";
 import type { UserRole } from "@/types/database";
+import { ALLOWED, PERSPECTIVE_COOKIE } from "./perspective-shared";
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
 

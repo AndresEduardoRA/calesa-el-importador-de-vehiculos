@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
+import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader, BackLink } from "@/components/ui/ui";
 import { VehicleForm } from "@/features/vehiculos/components/vehicle-form";
 import { updateVehicle } from "../../../../../features/vehiculos/actions/actions";

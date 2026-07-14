@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireRole } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { BackLink } from "@/components/ui/ui";
 import { ContactCompanyDetail } from "@/features/contactos/components/contacts/contact-company-detail";
 import type { ContactCategory, ContactCompany, ContactPerson, Profile } from "@/types/database";

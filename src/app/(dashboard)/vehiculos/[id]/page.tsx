@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Pencil, History, MessageSquare, FileText, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireProfile } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { Card, PageHeader, BackLink } from "@/components/ui/ui";
 import { StateChanger } from "@/features/vehiculos/components/state-changer";
 import {

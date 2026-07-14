@@ -1,8 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/lib/auth";
-import { getPerspective } from "@/lib/perspective";
+import { requireProfile } from "@/features/auth/lib/auth";
+import { getPerspective } from "@/features/live/lib/perspective";
 import { PageHeader } from "@/components/ui/ui";
-import { CatalogCategoriesView } from "@/features/cotizaciones/components/catalog/catalog-categories-view";
+import { CatalogCategories } from "@/features/cotizaciones/components/catalog/categories/categories";
 import type { CatalogCategory, CatalogVehicle } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,8 @@ export default async function CatalogoPage() {
             : "Categorías del catálogo China. Abre una categoría y cotiza un vehículo."
         }
       />
-      <CatalogCategoriesView
+
+      <CatalogCategories
         categories={categories ?? []}
         vehicles={vehicles ?? []}
         canManage={canManage}
