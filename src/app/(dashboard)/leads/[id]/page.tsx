@@ -1,5 +1,5 @@
-import { notFound } from "next/navigation";
-import Link from "next/link";
+import { notFound } from 'next/navigation'
+import Link from 'next/link'
 import {
   Pencil,
   MessageSquare,
@@ -12,16 +12,11 @@ import {
   UserRound,
   FileText,
   ArrowRightLeft,
-} from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { requireProfile } from "@/features/auth/lib/auth";
-import { getPerspective } from "@/features/live/lib/perspective";
-import {
-  Card,
-  PageHeader,
-  BackLink,
-  LeadTypeBadge,
-} from "@/components/ui/ui";
+} from 'lucide-react'
+import { createClient } from '@/lib/supabase/server'
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/features/live/lib/perspective'
+import { Card, PageHeader, BackLink, LeadTypeBadge } from '@/components/ui/ui'
 import {
   AddFollowUp,
   EditFollowUpButton,
@@ -31,10 +26,9 @@ import {
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
-} from "@/features/leads/components/lead-detail-parts";
+} from '@/features/leads/components/lead-detail-parts'
 import {
   addFollowUp,
-  // deleteFollowUp,
   updateFollowUp,
   shareLead,
   unshareLead,
@@ -48,16 +42,16 @@ import {
   getMyLeadTags,
   getLeadTagAssignments,
   transferLeadOwnership,
-} from "../../../../features/leads/actions";
-import { LeadTagsPanel } from "@/features/leads/components/lead-tags-panel";
+} from '../../../../features/leads/actions'
+import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
 import {
   fmtDateTime,
   fmtUsd,
   fmtBob,
   relativeTime,
   followUpTypeLabel,
-} from "@/lib/utils";
-import { LeadOriginBadge } from "@/features/leads/components/lead-origin-badge";
+} from '@/lib/utils'
+import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import type {
   LeadSafe,
   LeadPhones,
@@ -68,148 +62,148 @@ import type {
   Pipeline,
   PipelineStage,
   PipelineTransition,
-} from "@/types/database";
+} from '@/types/database'
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic'
 
 export default async function LeadDetailPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ id: string }>
 }) {
-  const { id } = await params;
-  const profile = await requireProfile();
-  const { role } = await getPerspective();
-  const supabase = await createClient();
-  const isAdmin = role === "admin" || role === "owner";
+  const { id } = await params
+  const profile = await requireProfile()
+  const { role } = await getPerspective()
+  const supabase = await createClient()
+  const isAdmin = role === 'admin' || role === 'owner'
 
   const { data: lead } = await supabase
-    .from("leads_safe")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle<LeadSafe>();
+    .from('leads_safe')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle<LeadSafe>()
 
-  if (!lead) notFound();
+  if (!lead) notFound()
 
-  const hasAccess = lead.phone_visible || isAdmin;
+  const hasAccess = lead.phone_visible || isAdmin
 
-  let isAdvisorOwner = false;
-  if (role === "advisor") {
+  let isAdvisorOwner = false
+  if (role === 'advisor') {
     const { data: ownerRow } = await supabase
-      .from("lead_advisors")
-      .select("id")
-      .eq("lead_id", id)
-      .eq("advisor_id", profile.id)
-      .eq("access_type", "owner")
-      .is("revoked_at", null)
-      .maybeSingle();
-    isAdvisorOwner = !!ownerRow;
+      .from('lead_advisors')
+      .select('id')
+      .eq('lead_id', id)
+      .eq('advisor_id', profile.id)
+      .eq('access_type', 'owner')
+      .is('revoked_at', null)
+      .maybeSingle()
+    isAdvisorOwner = !!ownerRow
   }
-  const canShare = isAdmin || isAdvisorOwner;
-  const canTransfer = isAdmin || isAdvisorOwner;
+  const canShare = isAdmin || isAdvisorOwner
+  const canTransfer = isAdmin || isAdvisorOwner
 
   type OppWithPipelineStage = Opportunity & {
-    pipeline: { id: string; name: string } | null;
+    pipeline: { id: string; name: string } | null
     stage: {
-      id: string;
-      name: string;
-      color: string;
-      is_won: boolean;
-      is_lost: boolean;
-    } | null;
-  };
+      id: string
+      name: string
+      color: string
+      is_won: boolean
+      is_lost: boolean
+    } | null
+  }
 
   const [{ data: pipelines }, { data: followUps }, { data: oppsRaw }] =
     await Promise.all([
       supabase
-        .from("pipelines")
-        .select("id, name, is_default")
-        .eq("owner_id", profile?.id)
-        .order("is_default", { ascending: false })
-        .order("name")
-        .returns<Pick<Pipeline, "id" | "name" | "is_default">[]>(),
+        .from('pipelines')
+        .select('id, name, is_default')
+        .eq('owner_id', profile?.id)
+        .order('is_default', { ascending: false })
+        .order('name')
+        .returns<Pick<Pipeline, 'id' | 'name' | 'is_default'>[]>(),
       supabase
-        .from("follow_ups")
-        .select("*")
-        .eq("lead_id", id)
-        .is("deleted_at", null)
-        .order("happened_at", { ascending: false })
+        .from('follow_ups')
+        .select('*')
+        .eq('lead_id', id)
+        .is('deleted_at', null)
+        .order('happened_at', { ascending: false })
         .returns<FollowUp[]>(),
       supabase
-        .from("opportunities")
+        .from('opportunities')
         .select(
-          "*, pipeline:pipelines(id, name), stage:pipeline_stages(id, name, color, is_won, is_lost)",
+          '*, pipeline:pipelines(id, name), stage:pipeline_stages(id, name, color, is_won, is_lost)',
         )
-        .eq("lead_id", id)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
+        .eq('lead_id', id)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
         .returns<OppWithPipelineStage[]>(),
-    ]);
+    ])
 
   const allPipelines = (pipelines ?? []) as Pick<
     Pipeline,
-    "id" | "name" | "is_default"
-  >[];
-  const opportunities = oppsRaw ?? [];
+    'id' | 'name' | 'is_default'
+  >[]
+  const opportunities = oppsRaw ?? []
 
   // Fetch stages+transitions for all pipelines referenced by opportunities
-  const pipelineIds = [...new Set(opportunities.map((o) => o.pipeline_id))];
+  const pipelineIds = [...new Set(opportunities.map((o) => o.pipeline_id))]
   const allPipelineIds = [
     ...new Set([...pipelineIds, ...allPipelines.map((p) => p.id)]),
-  ];
+  ]
 
   const [{ data: stages }, { data: transitions }] =
     allPipelineIds.length > 0
       ? await Promise.all([
           supabase
-            .from("pipeline_stages")
-            .select("*")
-            .in("pipeline_id", allPipelineIds)
-            .order("sort_order")
+            .from('pipeline_stages')
+            .select('*')
+            .in('pipeline_id', allPipelineIds)
+            .order('sort_order')
             .returns<PipelineStage[]>(),
           supabase
-            .from("pipeline_transitions")
-            .select("*")
-            .in("pipeline_id", allPipelineIds)
+            .from('pipeline_transitions')
+            .select('*')
+            .in('pipeline_id', allPipelineIds)
             .returns<PipelineTransition[]>(),
         ])
-      : [{ data: [] }, { data: [] }];
+      : [{ data: [] }, { data: [] }]
 
-  let advisors: Pick<Profile, "id" | "full_name">[] = [];
-  let sharedWith: { advisor_id: string; name: string }[] = [];
-  let profileNamesById: Map<string, string> = new Map();
-  let transferAdvisors: Pick<Profile, "id" | "full_name">[] = [];
+  let advisors: Pick<Profile, 'id' | 'full_name'>[] = []
+  let sharedWith: { advisor_id: string; name: string }[] = []
+  let profileNamesById: Map<string, string> = new Map()
+  let transferAdvisors: Pick<Profile, 'id' | 'full_name'>[] = []
   if (canShare) {
     const [{ data: profs }, { data: la }] = await Promise.all([
       supabase
-        .from("profiles")
-        .select("id, full_name")
-        .eq("is_active", true)
-        .eq("is_blocked", false)
-        .order("full_name")
-        .returns<Pick<Profile, "id" | "full_name">[]>(),
+        .from('profiles')
+        .select('id, full_name')
+        .eq('is_active', true)
+        .eq('is_blocked', false)
+        .order('full_name')
+        .returns<Pick<Profile, 'id' | 'full_name'>[]>(),
       supabase
-        .from("lead_advisors")
-        .select("*")
-        .eq("lead_id", id)
-        .is("revoked_at", null)
+        .from('lead_advisors')
+        .select('*')
+        .eq('lead_id', id)
+        .is('revoked_at', null)
         .returns<LeadAdvisor[]>(),
-    ]);
-    const allActive = la ?? [];
-    profileNamesById = new Map((profs ?? []).map((p) => [p.id, p.full_name]));
+    ])
+    const allActive = la ?? []
+    profileNamesById = new Map((profs ?? []).map((p) => [p.id, p.full_name]))
     sharedWith = allActive
-      .filter((row) => row.access_type === "shared")
+      .filter((row) => row.access_type === 'shared')
       .map((row) => ({
         advisor_id: row.advisor_id,
-        name: profileNamesById.get(row.advisor_id) ?? "Asesor",
-      }));
-    const activeIds = new Set(allActive.map((row) => row.advisor_id));
-    advisors = (profs ?? []).filter((p) => !activeIds.has(p.id));
+        name: profileNamesById.get(row.advisor_id) ?? 'Asesor',
+      }))
+    const activeIds = new Set(allActive.map((row) => row.advisor_id))
+    advisors = (profs ?? []).filter((p) => !activeIds.has(p.id))
 
     // Para transferir: todos los activos no bloqueados excepto el dueño actual
-    const ownerRow = allActive.find((row) => row.access_type === "owner");
-    const currentOwnerId = ownerRow?.advisor_id ?? lead.created_by;
-    transferAdvisors = (profs ?? []).filter((p) => p.id !== currentOwnerId);
+    const ownerRow = allActive.find((row) => row.access_type === 'owner')
+    const currentOwnerId = ownerRow?.advisor_id ?? lead.created_by
+    transferAdvisors = (profs ?? []).filter((p) => p.id !== currentOwnerId)
   }
 
   const [
@@ -223,69 +217,69 @@ export default async function LeadDetailPage({
     { data: saleAdvisors },
   ] = await Promise.all([
     supabase
-      .from("vehicles")
-      .select("id, name, lot, image_url")
-      .eq("current_lead_id", id)
-      .is("deleted_at", null),
-    supabase.rpc("get_lead_phones", { p_lead_id: id }),
+      .from('vehicles')
+      .select('id, name, lot, image_url')
+      .eq('current_lead_id', id)
+      .is('deleted_at', null),
+    supabase.rpc('get_lead_phones', { p_lead_id: id }),
     supabase
-      .from("quotes")
+      .from('quotes')
       .select(
-        "id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot), creator:profiles!quotes_created_by_fkey(full_name)",
+        'id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot), creator:profiles!quotes_created_by_fkey(full_name)',
       )
-      .eq("lead_id", id)
-      .order("created_at", { ascending: false })
+      .eq('lead_id', id)
+      .order('created_at', { ascending: false })
       .limit(10),
     supabase
-      .from("vehicle_interests")
+      .from('vehicle_interests')
       .select(
-        "id, vehicle_id, is_active, note, created_at, vehicle:vehicles(id, name, lot, image_url, source_url)",
+        'id, vehicle_id, is_active, note, created_at, vehicle:vehicles(id, name, lot, image_url, source_url)',
       )
-      .eq("lead_id", id)
-      .eq("is_active", true)
-      .order("created_at", { ascending: false }),
+      .eq('lead_id', id)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false }),
     getMyLeadTags(),
     getLeadTagAssignments(id),
     supabase
-      .from("sales")
+      .from('sales')
       .select(
-        "id, sale_date, sale_price_usd, sale_price_bob, vehicle:vehicles(id, name, lot), advisor:profiles!sales_advisor_id_fkey(full_name)",
+        'id, sale_date, sale_price_usd, sale_price_bob, vehicle:vehicles(id, name, lot), advisor:profiles!sales_advisor_id_fkey(full_name)',
       )
-      .eq("lead_id", id)
-      .is("deleted_at", null)
-      .order("sale_date", { ascending: false }),
+      .eq('lead_id', id)
+      .is('deleted_at', null)
+      .order('sale_date', { ascending: false }),
     isAdmin
       ? supabase
-          .from("profiles")
-          .select("id, full_name")
-          .eq("is_active", true)
-          .eq("is_blocked", false)
-          .order("full_name")
-          .returns<Pick<Profile, "id" | "full_name">[]>()
-      : Promise.resolve({ data: [] as Pick<Profile, "id" | "full_name">[] }),
-  ]);
-  const leadPhones = phonesRaw as LeadPhones | null;
+          .from('profiles')
+          .select('id, full_name')
+          .eq('is_active', true)
+          .eq('is_blocked', false)
+          .order('full_name')
+          .returns<Pick<Profile, 'id' | 'full_name'>[]>()
+      : Promise.resolve({ data: [] as Pick<Profile, 'id' | 'full_name'>[] }),
+  ])
+  const leadPhones = phonesRaw as LeadPhones | null
   const sales = (salesRaw ?? []) as unknown as Array<{
-    id: string;
-    sale_date: string;
-    sale_price_usd: number | null;
-    sale_price_bob: number | null;
-    vehicle: { id: string; name: string; lot: string } | null;
-    advisor: { full_name: string } | null;
-  }>;
+    id: string
+    sale_date: string
+    sale_price_usd: number | null
+    sale_price_bob: number | null
+    vehicle: { id: string; name: string; lot: string } | null
+    advisor: { full_name: string } | null
+  }>
 
   // Build "Nueva cotización" URL pre-selecting this lead
   const newQuoteParams = new URLSearchParams({
     lead_id: id,
     lead_name: lead.full_name,
-  });
+  })
 
   return (
     <div className="space-y-6">
       <BackLink href="/leads" label="Leads" />
 
       <PageHeader
-        kicker={lead.type === "client" ? "Cliente" : "Prospecto"}
+        kicker={lead.type === 'client' ? 'Cliente' : 'Prospecto'}
         title={lead.full_name}
         action={
           <div className="flex flex-wrap gap-2">
@@ -338,7 +332,7 @@ export default async function LeadDetailPage({
                         <span className="text-xs text-(--color-ink-faint)">
                           {fmtDateTime(f.happened_at)}
                         </span>
-                        {f.visibility === "public" && (
+                        {f.visibility === 'public' && (
                           <span className="text-xs text-(--color-ink-faint)">
                             · Pública
                           </span>
@@ -483,13 +477,13 @@ export default async function LeadDetailPage({
               <ul className="space-y-2">
                 {quoteHistory.map((q) => {
                   type QVehicle = {
-                    id: string;
-                    name: string;
-                    lot: string;
-                  } | null;
+                    id: string
+                    name: string
+                    lot: string
+                  } | null
                   const qv = (
                     Array.isArray(q.vehicle) ? q.vehicle[0] : q.vehicle
-                  ) as QVehicle;
+                  ) as QVehicle
                   return (
                     <li
                       key={q.id}
@@ -499,8 +493,8 @@ export default async function LeadDetailPage({
                         <p className="truncate font-medium">
                           {(q.title as string | null) ??
                             qv?.name ??
-                            "Sin título"}
-                          {q.kind === "final" && (
+                            'Sin título'}
+                          {q.kind === 'final' && (
                             <span className="ml-1.5 badge badge-pine text-[10px]">
                               Final
                             </span>
@@ -508,7 +502,7 @@ export default async function LeadDetailPage({
                         </p>
                         <p className="text-xs text-(--color-ink-faint)">
                           {relativeTime(q.created_at as string)}
-                          {qv ? ` · ${qv.name}` : ""}
+                          {qv ? ` · ${qv.name}` : ''}
                         </p>
                       </div>
                       <div className="shrink-0 text-right tabular-nums">
@@ -520,7 +514,7 @@ export default async function LeadDetailPage({
                         </p>
                       </div>
                     </li>
-                  );
+                  )
                 })}
               </ul>
             ) : (
@@ -562,7 +556,7 @@ export default async function LeadDetailPage({
                   <span className="text-(--color-ink-soft)">Número</span>
                   <span className="font-mono">
                     {isAdmin && lead.created_by !== profile.id
-                      ? `${profileNamesById.get(lead.created_by) ?? "—"} #${lead.creator_seq}`
+                      ? `${profileNamesById.get(lead.created_by) ?? '—'} #${lead.creator_seq}`
                       : `#${lead.creator_seq}`}
                   </span>
                 </div>
@@ -584,7 +578,7 @@ export default async function LeadDetailPage({
                     <div className="flex items-center gap-2 text-sm">
                       <Phone size={13} className="text-(--color-copper)" />
                       <a
-                        href={`https://wa.me/${leadPhones.primary.replace(/\D/g, "")}`}
+                        href={`https://wa.me/${leadPhones.primary.replace(/\D/g, '')}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="tabular font-medium hover:text-(--color-copper) hover:underline"
@@ -599,7 +593,7 @@ export default async function LeadDetailPage({
                       >
                         <Phone size={13} className="text-(--color-copper)" />
                         <a
-                          href={`https://wa.me/${p.phone.replace(/\D/g, "")}`}
+                          href={`https://wa.me/${p.phone.replace(/\D/g, '')}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="tabular font-medium hover:text-(--color-copper) hover:underline"
@@ -616,7 +610,7 @@ export default async function LeadDetailPage({
                   </div>
                 ) : (
                   <p className="tabular text-sm text-(--color-ink-soft)">
-                    {leadPhones?.primary ?? lead.primary_phone ?? "Oculto"}
+                    {leadPhones?.primary ?? lead.primary_phone ?? 'Oculto'}
                   </p>
                 )}
               </div>
@@ -638,10 +632,10 @@ export default async function LeadDetailPage({
                       <span className="text-(--color-ink-soft)">Género</span>
                       <span>
                         {{
-                          female: "Femenino",
-                          male: "Masculino",
-                          other: "Otro",
-                          unspecified: "Prefiere no decir",
+                          female: 'Femenino',
+                          male: 'Masculino',
+                          other: 'Otro',
+                          unspecified: 'Prefiere no decir',
                         }[lead.gender] ?? lead.gender}
                       </span>
                     </div>
@@ -650,7 +644,7 @@ export default async function LeadDetailPage({
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-(--color-ink-soft)">Ubicación</span>
                       <span>
-                        {[lead.city, lead.country].filter(Boolean).join(", ")}
+                        {[lead.city, lead.country].filter(Boolean).join(', ')}
                       </span>
                     </div>
                   )}
@@ -737,7 +731,7 @@ export default async function LeadDetailPage({
               </h2>
               <PortalPassword
                 onRotate={rotatePortalPassword.bind(null, id)}
-                leadPhone={leadPhones?.primary ?? lead.primary_phone ?? ""}
+                leadPhone={leadPhones?.primary ?? lead.primary_phone ?? ''}
                 leadName={lead.full_name}
               />
             </Card>
@@ -745,5 +739,5 @@ export default async function LeadDetailPage({
         </div>
       </div>
     </div>
-  );
+  )
 }

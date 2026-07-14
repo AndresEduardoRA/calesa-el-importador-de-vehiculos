@@ -11,10 +11,21 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "next lint",
+    "format": "prettier --write .",
+    "prepare": "husky",
     "typecheck": "tsc --noEmit",
     "preinstall": "only-allow pnpm",
     "gen:types": "supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public > src/types/database.ts"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx}": [
+      "prettier --write",
+      "eslint --fix"
+    ],
+    "*.{json,css,md}": [
+      "prettier --write"
+    ]
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
@@ -47,8 +58,11 @@
     "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.8",
     "only-allow": "^1.2.2",
     "postcss": "^8.5.15",
+    "prettier": "^3.9.5",
     "tailwindcss": "^4.3.0",
     "typescript": "^5"
   }
