@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/features/auth/lib/auth";
 import { PageHeader, Card } from "@/components/ui/ui";
 import { NewQuoteSwitcher } from "@/features/cotizaciones/components/new-quote-switcher";
-import type { ChinaPrefill } from "@/features/cotizaciones/components/china-quote-wizard";
+import type { ChinaPrefill } from "@/features/cotizaciones/china/components/quote";
 import type {
   AppSettings,
   CatalogCategory,
@@ -11,7 +11,7 @@ import type {
   LeadSafe,
   Vehicle,
 } from "@/types/database";
-import { buildWizardPrefillFromParams } from "@/features/cotizaciones/components/quote-wizard/prefill";
+import { buildWizardPrefillFromParams } from "@/features/cotizaciones/usa/utils/prefill";
 
 export const dynamic = "force-dynamic";
 

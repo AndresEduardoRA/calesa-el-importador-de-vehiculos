@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ChevronDown, Loader2, Search, Car, X } from "lucide-react";
-import { searchVehicles } from "@/features/cotizaciones/actions/actions-copart";
+import { searchVehicles } from "@/features/cotizaciones/usa/actions";
 
 export type VehiclePick = { id: string; name: string; lot: string } | null;
 

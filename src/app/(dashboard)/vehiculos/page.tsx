@@ -6,7 +6,7 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { PaginationBar } from "@/components/ui/pagination";
 import { normalizeSearch } from "@/lib/utils";
 import type { Vehicle } from "@/types/database";
-import type { QuoteWithLinks } from "@/features/cotizaciones/components/quote-list-item";
+import type { QuoteWithLinks } from "@/features/cotizaciones/list/components/quote-list-item";
 import {
   VehiclesListClient,
   type VehicleFollowUpPreview,

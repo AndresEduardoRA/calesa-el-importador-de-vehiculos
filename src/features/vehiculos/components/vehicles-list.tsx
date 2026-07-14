@@ -20,14 +20,14 @@ import {
 } from "lucide-react";
 import { StatePill } from "@/components/ui/ui";
 import { Drawer } from "@/components/ui/drawer";
-import { ShareModal } from "@/features/cotizaciones/components/quote-accordion/ShareModal";
-import { buildExportData } from "@/features/cotizaciones/components/quote-list-item";
-import { buildChinaExportData } from "@/lib/quote-china";
+import { ShareModal } from "@/features/cotizaciones/list/components/quote-accordion/ShareModal";
+import { buildExportData } from "@/features/cotizaciones/list/components/quote-list-item";
+import { buildChinaExportData } from "@/features/cotizaciones/china/lib/quote";
 import { useLive } from "@/features/live/components/live-provider";
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
 import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from "@/lib/dates";
 import type { Vehicle } from "@/types/database";
-import type { QuoteWithLinks } from "@/features/cotizaciones/components/quote-list-item";
+import type { QuoteWithLinks } from "@/features/cotizaciones/list/components/quote-list-item";
 import { VehicleImagesModal } from "./VehicleImagesModal";
 import { PhotoSwipeViewer } from "@/components/ui/photo-swipe-viewer";
 

@@ -4,8 +4,8 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Download, Loader2 } from "lucide-react";
 import { toPng } from "html-to-image";
-import { QuoteExportCard } from "@/features/share/components/quote-export-card";
-import type { QuoteExportData } from "@/features/share/components/quote-export-card";
+import { QuoteExportCard } from "@/features/cotizaciones/usa/components/quote/client-quote-result-image";
+import type { QuoteExportData } from "@/features/cotizaciones/usa/components/quote/client-quote-result-image";
 
 export type { QuoteExportData };
 

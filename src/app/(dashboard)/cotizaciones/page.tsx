@@ -6,10 +6,10 @@ import { getPerspective } from "@/features/live/lib/perspective";
 import { PageHeader, EmptyState } from "@/components/ui/ui";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PaginationBar } from "@/components/ui/pagination";
-import { QuoteAccordionItem } from "@/features/cotizaciones/components/quote-accordion";
-import type { QuoteWithLinks } from "@/features/cotizaciones/components/quote-list-item";
+import { QuoteAccordionItem } from "@/features/cotizaciones/list/components/quote-accordion";
+import type { QuoteWithLinks } from "@/features/cotizaciones/list/components/quote-list-item";
 import { normalizeSearch } from "@/lib/utils";
-import { reportQuote, invalidateQuote, reactivateQuote, deleteQuote, toggleQuoteFavorite } from "../../../features/cotizaciones/actions/actions-view";
+import { reportQuote, invalidateQuote, reactivateQuote, deleteQuote, toggleQuoteFavorite } from "../../../features/cotizaciones/actions";
 
 export const dynamic = "force-dynamic";
 

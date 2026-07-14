@@ -12,9 +12,9 @@ import {
   type QuoteAppraisalAttachment,
 } from "@/lib/quote-appraisal";
 import { QuoteAppraisalButton } from "@/features/share/components/quote-appraisal-modal";
-import { StatusSemaphore } from "@/features/cotizaciones/components/quote-list-item";
-import { QuoteModerationActions } from "@/features/cotizaciones/components/quote-accordion/QuoteModerationActions";
-import { QuoteAttachmentsSection } from "@/features/cotizaciones/components/quote-accordion/QuoteAttachmentsSection";
+import { StatusSemaphore } from "@/features/cotizaciones/list/components/quote-list-item";
+import { QuoteModerationActions } from "@/features/cotizaciones/list/components/quote-accordion/QuoteModerationActions";
+import { QuoteAttachmentsSection } from "@/features/cotizaciones/list/components/quote-accordion/QuoteAttachmentsSection";
 
 export const dynamic = "force-dynamic";
 

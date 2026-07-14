@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Flag, Ship } from "lucide-react";
-import { QuoteWizard } from "@/features/cotizaciones/components/quote-wizard/quote-wizard";
-import { ChinaQuoteWizard, type ChinaPrefill } from "@/features/cotizaciones/components/china-quote-wizard";
+import { QuoteWizard } from "@/features/cotizaciones/usa/components/quote";
+import { ChinaQuoteWizard, type ChinaPrefill } from "@/features/cotizaciones/china/components/quote";
 import { useLive } from "@/features/live/components/live-provider";
-import type { WizardPrefill } from "@/features/cotizaciones/components/quote-wizard/types";
+import type { WizardPrefill } from "@/features/cotizaciones/usa/types";
 import type {
   AppSettings,
   CatalogCategory,
