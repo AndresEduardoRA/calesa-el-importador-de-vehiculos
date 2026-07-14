@@ -1,51 +1,54 @@
-"use client";
+'use client'
 
-import { useState, useRef } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, Check, Key, ExternalLink, Globe, Camera } from "lucide-react";
-import { Field } from "@/components/ui/ui";
-import { cn, initials } from "@/lib/utils";
-import { resizeToWebp, uploadAvatar } from "@/lib/supabase/avatar";
-import { CountryDialCodeSelect, parseDialCode } from "../../../components/ui/country-dial-code-select";
-import type { CountryItem } from "../../../components/ui/country-dial-code-select";
-import type { Profile } from "@/types/database";
+import { useState, useRef } from 'react'
+import { useRouter } from 'next/navigation'
+import { Loader2, Check, ExternalLink, Globe, Camera } from 'lucide-react'
+import { Field } from '@/components/ui/ui'
+import { cn, initials } from '@/lib/utils'
+import { resizeToWebp, uploadAvatar } from '@/lib/supabase/avatar'
+import {
+  CountryDialCodeSelect,
+  parseDialCode,
+} from '../../../components/ui/country-dial-code-select'
+import type { CountryItem } from '../../../components/ui/country-dial-code-select'
+import type { Profile } from '@/types/database'
 
-type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>;
+type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
 
-const HANDLE_RE = /^[a-z0-9_-]*$/;
-const MAX_FILE = 10 * 1024 * 1024; // 10MB antes de comprimir
+const HANDLE_RE = /^[a-z0-9_-]*$/
+const MAX_FILE = 10 * 1024 * 1024 // 10MB antes de comprimir
 
 function useFormAction(
   action: ActionFn,
   prepare?: (fd: FormData) => Promise<void>,
 ) {
-  const router = useRouter();
-  const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const router = useRouter()
+  const [saving, setSaving] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function submit(fd: FormData) {
-    setSaving(true);
-    setError(null);
-    setDone(false);
+    setSaving(true)
+    setError(null)
+    setDone(false)
     try {
-      if (prepare) await prepare(fd);
-      const res = await action(fd);
+      if (prepare) await prepare(fd)
+      const res = await action(fd)
       if (res.error) {
-        setError(res.error);
-        return;
+        setError(res.error)
+        return
       }
-      setDone(true);
-      router.refresh();
-      setTimeout(() => setDone(false), 3000);
+      setDone(true)
+      router.refresh()
+      setTimeout(() => setDone(false), 3000)
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error al guardar");
+      setError(e instanceof Error ? e.message : 'Error al guardar')
     } finally {
-      setSaving(false);
+      setSaving(false)
     }
   }
 
-  return { saving, done, error, submit };
+  return { saving, done, error, submit }
 }
 
 function FormFooter({
@@ -53,13 +56,13 @@ function FormFooter({
   done,
   error,
   pristine = false,
-  label = "Guardar cambios",
+  label = 'Guardar cambios',
 }: {
-  saving: boolean;
-  done: boolean;
-  error: string | null;
-  pristine?: boolean;
-  label?: string;
+  saving: boolean
+  done: boolean
+  error: string | null
+  pristine?: boolean
+  label?: string
 }) {
   return (
     <div className="flex items-center gap-3 border-t border-(--color-line) pt-5 mt-6">
@@ -67,17 +70,17 @@ function FormFooter({
         type="submit"
         disabled={saving || done || pristine}
         className={cn(
-          "btn transition-all duration-200",
-          done ? "btn-pine" : "btn-copper",
+          'btn transition-all duration-200',
+          done ? 'btn-pine' : 'btn-copper',
         )}
       >
         {saving && <Loader2 size={14} className="animate-spin" />}
         {done && <Check size={14} />}
-        {done ? "Guardado" : label}
+        {done ? 'Guardado' : label}
       </button>
       {error && <span className="text-sm text-(--color-rust)">{error}</span>}
     </div>
-  );
+  )
 }
 
 function SocialField({
@@ -85,28 +88,28 @@ function SocialField({
   label,
   defaultValue,
   prefix,
-  placeholder = "usuario",
+  placeholder = 'usuario',
   hint,
   rawUrl = false,
   onDirty,
 }: {
-  name: string;
-  label: string;
-  defaultValue: string;
-  prefix: string;
-  placeholder?: string;
-  hint?: string;
-  rawUrl?: boolean;
-  onDirty?: () => void;
+  name: string
+  label: string
+  defaultValue: string
+  prefix: string
+  placeholder?: string
+  hint?: string
+  rawUrl?: boolean
+  onDirty?: () => void
 }) {
-  const [value, setValue] = useState(defaultValue);
+  const [value, setValue] = useState(defaultValue)
 
   const href = rawUrl
-    ? value.startsWith("http")
+    ? value.startsWith('http')
       ? value
       : `https://${value}`
-    : `https://${prefix}${value}`;
-  const display = rawUrl ? value : `${prefix}${value}`;
+    : `https://${prefix}${value}`
+  const display = rawUrl ? value : `${prefix}${value}`
 
   return (
     <div>
@@ -116,8 +119,8 @@ function SocialField({
         className="input"
         value={value}
         onChange={(e) => {
-          setValue(e.target.value);
-          if (e.target.value !== defaultValue) onDirty?.();
+          setValue(e.target.value)
+          if (e.target.value !== defaultValue) onDirty?.()
         }}
         placeholder={placeholder}
       />
@@ -134,7 +137,7 @@ function SocialField({
         </a>
       )}
     </div>
-  );
+  )
 }
 
 export function ProfilePersonalForm({
@@ -142,92 +145,96 @@ export function ProfilePersonalForm({
   action,
   siteUrl,
 }: {
-  profile: Profile;
-  action: ActionFn;
-  siteUrl: string;
+  profile: Profile
+  action: ActionFn
+  siteUrl: string
 }) {
   const [preview, setPreview] = useState<string | null>(
     profile.avatar_url ?? null,
-  );
-  const blobRef = useRef<Blob | null>(null);
-  const removedRef = useRef(false);
-  const objUrlRef = useRef<string | null>(null);
-  const [pickError, setPickError] = useState<string | null>(null);
+  )
+  const blobRef = useRef<Blob | null>(null)
+  const removedRef = useRef(false)
+  const objUrlRef = useRef<string | null>(null)
+  const [pickError, setPickError] = useState<string | null>(null)
 
-  const [processing, setProcessing] = useState(false);
+  const [processing, setProcessing] = useState(false)
 
-  const [handle, setHandle] = useState(profile.handle ?? "");
-  const [handleError, setHandleError] = useState<string | null>(null);
+  const [handle, setHandle] = useState(profile.handle ?? '')
+  const [handleError, setHandleError] = useState<string | null>(null)
 
-  const [phoneCountry, setPhoneCountry] = useState<CountryItem>(() => parseDialCode(profile.phone ?? "").country);
-  const [phoneLocal, setPhoneLocal] = useState<string>(() => parseDialCode(profile.phone ?? "").local);
+  const [phoneCountry, setPhoneCountry] = useState<CountryItem>(
+    () => parseDialCode(profile.phone ?? '').country,
+  )
+  const [phoneLocal, setPhoneLocal] = useState<string>(
+    () => parseDialCode(profile.phone ?? '').local,
+  )
 
-  const [fieldsDirty, setFieldsDirty] = useState(false);
-  const [avatarDirty, setAvatarDirty] = useState(false);
-  const handleDirty = handle !== (profile.handle ?? "");
-  const isDirty = fieldsDirty || avatarDirty || handleDirty;
-  const markDirty = () => setFieldsDirty(true);
+  const [fieldsDirty, setFieldsDirty] = useState(false)
+  const [avatarDirty, setAvatarDirty] = useState(false)
+  const handleDirty = handle !== (profile.handle ?? '')
+  const isDirty = fieldsDirty || avatarDirty || handleDirty
+  const markDirty = () => setFieldsDirty(true)
 
   // Corre antes del server action: sube avatar y combina código de país + número
   async function prepare(fd: FormData) {
     if (blobRef.current) {
-      fd.set("avatar_url", await uploadAvatar(blobRef.current, profile.id));
+      fd.set('avatar_url', await uploadAvatar(blobRef.current, profile.id))
     } else if (removedRef.current) {
-      fd.set("avatar_url", "");
+      fd.set('avatar_url', '')
     } else {
-      fd.set("avatar_url", profile.avatar_url ?? "");
+      fd.set('avatar_url', profile.avatar_url ?? '')
     }
-    const local = phoneLocal.trim();
-    fd.set("phone", local ? phoneCountry.dialCode + local : "");
+    const local = phoneLocal.trim()
+    fd.set('phone', local ? phoneCountry.dialCode + local : '')
   }
 
-  const { saving, done, error, submit } = useFormAction(action, prepare);
+  const { saving, done, error, submit } = useFormAction(action, prepare)
 
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = ""; // permite re-elegir el mismo archivo
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setPickError("El archivo no es una imagen");
-      return;
+    const file = e.target.files?.[0]
+    e.target.value = '' // permite re-elegir el mismo archivo
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setPickError('El archivo no es una imagen')
+      return
     }
     if (file.size > MAX_FILE) {
-      setPickError("La imagen supera los 10MB");
-      return;
+      setPickError('La imagen supera los 10MB')
+      return
     }
-    setProcessing(true);
+    setProcessing(true)
     try {
-      const blob = await resizeToWebp(file, 1024, 0.75);
-      blobRef.current = blob;
-      removedRef.current = false;
-      if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current);
-      objUrlRef.current = URL.createObjectURL(blob);
-      setPreview(objUrlRef.current);
-      setPickError(null);
-      setAvatarDirty(true);
+      const blob = await resizeToWebp(file, 1024, 0.75)
+      blobRef.current = blob
+      removedRef.current = false
+      if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current)
+      objUrlRef.current = URL.createObjectURL(blob)
+      setPreview(objUrlRef.current)
+      setPickError(null)
+      setAvatarDirty(true)
     } catch {
-      setPickError("No se pudo procesar la imagen");
+      setPickError('No se pudo procesar la imagen')
     } finally {
-      setProcessing(false);
+      setProcessing(false)
     }
   }
 
   function onRemove() {
-    blobRef.current = null;
-    removedRef.current = true;
-    if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current);
-    objUrlRef.current = null;
-    setPreview(null);
-    setPickError(null);
-    setAvatarDirty(!!profile.avatar_url);
+    blobRef.current = null
+    removedRef.current = true
+    if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current)
+    objUrlRef.current = null
+    setPreview(null)
+    setPickError(null)
+    setAvatarDirty(!!profile.avatar_url)
   }
 
   function onHandleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const val = e.target.value;
-    setHandle(val);
+    const val = e.target.value
+    setHandle(val)
     setHandleError(
-      val && !HANDLE_RE.test(val) ? "Solo minúsculas, números, _ o -" : null,
-    );
+      val && !HANDLE_RE.test(val) ? 'Solo minúsculas, números, _ o -' : null,
+    )
   }
 
   return (
@@ -237,15 +244,19 @@ export function ProfilePersonalForm({
           <div className="h-20 w-20 overflow-hidden rounded-full bg-(--color-surface-2) flex items-center justify-center text-xl font-semibold text-(--color-ink-soft) ring-2 ring-(--color-line)">
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="" className="h-full w-full object-cover" />
+              <img
+                src={preview}
+                alt=""
+                className="h-full w-full object-cover"
+              />
             ) : (
               initials(profile.full_name)
             )}
           </div>
           <div
             className={cn(
-              "absolute inset-0 rounded-full flex items-center justify-center transition-colors",
-              processing ? "bg-black/50" : "bg-black/0 group-hover:bg-black/40",
+              'absolute inset-0 rounded-full flex items-center justify-center transition-colors',
+              processing ? 'bg-black/50' : 'bg-black/0 group-hover:bg-black/40',
             )}
           >
             {processing ? (
@@ -302,13 +313,19 @@ export function ProfilePersonalForm({
           <div className="flex gap-2">
             <CountryDialCodeSelect
               value={phoneCountry.code}
-              onChange={(c) => { setPhoneCountry(c); markDirty(); }}
+              onChange={(c) => {
+                setPhoneCountry(c)
+                markDirty()
+              }}
               className="w-40 shrink-0"
             />
             <input
               className="input flex-1"
               value={phoneLocal}
-              onChange={(e) => { setPhoneLocal(e.target.value); markDirty(); }}
+              onChange={(e) => {
+                setPhoneLocal(e.target.value)
+                markDirty()
+              }}
               placeholder="71234567"
             />
           </div>
@@ -320,8 +337,8 @@ export function ProfilePersonalForm({
           <input
             name="handle"
             className={cn(
-              "input",
-              handleError && "outline-2 outline-(--color-rust)",
+              'input',
+              handleError && 'outline-2 outline-(--color-rust)',
             )}
             value={handle}
             onChange={onHandleChange}
@@ -345,7 +362,7 @@ export function ProfilePersonalForm({
           <input
             name="address"
             className="input"
-            defaultValue={profile.address ?? ""}
+            defaultValue={profile.address ?? ''}
             placeholder="Ciudad, País"
             onChange={markDirty}
           />
@@ -356,27 +373,32 @@ export function ProfilePersonalForm({
         <textarea
           name="bio"
           className="textarea min-h-20"
-          defaultValue={profile.bio ?? ""}
+          defaultValue={profile.bio ?? ''}
           placeholder="Cuéntanos un poco sobre ti..."
           onChange={markDirty}
         />
       </Field>
 
-      <FormFooter saving={saving} done={done} error={error} pristine={!isDirty} />
+      <FormFooter
+        saving={saving}
+        done={done}
+        error={error}
+        pristine={!isDirty}
+      />
     </form>
-  );
+  )
 }
 
 export function ProfileSocialForm({
   profile,
   action,
 }: {
-  profile: Profile;
-  action: ActionFn;
+  profile: Profile
+  action: ActionFn
 }) {
-  const { saving, done, error, submit } = useFormAction(action);
-  const [dirty, setDirty] = useState(false);
-  const markDirty = () => setDirty(true);
+  const { saving, done, error, submit } = useFormAction(action)
+  const [dirty, setDirty] = useState(false)
+  const markDirty = () => setDirty(true)
 
   return (
     <form action={submit} className="space-y-4">
@@ -384,7 +406,7 @@ export function ProfileSocialForm({
         <SocialField
           name="website"
           label="Sitio web"
-          defaultValue={profile.website ?? ""}
+          defaultValue={profile.website ?? ''}
           prefix=""
           placeholder="tusitio.com"
           rawUrl
@@ -393,7 +415,7 @@ export function ProfileSocialForm({
         <SocialField
           name="social_wa"
           label="WhatsApp"
-          defaultValue={profile.social_wa ?? ""}
+          defaultValue={profile.social_wa ?? ''}
           prefix="wa.me/"
           placeholder="+59171234567"
           hint="Solo número con código de país, ej. +59171234567 sin espacios ni guiones"
@@ -402,7 +424,7 @@ export function ProfileSocialForm({
         <SocialField
           name="social_fb"
           label="Facebook"
-          defaultValue={profile.social_fb ?? ""}
+          defaultValue={profile.social_fb ?? ''}
           prefix="facebook.com/"
           placeholder="usuario"
           onDirty={markDirty}
@@ -410,7 +432,7 @@ export function ProfileSocialForm({
         <SocialField
           name="social_ig"
           label="Instagram"
-          defaultValue={profile.social_ig ?? ""}
+          defaultValue={profile.social_ig ?? ''}
           prefix="instagram.com/"
           placeholder="usuario"
           onDirty={markDirty}
@@ -418,7 +440,7 @@ export function ProfileSocialForm({
         <SocialField
           name="social_x"
           label="X / Twitter"
-          defaultValue={profile.social_x ?? ""}
+          defaultValue={profile.social_x ?? ''}
           prefix="x.com/"
           placeholder="usuario"
           onDirty={markDirty}
@@ -426,7 +448,7 @@ export function ProfileSocialForm({
         <SocialField
           name="social_tiktok"
           label="TikTok"
-          defaultValue={profile.social_tiktok ?? ""}
+          defaultValue={profile.social_tiktok ?? ''}
           prefix="tiktok.com/@"
           placeholder="usuario"
           onDirty={markDirty}
@@ -434,7 +456,7 @@ export function ProfileSocialForm({
         <SocialField
           name="social_yt"
           label="YouTube"
-          defaultValue={profile.social_yt ?? ""}
+          defaultValue={profile.social_yt ?? ''}
           prefix="youtube.com/@"
           placeholder="canal"
           onDirty={markDirty}
@@ -448,5 +470,5 @@ export function ProfileSocialForm({
         label="Guardar redes"
       />
     </form>
-  );
+  )
 }
