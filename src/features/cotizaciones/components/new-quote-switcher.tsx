@@ -7,13 +7,18 @@ import { QuoteWizard } from "@/features/cotizaciones/components/quote-wizard/quo
 import { ChinaQuoteWizard, type ChinaPrefill } from "@/features/cotizaciones/components/china-quote-wizard";
 import { useLive } from "@/features/live/components/live-provider";
 import type { WizardPrefill } from "@/features/cotizaciones/components/quote-wizard/types";
-import type { CatalogVehicleCard } from "@/features/cotizaciones/components/catalog/catalog-items-view";
 import type {
   AppSettings,
   CatalogCategory,
+  CatalogVehicle,
+  CatalogVehicleImage,
   LeadSafe,
   Vehicle,
 } from "@/types/database";
+
+export type CatalogVehicleCard = CatalogVehicle & {
+  images: Pick<CatalogVehicleImage, "url">[];
+};
 
 type ImportSource = "usa" | "china";
 type ExchangeMode = "official" | "blue" | "both";

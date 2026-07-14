@@ -31,7 +31,6 @@ import { ChinaCommissionModal } from "@/features/cotizaciones/components/quote-w
 import { TaxModal } from "@/features/cotizaciones/components/quote-wizard/TaxModal";
 import { ChinaQuoteExportCard } from "@/features/share/components/china-quote-export-card";
 import { CatalogVehicleModal } from "@/features/cotizaciones/components/catalog/catalog-vehicle-modal";
-import type { CatalogVehicleCard } from "@/features/cotizaciones/components/catalog/catalog-items-view";
 import {
   computeChinaQuote,
   defaultChinaInputs,
@@ -43,7 +42,12 @@ import type {
   AppSettings,
   CatalogCategory,
   CatalogVehicle,
+  CatalogVehicleImage,
 } from "@/types/database";
+
+export type CatalogVehicleCard = CatalogVehicle & {
+  images: Pick<CatalogVehicleImage, "url">[];
+};
 
 export interface ChinaPrefill {
   catalog_vehicle_id?: string | null;

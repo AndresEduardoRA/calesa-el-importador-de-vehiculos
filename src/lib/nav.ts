@@ -33,7 +33,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { href: "/leads", label: "Leads", icon: Users },
       { href: "/oportunidades", label: "Oportunidades", icon: Target },
       { href: "/cotizaciones", label: "Cotizaciones", icon: Calculator },
-      { href: "/catalogo-china", label: "Catálogo China", icon: Ship },
+      // { href: "/catalogo-china", label: "Catálogo China", icon: Ship },
       { href: "/agenda", label: "Agenda", icon: CalendarDays },
       { href: "/notificaciones", label: "Notificaciones", icon: Bell },
     ],
@@ -61,7 +61,11 @@ export function visibleNav(role: UserRole) {
 // Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones y Catálogo China
 // (reutiliza los items existentes de NAV). Live restringe ADEMÁS de la
 // perspectiva; estos 3 items no tienen `roles`, así que son visibles a todos.
-const LIVE_HREFS = ["/vehiculos", "/cotizaciones", "/catalogo-china"];
+const LIVE_HREFS = [
+  "/vehiculos",
+  "/cotizaciones",
+  // "/catalogo-china"
+];
 
 export function liveNav() {
   const items = NAV.flatMap((s) => s.items).filter((i) =>
