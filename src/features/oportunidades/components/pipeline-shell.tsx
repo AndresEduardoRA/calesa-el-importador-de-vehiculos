@@ -74,8 +74,6 @@ export function PipelineSelectorAndConfig({
   const router = useRouter()
   const [configOpen, setConfigOpen] = useState(false)
 
-  const selectedPipeline = pipelines.find((p) => p.id === selectedPipelineId)
-
   function switchPipeline(id: string) {
     router.push(`/oportunidades?pipeline=${id}`)
   }

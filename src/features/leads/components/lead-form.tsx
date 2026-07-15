@@ -139,20 +139,36 @@ export function LeadForm({
     )
   }
 
+  // Reinicia el chequeo de duplicado apenas cambia el teléfono/país/modo,
+  // ajustando el estado durante el render en vez de en el efecto.
+  const [prevPhoneCheckKey, setPrevPhoneCheckKey] = useState({
+    createLocalPhone,
+    country,
+    mode,
+  })
+  if (
+    createLocalPhone !== prevPhoneCheckKey.createLocalPhone ||
+    country !== prevPhoneCheckKey.country ||
+    mode !== prevPhoneCheckKey.mode
+  ) {
+    setPrevPhoneCheckKey({ createLocalPhone, country, mode })
+    if (mode === 'create') {
+      setPhoneCheck(null)
+      setCheckingPhone(createLocalPhone.trim() !== '')
+    }
+  }
+
   useEffect(() => {
     if (mode !== 'create') {
       return
     }
-    setPhoneCheck(null)
     if (phoneCheckTimer.current) {
       clearTimeout(phoneCheckTimer.current)
     }
     const trimmed = createLocalPhone.trim()
     if (!trimmed) {
-      setCheckingPhone(false)
       return
     }
-    setCheckingPhone(true)
     phoneCheckTimer.current = setTimeout(async () => {
       const result = await checkLeadPhone(country.dialCode + trimmed)
       setCheckingPhone(false)

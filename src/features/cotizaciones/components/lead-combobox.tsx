@@ -6,8 +6,6 @@ import { searchLeads } from '@/features/cotizaciones/usa/actions'
 
 type Lead = { id: string; full_name: string }
 
-const PAGE = 30
-
 export function LeadCombobox({
   value,
   onChange,
@@ -42,13 +40,21 @@ export function LeadCombobox({
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
+  // Cierra el query al cerrar el combobox, ajustando el estado durante el
+  // render (evita el set-state dentro de un efecto para un cambio de prop).
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (!open) {
+      setQuery('')
+    }
+  }
+
   // Focus search when opened
   useEffect(() => {
     if (open) {
       const t = setTimeout(() => inputRef.current?.focus(), 15)
       return () => clearTimeout(t)
-    } else {
-      setQuery('')
     }
     return undefined
   }, [open])
@@ -61,7 +67,6 @@ export function LeadCombobox({
 
   const doLoad = useCallback(async (q: string, off: number, reset: boolean) => {
     const gen = ++genRef.current
-    setLoading(true)
     try {
       const res = await searchLeads(q, off)
       if (gen !== genRef.current) {
@@ -77,7 +82,16 @@ export function LeadCombobox({
     }
   }, [])
 
-  // Reset + reload whenever opens or debounced query changes
+  // Reset + reload whenever opens or debounced query changes. El loading
+  // arranca durante el render (abajo) para no hacer setState sync en el efecto.
+  const [prevDebounced, setPrevDebounced] = useState(debounced)
+  if (open && (open !== prevOpen || debounced !== prevDebounced)) {
+    setLoading(true)
+  }
+  if (debounced !== prevDebounced) {
+    setPrevDebounced(debounced)
+  }
+
   useEffect(() => {
     if (!open) {
       return
@@ -92,6 +106,7 @@ export function LeadCombobox({
       return
     }
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+      setLoading(true)
       doLoad(debounced, offset, false)
     }
   }

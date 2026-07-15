@@ -34,8 +34,17 @@ export function TaxModal({
   const [vehicleTypes, setVehicleTypes] = useState<TaxVehicleType[]>([])
   const [iceBrackets, setIceBrackets] = useState<TaxIceBracket[]>([])
 
+  // Al abrir, entra en estado de carga de inmediato (durante el render);
+  // el efecto de abajo sólo dispara el fetch y aplica el resultado async.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setLoading(true)
+    }
+  }
+
   const load = useCallback(() => {
-    setLoading(true)
     const supabase = createClient()
     Promise.all([
       supabase

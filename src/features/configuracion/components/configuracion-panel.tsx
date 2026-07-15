@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { Card } from "@/components/ui/ui";
+import { createClient } from '@/lib/supabase/server'
+import { Card } from '@/components/ui/ui'
 import {
   SettingsForm,
   StatesManager,
@@ -7,7 +7,7 @@ import {
   TaxIceBracketsManager,
   TransportRoutesManager,
   HelpLinksManager,
-} from "@/features/configuracion/components/subs/settings-parts";
+} from '@/features/configuracion/components/subs/settings-parts'
 import {
   updateSettings,
   updateQuoteConstants,
@@ -27,89 +27,73 @@ import {
   createGlobalHelpLink,
   updateGlobalHelpLink,
   deleteGlobalHelpLink,
-} from "@/features/configuracion/actions/actions";
-// import {
-//   createContactCategory,
-//   updateContactCategory,
-//   deleteContactCategory,
-// } from "@/features/contactos/actions";
+} from '@/features/configuracion/actions/actions'
 import type {
   AppSettings,
-  ContactCategory,
   HelpLink,
   UserRole,
   TaxVehicleType,
   TaxIceBracket,
   TransportRoute,
   TransportRate,
-} from "@/types/database";
+} from '@/types/database'
 
 export async function ConfiguracionPanel({ role }: { role: UserRole }) {
-  const isOwner = role === "owner";
-  const supabase = await createClient();
+  const isOwner = role === 'owner'
+  const supabase = await createClient()
 
   const [
     { data: settings },
     { data: vStates },
     { data: vTrans },
-    { data: contactCategories },
     { data: taxVehicleTypes },
     { data: taxIceBrackets },
     { data: transportRoutesRaw },
     { data: helpLinks },
   ] = await Promise.all([
     supabase
-      .from("app_settings")
-      .select("*")
-      .eq("id", 1)
+      .from('app_settings')
+      .select('*')
+      .eq('id', 1)
       .maybeSingle<AppSettings>(),
+    supabase.from('vehicle_states').select('*').order('sort_order').returns<
+      {
+        id: string
+        name: string
+        color: string
+        is_initial: boolean
+        allowed_roles: string[]
+        is_final: boolean
+      }[]
+    >(),
     supabase
-      .from("vehicle_states")
-      .select("*")
-      .order("sort_order")
-      .returns<
-        {
-          id: string;
-          name: string;
-          color: string;
-          is_initial: boolean;
-          allowed_roles: string[];
-          is_final: boolean;
-        }[]
-      >(),
-    supabase
-      .from("vehicle_state_transitions")
-      .select("*")
+      .from('vehicle_state_transitions')
+      .select('*')
       .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
     supabase
-      .from("contact_categories")
-      .select("*")
-      .order("sort_order")
-      .returns<ContactCategory[]>(),
-    supabase
-      .from("tax_vehicle_types")
-      .select("*")
-      .order("sort_order")
+      .from('tax_vehicle_types')
+      .select('*')
+      .order('sort_order')
       .returns<TaxVehicleType[]>(),
     supabase
-      .from("tax_ice_brackets")
-      .select("*")
-      .order("sort_order")
+      .from('tax_ice_brackets')
+      .select('*')
+      .order('sort_order')
       .returns<TaxIceBracket[]>(),
     supabase
-      .from("transport_routes")
-      .select("*, rates:transport_rates(*)")
-      .order("sort_order")
-      .order("sort_order", { referencedTable: "transport_rates" })
+      .from('transport_routes')
+      .select('*, rates:transport_rates(*)')
+      .order('sort_order')
+      .order('sort_order', { referencedTable: 'transport_rates' })
       .returns<(TransportRoute & { rates: TransportRate[] })[]>(),
     supabase
-      .from("help_links")
-      .select("*")
-      .is("owner_id", null)
-      .order("sort_order")
+      .from('help_links')
+      .select('*')
+      .is('owner_id', null)
+      .order('sort_order')
       .returns<HelpLink[]>(),
-  ]);
-  const transportRoutes = transportRoutesRaw ?? [];
+  ])
+  const transportRoutes = transportRoutesRaw ?? []
 
   return (
     <div className="space-y-8">
@@ -139,8 +123,8 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
               states={vStates ?? []}
               transitions={vTrans ?? []}
               onCreate={createState.bind(null)}
-              onAddTransition={addTransition.bind(null, "vehicle")}
-              onRemoveTransition={removeTransition.bind(null, "vehicle")}
+              onAddTransition={addTransition.bind(null, 'vehicle')}
+              onRemoveTransition={removeTransition.bind(null, 'vehicle')}
             />
           </div>
         </section>
@@ -181,5 +165,5 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
         />
       </section>
     </div>
-  );
+  )
 }

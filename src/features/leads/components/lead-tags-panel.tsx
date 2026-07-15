@@ -67,7 +67,6 @@ export function LeadTagsPanel({
 }) {
   const router = useRouter()
   const [assigned, setAssigned] = useState(new Set(initialAssigned))
-  const [tags, setTags] = useState(myTags)
   const [busy, setBusy] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
@@ -123,7 +122,7 @@ export function LeadTagsPanel({
     router.refresh()
   }
 
-  const assignedTags = tags.filter((t) => assigned.has(t.id))
+  const assignedTags = myTags.filter((t) => assigned.has(t.id))
 
   return (
     <div className="space-y-2">
@@ -185,13 +184,13 @@ export function LeadTagsPanel({
         size="sm"
       >
         <div className="space-y-3">
-          {tags.length === 0 ? (
+          {myTags.length === 0 ? (
             <p className="text-sm text-(--color-ink-faint)">
               No tienes etiquetas aún.
             </p>
           ) : (
             <div className="max-h-60 space-y-1 overflow-y-auto">
-              {tags.map((tag) => {
+              {myTags.map((tag) => {
                 const isAssigned = assigned.has(tag.id)
                 return (
                   <button

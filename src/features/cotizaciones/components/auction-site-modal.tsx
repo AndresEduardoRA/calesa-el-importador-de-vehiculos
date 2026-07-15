@@ -23,10 +23,17 @@ export function AuctionSiteModal({
   const [showFallback, setShowFallback] = useState(false)
   const loadedRef = useRef(false)
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     if (!open) {
       setLoaded(false)
       setShowFallback(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!open) {
       loadedRef.current = false
     }
   }, [open])

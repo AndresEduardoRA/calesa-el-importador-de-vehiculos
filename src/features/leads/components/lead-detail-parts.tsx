@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -219,13 +219,6 @@ export function ShareManager({
   const [picking, setPicking] = useState(false)
   const [sharedWith, setSharedWith] = useState(initialSharedWith)
   const [candidates, setCandidates] = useState(initialAdvisors)
-
-  useEffect(() => {
-    setSharedWith(initialSharedWith)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    setCandidates(initialAdvisors)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function share(advisorId: string) {
     const picked = candidates.find((a) => a.id === advisorId)
@@ -590,7 +583,6 @@ export function OpportunitiesPanel({
   canManage,
   onCreateOpportunity,
   onChangeStage,
-  onDeleteOpportunity,
 }: {
   leadId: string
   opportunities: OppWithPipelineStage[]
@@ -1122,9 +1114,14 @@ export function VehicleInterestsPanel({
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
 
-  useEffect(() => {
+  // Sincroniza con el prop cuando cambia (p.ej. tras router.refresh()),
+  // ajustando el estado durante el render en vez de en un efecto.
+  const [prevInitialInterests, setPrevInitialInterests] =
+    useState(initialInterests)
+  if (initialInterests !== prevInitialInterests) {
+    setPrevInitialInterests(initialInterests)
     setInterests(initialInterests)
-  }, [initialInterests])
+  }
 
   async function handleAdd() {
     if (!selectedVehicle) {

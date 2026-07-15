@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Menu, LogOut, Sun, Moon, Plus } from 'lucide-react'
+import { Menu, LogOut, Plus } from 'lucide-react'
 import { NotificationsBell } from '../../features/notificaciones/components/notifications-bell'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
@@ -37,7 +37,14 @@ export function TopbarApp({
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
 
-  useEffect(() => setMobileOpen(false), [pathname])
+  // Cierra el menú móvil al navegar, ajustando el estado durante el render
+  // (evita el set-state dentro de un efecto para un cambio derivado de props).
+  const [prevPathname, setPrevPathname] = useState(pathname)
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    setMobileOpen(false)
+  }
+
   useEffect(() => {
     function onClick(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {

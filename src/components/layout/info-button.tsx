@@ -24,6 +24,7 @@ export function InfoButton({ label, info }: InfoButtonProps) {
 
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    const triggerButton = buttonRef.current
 
     closeRef.current?.focus()
 
@@ -38,7 +39,7 @@ export function InfoButton({ label, info }: InfoButtonProps) {
     return () => {
       document.body.style.overflow = previousOverflow
       document.removeEventListener('keydown', onKeyDown)
-      buttonRef.current?.focus()
+      triggerButton?.focus()
     }
   }, [open])
 

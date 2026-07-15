@@ -116,19 +116,22 @@ export function VehicleSection({
   const dropdownRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const [errorAt, setErrorAt] = useState<number | null>(null)
   const [retryCountdown, setRetryCountdown] = useState(0)
+
+  // Ajustado durante el render (evita el set-state sync dentro del efecto):
+  // el contador arranca/se apaga apenas cambia scrapingStatus.
+  const [prevScrapingStatus, setPrevScrapingStatus] = useState(scrapingStatus)
+  if (scrapingStatus !== prevScrapingStatus) {
+    setPrevScrapingStatus(scrapingStatus)
+    setRetryCountdown(scrapingStatus === 'error' ? 5 : 0)
+  }
 
   useEffect(() => {
     if (scrapingStatus !== 'error') {
-      setErrorAt(null)
-      setRetryCountdown(0)
       return
     }
 
     const now = Date.now()
-    setErrorAt(now)
-    setRetryCountdown(5)
 
     const interval = setInterval(() => {
       const remaining = Math.max(0, 5 - Math.floor((Date.now() - now) / 1000))

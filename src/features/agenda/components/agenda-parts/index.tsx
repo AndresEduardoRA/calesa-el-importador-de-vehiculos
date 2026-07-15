@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Loader2, Check, X } from 'lucide-react'
+import { Plus, Loader2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { ActionResult } from '../../types'

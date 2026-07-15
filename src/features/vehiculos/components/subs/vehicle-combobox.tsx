@@ -41,14 +41,22 @@ export function VehicleCombobox({
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
+  // Cierra query/resultados al cerrar, ajustado durante el render (evita el
+  // set-state dentro de un efecto para un cambio de prop).
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (!open) {
+      setQuery('')
+      setResults([])
+    }
+  }
+
   // Focus input when opened
   useEffect(() => {
     if (open) {
       const t = setTimeout(() => inputRef.current?.focus(), 15)
       return () => clearTimeout(t)
-    } else {
-      setQuery('')
-      setResults([])
     }
     return undefined
   }, [open])
@@ -60,13 +68,7 @@ export function VehicleCombobox({
   }, [query])
 
   const doSearch = useCallback(async (q: string) => {
-    if (q.length < 2) {
-      setResults([])
-      setLoading(false)
-      return
-    }
     const gen = ++genRef.current
-    setLoading(true)
     try {
       const res = await searchVehicles(q)
       if (gen !== genRef.current) {
@@ -80,8 +82,23 @@ export function VehicleCombobox({
     }
   }, [])
 
+  // El loading arranca durante el render (arriba/abajo) para no hacer
+  // setState sync en el efecto; el efecto sólo dispara la búsqueda async.
+  const [prevDebounced, setPrevDebounced] = useState(debounced)
+  if (open && (open !== prevOpen || debounced !== prevDebounced)) {
+    if (debounced.length < 2) {
+      setResults([])
+      setLoading(false)
+    } else {
+      setLoading(true)
+    }
+  }
+  if (debounced !== prevDebounced) {
+    setPrevDebounced(debounced)
+  }
+
   useEffect(() => {
-    if (open) {
+    if (open && debounced.length >= 2) {
       doSearch(debounced)
     }
   }, [open, debounced]) // eslint-disable-line react-hooks/exhaustive-deps

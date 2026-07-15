@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, X, GripVertical, Plus, Star } from 'lucide-react'
@@ -33,18 +33,21 @@ export function VehicleImagesModal({
   const [saving, setSaving] = useState(false)
 
   // Drag-to-reorder state
-  const dragIndex = useRef<number | null>(null)
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
 
-  useEffect(() => {
+  // Recarga las fotos del vehículo al abrir, ajustado durante el render.
+  const [prevResetKey, setPrevResetKey] = useState({ open, vehicle })
+  if (open !== prevResetKey.open || vehicle !== prevResetKey.vehicle) {
+    setPrevResetKey({ open, vehicle })
     if (open) {
       setImages(vehicleImageUrls(vehicle))
       setNewUrl('')
     }
-  }, [open, vehicle])
+  }
 
   function handleDragStart(i: number) {
-    dragIndex.current = i
+    setDragIndex(i)
   }
 
   function handleDragOver(e: React.DragEvent, i: number) {
@@ -54,9 +57,9 @@ export function VehicleImagesModal({
 
   function handleDrop(e: React.DragEvent, i: number) {
     e.preventDefault()
-    const from = dragIndex.current
+    const from = dragIndex
     if (from === null || from === i) {
-      dragIndex.current = null
+      setDragIndex(null)
       setOverIndex(null)
       return
     }
@@ -67,12 +70,12 @@ export function VehicleImagesModal({
     }
     next.splice(i, 0, item)
     setImages(next)
-    dragIndex.current = null
+    setDragIndex(null)
     setOverIndex(null)
   }
 
   function handleDragEnd() {
-    dragIndex.current = null
+    setDragIndex(null)
     setOverIndex(null)
   }
 
@@ -141,10 +144,10 @@ export function VehicleImagesModal({
                 onDrop={(e) => handleDrop(e, i)}
                 onDragEnd={handleDragEnd}
                 className={`group relative overflow-hidden rounded-lg border transition-all ${
-                  overIndex === i && dragIndex.current !== i
+                  overIndex === i && dragIndex !== i
                     ? 'border-(--color-copper) ring-1 ring-(--color-copper)'
                     : 'border-(--color-line)'
-                } ${dragIndex.current === i ? 'opacity-40' : ''}`}
+                } ${dragIndex === i ? 'opacity-40' : ''}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img

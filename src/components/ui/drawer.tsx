@@ -30,12 +30,24 @@ export function Drawer({
   side?: DrawerSide
   size?: DrawerSize
 }) {
-  const [mounted, setMounted] = useState(false)
+  const [mounted, setMounted] = useState(open)
   const [visible, setVisible] = useState(false)
+
+  // Monta el panel de inmediato al abrir (ajustado durante el render), para
+  // que el truco del doble rAF en el efecto de abajo dispare la transición
+  // de entrada sobre un nodo ya presente en el DOM.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setMounted(true)
+    } else {
+      setVisible(false)
+    }
+  }
 
   useEffect(() => {
     if (open) {
-      setMounted(true)
       let canceled = false
       requestAnimationFrame(() => {
         if (!canceled) {
@@ -50,7 +62,6 @@ export function Drawer({
         canceled = true
       }
     } else {
-      setVisible(false)
       const t = setTimeout(() => setMounted(false), 300)
       return () => clearTimeout(t)
     }

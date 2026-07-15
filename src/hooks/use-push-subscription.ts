@@ -20,7 +20,10 @@ export function usePushSubscription() {
   const [state, setState] = useState<PushState>('loading')
 
   useEffect(() => {
+    // Detección de soporte del navegador al montar: no hay prop de la que
+    // derivar este estado (SSR no tiene navigator/Notification/PushManager).
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setState('unsupported')
       return
     }

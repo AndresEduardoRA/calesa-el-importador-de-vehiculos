@@ -11,21 +11,18 @@ export default defineConfig([
     'out/**',
     'build/**',
     'next-env.d.ts',
+    'coverage/**',
+    'dist/**',
   ]),
 
   {
     rules: {
-      /**
-       * React Compiler
-       * Mantener como warning mientras se adapta el proyecto.
-       */
+      // React Compiler
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/refs': 'warn',
       'react-hooks/preserve-manual-memoization': 'warn',
 
-      /**
-       * Calidad de código
-       */
+      // JS
       'curly': ['error', 'all'],
       'eqeqeq': ['error', 'always', { null: 'ignore' }],
       'no-var': 'error',
@@ -36,31 +33,27 @@ export default defineConfig([
       'no-duplicate-imports': 'error',
       'no-unreachable': 'error',
       'no-constant-condition': 'error',
+      'no-debugger': 'error',
+      'no-alert': 'error',
 
-      /**
-       * Variables sin usar
-       */
+      // TypeScript
       '@typescript-eslint/no-unused-vars': [
-        'warn',
+        'error',
         {
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
         },
       ],
 
-      /**
-       * Console
-       */
+      // Console
       'no-console': [
-        'warn',
+        'error',
         {
           allow: ['warn', 'error'],
         },
       ],
-
-      'no-debugger': 'error',
-      'no-alert': 'error',
     },
   },
 ])

@@ -219,7 +219,7 @@ export function QuoteComments({
     let mounted = true
 
     async function load() {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('quote_comments')
         .select('*, author:profiles!author_id(handle, full_name)')
         .eq('quote_id', quoteId)

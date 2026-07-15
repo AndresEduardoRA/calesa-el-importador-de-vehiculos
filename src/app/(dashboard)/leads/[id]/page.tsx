@@ -215,8 +215,6 @@ export default async function LeadDetailPage({
     { data: vehicleInterests },
     myTags,
     assignedTagIds,
-    { data: salesRaw },
-    { data: saleAdvisors },
   ] = await Promise.all([
     supabase
       .from('vehicles')
@@ -242,33 +240,8 @@ export default async function LeadDetailPage({
       .order('created_at', { ascending: false }),
     getMyLeadTags(),
     getLeadTagAssignments(id),
-    supabase
-      .from('sales')
-      .select(
-        'id, sale_date, sale_price_usd, sale_price_bob, vehicle:vehicles(id, name, lot), advisor:profiles!sales_advisor_id_fkey(full_name)',
-      )
-      .eq('lead_id', id)
-      .is('deleted_at', null)
-      .order('sale_date', { ascending: false }),
-    isAdmin
-      ? supabase
-          .from('profiles')
-          .select('id, full_name')
-          .eq('is_active', true)
-          .eq('is_blocked', false)
-          .order('full_name')
-          .returns<Pick<Profile, 'id' | 'full_name'>[]>()
-      : Promise.resolve({ data: [] as Pick<Profile, 'id' | 'full_name'>[] }),
   ])
   const leadPhones = phonesRaw as LeadPhones | null
-  const sales = (salesRaw ?? []) as unknown as Array<{
-    id: string
-    sale_date: string
-    sale_price_usd: number | null
-    sale_price_bob: number | null
-    vehicle: { id: string; name: string; lot: string } | null
-    advisor: { full_name: string } | null
-  }>
 
   // Build "Nueva cotización" URL pre-selecting this lead
   const newQuoteParams = new URLSearchParams({

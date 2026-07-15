@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -264,15 +264,25 @@ export function PipelineConfig({
   const [stages, setStages] = useState(initialStages)
   const [transitions, setTransitions] = useState(initialTransitions)
 
-  useEffect(() => {
+  // Sincroniza con los props cuando cambian (tras router.refresh()),
+  // ajustando el estado durante el render en vez de en un efecto.
+  const [prevInitialPipelines, setPrevInitialPipelines] =
+    useState(initialPipelines)
+  if (initialPipelines !== prevInitialPipelines) {
+    setPrevInitialPipelines(initialPipelines)
     setPipelines(initialPipelines)
-  }, [initialPipelines])
-  useEffect(() => {
+  }
+  const [prevInitialStages, setPrevInitialStages] = useState(initialStages)
+  if (initialStages !== prevInitialStages) {
+    setPrevInitialStages(initialStages)
     setStages(initialStages)
-  }, [initialStages])
-  useEffect(() => {
+  }
+  const [prevInitialTransitions, setPrevInitialTransitions] =
+    useState(initialTransitions)
+  if (initialTransitions !== prevInitialTransitions) {
+    setPrevInitialTransitions(initialTransitions)
     setTransitions(initialTransitions)
-  }, [initialTransitions])
+  }
 
   const freeMode = transitions.length === 0
 
@@ -499,12 +509,10 @@ export function PipelineConfig({
   }
 
   const realTransitions = transitions.filter((t) => t.id !== '__placeholder__')
-  const effectiveFreeMode =
-    transitions.filter((t) => t.id !== '__placeholder__').length === 0 &&
-    transitions.every((t) => t.id !== '__placeholder__' || freeMode)
   const showFree = freeMode && transitions.length === 0
-  const showMatrix =
-    !showFree || transitions.some((t) => t.id === '__placeholder__')
+  const isFreeMode =
+    realTransitions.length === 0 &&
+    !transitions.some((t) => t.id === '__placeholder__')
 
   return (
     <Drawer
@@ -647,33 +655,21 @@ export function PipelineConfig({
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <div
               onClick={() =>
-                handleToggleFree(
-                  !showFree &&
-                    transitions.filter((t) => t.id !== '__placeholder__')
-                      .length === 0,
-                )
+                handleToggleFree(!showFree && realTransitions.length === 0)
               }
               className={`relative h-5 w-9 rounded-full transition-colors ${
-                transitions.filter((t) => t.id !== '__placeholder__').length ===
-                  0 && !transitions.some((t) => t.id === '__placeholder__')
-                  ? 'bg-(--color-copper)'
-                  : 'bg-(--color-line-strong)'
+                isFreeMode ? 'bg-(--color-copper)' : 'bg-(--color-line-strong)'
               }`}
             >
               <span
                 className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                  transitions.filter((t) => t.id !== '__placeholder__')
-                    .length === 0 &&
-                  !transitions.some((t) => t.id === '__placeholder__')
-                    ? 'translate-x-4'
-                    : 'translate-x-0.5'
+                  isFreeMode ? 'translate-x-4' : 'translate-x-0.5'
                 }`}
               />
             </div>
             <span className="text-sm font-medium">Transiciones libres</span>
             <span className="text-xs text-(--color-ink-faint)">
-              {transitions.filter((t) => t.id !== '__placeholder__').length ===
-                0 && !transitions.some((t) => t.id === '__placeholder__')
+              {isFreeMode
                 ? 'Cualquier movimiento está permitido'
                 : 'Solo los pares marcados están permitidos'}
             </span>
@@ -761,7 +757,7 @@ export function PipelineConfig({
             </div>
           )}
 
-          {transitions.filter((t) => t.id !== '__placeholder__').length > 0 && (
+          {realTransitions.length > 0 && (
             <button
               type="button"
               onClick={() => {

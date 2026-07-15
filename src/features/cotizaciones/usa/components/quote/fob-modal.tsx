@@ -38,12 +38,20 @@ export function FobModal({
   const [showFallback, setShowFallback] = useState(false)
   const loadedRef = useRef(false)
 
-  // Reinicia el estado cada vez que se cierra el modal.
-  useEffect(() => {
+  // Reinicia el estado cada vez que se cierra el modal (ajustado durante el
+  // render para no hacer setState sync dentro de un efecto).
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     if (!open) {
       setActive(null)
       setLoaded(false)
       setShowFallback(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!open) {
       loadedRef.current = false
     }
   }, [open])

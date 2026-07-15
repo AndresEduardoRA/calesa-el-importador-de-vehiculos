@@ -79,7 +79,7 @@ export function VehicleAuctionCard({
   const yardTz = yardTimeZone || DEFAULT_YARD_TZ
 
   // Fuente de la verdad: hora de pared ORIGINAL del yard.
-  const [auctionDate, setAuctionDate] = useState<Date | null>(() =>
+  const [auctionDate] = useState<Date | null>(() =>
     parseDateOnly(defaults.auction_date),
   )
   const [auctionEnd, setAuctionEnd] = useState<Date | null>(
@@ -87,9 +87,8 @@ export function VehicleAuctionCard({
       parseWallClock(defaults.auction_end_at) ??
       parseDateOnly(defaults.auction_end_at),
   )
-  const [zone, setZone] = useState<ZoneKey>('yard')
+  const [zone] = useState<ZoneKey>('yard')
 
-  const err = (key: string) => fieldErrors[key]
   const errCls = (key: string) =>
     cn(
       'input',
@@ -132,11 +131,6 @@ export function VehicleAuctionCard({
     // Lo que el usuario edita está en la zona activa → volvemos a la del yard.
     setAuctionEnd(activeTz ? shiftZone(v, activeTz, yardTz) : v)
     clearOn('auction_end_at')()
-  }
-
-  function handleDateChange(v: Date | null) {
-    setAuctionDate(v)
-    clearOn('auction_date')()
   }
 
   const copartUrl = lotNumber ? `https://www.copart.com/lot/${lotNumber}` : null

@@ -25,15 +25,25 @@ export function TransportModal({
   const [loading, setLoading] = useState(false)
   const [route, setRoute] = useState<RouteWithRates | null>(null)
 
+  // Al abrir (o cambiar destino), entra en estado de carga de inmediato
+  // (durante el render); el efecto de abajo sólo dispara el fetch async.
+  const [prevKey, setPrevKey] = useState(`${open}:${isChile}`)
+  const key = `${open}:${isChile}`
+  if (key !== prevKey) {
+    setPrevKey(key)
+    if (open) {
+      setLoading(true)
+      setRoute(null)
+    }
+  }
+
   const load = useCallback((chile: boolean) => {
-    setLoading(true)
-    setRoute(null)
     const supabase = createClient()
-    const key = chile ? 'usa_chile' : 'usa_bolivia'
+    const routeKey = chile ? 'usa_chile' : 'usa_bolivia'
     supabase
       .from('transport_routes')
       .select('*, rates:transport_rates(*)')
-      .eq('key', key)
+      .eq('key', routeKey)
       .eq('is_active', true)
       .order('sort_order', { referencedTable: 'transport_rates' })
       .maybeSingle<RouteWithRates>()

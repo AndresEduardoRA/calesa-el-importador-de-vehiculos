@@ -15,7 +15,6 @@ import { Field } from '@/components/ui/ui'
 import { contrastText } from '@/lib/utils'
 import type {
   AppSettings,
-  ContactCategory,
   HelpLink,
   TaxVehicleType,
   TaxIceBracket,

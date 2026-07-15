@@ -1,7 +1,7 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState } from 'react'
+import Link from 'next/link'
 import {
   Phone,
   PhoneOff,
@@ -11,35 +11,34 @@ import {
   MapPin,
   FileText,
   Clock,
-  Car,
   ExternalLink,
   Copy,
-} from "lucide-react";
-import { LeadOriginBadge } from "@/features/leads/components/lead-origin-badge";
-import { Card, LeadTypeBadge } from "@/components/ui/ui";
-import { Drawer } from "@/components/ui/drawer";
-import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
-import type { LeadSafe, LeadTag } from "@/types/database";
+} from 'lucide-react'
+import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
+import { Card, LeadTypeBadge } from '@/components/ui/ui'
+import { Drawer } from '@/components/ui/drawer'
+import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
+import type { LeadSafe, LeadTag } from '@/types/database'
 
 export type LeadFollowUpPreview = {
-  id: string;
-  lead_id: string;
-  type: string;
-  summary: string;
-  happened_at: string;
-};
+  id: string
+  lead_id: string
+  type: string
+  summary: string
+  happened_at: string
+}
 
 export type LeadQuotePreview = {
-  id: string;
-  lead_id: string;
-  created_at: string;
-  computed_total_usd: number | null;
-  computed_total_bob: number | null;
-  kind: string;
-  status: string;
-  title: string | null;
-  vehicle: { id: string; name: string; lot: string } | null;
-};
+  id: string
+  lead_id: string
+  created_at: string
+  computed_total_usd: number | null
+  computed_total_bob: number | null
+  kind: string
+  status: string
+  title: string | null
+  vehicle: { id: string; name: string; lot: string } | null
+}
 
 const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
   call: <Phone size={13} />,
@@ -49,20 +48,20 @@ const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
   visit: <MapPin size={13} />,
   note: <FileText size={13} />,
   other: <Clock size={13} />,
-};
+}
 
 const STATUS_CLASS: Record<string, string> = {
-  active: "badge",
-  reported: "badge badge-rust",
-  hidden: "badge",
-  invalid: "badge badge-rust",
-};
+  active: 'badge',
+  reported: 'badge badge-rust',
+  hidden: 'badge',
+  invalid: 'badge badge-rust',
+}
 const STATUS_LABEL: Record<string, string> = {
-  active: "Activa",
-  reported: "Reportada",
-  hidden: "Oculta",
-  invalid: "Inválida",
-};
+  active: 'Activa',
+  reported: 'Reportada',
+  hidden: 'Oculta',
+  invalid: 'Inválida',
+}
 
 export function LeadsListClient({
   leads,
@@ -74,27 +73,27 @@ export function LeadsListClient({
   currentProfileId,
   tagsByLead,
 }: {
-  leads: LeadSafe[];
-  oppCountMap: Map<string, number>;
-  followUpsByLead: Map<string, LeadFollowUpPreview[]>;
-  quotesByLead: Map<string, LeadQuotePreview[]>;
-  creatorNames: Map<string, string>;
-  isAdmin: boolean;
-  currentProfileId: string;
-  tagsByLead: Map<string, LeadTag[]>;
+  leads: LeadSafe[]
+  oppCountMap: Map<string, number>
+  followUpsByLead: Map<string, LeadFollowUpPreview[]>
+  quotesByLead: Map<string, LeadQuotePreview[]>
+  creatorNames: Map<string, string>
+  isAdmin: boolean
+  currentProfileId: string
+  tagsByLead: Map<string, LeadTag[]>
 }) {
-  const [selected, setSelected] = useState<LeadSafe | null>(null);
+  const [selected, setSelected] = useState<LeadSafe | null>(null)
 
-  const followUps = selected ? (followUpsByLead.get(selected.id) ?? []) : [];
-  const quotes = selected ? (quotesByLead.get(selected.id) ?? []) : [];
-  const selectedTags = selected ? (tagsByLead.get(selected.id) ?? []) : [];
+  const followUps = selected ? (followUpsByLead.get(selected.id) ?? []) : []
+  const quotes = selected ? (quotesByLead.get(selected.id) ?? []) : []
+  const selectedTags = selected ? (tagsByLead.get(selected.id) ?? []) : []
 
   return (
     <>
       <div className="grid gap-3">
         {leads.map((lead) => {
-          const openOpps = oppCountMap.get(lead.id) ?? 0;
-          const leadTags = tagsByLead.get(lead.id) ?? [];
+          const openOpps = oppCountMap.get(lead.id) ?? 0
+          const leadTags = tagsByLead.get(lead.id) ?? []
           return (
             <button
               key={lead.id}
@@ -112,7 +111,11 @@ export function LeadsListClient({
                       <span
                         key={tag.id}
                         className="rounded-full px-2 py-0.5 text-xs font-medium"
-                        style={{ background: `${tag.color}20`, color: tag.color, border: `1px solid ${tag.color}` }}
+                        style={{
+                          background: `${tag.color}20`,
+                          color: tag.color,
+                          border: `1px solid ${tag.color}`,
+                        }}
                       >
                         {tag.name}
                       </span>
@@ -125,7 +128,7 @@ export function LeadsListClient({
                     {lead.creator_seq != null && (
                       <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                         {isAdmin && lead.created_by !== currentProfileId
-                          ? `${creatorNames.get(lead.created_by) ?? "?"} #${lead.creator_seq}`
+                          ? `${creatorNames.get(lead.created_by) ?? '?'} #${lead.creator_seq}`
                           : `#${lead.creator_seq}`}
                       </span>
                     )}
@@ -140,13 +143,12 @@ export function LeadsListClient({
                       </>
                     ) : (
                       <>
-                        <PhoneOff size={13} />{" "}
-                        {lead.primary_phone ?? "Oculto"}
+                        <PhoneOff size={13} /> {lead.primary_phone ?? 'Oculto'}
                       </>
                     )}
                     {(lead.city || lead.country) && (
                       <span className="text-(--color-ink-faint)">
-                        · {[lead.city, lead.country].filter(Boolean).join(", ")}
+                        · {[lead.city, lead.country].filter(Boolean).join(', ')}
                       </span>
                     )}
                   </p>
@@ -159,20 +161,20 @@ export function LeadsListClient({
                     <p className="text-sm">
                       {lead.last_follow_up_at
                         ? relativeTime(lead.last_follow_up_at)
-                        : "Nunca"}
+                        : 'Nunca'}
                     </p>
                   </div>
                 </div>
               </Card>
             </button>
-          );
+          )
         })}
       </div>
 
       <Drawer
         open={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected?.full_name ?? "Lead"}
+        title={selected?.full_name ?? 'Lead'}
         side="right"
         size="md"
       >
@@ -189,7 +191,11 @@ export function LeadsListClient({
                     <span
                       key={tag.id}
                       className="rounded-full px-2 py-0.5 text-xs font-medium"
-                      style={{ background: `${tag.color}20`, color: tag.color, border: `1px solid ${tag.color}` }}
+                      style={{
+                        background: `${tag.color}20`,
+                        color: tag.color,
+                        border: `1px solid ${tag.color}`,
+                      }}
                     >
                       {tag.name}
                     </span>
@@ -202,25 +208,42 @@ export function LeadsListClient({
                 </div>
                 <p className="flex items-center gap-2">
                   {selected.phone_visible ? (
-                    <Phone size={14} className="shrink-0 text-(--color-ink-faint)" />
+                    <Phone
+                      size={14}
+                      className="shrink-0 text-(--color-ink-faint)"
+                    />
                   ) : (
-                    <PhoneOff size={14} className="shrink-0 text-(--color-ink-faint)" />
+                    <PhoneOff
+                      size={14}
+                      className="shrink-0 text-(--color-ink-faint)"
+                    />
                   )}
-                  <span className={selected.phone_visible ? "" : "text-(--color-ink-faint) italic"}>
-                    {selected.primary_phone ?? "Sin teléfono"}
+                  <span
+                    className={
+                      selected.phone_visible
+                        ? ''
+                        : 'text-(--color-ink-faint) italic'
+                    }
+                  >
+                    {selected.primary_phone ?? 'Sin teléfono'}
                   </span>
                 </p>
                 {(selected.city || selected.country) && (
                   <p className="flex items-center gap-2 text-(--color-ink-soft)">
-                    <MapPin size={14} className="shrink-0 text-(--color-ink-faint)" />
-                    {[selected.city, selected.country].filter(Boolean).join(", ")}
+                    <MapPin
+                      size={14}
+                      className="shrink-0 text-(--color-ink-faint)"
+                    />
+                    {[selected.city, selected.country]
+                      .filter(Boolean)
+                      .join(', ')}
                   </p>
                 )}
                 <p className="text-xs text-(--color-ink-faint)">
-                  Último contacto:{" "}
+                  Último contacto:{' '}
                   {selected.last_follow_up_at
                     ? relativeTime(selected.last_follow_up_at)
-                    : "Nunca"}
+                    : 'Nunca'}
                 </p>
               </div>
             </section>
@@ -229,7 +252,9 @@ export function LeadsListClient({
             <section>
               <p className="kicker mb-3">Últimos seguimientos</p>
               {followUps.length === 0 ? (
-                <p className="text-sm text-(--color-ink-faint) italic">Sin seguimientos registrados.</p>
+                <p className="text-sm text-(--color-ink-faint) italic">
+                  Sin seguimientos registrados.
+                </p>
               ) : (
                 <div className="space-y-2">
                   {followUps.map((fu) => (
@@ -240,14 +265,18 @@ export function LeadsListClient({
                       <div className="flex items-center gap-1.5 text-xs text-(--color-ink-soft)">
                         {FOLLOW_UP_ICON[fu.type] ?? <Clock size={13} />}
                         <span className="font-medium">
-                          {followUpTypeLabel[fu.type as keyof typeof followUpTypeLabel] ?? fu.type}
+                          {followUpTypeLabel[
+                            fu.type as keyof typeof followUpTypeLabel
+                          ] ?? fu.type}
                         </span>
                         <span className="ml-auto text-(--color-ink-faint)">
                           {relativeTime(fu.happened_at)}
                         </span>
                       </div>
                       {fu.summary && (
-                        <p className="mt-1.5 text-sm leading-snug">{fu.summary}</p>
+                        <p className="mt-1.5 text-sm leading-snug">
+                          {fu.summary}
+                        </p>
                       )}
                     </div>
                   ))}
@@ -259,18 +288,20 @@ export function LeadsListClient({
             <section>
               <p className="kicker mb-3">Cotizaciones recientes</p>
               {quotes.length === 0 ? (
-                <p className="text-sm text-(--color-ink-faint) italic">Sin cotizaciones.</p>
+                <p className="text-sm text-(--color-ink-faint) italic">
+                  Sin cotizaciones.
+                </p>
               ) : (
                 <div className="space-y-2">
                   {quotes.map((q) => {
                     const prefill = new URLSearchParams({
                       lead_id: selected.id,
                       lead_name: selected.full_name,
-                    });
+                    })
                     if (q.vehicle) {
-                      prefill.set("vehicle_id", q.vehicle.id);
-                      prefill.set("vehicle_name", q.vehicle.name);
-                      prefill.set("vehicle_lot", q.vehicle.lot);
+                      prefill.set('vehicle_id', q.vehicle.id)
+                      prefill.set('vehicle_name', q.vehicle.name)
+                      prefill.set('vehicle_lot', q.vehicle.lot)
                     }
                     return (
                       <div
@@ -280,7 +311,7 @@ export function LeadsListClient({
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium leading-snug">
-                              {q.title ?? q.vehicle?.name ?? "Sin título"}
+                              {q.title ?? q.vehicle?.name ?? 'Sin título'}
                             </p>
                             {q.vehicle?.lot && (
                               <p className="text-xs text-(--color-ink-faint)">
@@ -288,7 +319,9 @@ export function LeadsListClient({
                               </p>
                             )}
                           </div>
-                          <span className={`${STATUS_CLASS[q.status] ?? "badge"} shrink-0 text-[11px]`}>
+                          <span
+                            className={`${STATUS_CLASS[q.status] ?? 'badge'} shrink-0 text-[11px]`}
+                          >
                             {STATUS_LABEL[q.status] ?? q.status}
                           </span>
                         </div>
@@ -313,7 +346,7 @@ export function LeadsListClient({
                           {relativeTime(q.created_at)}
                         </p>
                       </div>
-                    );
+                    )
                   })}
                 </div>
               )}
@@ -333,5 +366,5 @@ export function LeadsListClient({
         )}
       </Drawer>
     </>
-  );
+  )
 }

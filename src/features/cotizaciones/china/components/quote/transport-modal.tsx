@@ -23,9 +23,18 @@ export function ChinaTransportModal({
   const [loading, setLoading] = useState(false)
   const [route, setRoute] = useState<RouteWithRates | null>(null)
 
+  // Al abrir, entra en estado de carga de inmediato (durante el render);
+  // el efecto de abajo sólo dispara el fetch y aplica el resultado async.
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      setLoading(true)
+      setRoute(null)
+    }
+  }
+
   const load = useCallback(() => {
-    setLoading(true)
-    setRoute(null)
     const supabase = createClient()
     supabase
       .from('transport_routes')

@@ -116,9 +116,11 @@ type ImageKey = (typeof IMAGE_KEYS)[number]
 /** Miniatura de un slot seleccionado: ocupa el tile completo, con fallback si la URL falla. */
 function SlotImage({ url, onClick }: { url: string; onClick: () => void }) {
   const [err, setErr] = useState(false)
-  useEffect(() => {
+  const [prevUrl, setPrevUrl] = useState(url)
+  if (url !== prevUrl) {
+    setPrevUrl(url)
     setErr(false)
-  }, [url])
+  }
 
   if (err) {
     return (
@@ -179,9 +181,11 @@ function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
 
 function SlotPreview({ url }: { url: string }) {
   const [err, setErr] = useState(false)
-  useEffect(() => {
+  const [prevUrl, setPrevUrl] = useState(url)
+  if (url !== prevUrl) {
+    setPrevUrl(url)
     setErr(false)
-  }, [url])
+  }
 
   if (!url || err) {
     return null
@@ -232,7 +236,29 @@ function ImageGallery({
 
   const { image_url, image_url_2, image_url_3, image_url_4, image_url_5 } =
     defaults
-  useEffect(() => {
+  // Sincroniza con los defaults cuando cambian, ajustando el estado durante
+  // el render en vez de en un efecto.
+  const [prevDefaults, setPrevDefaults] = useState({
+    image_url,
+    image_url_2,
+    image_url_3,
+    image_url_4,
+    image_url_5,
+  })
+  if (
+    image_url !== prevDefaults.image_url ||
+    image_url_2 !== prevDefaults.image_url_2 ||
+    image_url_3 !== prevDefaults.image_url_3 ||
+    image_url_4 !== prevDefaults.image_url_4 ||
+    image_url_5 !== prevDefaults.image_url_5
+  ) {
+    setPrevDefaults({
+      image_url,
+      image_url_2,
+      image_url_3,
+      image_url_4,
+      image_url_5,
+    })
     setImages([
       image_url ?? '',
       image_url_2 ?? '',
@@ -240,7 +266,7 @@ function ImageGallery({
       image_url_4 ?? '',
       image_url_5 ?? '',
     ])
-  }, [image_url, image_url_2, image_url_3, image_url_4, image_url_5])
+  }
 
   // Per-slot edit state: index being edited and its draft value
   const [editIdx, setEditIdx] = useState<number | null>(null)

@@ -85,7 +85,6 @@ export async function addQuoteComment(
   body: string,
   parentId?: string | null,
 ) {
-  console.log(quoteId, body, parentId)
   const supabase = await createClient()
   const {
     data: { user },

@@ -7,7 +7,6 @@ import {
   TerraDraw,
   TerraDrawPolygonMode,
   TerraDrawRenderMode,
-  type GeoJSONStoreFeatures,
 } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 import { toast } from 'sonner'
@@ -329,11 +328,13 @@ export default function PortsMap({
       setMapReady(true)
     })
 
+    const markers = markersRef.current
+
     return () => {
       drawRef.current?.stop()
       drawRef.current = null
-      markersRef.current.forEach((m) => m.remove())
-      markersRef.current.clear()
+      markers.forEach((m) => m.remove())
+      markers.clear()
       map.remove()
       mapRef.current = null
     }

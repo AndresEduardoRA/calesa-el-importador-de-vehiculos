@@ -119,15 +119,19 @@ export function ShareModal({
 
   // Ref so effects always read the latest vehicleText without stale closures
   const vehicleTextRef = useRef(vehicleText)
-  vehicleTextRef.current = vehicleText
-
-  // Reset state on (re)open
   useEffect(() => {
+    vehicleTextRef.current = vehicleText
+  })
+
+  // Reset state on (re)open, ajustado durante el render en vez de en un
+  // efecto (evita el set-state sync; también evita depender de un ref).
+  const [prevResetKey, setPrevResetKey] = useState({ open, defaultMode })
+  if (open !== prevResetKey.open || defaultMode !== prevResetKey.defaultMode) {
+    setPrevResetKey({ open, defaultMode })
     if (open) {
-      const rawText = vehicleTextRef.current
+      const rawText = vehicleText
       setActiveSelection('raw')
       setText(rawText)
-      cacheRef.current = { raw: rawText }
       setImageMode(defaultMode as 'cotizacion' | 'fotos' | 'social')
       setSocialMainIdx(0)
       setArtType('collage-light')
@@ -146,13 +150,30 @@ export function ShareModal({
         setOverrideEndAt(new Date(quote.created_at))
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }
+  // Mutación del cache (no participa en el render) en un efecto aparte.
+  useEffect(() => {
+    if (open) {
+      cacheRef.current = { raw: vehicleTextRef.current }
+    }
   }, [open, defaultMode])
 
   // In raw mode: keep text in sync when zone changes (updates vehicleText)
-  useEffect(() => {
+  const [prevSyncKey, setPrevSyncKey] = useState({
+    vehicleText,
+    activeSelection,
+  })
+  if (
+    vehicleText !== prevSyncKey.vehicleText ||
+    activeSelection !== prevSyncKey.activeSelection
+  ) {
+    setPrevSyncKey({ vehicleText, activeSelection })
     if (activeSelection === 'raw') {
       setText(vehicleText)
+    }
+  }
+  useEffect(() => {
+    if (activeSelection === 'raw') {
       cacheRef.current['raw'] = vehicleText
     }
   }, [vehicleText, activeSelection])
@@ -182,7 +203,7 @@ export function ShareModal({
       return `https://www.copart.com/lot/${quote.vehicle.lot}`
     }
     return null
-  }, [quote.vehicle?.source_url, quote.reference_url, quote.vehicle?.lot])
+  }, [quote.vehicle, quote.reference_url])
 
   async function copyCurrentText() {
     try {

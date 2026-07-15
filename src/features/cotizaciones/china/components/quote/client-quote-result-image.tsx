@@ -225,6 +225,7 @@ const noteCell: CSSProperties = {
 function BrandLogo({ logoUrl }: { logoUrl?: string | null | undefined }) {
   if (logoUrl) {
     return (
+      // eslint-disable-next-line @next/next/no-img-element -- html-to-image necesita un <img> real para rasterizar la tarjeta de exportación
       <img
         src={logoUrl}
         alt="El Importador"
