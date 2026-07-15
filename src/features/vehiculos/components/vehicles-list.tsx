@@ -1,7 +1,7 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import Link from "next/link";
+import { useState } from 'react'
+import Link from 'next/link'
 import {
   Car,
   Gavel,
@@ -17,37 +17,37 @@ import {
   Images,
   Plus,
   User,
-} from "lucide-react";
-import { StatePill } from "@/components/ui/ui";
-import { Drawer } from "@/components/ui/drawer";
-import { ShareModal } from "@/features/cotizaciones/list/components/quote-accordion/ShareModal";
-import { buildExportData } from "@/features/cotizaciones/list/components/quote-list-item";
-import { buildChinaExportData } from "@/features/cotizaciones/china/lib/quote";
-import { useLive } from "@/features/live/components/live-provider";
-import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from "@/lib/utils";
-import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from "@/lib/dates";
-import type { Vehicle } from "@/types/database";
-import type { QuoteWithLinks } from "@/features/cotizaciones/list/components/quote-list-item";
-import { VehicleImagesModal } from "./VehicleImagesModal";
-import { PhotoSwipeViewer } from "@/components/ui/photo-swipe-viewer";
+} from 'lucide-react'
+import { StatePill } from '@/components/ui/ui'
+import { Drawer } from '@/components/ui/drawer'
+import { ShareModal } from '@/features/share/components/ShareModal'
+import { buildExportData } from '@/features/cotizaciones/list/components/quote-list-item'
+import { buildChinaExportData } from '@/features/cotizaciones/china/lib/quote'
+import { useLive } from '@/features/live/components/live-provider'
+import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
+import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'
+import type { Vehicle } from '@/types/database'
+import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
+import { VehicleImagesModal } from './VehicleImagesModal'
+import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
 
 export type VehicleFollowUpPreview = {
-  id: string;
-  vehicle_id: string;
-  type: string;
-  summary: string;
-  happened_at: string;
-};
+  id: string
+  vehicle_id: string
+  type: string
+  summary: string
+  happened_at: string
+}
 
 type VehicleState = {
-  id: string;
-  name: string;
-  color: string;
-  is_initial: boolean;
-  allowed_roles: string[];
-};
+  id: string
+  name: string
+  color: string
+  is_initial: boolean
+  allowed_roles: string[]
+}
 
-type ResSummary = { pending: number; has_confirmed: boolean };
+type ResSummary = { pending: number; has_confirmed: boolean }
 
 const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
   call: <Phone size={13} />,
@@ -57,53 +57,53 @@ const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
   visit: <MapPin size={13} />,
   note: <FileText size={13} />,
   other: <Clock size={13} />,
-};
+}
 
 const STATUS_CLASS: Record<string, string> = {
-  active: "badge",
-  reported: "badge badge-rust",
-  hidden: "badge",
-  invalid: "badge badge-rust",
-};
+  active: 'badge',
+  reported: 'badge badge-rust',
+  hidden: 'badge',
+  invalid: 'badge badge-rust',
+}
 const STATUS_LABEL: Record<string, string> = {
-  active: "Activa",
-  reported: "Reportada",
-  hidden: "Oculta",
-  invalid: "Inválida",
-};
+  active: 'Activa',
+  reported: 'Reportada',
+  hidden: 'Oculta',
+  invalid: 'Inválida',
+}
 
 // Hora de fin de subasta: se guarda como hora de pared del yard (sin zona).
 // Se formatea tal cual para "yard" y se recalcula a Bolivia sólo para mostrar.
-const auctionTimeFmt = new Intl.DateTimeFormat("es-BO", {
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
+const auctionTimeFmt = new Intl.DateTimeFormat('es-BO', {
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
   hour12: false,
-});
+})
 
 function buildExportDataForQuote(
   q: QuoteWithLinks,
-  fallbackExchangeMode: "official" | "blue" | "both",
+  fallbackExchangeMode: 'official' | 'blue' | 'both',
 ) {
-  const exchangeMode = q.exchange_mode ?? fallbackExchangeMode;
-  if (q.import_source === "china") {
+  const exchangeMode = q.exchange_mode ?? fallbackExchangeMode
+  if (q.import_source === 'china') {
     return buildChinaExportData({
       quoteId: q.id,
-      date: new Date(q.created_at).toLocaleDateString("es-BO", {
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
+      date: new Date(q.created_at).toLocaleDateString('es-BO', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
       }),
-      title: (q.title ?? q.vehicle?.name ?? "‎").toUpperCase(),
-      asesor: q.creator?.full_name ?? q.creator?.handle ?? "—",
+      title: (q.title ?? q.vehicle?.name ?? '‎').toUpperCase(),
+      asesor: q.creator?.full_name ?? q.creator?.handle ?? '—',
       snapshot: q.china_snapshot,
       exchangeMode,
       showBob: q.show_bob,
-    });
+    })
   }
-  return buildExportData(q, exchangeMode);
+  return buildExportData(q, exchangeMode)
 }
 
 function newQuoteHref(v: Vehicle): string {
@@ -111,9 +111,9 @@ function newQuoteHref(v: Vehicle): string {
     vehicle_id: v.id,
     vehicle_name: v.name,
     vehicle_lot: v.lot,
-  });
-  if (v.image_url) params.set("vehicle_image", v.image_url);
-  return `/cotizaciones/nuevo?${params.toString()}`;
+  })
+  if (v.image_url) params.set('vehicle_image', v.image_url)
+  return `/cotizaciones/nuevo?${params.toString()}`
 }
 
 export function VehiclesListClient({
@@ -124,28 +124,28 @@ export function VehiclesListClient({
   vFollowUpsByVehicle,
   creatorsByVehicle,
   advisor,
-  exchangeMode = "both",
+  exchangeMode = 'both',
 }: {
-  list: Vehicle[];
-  stateMap: Map<string, VehicleState>;
-  resSummary: Map<string, ResSummary>;
-  quotesByVehicle: Map<string, QuoteWithLinks[]>;
-  vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>;
-  creatorsByVehicle: Map<string, string>;
-  advisor?: { name: string | null; phone: string | null };
-  exchangeMode?: "official" | "blue" | "both";
+  list: Vehicle[]
+  stateMap: Map<string, VehicleState>
+  resSummary: Map<string, ResSummary>
+  quotesByVehicle: Map<string, QuoteWithLinks[]>
+  vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>
+  creatorsByVehicle: Map<string, string>
+  advisor?: { name: string | null; phone: string | null }
+  exchangeMode?: 'official' | 'blue' | 'both'
 }) {
-  const live = useLive();
-  const [selected, setSelected] = useState<Vehicle | null>(null);
+  const live = useLive()
+  const [selected, setSelected] = useState<Vehicle | null>(null)
   const [shareState, setShareState] = useState<{
-    quote: QuoteWithLinks;
-    defaultMode: "cotizacion" | "fotos" | "social";
-  } | null>(null);
-  const [imagesVehicle, setImagesVehicle] = useState<Vehicle | null>(null);
+    quote: QuoteWithLinks
+    defaultMode: 'cotizacion' | 'fotos' | 'social'
+  } | null>(null)
+  const [imagesVehicle, setImagesVehicle] = useState<Vehicle | null>(null)
   const [photoSwipe, setPhotoSwipe] = useState<{
-    images: string[];
-    index: number;
-  } | null>(null);
+    images: string[]
+    index: number
+  } | null>(null)
 
   function vehicleImageUrls(v: Vehicle): string[] {
     return [
@@ -154,19 +154,19 @@ export function VehiclesListClient({
       v.image_url_3,
       v.image_url_4,
       v.image_url_5,
-    ].filter((u): u is string => typeof u === "string" && u.trim() !== "");
+    ].filter((u): u is string => typeof u === 'string' && u.trim() !== '')
   }
 
-  const selQuotes = selected ? (quotesByVehicle.get(selected.id) ?? []) : [];
+  const selQuotes = selected ? (quotesByVehicle.get(selected.id) ?? []) : []
   const selFollowUps = selected
     ? (vFollowUpsByVehicle.get(selected.id) ?? [])
-    : [];
+    : []
 
   function openShare(
     q: QuoteWithLinks,
-    defaultMode: "cotizacion" | "fotos" | "social",
+    defaultMode: 'cotizacion' | 'fotos' | 'social',
   ) {
-    setShareState({ quote: q, defaultMode });
+    setShareState({ quote: q, defaultMode })
   }
 
   return (
@@ -175,14 +175,14 @@ export function VehiclesListClient({
         {list.map((v) => {
           const st = v.current_state_id
             ? stateMap.get(v.current_state_id)
-            : null;
+            : null
           const auctionLive =
-            v.auction_end_at && new Date(v.auction_end_at) > new Date();
-          const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ;
-          const auctionWallClock = parseWallClock(v.auction_end_at);
-          const res = resSummary.get(v.id);
-          const latestQuote = quotesByVehicle.get(v.id)?.[0];
-          const creatorName = creatorsByVehicle.get(v.id);
+            v.auction_end_at && new Date(v.auction_end_at) > new Date()
+          const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ
+          const auctionWallClock = parseWallClock(v.auction_end_at)
+          const res = resSummary.get(v.id)
+          const latestQuote = quotesByVehicle.get(v.id)?.[0]
+          const creatorName = creatorsByVehicle.get(v.id)
 
           return (
             <div
@@ -191,21 +191,21 @@ export function VehiclesListClient({
               tabIndex={0}
               onClick={() => setSelected(v)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setSelected(v);
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setSelected(v)
                 }
               }}
               className="group cursor-pointer text-left"
             >
               <div className="card overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md">
                 <div
-                  className={`relative aspect-16/10 bg-(--color-surface-2)${v.image_url ? " cursor-zoom-in" : ""}`}
+                  className={`relative aspect-16/10 bg-(--color-surface-2)${v.image_url ? ' cursor-zoom-in' : ''}`}
                   onClick={(e) => {
-                    const imgs = vehicleImageUrls(v);
+                    const imgs = vehicleImageUrls(v)
                     if (imgs.length > 0) {
-                      e.stopPropagation();
-                      setPhotoSwipe({ images: imgs, index: 0 });
+                      e.stopPropagation()
+                      setPhotoSwipe({ images: imgs, index: 0 })
                     }
                   }}
                 >
@@ -247,7 +247,7 @@ export function VehiclesListClient({
 
                       {!res?.has_confirmed && res && res.pending > 0 && (
                         <span className="badge text-[0.65rem]">
-                          {res.pending} reserva{res.pending > 1 ? "s" : ""}{" "}
+                          {res.pending} reserva{res.pending > 1 ? 's' : ''}{' '}
                           pend.
                         </span>
                       )}
@@ -257,7 +257,7 @@ export function VehiclesListClient({
                   </div>
 
                   <div className="mt-1 flex items-center gap-2 text-xs text-(--color-ink-faint)">
-                    <span>{v.year ?? "—"}</span>
+                    <span>{v.year ?? '—'}</span>
 
                     {v.color && <span>· {v.color}</span>}
 
@@ -272,13 +272,13 @@ export function VehiclesListClient({
                   <div className="mt-3 flex items-end justify-between">
                     <div className="flex flex-col gap-0.5">
                       {(() => {
-                        if (!latestQuote) return null;
-                        const mode = latestQuote.exchange_mode ?? exchangeMode;
+                        if (!latestQuote) return null
+                        const mode = latestQuote.exchange_mode ?? exchangeMode
                         const usd =
-                          mode === "official"
+                          mode === 'official'
                             ? latestQuote.computed_total_usd
-                            : latestQuote.computed_total_usd_blue;
-                        if (usd == null) return null;
+                            : latestQuote.computed_total_usd_blue
+                        if (usd == null) return null
                         return (
                           <>
                             <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">
@@ -287,15 +287,15 @@ export function VehiclesListClient({
                             <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
                               {fmtUsd(usd)}
                             </span>
-                            {mode === "both" &&
+                            {mode === 'both' &&
                               latestQuote?.computed_total_bob != null && (
                                 <span className="text-xs text-(--color-ink-faint) tabular-nums">
                                   {fmtBob(latestQuote.computed_total_bob)}
                                 </span>
                               )}
-                            {mode !== "both" && (
+                            {mode !== 'both' && (
                               <span className="text-[0.6rem] text-(--color-ink-faint)">
-                                {mode === "official" ? "Oficial" : "Paralelo"}
+                                {mode === 'official' ? 'Oficial' : 'Paralelo'}
                               </span>
                             )}
                             <span className="flex min-w-0 items-center gap-1 text-xs text-(--color-ink-faint) mt-0.5">
@@ -303,11 +303,11 @@ export function VehiclesListClient({
                               <span className="truncate">
                                 {latestQuote.creator?.full_name ??
                                   latestQuote.creator?.handle ??
-                                  "—"}
+                                  '—'}
                               </span>
                             </span>
                           </>
-                        );
+                        )
                       })()}
                     </div>
 
@@ -330,7 +330,7 @@ export function VehiclesListClient({
                             shiftZone(
                               auctionWallClock,
                               yardTz,
-                              "America/La_Paz",
+                              'America/La_Paz',
                             ),
                           )}
                           <span className="font-normal opacity-70">
@@ -351,7 +351,7 @@ export function VehiclesListClient({
                         className="btn btn-primary btn-sm flex-1 justify-center gap-1 text-xs"
                       >
                         <Plus size={12} />
-                        {latestQuote ? "Nueva cotización" : "Cotizar ahora"}
+                        {latestQuote ? 'Nueva cotización' : 'Cotizar ahora'}
                       </Link>
                       <button
                         type="button"
@@ -359,7 +359,7 @@ export function VehiclesListClient({
                         title="Compartir"
                         onClick={() =>
                           latestQuote
-                            ? openShare(latestQuote, "social")
+                            ? openShare(latestQuote, 'social')
                             : setImagesVehicle(v)
                         }
                       >
@@ -379,14 +379,14 @@ export function VehiclesListClient({
                 </div>
               </div>
             </div>
-          );
+          )
         })}
       </div>
 
       <Drawer
         open={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected?.name ?? "Vehículo"}
+        title={selected?.name ?? 'Vehículo'}
         side="right"
         size="md"
       >
@@ -395,7 +395,7 @@ export function VehiclesListClient({
             {/* Vehicle creator */}
             {creatorsByVehicle.get(selected.id) && (
               <p className="flex items-center gap-1.5 text-xs text-(--color-ink-faint)">
-                <User size={11} /> Registrado por{" "}
+                <User size={11} /> Registrado por{' '}
                 <span className="font-medium">
                   {creatorsByVehicle.get(selected.id)}
                 </span>
@@ -440,7 +440,7 @@ export function VehiclesListClient({
                           )}
                         </div>
                         <span
-                          className={`${STATUS_CLASS[q.status] ?? "badge"} shrink-0 text-[11px]`}
+                          className={`${STATUS_CLASS[q.status] ?? 'badge'} shrink-0 text-[11px]`}
                         >
                           {STATUS_LABEL[q.status] ?? q.status}
                         </span>
@@ -448,7 +448,7 @@ export function VehiclesListClient({
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
                           {fmtUsd(
-                            ((q.exchange_mode ?? exchangeMode) === "official"
+                            ((q.exchange_mode ?? exchangeMode) === 'official'
                               ? q.computed_total_usd
                               : q.computed_total_usd_blue) ?? 0,
                           )}
@@ -460,7 +460,7 @@ export function VehiclesListClient({
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm gap-1 text-xs"
-                            onClick={() => openShare(q, "fotos")}
+                            onClick={() => openShare(q, 'fotos')}
                           >
                             <Share2 size={11} /> Compartir
                           </button>
@@ -521,8 +521,8 @@ export function VehiclesListClient({
                 type="button"
                 className="btn btn-ghost gap-2"
                 onClick={() => {
-                  setImagesVehicle(selected);
-                  setSelected(null);
+                  setImagesVehicle(selected)
+                  setSelected(null)
                 }}
               >
                 <Images size={14} /> Fotos
@@ -549,7 +549,7 @@ export function VehiclesListClient({
             hideCurrency: live,
           }}
           titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
-          shareTitle={shareState.quote.vehicle?.name ?? ""}
+          shareTitle={shareState.quote.vehicle?.name ?? ''}
           defaultMode={shareState.defaultMode}
           advisor={advisor}
         />
@@ -571,5 +571,5 @@ export function VehiclesListClient({
         />
       )}
     </>
-  );
+  )
 }

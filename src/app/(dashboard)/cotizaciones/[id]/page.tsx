@@ -13,8 +13,8 @@ import {
 } from '@/features/share/lib/quote-appraisal'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/quote-list-item'
-import { QuoteModerationActions } from '@/features/cotizaciones/list/components/quote-accordion/QuoteModerationActions'
-import { QuoteAttachmentsSection } from '@/features/cotizaciones/list/components/quote-accordion/QuoteAttachmentsSection'
+import { QuoteModerationActions } from '@/features/cotizaciones/list/components/quote-accordion/quote-moderation-actions'
+import { QuoteAttachmentsSection } from '@/features/cotizaciones/components/quote-attachments-section'
 
 export const dynamic = 'force-dynamic'
 

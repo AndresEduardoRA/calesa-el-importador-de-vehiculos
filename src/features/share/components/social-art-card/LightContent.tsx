@@ -1,7 +1,7 @@
-import { fmtUsd } from "@/lib/utils";
-import { AMBER, AMBER_TEXT, BLUE, CTA_GRADIENT } from "./constants";
-import type { VProps } from "./types";
-import { AuctionLine } from "./AuctionLine";
+import { fmtUsd } from '@/lib/utils'
+import { AMBER, AMBER_TEXT, BLUE, CTA_GRADIENT } from '../../constants'
+import type { VProps } from '../../types'
+import { AuctionLine } from './AuctionLine'
 
 // ── Bloque de contenido claro (nombre → subasta → precio → CTA → asesor) ──────
 // Compartido por la tarjeta vertical (LightVariant) y el panel horizontal
@@ -9,10 +9,10 @@ import { AuctionLine } from "./AuctionLine";
 // modo oscuro.
 
 export function LightContent(p: VProps) {
-  const sc = p.dims.scale;
-  const n = (v: number) => Math.round(v * sc);
-  const nameFz = p.withThumbs ? 56 : 70;
-  const priceFz = p.withThumbs ? 68 : 84;
+  const sc = p.dims.scale
+  const n = (v: number) => Math.round(v * sc)
+  const nameFz = p.withThumbs ? 56 : 70
+  const priceFz = p.withThumbs ? 68 : 84
 
   return (
     <>
@@ -23,7 +23,7 @@ export function LightContent(p: VProps) {
           fontSize: n(nameFz),
           fontWeight: 800,
           lineHeight: 1.08,
-          letterSpacing: "-0.02em",
+          letterSpacing: '-0.02em',
           marginBottom: n(18),
           paddingTop: p.compact ? 0 : n(48),
         }}
@@ -51,8 +51,8 @@ export function LightContent(p: VProps) {
       {!p.compact && p.withThumbs && p.thumbnails.length > 0 && (
         <div
           style={{
-            display: "flex",
-            flexWrap: "wrap",
+            display: 'flex',
+            flexWrap: 'wrap',
             gap: p.dims.THUMB_GAP,
             marginBottom: n(24),
           }}
@@ -66,10 +66,10 @@ export function LightContent(p: VProps) {
               style={{
                 width: p.dims.THUMB_W,
                 height: p.dims.THUMB_H,
-                objectFit: "cover",
+                objectFit: 'cover',
                 borderRadius: 10,
-                border: "1px solid #e2e8f0",
-                display: "block",
+                border: '1px solid #e2e8f0',
+                display: 'block',
               }}
             />
           ))}
@@ -77,17 +77,17 @@ export function LightContent(p: VProps) {
       )}
 
       {/* Separador */}
-      <div style={{ height: 1, background: "#e2e8f0", marginBottom: n(22) }} />
+      <div style={{ height: 1, background: '#e2e8f0', marginBottom: n(22) }} />
 
       {/* Precio — tarjeta ámbar, máximo contraste sobre fondo blanco */}
       <div style={{ marginBottom: n(24) }}>
         <div
           style={{
-            color: "#94a3b8",
+            color: '#94a3b8',
             fontSize: n(20),
             fontWeight: 500,
-            letterSpacing: "0.07em",
-            textTransform: "uppercase",
+            letterSpacing: '0.07em',
+            textTransform: 'uppercase',
             marginBottom: n(10),
           }}
         >
@@ -95,7 +95,7 @@ export function LightContent(p: VProps) {
         </div>
         <div
           style={{
-            display: "inline-block",
+            display: 'inline-block',
             background: AMBER,
             borderRadius: n(14),
             padding: `${n(12)}px ${n(20)}px`,
@@ -106,7 +106,7 @@ export function LightContent(p: VProps) {
               color: AMBER_TEXT,
               fontSize: n(priceFz),
               fontWeight: 900,
-              letterSpacing: "-0.03em",
+              letterSpacing: '-0.03em',
               lineHeight: 1,
             }}
           >
@@ -119,20 +119,20 @@ export function LightContent(p: VProps) {
       <div
         style={{
           background: CTA_GRADIENT,
-          color: "#ffffff",
+          color: '#ffffff',
           fontSize: n(28),
           fontWeight: 800,
-          letterSpacing: "0.05em",
-          textTransform: "uppercase",
+          letterSpacing: '0.05em',
+          textTransform: 'uppercase',
           padding: `${n(22)}px ${n(40)}px`,
           borderRadius: 14,
-          textAlign: "center",
+          textAlign: 'center',
           marginBottom: p.withThumbs ? n(22) : n(32),
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           gap: n(10),
-          boxShadow: "0 8px 22px rgba(70,95,255,0.28)",
+          boxShadow: '0 8px 22px rgba(70,95,255,0.28)',
         }}
       >
         <span>Cotiza ahora</span>
@@ -141,7 +141,7 @@ export function LightContent(p: VProps) {
 
       {/* Asesor */}
       {(p.advisorName || p.cleanPhone) && (
-        <div style={{ borderTop: "1px solid #e2e8f0", paddingTop: n(18) }}>
+        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: n(18) }}>
           {/* <div
             style={{
               color: "#94a3b8",
@@ -157,7 +157,7 @@ export function LightContent(p: VProps) {
           {p.advisorName && (
             <div
               style={{
-                color: "#1e293b",
+                color: '#1e293b',
                 fontSize: n(30),
                 fontWeight: 600,
                 marginBottom: n(4),
@@ -167,12 +167,12 @@ export function LightContent(p: VProps) {
             </div>
           )}
           {p.cleanPhone && (
-            <div style={{ color: "#64748b", fontSize: n(26) }}>
+            <div style={{ color: '#64748b', fontSize: n(26) }}>
               +{p.cleanPhone}
             </div>
           )}
         </div>
       )}
     </>
-  );
+  )
 }

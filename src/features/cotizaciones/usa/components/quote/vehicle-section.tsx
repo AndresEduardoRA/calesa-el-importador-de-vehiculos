@@ -1,6 +1,6 @@
-"use client";
+'use client'
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect } from 'react'
 import {
   ChevronRight,
   Eye,
@@ -13,71 +13,71 @@ import {
   User,
   UserCheck,
   X,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { useLive } from "@/features/live/components/live-provider";
-import type { LinkedVehicle } from "../../types";
-import { LeadCombobox } from "../../../components/lead-combobox";
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useLive } from '@/features/live/components/live-provider'
+import type { LinkedVehicle } from '../../types'
+import { LeadCombobox } from '../../../components/lead-combobox'
 
-import type { WizardState } from "../../types";
-import type { WizardUpdate } from "../../../components/wizard-view-types";
-import { Modal } from "../../../../../components/ui/modal";
+import type { WizardState } from '../../types'
+import type { WizardUpdate } from '../../../wizard-view-types'
+import { Modal } from '../../../../../components/ui/modal'
 
-type SelectedLead = { id: string; name: string } | null;
+type SelectedLead = { id: string; name: string } | null
 
 export function isAuctionUrl(input: string): boolean {
   return (
     /^https?:\/\//i.test(input) ||
-    input.includes("copart.com") ||
-    input.includes("/lot/")
-  );
+    input.includes('copart.com') ||
+    input.includes('/lot/')
+  )
 }
 
 export function isCopartLot(input: string): boolean {
-  return /^\d{7,9}$/.test(input.trim());
+  return /^\d{7,9}$/.test(input.trim())
 }
 
 function toCopartUrl(lot: string): string {
-  return `https://www.copart.com/lot/${lot}`;
+  return `https://www.copart.com/lot/${lot}`
 }
 
 function isCopartUrl(url: string): boolean {
-  return url.includes("copart.com") || url.includes("/lot/");
+  return url.includes('copart.com') || url.includes('/lot/')
 }
 
-type SearchResult = Pick<LinkedVehicle, "id" | "lot" | "name" | "image_url"> & {
-  vehicleIncomplete?: boolean;
-};
+type SearchResult = Pick<LinkedVehicle, 'id' | 'lot' | 'name' | 'image_url'> & {
+  vehicleIncomplete?: boolean
+}
 
 interface VehicleSectionProps {
-  state: WizardState;
-  update: WizardUpdate;
-  selectedLead: SelectedLead;
-  onLeadChange: (lead: SelectedLead) => void;
+  state: WizardState
+  update: WizardUpdate
+  selectedLead: SelectedLead
+  onLeadChange: (lead: SelectedLead) => void
   // ---
-  title: string;
-  linkedVehicle: LinkedVehicle | null;
-  vehicleIncomplete?: boolean;
-  searchResults: SearchResult[];
-  isSearching: boolean;
-  pendingAuctionUrl: string | null;
-  scrapingDone: boolean;
-  scrapingStatus: "idle" | "loading" | "done" | "error";
-  scrapingError?: string | null;
-  scrapingPartial?: boolean;
-  onTitleChange: (value: string) => void;
-  onSelectVehicle: (vehicle: SearchResult) => void;
-  onStartScraping: () => void;
-  onRetryAll?: () => void;
-  onRetryInfo?: () => void;
-  onRetryImages?: () => void;
-  onOpenManual: () => void;
-  onUnlinkVehicle: () => void;
-  onEditVehicle: () => void;
-  onShowScrapedModal: () => void;
-  onSaveTitleOnly: () => void;
-  onShowPreview?: () => void;
-  onStartScrapingLot?: (url: string) => void;
+  title: string
+  linkedVehicle: LinkedVehicle | null
+  vehicleIncomplete?: boolean
+  searchResults: SearchResult[]
+  isSearching: boolean
+  pendingAuctionUrl: string | null
+  scrapingDone: boolean
+  scrapingStatus: 'idle' | 'loading' | 'done' | 'error'
+  scrapingError?: string | null
+  scrapingPartial?: boolean
+  onTitleChange: (value: string) => void
+  onSelectVehicle: (vehicle: SearchResult) => void
+  onStartScraping: () => void
+  onRetryAll?: () => void
+  onRetryInfo?: () => void
+  onRetryImages?: () => void
+  onOpenManual: () => void
+  onUnlinkVehicle: () => void
+  onEditVehicle: () => void
+  onShowScrapedModal: () => void
+  onSaveTitleOnly: () => void
+  onShowPreview?: () => void
+  onStartScrapingLot?: (url: string) => void
 }
 
 export function VehicleSection({
@@ -110,42 +110,55 @@ export function VehicleSection({
   onShowPreview,
   onStartScrapingLot,
 }: VehicleSectionProps) {
-  const live = useLive();
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [clientModalOpen, setClientModalOpen] = useState(false);
-  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const live = useLive()
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [clientModalOpen, setClientModalOpen] = useState(false)
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  // Retry countdown — 5 seconds after a scraping error/partial
-  const [retryCountdown, setRetryCountdown] = useState(0);
+  const [errorAt, setErrorAt] = useState<number | null>(null)
+  const [retryCountdown, setRetryCountdown] = useState(0)
+
   useEffect(() => {
-    if (scrapingStatus === "error" || (scrapingStatus === "loading")) {
-      if (scrapingStatus === "error") setRetryCountdown(5);
-      return;
+    if (scrapingStatus !== 'error') {
+      setErrorAt(null)
+      setRetryCountdown(0)
+      return
     }
-  }, [scrapingStatus]);
-  useEffect(() => {
-    if (retryCountdown <= 0) return;
-    const t = setTimeout(() => setRetryCountdown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [retryCountdown]);
+
+    const now = Date.now()
+    setErrorAt(now)
+    setRetryCountdown(5)
+
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, 5 - Math.floor((Date.now() - now) / 1000))
+
+      setRetryCountdown(remaining)
+
+      if (remaining === 0) {
+        clearInterval(interval)
+      }
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [scrapingStatus])
 
   function handleWriteTitleOnly() {
-    onTitleChange(""); // clears pendingAuctionUrl, search results
-    update({ lotOrUrl: "" });
-    inputRef.current?.focus();
+    onTitleChange('') // clears pendingAuctionUrl, search results
+    update({ lotOrUrl: '' })
+    inputRef.current?.focus()
   }
 
-  const trimmed = title.trim();
-  const isUrl = isAuctionUrl(trimmed);
-  const hasValue = title.length > 0;
+  const trimmed = title.trim()
+  const isUrl = isAuctionUrl(trimmed)
+  const hasValue = title.length > 0
   const showDropdown =
-    dropdownOpen && !linkedVehicle && trimmed.length >= 2 && !isUrl;
+    dropdownOpen && !linkedVehicle && trimmed.length >= 2 && !isUrl
   const hasDropdownContent =
-    isSearching || searchResults.length > 0 || trimmed.length >= 2;
+    isSearching || searchResults.length > 0 || trimmed.length >= 2
 
-  const isFinal = state.kind === "final";
+  const isFinal = state.kind === 'final'
   const invoiceComplete =
     isFinal &&
     Boolean(
@@ -153,11 +166,11 @@ export function VehicleSection({
       state.invoice_date &&
       state.invoice_amount_usd &&
       state.invoice_url,
-    );
+    )
 
   function handleBlur(e: React.FocusEvent) {
-    if (dropdownRef.current?.contains(e.relatedTarget as Node)) return;
-    setDropdownOpen(false);
+    if (dropdownRef.current?.contains(e.relatedTarget as Node)) return
+    setDropdownOpen(false)
   }
 
   return (
@@ -193,27 +206,28 @@ export function VehicleSection({
                 type="button"
                 onClick={() =>
                   update({
-                    kind: state.kind === "preliminary" ? "final" : "preliminary",
+                    kind:
+                      state.kind === 'preliminary' ? 'final' : 'preliminary',
                   })
                 }
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                  state.kind === "preliminary"
-                    ? "border-blue-200 bg-blue-50 text-blue-700"
-                    : "border-green-200 bg-green-50 text-green-700",
+                  'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+                  state.kind === 'preliminary'
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-green-200 bg-green-50 text-green-700',
                 )}
               >
                 <span
                   className={cn(
-                    "h-2 w-2 rounded-full",
-                    state.kind === "preliminary"
-                      ? "bg-blue-500"
-                      : "bg-green-500",
+                    'h-2 w-2 rounded-full',
+                    state.kind === 'preliminary'
+                      ? 'bg-blue-500'
+                      : 'bg-green-500',
                   )}
                 />
 
                 <span>
-                  {state.kind === "preliminary" ? "Preventa" : "Final"}
+                  {state.kind === 'preliminary' ? 'Preventa' : 'Final'}
                 </span>
               </button>
             )}
@@ -227,15 +241,15 @@ export function VehicleSection({
                 type="button"
                 onClick={() => setClientModalOpen(true)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                  'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
                   selectedLead
-                    ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
-                    : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+                    ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
+                    : 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
                 )}
               >
                 {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
                 <span className="max-w-35 truncate">
-                  {selectedLead ? selectedLead.name : "Sin cliente"}
+                  {selectedLead ? selectedLead.name : 'Sin cliente'}
                 </span>
                 {!selectedLead && (
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
@@ -249,10 +263,10 @@ export function VehicleSection({
                 type="button"
                 onClick={() => setInvoiceModalOpen(true)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                  'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
                   invoiceComplete
-                    ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
-                    : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+                    ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
+                    : 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
                 )}
               >
                 {invoiceComplete ? (
@@ -298,23 +312,23 @@ export function VehicleSection({
           {/* XCell-style container */}
           <div
             className={cn(
-              "group relative flex h-11 w-full items-center rounded-md border transition-colors",
-              "border-blue-300/70 bg-blue-50 hover:bg-blue-100",
-              "dark:border-blue-700/50 dark:bg-blue-900/25 dark:hover:bg-blue-900/35",
-              "hover:border-(--color-copper) focus-within:border-(--color-copper)",
-              "focus-within:ring-1 focus-within:ring-(--color-copper)",
+              'group relative flex h-11 w-full items-center rounded-md border transition-colors',
+              'border-blue-300/70 bg-blue-50 hover:bg-blue-100',
+              'dark:border-blue-700/50 dark:bg-blue-900/25 dark:hover:bg-blue-900/35',
+              'hover:border-(--color-copper) focus-within:border-(--color-copper)',
+              'focus-within:ring-1 focus-within:ring-(--color-copper)',
             )}
           >
             {/* Floating label */}
             <span
               className={cn(
-                "pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out",
+                'pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out',
                 hasValue
-                  ? "top-0 max-w-[88%] -translate-y-1/2 bg-(--color-surface) px-1 text-[11px] font-medium text-(--color-copper)"
+                  ? 'top-0 max-w-[88%] -translate-y-1/2 bg-(--color-surface) px-1 text-[11px] font-medium text-(--color-copper)'
                   : cn(
-                      "top-1/2 max-w-[58%] -translate-y-1/2 text-sm text-(--color-ink-soft)",
-                      "group-hover:top-0 group-hover:max-w-[88%] group-hover:-translate-y-1/2 group-hover:bg-(--color-surface) group-hover:px-1 group-hover:text-[11px] group-hover:font-medium group-hover:text-(--color-copper)",
-                      "group-focus-within:top-0 group-focus-within:max-w-[88%] group-focus-within:-translate-y-1/2 group-focus-within:bg-(--color-surface) group-focus-within:px-1 group-focus-within:text-[11px] group-focus-within:font-medium group-focus-within:text-(--color-copper)",
+                      'top-1/2 max-w-[58%] -translate-y-1/2 text-sm text-(--color-ink-soft)',
+                      'group-hover:top-0 group-hover:max-w-[88%] group-hover:-translate-y-1/2 group-hover:bg-(--color-surface) group-hover:px-1 group-hover:text-[11px] group-hover:font-medium group-hover:text-(--color-copper)',
+                      'group-focus-within:top-0 group-focus-within:max-w-[88%] group-focus-within:-translate-y-1/2 group-focus-within:bg-(--color-surface) group-focus-within:px-1 group-focus-within:text-[11px] group-focus-within:font-medium group-focus-within:text-(--color-copper)',
                     ),
               )}
             >
@@ -327,13 +341,13 @@ export function VehicleSection({
               className="h-full w-full rounded-md bg-transparent pl-3 pr-3 text-sm font-medium outline-none"
               placeholder={
                 dropdownOpen || hasValue
-                  ? "Ej. 2023 Toyota Camry SE, lote 12345678…"
-                  : ""
+                  ? 'Ej. 2023 Toyota Camry SE, lote 12345678…'
+                  : ''
               }
               value={title}
               onChange={(e) => {
-                onTitleChange(e.target.value);
-                setDropdownOpen(true);
+                onTitleChange(e.target.value)
+                setDropdownOpen(true)
               }}
               onFocus={() => setDropdownOpen(true)}
               onBlur={handleBlur}
@@ -361,8 +375,8 @@ export function VehicleSection({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          onSelectVehicle(v);
-                          setDropdownOpen(false);
+                          onSelectVehicle(v)
+                          setDropdownOpen(false)
                         }}
                         className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-(--color-surface-2)"
                       >
@@ -403,8 +417,8 @@ export function VehicleSection({
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
-                            onStartScrapingLot(toCopartUrl(trimmed));
-                            setDropdownOpen(false);
+                            onStartScrapingLot(toCopartUrl(trimmed))
+                            setDropdownOpen(false)
                           }}
                           className="btn btn-copper btn-sm gap-1.5"
                         >
@@ -416,8 +430,8 @@ export function VehicleSection({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          onOpenManual();
-                          setDropdownOpen(false);
+                          onOpenManual()
+                          setDropdownOpen(false)
                         }}
                         className="btn btn-ghost btn-sm gap-1.5"
                       >
@@ -428,8 +442,8 @@ export function VehicleSection({
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          onSaveTitleOnly();
-                          setDropdownOpen(false);
+                          onSaveTitleOnly()
+                          setDropdownOpen(false)
                         }}
                         className="btn btn-ghost btn-sm"
                       >
@@ -472,7 +486,8 @@ export function VehicleSection({
             ) : (
               <>
                 <p className="text-sm text-(--color-rust)">
-                  Solo se soporta Copart para importar vehículos automáticamente.
+                  Solo se soporta Copart para importar vehículos
+                  automáticamente.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -497,16 +512,16 @@ export function VehicleSection({
         )}
 
         {/* Estado scraping */}
-        {scrapingStatus === "loading" && (
+        {scrapingStatus === 'loading' && (
           <div className="mt-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
             <Loader2 size={13} className="animate-spin" />
             Importando desde Copart…
           </div>
         )}
-        {scrapingStatus === "error" && (
+        {scrapingStatus === 'error' && (
           <div className="mt-3 rounded-lg border border-(--color-rust)/30 bg-(--color-rust)/5 p-3 space-y-3">
             <p className="text-sm font-medium text-(--color-rust)">
-              {scrapingError ?? "No se pudo importar el vehículo."}
+              {scrapingError ?? 'No se pudo importar el vehículo.'}
             </p>
             {retryCountdown > 0 ? (
               <p className="text-xs text-(--color-ink-faint)">
@@ -564,9 +579,9 @@ export function VehicleSection({
           </div>
         )}
         {/* Partial: info OK but images failed */}
-        {scrapingStatus === "done" && scrapingPartial && !linkedVehicle && (
+        {scrapingStatus === 'done' && scrapingPartial && !linkedVehicle && (
           <div className="mt-3 rounded-lg border border-orange-300/50 bg-orange-50/50 px-3 py-2 text-xs text-orange-700 dark:border-orange-700/40 dark:bg-orange-900/10 dark:text-orange-400">
-            Información importada, pero no se cargaron las imágenes.{" "}
+            Información importada, pero no se cargaron las imágenes.{' '}
             {onRetryImages && retryCountdown === 0 && (
               <button
                 type="button"
@@ -589,7 +604,7 @@ export function VehicleSection({
                 alt=""
                 className="h-16 w-24 shrink-0 rounded-md object-cover"
               />
-            ) : onRetryImages && scrapingStatus !== "loading" ? (
+            ) : onRetryImages && scrapingStatus !== 'loading' ? (
               <button
                 type="button"
                 onClick={onRetryImages}
@@ -619,13 +634,13 @@ export function VehicleSection({
                 type="button"
                 onClick={onEditVehicle}
                 className={cn(
-                  "btn btn-ghost btn-sm relative",
-                  vehicleIncomplete && "text-orange-500",
+                  'btn btn-ghost btn-sm relative',
+                  vehicleIncomplete && 'text-orange-500',
                 )}
                 title={
                   vehicleIncomplete
-                    ? "Editar vehículo (faltan datos)"
-                    : "Editar vehículo"
+                    ? 'Editar vehículo (faltan datos)'
+                    : 'Editar vehículo'
                 }
               >
                 <Pencil size={14} />
@@ -656,16 +671,16 @@ export function VehicleSection({
         <LeadCombobox
           value={selectedLead}
           onChange={(lead) => {
-            onLeadChange(lead);
-            if (lead) setClientModalOpen(false);
+            onLeadChange(lead)
+            if (lead) setClientModalOpen(false)
           }}
         />
         {selectedLead && (
           <button
             type="button"
             onClick={() => {
-              onLeadChange(null);
-              setClientModalOpen(false);
+              onLeadChange(null)
+              setClientModalOpen(false)
             }}
             className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
           >
@@ -708,7 +723,7 @@ export function VehicleSection({
               min="0"
               step="0.01"
               placeholder="0.00"
-              value={state.invoice_amount_usd ?? ""}
+              value={state.invoice_amount_usd ?? ''}
               onChange={(e) =>
                 update({
                   invoice_amount_usd: e.target.value
@@ -738,5 +753,5 @@ export function VehicleSection({
         </button>
       </Modal>
     </>
-  );
+  )
 }

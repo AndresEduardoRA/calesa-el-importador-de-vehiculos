@@ -1,14 +1,14 @@
-import { useState } from "react";
-import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
-import { fmtUsd } from "@/lib/utils";
-import { useLive } from "@/features/live/components/live-provider";
-import { XCell } from "./x-cell";
-import type { WizardSectionProps } from "./wizard-view-types";
+import { useState } from 'react'
+import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
+import { fmtUsd } from '@/lib/utils'
+import { useLive } from '@/features/live/components/live-provider'
+import { XCell } from './x-cell'
+import { WizardSectionProps } from '../wizard-view-types'
 
 interface AdvancedConfigSectionProps extends WizardSectionProps {
-  showPolicy: boolean;
-  advancedModified: boolean;
-  onReset: () => void;
+  showPolicy: boolean
+  advancedModified: boolean
+  onReset: () => void
 }
 
 export function AdvancedConfigSection({
@@ -20,8 +20,8 @@ export function AdvancedConfigSection({
   advancedModified,
   onReset,
 }: AdvancedConfigSectionProps) {
-  const [open, setOpen] = useState(false);
-  const live = useLive();
+  const [open, setOpen] = useState(false)
+  const live = useLive()
 
   return (
     <div className="card overflow-hidden">
@@ -153,5 +153,5 @@ export function AdvancedConfigSection({
         </div>
       )}
     </div>
-  );
+  )
 }

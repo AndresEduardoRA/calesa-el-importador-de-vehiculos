@@ -14,10 +14,7 @@ import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
 import { extractLot, toQuoteInputs } from '../usa/utils'
 import { isAuctionUrl } from '../usa/components/quote/vehicle-section'
 import type { LinkedVehicle, WizardState } from '../usa/types'
-import type {
-  WizardDefaults,
-  WizardUpdate,
-} from '../components/wizard-view-types'
+import type { WizardDefaults, WizardUpdate } from '../wizard-view-types'
 
 /* ── Helper: serialise scraped data → plain Record for pending storage ── */
 

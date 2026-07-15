@@ -1,120 +1,120 @@
-"use client";
+'use client'
 
-import { Car, User2 } from "lucide-react";
-import { Card } from "@/components/ui/ui";
-import { fmtUsd, fmtBob, relativeTime } from "@/lib/utils";
-import { QuoteDownloadButton } from "@/features/share/components/quote-download-button";
-import type { QuoteExportData } from "@/features/cotizaciones/usa/components/quote/client-quote-result-image";
-import { buildQuoteExportData } from "@/features/cotizaciones/usa/components/quote/client-quote-export";
-import { useLive } from "@/features/live/components/live-provider";
-import { STATUS_LABEL } from "@/features/cotizaciones/list/components/quote-accordion/constants";
+import { Car, User2 } from 'lucide-react'
+import { Card } from '@/components/ui/ui'
+import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
+import { QuoteDownloadButton } from '@/features/share/components/quote-download-button'
+import type { QuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import { buildQuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-export'
+import { useLive } from '@/features/live/components/live-provider'
+import { STATUS_LABEL } from '@/features/cotizaciones/constants'
 
 export type QuoteWithLinks = {
-  id: string;
-  created_at: string;
-  created_by: string;
-  auction: number;
-  fob_or_msrp: number;
-  crane: number;
-  transport: number;
-  commission: number;
-  documentation: number;
-  hybrid_export_cost: number;
-  special_usa_account_enabled: boolean | null;
-  special_usa_account: number | null;
-  blue_dollar: number;
-  official_dollar: number;
-  fees_percent: number;
-  transfer_percent: number;
-  computed_fees: number | null;
-  computed_transfer_usa: number | null;
-  computed_cif: number | null;
-  computed_tax_ga: number | null;
-  computed_tax_iva: number | null;
-  computed_tax_ice: number | null;
-  computed_tax_total: number | null;
-  computed_policy: number | null;
-  computed_total_usd: number | null;
-  computed_total_bob: number | null;
-  computed_total_usd_blue: number | null;
-  computed_total_unified?: number | null;
-  unified_dollar?: number;
-  participation_guarantee: number | null;
-  show_participation_guarantee?: boolean | null;
-  exchange_mode: "official" | "blue" | "both" | null;
-  show_bob: boolean;
-  favorites_count?: number;
-  reports_count?: number;
-  constants_snapshot: Record<string, unknown> | null;
-  import_source: string;
-  china_snapshot: Record<string, unknown> | null;
-  catalog_vehicle_id: string | null;
-  status: string;
-  kind: string;
-  reference_url: string | null;
-  title: string | null;
-  invoice_number: string | null;
-  invoice_url: string | null;
-  invoice_amount_usd: number | null;
-  invoice_date: string | null;
+  id: string
+  created_at: string
+  created_by: string
+  auction: number
+  fob_or_msrp: number
+  crane: number
+  transport: number
+  commission: number
+  documentation: number
+  hybrid_export_cost: number
+  special_usa_account_enabled: boolean | null
+  special_usa_account: number | null
+  blue_dollar: number
+  official_dollar: number
+  fees_percent: number
+  transfer_percent: number
+  computed_fees: number | null
+  computed_transfer_usa: number | null
+  computed_cif: number | null
+  computed_tax_ga: number | null
+  computed_tax_iva: number | null
+  computed_tax_ice: number | null
+  computed_tax_total: number | null
+  computed_policy: number | null
+  computed_total_usd: number | null
+  computed_total_bob: number | null
+  computed_total_usd_blue: number | null
+  computed_total_unified?: number | null
+  unified_dollar?: number
+  participation_guarantee: number | null
+  show_participation_guarantee?: boolean | null
+  exchange_mode: 'official' | 'blue' | 'both' | null
+  show_bob: boolean
+  favorites_count?: number
+  reports_count?: number
+  constants_snapshot: Record<string, unknown> | null
+  import_source: string
+  china_snapshot: Record<string, unknown> | null
+  catalog_vehicle_id: string | null
+  status: string
+  kind: string
+  reference_url: string | null
+  title: string | null
+  invoice_number: string | null
+  invoice_url: string | null
+  invoice_amount_usd: number | null
+  invoice_date: string | null
   vehicle: {
-    id: string;
-    name: string;
-    lot: string;
-    year: number | null;
-    image_url: string | null;
-    image_url_2?: string | null;
-    image_url_3?: string | null;
-    image_url_4?: string | null;
-    image_url_5?: string | null;
-    source_url: string | null;
-    price?: number | null;
-    auction_date: string | null;
-    auction_end_at?: string | null;
-    yard_time_zone?: string | null;
+    id: string
+    name: string
+    lot: string
+    year: number | null
+    image_url: string | null
+    image_url_2?: string | null
+    image_url_3?: string | null
+    image_url_4?: string | null
+    image_url_5?: string | null
+    source_url: string | null
+    price?: number | null
+    auction_date: string | null
+    auction_end_at?: string | null
+    yard_time_zone?: string | null
     // Technical details (optional — only present when query fetches them)
-    color?: string | null;
-    mileage?: number | null;
-    transmission?: string | null;
-    engine_type?: string | null;
-    cylinders?: string | null;
-    drivetrain?: string | null;
-    fuel_type?: string | null;
-    primary_damage?: string | null;
-    secondary_damage?: string | null;
-    has_key?: boolean | null;
-    run_and_drive?: boolean | null;
-    title_code?: string | null;
-  } | null;
-  lead: { id: string; full_name: string } | null;
-  creator: { handle: string | null; full_name: string } | null;
-};
+    color?: string | null
+    mileage?: number | null
+    transmission?: string | null
+    engine_type?: string | null
+    cylinders?: string | null
+    drivetrain?: string | null
+    fuel_type?: string | null
+    primary_damage?: string | null
+    secondary_damage?: string | null
+    has_key?: boolean | null
+    run_and_drive?: boolean | null
+    title_code?: string | null
+  } | null
+  lead: { id: string; full_name: string } | null
+  creator: { handle: string | null; full_name: string } | null
+}
 
 /** Convierte un QuoteWithLinks al formato que necesita QuoteExportCard. */
 export function buildExportData(
   quote: QuoteWithLinks,
-  exchangeMode?: "official" | "blue" | "both",
+  exchangeMode?: 'official' | 'blue' | 'both',
   advisorName?: string | null,
 ): QuoteExportData {
-  const snap = quote.constants_snapshot;
+  const snap = quote.constants_snapshot
   const vehicleType =
-    typeof snap?.["vehicle_type"] === "string"
-      ? snap["vehicle_type"]
-      : undefined;
+    typeof snap?.['vehicle_type'] === 'string'
+      ? snap['vehicle_type']
+      : undefined
 
   return buildQuoteExportData({
     quoteId: quote.id,
-    date: new Date(quote.created_at).toLocaleDateString("es-BO", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
+    date: new Date(quote.created_at).toLocaleDateString('es-BO', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
     }),
     vehicleType,
     kind: quote.kind,
-    title: (quote.title ?? quote.vehicle?.name)?.toUpperCase() ?? "‎",
+    title: (quote.title ?? quote.vehicle?.name)?.toUpperCase() ?? '‎',
     asesor:
-      advisorName ?? quote.creator?.full_name ?? quote.creator?.handle ?? "—",
+      advisorName ?? quote.creator?.full_name ?? quote.creator?.handle ?? '—',
     auction: quote.auction,
     transfer_percent: quote.transfer_percent,
     crane: quote.crane,
@@ -136,11 +136,11 @@ export function buildExportData(
     computed_total_bob: quote.computed_total_bob ?? 0,
     computed_total_usd: quote.computed_total_usd ?? 0,
     computed_total_unified: quote.computed_total_unified ?? 0,
-    exchangeMode: exchangeMode ?? quote.exchange_mode ?? "both",
+    exchangeMode: exchangeMode ?? quote.exchange_mode ?? 'both',
     showBob: quote.show_bob,
     garantiaValue: quote.participation_guarantee ?? 0,
     showParticipationGuarantee: quote.show_participation_guarantee ?? true,
-  });
+  })
 }
 
 /**
@@ -151,40 +151,40 @@ export function StatusSemaphore({
   status,
   reportsCount,
 }: {
-  status: string;
-  reportsCount?: number | null;
+  status: string
+  reportsCount?: number | null
 }) {
   const active =
-    status === "invalid" ? "red" : (reportsCount ?? 0) > 0 ? "yellow" : "green";
-  const dot = (key: "red" | "yellow" | "green", color: string) => (
+    status === 'invalid' ? 'red' : (reportsCount ?? 0) > 0 ? 'yellow' : 'green'
+  const dot = (key: 'red' | 'yellow' | 'green', color: string) => (
     <span
       key={key}
       className="h-2.5 w-2.5 rounded-full transition-opacity"
       style={{ background: color, opacity: active === key ? 1 : 0.2 }}
     />
-  );
+  )
   return (
     <div
       className="flex flex-col items-center gap-1"
       title={STATUS_LABEL[status] ?? status}
       aria-label={`Estado: ${STATUS_LABEL[status] ?? status}`}
     >
-      {dot("green", "var(--color-pine)")}
-      {dot("yellow", "var(--color-amber)")}
-      {dot("red", "var(--color-rust)")}
+      {dot('green', 'var(--color-pine)')}
+      {dot('yellow', 'var(--color-amber)')}
+      {dot('red', 'var(--color-rust)')}
     </div>
-  );
+  )
 }
 
 export function QuoteListItem({
   quote,
   exchangeMode,
 }: {
-  quote: QuoteWithLinks;
-  exchangeMode?: "official" | "blue" | "both";
+  quote: QuoteWithLinks
+  exchangeMode?: 'official' | 'blue' | 'both'
 }) {
-  const mode = quote.exchange_mode ?? exchangeMode ?? "both";
-  const live = useLive();
+  const mode = quote.exchange_mode ?? exchangeMode ?? 'both'
+  const live = useLive()
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
       <div className="min-w-0 flex-1">
@@ -222,7 +222,7 @@ export function QuoteListItem({
 
       <div className="flex items-center gap-4 shrink-0">
         <div className="text-right">
-          {mode === "official" ? (
+          {mode === 'official' ? (
             <>
               <p className="text-[10px] leading-none uppercase tracking-wider text-(--color-ink-faint)">
                 Oficial
@@ -233,7 +233,7 @@ export function QuoteListItem({
             </>
           ) : (
             <>
-              {mode === "blue" && (
+              {mode === 'blue' && (
                 <p className="text-[10px] leading-none uppercase tracking-wider text-(--color-ink-faint)">
                   Paralelo
                 </p>
@@ -243,7 +243,7 @@ export function QuoteListItem({
               </p>
             </>
           )}
-          {mode === "both" && (
+          {mode === 'both' && (
             <p className="text-xs text-(--color-ink-soft) tabular-nums">
               {fmtBob(quote.computed_total_bob)}
             </p>
@@ -254,5 +254,5 @@ export function QuoteListItem({
         />
       </div>
     </Card>
-  );
+  )
 }

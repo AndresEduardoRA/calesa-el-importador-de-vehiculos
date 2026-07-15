@@ -1,35 +1,36 @@
-import { fmtBob, fmtUsd } from "@/lib/utils";
-import { useLive } from "@/features/live/components/live-provider";
-import type { QuoteComputed } from "../../../components/wizard-view-types";
+import { fmtBob, fmtUsd } from '@/lib/utils'
+import { useLive } from '@/features/live/components/live-provider'
+import type { QuoteComputed } from '../../../wizard-view-types'
 
 export function QuoteTotalCard({
   computed,
   warranty,
   participationGuaranteePercent,
-  exchangeMode = "both",
+  exchangeMode = 'both',
   showBob = true,
 }: {
-  computed: QuoteComputed;
-  warranty: boolean;
-  participationGuaranteePercent?: number;
-  exchangeMode?: "official" | "blue" | "both";
-  showBob?: boolean;
+  computed: QuoteComputed
+  warranty: boolean
+  participationGuaranteePercent?: number
+  exchangeMode?: 'official' | 'blue' | 'both'
+  showBob?: boolean
 }) {
-  const live = useLive();
-  const pct = participationGuaranteePercent !== undefined
-    ? `${(participationGuaranteePercent * 100).toFixed(0)}%`
-    : "15%";
+  const live = useLive()
+  const pct =
+    participationGuaranteePercent !== undefined
+      ? `${(participationGuaranteePercent * 100).toFixed(0)}%`
+      : '15%'
 
   const usd =
-    exchangeMode === "official"
+    exchangeMode === 'official'
       ? computed.computed_total_usd
-      : computed.computed_total_usd_blue;
+      : computed.computed_total_usd_blue
   const usdLabel =
-    exchangeMode === "official"
-      ? "Total USD (oficial)"
-      : exchangeMode === "blue"
-        ? "Total USD (paralelo)"
-        : "Total USD";
+    exchangeMode === 'official'
+      ? 'Total USD (oficial)'
+      : exchangeMode === 'blue'
+        ? 'Total USD (paralelo)'
+        : 'Total USD'
 
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
@@ -46,7 +47,7 @@ export function QuoteTotalCard({
         {showBob && (
           <div>
             <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              {live ? "Aprox." : "Aprox. Bs"}
+              {live ? 'Aprox.' : 'Aprox. Bs'}
             </p>
             <p className="mt-1 text-lg font-medium tabular-nums">
               {fmtBob(computed.computed_total_bob, live)}
@@ -64,5 +65,5 @@ export function QuoteTotalCard({
         </div>
       )}
     </div>
-  );
+  )
 }

@@ -1,24 +1,24 @@
-import { ScrapedVehicleModal } from "./scraped-vehicle-modal";
-import { TransportModal } from "./transport-modal";
-import { FobModal } from "./fob-modal";
-import { TaxModal } from "../../../components/tax-modal";
-import { extractLot } from "../../utils";
-import type { WizardState } from "../../types";
-import type { WizardUpdate } from "../../../components/wizard-view-types";
-import type { useVehicleSearch } from "../../../hooks/use-quote-wizard";
+import { ScrapedVehicleModal } from './scraped-vehicle-modal'
+import { TransportModal } from './transport-modal'
+import { FobModal } from './fob-modal'
+import { TaxModal } from '../../../components/tax-modal'
+import { extractLot } from '../../utils'
+import type { WizardState } from '../../types'
+import type { WizardUpdate } from '../../../wizard-view-types'
+import type { useVehicleSearch } from '../../../hooks/use-quote-wizard'
 
 interface ToggleModal {
-  open: boolean;
-  onClose: () => void;
+  open: boolean
+  onClose: () => void
 }
 
 interface QuoteModalsProps {
-  state: WizardState;
-  update: WizardUpdate;
-  vehicle: ReturnType<typeof useVehicleSearch>;
-  transport: ToggleModal & { isChile: boolean };
-  fob: ToggleModal;
-  tax: ToggleModal;
+  state: WizardState
+  update: WizardUpdate
+  vehicle: ReturnType<typeof useVehicleSearch>
+  transport: ToggleModal & { isChile: boolean }
+  fob: ToggleModal
+  tax: ToggleModal
 }
 
 export function QuoteModals({
@@ -29,8 +29,8 @@ export function QuoteModals({
   fob,
   tax,
 }: QuoteModalsProps) {
-  const lot = extractLot(state.lotOrUrl);
-  const sourceUrl = state.lotOrUrl.includes("://") ? state.lotOrUrl : undefined;
+  const lot = extractLot(state.lotOrUrl)
+  const sourceUrl = state.lotOrUrl.includes('://') ? state.lotOrUrl : undefined
 
   return (
     <>
@@ -50,7 +50,11 @@ export function QuoteModals({
         <ScrapedVehicleModal
           lot={lot}
           sourceUrl={sourceUrl}
-          editDefaults={{ lot, name: state.title.trim() || undefined, source_url: sourceUrl }}
+          editDefaults={{
+            lot,
+            name: state.title.trim() || undefined,
+            source_url: sourceUrl,
+          }}
           onSave={vehicle.handleManualSave}
           onClose={vehicle.closeManualModal}
         />
@@ -77,19 +81,17 @@ export function QuoteModals({
       />
 
       {/* Editar vehículo vinculado */}
-      {vehicle.showEditModal &&
-        state.linkedVehicle &&
-        vehicle.editDefaults && (
-          <ScrapedVehicleModal
-            lot={state.linkedVehicle.lot}
-            vehicleId={state.linkedVehicle.id}
-            editDefaults={vehicle.editDefaults}
-            onSave={vehicle.handleEditSave}
-            onClose={vehicle.closeEditModal}
-            onIgnoreIncomplete={vehicle.handleIgnoreIncomplete}
-            warnEmpty={!!state.linkedVehicle.vehicleIncomplete}
-          />
-        )}
+      {vehicle.showEditModal && state.linkedVehicle && vehicle.editDefaults && (
+        <ScrapedVehicleModal
+          lot={state.linkedVehicle.lot}
+          vehicleId={state.linkedVehicle.id}
+          editDefaults={vehicle.editDefaults}
+          onSave={vehicle.handleEditSave}
+          onClose={vehicle.closeEditModal}
+          onIgnoreIncomplete={vehicle.handleIgnoreIncomplete}
+          warnEmpty={!!state.linkedVehicle.vehicleIncomplete}
+        />
+      )}
     </>
-  );
+  )
 }

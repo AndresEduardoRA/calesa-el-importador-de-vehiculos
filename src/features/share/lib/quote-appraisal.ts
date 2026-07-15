@@ -8,7 +8,7 @@ import {
   STATUS_LABEL,
   KIND_LABEL,
   VEHICLE_TYPE_LABELS,
-} from '@/features/cotizaciones/list/components/quote-accordion/constants'
+} from '@/features/cotizaciones/constants'
 
 /** Superset de `QuoteWithLinks` con los campos que solo trae el detalle (A1/A2). */
 export type QuoteDetail = QuoteWithLinks & {

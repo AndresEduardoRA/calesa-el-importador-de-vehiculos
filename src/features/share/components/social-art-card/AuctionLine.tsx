@@ -1,4 +1,4 @@
-import { AMBER } from "./constants";
+import { AMBER } from '../../constants'
 
 // ── Fecha de subasta — TEXTUAL, con acento ámbar (sin icono) ──────────────────
 // Va debajo del nombre del vehículo. El objetivo es que el cliente entienda de
@@ -10,18 +10,18 @@ export function AuctionLine({
   timeStr,
   scale = 1,
 }: {
-  dateStr: string;
-  timeStr: string | null;
-  scale?: number;
+  dateStr: string
+  timeStr: string | null
+  scale?: number
 }) {
-  const n = (v: number) => Math.round(v * scale);
-  const when = timeStr ? `${dateStr} · ${timeStr}` : dateStr;
+  const n = (v: number) => Math.round(v * scale)
+  const when = timeStr ? `${dateStr} · ${timeStr}` : dateStr
 
   return (
     <div
       style={{
-        display: "flex",
-        alignItems: "stretch",
+        display: 'flex',
+        alignItems: 'stretch',
         gap: n(14),
         marginBottom: n(24),
       }}
@@ -41,8 +41,8 @@ export function AuctionLine({
             color: AMBER,
             fontSize: n(20),
             fontWeight: 800,
-            letterSpacing: "0.14em",
-            textTransform: "uppercase",
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
             lineHeight: 1,
             marginBottom: n(9),
           }}
@@ -51,10 +51,10 @@ export function AuctionLine({
         </div>
         <div
           style={{
-            color: "#0f172a",
+            color: '#0f172a',
             fontSize: n(34),
             fontWeight: 800,
-            letterSpacing: "-0.01em",
+            letterSpacing: '-0.01em',
             lineHeight: 1.05,
           }}
         >
@@ -62,5 +62,5 @@ export function AuctionLine({
         </div>
       </div>
     </div>
-  );
+  )
 }

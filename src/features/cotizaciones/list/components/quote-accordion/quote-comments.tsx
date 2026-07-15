@@ -1,47 +1,47 @@
-"use client";
+'use client'
 
-import { useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { toast } from "sonner";
-import { Loader2, Reply, Pencil, Trash2 } from "lucide-react";
-import { relativeTime } from "@/lib/utils";
+import { useState, useEffect } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { toast } from 'sonner'
+import { Loader2, Reply, Pencil, Trash2 } from 'lucide-react'
+import { relativeTime } from '@/lib/utils'
 import {
   addQuoteComment,
   editQuoteComment,
   deleteQuoteComment,
-} from "@/features/cotizaciones/actions";
+} from '@/features/cotizaciones/actions'
 
 type CommentRow = {
-  id: string;
-  quote_id: string;
-  user_id: string;
-  parent_id: string | null;
-  body: string;
-  is_deleted: boolean;
-  created_at: string;
-  updated_at: string;
-  author: { handle: string | null; full_name: string } | null;
-};
+  id: string
+  quote_id: string
+  user_id: string
+  parent_id: string | null
+  body: string
+  is_deleted: boolean
+  created_at: string
+  updated_at: string
+  author: { handle: string | null; full_name: string } | null
+}
 
-type CommentNode = CommentRow & { children: CommentNode[] };
+type CommentNode = CommentRow & { children: CommentNode[] }
 
 function buildTree(flat: CommentRow[]): CommentNode[] {
-  const map = new Map<string, CommentNode>();
-  for (const c of flat) map.set(c.id, { ...c, children: [] });
-  const roots: CommentNode[] = [];
+  const map = new Map<string, CommentNode>()
+  for (const c of flat) map.set(c.id, { ...c, children: [] })
+  const roots: CommentNode[] = []
   for (const node of map.values()) {
     if (node.parent_id && map.has(node.parent_id)) {
-      map.get(node.parent_id)!.children.push(node);
+      map.get(node.parent_id)!.children.push(node)
     } else {
-      roots.push(node);
+      roots.push(node)
     }
   }
   const sort = (ns: CommentNode[]) => {
-    ns.sort((a, b) => a.created_at.localeCompare(b.created_at));
-    for (const n of ns) sort(n.children);
-  };
-  sort(roots);
-  return roots;
+    ns.sort((a, b) => a.created_at.localeCompare(b.created_at))
+    for (const n of ns) sort(n.children)
+  }
+  sort(roots)
+  return roots
 }
 
 function CommentItem({
@@ -50,44 +50,51 @@ function CommentItem({
   isAdminOrOwner,
   onReply,
 }: {
-  node: CommentNode;
-  currentUserId: string;
-  isAdminOrOwner: boolean;
-  onReply: (parentId: string) => void;
+  node: CommentNode
+  currentUserId: string
+  isAdminOrOwner: boolean
+  onReply: (parentId: string) => void
 }) {
-  const [editing, setEditing] = useState(false);
-  const [editBody, setEditBody] = useState(node.body);
-  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false)
+  const [editBody, setEditBody] = useState(node.body)
+  const [saving, setSaving] = useState(false)
 
-  const canEdit = currentUserId === node.user_id || isAdminOrOwner;
+  const canEdit = currentUserId === node.user_id || isAdminOrOwner
 
   async function save() {
-    if (!editBody.trim()) return;
-    setSaving(true);
-    const res = await editQuoteComment(node.id, editBody);
-    setSaving(false);
-    if (res.error) { toast.error(res.error); return; }
-    setEditing(false);
+    if (!editBody.trim()) return
+    setSaving(true)
+    const res = await editQuoteComment(node.id, editBody)
+    setSaving(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    setEditing(false)
   }
 
   async function remove() {
-    if (!confirm("¿Eliminar este comentario?")) return;
-    const res = await deleteQuoteComment(node.id);
-    if (res.error) toast.error(res.error);
+    if (!confirm('¿Eliminar este comentario?')) return
+    const res = await deleteQuoteComment(node.id)
+    if (res.error) toast.error(res.error)
   }
 
-  const authorName = node.author?.full_name ?? node.author?.handle ?? "Usuario";
+  const authorName = node.author?.full_name ?? node.author?.handle ?? 'Usuario'
 
   return (
     <div className="space-y-1">
       <div className="rounded bg-(--color-surface-1) p-3">
         {node.is_deleted ? (
-          <p className="text-sm italic text-(--color-ink-faint)">Comentario eliminado</p>
+          <p className="text-sm italic text-(--color-ink-faint)">
+            Comentario eliminado
+          </p>
         ) : (
           <>
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-xs font-medium">{authorName}</span>
-              <span className="text-xs text-(--color-ink-faint)">{relativeTime(node.created_at)}</span>
+              <span className="text-xs text-(--color-ink-faint)">
+                {relativeTime(node.created_at)}
+              </span>
             </div>
             {editing ? (
               <div className="space-y-2">
@@ -99,10 +106,20 @@ function CommentItem({
                   autoFocus
                 />
                 <div className="flex gap-2">
-                  <button type="button" onClick={save} disabled={saving} className="btn btn-copper btn-sm">
-                    {saving && <Loader2 size={12} className="animate-spin" />} Guardar
+                  <button
+                    type="button"
+                    onClick={save}
+                    disabled={saving}
+                    className="btn btn-copper btn-sm"
+                  >
+                    {saving && <Loader2 size={12} className="animate-spin" />}{' '}
+                    Guardar
                   </button>
-                  <button type="button" onClick={() => setEditing(false)} className="btn btn-ghost btn-sm">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className="btn btn-ghost btn-sm"
+                  >
                     Cancelar
                   </button>
                 </div>
@@ -123,7 +140,10 @@ function CommentItem({
                   <>
                     <button
                       type="button"
-                      onClick={() => { setEditing(true); setEditBody(node.body); }}
+                      onClick={() => {
+                        setEditing(true)
+                        setEditBody(node.body)
+                      }}
                       className="flex items-center gap-1 text-xs text-(--color-ink-faint) hover:text-(--color-ink)"
                     >
                       <Pencil size={12} />
@@ -156,79 +176,92 @@ function CommentItem({
         </div>
       )}
     </div>
-  );
+  )
 }
 
-const INITIAL_VISIBLE = 3;
-const LOAD_MORE_BATCH = 10;
+const INITIAL_VISIBLE = 3
+const LOAD_MORE_BATCH = 10
 
 export function QuoteComments({
   quoteId,
   currentUserId,
   currentUserRole,
 }: {
-  quoteId: string;
-  currentUserId: string;
-  currentUserRole?: string;
+  quoteId: string
+  currentUserId: string
+  currentUserRole?: string
 }) {
-  const [comments, setComments] = useState<CommentRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [body, setBody] = useState("");
-  const [replyTo, setReplyTo] = useState<string | null>(null);
-  const [posting, setPosting] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
+  const [comments, setComments] = useState<CommentRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [body, setBody] = useState('')
+  const [replyTo, setReplyTo] = useState<string | null>(null)
+  const [posting, setPosting] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE)
 
-  const isAdminOrOwner = currentUserRole === "admin" || currentUserRole === "owner";
+  const isAdminOrOwner =
+    currentUserRole === 'admin' || currentUserRole === 'owner'
 
   useEffect(() => {
-    const supabase = createClient();
-    let mounted = true;
+    const supabase = createClient()
+    let mounted = true
 
     async function load() {
       const { data, error } = await supabase
-        .from("quote_comments")
-        .select("*, author:profiles!author_id(handle, full_name)")
-        .eq("quote_id", quoteId)
-        .order("created_at");
+        .from('quote_comments')
+        .select('*, author:profiles!author_id(handle, full_name)')
+        .eq('quote_id', quoteId)
+        .order('created_at')
       if (mounted) {
-        setComments((data ?? []) as CommentRow[]);
-        setLoading(false);
+        setComments((data ?? []) as CommentRow[])
+        setLoading(false)
       }
     }
-    load();
+    load()
 
     const channel = supabase
       .channel(`quote-comments-${quoteId}`)
       .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "quote_comments", filter: `quote_id=eq.${quoteId}` },
-        () => { load(); },
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'quote_comments',
+          filter: `quote_id=eq.${quoteId}`,
+        },
+        () => {
+          load()
+        },
       )
-      .subscribe();
+      .subscribe()
 
     return () => {
-      mounted = false;
-      supabase.removeChannel(channel);
-    };
-  }, [quoteId]);
+      mounted = false
+      supabase.removeChannel(channel)
+    }
+  }, [quoteId])
 
   async function post() {
-    if (!body.trim()) return;
-    setPosting(true);
-    const res = await addQuoteComment(quoteId, body, replyTo);
-    setPosting(false);
-    if (res.error) { toast.error(res.error); return; }
-    setBody("");
-    setReplyTo(null);
+    if (!body.trim()) return
+    setPosting(true)
+    const res = await addQuoteComment(quoteId, body, replyTo)
+    setPosting(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    setBody('')
+    setReplyTo(null)
   }
 
-  const tree = buildTree(comments);
-  const visibleTree = tree.slice(0, visibleCount);
-  const hasMore = visibleCount < tree.length;
+  const tree = buildTree(comments)
+  const visibleTree = tree.slice(0, visibleCount)
+  const hasMore = visibleCount < tree.length
 
   return (
     <div className="space-y-3 border-t border-(--color-line) p-4">
-      <h4 className="text-sm font-semibold text-(--color-ink-soft)">Comentarios</h4>
+      <h4 className="text-sm font-semibold text-(--color-ink-soft)">
+        Comentarios
+      </h4>
 
       {loading ? (
         <Loader2 size={16} className="animate-spin text-(--color-ink-faint)" />
@@ -280,9 +313,9 @@ export function QuoteComments({
             rows={2}
             className="input flex-1 text-sm"
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                post();
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault()
+                post()
               }
             }}
           />
@@ -298,5 +331,5 @@ export function QuoteComments({
         </div>
       </div>
     </div>
-  );
+  )
 }
