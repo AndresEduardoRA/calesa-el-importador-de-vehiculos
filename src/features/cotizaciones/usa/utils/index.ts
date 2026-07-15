@@ -1,9 +1,12 @@
-import { defaultInputs, type QuoteInputs } from "@/features/cotizaciones/usa/lib/quote";
-import type { AppSettings } from "@/types/database";
-import type { WizardDefaults, WizardState } from "../types";
+import {
+  defaultInputs,
+  type QuoteInputs,
+} from '@/features/cotizaciones/usa/lib/quote'
+import type { AppSettings } from '@/types/database'
+import type { WizardDefaults, WizardState } from '../types'
 
 export function makeDefaults(s: AppSettings): WizardDefaults {
-  const d = defaultInputs(s);
+  const d = defaultInputs(s)
   return {
     fees_percent: d.fees_percent,
     transfer_percent: d.transfer_percent,
@@ -28,19 +31,19 @@ export function makeDefaults(s: AppSettings): WizardDefaults {
     official_dollar: d.official_dollar,
     blue_dollar: d.blue_dollar,
     participation_guarantee_percent: d.participation_guarantee_percent,
-  };
+  }
 }
 
 export function initState(s: AppSettings): WizardState {
-  const d = defaultInputs(s);
+  const d = defaultInputs(s)
   return {
-    title: "",
-    lotOrUrl: "",
+    title: '',
+    lotOrUrl: '',
     linkedVehicle: null,
     auction: 0,
     fees_percent: d.fees_percent,
     transfer_percent: d.transfer_percent,
-    vehicleType: "auto",
+    vehicleType: 'auto',
     crane: 0,
     transport: 0,
     commission: d.commission,
@@ -67,20 +70,20 @@ export function initState(s: AppSettings): WizardState {
     blue_dollar: d.blue_dollar,
     participation_guarantee_percent: d.participation_guarantee_percent,
     showParticipationGuarantee: true,
-    leadId: "",
-    kind: "preliminary",
-    invoice_number: "",
-    invoice_url: "",
+    leadId: '',
+    kind: 'preliminary',
+    invoice_number: '',
+    invoice_url: '',
     invoice_amount_usd: null,
-    invoice_date: "",
-  };
+    invoice_date: '',
+  }
 }
 
 export function toQuoteInputs(s: WizardState): QuoteInputs {
-  const hasDoc = s.vehicleType === "auto" || s.vehicleType === "hybrid";
-  const hasHybrid = s.vehicleType === "hybrid";
-  const hasPolicy = s.vehicleType !== "usa_chile";
-  const isUsaChile = s.vehicleType === "usa_chile";
+  const hasDoc = s.vehicleType === 'auto' || s.vehicleType === 'hybrid'
+  const hasHybrid = s.vehicleType === 'hybrid'
+  const hasPolicy = s.vehicleType !== 'usa_chile'
+  const isUsaChile = s.vehicleType === 'usa_chile'
   return {
     auction: s.auction,
     crane: s.crane,
@@ -110,13 +113,17 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
     policy_sales_invoice: hasPolicy ? s.policy_sales_invoice : 0,
     policy_storage: hasPolicy ? s.policy_storage : 0,
     participation_guarantee_percent: s.participation_guarantee_percent,
-  };
+  }
 }
 
 export function extractLot(input: string): string {
-  const path = input.match(/\/lot\/(\d{6,})/);
-  if (path) return path[1];
-  const query = input.match(/[?&]lot(?:Number)?=(\d{6,})/i);
-  if (query) return query[1];
-  return input.trim();
+  const path = input.match(/\/lot\/(\d{6,})/)
+  if (path) {
+    return path[1]!
+  }
+  const query = input.match(/[?&]lot(?:Number)?=(\d{6,})/i)
+  if (query) {
+    return query[1]!
+  }
+  return input.trim()
 }

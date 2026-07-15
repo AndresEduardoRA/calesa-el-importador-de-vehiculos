@@ -1,15 +1,15 @@
-"use client";
+'use client'
 
-import { useEffect, useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
+import { useEffect, useRef, useState } from 'react'
+import { ExternalLink } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
 
 interface AuctionSiteModalProps {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  url: string;
-  siteName: string;
+  open: boolean
+  onClose: () => void
+  title: string
+  url: string
+  siteName: string
 }
 
 export function AuctionSiteModal({
@@ -19,29 +19,33 @@ export function AuctionSiteModal({
   url,
   siteName,
 }: AuctionSiteModalProps) {
-  const [loaded, setLoaded] = useState(false);
-  const [showFallback, setShowFallback] = useState(false);
-  const loadedRef = useRef(false);
+  const [loaded, setLoaded] = useState(false)
+  const [showFallback, setShowFallback] = useState(false)
+  const loadedRef = useRef(false)
 
   useEffect(() => {
     if (!open) {
-      setLoaded(false);
-      setShowFallback(false);
-      loadedRef.current = false;
+      setLoaded(false)
+      setShowFallback(false)
+      loadedRef.current = false
     }
-  }, [open]);
+  }, [open])
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return
+    }
     const t = setTimeout(() => {
-      if (!loadedRef.current) setShowFallback(true);
-    }, 7500);
-    return () => clearTimeout(t);
-  }, [open]);
+      if (!loadedRef.current) {
+        setShowFallback(true)
+      }
+    }, 7500)
+    return () => clearTimeout(t)
+  }, [open])
 
   function handleLoad() {
-    loadedRef.current = true;
-    setLoaded(true);
+    loadedRef.current = true
+    setLoaded(true)
   }
 
   return (
@@ -96,5 +100,5 @@ export function AuctionSiteModal({
         </div>
       </div>
     </Modal>
-  );
+  )
 }

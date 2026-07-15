@@ -25,11 +25,15 @@ export async function createMyHelpLink(
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { error: 'No autenticado' }
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
 
   const name = s(formData.get('name'))
   const url = s(formData.get('url'))
-  if (!name || !url) return { error: 'Nombre y URL son obligatorios' }
+  if (!name || !url) {
+    return { error: 'Nombre y URL son obligatorios' }
+  }
 
   // sort_order 100: los personales van después de los globales sembrados.
   const { error } = await supabase.from('help_links').insert({
@@ -38,7 +42,9 @@ export async function createMyHelpLink(
     owner_id: user.id,
     sort_order: 100,
   })
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -49,20 +55,26 @@ export async function updateMyHelpLink(
   const supabase = await createClient()
   const name = s(formData.get('name'))
   const url = s(formData.get('url'))
-  if (!name || !url) return { error: 'Nombre y URL son obligatorios' }
+  if (!name || !url) {
+    return { error: 'Nombre y URL son obligatorios' }
+  }
 
   const { error } = await supabase
     .from('help_links')
     .update({ name, url: normalizeUrl(url) })
     .eq('id', id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
 export async function deleteMyHelpLink(id: string): Promise<ActionResult> {
   const supabase = await createClient()
   const { error } = await supabase.from('help_links').delete().eq('id', id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -74,7 +86,9 @@ export async function setGlobalLinkHidden(
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { error: 'No autenticado' }
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
 
   const { error } = hidden
     ? await supabase
@@ -85,6 +99,8 @@ export async function setGlobalLinkHidden(
         .delete()
         .eq('link_id', linkId)
         .eq('user_id', user.id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }

@@ -1,341 +1,342 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties } from 'react'
 
 // ─────────────────────────────────────────────────────────────────────────
 // TIPOS DE DATOS  (CRUD completo: edita / agrega / quita ítems y grupos)
 // ─────────────────────────────────────────────────────────────────────────
 export type QuoteLineItem = {
   /** Concepto (columna izquierda) */
-  label: string;
+  label: string
   /** Monto en USD */
-  value: number;
+  value: number
   /** Descripción (columna teal) */
-  description: string;
+  description: string
   /** Color de la celda de valor; si omitido usa defaultValueAccent del grupo */
-  valueAccent?: "yellow" | "green" | "orange";
-};
+  valueAccent?: 'yellow' | 'green' | 'orange'
+}
 
 export type QuoteGroup = {
-  items: QuoteLineItem[];
+  items: QuoteLineItem[]
   /** "Paralelo" | "Oficial" */
-  tipoCambio: string;
+  tipoCambio: string
   /** Tipo de cambio numérico, ej. 9.6 / 6.97 */
-  rate: number;
+  rate: number
   /** Plazo de pago, ej. "2 días" / "7 días" / "3½ a 4 meses" */
-  plazo: string;
+  plazo: string
   /** Acento de color para las celdas de cambio/plazo */
-  accent: "parallel" | "official";
+  accent: 'parallel' | 'official'
   /** Color por defecto para celdas de valor en el grupo */
-  defaultValueAccent?: "yellow" | "green" | "orange";
+  defaultValueAccent?: 'yellow' | 'green' | 'orange'
   /** Color de las celdas de tipo de cambio (solo relevante para accent "parallel") */
-  exchangeColor?: "yellow" | "green";
+  exchangeColor?: 'yellow' | 'green'
   /** Color de la celda de plazo (solo relevante para accent "parallel") */
-  plazoColor?: "yellow" | "green";
+  plazoColor?: 'yellow' | 'green'
   /** Color de las celdas de descripción del grupo; omitido = teal oscuro */
-  descAccent?: "light";
-};
+  descAccent?: 'light'
+}
 
 export type QuoteExportData = {
   /** Para nombre del archivo descargado */
-  quoteId: string;
-  logoUrl?: string | null;
+  quoteId: string
+  logoUrl?: string | null | undefined
   /** Fecha ya formateada, ej. "Sunday, June 07, 2026" */
-  date: string;
+  date: string
   /** Título superior centrado, ej. "COTIZACIÓN HÍBRIDOS Y ELÉCTRICOS" */
-  category: string;
+  category: string
   /** Título del vehículo, ej. "2025 TOYOTA COROLLA LE (HIBRIDO)" */
-  title: string;
+  title: string
   /** Iniciales / nombre del asesor, ej. "D.B." */
-  asesor: string;
-  groups: QuoteGroup[];
+  asesor: string
+  groups: QuoteGroup[]
   /** Total dólar paralelo */
-  totalUsd: number;
+  totalUsd: number
   /** Total dólar oficial (USD) */
-  totalUsdOfficial?: number;
+  totalUsdOfficial?: number | undefined
   /** Total dólar unificado */
-  totalUnified?: number;
+  totalUnified?: number | undefined
   /** Total en bolivianos */
-  totalBob: number;
+  totalBob: number
   /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
-  exchangeMode?: "official" | "blue" | "both";
+  exchangeMode?: 'official' | 'blue' | 'both' | undefined
   /** Override explícito de si se muestra el total en bolivianos. Si se omite, se deriva de exchangeMode. */
-  showBob?: boolean;
+  showBob?: boolean | undefined
   /** Nota junto al total */
-  totalNote: string;
+  totalNote: string
   /** Nota referencial inferior */
-  disclaimer: string;
+  disclaimer: string
   /** Etiqueta de garantía */
-  garantiaLabel: string;
+  garantiaLabel: string
   /** Monto de garantía en USD */
-  garantiaValue: number;
+  garantiaValue: number
   /** Si es false, oculta la fila de garantía en el export. Default true. */
-  showParticipationGuarantee?: boolean;
+  showParticipationGuarantee?: boolean | undefined
   /** Modo Live: oculta los símbolos de moneda ($/Bs), conservando el número. */
-  hideCurrency?: boolean;
-};
+  hideCurrency?: boolean | undefined
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // PALETA (extraída de la imagen del nuevo diseño)
 // ─────────────────────────────────────────────────────────────────────────
-const TEAL = "#31869b"; // título, headers de cambio/plazo, descripciones g1/g3, nota referencial
-const TEAL_LIGHT = "#4BACC6"; // descripciones g2 (logística)
-const PALE_BLUE = "#daeef3"; // fondo totalNote, garantía
-const GREEN = "#92d050"; // grupo 1 (Remate / Fees / Transferencia)
-const YELLOW = "#ffff99"; // grupo 2 (logística)
-const ORANGE = "#ffc000"; // grupo 3 (Nacionalización) y cambio "Oficial"
-const YELLOW_BRIGHT = "#FFFF00"; // fila TOTAL DÓLARES
-const MAROON = "#963634"; // fila TOTAL BOLIVIANOS
-const GRID = "#1a1a1a"; // líneas de la planilla
-const FONT = "Arial, Helvetica, sans-serif";
+const TEAL = '#31869b' // título, headers de cambio/plazo, descripciones g1/g3, nota referencial
+const TEAL_LIGHT = '#4BACC6' // descripciones g2 (logística)
+const PALE_BLUE = '#daeef3' // fondo totalNote, garantía
+const GREEN = '#92d050' // grupo 1 (Remate / Fees / Transferencia)
+const YELLOW = '#ffff99' // grupo 2 (logística)
+const ORANGE = '#ffc000' // grupo 3 (Nacionalización) y cambio "Oficial"
+const YELLOW_BRIGHT = '#FFFF00' // fila TOTAL DÓLARES
+const MAROON = '#963634' // fila TOTAL BOLIVIANOS
+const GRID = '#1a1a1a' // líneas de la planilla
+const FONT = 'Arial, Helvetica, sans-serif'
 
 // anchos de columna (suman 960)
-const COLS = [270, 110, 290, 95, 70, 125];
+const COLS = [270, 110, 290, 95, 70, 125]
 
 // ─────────────────────────────────────────────────────────────────────────
 // FORMATO DE NÚMEROS  (a la usanza de la imagen)
 // ─────────────────────────────────────────────────────────────────────────
-const n = (v: number) => Math.round(v).toLocaleString("en-US");
+const n = (v: number) => Math.round(v).toLocaleString('en-US')
 
 // ─────────────────────────────────────────────────────────────────────────
 // ESTILOS DE CELDA
 // ─────────────────────────────────────────────────────────────────────────
 const base: CSSProperties = {
   border: `1px solid ${GRID}`,
-  padding: "5px 10px",
+  padding: '5px 10px',
   fontFamily: FONT,
-  verticalAlign: "middle",
-};
+  verticalAlign: 'middle',
+}
 
 const headerCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
+  background: '#ffffff',
   fontWeight: 700,
   fontSize: 15,
-  color: "#111",
-  whiteSpace: "nowrap",
-};
+  color: '#111',
+  whiteSpace: 'nowrap',
+}
 
 const titleCell: CSSProperties = {
   ...base,
   background: TEAL,
-  color: "#ffffff",
+  color: '#ffffff',
   fontWeight: 900,
   fontSize: 24,
-  textAlign: "center",
-  letterSpacing: "0.01em",
-  padding: "8px 14px",
-};
+  textAlign: 'center',
+  letterSpacing: '0.01em',
+  padding: '8px 14px',
+}
 
 const tipoCambioHeader: CSSProperties = {
   ...base,
   background: TEAL,
-  color: "#ffffff",
+  color: '#ffffff',
   fontWeight: 800,
   fontSize: 13,
-  textAlign: "center",
-};
+  textAlign: 'center',
+}
 
 const plazosHeader: CSSProperties = {
   ...base,
   background: TEAL,
-  color: "#ffffff",
+  color: '#ffffff',
   fontWeight: 800,
   fontSize: 13,
-  textAlign: "center",
-};
+  textAlign: 'center',
+}
 
-function labelCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
+function labelCellStyle(accent?: 'yellow' | 'green' | 'orange'): CSSProperties {
   return {
     ...base,
     background:
-      accent === "yellow"
+      accent === 'yellow'
         ? YELLOW
-        : accent === "green"
+        : accent === 'green'
           ? GREEN
-          : accent === "orange"
+          : accent === 'orange'
             ? ORANGE
-            : "#ffffff",
-    color: "#1a1a1a",
+            : '#ffffff',
+    color: '#1a1a1a',
     fontSize: 17,
     fontWeight: 400,
-  };
+  }
 }
 
-function valueCellStyle(accent?: "yellow" | "green" | "orange"): CSSProperties {
+function valueCellStyle(accent?: 'yellow' | 'green' | 'orange'): CSSProperties {
   return {
     ...base,
     background:
-      accent === "yellow" ? YELLOW : accent === "green" ? GREEN : ORANGE,
-    color: "#1a1a1a",
+      accent === 'yellow' ? YELLOW : accent === 'green' ? GREEN : ORANGE,
+    color: '#1a1a1a',
     fontSize: 16,
     fontWeight: 700,
-    textAlign: "right",
-    fontVariantNumeric: "tabular-nums",
-    whiteSpace: "nowrap",
-  };
+    textAlign: 'right',
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  }
 }
 
-function descCellStyle(accent?: "light"): CSSProperties {
+function descCellStyle(accent?: 'light'): CSSProperties {
   return {
     ...base,
-    background: accent === "light" ? TEAL_LIGHT : TEAL,
-    color: accent === "light" ? "#1a1a1a" : "#ffffff",
+    background: accent === 'light' ? TEAL_LIGHT : TEAL,
+    color: accent === 'light' ? '#1a1a1a' : '#ffffff',
     fontSize: 12.5,
     fontWeight: 700,
-  };
+  }
 }
 
 function exchangeCell(
-  accent: QuoteGroup["accent"],
-  exchangeColor?: "yellow" | "green",
+  accent: QuoteGroup['accent'],
+  exchangeColor?: 'yellow' | 'green',
 ): CSSProperties {
   return {
     ...base,
     background:
-      accent === "official"
+      accent === 'official'
         ? ORANGE
-        : exchangeColor === "green"
+        : exchangeColor === 'green'
           ? GREEN
           : YELLOW,
-    color: "#1a1a1a",
+    color: '#1a1a1a',
     fontSize: 14,
     fontWeight: 800,
-    textAlign: "center",
-  };
+    textAlign: 'center',
+  }
 }
 
 function plazoCellStyle(
-  accent: QuoteGroup["accent"],
-  plazoColor?: "yellow" | "green",
+  accent: QuoteGroup['accent'],
+  plazoColor?: 'yellow' | 'green',
 ): CSSProperties {
   return {
     ...base,
     background:
-      accent === "official" ? ORANGE : plazoColor === "yellow" ? YELLOW : GREEN,
-    color: "#1a1a1a",
+      accent === 'official' ? ORANGE : plazoColor === 'yellow' ? YELLOW : GREEN,
+    color: '#1a1a1a',
     fontSize: 13,
     fontWeight: 800,
-    textAlign: "center",
-  };
+    textAlign: 'center',
+  }
 }
 
 const totalLabelCell: CSSProperties = {
   ...base,
   background: YELLOW_BRIGHT,
-  color: "#111",
+  color: '#111',
   fontSize: 19,
   fontWeight: 900,
-  textAlign: "center",
-  padding: "14px 10px",
-};
+  textAlign: 'center',
+  padding: '14px 10px',
+}
 
 const totalValueCell: CSSProperties = {
   ...base,
   background: YELLOW_BRIGHT,
-  color: "#111",
+  color: '#111',
   fontSize: 19,
   fontWeight: 900,
-  textAlign: "center",
-  fontVariantNumeric: "tabular-nums",
-};
+  textAlign: 'center',
+  fontVariantNumeric: 'tabular-nums',
+}
 
 const totalNoteCell: CSSProperties = {
   ...base,
   background: PALE_BLUE,
-  color: "#111",
+  color: '#111',
   fontSize: 14,
   fontWeight: 700,
-  textAlign: "center",
+  textAlign: 'center',
   lineHeight: 1.25,
-};
+}
 
 const logoCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
-  textAlign: "center",
-};
+  background: '#ffffff',
+  textAlign: 'center',
+}
 
 const noteCell: CSSProperties = {
   ...base,
   background: TEAL,
-  color: "#ffffff",
+  color: '#ffffff',
   fontSize: 12.5,
   fontWeight: 700,
   lineHeight: 1.35,
-};
+}
 
 const bobLabelCell: CSSProperties = {
   ...base,
   background: MAROON,
-  color: "#ffffff",
+  color: '#ffffff',
   fontSize: 14,
   fontWeight: 900,
-  textAlign: "center",
-};
+  textAlign: 'center',
+}
 
 const bobValueCell: CSSProperties = {
   ...base,
   background: MAROON,
-  color: "#ffffff",
+  color: '#ffffff',
   fontSize: 16,
   fontWeight: 900,
-  textAlign: "center",
-  fontVariantNumeric: "tabular-nums",
-};
+  textAlign: 'center',
+  fontVariantNumeric: 'tabular-nums',
+}
 
 const emptyCell: CSSProperties = {
   ...base,
-  background: "#ffffff",
-};
+  background: '#ffffff',
+}
 
 const garantiaLabelCell: CSSProperties = {
   ...base,
   background: PALE_BLUE,
-  color: "#111",
+  color: '#111',
   fontSize: 13,
   fontWeight: 800,
-  textAlign: "center",
-};
+  textAlign: 'center',
+}
 
 const garantiaValueCell: CSSProperties = {
   ...base,
   background: PALE_BLUE,
-  color: "#111",
+  color: '#111',
   fontSize: 16,
   fontWeight: 900,
-  textAlign: "center",
-  fontVariantNumeric: "tabular-nums",
-};
+  textAlign: 'center',
+  fontVariantNumeric: 'tabular-nums',
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // LOGO (fallback de marca si no se pasa logoUrl)
 // ─────────────────────────────────────────────────────────────────────────
-function BrandLogo({ logoUrl }: { logoUrl?: string | null }) {
+function BrandLogo({ logoUrl }: { logoUrl?: string | null | undefined }) {
   if (logoUrl) {
     return (
       <img
         src={logoUrl}
         alt="El Importador"
-        style={{ height: 54, objectFit: "contain", display: "inline-block" }}
+        style={{ height: 54, objectFit: 'contain', display: 'inline-block' }}
       />
-    );
+    )
   }
+  return null
 }
 
 // ─────────────────────────────────────────────────────────────────────────
 // COMPONENTE
 // ─────────────────────────────────────────────────────────────────────────
 export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
-  const hide = d.hideCurrency ?? false;
-  const fmtItem = (v: number) => (hide ? n(v) : `${n(v)} $`);
-  const fmtUsd = (v: number) => (hide ? n(v) : `$${n(v)}`);
-  const fmtBob = (v: number) => (hide ? n(v) : `Bs${n(v)}`);
+  const hide = d.hideCurrency ?? false
+  const fmtItem = (v: number) => (hide ? n(v) : `${n(v)} $`)
+  const fmtUsd = (v: number) => (hide ? n(v) : `$${n(v)}`)
+  const fmtBob = (v: number) => (hide ? n(v) : `Bs${n(v)}`)
   return (
     <table
       style={{
         width: 960,
-        borderCollapse: "collapse",
-        background: "#ffffff",
-        tableLayout: "fixed",
+        borderCollapse: 'collapse',
+        background: '#ffffff',
+        tableLayout: 'fixed',
         fontFamily: FONT,
       }}
     >
@@ -353,18 +354,18 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
             colSpan={2}
             style={{
               ...headerCell,
-              textAlign: "center",
+              textAlign: 'center',
               fontSize: 13,
-              whiteSpace: "normal",
+              whiteSpace: 'normal',
               lineHeight: 1.2,
             }}
           >
             {d.category}
           </td>
-          <td style={{ ...headerCell, textAlign: "right" }}>Asesor:</td>
+          <td style={{ ...headerCell, textAlign: 'right' }}>Asesor:</td>
           <td
             colSpan={2}
-            style={{ ...headerCell, textAlign: "center", fontSize: 18 }}
+            style={{ ...headerCell, textAlign: 'center', fontSize: 18 }}
           >
             {d.asesor}
           </td>
@@ -403,7 +404,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
                     colSpan={2}
                     style={{
                       ...exchangeCell(g.accent, g.exchangeColor),
-                      textAlign: "center",
+                      textAlign: 'center',
                     }}
                   >
                     {g.tipoCambio}
@@ -422,16 +423,36 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
 
         {/* ── Filas de totales según exchangeMode ── */}
         {(() => {
-          const mode = d.exchangeMode ?? "both";
-          const showBlue = mode === "both" || mode === "blue";
-          const showOfficial = mode === "official";
-          const showBob = d.showBob ?? mode === "both";
+          const mode = d.exchangeMode ?? 'both'
+          const showBlue = mode === 'both' || mode === 'blue'
+          const showOfficial = mode === 'official'
+          const showBob = d.showBob ?? mode === 'both'
 
           const totalRows = [
-            showBlue && { label: "TOTAL DÓLARES:", value: fmtUsd(d.totalUsd), style: totalValueCell, labelStyle: totalLabelCell },
-            showOfficial && { label: "TOTAL DÓLARES:", value: fmtUsd(d.totalUsdOfficial ?? d.totalUsd), style: totalValueCell, labelStyle: totalLabelCell },
-            showBob && { label: "TOTAL BOLIVIANOS:", value: fmtBob(d.totalBob), style: bobValueCell, labelStyle: bobLabelCell },
-          ].filter(Boolean) as { label: string; value: string; style: CSSProperties; labelStyle: CSSProperties }[];
+            showBlue && {
+              label: 'TOTAL DÓLARES:',
+              value: fmtUsd(d.totalUsd),
+              style: totalValueCell,
+              labelStyle: totalLabelCell,
+            },
+            showOfficial && {
+              label: 'TOTAL DÓLARES:',
+              value: fmtUsd(d.totalUsdOfficial ?? d.totalUsd),
+              style: totalValueCell,
+              labelStyle: totalLabelCell,
+            },
+            showBob && {
+              label: 'TOTAL BOLIVIANOS:',
+              value: fmtBob(d.totalBob),
+              style: bobValueCell,
+              labelStyle: bobLabelCell,
+            },
+          ].filter(Boolean) as {
+            label: string
+            value: string
+            style: CSSProperties
+            labelStyle: CSSProperties
+          }[]
 
           return totalRows.map((row, i) => (
             <tr key={row.label}>
@@ -448,7 +469,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
                 </>
               )}
             </tr>
-          ));
+          ))
         })()}
 
         {/* ── Nota referencial (ancho completo, fondo teal) ────────────── */}
@@ -472,5 +493,5 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         )}
       </tbody>
     </table>
-  );
+  )
 }

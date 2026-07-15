@@ -80,8 +80,9 @@ export function AddFollowUp({
     const fd = new FormData(e.currentTarget)
     fd.set('type', selectedType)
     const ra = fd.get('reminder_at')
-    if (typeof ra === 'string' && ra)
+    if (typeof ra === 'string' && ra) {
       fd.set('reminder_at', localInputToISO(ra) ?? ra)
+    }
     const res = await action(fd)
     setSaving(false)
     if (res.error) {
@@ -228,7 +229,9 @@ export function ShareManager({
 
   async function share(advisorId: string) {
     const picked = candidates.find((a) => a.id === advisorId)
-    if (!picked) return
+    if (!picked) {
+      return
+    }
     setSharedWith((prev) => [
       ...prev,
       { advisor_id: advisorId, name: picked.full_name },
@@ -254,7 +257,9 @@ export function ShareManager({
 
   async function unshare(advisorId: string) {
     const removed = sharedWith.find((s) => s.advisor_id === advisorId)
-    if (!removed) return
+    if (!removed) {
+      return
+    }
     setSharedWith((prev) => prev.filter((s) => s.advisor_id !== advisorId))
     setCandidates((prev) =>
       [...prev, { id: advisorId, full_name: removed.name }].sort((a, b) =>
@@ -375,14 +380,18 @@ export function PortalPassword({
   }
 
   function copy() {
-    if (!pwd) return
+    if (!pwd) {
+      return
+    }
     navigator.clipboard.writeText(pwd)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
 
   function buildWaUrl() {
-    if (!pwd || !leadPhone) return null
+    if (!pwd || !leadPhone) {
+      return null
+    }
     const number = leadPhone.replace(/\D/g, '')
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
     const text = encodeURIComponent(
@@ -509,7 +518,7 @@ export function DeleteFollowUpButton({
     router.refresh()
   }
 
-  if (!confirming)
+  if (!confirming) {
     return (
       <button
         type="button"
@@ -520,6 +529,7 @@ export function DeleteFollowUpButton({
         <Trash2 size={13} />
       </button>
     )
+  }
 
   return (
     <span className="inline-flex items-center gap-1.5 text-xs">
@@ -945,10 +955,13 @@ export function EditFollowUpButton({
     setSaving(true)
     const fd = new FormData(e.currentTarget)
     fd.set('type', selectedType)
-    if (reminder) fd.set('is_reminder', 'on')
+    if (reminder) {
+      fd.set('is_reminder', 'on')
+    }
     const ra = fd.get('reminder_at')
-    if (typeof ra === 'string' && ra)
+    if (typeof ra === 'string' && ra) {
       fd.set('reminder_at', localInputToISO(ra) ?? ra)
+    }
     const res = await onUpdate(fd)
     setSaving(false)
     if (res.error) {
@@ -971,7 +984,9 @@ export function EditFollowUpButton({
   ]
 
   function isoToLocal(iso: string | null): string {
-    if (!iso) return ''
+    if (!iso) {
+      return ''
+    }
     const d = new Date(iso)
     const pad = (n: number) => String(n).padStart(2, '0')
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -1112,7 +1127,9 @@ export function VehicleInterestsPanel({
   }, [initialInterests])
 
   async function handleAdd() {
-    if (!selectedVehicle) return
+    if (!selectedVehicle) {
+      return
+    }
     setSaving(true)
     const res = await onAdd(selectedVehicle.id, addNote || null)
     setSaving(false)
@@ -1284,7 +1301,9 @@ export function TransferOwnershipButton({
   }
 
   async function confirm() {
-    if (!confirming) return
+    if (!confirming) {
+      return
+    }
     setBusy(true)
     const res = await onTransfer(confirming.id)
     setBusy(false)

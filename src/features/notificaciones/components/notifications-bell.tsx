@@ -1,75 +1,83 @@
-"use client";
+'use client'
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Bell, Check, BellOff, BellRing } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { notificationTypeLabel, relativeTime } from "@/lib/utils";
-import { usePushSubscription } from "@/hooks/use-push-subscription";
-import type { NotificationRow } from "@/types/database";
+import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { Bell, Check, BellOff, BellRing } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { notificationTypeLabel, relativeTime } from '@/lib/utils'
+import { usePushSubscription } from '@/hooks/use-push-subscription'
+import type { NotificationRow } from '@/types/database'
 
 export function NotificationsBell({ userId }: { userId: string }) {
-  const [items, setItems] = useState<NotificationRow[]>([]);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const supabase = createClient();
-  const push = usePushSubscription();
+  const [items, setItems] = useState<NotificationRow[]>([])
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const supabase = createClient()
+  const push = usePushSubscription()
 
-  const unread = items.filter((n) => !n.is_read).length;
+  const unread = items.filter((n) => !n.is_read).length
 
   useEffect(() => {
-    let mounted = true;
+    let mounted = true
 
     async function load() {
       const { data } = await supabase
-        .from("notifications")
-        .select("*")
-        .eq("recipient_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(15);
-      if (mounted && data) setItems(data as NotificationRow[]);
+        .from('notifications')
+        .select('*')
+        .eq('recipient_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(15)
+      if (mounted && data) {
+        setItems(data as NotificationRow[])
+      }
     }
-    load();
+    load()
 
     const channel = supabase
-      .channel("notifications-bell")
+      .channel('notifications-bell')
       .on(
-        "postgres_changes",
+        'postgres_changes',
         {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
           filter: `recipient_id=eq.${userId}`,
         },
         (payload) => {
-          setItems((prev) => [payload.new as NotificationRow, ...prev].slice(0, 15));
+          setItems((prev) =>
+            [payload.new as NotificationRow, ...prev].slice(0, 15),
+          )
         },
       )
-      .subscribe();
+      .subscribe()
 
     return () => {
-      mounted = false;
-      supabase.removeChannel(channel);
-    };
+      mounted = false
+      supabase.removeChannel(channel)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  }, [userId])
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
     }
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [])
 
   async function markAll() {
-    await supabase.rpc("mark_all_notifications_read");
-    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await supabase.rpc('mark_all_notifications_read')
+    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })))
   }
 
   async function markOne(id: string) {
-    await supabase.rpc("mark_notification_read", { p_notification_id: id });
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    await supabase.rpc('mark_notification_read', { p_notification_id: id })
+    setItems((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+    )
   }
 
   return (
@@ -82,7 +90,7 @@ export function NotificationsBell({ userId }: { userId: string }) {
         <Bell size={17} />
         {unread > 0 && (
           <span className="absolute -right-1.5 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--color-copper) px-1 text-[0.6rem] font-bold text-white">
-            {unread > 9 ? "9+" : unread}
+            {unread > 9 ? '9+' : unread}
           </span>
         )}
       </button>
@@ -93,24 +101,30 @@ export function NotificationsBell({ userId }: { userId: string }) {
             <span className="text-sm font-semibold">Notificaciones</span>
             <div className="flex items-center gap-2">
               {/* Push toggle */}
-              {push.state !== "unsupported" && (
+              {push.state !== 'unsupported' && (
                 <button
-                  onClick={push.state === "subscribed" ? push.unsubscribe : push.subscribe}
-                  disabled={push.state === "loading" || push.state === "denied"}
+                  onClick={
+                    push.state === 'subscribed'
+                      ? push.unsubscribe
+                      : push.subscribe
+                  }
+                  disabled={push.state === 'loading' || push.state === 'denied'}
                   title={
-                    push.state === "subscribed"   ? "Desactivar notificaciones push" :
-                    push.state === "denied"        ? "Permiso denegado en el navegador" :
-                    "Activar notificaciones push"
+                    push.state === 'subscribed'
+                      ? 'Desactivar notificaciones push'
+                      : push.state === 'denied'
+                        ? 'Permiso denegado en el navegador'
+                        : 'Activar notificaciones push'
                   }
                   className={`flex items-center gap-1 text-xs transition-colors ${
-                    push.state === "subscribed"
-                      ? "text-(--color-copper) hover:text-(--color-ink-soft)"
-                      : push.state === "denied"
-                      ? "cursor-not-allowed text-(--color-ink-faint)"
-                      : "text-(--color-ink-faint) hover:text-(--color-copper)"
+                    push.state === 'subscribed'
+                      ? 'text-(--color-copper) hover:text-(--color-ink-soft)'
+                      : push.state === 'denied'
+                        ? 'cursor-not-allowed text-(--color-ink-faint)'
+                        : 'text-(--color-ink-faint) hover:text-(--color-copper)'
                   }`}
                 >
-                  {push.state === "subscribed" ? (
+                  {push.state === 'subscribed' ? (
                     <BellRing size={13} />
                   ) : (
                     <BellOff size={13} />
@@ -142,14 +156,18 @@ export function NotificationsBell({ userId }: { userId: string }) {
                   <span
                     className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{
-                      background: n.is_read ? "transparent" : "var(--color-copper)",
+                      background: n.is_read
+                        ? 'transparent'
+                        : 'var(--color-copper)',
                     }}
                   />
                   <div className="min-w-0">
                     <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-(--color-ink-faint)">
                       {notificationTypeLabel[n.type]}
                     </p>
-                    <p className="text-sm font-medium leading-snug">{n.title}</p>
+                    <p className="text-sm font-medium leading-snug">
+                      {n.title}
+                    </p>
                     {n.body && (
                       <p className="mt-0.5 line-clamp-2 text-xs text-(--color-ink-soft)">
                         {n.body}
@@ -172,5 +190,5 @@ export function NotificationsBell({ userId }: { userId: string }) {
         </div>
       )}
     </div>
-  );
+  )
 }

@@ -1,41 +1,43 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Plus, Loader2, Check, X } from "lucide-react";
-import { Field } from "@/components/ui/ui";
-import { Modal } from "@/components/ui/modal";
-import { ActionResult } from "../../types";
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Plus, Loader2, Check, X } from 'lucide-react'
+import { Field } from '@/components/ui/ui'
+import { Modal } from '@/components/ui/modal'
+import { ActionResult } from '../../types'
 
-type EventVisibility = "private" | "public" | "selected";
+type EventVisibility = 'private' | 'public' | 'selected'
 
 export function NewEventForm({
   action,
   advisors,
 }: {
-  action: (fd: FormData) => Promise<ActionResult>;
-  advisors: { id: string; full_name: string }[];
+  action: (fd: FormData) => Promise<ActionResult>
+  advisors: { id: string; full_name: string }[]
 }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [visibility, setVisibility] = useState<EventVisibility>("private");
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [visibility, setVisibility] = useState<EventVisibility>('private')
 
   function close() {
-    setOpen(false);
-    setVisibility("private");
-    setError(null);
+    setOpen(false)
+    setVisibility('private')
+    setError(null)
   }
 
   async function submit(fd: FormData) {
-    setSaving(true);
-    setError(null);
-    const res = await action(fd);
-    setSaving(false);
-    if (res.error) return setError(res.error);
-    close();
-    router.refresh();
+    setSaving(true)
+    setError(null)
+    const res = await action(fd)
+    setSaving(false)
+    if (res.error) {
+      return setError(res.error)
+    }
+    close()
+    router.refresh()
   }
 
   return (
@@ -51,7 +53,12 @@ export function NewEventForm({
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Inicio *">
-              <input name="starts_at" type="datetime-local" required className="input" />
+              <input
+                name="starts_at"
+                type="datetime-local"
+                required
+                className="input"
+              />
             </Field>
             <Field label="Fin">
               <input name="ends_at" type="datetime-local" className="input" />
@@ -75,10 +82,12 @@ export function NewEventForm({
               <option value="selected">Asesores seleccionados</option>
             </select>
           </Field>
-          {visibility === "selected" && (
+          {visibility === 'selected' && (
             <div className="space-y-1.5 rounded border border-(--color-line) p-3">
               {advisors.length === 0 ? (
-                <p className="text-sm text-(--color-ink-faint)">No hay asesores disponibles.</p>
+                <p className="text-sm text-(--color-ink-faint)">
+                  No hay asesores disponibles.
+                </p>
               ) : (
                 advisors.map((a) => (
                   <label key={a.id} className="flex items-center gap-2 text-sm">
@@ -91,16 +100,23 @@ export function NewEventForm({
           )}
           {error && <p className="text-sm text-(--color-rust)">{error}</p>}
           <div className="flex gap-2 border-t border-(--color-line) pt-3">
-            <button type="button" onClick={close} className="btn btn-ghost btn-sm">
+            <button
+              type="button"
+              onClick={close}
+              className="btn btn-ghost btn-sm"
+            >
               Cancelar
             </button>
-            <button type="submit" disabled={saving} className="btn btn-copper btn-sm">
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn btn-copper btn-sm"
+            >
               {saving && <Loader2 size={14} className="animate-spin" />} Guardar
             </button>
           </div>
         </form>
       </Modal>
     </>
-  );
+  )
 }
-

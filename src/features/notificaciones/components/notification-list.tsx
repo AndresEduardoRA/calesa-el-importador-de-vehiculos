@@ -1,20 +1,28 @@
-"use client";
+'use client'
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import Link from "next/link";
-import { Check, CheckCheck, Bell } from "lucide-react";
-import { relativeTime, notificationTypeLabel } from "@/lib/utils";
-import type { NotificationRow } from "@/types/database";
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+import Link from 'next/link'
+import { Check, CheckCheck, Bell } from 'lucide-react'
+import { relativeTime, notificationTypeLabel } from '@/lib/utils'
+import type { NotificationRow } from '@/types/database'
 
-type ActionResult = { ok?: boolean; error?: string };
+type ActionResult = { ok?: boolean; error?: string }
 
 function refHref(n: NotificationRow): string | null {
-  if (!n.ref_table || !n.ref_id) return null;
-  if (n.ref_table === "vehicles") return `/vehiculos/${n.ref_id}`;
-  if (n.ref_table === "leads") return `/leads/${n.ref_id}`;
-  if (n.ref_table === "events") return `/agenda`;
-  return null;
+  if (!n.ref_table || !n.ref_id) {
+    return null
+  }
+  if (n.ref_table === 'vehicles') {
+    return `/vehiculos/${n.ref_id}`
+  }
+  if (n.ref_table === 'leads') {
+    return `/leads/${n.ref_id}`
+  }
+  if (n.ref_table === 'events') {
+    return `/agenda`
+  }
+  return null
 }
 
 export function NotificationList({
@@ -22,24 +30,24 @@ export function NotificationList({
   onRead,
   onReadAll,
 }: {
-  notifications: NotificationRow[];
-  onRead: (id: string) => Promise<ActionResult>;
-  onReadAll: () => Promise<ActionResult>;
+  notifications: NotificationRow[]
+  onRead: (id: string) => Promise<ActionResult>
+  onReadAll: () => Promise<ActionResult>
 }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
 
-  const unread = notifications.filter((n) => !n.is_read).length;
+  const unread = notifications.filter((n) => !n.is_read).length
 
   async function readOne(id: string) {
-    await onRead(id);
-    router.refresh();
+    await onRead(id)
+    router.refresh()
   }
   async function readAll() {
-    setBusy(true);
-    await onReadAll();
-    setBusy(false);
-    router.refresh();
+    setBusy(true)
+    await onReadAll()
+    setBusy(false)
+    router.refresh()
   }
 
   if (notifications.length === 0) {
@@ -47,29 +55,35 @@ export function NotificationList({
       <div className="flex flex-col items-center justify-center rounded border border-dashed border-[var(--color-line-strong)] px-6 py-16 text-center">
         <Bell size={32} className="text-[var(--color-ink-faint)]" />
         <p className="mt-3 font-semibold">Sin notificaciones</p>
-        <p className="text-sm text-[var(--color-ink-soft)]">Te avisaremos cuando algo pase.</p>
+        <p className="text-sm text-[var(--color-ink-soft)]">
+          Te avisaremos cuando algo pase.
+        </p>
       </div>
-    );
+    )
   }
 
   return (
     <div className="space-y-3">
       {unread > 0 && (
         <div className="flex justify-end">
-          <button onClick={readAll} disabled={busy} className="btn btn-ghost btn-sm">
+          <button
+            onClick={readAll}
+            disabled={busy}
+            className="btn btn-ghost btn-sm"
+          >
             <CheckCheck size={14} /> Marcar todas como leídas
           </button>
         </div>
       )}
       <ul className="space-y-2">
         {notifications.map((n) => {
-          const href = refHref(n);
+          const href = refHref(n)
           const inner = (
             <div
               className={`flex items-start gap-3 rounded border p-4 transition-colors ${
                 n.is_read
-                  ? "border-[var(--color-line)] bg-[var(--color-surface)]"
-                  : "border-[var(--color-copper)]/40 bg-[var(--color-copper-soft)]/40"
+                  ? 'border-[var(--color-line)] bg-[var(--color-surface)]'
+                  : 'border-[var(--color-copper)]/40 bg-[var(--color-copper-soft)]/40'
               }`}
             >
               {!n.is_read && (
@@ -83,7 +97,9 @@ export function NotificationList({
                   </span>
                 </div>
                 {n.body && (
-                  <p className="mt-0.5 text-sm text-[var(--color-ink-soft)]">{n.body}</p>
+                  <p className="mt-0.5 text-sm text-[var(--color-ink-soft)]">
+                    {n.body}
+                  </p>
                 )}
                 <span className="mt-1.5 inline-block text-xs text-[var(--color-ink-faint)]">
                   {notificationTypeLabel[n.type]}
@@ -92,8 +108,8 @@ export function NotificationList({
               {!n.is_read && (
                 <button
                   onClick={(e) => {
-                    e.preventDefault();
-                    readOne(n.id);
+                    e.preventDefault()
+                    readOne(n.id)
                   }}
                   title="Marcar como leída"
                   className="rounded p-1 text-[var(--color-ink-faint)] hover:text-[var(--color-copper)]"
@@ -102,7 +118,7 @@ export function NotificationList({
                 </button>
               )}
             </div>
-          );
+          )
           return (
             <li key={n.id}>
               {href ? (
@@ -113,9 +129,9 @@ export function NotificationList({
                 inner
               )}
             </li>
-          );
+          )
         })}
       </ul>
     </div>
-  );
+  )
 }

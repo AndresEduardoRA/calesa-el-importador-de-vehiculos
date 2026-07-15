@@ -79,7 +79,7 @@ export type QuoteAppraisalData = {
   createdAtLabel: string
   generatedAtLabel: string
   asesor: string
-  logoUrl?: string | null
+  logoUrl?: string | null | undefined
 
   vehicle: QuoteAppraisalVehicle | null
   leadName: string | null
@@ -127,7 +127,9 @@ function pctLabel(n: number | undefined): string {
 
 function buildVehicle(quote: QuoteDetail): QuoteAppraisalVehicle | null {
   const v = quote.vehicle
-  if (!v) return null
+  if (!v) {
+    return null
+  }
   return {
     name: v.name,
     year: v.year,
@@ -156,7 +158,7 @@ function buildVehicle(quote: QuoteDetail): QuoteAppraisalVehicle | null {
 type BuildOpts = {
   exchangeMode: 'official' | 'blue' | 'both'
   showBob: boolean
-  logoUrl?: string | null
+  logoUrl?: string | null | undefined
   attachments: QuoteAppraisalAttachment[]
 }
 

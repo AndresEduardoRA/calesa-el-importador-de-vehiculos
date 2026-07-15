@@ -1,17 +1,21 @@
-"use client";
+'use client'
 
-import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { Loader2, X, GripVertical, Plus, Star } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
-import type { Vehicle } from "@/types/database";
-import { updateVehicleImages } from "../actions/actions";
+import { useState, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Loader2, X, GripVertical, Plus, Star } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import type { Vehicle } from '@/types/database'
+import { updateVehicleImages } from '../actions/actions'
 
 function vehicleImageUrls(v: Vehicle): string[] {
-  return [v.image_url, v.image_url_2, v.image_url_3, v.image_url_4, v.image_url_5].filter(
-    (u): u is string => typeof u === "string" && u.trim() !== "",
-  );
+  return [
+    v.image_url,
+    v.image_url_2,
+    v.image_url_3,
+    v.image_url_4,
+    v.image_url_5,
+  ].filter((u): u is string => typeof u === 'string' && u.trim() !== '')
 }
 
 export function VehicleImagesModal({
@@ -19,94 +23,104 @@ export function VehicleImagesModal({
   onClose,
   vehicle,
 }: {
-  open: boolean;
-  onClose: () => void;
-  vehicle: Vehicle;
+  open: boolean
+  onClose: () => void
+  vehicle: Vehicle
 }) {
-  const router = useRouter();
-  const [images, setImages] = useState<string[]>([]);
-  const [newUrl, setNewUrl] = useState("");
-  const [saving, setSaving] = useState(false);
+  const router = useRouter()
+  const [images, setImages] = useState<string[]>([])
+  const [newUrl, setNewUrl] = useState('')
+  const [saving, setSaving] = useState(false)
 
   // Drag-to-reorder state
-  const dragIndex = useRef<number | null>(null);
-  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const dragIndex = useRef<number | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
 
   useEffect(() => {
     if (open) {
-      setImages(vehicleImageUrls(vehicle));
-      setNewUrl("");
+      setImages(vehicleImageUrls(vehicle))
+      setNewUrl('')
     }
-  }, [open, vehicle]);
+  }, [open, vehicle])
 
   function handleDragStart(i: number) {
-    dragIndex.current = i;
+    dragIndex.current = i
   }
 
   function handleDragOver(e: React.DragEvent, i: number) {
-    e.preventDefault();
-    setOverIndex(i);
+    e.preventDefault()
+    setOverIndex(i)
   }
 
   function handleDrop(e: React.DragEvent, i: number) {
-    e.preventDefault();
-    const from = dragIndex.current;
+    e.preventDefault()
+    const from = dragIndex.current
     if (from === null || from === i) {
-      dragIndex.current = null;
-      setOverIndex(null);
-      return;
+      dragIndex.current = null
+      setOverIndex(null)
+      return
     }
-    const next = [...images];
-    const [item] = next.splice(from, 1);
-    next.splice(i, 0, item);
-    setImages(next);
-    dragIndex.current = null;
-    setOverIndex(null);
+    const next = [...images]
+    const [item] = next.splice(from, 1)
+    if (item === undefined) {
+      return
+    }
+    next.splice(i, 0, item)
+    setImages(next)
+    dragIndex.current = null
+    setOverIndex(null)
   }
 
   function handleDragEnd() {
-    dragIndex.current = null;
-    setOverIndex(null);
+    dragIndex.current = null
+    setOverIndex(null)
   }
 
   function removeImage(i: number) {
-    setImages((prev) => prev.filter((_, idx) => idx !== i));
+    setImages((prev) => prev.filter((_, idx) => idx !== i))
   }
 
   function addImage() {
-    const url = newUrl.trim();
-    if (!url) return;
+    const url = newUrl.trim()
+    if (!url) {
+      return
+    }
     if (images.length >= 5) {
-      toast.error("Máximo 5 imágenes");
-      return;
+      toast.error('Máximo 5 imágenes')
+      return
     }
     if (images.includes(url)) {
-      toast.error("Esa URL ya está en la lista");
-      return;
+      toast.error('Esa URL ya está en la lista')
+      return
     }
-    setImages((prev) => [...prev, url]);
-    setNewUrl("");
+    setImages((prev) => [...prev, url])
+    setNewUrl('')
   }
 
   function setMain(i: number) {
-    if (i === 0) return;
-    const next = [...images];
-    const [item] = next.splice(i, 1);
-    next.unshift(item);
-    setImages(next);
+    if (i === 0) {
+      return
+    }
+    const next = [...images]
+    const [item] = next.splice(i, 1)
+    if (item === undefined) {
+      return
+    }
+    next.unshift(item)
+    setImages(next)
   }
 
   async function handleSave() {
-    setSaving(true);
-    const result = await updateVehicleImages(vehicle.id, images);
-    setSaving(false);
+    setSaving(true)
+    const result = await updateVehicleImages(vehicle.id, images)
+    setSaving(false)
     if (result?.error) {
-      toast.error(result.error);
-      return;
+      toast.error(result.error)
+      return
     }
-    toast.success("Imágenes actualizadas");
-    onClose();
-    router.refresh();
+    toast.success('Imágenes actualizadas')
+    onClose()
+    router.refresh()
   }
 
   return (
@@ -128,9 +142,9 @@ export function VehicleImagesModal({
                 onDragEnd={handleDragEnd}
                 className={`group relative overflow-hidden rounded-lg border transition-all ${
                   overIndex === i && dragIndex.current !== i
-                    ? "border-(--color-copper) ring-1 ring-(--color-copper)"
-                    : "border-(--color-line)"
-                } ${dragIndex.current === i ? "opacity-40" : ""}`}
+                    ? 'border-(--color-copper) ring-1 ring-(--color-copper)'
+                    : 'border-(--color-line)'
+                } ${dragIndex.current === i ? 'opacity-40' : ''}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -187,9 +201,9 @@ export function VehicleImagesModal({
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addImage();
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addImage()
                 }
               }}
             />
@@ -205,7 +219,8 @@ export function VehicleImagesModal({
         )}
 
         <p className="text-xs text-(--color-ink-faint)">
-          {images.length}/5 fotos · Arrastrá para reordenar · La primera es la principal
+          {images.length}/5 fotos · Arrastrá para reordenar · La primera es la
+          principal
         </p>
 
         {/* Actions */}
@@ -229,5 +244,5 @@ export function VehicleImagesModal({
         </div>
       </div>
     </Modal>
-  );
+  )
 }

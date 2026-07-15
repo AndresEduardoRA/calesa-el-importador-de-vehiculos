@@ -1,29 +1,29 @@
-"use client";
+'use client'
 
-import { useEffect, useId, useRef, useState } from "react";
-import { DayPicker } from "react-day-picker";
-import { es } from "react-day-picker/locale";
-import { format } from "date-fns";
-import { es as esFns } from "date-fns/locale";
-import { CalendarClock, Calendar as CalendarIcon, X } from "lucide-react";
-import "react-day-picker/style.css";
-import { cn } from "@/lib/utils";
-import { format12h } from "@/lib/dates";
+import { useEffect, useId, useRef, useState } from 'react'
+import { DayPicker } from 'react-day-picker'
+import { es } from 'react-day-picker/locale'
+import { format } from 'date-fns'
+import { es as esFns } from 'date-fns/locale'
+import { CalendarClock, Calendar as CalendarIcon, X } from 'lucide-react'
+import 'react-day-picker/style.css'
+import { cn } from '@/lib/utils'
+import { format12h } from '@/lib/dates'
 
 export interface DateTimePickerProps {
-  value: Date | null;
-  onChange: (d: Date | null) => void;
+  value: Date | null
+  onChange: (d: Date | null) => void
   /** "date" = sólo fecha; "datetime" = fecha + hora (por defecto). */
-  mode?: "date" | "datetime";
+  mode?: 'date' | 'datetime'
   /** Clases extra para el trigger (p.ej. "picker-error" / "picker-warn"). */
-  className?: string;
-  placeholder?: string;
-  disabled?: boolean;
+  className?: string
+  placeholder?: string
+  disabled?: boolean
 }
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i);
-const MINUTES = Array.from({ length: 60 }, (_, i) => i);
-const pad2 = (n: number) => String(n).padStart(2, "0");
+const HOURS = Array.from({ length: 24 }, (_, i) => i)
+const MINUTES = Array.from({ length: 60 }, (_, i) => i)
+const pad2 = (n: number) => String(n).padStart(2, '0')
 
 /**
  * Selector de fecha (+ hora) reutilizable: trigger tipo `.input` con icono,
@@ -33,65 +33,78 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 export function DateTimePicker({
   value,
   onChange,
-  mode = "datetime",
+  mode = 'datetime',
   className,
-  placeholder = "Selecciona una fecha",
+  placeholder = 'Selecciona una fecha',
   disabled = false,
 }: DateTimePickerProps) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const labelId = useId();
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const labelId = useId()
 
   // Cerrar al hacer click fuera o con Escape.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return
+    }
     function onDown(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false)
+      }
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
     }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
 
-  const withTime = mode === "datetime";
+  const withTime = mode === 'datetime'
 
   const label = value
     ? withTime
-      ? `${format(value, "d MMM yyyy", { locale: esFns })} · ${format12h(value)}`
-      : format(value, "d MMM yyyy", { locale: esFns })
-    : placeholder;
+      ? `${format(value, 'd MMM yyyy', { locale: esFns })} · ${format12h(value)}`
+      : format(value, 'd MMM yyyy', { locale: esFns })
+    : placeholder
 
   function handleDaySelect(day: Date | undefined) {
     if (!day) {
-      onChange(null);
-      return;
+      onChange(null)
+      return
     }
     // Preserva la hora actual (o 00:00 si aún no hay valor).
-    const next = new Date(day);
+    const next = new Date(day)
     if (value) {
-      next.setHours(value.getHours(), value.getMinutes(), 0, 0);
+      next.setHours(value.getHours(), value.getMinutes(), 0, 0)
     } else {
-      next.setHours(0, 0, 0, 0);
+      next.setHours(0, 0, 0, 0)
     }
-    onChange(next);
-    if (!withTime) setOpen(false);
+    onChange(next)
+    if (!withTime) {
+      setOpen(false)
+    }
   }
 
-  function handleTimeChange(part: "h" | "m", raw: string) {
-    const base = value ? new Date(value) : new Date(new Date().setSeconds(0, 0));
-    if (!value) base.setHours(0, 0, 0, 0);
-    if (part === "h") base.setHours(Number(raw));
-    else base.setMinutes(Number(raw));
-    onChange(base);
+  function handleTimeChange(part: 'h' | 'm', raw: string) {
+    const base = value ? new Date(value) : new Date(new Date().setSeconds(0, 0))
+    if (!value) {
+      base.setHours(0, 0, 0, 0)
+    }
+    if (part === 'h') {
+      base.setHours(Number(raw))
+    } else {
+      base.setMinutes(Number(raw))
+    }
+    onChange(base)
   }
 
-  const Icon = withTime ? CalendarClock : CalendarIcon;
+  const Icon = withTime ? CalendarClock : CalendarIcon
 
   return (
     <div ref={rootRef} className="relative">
@@ -102,9 +115,9 @@ export function DateTimePicker({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "input flex w-full items-center gap-2 text-left",
-          !value && "text-(--color-ink-faint)",
-          disabled && "cursor-not-allowed opacity-60",
+          'input flex w-full items-center gap-2 text-left',
+          !value && 'text-(--color-ink-faint)',
+          disabled && 'cursor-not-allowed opacity-60',
           className,
         )}
       >
@@ -116,8 +129,8 @@ export function DateTimePicker({
             tabIndex={-1}
             aria-label="Limpiar"
             onClick={(e) => {
-              e.stopPropagation();
-              onChange(null);
+              e.stopPropagation()
+              onChange(null)
             }}
             className="shrink-0 rounded p-0.5 text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
           >
@@ -136,7 +149,7 @@ export function DateTimePicker({
             mode="single"
             locale={es}
             selected={value ?? undefined}
-            defaultMonth={value ?? undefined}
+            {...(value ? { defaultMonth: value } : {})}
             onSelect={handleDaySelect}
             showOutsideDays
           />
@@ -153,7 +166,7 @@ export function DateTimePicker({
                 aria-label="Hora"
                 className="select w-auto"
                 value={value ? value.getHours() : 0}
-                onChange={(e) => handleTimeChange("h", e.target.value)}
+                onChange={(e) => handleTimeChange('h', e.target.value)}
               >
                 {HOURS.map((h) => (
                   <option key={h} value={h}>
@@ -166,7 +179,7 @@ export function DateTimePicker({
                 aria-label="Minutos"
                 className="select w-auto"
                 value={value ? value.getMinutes() : 0}
-                onChange={(e) => handleTimeChange("m", e.target.value)}
+                onChange={(e) => handleTimeChange('m', e.target.value)}
               >
                 {MINUTES.map((m) => (
                   <option key={m} value={m}>
@@ -188,8 +201,8 @@ export function DateTimePicker({
             <button
               type="button"
               onClick={() => {
-                onChange(null);
-                setOpen(false);
+                onChange(null)
+                setOpen(false)
               }}
               className="mt-2 w-full text-center text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
             >
@@ -199,5 +212,5 @@ export function DateTimePicker({
         </div>
       )}
     </div>
-  );
+  )
 }

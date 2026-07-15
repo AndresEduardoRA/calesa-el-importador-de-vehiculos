@@ -3,14 +3,14 @@ import type {
   TdHTMLAttributes,
   ThHTMLAttributes,
   ReactNode,
-} from "react";
+} from 'react'
 
 /**
  * Tiny className joiner. Si ya tienes `cn` en "@/lib/utils",
  * puedes borrar esto e importarlo desde ahí.
  */
 function cx(...parts: Array<string | false | null | undefined>): string {
-  return parts.filter(Boolean).join(" ");
+  return parts.filter(Boolean).join(' ')
 }
 
 /* -------------------------------------------------------------------------- */
@@ -24,10 +24,10 @@ export function TableContainer({
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cx("overflow-x-auto", className)} {...props}>
+    <div className={cx('overflow-x-auto', className)} {...props}>
       {children}
     </div>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -40,10 +40,10 @@ export function Table({
   ...props
 }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <table className={cx("w-full text-sm", className)} {...props}>
+    <table className={cx('w-full text-sm', className)} {...props}>
       {children}
     </table>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -59,7 +59,7 @@ export function TableHeader({
     <thead className={className} {...props}>
       {children}
     </thead>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -75,7 +75,7 @@ export function TableBody({
     <tbody className={className} {...props}>
       {children}
     </tbody>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -90,14 +90,14 @@ export function TableHeadRow({
   return (
     <tr
       className={cx(
-        "border-b border-(--color-line) text-left text-xs text-(--color-ink-faint)",
+        'border-b border-(--color-line) text-left text-xs text-(--color-ink-faint)',
         className,
       )}
       {...props}
     >
       {children}
     </tr>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -105,7 +105,7 @@ export function TableHeadRow({
 /* -------------------------------------------------------------------------- */
 
 interface TableRowProps extends HTMLAttributes<HTMLTableRowElement> {
-  interactive?: boolean;
+  interactive?: boolean
 }
 
 export function TableRow({
@@ -117,15 +117,15 @@ export function TableRow({
   return (
     <tr
       className={cx(
-        "border-b border-(--color-line)/60",
-        interactive && "hover:bg-(--color-surface-2)",
+        'border-b border-(--color-line)/60',
+        interactive && 'hover:bg-(--color-surface-2)',
         className,
       )}
       {...props}
     >
       {children}
     </tr>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -138,10 +138,10 @@ export function TableHead({
   ...props
 }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <th className={cx("px-4 py-3 font-medium", className)} {...props}>
+    <th className={cx('px-4 py-3 font-medium', className)} {...props}>
       {children}
     </th>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -149,26 +149,26 @@ export function TableHead({
 /*  variant controla el color/estilo del texto para los casos que repites.    */
 /* -------------------------------------------------------------------------- */
 
-type CellVariant = "default" | "soft" | "faint" | "mono";
+type CellVariant = 'default' | 'soft' | 'faint' | 'mono'
 
 const CELL_VARIANTS: Record<CellVariant, string> = {
-  default: "",
-  soft: "text-(--color-ink-soft)",
-  faint: "text-(--color-ink-faint)",
-  mono: "font-mono text-xs text-(--color-ink-faint)",
-};
+  default: '',
+  soft: 'text-(--color-ink-soft)',
+  faint: 'text-(--color-ink-faint)',
+  mono: 'font-mono text-xs text-(--color-ink-faint)',
+}
 
 interface TableCellProps extends TdHTMLAttributes<HTMLTableCellElement> {
-  variant?: CellVariant;
+  variant?: CellVariant | undefined
   /** Aplica whitespace-nowrap (útil para fechas). */
-  nowrap?: boolean;
+  nowrap?: boolean | undefined
   /** Trunca el contenido con max-w-xs (útil para columnas de detalle). */
-  truncate?: boolean;
+  truncate?: boolean | undefined
 }
 
 export function TableCell({
   className,
-  variant = "default",
+  variant = 'default',
   nowrap = false,
   truncate = false,
   children,
@@ -177,17 +177,17 @@ export function TableCell({
   return (
     <td
       className={cx(
-        "px-4 py-3",
+        'px-4 py-3',
         CELL_VARIANTS[variant],
-        nowrap && "whitespace-nowrap",
-        truncate && "max-w-xs truncate",
+        nowrap && 'whitespace-nowrap',
+        truncate && 'max-w-xs truncate',
         className,
       )}
       {...props}
     >
       {children}
     </td>
-  );
+  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -196,25 +196,25 @@ export function TableCell({
 /* -------------------------------------------------------------------------- */
 
 export interface Column<T> {
-  key: string;
-  header: ReactNode;
+  key: string
+  header: ReactNode
   /** Cómo renderizar la celda a partir de la fila. */
-  cell: (row: T) => ReactNode;
-  variant?: CellVariant;
-  nowrap?: boolean;
-  truncate?: boolean;
-  className?: string;
-  headClassName?: string;
+  cell: (row: T) => ReactNode
+  variant?: CellVariant
+  nowrap?: boolean
+  truncate?: boolean
+  className?: string
+  headClassName?: string
 }
 
 interface DataTableProps<T> {
-  columns: Column<T>[];
-  rows: T[];
+  columns: Column<T>[]
+  rows: T[]
   /** Clave única por fila. */
-  rowKey: (row: T) => string | number;
+  rowKey: (row: T) => string | number
   /** Se dispara al hacer click en una fila (la vuelve interactiva). */
-  onRowClick?: (row: T) => void;
-  className?: string;
+  onRowClick?: (row: T) => void
+  className?: string
 }
 
 export function DataTable<T>({
@@ -242,7 +242,7 @@ export function DataTable<T>({
               key={rowKey(row)}
               interactive={!!onRowClick}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={onRowClick ? "cursor-pointer" : undefined}
+              className={onRowClick ? 'cursor-pointer' : undefined}
             >
               {columns.map((col) => (
                 <TableCell
@@ -260,5 +260,5 @@ export function DataTable<T>({
         </TableBody>
       </Table>
     </TableContainer>
-  );
+  )
 }

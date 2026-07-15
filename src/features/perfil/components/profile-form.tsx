@@ -9,8 +9,8 @@ import { resizeToWebp, uploadAvatar } from '@/lib/supabase/avatar'
 import {
   CountryDialCodeSelect,
   parseDialCode,
+  type CountryItem,
 } from '../../../components/ui/country-dial-code-select'
-import type { CountryItem } from '../../../components/ui/country-dial-code-select'
 import type { Profile } from '@/types/database'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
@@ -32,7 +32,9 @@ function useFormAction(
     setError(null)
     setDone(false)
     try {
-      if (prepare) await prepare(fd)
+      if (prepare) {
+        await prepare(fd)
+      }
       const res = await action(fd)
       if (res.error) {
         setError(res.error)
@@ -120,7 +122,9 @@ function SocialField({
         value={value}
         onChange={(e) => {
           setValue(e.target.value)
-          if (e.target.value !== defaultValue) onDirty?.()
+          if (e.target.value !== defaultValue) {
+            onDirty?.()
+          }
         }}
         placeholder={placeholder}
       />
@@ -193,7 +197,9 @@ export function ProfilePersonalForm({
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = '' // permite re-elegir el mismo archivo
-    if (!file) return
+    if (!file) {
+      return
+    }
     if (!file.type.startsWith('image/')) {
       setPickError('El archivo no es una imagen')
       return
@@ -207,7 +213,9 @@ export function ProfilePersonalForm({
       const blob = await resizeToWebp(file, 1024, 0.75)
       blobRef.current = blob
       removedRef.current = false
-      if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current)
+      if (objUrlRef.current) {
+        URL.revokeObjectURL(objUrlRef.current)
+      }
       objUrlRef.current = URL.createObjectURL(blob)
       setPreview(objUrlRef.current)
       setPickError(null)
@@ -222,7 +230,9 @@ export function ProfilePersonalForm({
   function onRemove() {
     blobRef.current = null
     removedRef.current = true
-    if (objUrlRef.current) URL.revokeObjectURL(objUrlRef.current)
+    if (objUrlRef.current) {
+      URL.revokeObjectURL(objUrlRef.current)
+    }
     objUrlRef.current = null
     setPreview(null)
     setPickError(null)

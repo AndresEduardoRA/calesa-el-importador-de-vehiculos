@@ -19,10 +19,14 @@ export function PerspectiveSwitcher({
   const [pending, startTransition] = useTransition()
 
   // Advisor (o cualquier rol con una sola perspectiva) no ve tabs.
-  if (allowed.length <= 1) return null
+  if (allowed.length <= 1) {
+    return null
+  }
 
   function select(role: UserRole) {
-    if (role === current) return
+    if (role === current) {
+      return
+    }
     startTransition(async () => {
       await setPerspective(role)
       router.refresh()

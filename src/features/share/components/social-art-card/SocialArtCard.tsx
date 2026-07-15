@@ -59,6 +59,8 @@ export function SocialArtCard({
     dims,
   }
 
-  if (width > height) return <HorizontalLayout {...shared} />
+  if (width > height) {
+    return <HorizontalLayout {...shared} />
+  }
   return <LightVariant {...shared} />
 }

@@ -100,8 +100,12 @@ export function useVehicleSearch({
     (scraping.data?.images?.length ?? 0) > 0
 
   useEffect(() => {
-    if (!scrapingImagesUpdated) return
-    if (!state.linkedVehicle) return
+    if (!scrapingImagesUpdated) {
+      return
+    }
+    if (!state.linkedVehicle) {
+      return
+    }
     const images = scraping.data!.images!
     const updatedPending = { ...(state.linkedVehicle.pendingFields ?? {}) }
     images.slice(0, 5).forEach((url, i) => {
@@ -110,7 +114,7 @@ export function useVehicleSearch({
     update({
       linkedVehicle: {
         ...state.linkedVehicle,
-        image_url: images[0],
+        image_url: images[0] ?? null,
         vehicleIncomplete: false,
         pendingFields: updatedPending,
       },
@@ -121,7 +125,9 @@ export function useVehicleSearch({
 
   // Cuando termina el scraping completo, vincula como pendiente (sin escribir a la BD).
   useEffect(() => {
-    if (!scrapingDone) return
+    if (!scrapingDone) {
+      return
+    }
 
     const lot = extractLot(state.lotOrUrl)
     const sourceUrl = state.lotOrUrl.includes('://')
@@ -170,7 +176,9 @@ export function useVehicleSearch({
   const handleTitleChange = useCallback(
     (value: string) => {
       update({ title: value })
-      if (searchTimer.current) clearTimeout(searchTimer.current)
+      if (searchTimer.current) {
+        clearTimeout(searchTimer.current)
+      }
 
       if (isAuctionUrl(value)) {
         update({ lotOrUrl: value, title: value })
@@ -228,7 +236,9 @@ export function useVehicleSearch({
   const [lastScrapedUrl, setLastScrapedUrl] = useState<string | null>(null)
 
   const handleStartScraping = useCallback(() => {
-    if (!pendingAuctionUrl) return
+    if (!pendingAuctionUrl) {
+      return
+    }
     setLastScrapedUrl(pendingAuctionUrl)
     setPendingAuctionUrl(null)
     scraping.startScraping(pendingAuctionUrl)
@@ -244,12 +254,16 @@ export function useVehicleSearch({
   )
 
   const handleRetryAll = useCallback(() => {
-    if (!lastScrapedUrl) return
+    if (!lastScrapedUrl) {
+      return
+    }
     scraping.startScraping(lastScrapedUrl)
   }, [lastScrapedUrl, scraping])
 
   const handleRetryInfo = useCallback(() => {
-    if (!lastScrapedUrl) return
+    if (!lastScrapedUrl) {
+      return
+    }
     scraping.scrapeInfoOnly(lastScrapedUrl)
   }, [lastScrapedUrl, scraping])
 
@@ -259,7 +273,9 @@ export function useVehicleSearch({
         lastScrapedUrl.match(/\d{6,}/)?.[0] ??
         '')
       : (state.linkedVehicle?.lot ?? '')
-    if (!lot) return
+    if (!lot) {
+      return
+    }
     scraping.scrapeImagesOnly(lot)
   }, [lastScrapedUrl, scraping, state.linkedVehicle?.lot])
 
@@ -277,7 +293,9 @@ export function useVehicleSearch({
   }, [update])
 
   const handleEditVehicle = useCallback(async () => {
-    if (!state.linkedVehicle) return
+    if (!state.linkedVehicle) {
+      return
+    }
     if (!state.linkedVehicle.id) {
       // Pending vehicle — use stored fields as edit defaults.
       setEditDefaults(
@@ -287,7 +305,9 @@ export function useVehicleSearch({
       return
     }
     const res = await fetchVehicleById(state.linkedVehicle.id)
-    if (res.error) return
+    if (res.error) {
+      return
+    }
     setEditDefaults(res as VehicleFormDefaults)
     setShowEditModal(true)
   }, [state.linkedVehicle])
@@ -325,7 +345,9 @@ export function useVehicleSearch({
   )
 
   const handleIgnoreIncomplete = useCallback(() => {
-    if (!state.linkedVehicle) return
+    if (!state.linkedVehicle) {
+      return
+    }
     update({
       linkedVehicle: { ...state.linkedVehicle, vehicleIncomplete: false },
     })
@@ -402,7 +424,9 @@ export function useQuoteSave(
     ) {
       const fd = new FormData()
       for (const [k, v] of Object.entries(state.linkedVehicle.pendingFields)) {
-        if (v) fd.append(k, v)
+        if (v) {
+          fd.append(k, v)
+        }
       }
       const res = await createVehicleFromForm(
         fd,
@@ -445,14 +469,18 @@ export function useQuoteSave(
       show_bob: quoteMeta.showBob,
     }).catch((e: unknown) => {
       // Let the redirect propagate so navigation actually happens.
-      if (e instanceof Error && e.message === 'NEXT_REDIRECT') throw e
+      if (e instanceof Error && e.message === 'NEXT_REDIRECT') {
+        throw e
+      }
       setSaveError(e instanceof Error ? e.message : 'Error al guardar.')
       return undefined
     })
 
     // On success saveQuote redirects (throws NEXT_REDIRECT above); reaching here
     // with a value means an error was returned instead of redirecting.
-    if (res?.error) setSaveError(res.error)
+    if (res?.error) {
+      setSaveError(res.error)
+    }
 
     setSaving(false)
   }, [state, quoteMeta])

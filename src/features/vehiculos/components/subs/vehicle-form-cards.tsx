@@ -1,76 +1,71 @@
-"use client";
+'use client'
 
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback } from 'react'
 
-const MIN_YEAR = 2025;
-import { cn } from "@/lib/utils";
-import { Card, Field } from "@/components/ui/ui";
-import {
-  Star,
-  Pencil,
-  X,
-  ImageIcon,
-  Check,
-  Eye,
-} from "lucide-react";
-import { VehicleAuctionCard } from "./VehicleAuctionCard";
+const MIN_YEAR = 2025
+import { cn } from '@/lib/utils'
+import { Card, Field } from '@/components/ui/ui'
+import { Star, Pencil, X, ImageIcon, Check, Eye } from 'lucide-react'
+import { VehicleAuctionCard } from './VehicleAuctionCard'
 
 export type VehicleFormDefaults = Partial<{
-  lot: string;
-  name: string;
-  vin: string;
-  year: string;
-  transmission: string;
-  color: string;
-  mileage: string;
-  location: string;
-  engine_type: string;
-  cylinders: string;
-  drivetrain: string;
-  fuel_type: string;
-  has_key: string; // "true" | "false" | ""
-  title_code: string;
-  run_and_drive: string; // "true" | "false" | ""
-  image_url: string;
-  image_url_2: string;
-  image_url_3: string;
-  image_url_4: string;
-  image_url_5: string;
+  lot: string | undefined
+  name: string | undefined
+  vin: string | undefined
+  year: string | undefined
+  transmission: string | undefined
+  color: string | undefined
+  mileage: string | undefined
+  location: string | undefined
+  engine_type: string | undefined
+  cylinders: string | undefined
+  drivetrain: string | undefined
+  fuel_type: string | undefined
+  has_key: string | undefined // "true" | "false" | ""
+  title_code: string | undefined
+  run_and_drive: string | undefined // "true" | "false" | ""
+  image_url: string | undefined
+  image_url_2: string | undefined
+  image_url_3: string | undefined
+  image_url_4: string | undefined
+  image_url_5: string | undefined
   /** Todas las URLs scrapeadas de Copart (para el selector "elegir 5"). */
-  all_images: string[];
-  auction_date: string;
-  auction_end_at: string;
-  auction_note: string;
-  sale_status: string;
-  sale_flags: string[];
-  buy_now_price: string;
-  estimated_retail_value: string;
-  primary_damage: string;
-  secondary_damage: string;
-  vehicle_type: string;
-  body_style: string;
+  all_images: string[] | undefined
+  auction_date: string | undefined
+  auction_end_at: string | undefined
+  auction_note: string | undefined
+  sale_status: string | undefined
+  sale_flags: string[] | undefined
+  buy_now_price: string | undefined
+  estimated_retail_value: string | undefined
+  primary_damage: string | undefined
+  secondary_damage: string | undefined
+  vehicle_type: string | undefined
+  body_style: string | undefined
   /** Enlace de origen (URL de Copart). */
-  source_url: string;
+  source_url: string | undefined
   /** Zona horaria IANA del yard (origen de la hora escrapeada). */
-  yard_time_zone: string;
-}>;
+  yard_time_zone: string | undefined
+}>
 
-function InlineError({ message }: { message?: string }) {
-  if (!message) return null;
-  return <p className="mt-1 text-xs text-(--color-rust)">{message}</p>;
+function InlineError({ message }: { message?: string | undefined }) {
+  if (!message) {
+    return null
+  }
+  return <p className="mt-1 text-xs text-(--color-rust)">{message}</p>
 }
 
 interface Props {
-  defaults?: VehicleFormDefaults;
-  fieldErrors?: Record<string, string>;
-  onClearError?: (key: string) => void;
-  onIgnoreIncomplete?: () => void;
-  warnEmpty?: boolean;
+  defaults?: VehicleFormDefaults
+  fieldErrors?: Record<string, string>
+  onClearError?: ((key: string) => void) | undefined
+  onIgnoreIncomplete?: (() => void) | undefined
+  warnEmpty?: boolean | undefined
   /**
    * "manual": alta manual — solo lo esencial (nombre, enlace, subasta, lote);
    * el resto va dentro de "Datos avanzados". "full" (por defecto): todo visible.
    */
-  mode?: "full" | "manual";
+  mode?: 'full' | 'manual'
 }
 
 /** Envuelve las secciones secundarias en un desplegable "Datos avanzados" en modo manual. */
@@ -78,10 +73,12 @@ function AdvancedSection({
   collapse,
   children,
 }: {
-  collapse: boolean;
-  children: React.ReactNode;
+  collapse: boolean
+  children: React.ReactNode
 }) {
-  if (!collapse) return <>{children}</>;
+  if (!collapse) {
+    return <>{children}</>
+  }
   return (
     <details className="rounded-lg border border-(--color-line) bg-(--color-surface-2) [&[open]>summary]:mb-2">
       <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-(--color-ink-soft) select-none">
@@ -89,46 +86,46 @@ function AdvancedSection({
       </summary>
       <div className="space-y-6 px-2 pb-2">{children}</div>
     </details>
-  );
+  )
 }
 
 const WARN_KEYS = [
-  "year",
-  "mileage",
-  "engine_type",
-  "color",
-  "transmission",
-  "title_code",
-  "run_and_drive",
-  "primary_damage",
-  "has_key",
-] as const;
+  'year',
+  'mileage',
+  'engine_type',
+  'color',
+  'transmission',
+  'title_code',
+  'run_and_drive',
+  'primary_damage',
+  'has_key',
+] as const
 
 // ─── Image gallery ────────────────────────────────────────────────────────────
 
 const IMAGE_KEYS = [
-  "image_url",
-  "image_url_2",
-  "image_url_3",
-  "image_url_4",
-  "image_url_5",
-] as const;
+  'image_url',
+  'image_url_2',
+  'image_url_3',
+  'image_url_4',
+  'image_url_5',
+] as const
 
-type ImageKey = (typeof IMAGE_KEYS)[number];
+type ImageKey = (typeof IMAGE_KEYS)[number]
 
 /** Miniatura de un slot seleccionado: ocupa el tile completo, con fallback si la URL falla. */
 function SlotImage({ url, onClick }: { url: string; onClick: () => void }) {
-  const [err, setErr] = useState(false);
+  const [err, setErr] = useState(false)
   useEffect(() => {
-    setErr(false);
-  }, [url]);
+    setErr(false)
+  }, [url])
 
   if (err) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-(--color-surface-2) text-(--color-text-muted)">
         <ImageIcon size={20} />
       </div>
-    );
+    )
   }
 
   return (
@@ -141,18 +138,20 @@ function SlotImage({ url, onClick }: { url: string; onClick: () => void }) {
       onError={() => setErr(true)}
       className="h-full w-full cursor-zoom-in object-cover"
     />
-  );
+  )
 }
 
 /** Vista ampliada de una imagen en overlay (estilo lightbox de Facebook). */
 function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key === 'Escape') {
+        onClose()
+      }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   return (
     <div
@@ -175,21 +174,25 @@ function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
         className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
       />
     </div>
-  );
+  )
 }
 
 function SlotPreview({ url }: { url: string }) {
-  const [err, setErr] = useState(false);
+  const [err, setErr] = useState(false)
   useEffect(() => {
-    setErr(false);
-  }, [url]);
+    setErr(false)
+  }, [url])
 
-  if (!url || err) return null;
+  if (!url || err) {
+    return null
+  }
 
   try {
-    if (new URL(url).protocol !== "https:") return null;
+    if (new URL(url).protocol !== 'https:') {
+      return null
+    }
   } catch {
-    return null;
+    return null
   }
 
   return (
@@ -202,15 +205,15 @@ function SlotPreview({ url }: { url: string }) {
         onError={() => setErr(true)}
       />
     </div>
-  );
+  )
 }
 
 interface ImageGalleryProps {
-  defaults: Pick<VehicleFormDefaults, ImageKey>;
-  fieldErrors?: Record<string, string>;
-  onClearError?: (key: string) => void;
+  defaults: Pick<VehicleFormDefaults, ImageKey>
+  fieldErrors?: Record<string, string>
+  onClearError?: ((key: string) => void) | undefined
   /** Todas las URLs scrapeadas de Copart: habilita el selector "elegir 5". */
-  allImages?: string[];
+  allImages?: string[] | undefined
 }
 
 function ImageGallery({
@@ -220,119 +223,132 @@ function ImageGallery({
   allImages,
 }: ImageGalleryProps) {
   const [images, setImages] = useState<string[]>([
-    defaults.image_url ?? "",
-    defaults.image_url_2 ?? "",
-    defaults.image_url_3 ?? "",
-    defaults.image_url_4 ?? "",
-    defaults.image_url_5 ?? "",
-  ]);
+    defaults.image_url ?? '',
+    defaults.image_url_2 ?? '',
+    defaults.image_url_3 ?? '',
+    defaults.image_url_4 ?? '',
+    defaults.image_url_5 ?? '',
+  ])
 
   const { image_url, image_url_2, image_url_3, image_url_4, image_url_5 } =
-    defaults;
+    defaults
   useEffect(() => {
     setImages([
-      image_url ?? "",
-      image_url_2 ?? "",
-      image_url_3 ?? "",
-      image_url_4 ?? "",
-      image_url_5 ?? "",
-    ]);
-  }, [image_url, image_url_2, image_url_3, image_url_4, image_url_5]);
+      image_url ?? '',
+      image_url_2 ?? '',
+      image_url_3 ?? '',
+      image_url_4 ?? '',
+      image_url_5 ?? '',
+    ])
+  }, [image_url, image_url_2, image_url_3, image_url_4, image_url_5])
 
   // Per-slot edit state: index being edited and its draft value
-  const [editIdx, setEditIdx] = useState<number | null>(null);
-  const [editVal, setEditVal] = useState("");
+  const [editIdx, setEditIdx] = useState<number | null>(null)
+  const [editVal, setEditVal] = useState('')
 
   // Vista ampliada (lightbox) de una imagen
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
 
   // Drag-and-drop
-  const dragFrom = useRef<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
+  const dragFrom = useRef<number | null>(null)
+  const [dragOver, setDragOver] = useState<number | null>(null)
 
-  const selectedCount = images.filter(Boolean).length;
+  const selectedCount = images.filter(Boolean).length
 
   const update = useCallback(
     (i: number, val: string) => {
       setImages((prev) => {
-        const n = [...prev];
-        n[i] = val;
-        return n;
-      });
-      onClearError?.(IMAGE_KEYS[i]);
+        const n = [...prev]
+        n[i] = val
+        return n
+      })
+      onClearError?.(IMAGE_KEYS[i]!)
     },
     [onClearError],
-  );
+  )
 
   function makePrimary(i: number) {
     setImages((prev) => {
-      const n = [...prev];
-      [n[0], n[i]] = [n[i], n[0]];
-      return n;
-    });
+      const n = [...prev]
+      ;[n[0], n[i]] = [n[i] ?? '', n[0] ?? '']
+      return n
+    })
   }
 
   // Selector "elegir 5" (Copart): alterna una URL scrapeada dentro/fuera de los 5 slots.
   function toggleFromPicker(url: string) {
-    onClearError?.(IMAGE_KEYS[0]);
+    onClearError?.(IMAGE_KEYS[0])
     setImages((prev) => {
       if (prev.includes(url)) {
-        const n = prev.filter((u) => u !== url);
-        while (n.length < 5) n.push("");
-        return n;
+        const n = prev.filter((u) => u !== url)
+        while (n.length < 5) {
+          n.push('')
+        }
+        return n
       }
-      const firstEmpty = prev.findIndex((u) => !u);
-      if (firstEmpty === -1) return prev; // ya hay 5 seleccionadas
-      const n = [...prev];
-      n[firstEmpty] = url;
-      return n;
-    });
+      const firstEmpty = prev.findIndex((u) => !u)
+      if (firstEmpty === -1) {
+        return prev
+      } // ya hay 5 seleccionadas
+      const n = [...prev]
+      n[firstEmpty] = url
+      return n
+    })
   }
 
   function remove(i: number) {
     setImages((prev) => {
-      const n = prev.filter((_, idx) => idx !== i);
-      while (n.length < 5) n.push("");
-      return n;
-    });
-    if (editIdx === i) setEditIdx(null);
+      const n = prev.filter((_, idx) => idx !== i)
+      while (n.length < 5) {
+        n.push('')
+      }
+      return n
+    })
+    if (editIdx === i) {
+      setEditIdx(null)
+    }
   }
 
   function startEdit(i: number) {
-    setEditIdx(i);
-    setEditVal(images[i]);
+    setEditIdx(i)
+    setEditVal(images[i] ?? '')
   }
 
   function commitEdit(i: number) {
-    update(i, editVal.trim());
-    setEditIdx(null);
+    update(i, editVal.trim())
+    setEditIdx(null)
   }
 
   function handleDragStart(i: number) {
-    dragFrom.current = i;
+    dragFrom.current = i
   }
 
   function handleDragOver(e: React.DragEvent, i: number) {
-    e.preventDefault();
-    setDragOver(i);
+    e.preventDefault()
+    setDragOver(i)
   }
 
   function handleDrop(i: number) {
-    const from = dragFrom.current;
-    setDragOver(null);
-    if (from === null || from === i) return;
+    const from = dragFrom.current
+    setDragOver(null)
+    if (from === null || from === i) {
+      return
+    }
     setImages((prev) => {
-      const n = [...prev];
-      const [moved] = n.splice(from, 1);
-      n.splice(i, 0, moved);
-      return n;
-    });
-    dragFrom.current = null;
+      const n = [...prev]
+      const [moved] = n.splice(from, 1)
+      if (moved === undefined) {
+        return prev
+      }
+      n.splice(i, 0, moved)
+      return n
+    })
+    dragFrom.current = null
   }
 
   function handleDragEnd() {
-    dragFrom.current = null;
-    setDragOver(null);
+    dragFrom.current = null
+    setDragOver(null)
   }
 
   return (
@@ -359,9 +375,9 @@ function ImageGallery({
           </div>
           <div className="grid grid-cols-4 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8">
             {allImages.map((url, idx) => {
-              const pos = images.indexOf(url);
-              const isSel = pos !== -1;
-              const full = selectedCount >= 5;
+              const pos = images.indexOf(url)
+              const isSel = pos !== -1
+              const full = selectedCount >= 5
               return (
                 <div key={url + idx} className="group relative aspect-square">
                   <button
@@ -370,17 +386,17 @@ function ImageGallery({
                     disabled={!isSel && full}
                     title={
                       isSel
-                        ? "Quitar de la selección"
+                        ? 'Quitar de la selección'
                         : full
-                          ? "Ya elegiste 5 fotos"
-                          : "Añadir a la selección"
+                          ? 'Ya elegiste 5 fotos'
+                          : 'Añadir a la selección'
                     }
                     className={cn(
-                      "relative h-full w-full overflow-hidden rounded-lg border-2 transition-all",
+                      'relative h-full w-full overflow-hidden rounded-lg border-2 transition-all',
                       isSel
-                        ? "border-(--color-copper) shadow-md"
-                        : "border-transparent hover:border-(--color-copper)/50",
-                      !isSel && full && "cursor-not-allowed opacity-35",
+                        ? 'border-(--color-copper) shadow-md'
+                        : 'border-transparent hover:border-(--color-copper)/50',
+                      !isSel && full && 'cursor-not-allowed opacity-35',
                     )}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -389,8 +405,8 @@ function ImageGallery({
                       alt=""
                       draggable={false}
                       className={cn(
-                        "h-full w-full object-cover transition-transform duration-150 group-hover:scale-105",
-                        isSel && "brightness-95",
+                        'h-full w-full object-cover transition-transform duration-150 group-hover:scale-105',
+                        isSel && 'brightness-95',
                       )}
                     />
                     {isSel && (
@@ -398,20 +414,20 @@ function ImageGallery({
                     )}
                     <span
                       className={cn(
-                        "absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold shadow transition",
+                        'absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold shadow transition',
                         isSel
-                          ? "border-white bg-(--color-copper) text-white"
-                          : "border-white/80 bg-black/25 text-transparent group-hover:border-white",
+                          ? 'border-white bg-(--color-copper) text-white'
+                          : 'border-white/80 bg-black/25 text-transparent group-hover:border-white',
                       )}
                     >
-                      {isSel ? pos + 1 : ""}
+                      {isSel ? pos + 1 : ''}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={(e) => {
-                      e.stopPropagation();
-                      setLightboxUrl(url);
+                      e.stopPropagation()
+                      setLightboxUrl(url)
                     }}
                     title="Ver en grande"
                     className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/40 text-white opacity-0 transition-opacity hover:bg-black/60 group-hover:opacity-100"
@@ -419,7 +435,7 @@ function ImageGallery({
                     <Eye size={13} />
                   </button>
                 </div>
-              );
+              )
             })}
           </div>
         </div>
@@ -428,10 +444,10 @@ function ImageGallery({
       {/* ── Fotos seleccionadas: orden final (1 = principal), arrastra para reordenar ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
         {images.map((url, i) => {
-          const isPrimary = i === 0;
-          const isEmpty = !url;
-          const isEditing = editIdx === i;
-          const hasError = !!fieldErrors[IMAGE_KEYS[i]];
+          const isPrimary = i === 0
+          const isEmpty = !url
+          const isEditing = editIdx === i
+          const hasError = !!fieldErrors[IMAGE_KEYS[i]!]
 
           return (
             <div key={i} title={url || undefined}>
@@ -442,38 +458,42 @@ function ImageGallery({
                 onDrop={() => handleDrop(i)}
                 onDragEnd={handleDragEnd}
                 className={cn(
-                  "group relative overflow-hidden rounded-lg border-2 transition-colors",
-                  !isEmpty && !isEditing && "cursor-grab active:cursor-grabbing",
+                  'group relative overflow-hidden rounded-lg border-2 transition-colors',
+                  !isEmpty &&
+                    !isEditing &&
+                    'cursor-grab active:cursor-grabbing',
                   isPrimary && !isEmpty
-                    ? "border-(--color-copper)"
-                    : "border-(--color-line)",
-                  isEmpty && "border-dashed",
-                  dragOver === i && "border-(--color-copper) bg-amber-50/20",
-                  hasError && "border-(--color-rust)",
+                    ? 'border-(--color-copper)'
+                    : 'border-(--color-line)',
+                  isEmpty && 'border-dashed',
+                  dragOver === i && 'border-(--color-copper) bg-amber-50/20',
+                  hasError && 'border-(--color-rust)',
                 )}
               >
                 {isEditing ? (
                   /* ── Edit mode ─────────────────────────────────── */
                   <div className="space-y-2 bg-(--color-surface-2) p-2">
                     <p className="text-xs font-medium text-(--color-text-muted)">
-                      {isPrimary ? "Imagen principal" : `Imagen ${i + 1}`}
+                      {isPrimary ? 'Imagen principal' : `Imagen ${i + 1}`}
                     </p>
                     <input
                       type="url"
                       value={editVal}
                       onChange={(e) => setEditVal(e.target.value)}
                       className={cn(
-                        "input w-full text-xs",
-                        hasError && "border-(--color-rust)",
+                        'input w-full text-xs',
+                        hasError && 'border-(--color-rust)',
                       )}
                       placeholder="https://cs.copart.com/…"
                       autoFocus
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          commitEdit(i);
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          commitEdit(i)
                         }
-                        if (e.key === "Escape") setEditIdx(null);
+                        if (e.key === 'Escape') {
+                          setEditIdx(null)
+                        }
                       }}
                     />
                     {editVal && <SlotPreview url={editVal} />}
@@ -512,8 +532,8 @@ function ImageGallery({
 
                     <span
                       className={cn(
-                        "pointer-events-none absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white shadow",
-                        isPrimary ? "bg-(--color-copper)" : "bg-black/55",
+                        'pointer-events-none absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white shadow',
+                        isPrimary ? 'bg-(--color-copper)' : 'bg-black/55',
                       )}
                     >
                       {i + 1}
@@ -558,13 +578,13 @@ function ImageGallery({
                   </div>
                 )}
               </div>
-              <InlineError message={fieldErrors[IMAGE_KEYS[i]]} />
+              <InlineError message={fieldErrors[IMAGE_KEYS[i]!]} />
             </div>
-          );
+          )
         })}
       </div>
     </div>
-  );
+  )
 }
 
 // ─── Main form cards component ────────────────────────────────────────────────
@@ -575,56 +595,62 @@ export function VehicleFormCards({
   onClearError,
   onIgnoreIncomplete,
   warnEmpty = false,
-  mode = "full",
+  mode = 'full',
 }: Props) {
-  const isManual = mode === "manual";
+  const isManual = mode === 'manual'
   const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
-    if (!warnEmpty) return new Set<string>();
-    const warned = new Set<string>();
-    for (const key of WARN_KEYS) {
-      if (!defaults[key as keyof VehicleFormDefaults]) warned.add(key);
+    if (!warnEmpty) {
+      return new Set<string>()
     }
-    return warned;
-  });
+    const warned = new Set<string>()
+    for (const key of WARN_KEYS) {
+      if (!defaults[key as keyof VehicleFormDefaults]) {
+        warned.add(key)
+      }
+    }
+    return warned
+  })
 
-  const [localYearError, setLocalYearError] = useState<string | null>(null);
+  const [localYearError, setLocalYearError] = useState<string | null>(null)
 
   const clearWarn = useCallback((key: string) => {
     setWarnedFields((prev) => {
-      if (!prev.has(key)) return prev;
-      const next = new Set(prev);
-      next.delete(key);
-      return next;
-    });
-  }, []);
+      if (!prev.has(key)) {
+        return prev
+      }
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
+  }, [])
 
-  const err = (key: string) => fieldErrors[key];
+  const err = (key: string) => fieldErrors[key]
 
   const inputCls = (key: string) =>
     cn(
-      "input",
+      'input',
       fieldErrors[key]
-        ? "border-(--color-rust)"
+        ? 'border-(--color-rust)'
         : warnedFields.has(key)
-          ? "border-orange-400 dark:border-orange-600"
-          : "",
-    );
+          ? 'border-orange-400 dark:border-orange-600'
+          : '',
+    )
 
   const selectWarnCls = (key: string) =>
     cn(
-      "select",
-      warnedFields.has(key) ? "border-orange-400 dark:border-orange-600" : "",
-    );
+      'select',
+      warnedFields.has(key) ? 'border-orange-400 dark:border-orange-600' : '',
+    )
 
   const clearOn = (key: string) => () => {
-    onClearError?.(key);
-    clearWarn(key);
-  };
+    onClearError?.(key)
+    clearWarn(key)
+  }
 
-  const combinedYearError = fieldErrors.year || localYearError || undefined;
+  const combinedYearError = fieldErrors.year || localYearError || undefined
 
   const showIncompleteBanner =
-    warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0;
+    warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0
 
   // Campos de identidad secundarios: en línea (modo full) o dentro de "Datos avanzados" (manual).
   const identityFields = (
@@ -635,21 +661,21 @@ export function VehicleFormCards({
           type="number"
           defaultValue={defaults.year}
           className={cn(
-            "input",
+            'input',
             combinedYearError
-              ? "border-(--color-rust)"
-              : warnedFields.has("year")
-                ? "border-orange-400 dark:border-orange-600"
-                : "",
+              ? 'border-(--color-rust)'
+              : warnedFields.has('year')
+                ? 'border-orange-400 dark:border-orange-600'
+                : '',
           )}
           onChange={(e) => {
-            clearOn("year")();
-            setLocalYearError(null);
-            const yr = parseInt(e.target.value, 10);
+            clearOn('year')()
+            setLocalYearError(null)
+            const yr = parseInt(e.target.value, 10)
             if (!isNaN(yr) && yr < MIN_YEAR) {
               setLocalYearError(
                 `Año ${yr} no permitido. Solo vehículos del año ${MIN_YEAR} en adelante.`,
-              );
+              )
             }
           }}
         />
@@ -659,8 +685,8 @@ export function VehicleFormCards({
         <input
           name="color"
           defaultValue={defaults.color}
-          className={inputCls("color")}
-          onChange={clearOn("color")}
+          className={inputCls('color')}
+          onChange={clearOn('color')}
         />
       </Field>
       <Field label="Tipo de vehículo">
@@ -684,13 +710,13 @@ export function VehicleFormCards({
           name="vin"
           defaultValue={defaults.vin}
           placeholder="1HGCM82633A004352"
-          className={inputCls("vin")}
-          onChange={clearOn("vin")}
+          className={inputCls('vin')}
+          onChange={clearOn('vin')}
         />
-        <InlineError message={err("vin")} />
+        <InlineError message={err('vin')} />
       </Field>
     </>
-  );
+  )
 
   return (
     <>
@@ -718,10 +744,10 @@ export function VehicleFormCards({
               name="lot"
               required
               defaultValue={defaults.lot}
-              className={inputCls("lot")}
-              onChange={clearOn("lot")}
+              className={inputCls('lot')}
+              onChange={clearOn('lot')}
             />
-            <InlineError message={err("lot")} />
+            <InlineError message={err('lot')} />
           </Field>
           <Field label="Nombre *">
             <input
@@ -729,10 +755,10 @@ export function VehicleFormCards({
               required
               defaultValue={defaults.name}
               placeholder="Toyota RAV4 2025"
-              className={inputCls("name")}
-              onChange={clearOn("name")}
+              className={inputCls('name')}
+              onChange={clearOn('name')}
             />
-            <InlineError message={err("name")} />
+            <InlineError message={err('name')} />
           </Field>
           <div className="sm:col-span-2">
             <Field label="Enlace">
@@ -768,132 +794,132 @@ export function VehicleFormCards({
           </Card>
         )}
 
-      {/* ── Imágenes ── */}
-      <Card className="p-6">
-        <h2 className="mb-1 font-semibold">Imágenes</h2>
-        <p className="mb-4 text-xs text-(--color-text-muted)">
-          Arrastra para reordenar · ★ para cambiar la principal · máximo 5
-          imágenes
-        </p>
-        <ImageGallery
-          defaults={defaults}
-          fieldErrors={fieldErrors}
-          onClearError={onClearError}
-          allImages={defaults.all_images}
-        />
-      </Card>
+        {/* ── Imágenes ── */}
+        <Card className="p-6">
+          <h2 className="mb-1 font-semibold">Imágenes</h2>
+          <p className="mb-4 text-xs text-(--color-text-muted)">
+            Arrastra para reordenar · ★ para cambiar la principal · máximo 5
+            imágenes
+          </p>
+          <ImageGallery
+            defaults={defaults}
+            fieldErrors={fieldErrors}
+            onClearError={onClearError}
+            allImages={defaults.all_images}
+          />
+        </Card>
 
-      {/* ── Detalles técnicos ── */}
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold">Detalles técnicos</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Transmisión (Transmission)">
-            <select
-              name="transmission"
-              defaultValue={defaults.transmission}
-              className={selectWarnCls("transmission")}
-              onChange={clearOn("transmission")}
-            >
-              <option value="">—</option>
-              <option value="automatic">Automática</option>
-              <option value="manual">Manual</option>
-              <option value="cvt">CVT</option>
-              <option value="other">Otra</option>
-            </select>
-          </Field>
-          <Field label="Kilometraje (Odometer)">
-            <input
-              name="mileage"
-              type="number"
-              min="0"
-              step="1"
-              defaultValue={defaults.mileage}
-              className={inputCls("mileage")}
-              onChange={clearOn("mileage")}
-              placeholder="0"
-            />
-            <InlineError message={err("mileage")} />
-          </Field>
-          <Field label="Motor (Engine type)">
-            <input
-              name="engine_type"
-              defaultValue={defaults.engine_type}
-              placeholder="3.5L V-6 DOHC"
-              className={inputCls("engine_type")}
-              onChange={clearOn("engine_type")}
-            />
-          </Field>
-          <Field label="Cilindros">
-            <input
-              name="cylinders"
-              defaultValue={defaults.cylinders}
-              placeholder="4, 6, ROTARY, ELECTRIC…"
-              className="input"
-            />
-          </Field>
-          <Field label="Tren motriz (Drivetrain)">
-            <input
-              name="drivetrain"
-              defaultValue={defaults.drivetrain}
-              placeholder="FWD, RWD, AWD, 4WD…"
-              className="input"
-            />
-          </Field>
-          <Field label="Combustible (Fuel type)">
-            <input
-              name="fuel_type"
-              defaultValue={defaults.fuel_type}
-              className={selectWarnCls("fuel_type")}
-              placeholder="Gasoline, Electric, Hybrid…"
-            />
-          </Field>
-          <Field label="¿Tiene llave?">
-            <select
-              name="has_key"
-              defaultValue={defaults.has_key ?? ""}
-              className={selectWarnCls("has_key")}
-              onChange={clearOn("has_key")}
-            >
-              <option value="">—</option>
-              <option value="true">Sí</option>
-              <option value="false">No</option>
-            </select>
-          </Field>
-          <Field label="Ubicación (Location)">
-            <input
-              name="location"
-              defaultValue={defaults.location}
-              placeholder="Patio / Aduana / EE.UU."
-              className="input"
-            />
-          </Field>
-        </div>
-      </Card>
+        {/* ── Detalles técnicos ── */}
+        <Card className="p-6">
+          <h2 className="mb-4 font-semibold">Detalles técnicos</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Transmisión (Transmission)">
+              <select
+                name="transmission"
+                defaultValue={defaults.transmission}
+                className={selectWarnCls('transmission')}
+                onChange={clearOn('transmission')}
+              >
+                <option value="">—</option>
+                <option value="automatic">Automática</option>
+                <option value="manual">Manual</option>
+                <option value="cvt">CVT</option>
+                <option value="other">Otra</option>
+              </select>
+            </Field>
+            <Field label="Kilometraje (Odometer)">
+              <input
+                name="mileage"
+                type="number"
+                min="0"
+                step="1"
+                defaultValue={defaults.mileage}
+                className={inputCls('mileage')}
+                onChange={clearOn('mileage')}
+                placeholder="0"
+              />
+              <InlineError message={err('mileage')} />
+            </Field>
+            <Field label="Motor (Engine type)">
+              <input
+                name="engine_type"
+                defaultValue={defaults.engine_type}
+                placeholder="3.5L V-6 DOHC"
+                className={inputCls('engine_type')}
+                onChange={clearOn('engine_type')}
+              />
+            </Field>
+            <Field label="Cilindros">
+              <input
+                name="cylinders"
+                defaultValue={defaults.cylinders}
+                placeholder="4, 6, ROTARY, ELECTRIC…"
+                className="input"
+              />
+            </Field>
+            <Field label="Tren motriz (Drivetrain)">
+              <input
+                name="drivetrain"
+                defaultValue={defaults.drivetrain}
+                placeholder="FWD, RWD, AWD, 4WD…"
+                className="input"
+              />
+            </Field>
+            <Field label="Combustible (Fuel type)">
+              <input
+                name="fuel_type"
+                defaultValue={defaults.fuel_type}
+                className={selectWarnCls('fuel_type')}
+                placeholder="Gasoline, Electric, Hybrid…"
+              />
+            </Field>
+            <Field label="¿Tiene llave?">
+              <select
+                name="has_key"
+                defaultValue={defaults.has_key ?? ''}
+                className={selectWarnCls('has_key')}
+                onChange={clearOn('has_key')}
+              >
+                <option value="">—</option>
+                <option value="true">Sí</option>
+                <option value="false">No</option>
+              </select>
+            </Field>
+            <Field label="Ubicación (Location)">
+              <input
+                name="location"
+                defaultValue={defaults.location}
+                placeholder="Patio / Aduana / EE.UU."
+                className="input"
+              />
+            </Field>
+          </div>
+        </Card>
 
-      {/* ── Daños ── */}
-      <Card className="p-6">
-        <h2 className="mb-4 font-semibold">Daños</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Daño primario">
-            <input
-              name="primary_damage"
-              defaultValue={defaults.primary_damage}
-              placeholder="Front End, Side…"
-              className={inputCls("primary_damage")}
-              onChange={clearOn("primary_damage")}
-            />
-          </Field>
-          <Field label="Daño secundario">
-            <input
-              name="secondary_damage"
-              defaultValue={defaults.secondary_damage}
-              placeholder="Minor Dents/Scratches…"
-              className="input"
-            />
-          </Field>
-        </div>
-      </Card>
+        {/* ── Daños ── */}
+        <Card className="p-6">
+          <h2 className="mb-4 font-semibold">Daños</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Daño primario">
+              <input
+                name="primary_damage"
+                defaultValue={defaults.primary_damage}
+                placeholder="Front End, Side…"
+                className={inputCls('primary_damage')}
+                onChange={clearOn('primary_damage')}
+              />
+            </Field>
+            <Field label="Daño secundario">
+              <input
+                name="secondary_damage"
+                defaultValue={defaults.secondary_damage}
+                placeholder="Minor Dents/Scratches…"
+                className="input"
+              />
+            </Field>
+          </div>
+        </Card>
       </AdvancedSection>
     </>
-  );
+  )
 }

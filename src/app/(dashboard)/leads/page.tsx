@@ -86,10 +86,18 @@ export default async function LeadsPage({
 
     let query = supabase.from('leads_safe').select('*', { count: 'exact' })
 
-    if (estado) query = query.eq('current_state_id', estado)
-    if (tipo) query = query.eq('type', tipo)
-    if (origen) query = query.eq('origin', origen)
-    if (tagLeadIds) query = query.in('id', tagLeadIds)
+    if (estado) {
+      query = query.eq('current_state_id', estado)
+    }
+    if (tipo) {
+      query = query.eq('type', tipo)
+    }
+    if (origen) {
+      query = query.eq('origin', origen)
+    }
+    if (tagLeadIds) {
+      query = query.in('id', tagLeadIds)
+    }
 
     // ── Filtro: leads fríos (sin contacto en N días) ────────────
     if (frio) {
@@ -211,7 +219,9 @@ export default async function LeadsPage({
   const tagsByLead = new Map<string, LeadTag[]>()
   for (const row of tagAssignmentsRaw ?? []) {
     const tag = tagMap.get(row.tag_id)
-    if (!tag) continue
+    if (!tag) {
+      continue
+    }
     const arr = tagsByLead.get(row.lead_id) ?? []
     arr.push(tag)
     tagsByLead.set(row.lead_id, arr)

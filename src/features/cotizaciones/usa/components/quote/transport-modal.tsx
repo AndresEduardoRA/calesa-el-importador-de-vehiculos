@@ -1,14 +1,14 @@
-"use client";
+'use client'
 
-import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
-import { fmtUsd } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
-import type { TransportRoute, TransportRate } from "@/types/database";
+import { useCallback, useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import { fmtUsd } from '@/lib/utils'
+import { createClient } from '@/lib/supabase/client'
+import type { TransportRoute, TransportRate } from '@/types/database'
 
-type PriceType = "office" | "client";
-type RouteWithRates = TransportRoute & { rates: TransportRate[] };
+type PriceType = 'office' | 'client'
+type RouteWithRates = TransportRoute & { rates: TransportRate[] }
 
 export function TransportModal({
   open,
@@ -16,51 +16,56 @@ export function TransportModal({
   isChile,
   onSelect,
 }: {
-  open: boolean;
-  onClose: () => void;
-  isChile: boolean;
-  onSelect: (price: number) => void;
+  open: boolean
+  onClose: () => void
+  isChile: boolean
+  onSelect: (price: number) => void
 }) {
-  const [priceType, setPriceType] = useState<PriceType>("client");
-  const [loading, setLoading] = useState(false);
-  const [route, setRoute] = useState<RouteWithRates | null>(null);
+  const [priceType, setPriceType] = useState<PriceType>('client')
+  const [loading, setLoading] = useState(false)
+  const [route, setRoute] = useState<RouteWithRates | null>(null)
 
   const load = useCallback((chile: boolean) => {
-    setLoading(true);
-    setRoute(null);
-    const supabase = createClient();
-    const key = chile ? "usa_chile" : "usa_bolivia";
+    setLoading(true)
+    setRoute(null)
+    const supabase = createClient()
+    const key = chile ? 'usa_chile' : 'usa_bolivia'
     supabase
-      .from("transport_routes")
-      .select("*, rates:transport_rates(*)")
-      .eq("key", key)
-      .eq("is_active", true)
-      .order("sort_order", { referencedTable: "transport_rates" })
+      .from('transport_routes')
+      .select('*, rates:transport_rates(*)')
+      .eq('key', key)
+      .eq('is_active', true)
+      .order('sort_order', { referencedTable: 'transport_rates' })
       .maybeSingle<RouteWithRates>()
       .then(({ data }) => {
-        setRoute(data);
-        setLoading(false);
-      });
-  }, []);
+        setRoute(data)
+        setLoading(false)
+      })
+  }, [])
 
   useEffect(() => {
-    if (open) load(isChile);
-  }, [open, isChile, load]);
+    if (open) {
+      load(isChile)
+    }
+  }, [open, isChile, load])
 
-  const rows = (route?.rates ?? []).filter((r) => r.is_active);
+  const rows = (route?.rates ?? []).filter((r) => r.is_active)
 
   const title = isChile
-    ? "Precio de transporte hasta Chile"
-    : "Precio de transporte hasta Bolivia";
+    ? 'Precio de transporte hasta Chile'
+    : 'Precio de transporte hasta Bolivia'
 
   const selectedLabel =
-    priceType === "office" ? "Precio oficina" : "Precio cliente";
+    priceType === 'office' ? 'Precio oficina' : 'Precio cliente'
 
   return (
     <Modal open={open} onClose={onClose} title={title} size="sm">
       {loading ? (
         <div className="flex justify-center py-10">
-          <Loader2 size={20} className="animate-spin text-(--color-ink-faint)" />
+          <Loader2
+            size={20}
+            className="animate-spin text-(--color-ink-faint)"
+          />
         </div>
       ) : (
         <div className="space-y-3">
@@ -94,26 +99,26 @@ export function TransportModal({
             >
               <button
                 type="button"
-                onClick={() => setPriceType("office")}
+                onClick={() => setPriceType('office')}
                 className={[
-                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                  priceType === "office"
-                    ? "bg-(--color-copper) text-white shadow-sm"
-                    : "text-(--color-ink-soft) hover:text-(--color-ink)",
-                ].join(" ")}
+                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  priceType === 'office'
+                    ? 'bg-(--color-copper) text-white shadow-sm'
+                    : 'text-(--color-ink-soft) hover:text-(--color-ink)',
+                ].join(' ')}
               >
                 Oficina
               </button>
 
               <button
                 type="button"
-                onClick={() => setPriceType("client")}
+                onClick={() => setPriceType('client')}
                 className={[
-                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                  priceType === "client"
-                    ? "bg-(--color-copper) text-white shadow-sm"
-                    : "text-(--color-ink-soft) hover:text-(--color-ink)",
-                ].join(" ")}
+                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  priceType === 'client'
+                    ? 'bg-(--color-copper) text-white shadow-sm'
+                    : 'text-(--color-ink-soft) hover:text-(--color-ink)',
+                ].join(' ')}
               >
                 Cliente
               </button>
@@ -121,7 +126,7 @@ export function TransportModal({
           </div>
 
           <p className="text-xs text-(--color-ink-faint)">
-            Haz clic en una fila disponible para aplicar el{" "}
+            Haz clic en una fila disponible para aplicar el{' '}
             {selectedLabel.toLowerCase()}.
           </p>
 
@@ -142,33 +147,35 @@ export function TransportModal({
               <tbody>
                 {rows.map((row, i) => {
                   const price =
-                    priceType === "office" ? row.office_price : row.client_price;
+                    priceType === 'office' ? row.office_price : row.client_price
 
-                  const available = price !== null;
+                  const available = price !== null
 
                   return (
                     <tr
                       key={row.id}
                       onClick={() => {
-                        if (price === null) return;
+                        if (price === null) {
+                          return
+                        }
 
-                        onSelect(price);
-                        onClose();
+                        onSelect(price)
+                        onClose()
                       }}
                       className={[
-                        i > 0 ? "border-t border-(--color-line)" : "",
+                        i > 0 ? 'border-t border-(--color-line)' : '',
                         available
-                          ? "cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
-                          : "cursor-not-allowed bg-(--color-surface-2)/50 text-(--color-ink-faint)",
-                      ].join(" ")}
+                          ? 'cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)'
+                          : 'cursor-not-allowed bg-(--color-surface-2)/50 text-(--color-ink-faint)',
+                      ].join(' ')}
                     >
                       <td className="px-3 py-2.5">{row.category}</td>
 
                       <td className="px-3 py-2.5 text-right font-mono font-semibold">
-                        {price !== null ? fmtUsd(price) : "X"}
+                        {price !== null ? fmtUsd(price) : 'X'}
                       </td>
                     </tr>
-                  );
+                  )
                 })}
               </tbody>
             </table>
@@ -176,5 +183,5 @@ export function TransportModal({
         </div>
       )}
     </Modal>
-  );
+  )
 }

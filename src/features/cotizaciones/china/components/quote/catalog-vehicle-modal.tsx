@@ -45,7 +45,9 @@ type VehicleDraft = {
 }
 
 function customFieldsFromJson(cf: unknown): CustomField[] {
-  if (!cf || typeof cf !== 'object' || Array.isArray(cf)) return []
+  if (!cf || typeof cf !== 'object' || Array.isArray(cf)) {
+    return []
+  }
   return Object.entries(cf as Record<string, unknown>).map(([key, value]) => ({
     key,
     value: String(value ?? ''),
@@ -77,7 +79,9 @@ function draftFromVehicle(
 
 function numOrNull(v: string): number | null {
   const t = v.trim()
-  if (!t) return null
+  if (!t) {
+    return null
+  }
   const n = Number(t)
   return Number.isFinite(n) ? n : null
 }
@@ -93,7 +97,7 @@ export function CatalogVehicleModal({
   open: boolean
   onClose: () => void
   categories: CatalogCategory[]
-  defaultCategoryId?: string
+  defaultCategoryId?: string | undefined
   vehicle: CatalogVehicle | null
   /** Llamado tras guardar (created/updated) con el id del vehículo. */
   onSaved?: (id: string | null) => void
@@ -116,7 +120,9 @@ export function CatalogVehicleModal({
 
   // Carga las imágenes existentes al abrir (edición); vacío al crear.
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      return
+    }
     let cancelled = false
     ;(async () => {
       if (!vehicle?.id) {
@@ -130,7 +136,9 @@ export function CatalogVehicleModal({
         .select('url, sort_order')
         .eq('catalog_vehicle_id', vehicle.id)
         .order('sort_order')
-      if (cancelled) return
+      if (cancelled) {
+        return
+      }
       setImgItems(
         (data ?? []).map((r) => ({
           kind: 'existing' as const,
@@ -145,7 +153,9 @@ export function CatalogVehicleModal({
   }, [open, vehicle?.id])
 
   function addFiles(files: File[]) {
-    if (!files.length) return
+    if (!files.length) {
+      return
+    }
     setImgItems((prev) => [
       ...prev,
       ...files.map((file) => ({
@@ -159,16 +169,23 @@ export function CatalogVehicleModal({
   function removeImg(i: number) {
     setImgItems((prev) => {
       const it = prev[i]
-      if (it?.kind === 'new') URL.revokeObjectURL(it.preview)
+      if (it?.kind === 'new') {
+        URL.revokeObjectURL(it.preview)
+      }
       return prev.filter((_, idx) => idx !== i)
     })
   }
 
   function makeImgPrimary(i: number) {
     setImgItems((prev) => {
-      if (i === 0) return prev
+      if (i === 0) {
+        return prev
+      }
       const n = [...prev]
       const [it] = n.splice(i, 1)
+      if (!it) {
+        return prev
+      }
       n.unshift(it)
       return n
     })
@@ -178,10 +195,15 @@ export function CatalogVehicleModal({
     const from = dragIdx
     setDragIdx(null)
     setOverIdx(null)
-    if (from === null || from === i) return
+    if (from === null || from === i) {
+      return
+    }
     setImgItems((prev) => {
       const n = [...prev]
       const [it] = n.splice(from, 1)
+      if (!it) {
+        return prev
+      }
       n.splice(i, 0, it)
       return n
     })
@@ -240,15 +262,18 @@ export function CatalogVehicleModal({
         const supabase = createClient()
         const orderedUrls: string[] = []
         for (const it of imgItems) {
-          if (it.kind === 'existing') orderedUrls.push(it.url)
-          else
+          if (it.kind === 'existing') {
+            orderedUrls.push(it.url)
+          } else {
             orderedUrls.push(
               (await uploadCatalogImageByHash(supabase, it.file)).url,
             )
+          }
         }
         const sync = await syncCatalogImages(newId, orderedUrls)
-        if (sync.error)
+        if (sync.error) {
           toast.error(`Vehículo guardado; error en imágenes: ${sync.error}`)
+        }
       } catch (e) {
         toast.error(
           `Vehículo guardado; error subiendo imágenes: ${e instanceof Error ? e.message : 'desconocido'}`,
@@ -256,7 +281,9 @@ export function CatalogVehicleModal({
       }
     }
     imgItems.forEach((it) => {
-      if (it.kind === 'new') URL.revokeObjectURL(it.preview)
+      if (it.kind === 'new') {
+        URL.revokeObjectURL(it.preview)
+      }
     })
 
     setSaving(false)
@@ -392,7 +419,7 @@ export function CatalogVehicleModal({
                   value={f.key}
                   onChange={(e) => {
                     const next = [...draft.custom_fields]
-                    next[i] = { ...next[i], key: e.target.value }
+                    next[i] = { ...next[i]!, key: e.target.value }
                     set('custom_fields', next)
                   }}
                   placeholder="Clave"
@@ -402,7 +429,7 @@ export function CatalogVehicleModal({
                   value={f.value}
                   onChange={(e) => {
                     const next = [...draft.custom_fields]
-                    next[i] = { ...next[i], value: e.target.value }
+                    next[i] = { ...next[i]!, value: e.target.value }
                     set('custom_fields', next)
                   }}
                   placeholder="Valor"
@@ -458,7 +485,9 @@ export function CatalogVehicleModal({
               className="hidden"
               onChange={(e) => {
                 addFiles(Array.from(e.target.files ?? []))
-                if (e.target) e.target.value = ''
+                if (e.target) {
+                  e.target.value = ''
+                }
               }}
             />
           </div>

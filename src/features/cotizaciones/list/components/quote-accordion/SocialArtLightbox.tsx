@@ -1,17 +1,19 @@
-"use client";
+'use client'
 
-import { useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
-import { SocialArtCard } from "@/features/share/components/social-art-card";
-import type { SocialArtCardProps } from "@/features/share/components/social-art-card";
+import { useEffect, useRef, useState } from 'react'
+import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import {
+  SocialArtCard,
+  type SocialArtCardProps,
+} from '@/features/share/components/social-art-card'
 
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 4;
-const ZOOM_STEP = 0.4;
+const MIN_ZOOM = 1
+const MAX_ZOOM = 4
+const ZOOM_STEP = 0.4
 
 function clamp(v: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, v));
+  return Math.min(max, Math.max(min, v))
 }
 
 // Lightbox del preview de SocialArtCard: mismo componente Modal que usa el
@@ -26,83 +28,107 @@ export function SocialArtLightbox({
   onClose,
   cardProps,
 }: {
-  onClose: () => void;
-  cardProps: SocialArtCardProps;
+  onClose: () => void
+  cardProps: SocialArtCardProps
 }) {
-  const [expanded, setExpanded] = useState(true);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [viewer, setViewer] = useState({ w: 0, h: 0 });
-  const viewerRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const [expanded, setExpanded] = useState(true)
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [viewer, setViewer] = useState({ w: 0, h: 0 })
+  const viewerRef = useRef<HTMLDivElement | null>(null)
+  const dragRef = useRef<{
+    x: number
+    y: number
+    panX: number
+    panY: number
+  } | null>(null)
 
-  const cardW = cardProps.width ?? 1080;
-  const cardH = cardProps.height ?? 1920;
+  const cardW = cardProps.width ?? 1080
+  const cardH = cardProps.height ?? 1920
 
   useEffect(() => {
-    const el = viewerRef.current;
-    if (!el) return;
+    const el = viewerRef.current
+    if (!el) {
+      return
+    }
     const obs = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      setViewer({ w: entry.contentRect.width, h: entry.contentRect.height });
-    });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
+      const entry = entries[0]
+      if (!entry) {
+        return
+      }
+      setViewer({ w: entry.contentRect.width, h: entry.contentRect.height })
+    })
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
 
   // Listener nativo: el onWheel sintético de React es pasivo y no permite
   // preventDefault (necesario para que la rueda no scrollee la página).
   useEffect(() => {
-    const el = viewerRef.current;
-    if (!el) return;
-    function onWheel(e: WheelEvent) {
-      e.preventDefault();
-      setZoom((z) => clamp(z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), MIN_ZOOM, MAX_ZOOM));
+    const el = viewerRef.current
+    if (!el) {
+      return
     }
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+    function onWheel(e: WheelEvent) {
+      e.preventDefault()
+      setZoom((z) =>
+        clamp(z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), MIN_ZOOM, MAX_ZOOM),
+      )
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   const fitScale =
-    viewer.w > 0 && viewer.h > 0 ? Math.min(viewer.w / cardW, viewer.h / cardH) : 0;
-  const displayScale = fitScale * zoom;
+    viewer.w > 0 && viewer.h > 0
+      ? Math.min(viewer.w / cardW, viewer.h / cardH)
+      : 0
+  const displayScale = fitScale * zoom
 
   function clampPan(next: { x: number; y: number }, scale: number) {
-    const renderedW = cardW * scale;
-    const renderedH = cardH * scale;
-    const maxX = Math.max(0, (renderedW - viewer.w) / 2);
-    const maxY = Math.max(0, (renderedH - viewer.h) / 2);
-    return { x: clamp(next.x, -maxX, maxX), y: clamp(next.y, -maxY, maxY) };
+    const renderedW = cardW * scale
+    const renderedH = cardH * scale
+    const maxX = Math.max(0, (renderedW - viewer.w) / 2)
+    const maxY = Math.max(0, (renderedH - viewer.h) / 2)
+    return { x: clamp(next.x, -maxX, maxX), y: clamp(next.y, -maxY, maxY) }
   }
 
   function zoomBy(delta: number) {
     setZoom((z) => {
-      const next = clamp(z + delta, MIN_ZOOM, MAX_ZOOM);
-      setPan((p) => (next === 1 ? { x: 0, y: 0 } : clampPan(p, fitScale * next)));
-      return next;
-    });
+      const next = clamp(z + delta, MIN_ZOOM, MAX_ZOOM)
+      setPan((p) =>
+        next === 1 ? { x: 0, y: 0 } : clampPan(p, fitScale * next),
+      )
+      return next
+    })
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (zoom <= 1) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    if (zoom <= 1) {
+      return
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }
   }
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!dragRef.current) return;
-    const dx = e.clientX - dragRef.current.x;
-    const dy = e.clientY - dragRef.current.y;
+    if (!dragRef.current) {
+      return
+    }
+    const dx = e.clientX - dragRef.current.x
+    const dy = e.clientY - dragRef.current.y
     setPan(
-      clampPan({ x: dragRef.current.panX + dx, y: dragRef.current.panY + dy }, displayScale),
-    );
+      clampPan(
+        { x: dragRef.current.panX + dx, y: dragRef.current.panY + dy },
+        displayScale,
+      ),
+    )
   }
   function handlePointerUp() {
-    dragRef.current = null;
+    dragRef.current = null
   }
   function handleDoubleClick() {
-    setZoom((z) => (z > 1.01 ? 1 : 2.5));
-    setPan({ x: 0, y: 0 });
+    setZoom((z) => (z > 1.01 ? 1 : 2.5))
+    setPan({ x: 0, y: 0 })
   }
 
   return (
@@ -110,7 +136,7 @@ export function SocialArtLightbox({
       open
       onClose={onClose}
       title="Vista previa"
-      size={expanded ? "full" : "lg"}
+      size={expanded ? 'full' : 'lg'}
       noPadding
       zIndex={10000}
     >
@@ -143,8 +169,8 @@ export function SocialArtLightbox({
             <button
               type="button"
               onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
+                setZoom(1)
+                setPan({ x: 0, y: 0 })
               }}
               className="btn btn-ghost btn-sm"
               aria-label="Restablecer zoom"
@@ -159,8 +185,10 @@ export function SocialArtLightbox({
           type="button"
           onClick={() => setExpanded((v) => !v)}
           className="btn btn-ghost btn-sm"
-          aria-label={expanded ? "Salir de pantalla completa" : "Pantalla completa"}
-          title={expanded ? "Salir de pantalla completa" : "Pantalla completa"}
+          aria-label={
+            expanded ? 'Salir de pantalla completa' : 'Pantalla completa'
+          }
+          title={expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
         >
           {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
@@ -169,7 +197,7 @@ export function SocialArtLightbox({
       <div
         ref={viewerRef}
         className={`relative min-h-0 flex-1 overflow-hidden bg-(--color-surface-2) ${
-          zoom > 1 ? "cursor-grab active:cursor-grabbing" : ""
+          zoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -180,14 +208,14 @@ export function SocialArtLightbox({
         {displayScale > 0 && (
           <div
             style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
               width: cardW,
               height: cardH,
               transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${displayScale})`,
-              transformOrigin: "center center",
-              boxShadow: "0 8px 40px rgba(0,0,0,0.25)",
+              transformOrigin: 'center center',
+              boxShadow: '0 8px 40px rgba(0,0,0,0.25)',
             }}
           >
             <SocialArtCard {...cardProps} />
@@ -195,5 +223,5 @@ export function SocialArtLightbox({
         )}
       </div>
     </Modal>
-  );
+  )
 }

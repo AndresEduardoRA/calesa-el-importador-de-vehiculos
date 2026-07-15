@@ -1,18 +1,18 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { Logo } from "@/components/ui/logo";
-import { AdvisorLoginForm } from "../../../../features/auth/components/panel-form";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { Suspense } from 'react'
+import type { Metadata } from 'next'
+import { Logo } from '@/components/ui/logo'
+import { AdvisorLoginForm } from '../../../../features/auth/components/panel-form'
+import { ThemeToggle } from '@/components/layout/theme-toggle'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
 
 export const metadata: Metadata = {
-  title: "Acceso asesores — Importadora",
+  title: 'Acceso asesores — Importadora',
   description:
-    "Panel de acceso para asesores. Ingresa con tu correo o cuenta Google.",
+    'Panel de acceso para asesores. Ingresa con tu correo o cuenta Google.',
   robots: {
     index: false,
     follow: false,
@@ -21,20 +21,24 @@ export const metadata: Metadata = {
       index: false,
       follow: false,
       noimageindex: true,
-      "max-video-preview": -1,
-      "max-image-preview": "none",
-      "max-snippet": -1,
+      'max-video-preview': -1,
+      'max-image-preview': 'none',
+      'max-snippet': -1,
     },
   },
-};
+}
 
 export default async function PanelLoginPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (user) redirect("/dashboard");
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (user) {
+    redirect('/dashboard')
+  }
 
-  const { data } = await supabase.rpc("get_registration_open");
-  const registrationOpen = data ?? false;
+  const { data } = await supabase.rpc('get_registration_open')
+  const registrationOpen = data ?? false
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 py-16">
@@ -47,7 +51,7 @@ export default async function PanelLoginPage() {
 
       <div
         className="relative z-10 w-full max-w-md"
-        style={{ animation: "fade-up 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
+        style={{ animation: 'fade-up 0.5s cubic-bezier(0.16,1,0.3,1) both' }}
       >
         <div className="mb-8 flex justify-center">
           <Logo />
@@ -67,5 +71,5 @@ export default async function PanelLoginPage() {
         </div>
       </div>
     </main>
-  );
+  )
 }

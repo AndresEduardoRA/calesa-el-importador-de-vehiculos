@@ -72,7 +72,9 @@ export function buildVehicleText(
   advisorName: string | null = null,
 ): string {
   const v = quote.vehicle
-  if (!v) return quote.title ?? 'Sin vehículo'
+  if (!v) {
+    return quote.title ?? 'Sin vehículo'
+  }
 
   const lines: string[] = [quote.title ?? v.name]
 
@@ -83,7 +85,9 @@ export function buildVehicleText(
   } else {
     lines.push('URL: Falta poner número de lote del vehículo')
   }
-  if (v.lot) lines.push(`Lote: ${v.lot}`)
+  if (v.lot) {
+    lines.push(`Lote: ${v.lot}`)
+  }
 
   const zone = SHARE_ZONES.find((z) => z.key === zoneKey)!
   const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ
@@ -94,24 +98,46 @@ export function buildVehicleText(
     zone.tz,
     zone.short,
   )
-  if (auctionLine) lines.push(auctionLine)
+  if (auctionLine) {
+    lines.push(auctionLine)
+  }
 
   const tech: string[] = []
-  if (v.year) tech.push(`Año: ${v.year}`)
-  if (v.color) tech.push(`Color: ${v.color}`)
-  if (v.transmission) tech.push(`Transmisión: ${v.transmission}`)
-  if (v.mileage != null)
+  if (v.year) {
+    tech.push(`Año: ${v.year}`)
+  }
+  if (v.color) {
+    tech.push(`Color: ${v.color}`)
+  }
+  if (v.transmission) {
+    tech.push(`Transmisión: ${v.transmission}`)
+  }
+  if (v.mileage != null) {
     tech.push(`Odómetro: ${v.mileage.toLocaleString('en-US')} mi`)
-  if (v.engine_type) tech.push(`Motor: ${v.engine_type}`)
-  if (v.drivetrain) tech.push(`Tracción: ${v.drivetrain}`)
-  if (v.fuel_type) tech.push(`Combustible: ${v.fuel_type}`)
-  if (v.run_and_drive != null)
+  }
+  if (v.engine_type) {
+    tech.push(`Motor: ${v.engine_type}`)
+  }
+  if (v.drivetrain) {
+    tech.push(`Tracción: ${v.drivetrain}`)
+  }
+  if (v.fuel_type) {
+    tech.push(`Combustible: ${v.fuel_type}`)
+  }
+  if (v.run_and_drive != null) {
     tech.push(`Run and drive: ${v.run_and_drive ? 'Sí' : 'No'}`)
-  if (v.title_code) tech.push(`Título: ${v.title_code}`)
+  }
+  if (v.title_code) {
+    tech.push(`Título: ${v.title_code}`)
+  }
 
-  if (tech.length > 0) lines.push(...tech)
+  if (tech.length > 0) {
+    lines.push(...tech)
+  }
 
-  if (advisorName) lines.push(`Asesor: ${advisorName}`)
+  if (advisorName) {
+    lines.push(`Asesor: ${advisorName}`)
+  }
 
   return lines.join('\n')
 }

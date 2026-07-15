@@ -1,29 +1,30 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from '@/lib/supabase/server'
 
 /** Barras "Inventario por estado" — usada por las perspectivas admin y owner. */
 export async function StateDistribution({
   states,
 }: {
-  states: { id: string; name: string; color: string }[];
+  states: { id: string; name: string; color: string }[]
 }) {
-  const supabase = await createClient();
+  const supabase = await createClient()
   const counts = await Promise.all(
     states.map(async (s) => {
       const { count } = await supabase
-        .from("vehicles")
-        .select("*", { count: "exact", head: true })
-        .is("deleted_at", null)
-        .eq("current_state_id", s.id);
-      return { state: s, count: count ?? 0 };
+        .from('vehicles')
+        .select('*', { count: 'exact', head: true })
+        .is('deleted_at', null)
+        .eq('current_state_id', s.id)
+      return { state: s, count: count ?? 0 }
     }),
-  );
-  const total = counts.reduce((a, b) => a + b.count, 0) || 1;
-  const active = counts.filter((c) => c.count > 0);
+  )
+  const total = counts.reduce((a, b) => a + b.count, 0) || 1
+  const active = counts.filter((c) => c.count > 0)
 
-  if (active.length === 0)
+  if (active.length === 0) {
     return (
       <p className="text-sm text-(--color-ink-faint)">Sin datos todavía.</p>
-    );
+    )
+  }
 
   return (
     <div className="space-y-2.5">
@@ -51,5 +52,5 @@ export async function StateDistribution({
         </div>
       ))}
     </div>
-  );
+  )
 }

@@ -22,7 +22,9 @@ export function QuoteModerationActions({
   const router = useRouter()
   const [saving, setSaving] = useState(false)
 
-  if (!canManage) return null
+  if (!canManage) {
+    return null
+  }
 
   async function run(action: 'invalidate' | 'reactivate') {
     setSaving(true)

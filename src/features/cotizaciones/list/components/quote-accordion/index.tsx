@@ -24,8 +24,8 @@ import { useLive } from '@/features/live/components/live-provider'
 import {
   buildExportData,
   StatusSemaphore,
+  type QuoteWithLinks,
 } from '@/features/cotizaciones/list/components/quote-list-item'
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
 import type { QuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/quote'
 import { snapNum, snapStr } from './utils'
@@ -50,17 +50,18 @@ export function QuoteAccordionItem({
   advisor,
 }: {
   quote: QuoteWithLinks
-  currentUserId?: string
-  currentUserRole?: string
-  onReport?: (quoteId: string, reason: string | null) => ActionResult
-  onInvalidate?: (quoteId: string) => ActionResult
-  onReactivate?: (quoteId: string) => ActionResult
-  onDelete?: (quoteId: string) => ActionResult
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  onReport?:
+    ((quoteId: string, reason: string | null) => ActionResult) | undefined
+  onInvalidate?: ((quoteId: string) => ActionResult) | undefined
+  onReactivate?: ((quoteId: string) => ActionResult) | undefined
+  onDelete?: ((quoteId: string) => ActionResult) | undefined
   /** Oculta el botón "Compartir" y su modal (p. ej. previsualización en el wizard). */
   hideShare?: boolean
   onRequote?: (params: URLSearchParams) => void
   /** Fallback cuando la cotización no tiene exchange_mode propio (p. ej. cotizaciones antiguas). */
-  exchangeMode?: 'official' | 'blue' | 'both'
+  exchangeMode?: 'official' | 'blue' | 'both' | undefined
   onToggleFavorite?: (quoteId: string) => Promise<{
     ok?: boolean
     favorited?: boolean
@@ -69,7 +70,7 @@ export function QuoteAccordionItem({
   }>
   initialIsFav?: boolean
   /** Usuario actual (asesor) — se usa como "Asesor" en el texto/imagen compartible, no el creador. */
-  advisor?: { name: string | null; phone: string | null } | null
+  advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   const router = useRouter()
   const [expanded, setExpanded] = useState(false)
@@ -120,7 +121,9 @@ export function QuoteAccordionItem({
     hideCurrency: live,
   }
 
-  if (isDeleted) return null
+  if (isDeleted) {
+    return null
+  }
 
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
@@ -133,29 +136,40 @@ export function QuoteAccordionItem({
   }
 
   async function handleConfirm() {
-    if (!confirming) return
+    if (!confirming) {
+      return
+    }
     const action = confirming
     const prevStatus = localStatus
 
     // Optimistic update — close modal and reflect change immediately
-    if (action === 'invalidate') setLocalStatus('invalid')
-    else if (action === 'reactivate') setLocalStatus('active')
-    else if (action === 'delete') setIsDeleted(true)
+    if (action === 'invalidate') {
+      setLocalStatus('invalid')
+    } else if (action === 'reactivate') {
+      setLocalStatus('active')
+    } else if (action === 'delete') {
+      setIsDeleted(true)
+    }
     setConfirming(null)
     setActionSaving(true)
 
     let res: { ok?: boolean; error?: string } | undefined
-    if (action === 'invalidate' && onInvalidate)
+    if (action === 'invalidate' && onInvalidate) {
       res = await onInvalidate(quote.id)
-    else if (action === 'reactivate' && onReactivate)
+    } else if (action === 'reactivate' && onReactivate) {
       res = await onReactivate(quote.id)
-    else if (action === 'delete' && onDelete) res = await onDelete(quote.id)
+    } else if (action === 'delete' && onDelete) {
+      res = await onDelete(quote.id)
+    }
 
     setActionSaving(false)
     if (res?.error) {
       // Revert on failure
-      if (action === 'delete') setIsDeleted(false)
-      else setLocalStatus(prevStatus)
+      if (action === 'delete') {
+        setIsDeleted(false)
+      } else {
+        setLocalStatus(prevStatus)
+      }
       toast.error(res.error)
       return
     }
@@ -164,7 +178,9 @@ export function QuoteAccordionItem({
   }
 
   async function handleToggleFavorite() {
-    if (!onToggleFavorite || favLoading) return
+    if (!onToggleFavorite || favLoading) {
+      return
+    }
     setFavLoading(true)
     const res = await onToggleFavorite(quote.id)
     setFavLoading(false)
@@ -172,8 +188,12 @@ export function QuoteAccordionItem({
       toast.error(res.error)
       return
     }
-    if (res.favorited !== undefined) setIsFav(res.favorited)
-    if (res.count !== undefined) setLocalFavCount(res.count)
+    if (res.favorited !== undefined) {
+      setIsFav(res.favorited)
+    }
+    if (res.count !== undefined) {
+      setLocalFavCount(res.count)
+    }
   }
 
   function openConfirm(action: 'invalidate' | 'reactivate' | 'delete') {
@@ -182,7 +202,9 @@ export function QuoteAccordionItem({
   }
 
   async function handleReport() {
-    if (!onReport) return
+    if (!onReport) {
+      return
+    }
     setReportSaving(true)
     const res = await onReport(quote.id, reportReason || null)
     setReportSaving(false)
@@ -218,8 +240,9 @@ export function QuoteAccordionItem({
     exchange_mode: resolvedExchangeMode,
     show_bob: String(quote.show_bob),
   })
-  if (quote.special_usa_account != null)
+  if (quote.special_usa_account != null) {
     prefillParams.set('special_usa_account', String(quote.special_usa_account))
+  }
   const snapFields: Array<[string, string]> = [
     'gasoline_dp_factor',
     'flete',
@@ -239,19 +262,26 @@ export function QuoteAccordionItem({
     const v = snapNum(snap, k)
     return v !== undefined ? [[k, String(v)] as [string, string]] : []
   })
-  for (const [k, v] of snapFields) prefillParams.set(k, v)
+  for (const [k, v] of snapFields) {
+    prefillParams.set(k, v)
+  }
   const vt = snapStr(snap, 'vehicle_type')
-  if (vt) prefillParams.set('vehicle_type', vt)
+  if (vt) {
+    prefillParams.set('vehicle_type', vt)
+  }
 
   const titleForPrefill = quote.title ?? quote.vehicle?.name
-  if (titleForPrefill) prefillParams.set('title', titleForPrefill)
+  if (titleForPrefill) {
+    prefillParams.set('title', titleForPrefill)
+  }
 
   if (quote.vehicle) {
     prefillParams.set('vehicle_id', quote.vehicle.id)
     prefillParams.set('vehicle_name', quote.vehicle.name)
     prefillParams.set('vehicle_lot', quote.vehicle.lot)
-    if (quote.vehicle.image_url)
+    if (quote.vehicle.image_url) {
       prefillParams.set('vehicle_image', quote.vehicle.image_url)
+    }
   }
   if (quote.lead) {
     prefillParams.set('lead_id', quote.lead.id)
@@ -267,15 +297,20 @@ export function QuoteAccordionItem({
   if (isChina) {
     const setNum = (param: string, key: string) => {
       const v = snapNum(cs, key)
-      if (v !== undefined) chinaParams.set(param, String(v))
+      if (v !== undefined) {
+        chinaParams.set(param, String(v))
+      }
     }
     setNum('purchase_china', 'purchase_china')
     setNum('transport', 'transport')
     setNum('blue_dollar', 'tc_paralelo')
     setNum('official_dollar', 'tc_oficial')
-    if (titleForPrefill) chinaParams.set('title', titleForPrefill)
-    if (quote.catalog_vehicle_id)
+    if (titleForPrefill) {
+      chinaParams.set('title', titleForPrefill)
+    }
+    if (quote.catalog_vehicle_id) {
       chinaParams.set('catalog_vehicle_id', quote.catalog_vehicle_id)
+    }
     if (quote.lead) {
       chinaParams.set('lead_id', quote.lead.id)
       chinaParams.set('lead_name', quote.lead.full_name)

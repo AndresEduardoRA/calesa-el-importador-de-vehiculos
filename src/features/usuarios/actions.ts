@@ -1,18 +1,20 @@
-"use server";
+'use server'
 
-import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import type { UserRole } from "@/types/database";
+import { revalidatePath } from 'next/cache'
+import { createClient } from '@/lib/supabase/server'
+import type { UserRole } from '@/types/database'
 
 export async function setUserRole(userId: string, role: UserRole) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("set_user_role", {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_user_role', {
     p_user_id: userId,
     p_role: role,
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/usuarios");
-  return { ok: true };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/usuarios')
+  return { ok: true }
 }
 
 export async function setUserBlocked(
@@ -20,35 +22,47 @@ export async function setUserBlocked(
   blocked: boolean,
   reason: string | null,
 ) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("set_user_blocked", {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_user_blocked', {
     p_user_id: userId,
     p_blocked: blocked,
     p_reason: reason,
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/usuarios");
-  return { ok: true };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/usuarios')
+  return { ok: true }
 }
 
-export async function reassignAdvisor(advisorId: string, toAdvisorId: string | null) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("reassign_advisor", {
+export async function reassignAdvisor(
+  advisorId: string,
+  toAdvisorId: string | null,
+) {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('reassign_advisor', {
     p_advisor_id: advisorId,
     ...(toAdvisorId ? { p_to_advisor_id: toAdvisorId } : {}),
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/usuarios");
-  return { ok: true, result: data as { leads_transferred: number; importer_id: string } };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/usuarios')
+  return {
+    ok: true,
+    result: data as { leads_transferred: number; importer_id: string },
+  }
 }
 
 export async function setImporterProfile(profileId: string | null) {
-  const supabase = await createClient();
+  const supabase = await createClient()
   const { error } = await supabase
-    .from("app_settings")
+    .from('app_settings')
     .update({ importer_profile_id: profileId })
-    .eq("id", 1);
-  if (error) return { error: error.message };
-  revalidatePath("/usuarios");
-  return { ok: true };
+    .eq('id', 1)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/usuarios')
+  return { ok: true }
 }

@@ -44,7 +44,9 @@ function to12h(hours: number, minutes: number) {
   const pad = (n: number) => String(n).padStart(2, '0')
   const ampm = hours >= 12 ? 'PM' : 'AM'
   let h12 = hours % 12
-  if (h12 === 0) h12 = 12
+  if (h12 === 0) {
+    h12 = 12
+  }
   return `${pad(h12)}:${pad(minutes)} ${ampm}`
 }
 
@@ -66,7 +68,7 @@ export function formatAuctionDate(
         hour12: false,
         timeZone: displayTz,
       })
-      const [hh, mm] = hm.split(':').map(Number)
+      const [hh, mm] = hm.split(':').map(Number) as [number, number]
       return {
         // "10 de mayo" (minúsculas, legible para el texto bajo el nombre)
         dateStr: d.toLocaleDateString('es-BO', {
@@ -79,7 +81,7 @@ export function formatAuctionDate(
     }
     const m = auctionEndAt.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/)
     if (m) {
-      const wc = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])
+      const wc = new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!)
       const shifted = toZonedTime(fromZonedTime(wc, yardTz), displayTz)
       return {
         dateStr: `${shifted.getDate()} de ${MONTHS_LONG_ES[shifted.getMonth()]}`,
@@ -91,7 +93,7 @@ export function formatAuctionDate(
     const m = auctionDate.match(/(\d{4})-(\d{2})-(\d{2})/)
     if (m) {
       return {
-        dateStr: `${+m[3]} de ${MONTHS_LONG_ES[+m[2] - 1]}`,
+        dateStr: `${+m[3]!} de ${MONTHS_LONG_ES[+m[2]! - 1]}`,
         timeStr: null,
       }
     }

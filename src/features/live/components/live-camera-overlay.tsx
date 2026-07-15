@@ -76,21 +76,27 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
 
   // Conecta el MediaStream al elemento <video>.
   useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = stream
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream
+    }
   }, [stream])
 
   // VU meter: AudioContext + AnalyserNode leídos con rAF. Se re-crea con cada
   // stream nuevo (cambio de mic) y se cierra en el cleanup (desmontar/salir de
   // live/apagar) para no dejar AudioContext ni rAF colgados.
   useEffect(() => {
-    if (!stream || stream.getAudioTracks().length === 0) return
+    if (!stream || stream.getAudioTracks().length === 0) {
+      return
+    }
     const AC =
       typeof window !== 'undefined'
         ? (window.AudioContext ??
           (window as unknown as { webkitAudioContext?: typeof AudioContext })
             .webkitAudioContext)
         : undefined
-    if (!AC) return
+    if (!AC) {
+      return
+    }
 
     const ctx = new AC()
     // Algunos navegadores lo crean "suspended"; el gesto de "Encender" ya ocurrió.
@@ -109,7 +115,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
       analyser.getByteTimeDomainData(data)
       let sum = 0
       for (let i = 0; i < data.length; i++) {
-        const v = (data[i] - 128) / 128
+        const v = (data[i]! - 128) / 128
         sum += v * v
       }
       const rms = Math.sqrt(sum / data.length)
@@ -130,7 +136,9 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     }
   }, [stream])
 
-  if (!mounted) return null
+  if (!mounted) {
+    return null
+  }
 
   // ── Arrastre ───────────────────────────────────────────────────────────────
   function onPointerDown(e: React.PointerEvent) {
@@ -144,7 +152,9 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   }
 
   function onPointerMove(e: React.PointerEvent) {
-    if (!drag.current) return
+    if (!drag.current) {
+      return
+    }
     const el = boxRef.current
     const w = el?.offsetWidth ?? BOX_WIDTH
     const h = el?.offsetHeight ?? 0

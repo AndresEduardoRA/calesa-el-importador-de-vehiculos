@@ -1,91 +1,101 @@
-import Image from "next/image";
-import { Phone, MessageCircle, Globe } from "lucide-react";
+import Image from 'next/image'
+import { Phone, MessageCircle, Globe } from 'lucide-react'
 
 // Datos de identidad del asesor autenticado (el que transmite). NO es dato
 // sensible → CTA, no se enmascara.
 export interface LiveAdvisor {
-  fullName: string;
-  phone: string | null;
-  website: string | null;
-  handle: string | null;
-  ig: string | null;
-  tiktok: string | null;
-  wa: string | null;
-  x: string | null;
-  fb: string | null;
-  yt: string | null;
+  fullName: string
+  phone: string | null
+  website: string | null
+  handle: string | null
+  ig: string | null
+  tiktok: string | null
+  wa: string | null
+  x: string | null
+  fb: string | null
+  yt: string | null
 }
 
 // Construye un href absoluto: si el valor ya es URL, lo usa; si no, lo antepone
 // con la base de la red.
 function socialHref(base: string, value: string): string {
-  const v = value.trim();
-  if (/^https?:\/\//i.test(v)) return v;
-  return base + v.replace(/^@/, "");
+  const v = value.trim()
+  if (/^https?:\/\//i.test(v)) {
+    return v
+  }
+  return base + v.replace(/^@/, '')
 }
 
 function waHref(value: string): string {
-  const v = value.trim();
-  if (/^https?:\/\//i.test(v)) return v;
-  return "https://wa.me/" + v.replace(/[^\d]/g, "");
+  const v = value.trim()
+  if (/^https?:\/\//i.test(v)) {
+    return v
+  }
+  return `https://wa.me/${v.replace(/[^\d]/g, '')}`
 }
 
 const chip =
-  "inline-flex items-center gap-1 rounded-full border border-(--color-line) bg-(--color-surface) px-2 py-1 text-[11px] font-medium text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)";
+  'inline-flex items-center gap-1 rounded-full border border-(--color-line) bg-(--color-surface) px-2 py-1 text-[11px] font-medium text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)'
 
 export function LiveMarketing({ advisor }: { advisor: LiveAdvisor }) {
   const socials: {
-    key: string;
-    href: string;
-    content: React.ReactNode;
-    label: string;
-  }[] = [];
-  if (advisor.ig)
+    key: string
+    href: string
+    content: React.ReactNode
+    label: string
+  }[] = []
+  if (advisor.ig) {
     socials.push({
-      key: "ig",
-      href: socialHref("https://instagram.com/", advisor.ig),
-      content: "IG",
-      label: "Instagram",
-    });
-  if (advisor.tiktok)
+      key: 'ig',
+      href: socialHref('https://instagram.com/', advisor.ig),
+      content: 'IG',
+      label: 'Instagram',
+    })
+  }
+  if (advisor.tiktok) {
     socials.push({
-      key: "tiktok",
-      href: socialHref("https://tiktok.com/@", advisor.tiktok),
-      content: "TikTok",
-      label: "TikTok",
-    });
-  if (advisor.yt)
+      key: 'tiktok',
+      href: socialHref('https://tiktok.com/@', advisor.tiktok),
+      content: 'TikTok',
+      label: 'TikTok',
+    })
+  }
+  if (advisor.yt) {
     socials.push({
-      key: "yt",
-      href: socialHref("https://youtube.com/", advisor.yt),
-      content: "YouTube",
-      label: "YouTube",
-    });
-  if (advisor.fb)
+      key: 'yt',
+      href: socialHref('https://youtube.com/', advisor.yt),
+      content: 'YouTube',
+      label: 'YouTube',
+    })
+  }
+  if (advisor.fb) {
     socials.push({
-      key: "fb",
-      href: socialHref("https://facebook.com/", advisor.fb),
-      content: "Facebook",
-      label: "Facebook",
-    });
-  if (advisor.x)
+      key: 'fb',
+      href: socialHref('https://facebook.com/', advisor.fb),
+      content: 'Facebook',
+      label: 'Facebook',
+    })
+  }
+  if (advisor.x) {
     socials.push({
-      key: "x",
-      href: socialHref("https://x.com/", advisor.x),
-      content: "X",
-      label: "X",
-    });
-  if (advisor.website)
+      key: 'x',
+      href: socialHref('https://x.com/', advisor.x),
+      content: 'X',
+      label: 'X',
+    })
+  }
+  if (advisor.website) {
     socials.push({
-      key: "web",
-      href: socialHref("https://", advisor.website),
+      key: 'web',
+      href: socialHref('https://', advisor.website),
       content: (
         <>
           <Globe size={13} /> Web
         </>
       ),
-      label: "Web",
-    });
+      label: 'Web',
+    })
+  }
 
   return (
     <div className="space-y-2 border-t border-(--color-line) bg-(--color-surface-2) px-3 py-3">
@@ -116,7 +126,10 @@ export function LiveMarketing({ advisor }: { advisor: LiveAdvisor }) {
       {(advisor.phone || advisor.wa) && (
         <div className="flex flex-wrap justify-center gap-1.5">
           {advisor.phone && (
-            <a href={`tel:${advisor.phone.replace(/\s+/g, "")}`} className={chip}>
+            <a
+              href={`tel:${advisor.phone.replace(/\s+/g, '')}`}
+              className={chip}
+            >
               <Phone size={13} /> {advisor.phone}
             </a>
           )}
@@ -151,5 +164,5 @@ export function LiveMarketing({ advisor }: { advisor: LiveAdvisor }) {
         </div>
       )}
     </div>
-  );
+  )
 }

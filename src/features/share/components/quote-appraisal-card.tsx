@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react'
 import { fmtUsd, fmtBob } from '@/lib/utils'
-import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
-import { DISCLAIMER } from '@/features/share/lib/quote-appraisal'
+import {
+  DISCLAIMER,
+  type QuoteAppraisalData,
+} from '@/features/share/lib/quote-appraisal'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Paleta e inline styles — igual criterio que quote-export-card.tsx: estilos

@@ -1,73 +1,83 @@
-"use client";
+'use client'
 
-import { useEffect, useId, useRef } from "react";
-import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 
 // Pila de modales abiertos (ids, el último es el de más arriba). Permite que,
 // al anidar un Modal dentro de otro, Escape sólo cierre el que está encima en
 // vez de disparar el onClose de todas las instancias montadas.
-const openModalIds: string[] = [];
+const openModalIds: string[] = []
 
 export function Modal({
   open,
   onClose,
   title,
   children,
-  size = "md",
+  size = 'md',
   noPadding = false,
   zIndex,
 }: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: React.ReactNode;
-  size?: "sm" | "md" | "lg" | "full";
-  noPadding?: boolean;
+  open: boolean
+  onClose: () => void
+  title: string
+  children: React.ReactNode
+  size?: 'sm' | 'md' | 'lg' | 'full'
+  noPadding?: boolean
   /** Sobrescribe el z-index por defecto (9999) — útil para anidar un modal sobre otro. */
-  zIndex?: number;
+  zIndex?: number
 }) {
-  const id = useId();
-  const onCloseRef = useRef(onClose);
+  const id = useId()
+  const onCloseRef = useRef(onClose)
   useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
-    if (!open) return;
-
-    openModalIds.push(id);
-
-    function handleKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
-      if (openModalIds[openModalIds.length - 1] !== id) return;
-      onCloseRef.current();
+    if (!open) {
+      return
     }
 
-    document.addEventListener("keydown", handleKey);
+    openModalIds.push(id)
+
+    function handleKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') {
+        return
+      }
+      if (openModalIds[openModalIds.length - 1] !== id) {
+        return
+      }
+      onCloseRef.current()
+    }
+
+    document.addEventListener('keydown', handleKey)
 
     return () => {
-      document.removeEventListener("keydown", handleKey);
-      const idx = openModalIds.indexOf(id);
-      if (idx !== -1) openModalIds.splice(idx, 1);
-    };
-  }, [open, id]);
+      document.removeEventListener('keydown', handleKey)
+      const idx = openModalIds.indexOf(id)
+      if (idx !== -1) {
+        openModalIds.splice(idx, 1)
+      }
+    }
+  }, [open, id])
 
-  if (!open) return null;
+  if (!open) {
+    return null
+  }
 
   const maxW =
-    size === "sm"
-      ? "max-w-md"
-      : size === "lg"
-        ? "max-w-2xl"
-        : size === "full"
-          ? "max-w-6xl"
-          : "max-w-xl";
+    size === 'sm'
+      ? 'max-w-md'
+      : size === 'lg'
+        ? 'max-w-2xl'
+        : size === 'full'
+          ? 'max-w-6xl'
+          : 'max-w-xl'
 
   const heightClass =
-    size === "full"
-      ? "h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)]"
-      : "max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)]";
+    size === 'full'
+      ? 'h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)]'
+      : 'max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)]'
 
   return createPortal(
     <div
@@ -94,7 +104,7 @@ export function Modal({
 
         <div
           className={`min-h-0 flex-1 ${
-            noPadding ? "flex flex-col overflow-hidden" : "overflow-y-auto p-4"
+            noPadding ? 'flex flex-col overflow-hidden' : 'overflow-y-auto p-4'
           }`}
         >
           {children}
@@ -102,5 +112,5 @@ export function Modal({
       </div>
     </div>,
     document.body,
-  );
+  )
 }

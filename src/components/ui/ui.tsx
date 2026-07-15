@@ -1,16 +1,16 @@
-import Link from "next/link";
-import { contrastText, cn } from "@/lib/utils";
-import type { LeadType, UserRole } from "@/types/database";
-import { InfoButton } from "@/components/layout/info-button";
+import Link from 'next/link'
+import { contrastText, cn } from '@/lib/utils'
+import type { LeadType, UserRole } from '@/types/database'
+import { InfoButton } from '@/components/layout/info-button'
 
 export function Card({
   children,
   className,
 }: {
-  children: React.ReactNode;
-  className?: string;
+  children: React.ReactNode
+  className?: string
 }) {
-  return <div className={cn("card", className)}>{children}</div>;
+  return <div className={cn('card', className)}>{children}</div>
 }
 
 export function PageHeader({
@@ -19,10 +19,10 @@ export function PageHeader({
   subtitle,
   action,
 }: {
-  kicker?: string;
-  title: string;
-  subtitle?: string;
-  action?: React.ReactNode;
+  kicker?: string
+  title: string
+  subtitle?: string
+  action?: React.ReactNode
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-line)] pb-5">
@@ -37,7 +37,7 @@ export function PageHeader({
       </div>
       {action && <div className="flex items-center gap-2">{action}</div>}
     </div>
-  );
+  )
 }
 
 /** A colored state pill (uses the state's stored color). */
@@ -45,14 +45,15 @@ export function StatePill({
   name,
   color,
 }: {
-  name: string | null;
-  color?: string | null;
+  name: string | null
+  color?: string | null | undefined
 }) {
-  if (!name)
+  if (!name) {
     return (
       <span className="badge text-[var(--color-ink-faint)]">Sin estado</span>
-    );
-  const bg = color ?? "#6b7280";
+    )
+  }
+  const bg = color ?? '#6b7280'
   return (
     <span
       className="badge border-transparent"
@@ -60,57 +61,81 @@ export function StatePill({
     >
       {name}
     </span>
-  );
+  )
 }
 
 export function LeadTypeBadge({ type }: { type: LeadType }) {
-  if (type === "client") {
+  if (type === 'client') {
     return (
       <span
         className="badge border-transparent"
-        style={{ background: "var(--color-pine-soft)", color: "var(--color-pine)" }}
+        style={{
+          background: 'var(--color-pine-soft)',
+          color: 'var(--color-pine)',
+        }}
       >
         Cliente
       </span>
-    );
+    )
   }
-  if (type === "prospect") {
+  if (type === 'prospect') {
     return (
       <span
         className="badge border-transparent"
-        style={{ background: "var(--color-surface-2)", color: "var(--color-ink-soft)" }}
+        style={{
+          background: 'var(--color-surface-2)',
+          color: 'var(--color-ink-soft)',
+        }}
       >
         Prospecto
       </span>
-    );
+    )
   }
   return (
     <span
       className="badge border-transparent"
-      style={{ background: "var(--color-surface-3)", color: "var(--color-ink-faint)" }}
+      style={{
+        background: 'var(--color-surface-3)',
+        color: 'var(--color-ink-faint)',
+      }}
     >
       Lead
     </span>
-  );
+  )
 }
 
 const roleStyle: Record<UserRole, string> = {
-  owner: "border-transparent",
-  admin: "border-transparent",
-  advisor: "border-transparent",
-};
+  owner: 'border-transparent',
+  admin: 'border-transparent',
+  advisor: 'border-transparent',
+}
 const roleBg: Record<UserRole, { bg: string; fg: string; label: string }> = {
-  owner: { bg: "var(--color-copper-soft)", fg: "var(--color-copper-dark)", label: "Dueño" },
-  admin: { bg: "var(--color-pine-soft)", fg: "var(--color-pine)", label: "Admin" },
-  advisor: { bg: "var(--color-surface-2)", fg: "var(--color-ink-soft)", label: "Asesor" },
-};
+  owner: {
+    bg: 'var(--color-copper-soft)',
+    fg: 'var(--color-copper-dark)',
+    label: 'Dueño',
+  },
+  admin: {
+    bg: 'var(--color-pine-soft)',
+    fg: 'var(--color-pine)',
+    label: 'Admin',
+  },
+  advisor: {
+    bg: 'var(--color-surface-2)',
+    fg: 'var(--color-ink-soft)',
+    label: 'Asesor',
+  },
+}
 export function RoleBadge({ role }: { role: UserRole }) {
-  const r = roleBg[role];
+  const r = roleBg[role]
   return (
-    <span className={cn("badge", roleStyle[role])} style={{ background: r.bg, color: r.fg }}>
+    <span
+      className={cn('badge', roleStyle[role])}
+      style={{ background: r.bg, color: r.fg }}
+    >
       {r.label}
     </span>
-  );
+  )
 }
 
 export function EmptyState({
@@ -119,16 +144,14 @@ export function EmptyState({
   description,
   action,
 }: {
-  icon?: React.ReactNode;
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
+  icon?: React.ReactNode
+  title: string
+  description?: string
+  action?: React.ReactNode
 }) {
   return (
     <div className="flex flex-col items-center justify-center rounded border border-dashed border-[var(--color-line-strong)] bg-[var(--color-surface)]/50 px-6 py-16 text-center">
-      {icon && (
-        <div className="mb-3 text-[var(--color-ink-faint)]">{icon}</div>
-      )}
+      {icon && <div className="mb-3 text-[var(--color-ink-faint)]">{icon}</div>}
       <h3 className="text-lg font-semibold">{title}</h3>
       {description && (
         <p className="mt-1 max-w-sm text-sm text-[var(--color-ink-soft)]">
@@ -137,7 +160,7 @@ export function EmptyState({
       )}
       {action && <div className="mt-5">{action}</div>}
     </div>
-  );
+  )
 }
 
 export function Stat({
@@ -146,25 +169,27 @@ export function Stat({
   hint,
   accent,
 }: {
-  label: string;
-  value: React.ReactNode;
-  hint?: string;
-  accent?: boolean;
+  label: string
+  value: React.ReactNode
+  hint?: string
+  accent?: boolean
 }) {
   return (
     <Card className="p-5">
       <p className="kicker">{label}</p>
       <p
         className={cn(
-          "tabular mt-3 text-3xl font-semibold leading-none",
-          accent && "text-[var(--color-copper)]",
+          'tabular mt-3 text-3xl font-semibold leading-none',
+          accent && 'text-[var(--color-copper)]',
         )}
       >
         {value}
       </p>
-      {hint && <p className="mt-2 text-xs text-[var(--color-ink-faint)]">{hint}</p>}
+      {hint && (
+        <p className="mt-2 text-xs text-[var(--color-ink-faint)]">{hint}</p>
+      )}
     </Card>
-  );
+  )
 }
 
 export function BackLink({ href, label }: { href: string; label: string }) {
@@ -175,7 +200,7 @@ export function BackLink({ href, label }: { href: string; label: string }) {
     >
       <span aria-hidden>←</span> {label}
     </Link>
-  );
+  )
 }
 
 export function Field({
@@ -184,22 +209,28 @@ export function Field({
   hint,
   info,
 }: {
-  label: string;
-  children: React.ReactNode;
-  hint?: string;
-  info?: string;
+  label: string
+  children: React.ReactNode
+  hint?: string | undefined
+  info?: string | undefined
 }) {
   return (
     <div>
       <label
         className="label"
-        style={info ? { display: "flex", alignItems: "center", gap: "4px" } : undefined}
+        style={
+          info
+            ? { display: 'flex', alignItems: 'center', gap: '4px' }
+            : undefined
+        }
       >
         {label}
         {info && <InfoButton label={label} info={info} />}
       </label>
       {children}
-      {hint && <p className="mt-1 text-xs text-[var(--color-ink-faint)]">{hint}</p>}
+      {hint && (
+        <p className="mt-1 text-xs text-[var(--color-ink-faint)]">{hint}</p>
+      )}
     </div>
-  );
+  )
 }

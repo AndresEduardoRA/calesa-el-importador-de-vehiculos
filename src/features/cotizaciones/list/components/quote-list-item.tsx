@@ -37,14 +37,14 @@ export type QuoteWithLinks = {
   computed_total_usd: number | null
   computed_total_bob: number | null
   computed_total_usd_blue: number | null
-  computed_total_unified?: number | null
-  unified_dollar?: number
+  computed_total_unified?: number | null | undefined
+  unified_dollar?: number | undefined
   participation_guarantee: number | null
-  show_participation_guarantee?: boolean | null
+  show_participation_guarantee?: boolean | null | undefined
   exchange_mode: 'official' | 'blue' | 'both' | null
   show_bob: boolean
-  favorites_count?: number
-  reports_count?: number
+  favorites_count?: number | undefined
+  reports_count: number | null
   constants_snapshot: Record<string, unknown> | null
   import_source: string
   china_snapshot: Record<string, unknown> | null
@@ -63,28 +63,28 @@ export type QuoteWithLinks = {
     lot: string
     year: number | null
     image_url: string | null
-    image_url_2?: string | null
-    image_url_3?: string | null
-    image_url_4?: string | null
-    image_url_5?: string | null
+    image_url_2?: string | null | undefined
+    image_url_3?: string | null | undefined
+    image_url_4?: string | null | undefined
+    image_url_5?: string | null | undefined
     source_url: string | null
-    price?: number | null
+    price?: number | null | undefined
     auction_date: string | null
-    auction_end_at?: string | null
-    yard_time_zone?: string | null
+    auction_end_at?: string | null | undefined
+    yard_time_zone?: string | null | undefined
     // Technical details (optional — only present when query fetches them)
-    color?: string | null
-    mileage?: number | null
-    transmission?: string | null
-    engine_type?: string | null
-    cylinders?: string | null
-    drivetrain?: string | null
-    fuel_type?: string | null
-    primary_damage?: string | null
-    secondary_damage?: string | null
-    has_key?: boolean | null
-    run_and_drive?: boolean | null
-    title_code?: string | null
+    color?: string | null | undefined
+    mileage?: number | null | undefined
+    transmission?: string | null | undefined
+    engine_type?: string | null | undefined
+    cylinders?: string | null | undefined
+    drivetrain?: string | null | undefined
+    fuel_type?: string | null | undefined
+    primary_damage?: string | null | undefined
+    secondary_damage?: string | null | undefined
+    has_key?: boolean | null | undefined
+    run_and_drive?: boolean | null | undefined
+    title_code?: string | null | undefined
   } | null
   lead: { id: string; full_name: string } | null
   creator: { handle: string | null; full_name: string } | null

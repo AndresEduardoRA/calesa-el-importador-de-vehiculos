@@ -10,6 +10,7 @@ import {
   editQuoteComment,
   deleteQuoteComment,
 } from '@/features/cotizaciones/actions'
+import { useConfirm } from '@/components/ui/use-confirm'
 
 type CommentRow = {
   id: string
@@ -27,7 +28,9 @@ type CommentNode = CommentRow & { children: CommentNode[] }
 
 function buildTree(flat: CommentRow[]): CommentNode[] {
   const map = new Map<string, CommentNode>()
-  for (const c of flat) map.set(c.id, { ...c, children: [] })
+  for (const c of flat) {
+    map.set(c.id, { ...c, children: [] })
+  }
   const roots: CommentNode[] = []
   for (const node of map.values()) {
     if (node.parent_id && map.has(node.parent_id)) {
@@ -38,7 +41,9 @@ function buildTree(flat: CommentRow[]): CommentNode[] {
   }
   const sort = (ns: CommentNode[]) => {
     ns.sort((a, b) => a.created_at.localeCompare(b.created_at))
-    for (const n of ns) sort(n.children)
+    for (const n of ns) {
+      sort(n.children)
+    }
   }
   sort(roots)
   return roots
@@ -58,11 +63,14 @@ function CommentItem({
   const [editing, setEditing] = useState(false)
   const [editBody, setEditBody] = useState(node.body)
   const [saving, setSaving] = useState(false)
+  const { confirm, dialog } = useConfirm()
 
   const canEdit = currentUserId === node.user_id || isAdminOrOwner
 
   async function save() {
-    if (!editBody.trim()) return
+    if (!editBody.trim()) {
+      return
+    }
     setSaving(true)
     const res = await editQuoteComment(node.id, editBody)
     setSaving(false)
@@ -74,15 +82,20 @@ function CommentItem({
   }
 
   async function remove() {
-    if (!confirm('¿Eliminar este comentario?')) return
+    if (!(await confirm('¿Eliminar este comentario?'))) {
+      return
+    }
     const res = await deleteQuoteComment(node.id)
-    if (res.error) toast.error(res.error)
+    if (res.error) {
+      toast.error(res.error)
+    }
   }
 
   const authorName = node.author?.full_name ?? node.author?.handle ?? 'Usuario'
 
   return (
     <div className="space-y-1">
+      {dialog}
       <div className="rounded bg-(--color-surface-1) p-3">
         {node.is_deleted ? (
           <p className="text-sm italic text-(--color-ink-faint)">
@@ -189,7 +202,7 @@ export function QuoteComments({
 }: {
   quoteId: string
   currentUserId: string
-  currentUserRole?: string
+  currentUserRole?: string | undefined
 }) {
   const [comments, setComments] = useState<CommentRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -241,7 +254,9 @@ export function QuoteComments({
   }, [quoteId])
 
   async function post() {
-    if (!body.trim()) return
+    if (!body.trim()) {
+      return
+    }
     setPosting(true)
     const res = await addQuoteComment(quoteId, body, replyTo)
     setPosting(false)

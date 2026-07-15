@@ -1,101 +1,119 @@
-"use client";
+'use client'
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
-import { countries as rawCountries } from "country-codes-flags-phone-codes";
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Search } from 'lucide-react'
+import { countries as rawCountries } from 'country-codes-flags-phone-codes'
 
 export type CountryItem = {
-  name: string;
-  code: string; // ISO 3166-1 alpha-2
-  dialCode: string;
-  flag?: string;
-};
+  name: string
+  code: string // ISO 3166-1 alpha-2
+  dialCode: string
+  flag?: string
+}
 
 const COUNTRIES = [...(rawCountries as CountryItem[])].sort((a, b) =>
-  a.name.localeCompare(b.name, "es"),
-);
+  a.name.localeCompare(b.name, 'es'),
+)
 
 function flagEmojiFromCountryCode(code: string) {
-  const clean = code.trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(clean)) return "🏳️";
+  const clean = code.trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(clean)) {
+    return '🏳️'
+  }
   return String.fromCodePoint(
-    ...clean.split("").map((char) => 127397 + char.charCodeAt(0)),
-  );
+    ...clean.split('').map((char) => 127397 + char.charCodeAt(0)),
+  )
 }
 
 /** Splits a phone string into a matched country and the remaining local digits.
  *  Falls back to Bolivia for numbers without a recognizable + prefix. */
-export function parseDialCode(phone: string): { country: CountryItem; local: string } {
-  const defaultCountry = COUNTRIES.find((c) => c.code === "BO") ?? COUNTRIES[0];
-  const normalized = phone.trim();
+export function parseDialCode(phone: string): {
+  country: CountryItem
+  local: string
+} {
+  const defaultCountry = COUNTRIES.find((c) => c.code === 'BO') ?? COUNTRIES[0]!
+  const normalized = phone.trim()
 
-  if (!normalized) return { country: defaultCountry, local: "" };
-  if (!normalized.startsWith("+")) return { country: defaultCountry, local: normalized };
+  if (!normalized) {
+    return { country: defaultCountry, local: '' }
+  }
+  if (!normalized.startsWith('+')) {
+    return { country: defaultCountry, local: normalized }
+  }
 
-  const sorted = [...COUNTRIES].sort((a, b) => b.dialCode.length - a.dialCode.length);
+  const sorted = [...COUNTRIES].sort(
+    (a, b) => b.dialCode.length - a.dialCode.length,
+  )
   for (const c of sorted) {
     if (normalized.startsWith(c.dialCode)) {
-      return { country: c, local: normalized.slice(c.dialCode.length).trimStart() };
+      return {
+        country: c,
+        local: normalized.slice(c.dialCode.length).trimStart(),
+      }
     }
   }
 
-  return { country: defaultCountry, local: normalized };
+  return { country: defaultCountry, local: normalized }
 }
 
 type CountryDialCodeSelectProps = {
-  value: string;
-  onChange: (country: CountryItem) => void;
-  className?: string;
-  disabled?: boolean;
-  placeholder?: string;
-};
+  value: string
+  onChange: (country: CountryItem) => void
+  className?: string
+  disabled?: boolean
+  placeholder?: string
+}
 
 export function CountryDialCodeSelect({
   value,
   onChange,
-  className = "",
+  className = '',
   disabled = false,
-  placeholder = "Buscar país o código",
+  placeholder = 'Buscar país o código',
 }: CountryDialCodeSelectProps) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const rootRef = useRef<HTMLDivElement>(null)
 
   const selectedCountry =
-    COUNTRIES.find((c) => c.code === value) ?? COUNTRIES[0];
+    COUNTRIES.find((c) => c.code === value) ?? COUNTRIES[0]!
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
+        setOpen(false)
       }
     }
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
     }
 
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleEscape);
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleEscape)
 
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, []);
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [])
 
   const filteredCountries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return COUNTRIES;
+    const q = query.trim().toLowerCase()
+    if (!q) {
+      return COUNTRIES
+    }
 
     return COUNTRIES.filter((country) => {
       return (
         country.name.toLowerCase().includes(q) ||
         country.code.toLowerCase().includes(q) ||
         country.dialCode.toLowerCase().includes(q)
-      );
-    });
-  }, [query]);
+      )
+    })
+  }, [query])
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
@@ -137,9 +155,9 @@ export function CountryDialCodeSelect({
                   key={country.code}
                   type="button"
                   onClick={() => {
-                    onChange(country);
-                    setOpen(false);
-                    setQuery("");
+                    onChange(country)
+                    setOpen(false)
+                    setQuery('')
                   }}
                   className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-gray-50 dark:hover:bg-white/5"
                   title={country.name}
@@ -162,5 +180,5 @@ export function CountryDialCodeSelect({
         </div>
       )}
     </div>
-  );
+  )
 }

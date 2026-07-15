@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileClock, Eye, User2, Loader2, Save } from 'lucide-react'
-import { computeQuote } from '@/features/cotizaciones/usa/lib/quote'
-import type { QuoteComputed } from '@/features/cotizaciones/usa/lib/quote'
+import {
+  computeQuote,
+  type QuoteComputed,
+} from '@/features/cotizaciones/usa/lib/quote'
 import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import { buildQuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-export'
 import { useLive } from '@/features/live/components/live-provider'
@@ -100,10 +102,10 @@ export function QuoteWizard({
   settings: AppSettings
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   leads: Pick<LeadSafe, 'id' | 'full_name'>[]
-  prefill?: WizardPrefill
+  prefill?: WizardPrefill | undefined
   asesor?: string
-  currentUserId?: string
-  currentUserRole?: string
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
   exchangeMode: 'official' | 'blue' | 'both'
   showBob: boolean
 }) {
@@ -181,7 +183,9 @@ export function QuoteWizard({
       const q = linkedVehicleId
         ? await getDeliveredQuoteForVehicle(linkedVehicleId)
         : null
-      if (active) setDeliveredQuote(q)
+      if (active) {
+        setDeliveredQuote(q)
+      }
     })()
     return () => {
       active = false
@@ -197,8 +201,12 @@ export function QuoteWizard({
       const pf = buildWizardPrefillFromParams(
         Object.fromEntries(params.entries()),
       )
-      if (pf?.state) setState((prev) => ({ ...prev, ...pf.state }))
-      if (pf?.lead) handleLeadChange({ id: pf.lead.id, name: pf.lead.name })
+      if (pf?.state) {
+        setState((prev) => ({ ...prev, ...pf.state }))
+      }
+      if (pf?.lead) {
+        handleLeadChange({ id: pf.lead.id, name: pf.lead.name })
+      }
       setShowPrevPreview(false)
     },
     [handleLeadChange],
@@ -232,7 +240,7 @@ export function QuoteWizard({
       const year = matched?.year
       nextDpFactor =
         (year ? dstTable.find((e) => e.year === year)?.factor : undefined) ??
-        dstTable[0].factor
+        dstTable[0]!.factor
     }
 
     update({
@@ -679,7 +687,9 @@ export function QuoteWizard({
                     state.ga_percent +
                     (1 + state.ga_percent) *
                       (state.ice_percent + state.iva_percent)
-                  if (T <= 0 || state.gasoline_dp_factor <= 0) return
+                  if (T <= 0 || state.gasoline_dp_factor <= 0) {
+                    return
+                  }
                   const targetCif = (newTotal - computed.computed_policy) / T
                   const cifFixed =
                     state.flete +
@@ -690,7 +700,9 @@ export function QuoteWizard({
                     (targetCif - cifFixed) /
                     (1 + state.sure_percent) /
                     state.gasoline_dp_factor
-                  if (newFobMsrp >= 0) update({ fob_or_msrp: newFobMsrp })
+                  if (newFobMsrp >= 0) {
+                    update({ fob_or_msrp: newFobMsrp })
+                  }
                 }}
                 color="yellow"
               />

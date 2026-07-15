@@ -1,14 +1,17 @@
-import { requireProfile } from "@/features/auth/lib/auth";
-import { Card, RoleBadge } from "@/components/ui/ui";
+import { requireProfile } from '@/features/auth/lib/auth'
+import { Card, RoleBadge } from '@/components/ui/ui'
 import {
   ProfilePersonalForm,
   ProfileSocialForm,
-} from "@/features/perfil/components/profile-form";
-import { updateProfile, updateSocial } from "../../../features/perfil/actions/actions";
-import { getMyTags } from "../../../features/perfil/actions/tag-actions";
-import { MyTagsManager } from "@/features/perfil/components/my-tags-manager";
-import { Tag } from "lucide-react";
+} from '@/features/perfil/components/profile-form'
 import {
+  updateProfile,
+  updateSocial,
+} from '../../../features/perfil/actions/actions'
+import { getMyTags } from '../../../features/perfil/actions/tag-actions'
+import { MyTagsManager } from '@/features/perfil/components/my-tags-manager'
+import {
+  Tag,
   Mail,
   Phone,
   MapPin,
@@ -18,18 +21,18 @@ import {
   Key,
   CheckCircle2,
   ExternalLink,
-} from "lucide-react";
+} from 'lucide-react'
 import {
   FaFacebook,
   FaInstagram,
   FaXTwitter,
   FaYoutube,
   FaTiktok,
-} from "react-icons/fa6";
-import { initials } from "@/lib/utils";
-import type { ReactNode } from "react";
+} from 'react-icons/fa6'
+import { initials } from '@/lib/utils'
+import type { ReactNode } from 'react'
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic'
 
 function SectionCard({ id, children }: { id?: string; children: ReactNode }) {
   return (
@@ -38,7 +41,7 @@ function SectionCard({ id, children }: { id?: string; children: ReactNode }) {
         {children}
       </div>
     </Card>
-  );
+  )
 }
 
 function InfoRow({
@@ -46,9 +49,9 @@ function InfoRow({
   label,
   value,
 }: {
-  icon: ReactNode;
-  label: string;
-  value: ReactNode;
+  icon: ReactNode
+  label: string
+  value: ReactNode
 }) {
   return (
     <div className="flex items-start gap-3 border-b border-(--color-line) py-3.5 last:border-0">
@@ -62,12 +65,14 @@ function InfoRow({
         </div>
       </div>
     </div>
-  );
+  )
 }
 
 function SocialLink({ href, icon }: { href: string | null; icon: ReactNode }) {
-  if (!href) return null;
-  const url = href.startsWith("http") ? href : `https://${href}`;
+  if (!href) {
+    return null
+  }
+  const url = href.startsWith('http') ? href : `https://${href}`
   return (
     <a
       href={url}
@@ -79,12 +84,12 @@ function SocialLink({ href, icon }: { href: string | null; icon: ReactNode }) {
       <span className="flex-1 truncate">{href}</span>
       <ExternalLink size={12} className="shrink-0 opacity-50" />
     </a>
-  );
+  )
 }
 
 export default async function PerfilPage() {
-  const profile = await requireProfile();
-  const myTags = await getMyTags();
+  const profile = await requireProfile()
+  const myTags = await getMyTags()
 
   const hasSocials =
     profile.social_fb ||
@@ -93,13 +98,12 @@ export default async function PerfilPage() {
     profile.social_wa ||
     profile.social_yt ||
     profile.social_tiktok ||
-    profile.website;
+    profile.website
 
   return (
     <div className="space-y-6">
       {/* ── Main Grid ── */}
       <div className="grid gap-6 lg:grid-cols-3">
-
         {/* Left column (col-span-2) */}
         <div className="space-y-6 lg:col-span-2">
           {/* Personal Info */}
@@ -212,7 +216,7 @@ export default async function PerfilPage() {
                   value={
                     <a
                       href={
-                        profile.website.startsWith("http")
+                        profile.website.startsWith('http')
                           ? profile.website
                           : `https://${profile.website}`
                       }
@@ -246,8 +250,8 @@ export default async function PerfilPage() {
                 icon={<Calendar size={14} />}
                 label="Miembro desde"
                 value={new Date(profile.created_at).toLocaleDateString(
-                  "es-BO",
-                  { year: "numeric", month: "long", day: "numeric" },
+                  'es-BO',
+                  { year: 'numeric', month: 'long', day: 'numeric' },
                 )}
               />
               <InfoRow
@@ -271,11 +275,12 @@ export default async function PerfilPage() {
         </h2>
         <Card className="p-6">
           <p className="mb-4 text-sm text-(--color-ink-soft)">
-            Las etiquetas son personales: solo tú las ves y puedes asignarlas a tus leads.
+            Las etiquetas son personales: solo tú las ves y puedes asignarlas a
+            tus leads.
           </p>
           <MyTagsManager initialTags={myTags} />
         </Card>
       </section>
     </div>
-  );
+  )
 }

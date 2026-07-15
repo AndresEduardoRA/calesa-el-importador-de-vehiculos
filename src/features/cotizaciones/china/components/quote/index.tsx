@@ -1,7 +1,7 @@
-"use client";
+'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   ChevronDown,
   ChevronLeft,
@@ -19,93 +19,93 @@ import {
   User,
   UserCheck,
   X,
-} from "lucide-react";
-import { cn, fmtUsd, fmtBob } from "@/lib/utils";
-import { useLive } from "@/features/live/components/live-provider";
-import { Modal } from "@/components/ui/modal";
-import { XCell } from "@/features/cotizaciones/components/x-cell";
-import { LeadCombobox } from "@/features/cotizaciones/components/lead-combobox";
-import { DP_BY_YEAR_CHINA } from "@/features/cotizaciones/const";
-import { ChinaTransportModal } from "@/features/cotizaciones/china/components/quote/transport-modal";
-import { ChinaCommissionModal } from "@/features/cotizaciones/china/components/quote/commission-modal";
-import { TaxModal } from "@/features/cotizaciones/components/tax-modal";
-import { ChinaQuoteExportCard } from "@/features/cotizaciones/china/components/quote/client-quote-result-image";
-import { CatalogVehicleModal } from "@/features/cotizaciones/china/components/quote/catalog-vehicle-modal";
+} from 'lucide-react'
+import { cn, fmtUsd, fmtBob } from '@/lib/utils'
+import { useLive } from '@/features/live/components/live-provider'
+import { Modal } from '@/components/ui/modal'
+import { XCell } from '@/features/cotizaciones/components/x-cell'
+import { LeadCombobox } from '@/features/cotizaciones/components/lead-combobox'
+import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/const'
+import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
+import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
+import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
+import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
+import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
 import {
   computeChinaQuote,
   defaultChinaInputs,
   buildChinaExportData,
   type ChinaInputs,
-} from "@/features/cotizaciones/china/lib/quote";
-import { saveChinaQuote } from "@/features/cotizaciones/china/actions";
+} from '@/features/cotizaciones/china/lib/quote'
+import { saveChinaQuote } from '@/features/cotizaciones/china/actions'
 import type {
   AppSettings,
   CatalogCategory,
   CatalogVehicle,
   CatalogVehicleImage,
-} from "@/types/database";
+} from '@/types/database'
 
 export type CatalogVehicleCard = CatalogVehicle & {
-  images: Pick<CatalogVehicleImage, "url">[];
-};
-
-export interface ChinaPrefill {
-  catalog_vehicle_id?: string | null;
-  title?: string;
-  purchase_china?: number;
-  transport?: number;
-  blue_dollar?: number;
-  official_dollar?: number;
-  lead?: { id: string; name: string } | null;
+  images: Pick<CatalogVehicleImage, 'url'>[]
 }
 
-type ChinaKind = "preliminary" | "final";
+export interface ChinaPrefill {
+  catalog_vehicle_id: string | null
+  title?: string | undefined
+  purchase_china?: number | undefined
+  transport?: number | undefined
+  blue_dollar?: number | undefined
+  official_dollar?: number | undefined
+  lead?: { id: string; name: string } | null | undefined
+}
+
+type ChinaKind = 'preliminary' | 'final'
 
 type ChinaState = ChinaInputs & {
-  title: string;
-  catalog_vehicle_id: string | null;
-  kind: ChinaKind;
+  title: string
+  catalog_vehicle_id: string | null
+  kind: ChinaKind
   /** Precio negociado: cuando está desvinculado reemplaza al MSRP en el cálculo. */
-  negotiated_price: number;
+  negotiated_price: number
   /** true = sincronizado con el MSRP de tabla (`fob_or_msrp`). */
-  negotiated_linked: boolean;
-};
+  negotiated_linked: boolean
+}
 
-type SelectedLead = { id: string; name: string } | null;
+type SelectedLead = { id: string; name: string } | null
 
 export function ChinaQuoteWizard({
   settings,
   categories,
   vehicles,
   prefill,
-  asesor = "—",
+  asesor = '—',
   canManageCatalog = false,
   exchangeMode,
   showBob,
 }: {
-  settings: AppSettings;
-  categories: CatalogCategory[];
-  vehicles: CatalogVehicleCard[];
-  prefill?: ChinaPrefill;
-  asesor?: string;
-  canManageCatalog?: boolean;
-  exchangeMode: "official" | "blue" | "both";
-  showBob: boolean;
+  settings: AppSettings
+  categories: CatalogCategory[]
+  vehicles: CatalogVehicleCard[]
+  prefill?: ChinaPrefill | undefined
+  asesor?: string
+  canManageCatalog?: boolean
+  exchangeMode: 'official' | 'blue' | 'both'
+  showBob: boolean
 }) {
-  const defaults = useMemo(() => defaultChinaInputs(settings), [settings]);
-  const live = useLive();
+  const defaults = useMemo(() => defaultChinaInputs(settings), [settings])
+  const live = useLive()
 
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
 
   // Tab preventa/final reflejada en ?tab= (persiste al recargar).
   const initialKind: ChinaKind =
-    searchParams.get("tab") === "final" ? "final" : "preliminary";
+    searchParams.get('tab') === 'final' ? 'final' : 'preliminary'
 
   const [state, setState] = useState<ChinaState>(() => ({
     ...defaults,
-    title: prefill?.title ?? "",
+    title: prefill?.title ?? '',
     catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
     kind: initialKind,
     fob_or_msrp: prefill?.purchase_china ?? 0,
@@ -114,34 +114,34 @@ export function ChinaQuoteWizard({
     transport: prefill?.transport ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
-  }));
+  }))
 
   const update = useCallback(
     (u: Partial<ChinaState>) => setState((prev) => ({ ...prev, ...u })),
     [],
-  );
+  )
 
   // Cambia preventa/final y lo refleja en la URL (?tab=).
   const setKind = useCallback(
     (kind: ChinaKind) => {
-      update({ kind });
-      const params = new URLSearchParams(Array.from(searchParams.entries()));
-      params.set("tab", kind === "final" ? "final" : "preventa");
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      update({ kind })
+      const params = new URLSearchParams(Array.from(searchParams.entries()))
+      params.set('tab', kind === 'final' ? 'final' : 'preventa')
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false })
     },
     [update, searchParams, pathname, router],
-  );
+  )
 
   // Compra usada en el cálculo: el MSRP de tabla mientras está sincronizado, o
   // el precio negociado una vez desvinculado.
   const effectivePurchase = state.negotiated_linked
     ? state.fob_or_msrp
-    : state.negotiated_price;
+    : state.negotiated_price
 
   const computed = useMemo(
     () => computeChinaQuote({ ...state, fob_or_msrp: effectivePurchase }),
     [state, effectivePurchase],
-  );
+  )
 
   // Escribe la compra: si está sincronizada, mantiene MSRP y negociado en par;
   // si está desvinculada, solo actualiza el negociado.
@@ -153,32 +153,32 @@ export function ChinaQuoteWizard({
           : { ...prev, negotiated_price: v },
       ),
     [],
-  );
+  )
 
   const [selectedLead, setSelectedLead] = useState<SelectedLead>(
     prefill?.lead ?? null,
-  );
+  )
 
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
-  const [clientModalOpen, setClientModalOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [transportHelpOpen, setTransportHelpOpen] = useState(false);
-  const [commissionHelpOpen, setCommissionHelpOpen] = useState(false);
-  const [taxHelpOpen, setTaxHelpOpen] = useState(false);
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [showPreview, setShowPreview] = useState(false)
+  const [clientModalOpen, setClientModalOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [transportHelpOpen, setTransportHelpOpen] = useState(false)
+  const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
+  const [taxHelpOpen, setTaxHelpOpen] = useState(false)
   const [vehicleModal, setVehicleModal] = useState<{
-    open: boolean;
-    vehicle: CatalogVehicle | null;
-  }>({ open: false, vehicle: null });
+    open: boolean
+    vehicle: CatalogVehicle | null
+  }>({ open: false, vehicle: null })
 
   const activeVehicles = useMemo(
     () => vehicles.filter((v) => v.is_active),
     [vehicles],
-  );
+  )
   const selectedVehicle = state.catalog_vehicle_id
     ? (activeVehicles.find((v) => v.id === state.catalog_vehicle_id) ?? null)
-    : null;
+    : null
 
   // Al elegir un vehículo del catálogo: prellena título + compra + id (editable).
   const selectCatalogVehicle = useCallback(
@@ -189,47 +189,47 @@ export function ChinaQuoteWizard({
         fob_or_msrp: v.purchase_price_china ?? 0,
         negotiated_price: v.purchase_price_china ?? 0,
         negotiated_linked: true,
-      });
+      })
     },
     [update],
-  );
+  )
 
   // ── Logo para la vista previa ───────────────────────────────────────────
-  const [logoBase64, setLogoBase64] = useState<string | null>(null);
+  const [logoBase64, setLogoBase64] = useState<string | null>(null)
   useEffect(() => {
-    fetch("/img/logo-text.png")
+    fetch('/img/logo-text.png')
       .then((r) => r.blob())
       .then((blob) => {
-        const reader = new FileReader();
-        reader.onloadend = () => setLogoBase64(reader.result as string);
-        reader.readAsDataURL(blob);
+        const reader = new FileReader()
+        reader.onloadend = () => setLogoBase64(reader.result as string)
+        reader.readAsDataURL(blob)
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {})
+  }, [])
 
   const exportData = buildChinaExportData({
-    quoteId: "preview",
-    date: new Date().toLocaleDateString("es-BO", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
+    quoteId: 'preview',
+    date: new Date().toLocaleDateString('es-BO', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
     }),
-    title: (state.title || "‎").toUpperCase(),
+    title: (state.title || '‎').toUpperCase(),
     asesor,
     snapshot: computed.snapshot as unknown as Record<string, unknown>,
     exchangeMode,
     showBob,
     hideCurrency: live,
-  });
+  })
 
   async function handleSave() {
     if (effectivePurchase <= 0) {
-      setSaveError("Ingresa el precio de compra China.");
-      return;
+      setSaveError('Ingresa el precio de compra China.')
+      return
     }
-    setSaving(true);
-    setSaveError(null);
+    setSaving(true)
+    setSaveError(null)
     // Extrae solo los inputs del motor (descarta title/catalog_vehicle_id/kind
     // y los campos de precio negociado, que no son inputs del motor).
     const {
@@ -239,12 +239,12 @@ export function ChinaQuoteWizard({
       negotiated_price: _np,
       negotiated_linked: _nl,
       ...inputs
-    } = state;
-    void _t;
-    void _c;
-    void _k;
-    void _np;
-    void _nl;
+    } = state
+    void _t
+    void _c
+    void _k
+    void _np
+    void _nl
     // Usa la compra efectiva (negociado si está desvinculado) en el cálculo.
     await saveChinaQuote(
       { ...inputs, fob_or_msrp: effectivePurchase },
@@ -259,10 +259,14 @@ export function ChinaQuoteWizard({
     ).catch((e: unknown) => {
       // redirect() lanza este error a propósito — debe seguir burbujeando para
       // que Next.js complete la navegación (ver AppRouter's unhandledrejection).
-      if (e instanceof Error && e.message === "NEXT_REDIRECT") throw e;
-      if (e instanceof Error) setSaveError(e.message);
-    });
-    setSaving(false);
+      if (e instanceof Error && e.message === 'NEXT_REDIRECT') {
+        throw e
+      }
+      if (e instanceof Error) {
+        setSaveError(e.message)
+      }
+    })
+    setSaving(false)
   }
 
   // ── Config avanzada modificada ──────────────────────────────────────────
@@ -276,7 +280,7 @@ export function ChinaQuoteWizard({
     state.policy_agencia !== defaults.policy_agencia ||
     state.policy_gas_and_sao !== defaults.policy_gas_and_sao ||
     state.policy_sales_invoice !== defaults.policy_sales_invoice ||
-    state.policy_storage !== defaults.policy_storage;
+    state.policy_storage !== defaults.policy_storage
 
   function resetAdvanced() {
     update({
@@ -293,11 +297,11 @@ export function ChinaQuoteWizard({
       policy_gas_and_sao: defaults.policy_gas_and_sao,
       policy_sales_invoice: defaults.policy_sales_invoice,
       policy_storage: defaults.policy_storage,
-    });
+    })
   }
 
   const taxBaseAfterGa =
-    computed.poliza.computed_cif + computed.poliza.computed_tax_ga;
+    computed.poliza.computed_cif + computed.poliza.computed_tax_ga
 
   return (
     <div className="space-y-4">
@@ -319,7 +323,7 @@ export function ChinaQuoteWizard({
           }
           kind={state.kind}
           onToggleKind={() =>
-            setKind(state.kind === "preliminary" ? "final" : "preliminary")
+            setKind(state.kind === 'preliminary' ? 'final' : 'preliminary')
           }
           selectedLead={selectedLead}
           onOpenClient={() => setClientModalOpen(true)}
@@ -336,11 +340,11 @@ export function ChinaQuoteWizard({
                 // const showOfficial = mode === "official" || mode === "both";
                 // const showBlue = mode === "blue" || mode === "both";
                 // const cols = showOfficial && showBlue ? "grid-cols-2" : "grid-cols-1";
-                const cols = "grid-cols-2";
+                const cols = 'grid-cols-2'
                 return (
                   <div className={`grid ${cols} gap-3`}>
                     <XCell
-                      label={live ? "Dólar oficial" : "Dólar oficial (Bs)"}
+                      label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                       value={state.official_dollar}
                       onChange={(v) => update({ official_dollar: v })}
                       defaultValue={defaults.official_dollar}
@@ -349,7 +353,7 @@ export function ChinaQuoteWizard({
                       color="yellow"
                     />
                     <XCell
-                      label={live ? "Dólar paralelo" : "Dólar paralelo (Bs)"}
+                      label={live ? 'Dólar paralelo' : 'Dólar paralelo (Bs)'}
                       value={state.blue_dollar}
                       onChange={(v) => update({ blue_dollar: v })}
                       defaultValue={defaults.blue_dollar}
@@ -358,11 +362,11 @@ export function ChinaQuoteWizard({
                       color="yellow"
                     />
                   </div>
-                );
+                )
               })()}
 
               <XCell
-                label={live ? "PRECIO BASE" : "VALOR TABLA MSRP"}
+                label={live ? 'PRECIO BASE' : 'VALOR TABLA MSRP'}
                 value={state.fob_or_msrp}
                 onChange={(v) =>
                   update({
@@ -392,10 +396,10 @@ export function ChinaQuoteWizard({
                           type="button"
                           onClick={() => update({ gasoline_dp_factor: factor })}
                           className={cn(
-                            "rounded border px-2 py-0.5 text-xs transition-colors",
+                            'rounded border px-2 py-0.5 text-xs transition-colors',
                             state.gasoline_dp_factor === factor
-                              ? "border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)"
-                              : "border-(--color-line) hover:border-(--color-copper)/50",
+                              ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
+                              : 'border-(--color-line) hover:border-(--color-copper)/50',
                           )}
                           title={`Factor ${factor}`}
                         >
@@ -404,7 +408,7 @@ export function ChinaQuoteWizard({
                       ))}
                     </div>
                   </div>
-                );
+                )
                 return live ? (
                   <details className="rounded-md border border-(--color-line) px-3 py-2">
                     <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
@@ -414,7 +418,7 @@ export function ChinaQuoteWizard({
                   </details>
                 ) : (
                   dpBlock
-                );
+                )
               })()}
             </div>
 
@@ -474,8 +478,10 @@ export function ChinaQuoteWizard({
               onChange={(v) => {
                 // Base del %: compra China + documentos de exportación.
                 // Editar el total recalcula el % (bilateral).
-                const base = effectivePurchase + state.export_docs;
-                if (base > 0) update({ transfer_percent: v / base });
+                const base = effectivePurchase + state.export_docs
+                if (base > 0) {
+                  update({ transfer_percent: v / base })
+                }
               }}
               defaultValue={
                 (effectivePurchase + state.export_docs) *
@@ -534,20 +540,21 @@ export function ChinaQuoteWizard({
                 const T =
                   state.ga_percent +
                   (1 + state.ga_percent) *
-                    (state.ice_percent + state.iva_percent);
-                if (T <= 0 || state.gasoline_dp_factor <= 0) return;
+                    (state.ice_percent + state.iva_percent)
+                if (T <= 0 || state.gasoline_dp_factor <= 0) {
+                  return
+                }
                 const targetCif =
-                  (newTotal - computed.poliza.computed_policy) / T;
+                  (newTotal - computed.poliza.computed_policy) / T
                 const cifFixed =
-                  state.flete +
-                  state.gto_pto +
-                  state.gto_garage +
-                  state.utility;
+                  state.flete + state.gto_pto + state.gto_garage + state.utility
                 const newFob =
                   (targetCif - cifFixed) /
                   (1 + state.sure_percent) /
-                  state.gasoline_dp_factor;
-                if (newFob >= 0) setPurchase(newFob);
+                  state.gasoline_dp_factor
+                if (newFob >= 0) {
+                  setPurchase(newFob)
+                }
               }}
               color="yellow"
             />
@@ -665,16 +672,18 @@ export function ChinaQuoteWizard({
         <LeadCombobox
           value={selectedLead}
           onChange={(lead) => {
-            setSelectedLead(lead);
-            if (lead) setClientModalOpen(false);
+            setSelectedLead(lead)
+            if (lead) {
+              setClientModalOpen(false)
+            }
           }}
         />
         {selectedLead && (
           <button
             type="button"
             onClick={() => {
-              setSelectedLead(null);
-              setClientModalOpen(false);
+              setSelectedLead(null)
+              setClientModalOpen(false)
             }}
             className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
           >
@@ -690,15 +699,15 @@ export function ChinaQuoteWizard({
         categories={categories.filter((c) => c.is_active)}
         vehicles={activeVehicles}
         onPick={(v) => {
-          selectCatalogVehicle(v);
-          setPickerOpen(false);
+          selectCatalogVehicle(v)
+          setPickerOpen(false)
         }}
       />
 
       {/* ── Modal CRUD de catálogo (admin/owner) ────────────────────────── */}
       {canManageCatalog && vehicleModal.open && (
         <CatalogVehicleModal
-          key={vehicleModal.vehicle?.id ?? "new"}
+          key={vehicleModal.vehicle?.id ?? 'new'}
           open
           onClose={() => setVehicleModal({ open: false, vehicle: null })}
           categories={categories}
@@ -741,7 +750,7 @@ export function ChinaQuoteWizard({
         onSelectIce={(v) => update({ ice_percent: v })}
       />
     </div>
-  );
+  )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -765,44 +774,48 @@ function CatalogTitleInput({
   onOpenClient,
   onShowPreview,
 }: {
-  title: string;
-  onTitleChange: (t: string) => void;
-  vehicles: CatalogVehicle[];
-  selectedVehicle: CatalogVehicle | null;
-  onSelectVehicle: (v: CatalogVehicle) => void;
-  onUnlink: () => void;
-  onBrowse: () => void;
-  canManageCatalog: boolean;
-  onCreate: () => void;
-  onEdit: () => void;
-  kind: ChinaKind;
-  onToggleKind: () => void;
-  selectedLead: SelectedLead;
-  onOpenClient: () => void;
-  onShowPreview: () => void;
+  title: string
+  onTitleChange: (t: string) => void
+  vehicles: CatalogVehicle[]
+  selectedVehicle: CatalogVehicle | null
+  onSelectVehicle: (v: CatalogVehicle) => void
+  onUnlink: () => void
+  onBrowse: () => void
+  canManageCatalog: boolean
+  onCreate: () => void
+  onEdit: () => void
+  kind: ChinaKind
+  onToggleKind: () => void
+  selectedLead: SelectedLead
+  onOpenClient: () => void
+  onShowPreview: () => void
 }) {
-  const [open, setOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const live = useLive();
+  const [open, setOpen] = useState(false)
+  const dropdownRef = useRef<HTMLDivElement>(null)
+  const live = useLive()
 
-  const q = title.trim().toLowerCase();
+  const q = title.trim().toLowerCase()
   const results = useMemo(() => {
-    if (q.length < 2) return [];
+    if (q.length < 2) {
+      return []
+    }
     return vehicles
       .filter(
         (v) =>
           v.description.toLowerCase().includes(q) ||
-          (v.model ?? "").toLowerCase().includes(q),
+          (v.model ?? '').toLowerCase().includes(q),
       )
-      .slice(0, 8);
-  }, [q, vehicles]);
+      .slice(0, 8)
+  }, [q, vehicles])
 
-  const hasValue = title.length > 0;
-  const showDropdown = open && !selectedVehicle && q.length >= 2;
+  const hasValue = title.length > 0
+  const showDropdown = open && !selectedVehicle && q.length >= 2
 
   function handleBlur(e: React.FocusEvent) {
-    if (dropdownRef.current?.contains(e.relatedTarget as Node)) return;
-    setOpen(false);
+    if (dropdownRef.current?.contains(e.relatedTarget as Node)) {
+      return
+    }
+    setOpen(false)
   }
 
   return (
@@ -814,19 +827,19 @@ function CatalogTitleInput({
             type="button"
             onClick={onToggleKind}
             className={cn(
-              "mr-auto flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-              kind === "preliminary"
-                ? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400"
-                : "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400",
+              'mr-auto flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+              kind === 'preliminary'
+                ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400'
+                : 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400',
             )}
           >
             <span
               className={cn(
-                "h-2 w-2 rounded-full",
-                kind === "preliminary" ? "bg-blue-500" : "bg-green-500",
+                'h-2 w-2 rounded-full',
+                kind === 'preliminary' ? 'bg-blue-500' : 'bg-green-500',
               )}
             />
-            <span>{kind === "preliminary" ? "Preventa" : "Final"}</span>
+            <span>{kind === 'preliminary' ? 'Preventa' : 'Final'}</span>
           </button>
         )}
 
@@ -836,15 +849,15 @@ function CatalogTitleInput({
             type="button"
             onClick={onOpenClient}
             className={cn(
-              "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+              'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
               selectedLead
-                ? "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400"
-                : "border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400",
+                ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
+                : 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
             )}
           >
             {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
             <span className="max-w-35 truncate">
-              {selectedLead ? selectedLead.name : "Sin cliente"}
+              {selectedLead ? selectedLead.name : 'Sin cliente'}
             </span>
           </button>
         )}
@@ -880,19 +893,19 @@ function CatalogTitleInput({
       <div className="relative">
         <div
           className={cn(
-            "group relative flex h-11 w-full items-center rounded-md border transition-colors",
-            "border-blue-300/70 bg-blue-50 hover:bg-blue-100",
-            "dark:border-blue-700/50 dark:bg-blue-900/25 dark:hover:bg-blue-900/35",
-            "hover:border-(--color-copper) focus-within:border-(--color-copper)",
-            "focus-within:ring-1 focus-within:ring-(--color-copper)",
+            'group relative flex h-11 w-full items-center rounded-md border transition-colors',
+            'border-blue-300/70 bg-blue-50 hover:bg-blue-100',
+            'dark:border-blue-700/50 dark:bg-blue-900/25 dark:hover:bg-blue-900/35',
+            'hover:border-(--color-copper) focus-within:border-(--color-copper)',
+            'focus-within:ring-1 focus-within:ring-(--color-copper)',
           )}
         >
           <span
             className={cn(
-              "pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out",
+              'pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out',
               hasValue
-                ? "top-0 max-w-[88%] -translate-y-1/2 bg-(--color-surface) px-1 text-[11px] font-medium text-(--color-copper)"
-                : "top-1/2 max-w-[58%] -translate-y-1/2 translate-x-6 text-sm text-(--color-ink-soft)",
+                ? 'top-0 max-w-[88%] -translate-y-1/2 bg-(--color-surface) px-1 text-[11px] font-medium text-(--color-copper)'
+                : 'top-1/2 max-w-[58%] -translate-y-1/2 translate-x-6 text-sm text-(--color-ink-soft)',
             )}
           >
             Título / buscar en catálogo
@@ -904,11 +917,11 @@ function CatalogTitleInput({
           <input
             type="text"
             className="h-full w-full rounded-md bg-transparent px-2 text-sm font-medium outline-none"
-            placeholder={hasValue ? "Ej. BYD Song Plus, Toyota…" : ""}
+            placeholder={hasValue ? 'Ej. BYD Song Plus, Toyota…' : ''}
             value={title}
             onChange={(e) => {
-              onTitleChange(e.target.value);
-              setOpen(true);
+              onTitleChange(e.target.value)
+              setOpen(true)
             }}
             onFocus={() => setOpen(true)}
             onBlur={handleBlur}
@@ -948,8 +961,8 @@ function CatalogTitleInput({
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        onSelectVehicle(v);
-                        setOpen(false);
+                        onSelectVehicle(v)
+                        setOpen(false)
                       }}
                       className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-(--color-surface-2)"
                     >
@@ -959,7 +972,7 @@ function CatalogTitleInput({
                       <span className="shrink-0 text-xs text-(--color-ink-soft)">
                         {v.purchase_price_china != null
                           ? fmtUsd(v.purchase_price_china)
-                          : "—"}
+                          : '—'}
                       </span>
                     </button>
                   </li>
@@ -975,8 +988,8 @@ function CatalogTitleInput({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      onCreate();
-                      setOpen(false);
+                      onCreate()
+                      setOpen(false)
                     }}
                     className="btn btn-ghost btn-sm gap-1.5"
                   >
@@ -995,7 +1008,7 @@ function CatalogTitleInput({
         </p>
       )}
     </div>
-  );
+  )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1009,40 +1022,40 @@ function CatalogPickerModal({
   vehicles,
   onPick,
 }: {
-  open: boolean;
-  onClose: () => void;
-  categories: CatalogCategory[];
-  vehicles: CatalogVehicleCard[];
-  onPick: (v: CatalogVehicle) => void;
+  open: boolean
+  onClose: () => void
+  categories: CatalogCategory[]
+  vehicles: CatalogVehicleCard[]
+  onPick: (v: CatalogVehicle) => void
 }) {
-  const PAGE_SIZE = 8;
-  const [categoryId, setCategoryId] = useState<string>(categories[0]?.id ?? "");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 8
+  const [categoryId, setCategoryId] = useState<string>(categories[0]?.id ?? '')
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
 
-  const q = query.trim().toLowerCase();
-  const searching = q.length > 0;
+  const q = query.trim().toLowerCase()
+  const searching = q.length > 0
 
   // Con búsqueda: filtra en todo el catálogo. Sin búsqueda: por categoría.
   const items = vehicles
     .filter((v) =>
       searching
         ? v.description.toLowerCase().includes(q) ||
-          (v.model ?? "").toLowerCase().includes(q)
+          (v.model ?? '').toLowerCase().includes(q)
         : v.category_id === categoryId,
     )
     .sort(
       (a, b) =>
         a.sort_order - b.sort_order ||
         a.description.localeCompare(b.description),
-    );
+    )
 
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
   const pageItems = items.slice(
     safePage * PAGE_SIZE,
     safePage * PAGE_SIZE + PAGE_SIZE,
-  );
+  )
 
   return (
     <Modal open={open} onClose={onClose} title="Examinar catálogo" size="lg">
@@ -1055,8 +1068,8 @@ function CatalogPickerModal({
           <input
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(0);
+              setQuery(e.target.value)
+              setPage(0)
             }}
             placeholder="Buscar en todo el catálogo…"
             className="input w-full pl-9 text-sm"
@@ -1064,7 +1077,7 @@ function CatalogPickerModal({
         </div>
 
         <div
-          className={cn("flex flex-wrap gap-1.5", searching && "opacity-50")}
+          className={cn('flex flex-wrap gap-1.5', searching && 'opacity-50')}
         >
           {categories.map((c) => (
             <button
@@ -1072,14 +1085,14 @@ function CatalogPickerModal({
               type="button"
               disabled={searching}
               onClick={() => {
-                setCategoryId(c.id);
-                setPage(0);
+                setCategoryId(c.id)
+                setPage(0)
               }}
               className={cn(
-                "rounded-full border px-3 py-1 text-sm transition-colors",
+                'rounded-full border px-3 py-1 text-sm transition-colors',
                 c.id === categoryId && !searching
-                  ? "border-(--color-copper) bg-(--color-copper) text-white"
-                  : "border-(--color-line) hover:border-(--color-copper)/60",
+                  ? 'border-(--color-copper) bg-(--color-copper) text-white'
+                  : 'border-(--color-line) hover:border-(--color-copper)/60',
               )}
             >
               {c.name}
@@ -1120,14 +1133,14 @@ function CatalogPickerModal({
                   </span>
                   {v.condition && (
                     <span className="text-xs text-(--color-ink-faint)">
-                      {v.condition === "new" ? "Nuevo" : "Usado"}
+                      {v.condition === 'new' ? 'Nuevo' : 'Usado'}
                     </span>
                   )}
                 </span>
                 <span className="shrink-0 text-sm text-(--color-ink-soft)">
                   {v.purchase_price_china != null
                     ? fmtUsd(v.purchase_price_china)
-                    : "—"}
+                    : '—'}
                 </span>
               </span>
             </button>
@@ -1135,8 +1148,8 @@ function CatalogPickerModal({
           {items.length === 0 && categories.length > 0 && (
             <p className="text-sm text-(--color-ink-faint)">
               {searching
-                ? "Sin coincidencias en el catálogo."
-                : "Sin vehículos en esta categoría."}
+                ? 'Sin coincidencias en el catálogo.'
+                : 'Sin vehículos en esta categoría.'}
             </p>
           )}
         </div>
@@ -1146,7 +1159,7 @@ function CatalogPickerModal({
           <div className="flex items-center justify-between border-t border-(--color-line) pt-3">
             <span className="text-xs text-(--color-ink-faint)">
               {safePage * PAGE_SIZE + 1}–
-              {Math.min(safePage * PAGE_SIZE + PAGE_SIZE, items.length)} de{" "}
+              {Math.min(safePage * PAGE_SIZE + PAGE_SIZE, items.length)} de{' '}
               {items.length}
             </span>
             <div className="flex items-center gap-1">
@@ -1174,7 +1187,7 @@ function CatalogPickerModal({
         )}
       </div>
     </Modal>
-  );
+  )
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1185,10 +1198,10 @@ function ChinaTotalCard({
   totalUsd,
   totalBob,
 }: {
-  totalUsd: number;
-  totalBob: number;
+  totalUsd: number
+  totalBob: number
 }) {
-  const live = useLive();
+  const live = useLive()
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
       <div className="flex items-center justify-between">
@@ -1202,7 +1215,7 @@ function ChinaTotalCard({
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            {live ? "Aprox." : "Aprox. Bs"}
+            {live ? 'Aprox.' : 'Aprox. Bs'}
           </p>
           <p className="mt-1 text-lg font-medium tabular-nums">
             {fmtBob(totalBob, live)}
@@ -1210,7 +1223,7 @@ function ChinaTotalCard({
         </div>
       </div>
     </div>
-  );
+  )
 }
 
 function AdvancedChinaConfig({
@@ -1222,15 +1235,15 @@ function AdvancedChinaConfig({
   modified,
   onReset,
 }: {
-  state: ChinaState;
-  defaults: ChinaInputs;
-  update: (u: Partial<ChinaState>) => void;
-  cif: number;
-  policyTotal: number;
-  modified: boolean;
-  onReset: () => void;
+  state: ChinaState
+  defaults: ChinaInputs
+  update: (u: Partial<ChinaState>) => void
+  cif: number
+  policyTotal: number
+  modified: boolean
+  onReset: () => void
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false)
 
   return (
     <div className="card overflow-hidden">
@@ -1355,5 +1368,5 @@ function AdvancedChinaConfig({
         </div>
       )}
     </div>
-  );
+  )
 }

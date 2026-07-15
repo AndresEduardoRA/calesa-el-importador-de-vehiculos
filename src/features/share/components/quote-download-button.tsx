@@ -1,13 +1,15 @@
-"use client";
+'use client'
 
-import { useState, useRef, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
-import { Download, Loader2 } from "lucide-react";
-import { toPng } from "html-to-image";
-import { QuoteExportCard } from "@/features/cotizaciones/usa/components/quote/client-quote-result-image";
-import type { QuoteExportData } from "@/features/cotizaciones/usa/components/quote/client-quote-result-image";
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
+import { Download, Loader2 } from 'lucide-react'
+import { toPng } from 'html-to-image'
+import {
+  QuoteExportCard,
+  type QuoteExportData,
+} from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 
-export type { QuoteExportData };
+export type { QuoteExportData }
 
 /**
  * Renders a download button that captures a React component as a PNG.
@@ -19,51 +21,54 @@ export function QuoteDownloadButton({
   data,
   template: Template = QuoteExportCard,
 }: {
-  data: QuoteExportData;
-  template?: React.ComponentType<{ data: QuoteExportData }>;
+  data: QuoteExportData
+  template?: React.ComponentType<{ data: QuoteExportData }>
 }) {
-  const [showPortal, setShowPortal] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [logoBase64, setLogoBase64] = useState<string | null>(null);
-  const exportRef = useRef<HTMLDivElement>(null);
+  const [showPortal, setShowPortal] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [logoBase64, setLogoBase64] = useState<string | null>(null)
+  const exportRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    fetch("/img/logo-text.png")
-      .then((r) => r.blob()
-      .then((blob) => {
-        const reader = new FileReader();
-        reader.onloadend = () => setLogoBase64(reader.result as string);
-        reader.readAsDataURL(blob);
-      }));
-  }, []);
+    fetch('/img/logo-text.png').then((r) =>
+      r.blob().then((blob) => {
+        const reader = new FileReader()
+        reader.onloadend = () => setLogoBase64(reader.result as string)
+        reader.readAsDataURL(blob)
+      }),
+    )
+  }, [])
 
   const handleClick = useCallback(() => {
-    if (busy) return;
-    setShowPortal(true);
-  }, [busy]);
+    if (busy) {
+      return
+    }
+    setShowPortal(true)
+  }, [busy])
 
   useEffect(() => {
-    if (!showPortal) return;
+    if (!showPortal) {
+      return
+    }
 
     // Two rAFs: first ensures React has committed the portal to the DOM,
     // second ensures the browser has laid out and painted the node.
-    let raf1: number;
-    let raf2: number;
+    let raf2: number
 
-    raf1 = requestAnimationFrame(() => {
+    const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        const node = exportRef.current;
+        const node = exportRef.current
         if (!node || node.scrollWidth === 0 || node.scrollHeight === 0) {
-          setShowPortal(false);
-          return;
+          setShowPortal(false)
+          return
         }
 
-        setBusy(true);
+        setBusy(true)
 
-        const link = document.createElement("a");
-        link.download = `cotizacion-${data.quoteId.slice(0, 8)}.png`;
-        link.style.display = "none";
-        document.body.appendChild(link);
+        const link = document.createElement('a')
+        link.download = `cotizacion-${data.quoteId.slice(0, 8)}.png`
+        link.style.display = 'none'
+        document.body.appendChild(link)
 
         toPng(node, {
           cacheBust: true,
@@ -72,25 +77,25 @@ export function QuoteDownloadButton({
           height: node.scrollHeight,
         })
           .then((dataUrl) => {
-            link.href = dataUrl;
-            link.click();
+            link.href = dataUrl
+            link.click()
           })
           .catch(() => {
             /* silently ignore — user can retry */
           })
           .finally(() => {
-            document.body.removeChild(link);
-            setBusy(false);
-            setShowPortal(false);
-          });
-      });
-    });
+            document.body.removeChild(link)
+            setBusy(false)
+            setShowPortal(false)
+          })
+      })
+    })
 
     return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-    };
-  }, [showPortal, data.quoteId]);
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+    }
+  }, [showPortal, data.quoteId])
 
   return (
     <>
@@ -109,7 +114,7 @@ export function QuoteDownloadButton({
       </button>
 
       {showPortal &&
-        typeof document !== "undefined" &&
+        typeof document !== 'undefined' &&
         createPortal(
           /*
            * Positioned far off-screen (not visibility:hidden) so the browser
@@ -120,10 +125,10 @@ export function QuoteDownloadButton({
           <div
             aria-hidden="true"
             style={{
-              position: "fixed",
+              position: 'fixed',
               top: 0,
               left: -10000,
-              pointerEvents: "none",
+              pointerEvents: 'none',
               zIndex: -1,
             }}
           >
@@ -134,5 +139,5 @@ export function QuoteDownloadButton({
           document.body,
         )}
     </>
-  );
+  )
 }

@@ -16,7 +16,9 @@ const ONE_YEAR = 60 * 60 * 24 * 365
 export async function setPerspective(role: UserRole): Promise<void> {
   const profile = await getCurrentProfile()
   const realRole: UserRole = profile?.role ?? 'advisor'
-  if (!ALLOWED[realRole].includes(role)) return
+  if (!ALLOWED[realRole].includes(role)) {
+    return
+  }
 
   const cookieStore = await cookies()
   cookieStore.set(PERSPECTIVE_COOKIE, role, {

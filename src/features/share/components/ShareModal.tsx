@@ -19,8 +19,10 @@ import {
   Maximize2,
 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
-import type { QuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import {
+  QuoteExportCard,
+  type QuoteExportData,
+} from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
 import { BRAND, NETWORK_ORDER, AI_CHIPS } from '../../cotizaciones/constants'
 import { BrandGlyph } from '../../cotizaciones/list/components/quote-accordion/parts'
@@ -61,16 +63,16 @@ export function ShareModal({
   quote: QuoteWithLinks
   exportData: QuoteExportData
   shareTitle: string
-  titleText?: string
-  defaultMode?: 'cotizacion' | 'fotos' | 'social'
-  advisor?: { name: string | null; phone: string | null } | null
+  titleText?: string | undefined
+  defaultMode?: 'cotizacion' | 'fotos' | 'social' | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   const [shareTab, setShareTab] = useState<'texto' | 'imagen'>('imagen')
   const [imageMode, setImageMode] = useState<'cotizacion' | 'fotos' | 'social'>(
     defaultMode,
   )
   const [artType, setArtType] = useState<ArtType>('collage-light')
-  const [artFormat, setArtFormat] = useState<ArtFormat>(ART_FORMATS[0])
+  const [artFormat, setArtFormat] = useState<ArtFormat>(ART_FORMATS[0]!)
   const [imageFit, setImageFit] = useState<'cover' | 'contain'>('cover')
   const [socialMainIdx, setSocialMainIdx] = useState(0)
   const [copyingSocial, setCopyingSocial] = useState(false)
@@ -129,7 +131,7 @@ export function ShareModal({
       setImageMode(defaultMode as 'cotizacion' | 'fotos' | 'social')
       setSocialMainIdx(0)
       setArtType('collage-light')
-      setArtFormat(ART_FORMATS[0])
+      setArtFormat(ART_FORMATS[0]!)
       setImageFit('cover')
       setSocialLightboxOpen(false)
 
@@ -157,7 +159,9 @@ export function ShareModal({
 
   const vehicleImages = useMemo(() => {
     const v = quote.vehicle
-    if (!v) return []
+    if (!v) {
+      return []
+    }
     return [
       v.image_url,
       v.image_url_2,
@@ -168,10 +172,15 @@ export function ShareModal({
   }, [quote.vehicle])
 
   const copartUrl = useMemo(() => {
-    if (quote.vehicle?.source_url) return quote.vehicle.source_url
-    if (quote.reference_url) return quote.reference_url
-    if (quote.vehicle?.lot)
+    if (quote.vehicle?.source_url) {
+      return quote.vehicle.source_url
+    }
+    if (quote.reference_url) {
+      return quote.reference_url
+    }
+    if (quote.vehicle?.lot) {
       return `https://www.copart.com/lot/${quote.vehicle.lot}`
+    }
     return null
   }, [quote.vehicle?.source_url, quote.reference_url, quote.vehicle?.lot])
 
@@ -220,12 +229,16 @@ export function ShareModal({
   )
 
   function select(sel: ActiveSelection) {
-    if (generating) return
+    if (generating) {
+      return
+    }
     setActiveSelection(sel)
     if (sel === 'raw') {
       const cached = cacheRef.current['raw']
       setText(cached ?? vehicleTextRef.current)
-      if (cached === undefined) cacheRef.current['raw'] = vehicleTextRef.current
+      if (cached === undefined) {
+        cacheRef.current['raw'] = vehicleTextRef.current
+      }
     } else {
       const cached = cacheRef.current[sel]
       if (cached !== undefined) {
@@ -243,7 +256,9 @@ export function ShareModal({
 
   async function runAi(instruction: string) {
     const ins = instruction.trim()
-    if (!ins || aiLoading || !text.trim()) return
+    if (!ins || aiLoading || !text.trim()) {
+      return
+    }
     setAiLoading(true)
     try {
       const resp = await fetch('/api/share/rewrite', {
@@ -268,7 +283,9 @@ export function ShareModal({
   }
 
   async function handleShareTo() {
-    if (activeSelection === 'raw') return
+    if (activeSelection === 'raw') {
+      return
+    }
     const url = buildShareUrl(activeSelection, text, quote.reference_url ?? '')
     if (!url) {
       try {
@@ -284,7 +301,9 @@ export function ShareModal({
 
   async function handleDownloadImage() {
     const node = imageRef.current
-    if (!node || downloading) return
+    if (!node || downloading) {
+      return
+    }
     setDownloading(true)
     try {
       const dataUrl = await toPng(node, {
@@ -306,7 +325,9 @@ export function ShareModal({
 
   async function handleCopySocial() {
     const node = socialExportRef.current
-    if (!node || copyingSocial) return
+    if (!node || copyingSocial) {
+      return
+    }
     setCopyingSocial(true)
     try {
       const dataUrl = await toPng(node, {
@@ -329,7 +350,9 @@ export function ShareModal({
 
   async function handleDownloadSocial() {
     const node = socialExportRef.current
-    if (!node || downloadingSocial) return
+    if (!node || downloadingSocial) {
+      return
+    }
     setDownloadingSocial(true)
     try {
       const dataUrl = await toPng(node, {

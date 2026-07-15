@@ -55,7 +55,9 @@ export default async function CotizacionDetailPage({
     .eq('id', id)
     .maybeSingle()
 
-  if (error || !data) notFound()
+  if (error || !data) {
+    notFound()
+  }
   const quote = data as unknown as QuoteDetail
 
   let reportedByName: string | null = null
@@ -220,10 +222,9 @@ export default async function CotizacionDetailPage({
 
       {/* ── Totales destacados ── */}
       <div
-        className={
-          'grid gap-3 sm:grid-cols-' +
-          (appraisal.showParticipationGuarantee ? '3' : '2')
-        }
+        className={`grid gap-3 sm:grid-cols-${
+          appraisal.showParticipationGuarantee ? '3' : '2'
+        }`}
       >
         {showBlue && (
           <Stat

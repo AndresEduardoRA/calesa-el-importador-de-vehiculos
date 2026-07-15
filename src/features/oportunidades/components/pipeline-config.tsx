@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { Field } from '@/components/ui/ui'
+import { useConfirm } from '@/components/ui/use-confirm'
 import type {
   Pipeline,
   PipelineStage,
@@ -87,7 +88,7 @@ function StageForm({
   onCancel: () => void
 }) {
   const [name, setName] = useState(initial?.name ?? '')
-  const [color, setColor] = useState(initial?.color ?? PRESET_COLORS[0])
+  const [color, setColor] = useState(initial?.color ?? PRESET_COLORS[0]!)
   const [isInitial, setIsInitial] = useState(initial?.is_initial ?? false)
   const [isWon, setIsWon] = useState(initial?.is_won ?? false)
   const [isLost, setIsLost] = useState(initial?.is_lost ?? false)
@@ -96,7 +97,9 @@ function StageForm({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim()) {
+      return
+    }
     setSaving(true)
     const res = await onSubmit({
       name: name.trim(),
@@ -161,7 +164,9 @@ function StageForm({
               checked={isWon}
               onChange={(e) => {
                 setIsWon(e.target.checked)
-                if (e.target.checked) setIsLost(false)
+                if (e.target.checked) {
+                  setIsLost(false)
+                }
               }}
               className="rounded"
             />
@@ -173,7 +178,9 @@ function StageForm({
               checked={isLost}
               onChange={(e) => {
                 setIsLost(e.target.checked)
-                if (e.target.checked) setIsWon(false)
+                if (e.target.checked) {
+                  setIsWon(false)
+                }
               }}
               className="rounded"
             />
@@ -248,6 +255,7 @@ export function PipelineConfig({
 }) {
   const router = useRouter()
   const [, startTransition] = useTransition()
+  const { confirm, dialog } = useConfirm()
 
   const [tab, setTab] = useState<'pipelines' | 'stages' | 'transitions'>(
     'stages',
@@ -283,7 +291,9 @@ export function PipelineConfig({
   async function handleCreatePipeline(e: React.FormEvent) {
     e.preventDefault()
     const name = newPipelineName.trim()
-    if (!name) return
+    if (!name) {
+      return
+    }
     setPipelineBusy(true)
     const res = await onCreatePipeline(name)
     setPipelineBusy(false)
@@ -301,7 +311,9 @@ export function PipelineConfig({
 
   async function handleRenamePipeline(id: string) {
     const name = editingPipelineName.trim()
-    if (!name) return
+    if (!name) {
+      return
+    }
     setPipelineBusy(true)
     const res = await onUpdatePipeline(id, { name })
     setPipelineBusy(false)
@@ -330,11 +342,12 @@ export function PipelineConfig({
 
   async function handleDeletePipeline(id: string) {
     if (
-      !confirm(
+      !(await confirm(
         '¿Eliminar este embudo y todas sus etapas? Esta acción no se puede deshacer.',
-      )
-    )
+      ))
+    ) {
       return
+    }
     setPipelineBusy(true)
     const res = await onDeletePipeline(id)
     setPipelineBusy(false)
@@ -355,21 +368,27 @@ export function PipelineConfig({
 
   async function handleCreateStage(data: StageInput) {
     const res = await onCreateStage(data)
-    if (res.error) return res
+    if (res.error) {
+      return res
+    }
     startTransition(() => router.refresh())
     return res
   }
 
   async function handleUpdateStage(stageId: string, data: StageInput) {
     const res = await onUpdateStage(stageId, data)
-    if (res.error) return res
+    if (res.error) {
+      return res
+    }
     setEditingStageId(null)
     startTransition(() => router.refresh())
     return res
   }
 
   async function handleDeleteStage(stageId: string) {
-    if (!confirm('¿Eliminar esta etapa?')) return
+    if (!(await confirm('¿Eliminar esta etapa?'))) {
+      return
+    }
     const res = await onDeleteStage(stageId)
     if (res.error) {
       toast.error(res.error)
@@ -383,9 +402,14 @@ export function PipelineConfig({
   async function handleReorder(stageId: string, dir: 'up' | 'down') {
     const idx = stages.findIndex((s) => s.id === stageId)
     const swapIdx = dir === 'up' ? idx - 1 : idx + 1
-    if (swapIdx < 0 || swapIdx >= stages.length) return
+    if (swapIdx < 0 || swapIdx >= stages.length) {
+      return
+    }
     const a = stages[idx]
     const b = stages[swapIdx]
+    if (!a || !b) {
+      return
+    }
     // Swap sort_orders
     const [aOrder, bOrder] = [a.sort_order, b.sort_order]
     // Optimistic
@@ -490,6 +514,7 @@ export function PipelineConfig({
       side="right"
       size="xl"
     >
+      {dialog}
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-(--color-line) -mx-4 -mt-1 px-4">
         {(['stages', 'transitions', 'pipelines'] as const).map((t) => (
@@ -780,8 +805,12 @@ export function PipelineConfig({
                       value={editingPipelineName}
                       onChange={(e) => setEditingPipelineName(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleRenamePipeline(p.id)
-                        if (e.key === 'Escape') setEditingPipelineId(null)
+                        if (e.key === 'Enter') {
+                          handleRenamePipeline(p.id)
+                        }
+                        if (e.key === 'Escape') {
+                          setEditingPipelineId(null)
+                        }
                       }}
                       autoFocus
                     />

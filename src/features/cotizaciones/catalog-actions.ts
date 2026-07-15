@@ -20,10 +20,14 @@ async function cleanupOrphanCatalogObjects(
 ) {
   const seen = new Set<string>()
   for (const url of urls) {
-    if (!url || seen.has(url)) continue
+    if (!url || seen.has(url)) {
+      continue
+    }
     seen.add(url)
     const path = catalogPathFromPublicUrl(url)
-    if (!path) continue // URL externa (Copart) o formato desconocido: no tocar.
+    if (!path) {
+      continue
+    } // URL externa (Copart) o formato desconocido: no tocar.
     const { count } = await supabase
       .from('catalog_vehicle_images')
       .select('id', { count: 'exact', head: true })
@@ -56,7 +60,9 @@ export async function createCategory(payload: CategoryPayload) {
     is_active: payload.is_active ?? true,
     created_by: profile.id,
   })
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -75,7 +81,9 @@ export async function updateCategory(
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -151,7 +159,9 @@ export async function createVehicle(payload: VehiclePayload) {
     })
     .select('id')
     .single()
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true, id: data.id }
 }
 
@@ -170,7 +180,9 @@ export async function updateVehicle(
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -182,7 +194,9 @@ export async function deleteVehicle(id: string) {
     .from('catalog_vehicles')
     .delete()
     .eq('id', id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -201,7 +215,9 @@ export async function addCatalogImage(
     url,
     sort_order: sortOrder,
   })
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
   return { ok: true }
 }
 
@@ -219,10 +235,14 @@ export async function deleteCatalogImage(id: string) {
     .from('catalog_vehicle_images')
     .delete()
     .eq('id', id)
-  if (error) return { error: error.message }
+  if (error) {
+    return { error: error.message }
+  }
 
   // Borrado seguro: elimina el objeto sólo si ya nadie lo referencia.
-  if (row?.url) await cleanupOrphanCatalogObjects(supabase, [row.url])
+  if (row?.url) {
+    await cleanupOrphanCatalogObjects(supabase, [row.url])
+  }
 
   return { ok: true }
 }
@@ -251,7 +271,9 @@ export async function syncCatalogImages(
     .from('catalog_vehicle_images')
     .delete()
     .eq('catalog_vehicle_id', vehicleId)
-  if (delErr) return { error: delErr.message }
+  if (delErr) {
+    return { error: delErr.message }
+  }
 
   if (clean.length > 0) {
     const rows = clean.map((url, idx) => ({
@@ -262,11 +284,15 @@ export async function syncCatalogImages(
     const { error: insErr } = await supabase
       .from('catalog_vehicle_images')
       .insert(rows)
-    if (insErr) return { error: insErr.message }
+    if (insErr) {
+      return { error: insErr.message }
+    }
   }
 
   const removed = currentUrls.filter((u) => !clean.includes(u))
-  if (removed.length > 0) await cleanupOrphanCatalogObjects(supabase, removed)
+  if (removed.length > 0) {
+    await cleanupOrphanCatalogObjects(supabase, removed)
+  }
 
   return { ok: true }
 }
@@ -286,6 +312,8 @@ export async function reorderCatalogImages(
     ),
   )
   const err = results.find((r) => r.error)
-  if (err?.error) return { error: err.error.message }
+  if (err?.error) {
+    return { error: err.error.message }
+  }
   return { ok: true }
 }

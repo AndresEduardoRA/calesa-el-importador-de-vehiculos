@@ -1,53 +1,55 @@
-"use client";
+'use client'
 
-import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
-import { fmtUsd } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
-import type { TransportRoute, TransportRate } from "@/types/database";
+import { useCallback, useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import { fmtUsd } from '@/lib/utils'
+import { createClient } from '@/lib/supabase/client'
+import type { TransportRoute, TransportRate } from '@/types/database'
 
-type PriceType = "office" | "client";
-type RouteWithRates = TransportRoute & { rates: TransportRate[] };
+type PriceType = 'office' | 'client'
+type RouteWithRates = TransportRoute & { rates: TransportRate[] }
 
 export function ChinaTransportModal({
   open,
   onClose,
   onSelect,
 }: {
-  open: boolean;
-  onClose: () => void;
-  onSelect: (price: number) => void;
+  open: boolean
+  onClose: () => void
+  onSelect: (price: number) => void
 }) {
-  const [priceType, setPriceType] = useState<PriceType>("client");
-  const [loading, setLoading] = useState(false);
-  const [route, setRoute] = useState<RouteWithRates | null>(null);
+  const [priceType, setPriceType] = useState<PriceType>('client')
+  const [loading, setLoading] = useState(false)
+  const [route, setRoute] = useState<RouteWithRates | null>(null)
 
   const load = useCallback(() => {
-    setLoading(true);
-    setRoute(null);
-    const supabase = createClient();
+    setLoading(true)
+    setRoute(null)
+    const supabase = createClient()
     supabase
-      .from("transport_routes")
-      .select("*, rates:transport_rates(*)")
-      .eq("key", "china")
-      .eq("is_active", true)
-      .order("sort_order", { referencedTable: "transport_rates" })
+      .from('transport_routes')
+      .select('*, rates:transport_rates(*)')
+      .eq('key', 'china')
+      .eq('is_active', true)
+      .order('sort_order', { referencedTable: 'transport_rates' })
       .maybeSingle<RouteWithRates>()
       .then(({ data }) => {
-        setRoute(data);
-        setLoading(false);
-      });
-  }, []);
+        setRoute(data)
+        setLoading(false)
+      })
+  }, [])
 
   useEffect(() => {
-    if (open) load();
-  }, [open, load]);
+    if (open) {
+      load()
+    }
+  }, [open, load])
 
-  const rows = (route?.rates ?? []).filter((r) => r.is_active);
+  const rows = (route?.rates ?? []).filter((r) => r.is_active)
 
   const selectedLabel =
-    priceType === "office" ? "Precio de transporte" : "Para vendedores";
+    priceType === 'office' ? 'Precio de transporte' : 'Para vendedores'
 
   return (
     <Modal
@@ -58,7 +60,10 @@ export function ChinaTransportModal({
     >
       {loading ? (
         <div className="flex justify-center py-10">
-          <Loader2 size={20} className="animate-spin text-(--color-ink-faint)" />
+          <Loader2
+            size={20}
+            className="animate-spin text-(--color-ink-faint)"
+          />
         </div>
       ) : (
         <div className="space-y-3">
@@ -89,26 +94,26 @@ export function ChinaTransportModal({
             >
               <button
                 type="button"
-                onClick={() => setPriceType("office")}
+                onClick={() => setPriceType('office')}
                 className={[
-                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                  priceType === "office"
-                    ? "bg-(--color-copper) text-white shadow-sm"
-                    : "text-(--color-ink-soft) hover:text-(--color-ink)",
-                ].join(" ")}
+                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  priceType === 'office'
+                    ? 'bg-(--color-copper) text-white shadow-sm'
+                    : 'text-(--color-ink-soft) hover:text-(--color-ink)',
+                ].join(' ')}
               >
                 Oficina
               </button>
 
               <button
                 type="button"
-                onClick={() => setPriceType("client")}
+                onClick={() => setPriceType('client')}
                 className={[
-                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                  priceType === "client"
-                    ? "bg-(--color-copper) text-white shadow-sm"
-                    : "text-(--color-ink-soft) hover:text-(--color-ink)",
-                ].join(" ")}
+                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
+                  priceType === 'client'
+                    ? 'bg-(--color-copper) text-white shadow-sm'
+                    : 'text-(--color-ink-soft) hover:text-(--color-ink)',
+                ].join(' ')}
               >
                 Cliente
               </button>
@@ -135,26 +140,28 @@ export function ChinaTransportModal({
               <tbody>
                 {rows.map((row, i) => {
                   const price =
-                    priceType === "office" ? row.office_price : row.client_price;
-                  if (price === null) return null;
+                    priceType === 'office' ? row.office_price : row.client_price
+                  if (price === null) {
+                    return null
+                  }
                   return (
                     <tr
                       key={row.id}
                       onClick={() => {
-                        onSelect(price);
-                        onClose();
+                        onSelect(price)
+                        onClose()
                       }}
                       className={[
-                        i > 0 ? "border-t border-(--color-line)" : "",
-                        "cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)",
-                      ].join(" ")}
+                        i > 0 ? 'border-t border-(--color-line)' : '',
+                        'cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)',
+                      ].join(' ')}
                     >
                       <td className="px-3 py-2.5">{row.category}</td>
                       <td className="px-3 py-2.5 text-right font-mono font-semibold">
                         {fmtUsd(price)}
                       </td>
                     </tr>
-                  );
+                  )
                 })}
               </tbody>
             </table>
@@ -166,5 +173,5 @@ export function ChinaTransportModal({
         </div>
       )}
     </Modal>
-  );
+  )
 }

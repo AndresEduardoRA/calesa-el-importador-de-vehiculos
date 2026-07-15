@@ -1,77 +1,94 @@
-"use client";
+'use client'
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import { ChevronDown, Loader2, Search, Car, X } from "lucide-react";
-import { searchVehicles } from "@/features/cotizaciones/usa/actions";
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { ChevronDown, Loader2, Search, Car, X } from 'lucide-react'
+import { searchVehicles } from '@/features/cotizaciones/usa/actions'
 
-export type VehiclePick = { id: string; name: string; lot: string } | null;
+export type VehiclePick = { id: string; name: string; lot: string } | null
 
 export function VehicleCombobox({
   value,
   onChange,
-  placeholder = "Sin vehículo",
+  placeholder = 'Sin vehículo',
 }: {
-  value: VehiclePick;
-  onChange: (v: VehiclePick) => void;
-  placeholder?: string;
+  value: VehiclePick
+  onChange: (v: VehiclePick) => void
+  placeholder?: string
 }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [results, setResults] = useState<{ id: string; name: string; lot: string; image_url: string | null }[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [debounced, setDebounced] = useState('')
+  const [results, setResults] = useState<
+    { id: string; name: string; lot: string; image_url: string | null }[]
+  >([])
+  const [loading, setLoading] = useState(false)
 
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const genRef = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const genRef = useRef(0)
 
   // Close on outside click
   useEffect(() => {
-    if (!open) return;
-    function handler(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    if (!open) {
+      return
     }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
+    function handler(e: MouseEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open])
 
   // Focus input when opened
   useEffect(() => {
     if (open) {
-      const t = setTimeout(() => inputRef.current?.focus(), 15);
-      return () => clearTimeout(t);
+      const t = setTimeout(() => inputRef.current?.focus(), 15)
+      return () => clearTimeout(t)
     } else {
-      setQuery("");
-      setResults([]);
+      setQuery('')
+      setResults([])
     }
-  }, [open]);
+    return undefined
+  }, [open])
 
   // Debounce
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query), 280);
-    return () => clearTimeout(t);
-  }, [query]);
+    const t = setTimeout(() => setDebounced(query), 280)
+    return () => clearTimeout(t)
+  }, [query])
 
   const doSearch = useCallback(async (q: string) => {
-    if (q.length < 2) { setResults([]); setLoading(false); return; }
-    const gen = ++genRef.current;
-    setLoading(true);
-    try {
-      const res = await searchVehicles(q);
-      if (gen !== genRef.current) return;
-      setResults(res.vehicles as typeof results);
-    } finally {
-      if (gen === genRef.current) setLoading(false);
+    if (q.length < 2) {
+      setResults([])
+      setLoading(false)
+      return
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const gen = ++genRef.current
+    setLoading(true)
+    try {
+      const res = await searchVehicles(q)
+      if (gen !== genRef.current) {
+        return
+      }
+      setResults(res.vehicles as typeof results)
+    } finally {
+      if (gen === genRef.current) {
+        setLoading(false)
+      }
+    }
+  }, [])
 
   useEffect(() => {
-    if (open) doSearch(debounced);
-  }, [open, debounced]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (open) {
+      doSearch(debounced)
+    }
+  }, [open, debounced]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function select(v: typeof results[0] | null) {
-    onChange(v ? { id: v.id, name: v.name, lot: v.lot } : null);
-    setOpen(false);
+  function select(v: (typeof results)[0] | null) {
+    onChange(v ? { id: v.id, name: v.name, lot: v.lot } : null)
+    setOpen(false)
   }
 
   return (
@@ -82,20 +99,25 @@ export function VehicleCombobox({
         className="flex h-10 w-full items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) px-3 text-sm transition-colors hover:border-(--color-copper) focus:outline-none"
       >
         <Car size={14} className="shrink-0 text-(--color-ink-faint)" />
-        <span className={`flex-1 truncate text-left ${value ? "" : "text-(--color-ink-faint)"}`}>
+        <span
+          className={`flex-1 truncate text-left ${value ? '' : 'text-(--color-ink-faint)'}`}
+        >
           {value ? `${value.name} · ${value.lot}` : placeholder}
         </span>
         {value && (
           <span
             className="shrink-0 rounded p-0.5 hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
-            onClick={(e) => { e.stopPropagation(); onChange(null); }}
+            onClick={(e) => {
+              e.stopPropagation()
+              onChange(null)
+            }}
           >
             <X size={12} />
           </span>
         )}
         <ChevronDown
           size={13}
-          className={`shrink-0 text-(--color-ink-faint) transition-transform ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-(--color-ink-faint) transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
@@ -112,7 +134,11 @@ export function VehicleCombobox({
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-(--color-ink-faint)"
             />
             {query && (
-              <button type="button" onClick={() => setQuery("")} className="text-(--color-ink-faint)">
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="text-(--color-ink-faint)"
+              >
                 <X size={12} />
               </button>
             )}
@@ -122,7 +148,7 @@ export function VehicleCombobox({
             <button
               type="button"
               onClick={() => select(null)}
-              className={`flex w-full items-center px-3 py-2 text-sm hover:bg-(--color-surface-2) ${!value ? "font-medium text-(--color-copper)" : "text-(--color-ink-soft)"}`}
+              className={`flex w-full items-center px-3 py-2 text-sm hover:bg-(--color-surface-2) ${!value ? 'font-medium text-(--color-copper)' : 'text-(--color-ink-soft)'}`}
             >
               Sin vehículo
             </button>
@@ -134,11 +160,15 @@ export function VehicleCombobox({
             )}
 
             {!loading && results.length === 0 && query.length >= 2 && (
-              <p className="px-3 py-2 text-center text-xs text-(--color-ink-faint)">Sin resultados</p>
+              <p className="px-3 py-2 text-center text-xs text-(--color-ink-faint)">
+                Sin resultados
+              </p>
             )}
 
             {!loading && query.length < 2 && (
-              <p className="px-3 py-2 text-center text-xs text-(--color-ink-faint)">Escribe al menos 2 caracteres</p>
+              <p className="px-3 py-2 text-center text-xs text-(--color-ink-faint)">
+                Escribe al menos 2 caracteres
+              </p>
             )}
 
             {results.map((v) => (
@@ -146,17 +176,23 @@ export function VehicleCombobox({
                 key={v.id}
                 type="button"
                 onClick={() => select(v)}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-sm hover:bg-(--color-surface-2) ${value?.id === v.id ? "bg-(--color-surface-2) font-medium text-(--color-copper)" : ""}`}
+                className={`flex w-full items-center gap-3 px-3 py-2 text-sm hover:bg-(--color-surface-2) ${value?.id === v.id ? 'bg-(--color-surface-2) font-medium text-(--color-copper)' : ''}`}
               >
                 {v.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={v.image_url} alt="" className="h-8 w-12 shrink-0 rounded object-cover" />
+                  <img
+                    src={v.image_url}
+                    alt=""
+                    className="h-8 w-12 shrink-0 rounded object-cover"
+                  />
                 ) : (
                   <div className="h-8 w-12 shrink-0 rounded bg-(--color-surface-2)" />
                 )}
                 <div className="min-w-0 text-left">
                   <p className="truncate text-sm">{v.name}</p>
-                  <p className="text-xs text-(--color-ink-faint)">Lote {v.lot}</p>
+                  <p className="text-xs text-(--color-ink-faint)">
+                    Lote {v.lot}
+                  </p>
                 </div>
               </button>
             ))}
@@ -164,5 +200,5 @@ export function VehicleCombobox({
         </div>
       )}
     </div>
-  );
+  )
 }

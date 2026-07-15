@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Loader2, Paperclip, Trash2, Upload } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
+import { useConfirm } from '@/components/ui/use-confirm'
 
 const BUCKET = 'quote-files'
 const KIND_LABEL: Record<string, string> = { invoice: 'Factura', other: 'Otro' }
@@ -24,6 +25,7 @@ export function QuoteAttachmentsSection({
   const [kind, setKind] = useState<'invoice' | 'other'>('invoice')
   const [uploading, setUploading] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   async function handleUpload(file: File) {
     setUploading(true)
@@ -33,7 +35,7 @@ export function QuoteAttachmentsSection({
       .from(BUCKET)
       .upload(path, file, {
         upsert: false,
-        contentType: file.type || undefined,
+        ...(file.type ? { contentType: file.type } : {}),
       })
     if (upErr) {
       setUploading(false)
@@ -58,12 +60,16 @@ export function QuoteAttachmentsSection({
       return
     }
     toast.success('Adjunto subido')
-    if (fileRef.current) fileRef.current.value = ''
+    if (fileRef.current) {
+      fileRef.current.value = ''
+    }
     router.refresh()
   }
 
   async function handleDelete(id: string, storagePath: string) {
-    if (!confirm('¿Eliminar este adjunto?')) return
+    if (!(await confirm('¿Eliminar este adjunto?'))) {
+      return
+    }
     setDeletingId(id)
     const supabase = createClient()
     await supabase.storage.from(BUCKET).remove([storagePath])
@@ -82,6 +88,7 @@ export function QuoteAttachmentsSection({
 
   return (
     <div className="card p-5">
+      {dialog}
       <h3 className="mb-3 font-semibold">Adjuntos</h3>
 
       {attachments.length === 0 ? (
@@ -145,7 +152,9 @@ export function QuoteAttachmentsSection({
           type="file"
           onChange={(e) => {
             const file = e.target.files?.[0]
-            if (file) void handleUpload(file)
+            if (file) {
+              void handleUpload(file)
+            }
           }}
           disabled={uploading}
           className="text-sm"

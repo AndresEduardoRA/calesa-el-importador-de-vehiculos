@@ -1,20 +1,20 @@
-"use client";
+'use client'
 
-import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
-import { createClient } from "@/lib/supabase/client";
-import type { TaxVehicleType, TaxIceBracket } from "@/types/database";
+import { useCallback, useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import { createClient } from '@/lib/supabase/client'
+import type { TaxVehicleType, TaxIceBracket } from '@/types/database'
 
 function pct(n: number): string {
-  return `${parseFloat((n * 100).toFixed(2))}%`.replace(".", ",");
+  return `${parseFloat((n * 100).toFixed(2))}%`.replace('.', ',')
 }
 
 const cellBtn =
-  "rounded px-1.5 py-0.5 font-mono text-xs font-semibold transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)";
+  'rounded px-1.5 py-0.5 font-mono text-xs font-semibold transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)'
 
 const thCls =
-  "px-3 py-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)";
+  'px-3 py-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)'
 
 export function TaxModal({
   open,
@@ -23,54 +23,64 @@ export function TaxModal({
   onSelectIva,
   onSelectIce,
 }: {
-  open: boolean;
-  onClose: () => void;
-  onSelectGa: (v: number) => void;
-  onSelectIva: (v: number) => void;
-  onSelectIce: (v: number) => void;
+  open: boolean
+  onClose: () => void
+  onSelectGa: (v: number) => void
+  onSelectIva: (v: number) => void
+  onSelectIce: (v: number) => void
 }) {
-  const currentYear = new Date().getFullYear();
-  const [loading, setLoading] = useState(false);
-  const [vehicleTypes, setVehicleTypes] = useState<TaxVehicleType[]>([]);
-  const [iceBrackets, setIceBrackets] = useState<TaxIceBracket[]>([]);
+  const currentYear = new Date().getFullYear()
+  const [loading, setLoading] = useState(false)
+  const [vehicleTypes, setVehicleTypes] = useState<TaxVehicleType[]>([])
+  const [iceBrackets, setIceBrackets] = useState<TaxIceBracket[]>([])
 
   const load = useCallback(() => {
-    setLoading(true);
-    const supabase = createClient();
+    setLoading(true)
+    const supabase = createClient()
     Promise.all([
       supabase
-        .from("tax_vehicle_types")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order")
+        .from('tax_vehicle_types')
+        .select('*')
+        .eq('is_active', true)
+        .order('sort_order')
         .returns<TaxVehicleType[]>(),
       supabase
-        .from("tax_ice_brackets")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order")
+        .from('tax_ice_brackets')
+        .select('*')
+        .eq('is_active', true)
+        .order('sort_order')
         .returns<TaxIceBracket[]>(),
     ]).then(([vt, ib]) => {
-      setVehicleTypes(vt.data ?? []);
-      setIceBrackets(ib.data ?? []);
-      setLoading(false);
-    });
-  }, []);
+      setVehicleTypes(vt.data ?? [])
+      setIceBrackets(ib.data ?? [])
+      setLoading(false)
+    })
+  }, [])
 
   useEffect(() => {
-    if (open) load();
-  }, [open, load]);
+    if (open) {
+      load()
+    }
+  }, [open, load])
 
   function pick(fn: (v: number) => void, v: number) {
-    fn(v);
-    onClose();
+    fn(v)
+    onClose()
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Referencia de impuestos" size="md">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Referencia de impuestos"
+      size="md"
+    >
       {loading ? (
         <div className="flex justify-center py-10">
-          <Loader2 size={20} className="animate-spin text-(--color-ink-faint)" />
+          <Loader2
+            size={20}
+            className="animate-spin text-(--color-ink-faint)"
+          />
         </div>
       ) : (
         <div className="space-y-5">
@@ -93,7 +103,7 @@ export function TaxModal({
                   {vehicleTypes.map(({ id, label, ga, iva, ice }, i) => (
                     <tr
                       key={id}
-                      className={i > 0 ? "border-t border-(--color-line)" : ""}
+                      className={i > 0 ? 'border-t border-(--color-line)' : ''}
                     >
                       <td className="px-3 py-2.5 text-xs">{label}</td>
                       <td className="px-3 py-2.5 text-center">
@@ -151,28 +161,32 @@ export function TaxModal({
                   </tr>
                 </thead>
                 <tbody>
-                  {iceBrackets.map(({ id, year_offset, displacement, ice }, i) => {
-                    const year = currentYear + year_offset;
-                    const yearLabel =
-                      year_offset === 0
-                        ? `${year} (año actual)`
-                        : `${year} (año anterior)`;
-                    return (
-                      <tr
-                        key={id}
-                        onClick={() => pick(onSelectIce, ice)}
-                        className={`cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper) ${
-                          i > 0 ? "border-t border-(--color-line)" : ""
-                        }`}
-                      >
-                        <td className="px-3 py-2.5 text-xs">{yearLabel}</td>
-                        <td className="px-3 py-2.5 text-xs">{displacement}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">
-                          {pct(ice)}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {iceBrackets.map(
+                    ({ id, year_offset, displacement, ice }, i) => {
+                      const year = currentYear + year_offset
+                      const yearLabel =
+                        year_offset === 0
+                          ? `${year} (año actual)`
+                          : `${year} (año anterior)`
+                      return (
+                        <tr
+                          key={id}
+                          onClick={() => pick(onSelectIce, ice)}
+                          className={`cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper) ${
+                            i > 0 ? 'border-t border-(--color-line)' : ''
+                          }`}
+                        >
+                          <td className="px-3 py-2.5 text-xs">{yearLabel}</td>
+                          <td className="px-3 py-2.5 text-xs">
+                            {displacement}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold">
+                            {pct(ice)}
+                          </td>
+                        </tr>
+                      )
+                    },
+                  )}
                 </tbody>
               </table>
             </div>
@@ -184,5 +198,5 @@ export function TaxModal({
         </div>
       )}
     </Modal>
-  );
+  )
 }

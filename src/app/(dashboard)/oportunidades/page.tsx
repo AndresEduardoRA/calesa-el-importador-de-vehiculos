@@ -155,8 +155,9 @@ export default async function OportunidadesPage({
       .order('happened_at', { ascending: false })
       .returns<LastFollowUp[]>()
     for (const f of fuRows ?? []) {
-      if (!lastFollowUpByLead.has(f.lead_id))
+      if (!lastFollowUpByLead.has(f.lead_id)) {
         lastFollowUpByLead.set(f.lead_id, f)
+      }
     }
   }
 

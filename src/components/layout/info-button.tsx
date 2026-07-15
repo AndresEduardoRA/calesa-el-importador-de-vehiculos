@@ -1,44 +1,46 @@
-"use client";
+'use client'
 
-import React, { useEffect, useRef, useId } from "react";
-import { Info, X } from "lucide-react";
-import { createPortal } from "react-dom";
+import React, { useEffect, useRef, useId } from 'react'
+import { Info, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 interface InfoButtonProps {
-  label: string;
-  info: string;
+  label: string
+  info: string
 }
 
 export function InfoButton({ label, info }: InfoButtonProps) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(false)
 
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
 
-  const titleId = useId();
+  const titleId = useId()
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return
+    }
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
 
-    closeRef.current?.focus();
+    closeRef.current?.focus()
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false)
       }
     }
 
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener('keydown', onKeyDown)
 
     return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", onKeyDown);
-      buttonRef.current?.focus();
-    };
-  }, [open]);
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', onKeyDown)
+      buttonRef.current?.focus()
+    }
+  }, [open])
 
   return (
     <>
@@ -97,5 +99,5 @@ export function InfoButton({ label, info }: InfoButtonProps) {
           document.body,
         )}
     </>
-  );
+  )
 }

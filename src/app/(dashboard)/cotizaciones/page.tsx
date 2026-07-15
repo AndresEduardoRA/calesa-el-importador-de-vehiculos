@@ -126,9 +126,15 @@ export default async function CotizacionesPage({
       .eq('vehicle_id', vehicleIdFilter)
       .order('created_at', { ascending: false })
 
-    if (statusFilter) query = query.eq('status', statusFilter)
-    if (ownerFilter === 'mine') query = query.eq('created_by', profile.id)
-    if (isFavoritesFilter) query = query.in('id', userFavIds)
+    if (statusFilter) {
+      query = query.eq('status', statusFilter)
+    }
+    if (ownerFilter === 'mine') {
+      query = query.eq('created_by', profile.id)
+    }
+    if (isFavoritesFilter) {
+      query = query.in('id', userFavIds)
+    }
 
     const { data, count, error } = await query.range(from, to)
     if (error) {
@@ -146,9 +152,15 @@ export default async function CotizacionesPage({
       .order('created_at', { ascending: false })
       .limit(SEARCH_CAP)
 
-    if (statusFilter) query = query.eq('status', statusFilter)
-    if (ownerFilter === 'mine') query = query.eq('created_by', profile.id)
-    if (isFavoritesFilter) query = query.in('id', userFavIds)
+    if (statusFilter) {
+      query = query.eq('status', statusFilter)
+    }
+    if (ownerFilter === 'mine') {
+      query = query.eq('created_by', profile.id)
+    }
+    if (isFavoritesFilter) {
+      query = query.in('id', userFavIds)
+    }
 
     const { data, error } = await query
     if (error) {
@@ -181,9 +193,15 @@ export default async function CotizacionesPage({
       .select(SELECT, { count: 'exact' })
       .order('created_at', { ascending: false })
 
-    if (statusFilter) query = query.eq('status', statusFilter)
-    if (ownerFilter === 'mine') query = query.eq('created_by', profile.id)
-    if (isFavoritesFilter) query = query.in('id', userFavIds)
+    if (statusFilter) {
+      query = query.eq('status', statusFilter)
+    }
+    if (ownerFilter === 'mine') {
+      query = query.eq('created_by', profile.id)
+    }
+    if (isFavoritesFilter) {
+      query = query.in('id', userFavIds)
+    }
 
     const { data, count, error } = await query.range(from, to)
     if (error) {

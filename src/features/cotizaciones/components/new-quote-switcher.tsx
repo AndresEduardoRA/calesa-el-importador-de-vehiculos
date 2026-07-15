@@ -1,12 +1,15 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Flag, Ship } from "lucide-react";
-import { QuoteWizard } from "@/features/cotizaciones/usa/components/quote";
-import { ChinaQuoteWizard, type ChinaPrefill } from "@/features/cotizaciones/china/components/quote";
-import { useLive } from "@/features/live/components/live-provider";
-import type { WizardPrefill } from "@/features/cotizaciones/usa/types";
+import { useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Flag, Ship } from 'lucide-react'
+import { QuoteWizard } from '@/features/cotizaciones/usa/components/quote'
+import {
+  ChinaQuoteWizard,
+  type ChinaPrefill,
+} from '@/features/cotizaciones/china/components/quote'
+import { useLive } from '@/features/live/components/live-provider'
+import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type {
   AppSettings,
   CatalogCategory,
@@ -14,20 +17,20 @@ import type {
   CatalogVehicleImage,
   LeadSafe,
   Vehicle,
-} from "@/types/database";
+} from '@/types/database'
 
 export type CatalogVehicleCard = CatalogVehicle & {
-  images: Pick<CatalogVehicleImage, "url">[];
-};
+  images: Pick<CatalogVehicleImage, 'url'>[]
+}
 
-type ImportSource = "usa" | "china";
-type ExchangeMode = "official" | "blue" | "both";
+type ImportSource = 'usa' | 'china'
+type ExchangeMode = 'official' | 'blue' | 'both'
 
 const EXCHANGE_MODE_OPTIONS: { value: ExchangeMode; label: string }[] = [
-  { value: "official", label: "Oficial" },
-  { value: "blue", label: "Paralelo" },
+  { value: 'official', label: 'Oficial' },
+  { value: 'blue', label: 'Paralelo' },
   // { value: "both", label: "Ambos" },
-];
+]
 
 export function NewQuoteSwitcher({
   settings,
@@ -39,52 +42,54 @@ export function NewQuoteSwitcher({
   catalogVehicles,
   chinaPrefill,
   canManageCatalog = false,
-  initialSource = "usa",
+  initialSource = 'usa',
   currentUserId,
   currentUserRole,
   initialExchangeMode,
   initialShowBob,
 }: {
-  settings: AppSettings;
-  vehicles: Pick<Vehicle, "id" | "name" | "lot">[];
-  leads: Pick<LeadSafe, "id" | "full_name">[];
-  asesor: string;
-  usaPrefill?: WizardPrefill;
-  categories: CatalogCategory[];
-  catalogVehicles: CatalogVehicleCard[];
-  chinaPrefill?: ChinaPrefill;
-  canManageCatalog?: boolean;
-  initialSource?: ImportSource;
-  currentUserId?: string;
-  currentUserRole?: string;
+  settings: AppSettings
+  vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
+  leads: Pick<LeadSafe, 'id' | 'full_name'>[]
+  asesor: string
+  usaPrefill?: WizardPrefill | undefined
+  categories: CatalogCategory[]
+  catalogVehicles: CatalogVehicleCard[]
+  chinaPrefill?: ChinaPrefill | undefined
+  canManageCatalog?: boolean
+  initialSource?: ImportSource
+  currentUserId?: string
+  currentUserRole?: string
   /** Preset al "cotizar de nuevo" desde una cotización existente; si no viene, se usa el default de app_settings. */
-  initialExchangeMode?: ExchangeMode;
-  initialShowBob?: boolean;
+  initialExchangeMode?: ExchangeMode | undefined
+  initialShowBob?: boolean | undefined
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [source, setSource] = useState<ImportSource>(initialSource);
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const [source, setSource] = useState<ImportSource>(initialSource)
   const [exchangeMode, setExchangeMode] = useState<ExchangeMode>(
-    initialExchangeMode ?? (settings.quote_exchange_mode as ExchangeMode) ?? "both",
-  );
+    initialExchangeMode ??
+      (settings.quote_exchange_mode as ExchangeMode) ??
+      'both',
+  )
   const [showBob, setShowBob] = useState<boolean>(
     initialShowBob ?? settings.quote_show_bob ?? false,
-  );
-  const live = useLive();
+  )
+  const live = useLive()
 
   // En live: cotización siempre en paralelo (blue) y sin bolivianos; los
   // controles de cambio/bolivianos se ocultan (ver más abajo).
-  const effExchangeMode: ExchangeMode = live ? "blue" : exchangeMode;
-  const effShowBob = live ? false : showBob;
+  const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
+  const effShowBob = live ? false : showBob
 
   // Refleja el tab en ?source= para que persista al recargar.
   const selectSource = (next: ImportSource) => {
-    setSource(next);
-    const params = new URLSearchParams(Array.from(searchParams.entries()));
-    params.set("source", next);
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  };
+    setSource(next)
+    const params = new URLSearchParams(Array.from(searchParams.entries()))
+    params.set('source', next)
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+  }
 
   return (
     <div className="space-y-4">
@@ -93,22 +98,22 @@ export function NewQuoteSwitcher({
         <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
           <button
             type="button"
-            onClick={() => selectSource("usa")}
+            onClick={() => selectSource('usa')}
             className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              source === "usa"
-                ? "bg-(--color-copper) text-white"
-                : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
+              source === 'usa'
+                ? 'bg-(--color-copper) text-white'
+                : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
             }`}
           >
             <Flag size={14} /> USA
           </button>
           <button
             type="button"
-            onClick={() => selectSource("china")}
+            onClick={() => selectSource('china')}
             className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              source === "china"
-                ? "bg-(--color-copper) text-white"
-                : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
+              source === 'china'
+                ? 'bg-(--color-copper) text-white'
+                : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
             }`}
           >
             <Ship size={14} /> China
@@ -124,8 +129,8 @@ export function NewQuoteSwitcher({
                 onClick={() => setExchangeMode(opt.value)}
                 className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
                   exchangeMode === opt.value
-                    ? "bg-(--color-copper) text-white"
-                    : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"
+                    ? 'bg-(--color-copper) text-white'
+                    : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
                 }`}
               >
                 {opt.label}
@@ -146,7 +151,7 @@ export function NewQuoteSwitcher({
         )}
       </div>
 
-      {source === "usa" ? (
+      {source === 'usa' ? (
         <QuoteWizard
           settings={settings}
           vehicles={vehicles}
@@ -171,5 +176,5 @@ export function NewQuoteSwitcher({
         />
       )}
     </div>
-  );
+  )
 }

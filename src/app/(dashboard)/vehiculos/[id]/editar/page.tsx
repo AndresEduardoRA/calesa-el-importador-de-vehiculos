@@ -21,7 +21,9 @@ export default async function EditVehiclePage({
     supabase.from('vehicles').select('*').eq('id', id).single(),
   ])
 
-  if (!vehicle) notFound()
+  if (!vehicle) {
+    notFound()
+  }
 
   return (
     <>

@@ -17,7 +17,9 @@ function scrapedToDefaults(
   lot: string,
   data?: CopartScrapedData,
 ): VehicleFormDefaults {
-  if (!data) return { lot }
+  if (!data) {
+    return { lot }
+  }
   return {
     lot,
     name: data.name,
@@ -68,12 +70,12 @@ export function ScrapedVehicleModal({
 }: {
   lot: string
   data?: CopartScrapedData
-  sourceUrl?: string
-  vehicleId?: string
+  sourceUrl?: string | undefined
+  vehicleId?: string | undefined
   editDefaults?: VehicleFormDefaults
   onSave: (vehicle: LinkedVehicle) => void
   onClose: () => void
-  onIgnoreIncomplete?: () => void
+  onIgnoreIncomplete?: (() => void) | undefined
   warnEmpty?: boolean
 }) {
   const formRef = useRef<HTMLFormElement>(null)
@@ -91,7 +93,9 @@ export function ScrapedVehicleModal({
 
   async function handleSave(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!formRef.current) return
+    if (!formRef.current) {
+      return
+    }
     const fd = new FormData(formRef.current)
 
     const lotVal = (fd.get('lot') as string)?.trim()
@@ -99,8 +103,12 @@ export function ScrapedVehicleModal({
     const yearVal = (fd.get('year') as string)?.trim()
 
     const newErrors: Record<string, string> = {}
-    if (!lotVal) newErrors.lot = 'El lote es obligatorio.'
-    if (!nameVal) newErrors.name = 'El nombre es obligatorio.'
+    if (!lotVal) {
+      newErrors.lot = 'El lote es obligatorio.'
+    }
+    if (!nameVal) {
+      newErrors.name = 'El nombre es obligatorio.'
+    }
     if (yearVal) {
       const y = parseInt(yearVal, 10)
       if (!isNaN(y) && y < MIN_YEAR) {
@@ -134,7 +142,9 @@ export function ScrapedVehicleModal({
       // Deferred: no DB write yet — caller saves on "Guardar cotización".
       const pendingFields: Record<string, string> = {}
       for (const [key, value] of fd.entries()) {
-        if (typeof value === 'string') pendingFields[key] = value
+        if (typeof value === 'string') {
+          pendingFields[key] = value
+        }
       }
       onSave({
         lot: lotVal,

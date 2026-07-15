@@ -29,7 +29,9 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
 
   async function handleDownloadPdf() {
     const node = cardRef.current
-    if (!node || downloadingPdf) return
+    if (!node || downloadingPdf) {
+      return
+    }
     setDownloadingPdf(true)
     try {
       const canvas = await toCanvas(node, {
@@ -60,7 +62,9 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
           sliceCanvas.width = canvas.width
           sliceCanvas.height = sliceHeight
           const ctx = sliceCanvas.getContext('2d')
-          if (!ctx) break
+          if (!ctx) {
+            break
+          }
           ctx.drawImage(
             canvas,
             0,
@@ -72,7 +76,9 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
             canvas.width,
             sliceHeight,
           )
-          if (!first) pdf.addPage()
+          if (!first) {
+            pdf.addPage()
+          }
           pdf.addImage(
             sliceCanvas.toDataURL('image/png'),
             'PNG',
@@ -95,7 +101,9 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
 
   async function handleDownloadImage() {
     const node = cardRef.current
-    if (!node || downloadingImg) return
+    if (!node || downloadingImg) {
+      return
+    }
     setDownloadingImg(true)
     try {
       const dataUrl = await toPng(node, {

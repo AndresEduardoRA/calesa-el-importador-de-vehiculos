@@ -1,15 +1,15 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { Car } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { PhotoSwipeViewer } from "../../../components/ui/photo-swipe-viewer";
+import { useState } from 'react'
+import { Car } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { PhotoSwipeViewer } from '../../../components/ui/photo-swipe-viewer'
 
 interface VehicleImageGalleryProps {
-  images: string[];
-  alt: string;
-  containerClassName?: string;
-  children?: React.ReactNode;
+  images: string[]
+  alt: string
+  containerClassName?: string
+  children?: React.ReactNode
 }
 
 export function VehicleImageGallery({
@@ -18,20 +18,22 @@ export function VehicleImageGallery({
   containerClassName,
   children,
 }: VehicleImageGalleryProps) {
-  const [idx, setIdx] = useState(0);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const src = images[idx] ?? null;
+  const [idx, setIdx] = useState(0)
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const src = images[idx] ?? null
 
   return (
     <div>
       <div
         className={cn(
-          "relative overflow-hidden bg-(--color-surface-2)",
+          'relative overflow-hidden bg-(--color-surface-2)',
           containerClassName,
-          src && "cursor-zoom-in",
+          src && 'cursor-zoom-in',
         )}
         onClick={() => {
-          if (src) setLightboxIndex(idx);
+          if (src) {
+            setLightboxIndex(idx)
+          }
         }}
       >
         {src ? (
@@ -57,15 +59,15 @@ export function VehicleImageGallery({
               key={i}
               type="button"
               onClick={(e) => {
-                e.stopPropagation();
-                setIdx(i);
+                e.stopPropagation()
+                setIdx(i)
               }}
               aria-label={`Imagen ${i + 1}`}
               className={cn(
-                "h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition-all",
+                'h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition-all',
                 i === idx
-                  ? "border-brand-500 opacity-100"
-                  : "border-transparent opacity-50 hover:opacity-90",
+                  ? 'border-brand-500 opacity-100'
+                  : 'border-transparent opacity-50 hover:opacity-90',
               )}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -83,5 +85,5 @@ export function VehicleImageGallery({
         />
       )}
     </div>
-  );
+  )
 }

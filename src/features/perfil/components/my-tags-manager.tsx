@@ -83,13 +83,13 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
   const [editTag, setEditTag] = useState<LeadTag | null>(null)
   const [deleteTag, setDeleteTag] = useState<LeadTag | null>(null)
   const [name, setName] = useState('')
-  const [color, setColor] = useState(PRESET_COLORS[0])
+  const [color, setColor] = useState(PRESET_COLORS[0]!)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   function openCreate() {
     setName('')
-    setColor(PRESET_COLORS[0])
+    setColor(PRESET_COLORS[0]!)
     setCreateOpen(true)
   }
 
@@ -101,7 +101,9 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim()) {
+      return
+    }
     setSaving(true)
     const res = await createMyTag(name.trim(), color)
     setSaving(false)
@@ -116,7 +118,9 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault()
-    if (!editTag || !name.trim()) return
+    if (!editTag || !name.trim()) {
+      return
+    }
     setSaving(true)
     const res = await updateMyTag(editTag.id, name.trim(), color)
     setSaving(false)
@@ -135,7 +139,9 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
   }
 
   async function handleDelete() {
-    if (!deleteTag) return
+    if (!deleteTag) {
+      return
+    }
     setDeleting(true)
     const res = await deleteMyTag(deleteTag.id)
     setDeleting(false)

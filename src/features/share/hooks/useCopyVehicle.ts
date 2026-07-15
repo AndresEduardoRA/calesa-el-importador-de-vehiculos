@@ -26,14 +26,18 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
   }, [])
 
   const copyImg = useCallback(() => {
-    if (copying) return
+    if (copying) {
+      return
+    }
     setCopying(true)
     setCopyMode('img')
     setRenderForCopy(true)
   }, [copying])
 
   const copyTxt = useCallback(async () => {
-    if (copying) return
+    if (copying) {
+      return
+    }
     setCopying(true)
     try {
       await navigator.clipboard.writeText(buildVehicleText(quote))
@@ -46,7 +50,9 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
   }, [copying, quote])
 
   useEffect(() => {
-    if (!renderForCopy) return
+    if (!renderForCopy) {
+      return
+    }
     let raf2: number
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(async () => {
@@ -137,7 +143,9 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
   }, [])
 
   const copyAllImages = useCallback(async (urls: string[]) => {
-    if (urls.length === 0) return
+    if (urls.length === 0) {
+      return
+    }
     if (typeof ClipboardItem === 'undefined') {
       toast.error('Tu navegador no soporta copiar imágenes')
       return
@@ -151,7 +159,7 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
         toast.success(`${items.length} imágenes copiadas`)
       } catch {
         // Fallback: la mayoría de navegadores sólo aceptan una imagen.
-        await navigator.clipboard.write([items[0]])
+        await navigator.clipboard.write([items[0]!])
         toast.info(
           'Tu navegador sólo permite copiar una imagen; copiamos la primera',
         )
@@ -179,7 +187,9 @@ export function useCopyVehicle(quote: QuoteWithLinks) {
 /** Descarga una imagen remota (vía proxy) y la normaliza a un ClipboardItem PNG. */
 async function imageUrlToClipboardItem(url: string): Promise<ClipboardItem> {
   const resp = await fetch(`/api/share/image?url=${encodeURIComponent(url)}`)
-  if (!resp.ok) throw new Error('fetch failed')
+  if (!resp.ok) {
+    throw new Error('fetch failed')
+  }
   const blob = await resp.blob()
   const png = blob.type === 'image/png' ? blob : await blobToPng(blob)
   return new ClipboardItem({ 'image/png': png })
@@ -192,7 +202,9 @@ async function blobToPng(blob: Blob): Promise<Blob> {
   canvas.width = bitmap.width
   canvas.height = bitmap.height
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no canvas ctx')
+  if (!ctx) {
+    throw new Error('no canvas ctx')
+  }
   ctx.drawImage(bitmap, 0, 0)
   return new Promise((resolve, reject) => {
     canvas.toBlob(

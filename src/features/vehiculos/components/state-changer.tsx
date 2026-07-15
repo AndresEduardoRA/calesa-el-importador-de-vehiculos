@@ -1,10 +1,11 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, ChevronDown } from "lucide-react";
-import { StatePill } from "@/components/ui/ui";
-import { contrastText } from "@/lib/utils";
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Loader2, ChevronDown } from 'lucide-react'
+import { StatePill } from '@/components/ui/ui'
+import { contrastText } from '@/lib/utils'
+import { usePrompt } from '@/components/ui/use-confirm'
 // import type { StateRow } from "@/types/database";
 
 export function StateChanger({
@@ -12,35 +13,66 @@ export function StateChanger({
   targets,
   onChange,
 }: {
-  current: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean } | null;
-  targets: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }[];
-  onChange: (toStateId: string, note: string | null) => Promise<{ ok?: boolean; error?: string }>;
+  current: {
+    id: string
+    name: string
+    color: string
+    is_initial: boolean
+    allowed_roles: string[]
+    is_final: boolean
+  } | null
+  targets: {
+    id: string
+    name: string
+    color: string
+    is_initial: boolean
+    allowed_roles: string[]
+    is_final: boolean
+  }[]
+  onChange: (
+    toStateId: string,
+    note: string | null,
+  ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const { promptText, dialog } = usePrompt()
 
-  async function pick(target: { id: string; name: string; color: string, is_initial: boolean, allowed_roles: string[], is_final: boolean }) {
-    setPending(target.id);
-    setError(null);
-    const note = window.prompt(`Nota para el cambio a "${target.name}" (opcional):`) || null;
-    const res = await onChange(target.id, note);
-    setPending(null);
+  async function pick(target: {
+    id: string
+    name: string
+    color: string
+    is_initial: boolean
+    allowed_roles: string[]
+    is_final: boolean
+  }) {
+    setPending(target.id)
+    setError(null)
+    const note = await promptText(
+      `Nota para el cambio a "${target.name}" (opcional):`,
+    )
+    const res = await onChange(target.id, note)
+    setPending(null)
     if (res.error) {
-      setError(res.error);
-      return;
+      setError(res.error)
+      return
     }
-    setOpen(false);
-    router.refresh();
+    setOpen(false)
+    router.refresh()
   }
 
   return (
     <div>
+      {dialog}
       <div className="flex items-center gap-2">
         <StatePill name={current?.name ?? null} color={current?.color} />
         {targets.length > 0 && (
-          <button onClick={() => setOpen((o) => !o)} className="btn btn-ghost btn-sm">
+          <button
+            onClick={() => setOpen((o) => !o)}
+            className="btn btn-ghost btn-sm"
+          >
             Cambiar estado <ChevronDown size={14} />
           </button>
         )}
@@ -66,10 +98,14 @@ export function StateChanger({
                   {t.name}
                 </span>
                 {t.is_final && (
-                  <span className="text-xs text-[var(--color-ink-faint)]">final</span>
+                  <span className="text-xs text-[var(--color-ink-faint)]">
+                    final
+                  </span>
                 )}
               </span>
-              {pending === t.id && <Loader2 size={14} className="animate-spin" />}
+              {pending === t.id && (
+                <Loader2 size={14} className="animate-spin" />
+              )}
             </button>
           ))}
         </div>
@@ -79,5 +115,5 @@ export function StateChanger({
         <p className="mt-2 text-xs text-[var(--color-rust)]">{error}</p>
       )}
     </div>
-  );
+  )
 }

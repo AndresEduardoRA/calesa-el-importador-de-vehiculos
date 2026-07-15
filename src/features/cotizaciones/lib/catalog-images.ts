@@ -19,7 +19,9 @@ export async function sha256Hex(file: File): Promise<string> {
 
 function extFor(file: File): string {
   const fromName = file.name.split('.').pop()?.toLowerCase()
-  if (fromName && /^[a-z0-9]{1,5}$/.test(fromName)) return fromName
+  if (fromName && /^[a-z0-9]{1,5}$/.test(fromName)) {
+    return fromName
+  }
   const fromType = file.type.split('/').pop()?.toLowerCase()
   return fromType && /^[a-z0-9]{1,5}$/.test(fromType) ? fromType : 'jpg'
 }
@@ -39,7 +41,7 @@ export async function uploadCatalogImageByHash(
   const { error } = await supabase.storage
     .from(CATALOG_BUCKET)
     .upload(path, file, {
-      contentType: file.type || undefined,
+      ...(file.type ? { contentType: file.type } : {}),
       cacheControl: '3600',
       upsert: false,
     })
@@ -57,6 +59,8 @@ export async function uploadCatalogImageByHash(
 export function catalogPathFromPublicUrl(url: string): string | null {
   const marker = `/storage/v1/object/public/${CATALOG_BUCKET}/`
   const i = url.indexOf(marker)
-  if (i === -1) return null
+  if (i === -1) {
+    return null
+  }
   return url.slice(i + marker.length).split('?')[0] || null
 }

@@ -1,7 +1,7 @@
-"use client";
+'use client'
 
-import { useRouter } from "next/navigation";
-import { useState, useRef } from "react";
+import { useRouter } from 'next/navigation'
+import { useState, useRef } from 'react'
 import {
   Loader2,
   ChevronRight,
@@ -11,41 +11,41 @@ import {
   Plus,
   X,
   Clock,
-} from "lucide-react";
-import Link from "next/link";
-import { toast } from "sonner";
+} from 'lucide-react'
+import Link from 'next/link'
+import { toast } from 'sonner'
 import type {
   Opportunity,
   PipelineStage,
   PipelineTransition,
   FollowUpType,
-} from "@/types/database";
+} from '@/types/database'
 import {
   VehicleCombobox,
   type VehiclePick,
-} from "@/features/vehiculos/components/subs/vehicle-combobox";
-import { followUpTypeLabel } from "@/lib/utils";
-import { localInputToISO } from "@/lib/dates";
-import { Modal } from "../../../components/ui/modal";
+} from '@/features/vehiculos/components/subs/vehicle-combobox'
+import { followUpTypeLabel } from '@/lib/utils'
+import { localInputToISO } from '@/lib/dates'
+import { Modal } from '../../../components/ui/modal'
 
 export type LastFollowUp = {
-  id: string;
-  lead_id: string;
-  type: string;
-  summary: string;
-  happened_at: string;
-  is_reminder: boolean;
-  reminder_at: string | null;
-};
+  id: string
+  lead_id: string
+  type: string
+  summary: string
+  happened_at: string
+  is_reminder: boolean
+  reminder_at: string | null
+}
 
 export type OppForBoard = Opportunity & {
-  leadName: string;
-  leadId: string;
-  vehicleName: string | null;
-  vehicleId: string | null;
-};
+  leadName: string
+  leadId: string
+  vehicleName: string | null
+  vehicleId: string | null
+}
 
-type ActionResult = { ok?: boolean; error?: string };
+type ActionResult = { ok?: boolean; error?: string }
 
 // ── Quick follow-up form ──────────────────────────────────────────────────────
 
@@ -54,36 +54,39 @@ function FollowUpForm({
   onAdd,
   onClose,
 }: {
-  leadId: string;
-  onAdd: (leadId: string, fd: FormData) => Promise<ActionResult>;
-  onClose: () => void;
+  leadId: string
+  onAdd: (leadId: string, fd: FormData) => Promise<ActionResult>
+  onClose: () => void
 }) {
-  const router = useRouter();
-  const [saving, setSaving] = useState(false);
-  const [type, setType] = useState<FollowUpType>("note");
-  const [isReminder, setIsReminder] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter()
+  const [saving, setSaving] = useState(false)
+  const [type, setType] = useState<FollowUpType>('note')
+  const [isReminder, setIsReminder] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    fd.set("type", type);
-    if (isReminder) fd.set("is_reminder", "on");
-    const ra = fd.get("reminder_at");
-    if (typeof ra === "string" && ra)
-      fd.set("reminder_at", localInputToISO(ra) ?? ra);
-    setSaving(true);
-    const res = await onAdd(leadId, fd);
-    setSaving(false);
-    if (res.error) {
-      toast.error(res.error);
-      return;
+    e.preventDefault()
+    const fd = new FormData(e.currentTarget)
+    fd.set('type', type)
+    if (isReminder) {
+      fd.set('is_reminder', 'on')
     }
-    toast.success("Seguimiento registrado");
-    formRef.current?.reset();
-    setIsReminder(false);
-    onClose();
-    router.refresh();
+    const ra = fd.get('reminder_at')
+    if (typeof ra === 'string' && ra) {
+      fd.set('reminder_at', localInputToISO(ra) ?? ra)
+    }
+    setSaving(true)
+    const res = await onAdd(leadId, fd)
+    setSaving(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success('Seguimiento registrado')
+    formRef.current?.reset()
+    setIsReminder(false)
+    onClose()
+    router.refresh()
   }
 
   return (
@@ -101,8 +104,8 @@ function FollowUpForm({
               onClick={() => setType(v)}
               className={`rounded-full border px-2 py-0.5 font-medium transition-colors ${
                 type === v
-                  ? "border-(--color-copper) bg-(--color-copper) text-white"
-                  : "border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft)"
+                  ? 'border-(--color-copper) bg-(--color-copper) text-white'
+                  : 'border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft)'
               }`}
             >
               {l}
@@ -151,7 +154,7 @@ function FollowUpForm({
         </button>
       </div>
     </form>
-  );
+  )
 }
 
 // ── Vehicle linker inline ─────────────────────────────────────────────────────
@@ -162,38 +165,38 @@ function VehicleLinker({
   onUnlink,
   onClose,
 }: {
-  opp: OppForBoard;
-  onLink: (oppId: string, vehicleId: string) => Promise<ActionResult>;
-  onUnlink: (oppId: string) => Promise<ActionResult>;
-  onClose: () => void;
+  opp: OppForBoard
+  onLink: (oppId: string, vehicleId: string) => Promise<ActionResult>
+  onUnlink: (oppId: string) => Promise<ActionResult>
+  onClose: () => void
 }) {
-  const router = useRouter();
+  const router = useRouter()
   const [pick, setPick] = useState<VehiclePick>(
     opp.vehicleId
-      ? { id: opp.vehicleId, name: opp.vehicleName ?? "", lot: "" }
+      ? { id: opp.vehicleId, name: opp.vehicleName ?? '', lot: '' }
       : null,
-  );
-  const [saving, setSaving] = useState(false);
+  )
+  const [saving, setSaving] = useState(false)
 
   async function save() {
-    setSaving(true);
-    let res: ActionResult;
+    setSaving(true)
+    let res: ActionResult
     if (pick) {
-      res = await onLink(opp.id, pick.id);
+      res = await onLink(opp.id, pick.id)
     } else if (opp.vehicleId) {
-      res = await onUnlink(opp.id);
+      res = await onUnlink(opp.id)
     } else {
-      onClose();
-      return;
+      onClose()
+      return
     }
-    setSaving(false);
+    setSaving(false)
     if (res.error) {
-      toast.error(res.error);
-      return;
+      toast.error(res.error)
+      return
     }
-    toast.success(pick ? "Vehículo vinculado" : "Vehículo desvinculado");
-    onClose();
-    router.refresh();
+    toast.success(pick ? 'Vehículo vinculado' : 'Vehículo desvinculado')
+    onClose()
+    router.refresh()
   }
 
   return (
@@ -221,7 +224,7 @@ function VehicleLinker({
         </button>
       </div>
     </div>
-  );
+  )
 }
 
 // ── Board ─────────────────────────────────────────────────────────────────────
@@ -236,81 +239,89 @@ export function OpportunitiesBoard({
   onAddFollowUp,
   lastFollowUpByLead,
 }: {
-  opportunities: OppForBoard[];
-  stages: PipelineStage[];
-  transitions: PipelineTransition[];
+  opportunities: OppForBoard[]
+  stages: PipelineStage[]
+  transitions: PipelineTransition[]
   onChangeStage: (
     oppId: string,
     toStageId: string,
     note: string | null,
-  ) => Promise<ActionResult>;
-  onLinkVehicle: (oppId: string, vehicleId: string) => Promise<ActionResult>;
-  onUnlinkVehicle: (oppId: string) => Promise<ActionResult>;
-  onAddFollowUp: (leadId: string, fd: FormData) => Promise<ActionResult>;
-  lastFollowUpByLead: Map<string, LastFollowUp>;
+  ) => Promise<ActionResult>
+  onLinkVehicle: (oppId: string, vehicleId: string) => Promise<ActionResult>
+  onUnlinkVehicle: (oppId: string) => Promise<ActionResult>
+  onAddFollowUp: (leadId: string, fd: FormData) => Promise<ActionResult>
+  lastFollowUpByLead: Map<string, LastFollowUp>
 }) {
-  const router = useRouter();
+  const router = useRouter()
   // Optimistic mirror of the server-provided opportunities. `router.refresh()`
   // can coalesce a second consecutive refresh against the server action's own
   // revalidation, so the props stop updating after the first move even though
   // the DB keeps changing. We update this locally on every move and re-sync
   // whenever fresh props arrive.
-  const [opps, setOpps] = useState(opportunities);
-  const [prevOpps, setPrevOpps] = useState(opportunities);
+  const [opps, setOpps] = useState(opportunities)
+  const [prevOpps, setPrevOpps] = useState(opportunities)
   if (prevOpps !== opportunities) {
     // Fresh server props arrived — re-sync the optimistic mirror. Adjusting
     // state during render (rather than in an effect) is the recommended pattern.
-    setPrevOpps(opportunities);
-    setOpps(opportunities);
+    setPrevOpps(opportunities)
+    setOpps(opportunities)
   }
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showFollowUp, setShowFollowUp] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [showFollowUp, setShowFollowUp] = useState<string | null>(null)
   const [showVehicleLinker, setShowVehicleLinker] = useState<string | null>(
     null,
-  );
+  )
 
-  const freeMovement = transitions.length === 0;
+  const freeMovement = transitions.length === 0
 
   function getTargets(opp: OppForBoard): PipelineStage[] {
-    if (freeMovement) return stages.filter((s) => s.id !== opp.stage_id);
+    if (freeMovement) {
+      return stages.filter((s) => s.id !== opp.stage_id)
+    }
     const allowed = transitions
       .filter((t) => t.from_stage_id === opp.stage_id)
-      .map((t) => t.to_stage_id);
-    return stages.filter((s) => allowed.includes(s.id));
+      .map((t) => t.to_stage_id)
+    return stages.filter((s) => allowed.includes(s.id))
   }
 
   function isDropAllowed(opp: OppForBoard, toStageId: string): boolean {
-    if (opp.stage_id === toStageId) return false;
-    if (freeMovement) return true;
+    if (opp.stage_id === toStageId) {
+      return false
+    }
+    if (freeMovement) {
+      return true
+    }
     return transitions.some(
       (t) => t.from_stage_id === opp.stage_id && t.to_stage_id === toStageId,
-    );
+    )
   }
 
   async function moveTo(oppId: string, toStageId: string) {
-    setBusy(oppId);
-    setError(null);
+    setBusy(oppId)
+    setError(null)
     // Optimistic move so the UI reflects the change immediately and stays
     // correct even if the subsequent refresh is a no-op.
     setOpps((prev) =>
       prev.map((o) => (o.id === oppId ? { ...o, stage_id: toStageId } : o)),
-    );
-    const res = await onChangeStage(oppId, toStageId, null);
-    setBusy(null);
+    )
+    const res = await onChangeStage(oppId, toStageId, null)
+    setBusy(null)
     if (res.error) {
-      setError(res.error);
-      setOpps(opportunities); // revert to server truth
-      return;
+      setError(res.error)
+      setOpps(opportunities) // revert to server truth
+      return
     }
-    router.refresh();
+    router.refresh()
   }
 
-  const byStage = new Map<string, OppForBoard[]>(stages.map((s) => [s.id, []]));
+  const byStage = new Map<string, OppForBoard[]>(stages.map((s) => [s.id, []]))
   for (const opp of opps) {
-    if (!byStage.has(opp.stage_id)) byStage.set(opp.stage_id, []);
-    byStage.get(opp.stage_id)!.push(opp);
+    if (!byStage.has(opp.stage_id)) {
+      byStage.set(opp.stage_id, [])
+    }
+    byStage.get(opp.stage_id)!.push(opp)
   }
 
   return (
@@ -322,19 +333,19 @@ export function OpportunitiesBoard({
       )}
       <div className="flex gap-3 overflow-x-auto pb-4">
         {stages.map((stage) => {
-          const cards = byStage.get(stage.id) ?? [];
-          const isWon = stage.is_won;
-          const isLost = stage.is_lost;
+          const cards = byStage.get(stage.id) ?? []
+          const isWon = stage.is_won
+          const isLost = stage.is_lost
           const borderColor = isWon
-            ? "#22c55e"
+            ? '#22c55e'
             : isLost
-              ? "#ef4444"
-              : (stage.color ?? "var(--color-line)");
+              ? '#ef4444'
+              : (stage.color ?? 'var(--color-line)')
           const dotColor = isWon
-            ? "#22c55e"
+            ? '#22c55e'
             : isLost
-              ? "#ef4444"
-              : (stage.color ?? "var(--color-ink-faint)");
+              ? '#ef4444'
+              : (stage.color ?? 'var(--color-ink-faint)')
 
           return (
             <div
@@ -342,20 +353,24 @@ export function OpportunitiesBoard({
               className="flex w-64 shrink-0 flex-col rounded-xl border border-(--color-line) bg-(--color-surface-2)"
               onDragOver={(e) => e.preventDefault()}
               onDrop={async (e) => {
-                e.preventDefault();
-                const oppId = e.dataTransfer.getData("oppId");
-                if (!oppId) return;
-                const opp = opps.find((o) => o.id === oppId);
-                if (!opp) return;
+                e.preventDefault()
+                const oppId = e.dataTransfer.getData('oppId')
+                if (!oppId) {
+                  return
+                }
+                const opp = opps.find((o) => o.id === oppId)
+                if (!opp) {
+                  return
+                }
                 if (!isDropAllowed(opp, stage.id)) {
                   setError(
-                    "Movimiento no permitido por las reglas de transición.",
-                  );
-                  setDragging(null);
-                  return;
+                    'Movimiento no permitido por las reglas de transición.',
+                  )
+                  setDragging(null)
+                  return
                 }
-                setDragging(null);
-                await moveTo(oppId, stage.id);
+                setDragging(null)
+                await moveTo(oppId, stage.id)
               }}
             >
               {/* Column header */}
@@ -388,7 +403,7 @@ export function OpportunitiesBoard({
               {/* Cards */}
               <div
                 className="flex flex-col gap-2 overflow-y-auto p-2"
-                style={{ maxHeight: "70vh" }}
+                style={{ maxHeight: '70vh' }}
               >
                 {cards.length === 0 ? (
                   <p className="py-4 text-center text-xs text-(--color-ink-faint)">
@@ -396,21 +411,21 @@ export function OpportunitiesBoard({
                   </p>
                 ) : (
                   cards.map((opp) => {
-                    const targets = getTargets(opp);
-                    const isBusy = busy === opp.id;
-                    const isDragging = dragging === opp.id;
-                    const lastFu = lastFollowUpByLead.get(opp.lead_id);
+                    const targets = getTargets(opp)
+                    const isBusy = busy === opp.id
+                    const isDragging = dragging === opp.id
+                    const lastFu = lastFollowUpByLead.get(opp.lead_id)
 
                     return (
                       <div
                         key={opp.id}
                         draggable
                         onDragStart={(e) => {
-                          e.dataTransfer.setData("oppId", opp.id);
-                          setDragging(opp.id);
+                          e.dataTransfer.setData('oppId', opp.id)
+                          setDragging(opp.id)
                         }}
                         onDragEnd={() => setDragging(null)}
-                        className={`rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 transition-opacity ${isDragging ? "opacity-40" : ""}`}
+                        className={`rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 transition-opacity ${isDragging ? 'opacity-40' : ''}`}
                       >
                         {/* Lead */}
                         <Link
@@ -454,9 +469,9 @@ export function OpportunitiesBoard({
                                 <Clock size={9} />
                                 {new Date(
                                   lastFu.reminder_at,
-                                ).toLocaleDateString("es-BO", {
-                                  day: "numeric",
-                                  month: "short",
+                                ).toLocaleDateString('es-BO', {
+                                  day: 'numeric',
+                                  month: 'short',
                                 })}
                               </p>
                             )}
@@ -480,10 +495,10 @@ export function OpportunitiesBoard({
                                   className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-white transition-opacity hover:opacity-80"
                                   style={{
                                     background: tgt.is_won
-                                      ? "#22c55e"
+                                      ? '#22c55e'
                                       : tgt.is_lost
-                                        ? "#ef4444"
-                                        : (tgt.color ?? "var(--color-copper)"),
+                                        ? '#ef4444'
+                                        : (tgt.color ?? 'var(--color-copper)'),
                                   }}
                                   title={`Mover a: ${tgt.name}`}
                                 >
@@ -502,11 +517,11 @@ export function OpportunitiesBoard({
                             onClick={() => {
                               setShowFollowUp(
                                 showFollowUp === opp.id ? null : opp.id,
-                              );
-                              setShowVehicleLinker(null);
+                              )
+                              setShowVehicleLinker(null)
                               // no-op
                             }}
-                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${showFollowUp === opp.id ? "bg-(--color-copper) text-white" : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"}`}
+                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${showFollowUp === opp.id ? 'bg-(--color-copper) text-white' : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'}`}
                             title="Agregar seguimiento"
                           >
                             <MessageSquare size={10} />
@@ -517,15 +532,15 @@ export function OpportunitiesBoard({
                             onClick={() => {
                               setShowVehicleLinker(
                                 showVehicleLinker === opp.id ? null : opp.id,
-                              );
-                              setShowFollowUp(null);
+                              )
+                              setShowFollowUp(null)
                               // no-op
                             }}
-                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${showVehicleLinker === opp.id ? "bg-(--color-copper) text-white" : opp.vehicleId ? "text-(--color-copper)" : "text-(--color-ink-soft) hover:bg-(--color-surface-2)"}`}
+                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${showVehicleLinker === opp.id ? 'bg-(--color-copper) text-white' : opp.vehicleId ? 'text-(--color-copper)' : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'}`}
                             title={
                               opp.vehicleId
-                                ? "Cambiar/quitar vehículo"
-                                : "Vincular vehículo"
+                                ? 'Cambiar/quitar vehículo'
+                                : 'Vincular vehículo'
                             }
                           >
                             <Car size={10} />
@@ -569,14 +584,14 @@ export function OpportunitiesBoard({
                           )}
                         </Modal>
                       </div>
-                    );
+                    )
                   })
                 )}
               </div>
             </div>
-          );
+          )
         })}
       </div>
     </div>
-  );
+  )
 }

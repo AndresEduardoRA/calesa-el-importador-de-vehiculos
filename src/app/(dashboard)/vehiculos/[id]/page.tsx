@@ -69,24 +69,22 @@ export default async function VehicleDetailPage({
     .is('deleted_at', null)
     .maybeSingle<Vehicle>()
 
-  if (!vehicle) notFound()
+  if (!vehicle) {
+    notFound()
+  }
 
   // Load all states + transitions for the vehicle workflow.
   const [{ data: states }, { data: transitions }] = await Promise.all([
-    supabase
-      .from('vehicle_states')
-      .select('*')
-      .order('sort_order')
-      .returns<
-        {
-          id: string
-          name: string
-          color: string
-          is_initial: boolean
-          allowed_roles: string[]
-          is_final: boolean
-        }[]
-      >(),
+    supabase.from('vehicle_states').select('*').order('sort_order').returns<
+      {
+        id: string
+        name: string
+        color: string
+        is_initial: boolean
+        allowed_roles: string[]
+        is_final: boolean
+      }[]
+    >(),
     supabase
       .from('vehicle_state_transitions')
       .select('*')
@@ -236,7 +234,9 @@ export default async function VehicleDetailPage({
     vehicle_name: vehicle.name,
     vehicle_lot: vehicle.lot,
   })
-  if (vehicle.image_url) newQuoteParams.set('vehicle_image', vehicle.image_url)
+  if (vehicle.image_url) {
+    newQuoteParams.set('vehicle_image', vehicle.image_url)
+  }
 
   return (
     <div className="space-y-6">

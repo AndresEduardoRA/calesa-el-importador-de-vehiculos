@@ -42,10 +42,9 @@
       "Bash(npx eslint *)",
       "Bash(git stash *)",
       "Bash(ls ~/.cache/ms-playwright/ 2>/dev/null || echo \"no cache dir\")",
-      "Read(//home/andres-alpiri/.cache/ms-playwright/**)"
+      "Read(//home/andres-alpiri/.cache/ms-playwright/**)",
+      "Bash(grep -E \"^\\\\s*[0-9]+:[0-9]+\\\\s+error|\\\\.tsx$|\\\\.ts$\")"
     ],
-    "additionalDirectories": [
-      "/tmp"
-    ]
+    "additionalDirectories": ["/tmp"]
   }
 }

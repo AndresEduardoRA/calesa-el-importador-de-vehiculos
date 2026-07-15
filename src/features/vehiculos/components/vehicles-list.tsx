@@ -21,13 +21,15 @@ import {
 import { StatePill } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
 import { ShareModal } from '@/features/share/components/ShareModal'
-import { buildExportData } from '@/features/cotizaciones/list/components/quote-list-item'
+import {
+  buildExportData,
+  type QuoteWithLinks,
+} from '@/features/cotizaciones/list/components/quote-list-item'
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/quote'
 import { useLive } from '@/features/live/components/live-provider'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
 import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type { Vehicle } from '@/types/database'
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
 import { VehicleImagesModal } from './VehicleImagesModal'
 import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
 
@@ -112,7 +114,9 @@ function newQuoteHref(v: Vehicle): string {
     vehicle_name: v.name,
     vehicle_lot: v.lot,
   })
-  if (v.image_url) params.set('vehicle_image', v.image_url)
+  if (v.image_url) {
+    params.set('vehicle_image', v.image_url)
+  }
   return `/cotizaciones/nuevo?${params.toString()}`
 }
 
@@ -132,8 +136,8 @@ export function VehiclesListClient({
   quotesByVehicle: Map<string, QuoteWithLinks[]>
   vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>
   creatorsByVehicle: Map<string, string>
-  advisor?: { name: string | null; phone: string | null }
-  exchangeMode?: 'official' | 'blue' | 'both'
+  advisor?: { name: string | null; phone: string | null } | undefined
+  exchangeMode?: 'official' | 'blue' | 'both' | undefined
 }) {
   const live = useLive()
   const [selected, setSelected] = useState<Vehicle | null>(null)
@@ -272,13 +276,17 @@ export function VehiclesListClient({
                   <div className="mt-3 flex items-end justify-between">
                     <div className="flex flex-col gap-0.5">
                       {(() => {
-                        if (!latestQuote) return null
+                        if (!latestQuote) {
+                          return null
+                        }
                         const mode = latestQuote.exchange_mode ?? exchangeMode
                         const usd =
                           mode === 'official'
                             ? latestQuote.computed_total_usd
                             : latestQuote.computed_total_usd_blue
-                        if (usd == null) return null
+                        if (usd == null) {
+                          return null
+                        }
                         return (
                           <>
                             <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">

@@ -1,87 +1,91 @@
-"use client";
+'use client'
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
 
 type FobLink = {
-  label: string;
-  href: string;
-  description: string;
-  embeddable?: boolean;
-};
+  label: string
+  href: string
+  description: string
+  embeddable?: boolean
+}
 
 const FOB_LINKS: FobLink[] = [
   {
-    label: "Aduana",
-    href: "https://appanf.aduana.gob.bo/bctp-externo/#/bctp-vehiculo",
-    description: "Precios referenciales de vehículo",
+    label: 'Aduana',
+    href: 'https://appanf.aduana.gob.bo/bctp-externo/#/bctp-vehiculo',
+    description: 'Precios referenciales de vehículo',
     embeddable: true,
   },
   {
-    label: "IAAI",
-    href: "https://www.iaai.com",
-    description: "Subastas de vehículos usados en Estados Unidos",
+    label: 'IAAI',
+    href: 'https://www.iaai.com',
+    description: 'Subastas de vehículos usados en Estados Unidos',
     embeddable: true,
   },
-];
+]
 
 export function FobModal({
   open,
   onClose,
 }: {
-  open: boolean;
-  onClose: () => void;
+  open: boolean
+  onClose: () => void
 }) {
-  const [active, setActive] = useState<FobLink | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [showFallback, setShowFallback] = useState(false);
-  const loadedRef = useRef(false);
+  const [active, setActive] = useState<FobLink | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [showFallback, setShowFallback] = useState(false)
+  const loadedRef = useRef(false)
 
   // Reinicia el estado cada vez que se cierra el modal.
   useEffect(() => {
     if (!open) {
-      setActive(null);
-      setLoaded(false);
-      setShowFallback(false);
-      loadedRef.current = false;
+      setActive(null)
+      setLoaded(false)
+      setShowFallback(false)
+      loadedRef.current = false
     }
-  }, [open]);
+  }, [open])
 
   // Si el iframe no carga en unos segundos, mostramos el respaldo.
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      return
+    }
     const t = setTimeout(() => {
-      if (!loadedRef.current) setShowFallback(true);
-    }, 7500);
-    return () => clearTimeout(t);
-  }, [active]);
+      if (!loadedRef.current) {
+        setShowFallback(true)
+      }
+    }, 7500)
+    return () => clearTimeout(t)
+  }, [active])
 
   function openFrame(link: FobLink) {
-    setLoaded(false);
-    setShowFallback(false);
-    loadedRef.current = false;
-    setActive(link);
+    setLoaded(false)
+    setShowFallback(false)
+    loadedRef.current = false
+    setActive(link)
   }
 
   function backToList() {
-    setActive(null);
-    setLoaded(false);
-    setShowFallback(false);
-    loadedRef.current = false;
+    setActive(null)
+    setLoaded(false)
+    setShowFallback(false)
+    loadedRef.current = false
   }
 
   function handleLoad() {
-    loadedRef.current = true;
-    setLoaded(true);
+    loadedRef.current = true
+    setLoaded(true)
   }
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={active ? active.label : "Valor Tabla (FOB / MSRP)"}
-      size={active ? "full" : "sm"}
+      title={active ? active.label : 'Valor Tabla (FOB / MSRP)'}
+      size={active ? 'full' : 'sm'}
       noPadding={!!active}
     >
       {active ? (
@@ -208,5 +212,5 @@ export function FobModal({
         </div>
       )}
     </Modal>
-  );
+  )
 }

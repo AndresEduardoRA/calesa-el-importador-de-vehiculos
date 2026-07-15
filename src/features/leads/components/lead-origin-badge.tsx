@@ -1,16 +1,20 @@
-import { LEAD_ORIGIN_MAP } from "@/features/leads/lib/lead-origin";
+import { LEAD_ORIGIN_MAP } from '@/features/leads/lib/lead-origin'
 
 export function LeadOriginBadge({
   origin,
   compact = false,
 }: {
-  origin: string | null | undefined;
-  compact?: boolean;
+  origin: string | null | undefined
+  compact?: boolean
 }) {
-  if (!origin) return null;
+  if (!origin) {
+    return null
+  }
 
-  const opt = LEAD_ORIGIN_MAP[origin as keyof typeof LEAD_ORIGIN_MAP];
-  if (!opt) return null;
+  const opt = LEAD_ORIGIN_MAP[origin as keyof typeof LEAD_ORIGIN_MAP]
+  if (!opt) {
+    return null
+  }
 
   return (
     <span
@@ -25,5 +29,5 @@ export function LeadOriginBadge({
       {opt.icon}
       {!compact && opt.label}
     </span>
-  );
+  )
 }

@@ -1,12 +1,12 @@
-import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from 'next/link'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 interface PaginationBarProps {
-  page: number;
-  pageSize: number;
-  total: number;
-  searchParams: Record<string, string | undefined>;
-  basePath: string;
+  page: number
+  pageSize: number
+  total: number
+  searchParams: Record<string, string | undefined>
+  basePath: string
 }
 
 export function PaginationBar({
@@ -16,26 +16,33 @@ export function PaginationBar({
   searchParams,
   basePath,
 }: PaginationBarProps) {
-  const totalPages = Math.ceil(total / pageSize);
-  if (totalPages <= 1) return null;
+  const totalPages = Math.ceil(total / pageSize)
+  if (totalPages <= 1) {
+    return null
+  }
 
   const buildUrl = (p: number) => {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams()
     for (const [k, v] of Object.entries(searchParams)) {
-      if (v && k !== "page") params.set(k, v);
+      if (v && k !== 'page') {
+        params.set(k, v)
+      }
     }
-    if (p > 1) params.set("page", String(p));
-    const qs = params.toString();
-    return qs ? `${basePath}?${qs}` : basePath;
-  };
+    if (p > 1) {
+      params.set('page', String(p))
+    }
+    const qs = params.toString()
+    return qs ? `${basePath}?${qs}` : basePath
+  }
 
-  const hasPrev = page > 1;
-  const hasNext = page < totalPages;
-  const from = Math.min((page - 1) * pageSize + 1, total);
-  const to = Math.min(page * pageSize, total);
+  const hasPrev = page > 1
+  const hasNext = page < totalPages
+  const from = Math.min((page - 1) * pageSize + 1, total)
+  const to = Math.min(page * pageSize, total)
 
-  const disabledCls = "btn btn-ghost btn-sm opacity-40 pointer-events-none select-none";
-  const activeCls = "btn btn-ghost btn-sm";
+  const disabledCls =
+    'btn btn-ghost btn-sm opacity-40 pointer-events-none select-none'
+  const activeCls = 'btn btn-ghost btn-sm'
 
   return (
     <div className="flex items-center justify-between gap-4 py-2 text-sm">
@@ -66,5 +73,5 @@ export function PaginationBar({
         )}
       </div>
     </div>
-  );
+  )
 }

@@ -1,100 +1,129 @@
-"use server";
+'use server'
 
-import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from 'next/cache'
+import { createClient } from '@/lib/supabase/server'
 
 export async function reportQuote(quoteId: string, reason: string | null) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("report_quote", {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('report_quote', {
     p_quote_id: quoteId,
     ...(reason ? { p_reason: reason } : {}),
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/cotizaciones");
-  return { ok: true };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/cotizaciones')
+  return { ok: true }
 }
 
 // Requires migration_quote_management.sql applied in Supabase.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const rpc = (supabase: any, name: string, args: Record<string, unknown>) =>
-  supabase.rpc(name, args) as Promise<{ error: { message: string } | null }>;
+  supabase.rpc(name, args) as Promise<{ error: { message: string } | null }>
 
 export async function invalidateQuote(quoteId: string) {
-  const supabase = await createClient();
-  const { error } = await rpc(supabase, "set_quote_status", {
+  const supabase = await createClient()
+  const { error } = await rpc(supabase, 'set_quote_status', {
     p_quote_id: quoteId,
-    p_status: "invalid",
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/cotizaciones");
-  revalidatePath(`/cotizaciones/${quoteId}`);
-  return { ok: true };
+    p_status: 'invalid',
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/cotizaciones')
+  revalidatePath(`/cotizaciones/${quoteId}`)
+  return { ok: true }
 }
 
 export async function reactivateQuote(quoteId: string) {
-  const supabase = await createClient();
-  const { error } = await rpc(supabase, "set_quote_status", {
+  const supabase = await createClient()
+  const { error } = await rpc(supabase, 'set_quote_status', {
     p_quote_id: quoteId,
-    p_status: "active",
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/cotizaciones");
-  revalidatePath(`/cotizaciones/${quoteId}`);
-  return { ok: true };
+    p_status: 'active',
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/cotizaciones')
+  revalidatePath(`/cotizaciones/${quoteId}`)
+  return { ok: true }
 }
 
 export async function deleteQuote(quoteId: string) {
-  const supabase = await createClient();
-  const { error } = await rpc(supabase, "delete_quote", {
+  const supabase = await createClient()
+  const { error } = await rpc(supabase, 'delete_quote', {
     p_quote_id: quoteId,
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/cotizaciones");
-  return { ok: true };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/cotizaciones')
+  return { ok: true }
 }
 
 export async function toggleQuoteFavorite(quoteId: string) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("toggle_quote_favorite", {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('toggle_quote_favorite', {
     p_quote_id: quoteId,
-  });
-  if (error) return { error: error.message };
-  const row = (Array.isArray(data) ? data[0] : data) as { favorited: boolean; count: number } | null;
-  return { ok: true, favorited: row?.favorited ?? false, count: row?.count ?? 0 };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    favorited: boolean
+    count: number
+  } | null
+  return {
+    ok: true,
+    favorited: row?.favorited ?? false,
+    count: row?.count ?? 0,
+  }
 }
 
-export async function addQuoteComment(quoteId: string, body: string, parentId?: string | null) {
-  console.log(
-    quoteId,
-    body,
-    parentId
-  )
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "No autenticado" };
-  const { error } = await supabase.from("quote_comments").insert({
+export async function addQuoteComment(
+  quoteId: string,
+  body: string,
+  parentId?: string | null,
+) {
+  console.log(quoteId, body, parentId)
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  const { error } = await supabase.from('quote_comments').insert({
     quote_id: quoteId,
     body: body.trim(),
     parent_id: parentId ?? null,
     author_id: user.id,
-  });
-  if (error) return { error: error.message };
-  return { ok: true };
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  return { ok: true }
 }
 
 export async function editQuoteComment(id: string, body: string) {
-  const supabase = await createClient();
+  const supabase = await createClient()
   const { error } = await supabase
-    .from("quote_comments")
+    .from('quote_comments')
     .update({ body: body.trim(), updated_at: new Date().toISOString() })
-    .eq("id", id);
-  if (error) return { error: error.message };
-  return { ok: true };
+    .eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+  return { ok: true }
 }
 
 export async function deleteQuoteComment(commentId: string) {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("delete_quote_comment", { p_comment_id: commentId });
-  if (error) return { error: error.message };
-  return { ok: true };
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('delete_quote_comment', {
+    p_comment_id: commentId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  return { ok: true }
 }

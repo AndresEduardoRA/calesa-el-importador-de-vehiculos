@@ -83,7 +83,9 @@ export default async function LeadDetailPage({
     .eq('id', id)
     .maybeSingle<LeadSafe>()
 
-  if (!lead) notFound()
+  if (!lead) {
+    notFound()
+  }
 
   const hasAccess = lead.phone_visible || isAdmin
 

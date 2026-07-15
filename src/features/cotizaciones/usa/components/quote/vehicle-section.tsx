@@ -16,10 +16,9 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
-import type { LinkedVehicle } from '../../types'
+import type { LinkedVehicle, WizardState } from '../../types'
 import { LeadCombobox } from '../../../components/lead-combobox'
 
-import type { WizardState } from '../../types'
 import type { WizardUpdate } from '../../../wizard-view-types'
 import { Modal } from '../../../../../components/ui/modal'
 
@@ -46,7 +45,7 @@ function isCopartUrl(url: string): boolean {
 }
 
 type SearchResult = Pick<LinkedVehicle, 'id' | 'lot' | 'name' | 'image_url'> & {
-  vehicleIncomplete?: boolean
+  vehicleIncomplete?: boolean | undefined
 }
 
 interface VehicleSectionProps {
@@ -57,27 +56,27 @@ interface VehicleSectionProps {
   // ---
   title: string
   linkedVehicle: LinkedVehicle | null
-  vehicleIncomplete?: boolean
+  vehicleIncomplete?: boolean | undefined
   searchResults: SearchResult[]
   isSearching: boolean
   pendingAuctionUrl: string | null
   scrapingDone: boolean
   scrapingStatus: 'idle' | 'loading' | 'done' | 'error'
-  scrapingError?: string | null
-  scrapingPartial?: boolean
+  scrapingError?: string | null | undefined
+  scrapingPartial?: boolean | undefined
   onTitleChange: (value: string) => void
   onSelectVehicle: (vehicle: SearchResult) => void
   onStartScraping: () => void
-  onRetryAll?: () => void
-  onRetryInfo?: () => void
-  onRetryImages?: () => void
+  onRetryAll?: (() => void) | undefined
+  onRetryInfo?: (() => void) | undefined
+  onRetryImages?: (() => void) | undefined
   onOpenManual: () => void
   onUnlinkVehicle: () => void
   onEditVehicle: () => void
   onShowScrapedModal: () => void
   onSaveTitleOnly: () => void
-  onShowPreview?: () => void
-  onStartScrapingLot?: (url: string) => void
+  onShowPreview?: (() => void) | undefined
+  onStartScrapingLot?: ((url: string) => void) | undefined
 }
 
 export function VehicleSection({
@@ -169,7 +168,9 @@ export function VehicleSection({
     )
 
   function handleBlur(e: React.FocusEvent) {
-    if (dropdownRef.current?.contains(e.relatedTarget as Node)) return
+    if (dropdownRef.current?.contains(e.relatedTarget as Node)) {
+      return
+    }
     setDropdownOpen(false)
   }
 
@@ -672,7 +673,9 @@ export function VehicleSection({
           value={selectedLead}
           onChange={(lead) => {
             onLeadChange(lead)
-            if (lead) setClientModalOpen(false)
+            if (lead) {
+              setClientModalOpen(false)
+            }
           }}
         />
         {selectedLead && (

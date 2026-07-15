@@ -84,7 +84,9 @@ export default async function VehiclesPage({
     const nq = normalizeSearch(sp.q)
     query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%`)
   }
-  if (sp.estado) query = query.eq('current_state_id', sp.estado)
+  if (sp.estado) {
+    query = query.eq('current_state_id', sp.estado)
+  }
 
   if (sp.subasta === 'activa') {
     query = query
@@ -117,7 +119,9 @@ export default async function VehiclesPage({
     )
     for (const v of list) {
       const name = profileMap.get(v.created_by)
-      if (name) creatorsByVehicle.set(v.id, name)
+      if (name) {
+        creatorsByVehicle.set(v.id, name)
+      }
     }
   }
 
@@ -176,6 +180,7 @@ export default async function VehiclesPage({
       invoice_url: string | null
       invoice_amount_usd: number | null
       invoice_date: string | null
+      reports_count: number | null
       creator: { full_name: string; handle: string | null } | null
       lead: { id: string | null; full_name: string | null } | null
     }
@@ -200,7 +205,7 @@ export default async function VehiclesPage({
             'participation_guarantee, show_participation_guarantee, constants_snapshot, import_source, china_snapshot, catalog_vehicle_id',
             'status, kind, reference_url, title',
             'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
-            'exchange_mode, show_bob',
+            'exchange_mode, show_bob, reports_count',
             'creator:profiles!quotes_created_by_fkey(full_name, handle)',
             'lead:leads_safe(id, full_name)',
           ].join(', '),
@@ -221,15 +226,23 @@ export default async function VehiclesPage({
         pending: 0,
         has_confirmed: false,
       }
-      if (r.status === 'pending') s.pending++
-      if (r.status === 'confirmed') s.has_confirmed = true
+      if (r.status === 'pending') {
+        s.pending++
+      }
+      if (r.status === 'confirmed') {
+        s.has_confirmed = true
+      }
       resSummary.set(r.vehicle_id, s)
     }
 
     for (const q of (quoteResult.data as unknown as QuoteRow[]) ?? []) {
-      if (!q.vehicle_id) continue
+      if (!q.vehicle_id) {
+        continue
+      }
       const vehicle = list.find((v) => v.id === q.vehicle_id)
-      if (!vehicle) continue
+      if (!vehicle) {
+        continue
+      }
       const arr = quotesByVehicle.get(q.vehicle_id) ?? []
       if (arr.length < 3) {
         const quoteWithLinks: QuoteWithLinks = {
@@ -276,6 +289,7 @@ export default async function VehiclesPage({
           invoice_url: q.invoice_url,
           invoice_amount_usd: q.invoice_amount_usd,
           invoice_date: q.invoice_date,
+          reports_count: q.reports_count,
           vehicle: {
             id: vehicle.id,
             name: vehicle.name,
