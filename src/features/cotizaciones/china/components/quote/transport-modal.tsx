@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { fmtUsd } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
-import type { TransportRoute, TransportRate } from '@/types/database'
+import {
+  fetchTransportRoute,
+  type RouteWithRates,
+} from '@/features/cotizaciones/queries/transport-routes.client'
 
 type PriceType = 'office' | 'client'
-type RouteWithRates = TransportRoute & { rates: TransportRate[] }
 
 export function ChinaTransportModal({
   open,
@@ -35,18 +36,10 @@ export function ChinaTransportModal({
   }
 
   const load = useCallback(() => {
-    const supabase = createClient()
-    supabase
-      .from('transport_routes')
-      .select('*, rates:transport_rates(*)')
-      .eq('key', 'china')
-      .eq('is_active', true)
-      .order('sort_order', { referencedTable: 'transport_rates' })
-      .maybeSingle<RouteWithRates>()
-      .then(({ data }) => {
-        setRoute(data)
-        setLoading(false)
-      })
+    fetchTransportRoute('china').then((data) => {
+      setRoute(data)
+      setLoading(false)
+    })
   }, [])
 
   useEffect(() => {

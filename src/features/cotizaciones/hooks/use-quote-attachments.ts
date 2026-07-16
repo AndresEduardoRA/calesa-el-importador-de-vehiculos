@@ -3,15 +3,16 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { createClient } from '@/lib/supabase/client'
 import { useConfirm } from '@/components/ui/use-confirm'
-
-const BUCKET = 'quote-files'
+import {
+  deleteQuoteAttachment,
+  uploadQuoteAttachment,
+} from '@/features/cotizaciones/queries/quote-attachments.client'
 
 /**
- * Subida y borrado de adjuntos de una cotización (storage + tabla
- * `quote_attachments`, con el cliente supabase del navegador). La presentación
- * (lista + formulario) vive en `QuoteAttachmentsSection`.
+ * Subida y borrado de adjuntos de una cotización. Las queries (storage + tabla)
+ * viven en `queries/quote-attachments.client`; la presentación en
+ * `QuoteAttachmentsSection`.
  */
 export function useQuoteAttachments(quoteId: string) {
   const router = useRouter()
@@ -23,34 +24,10 @@ export function useQuoteAttachments(quoteId: string) {
 
   async function handleUpload(file: File) {
     setUploading(true)
-    const supabase = createClient()
-    const path = `${quoteId}/${Date.now()}-${file.name}`
-    const { error: upErr } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, {
-        upsert: false,
-        ...(file.type ? { contentType: file.type } : {}),
-      })
-    if (upErr) {
-      setUploading(false)
-      toast.error(upErr.message)
-      return
-    }
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    const { error: insErr } = await supabase.from('quote_attachments').insert({
-      quote_id: quoteId,
-      kind,
-      storage_path: path,
-      filename: file.name,
-      mime_type: file.type || null,
-      size_bytes: file.size,
-      uploaded_by: user?.id,
-    })
+    const res = await uploadQuoteAttachment({ quoteId, file, kind })
     setUploading(false)
-    if (insErr) {
-      toast.error(insErr.message)
+    if (res.error) {
+      toast.error(res.error)
       return
     }
     toast.success('Adjunto subido')
@@ -65,15 +42,10 @@ export function useQuoteAttachments(quoteId: string) {
       return
     }
     setDeletingId(id)
-    const supabase = createClient()
-    await supabase.storage.from(BUCKET).remove([storagePath])
-    const { error } = await supabase
-      .from('quote_attachments')
-      .delete()
-      .eq('id', id)
+    const res = await deleteQuoteAttachment(id, storagePath)
     setDeletingId(null)
-    if (error) {
-      toast.error(error.message)
+    if (res.error) {
+      toast.error(res.error)
       return
     }
     toast.success('Adjunto eliminado')

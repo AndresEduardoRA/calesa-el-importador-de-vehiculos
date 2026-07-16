@@ -8,8 +8,10 @@ import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { useReorderableList } from '@/components/ui/use-reorderable-list'
 import { cn } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
-import { uploadCatalogImageByHash } from '@/features/cotizaciones/lib/catalog-images'
+import {
+  fetchCatalogVehicleImageUrls,
+  uploadNewCatalogImage,
+} from '@/features/cotizaciones/china/queries/catalog-vehicle-images.client'
 import {
   createVehicle,
   updateVehicle,
@@ -78,21 +80,11 @@ export function CatalogVehicleModal({
         return
       }
       setImgLoading(true)
-      const supabase = createClient()
-      const { data } = await supabase
-        .from('catalog_vehicle_images')
-        .select('url, sort_order')
-        .eq('catalog_vehicle_id', vehicle.id)
-        .order('sort_order')
+      const urls = await fetchCatalogVehicleImageUrls(vehicle.id)
       if (cancelled) {
         return
       }
-      setImgItems(
-        (data ?? []).map((r) => ({
-          kind: 'existing' as const,
-          url: r.url as string,
-        })),
-      )
+      setImgItems(urls.map((url) => ({ kind: 'existing' as const, url })))
       setImgLoading(false)
     })()
     return () => {
@@ -148,15 +140,12 @@ export function CatalogVehicleModal({
     // Commit de imágenes: subir las nuevas (hash/dedupe) y sincronizar orden/borrados.
     if (newId && (imgItems.length > 0 || vehicle)) {
       try {
-        const supabase = createClient()
         const orderedUrls: string[] = []
         for (const it of imgItems) {
           if (it.kind === 'existing') {
             orderedUrls.push(it.url)
           } else {
-            orderedUrls.push(
-              (await uploadCatalogImageByHash(supabase, it.file)).url,
-            )
+            orderedUrls.push(await uploadNewCatalogImage(it.file))
           }
         }
         const sync = await syncCatalogImages(newId, orderedUrls)

@@ -1,17 +1,20 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { addQuoteComment } from '@/features/cotizaciones/actions'
+import {
+  fetchQuoteComments,
+  subscribeToQuoteComments,
+} from '@/features/cotizaciones/queries/quote-comments.client'
 import {
   buildTree,
   type CommentRow,
 } from '@/features/cotizaciones/list/lib/comment-tree'
 
 /**
- * Carga de comentarios (con realtime) y publicación. La presentación
- * (lista + formulario) vive en `QuoteComments`.
+ * Carga de comentarios (con realtime) y publicación. Las queries viven en
+ * `queries/quote-comments.client`; la presentación en `QuoteComments`.
  */
 export function useQuoteComments(quoteId: string) {
   const [comments, setComments] = useState<CommentRow[]>([])
@@ -21,41 +24,22 @@ export function useQuoteComments(quoteId: string) {
   const [posting, setPosting] = useState(false)
 
   useEffect(() => {
-    const supabase = createClient()
     let mounted = true
 
     async function load() {
-      const { data } = await supabase
-        .from('quote_comments')
-        .select('*, author:profiles!author_id(handle, full_name)')
-        .eq('quote_id', quoteId)
-        .order('created_at')
+      const rows = await fetchQuoteComments(quoteId)
       if (mounted) {
-        setComments((data ?? []) as CommentRow[])
+        setComments(rows)
         setLoading(false)
       }
     }
     load()
 
-    const channel = supabase
-      .channel(`quote-comments-${quoteId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'quote_comments',
-          filter: `quote_id=eq.${quoteId}`,
-        },
-        () => {
-          load()
-        },
-      )
-      .subscribe()
+    const unsubscribe = subscribeToQuoteComments(quoteId, load)
 
     return () => {
       mounted = false
-      supabase.removeChannel(channel)
+      unsubscribe()
     }
   }, [quoteId])
 
