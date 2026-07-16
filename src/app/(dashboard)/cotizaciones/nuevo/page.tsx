@@ -3,21 +3,16 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
+import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import type {
   AppSettings,
   CatalogCategory,
-  CatalogVehicle,
-  CatalogVehicleImage,
   LeadSafe,
   Vehicle,
 } from '@/types/database'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
 
 export const dynamic = 'force-dynamic'
-
-export type CatalogVehicleCard = CatalogVehicle & {
-  images: Pick<CatalogVehicleImage, 'url'>[]
-}
 
 function num(v: string | undefined): number | undefined {
   if (!v) {

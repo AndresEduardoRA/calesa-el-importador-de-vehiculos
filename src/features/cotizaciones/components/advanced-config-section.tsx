@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 import { fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { XCell } from './x-cell'
-import { WizardSectionProps } from '../wizard-view-types'
+import type { WizardSectionProps } from '@/features/cotizaciones/usa/types'
 
 interface AdvancedConfigSectionProps extends WizardSectionProps {
   showPolicy: boolean

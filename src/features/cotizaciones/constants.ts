@@ -1,4 +1,4 @@
-import type { Network } from './list/components/quote-accordion/types'
+import type { Network } from './types'
 
 export const VEHICLE_TYPE_LABELS: Record<string, string> = {
   auto: 'Auto',

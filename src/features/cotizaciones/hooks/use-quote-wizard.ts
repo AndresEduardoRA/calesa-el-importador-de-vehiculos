@@ -13,8 +13,12 @@ import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/v
 import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
 import { extractLot, toQuoteInputs } from '../usa/utils'
 import { isAuctionUrl } from '../usa/components/quote/vehicle-section'
-import type { LinkedVehicle, WizardState } from '../usa/types'
-import type { WizardDefaults, WizardUpdate } from '../wizard-view-types'
+import type {
+  LinkedVehicle,
+  WizardState,
+  WizardDefaults,
+  WizardUpdate,
+} from '../usa/types'
 
 /* ── Helper: serialise scraped data → plain Record for pending storage ── */
 

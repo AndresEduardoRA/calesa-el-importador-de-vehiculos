@@ -1,3 +1,5 @@
+import type { computeQuote } from '@/features/cotizaciones/usa/lib/quote'
+
 export type VehicleType = 'moto' | 'auto' | 'usa_chile' | 'hybrid'
 
 export interface LinkedVehicle {
@@ -91,4 +93,18 @@ export interface WizardDefaults {
   official_dollar: number
   blue_dollar: number
   participation_guarantee_percent: number
+}
+
+/** Resultado de `computeQuote` para los inputs actuales del wizard. */
+export type QuoteComputed = ReturnType<typeof computeQuote>
+
+/** Actualizador parcial del estado, compartido por todas las secciones. */
+export type WizardUpdate = (updates: Partial<WizardState>) => void
+
+/** Props comunes a las secciones presentacionales del formulario. */
+export interface WizardSectionProps {
+  state: WizardState
+  update: WizardUpdate
+  defaults: WizardDefaults
+  computed: QuoteComputed
 }

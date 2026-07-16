@@ -35,11 +35,14 @@ import { QuoteTotalCard } from './quote-total-card'
 import { AdvancedConfigSection } from '../../../components/advanced-config-section'
 import { QuoteModals } from './quote-modals'
 import { XCell } from '../../../components/x-cell'
-import { DP_BY_YEAR, DP_BY_YEAR_MOTO } from '@/features/cotizaciones/const'
+import {
+  DP_BY_YEAR,
+  DP_BY_YEAR_MOTO,
+} from '@/features/cotizaciones/depreciation'
 
 import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
-import { WizardUpdate } from '@/features/cotizaciones/wizard-view-types'
+import type { WizardUpdate } from '@/features/cotizaciones/usa/types'
 
 type SelectedLead = { id: string; name: string } | null
 

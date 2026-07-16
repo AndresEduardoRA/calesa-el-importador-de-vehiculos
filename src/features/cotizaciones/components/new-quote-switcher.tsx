@@ -10,18 +10,13 @@ import {
 } from '@/features/cotizaciones/china/components/quote'
 import { useLive } from '@/features/live/components/live-provider'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
+import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import type {
   AppSettings,
   CatalogCategory,
-  CatalogVehicle,
-  CatalogVehicleImage,
   LeadSafe,
   Vehicle,
 } from '@/types/database'
-
-export type CatalogVehicleCard = CatalogVehicle & {
-  images: Pick<CatalogVehicleImage, 'url'>[]
-}
 
 type ImportSource = 'usa' | 'china'
 type ExchangeMode = 'official' | 'blue' | 'both'

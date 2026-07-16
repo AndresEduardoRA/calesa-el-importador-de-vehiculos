@@ -16,10 +16,8 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
-import type { LinkedVehicle, WizardState } from '../../types'
+import type { LinkedVehicle, WizardState, WizardUpdate } from '../../types'
 import { LeadCombobox } from '../../../components/lead-combobox'
-
-import type { WizardUpdate } from '../../../wizard-view-types'
 import { Modal } from '../../../../../components/ui/modal'
 
 type SelectedLead = { id: string; name: string } | null

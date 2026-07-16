@@ -3,8 +3,7 @@ import { TransportModal } from './transport-modal'
 import { FobModal } from './fob-modal'
 import { TaxModal } from '../../../components/tax-modal'
 import { extractLot } from '../../utils'
-import type { WizardState } from '../../types'
-import type { WizardUpdate } from '../../../wizard-view-types'
+import type { WizardState, WizardUpdate } from '../../types'
 import type { useVehicleSearch } from '../../../hooks/use-quote-wizard'
 
 interface ToggleModal {

@@ -1,6 +1,6 @@
 import { fmtBob, fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
-import type { QuoteComputed } from '../../../wizard-view-types'
+import type { QuoteComputed } from '../../types'
 
 export function QuoteTotalCard({
   computed,

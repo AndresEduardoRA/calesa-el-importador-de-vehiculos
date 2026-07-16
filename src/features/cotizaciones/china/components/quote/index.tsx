@@ -25,7 +25,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import { LeadCombobox } from '@/features/cotizaciones/components/lead-combobox'
-import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/const'
+import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/depreciation'
 import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
 import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
@@ -42,12 +42,8 @@ import type {
   AppSettings,
   CatalogCategory,
   CatalogVehicle,
-  CatalogVehicleImage,
 } from '@/types/database'
-
-export type CatalogVehicleCard = CatalogVehicle & {
-  images: Pick<CatalogVehicleImage, 'url'>[]
-}
+import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 export interface ChinaPrefill {
   catalog_vehicle_id: string | null
