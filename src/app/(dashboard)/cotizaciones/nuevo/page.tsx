@@ -1,15 +1,8 @@
-import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
-import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
-import type {
-  AppSettings,
-  CatalogCategory,
-  LeadSafe,
-  Vehicle,
-} from '@/types/database'
+import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
 
 export const dynamic = 'force-dynamic'
@@ -29,46 +22,9 @@ export default async function NuevoPage({
 }) {
   const profile = await requireProfile()
   const sp = await searchParams
-  const supabase = await createClient()
 
-  const [
-    { data: settings },
-    { data: vehicles },
-    { data: leads },
-    { data: categories },
-    { data: catalogVehicles },
-  ] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle<AppSettings>(),
-    supabase
-      .from('vehicles')
-      .select('id, name, lot')
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .returns<Pick<Vehicle, 'id' | 'name' | 'lot'>[]>(),
-    supabase
-      .from('leads_safe')
-      .select('id, full_name')
-      .order('full_name')
-      .returns<Pick<LeadSafe, 'id' | 'full_name'>[]>(),
-    supabase
-      .from('catalog_categories')
-      .select('*')
-      .order('sort_order')
-      .order('name')
-      .returns<CatalogCategory[]>(),
-    // Portada: solo la imagen de menor sort_order por vehículo (1 query, sin N+1).
-    supabase
-      .from('catalog_vehicles')
-      .select('*, images:catalog_vehicle_images(url)')
-      .order('sort_order')
-      .order('sort_order', { referencedTable: 'catalog_vehicle_images' })
-      .limit(1, { referencedTable: 'catalog_vehicle_images' })
-      .returns<CatalogVehicleCard[]>(),
-  ])
+  const { settings, vehicles, leads, categories, catalogVehicles } =
+    await getNewQuoteData()
 
   const prefill = buildWizardPrefillFromParams(sp)
 
@@ -109,12 +65,12 @@ export default async function NuevoPage({
       {settings ? (
         <NewQuoteSwitcher
           settings={settings}
-          vehicles={vehicles ?? []}
-          leads={leads ?? []}
+          vehicles={vehicles}
+          leads={leads}
           asesor={profile.full_name || profile.handle || '—'}
           usaPrefill={prefill}
-          categories={categories ?? []}
-          catalogVehicles={catalogVehicles ?? []}
+          categories={categories}
+          catalogVehicles={catalogVehicles}
           chinaPrefill={chinaPrefill}
           canManageCatalog={
             profile.role === 'admin' || profile.role === 'owner'
