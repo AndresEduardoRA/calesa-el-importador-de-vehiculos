@@ -2,7 +2,7 @@
 
 import { Car, ChevronDown, Heart, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
-import { StatusSemaphore } from '@/features/cotizaciones/list/components/quote-list-item'
+import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 /** Fila-resumen del ítem (botón que expande/colapsa el acordeón). */

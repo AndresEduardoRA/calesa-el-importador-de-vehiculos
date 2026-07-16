@@ -32,7 +32,7 @@ import {
 } from '../../../hooks/use-quote-wizard'
 import { VehicleSection } from './vehicle-section'
 import { QuoteTotalCard } from './quote-total-card'
-import { AdvancedConfigSection } from '../../../components/advanced-config-section'
+import { AdvancedConfigSection } from './advanced-config-section'
 import { QuoteModals } from './quote-modals'
 import { XCell } from '../../../components/x-cell'
 import {

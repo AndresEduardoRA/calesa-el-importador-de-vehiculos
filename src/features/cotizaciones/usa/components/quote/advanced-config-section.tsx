@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 import { fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
-import { XCell } from './x-cell'
+import { XCell } from '@/features/cotizaciones/components/x-cell'
 import type { WizardSectionProps } from '@/features/cotizaciones/usa/types'
 
 interface AdvancedConfigSectionProps extends WizardSectionProps {

@@ -12,7 +12,7 @@ import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-cop
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
 import { extractLot, toQuoteInputs } from '../usa/utils'
-import { isAuctionUrl } from '../usa/components/quote/vehicle-section'
+import { isAuctionUrl } from '../usa/utils/url'
 import type {
   LinkedVehicle,
   WizardState,

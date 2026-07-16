@@ -1,9 +1,62 @@
-import { buildExportData } from '@/features/cotizaciones/list/components/quote-list-item'
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/quote'
+import { buildQuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-export'
 import type { QuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 type ExchangeMode = 'official' | 'blue' | 'both'
+
+/** Convierte un QuoteWithLinks (USA) al formato que necesita QuoteExportCard. */
+export function buildExportData(
+  quote: QuoteWithLinks,
+  exchangeMode?: ExchangeMode,
+  advisorName?: string | null,
+): QuoteExportData {
+  const snap = quote.constants_snapshot
+  const vehicleType =
+    typeof snap?.['vehicle_type'] === 'string'
+      ? snap['vehicle_type']
+      : undefined
+
+  return buildQuoteExportData({
+    quoteId: quote.id,
+    date: new Date(quote.created_at).toLocaleDateString('es-BO', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }),
+    vehicleType,
+    kind: quote.kind,
+    title: (quote.title ?? quote.vehicle?.name)?.toUpperCase() ?? '‎',
+    asesor:
+      advisorName ?? quote.creator?.full_name ?? quote.creator?.handle ?? '—',
+    auction: quote.auction,
+    transfer_percent: quote.transfer_percent,
+    crane: quote.crane,
+    hybrid_export_cost: quote.hybrid_export_cost,
+    transport: quote.transport,
+    commission: quote.commission,
+    documentation: quote.documentation,
+    special_usa_account_enabled: quote.special_usa_account_enabled,
+    special_usa_account: quote.special_usa_account ?? 0,
+    blue_dollar: quote.blue_dollar,
+    official_dollar: quote.official_dollar,
+    computed_fees: quote.computed_fees ?? 0,
+    computed_transfer_usa: quote.computed_transfer_usa ?? 0,
+    computed_policy: quote.computed_policy ?? 0,
+    computed_tax_ga: quote.computed_tax_ga ?? 0,
+    computed_tax_ice: quote.computed_tax_ice ?? 0,
+    computed_tax_iva: quote.computed_tax_iva ?? 0,
+    computed_total_usd_blue: quote.computed_total_usd_blue ?? 0,
+    computed_total_bob: quote.computed_total_bob ?? 0,
+    computed_total_usd: quote.computed_total_usd ?? 0,
+    computed_total_unified: quote.computed_total_unified ?? 0,
+    exchangeMode: exchangeMode ?? quote.exchange_mode ?? 'both',
+    showBob: quote.show_bob,
+    garantiaValue: quote.participation_guarantee ?? 0,
+    showParticipationGuarantee: quote.show_participation_guarantee ?? true,
+  })
+}
 
 /**
  * Ensambla el `QuoteExportData` de una cotización del listado, eligiendo el

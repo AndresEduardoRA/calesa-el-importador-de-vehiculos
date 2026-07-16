@@ -17,30 +17,16 @@ import {
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import type { LinkedVehicle, WizardState, WizardUpdate } from '../../types'
-import { LeadCombobox } from '../../../components/lead-combobox'
-import { Modal } from '../../../../../components/ui/modal'
+import {
+  isAuctionUrl,
+  isCopartLot,
+  isCopartUrl,
+  toCopartUrl,
+} from '../../utils/url'
+import { ClientAssignModal } from './client-assign-modal'
+import { InvoiceDataModal } from './invoice-data-modal'
 
 type SelectedLead = { id: string; name: string } | null
-
-export function isAuctionUrl(input: string): boolean {
-  return (
-    /^https?:\/\//i.test(input) ||
-    input.includes('copart.com') ||
-    input.includes('/lot/')
-  )
-}
-
-export function isCopartLot(input: string): boolean {
-  return /^\d{7,9}$/.test(input.trim())
-}
-
-function toCopartUrl(lot: string): string {
-  return `https://www.copart.com/lot/${lot}`
-}
-
-function isCopartUrl(url: string): boolean {
-  return url.includes('copart.com') || url.includes('/lot/')
-}
 
 type SearchResult = Pick<LinkedVehicle, 'id' | 'lot' | 'name' | 'image_url'> & {
   vehicleIncomplete?: boolean | undefined
@@ -664,98 +650,23 @@ export function VehicleSection({
       </div>
 
       {/* ── Modal: asignar cliente ────────────────────────────────────── */}
-      <Modal
+      <ClientAssignModal
         open={clientModalOpen}
         onClose={() => setClientModalOpen(false)}
-        title="Asignar cliente / lead"
-        size="full"
-      >
-        <LeadCombobox
-          value={selectedLead}
-          onChange={(lead) => {
-            onLeadChange(lead)
-            if (lead) {
-              setClientModalOpen(false)
-            }
-          }}
-        />
-        {selectedLead && (
-          <button
-            type="button"
-            onClick={() => {
-              onLeadChange(null)
-              setClientModalOpen(false)
-            }}
-            className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
-          >
-            Quitar cliente asignado
-          </button>
-        )}
-      </Modal>
+        selectedLead={selectedLead}
+        onLeadChange={onLeadChange}
+      />
 
       {/* ── Modal: datos de invoice ──────────────────────────────────────── */}
-      <Modal
+      <InvoiceDataModal
         open={invoiceModalOpen}
         onClose={() => setInvoiceModalOpen(false)}
-        title="Datos de invoice"
-        size="sm"
-      >
-        <div className="space-y-3">
-          <div>
-            <label className="label">N° Invoice</label>
-            <input
-              className="input"
-              placeholder="INV-12345"
-              value={state.invoice_number}
-              onChange={(e) => update({ invoice_number: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">Fecha invoice</label>
-            <input
-              className="input"
-              type="date"
-              value={state.invoice_date}
-              onChange={(e) => update({ invoice_date: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">Monto invoice (USD)</label>
-            <input
-              className="input"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              value={state.invoice_amount_usd ?? ''}
-              onChange={(e) =>
-                update({
-                  invoice_amount_usd: e.target.value
-                    ? Number(e.target.value)
-                    : null,
-                })
-              }
-            />
-          </div>
-          <div>
-            <label className="label">URL invoice</label>
-            <input
-              className="input"
-              type="url"
-              placeholder="https://…"
-              value={state.invoice_url}
-              onChange={(e) => update({ invoice_url: e.target.value })}
-            />
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setInvoiceModalOpen(false)}
-          className="btn btn-copper mt-4 w-full"
-        >
-          Listo
-        </button>
-      </Modal>
+        invoiceNumber={state.invoice_number}
+        invoiceDate={state.invoice_date}
+        invoiceAmountUsd={state.invoice_amount_usd}
+        invoiceUrl={state.invoice_url}
+        update={update}
+      />
     </>
   )
 }
