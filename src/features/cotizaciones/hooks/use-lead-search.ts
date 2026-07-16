@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { searchLeads } from '@/features/cotizaciones/usa/actions/search'
+import { searchLeads } from '@/features/leads/actions'
 
 export type Lead = { id: string; full_name: string }
 

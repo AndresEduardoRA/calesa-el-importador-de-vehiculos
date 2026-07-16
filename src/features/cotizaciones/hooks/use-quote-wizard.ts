@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { saveQuote } from '@/features/cotizaciones/usa/actions/quotes'
-import { searchVehicles } from '@/features/cotizaciones/usa/actions/search'
+import { searchVehicles } from '@/features/vehiculos/actions/search'
 import {
   createVehicleFromForm,
   fetchVehicleById,
   lookupVehicleByLot,
-} from '@/features/cotizaciones/usa/actions/vehicles'
+} from '@/features/vehiculos/actions/vehicle-crud'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'

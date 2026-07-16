@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
-import { updateVehicleFromForm } from '@/features/cotizaciones/usa/actions/vehicles'
+import { updateVehicleFromForm } from '@/features/vehiculos/actions/vehicle-crud'
 import {
   VehicleFormCards,
   type VehicleFormDefaults,
