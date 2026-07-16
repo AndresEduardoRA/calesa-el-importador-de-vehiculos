@@ -1,10 +1,11 @@
 'use client'
 
-import { useRef, useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 
 const MIN_YEAR = 2025
 import { cn } from '@/lib/utils'
 import { Card, Field } from '@/components/ui/ui'
+import { useReorderableList } from '@/components/ui/use-reorderable-list'
 import { Star, Pencil, X, ImageIcon, Check, Eye } from 'lucide-react'
 import { VehicleAuctionCard } from './VehicleAuctionCard'
 
@@ -276,8 +277,8 @@ function ImageGallery({
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
 
   // Drag-and-drop
-  const dragFrom = useRef<number | null>(null)
-  const [dragOver, setDragOver] = useState<number | null>(null)
+  const { overIndex, onDragStart, onDragOver, onDrop, onDragEnd } =
+    useReorderableList(setImages)
 
   const selectedCount = images.filter(Boolean).length
 
@@ -343,38 +344,6 @@ function ImageGallery({
   function commitEdit(i: number) {
     update(i, editVal.trim())
     setEditIdx(null)
-  }
-
-  function handleDragStart(i: number) {
-    dragFrom.current = i
-  }
-
-  function handleDragOver(e: React.DragEvent, i: number) {
-    e.preventDefault()
-    setDragOver(i)
-  }
-
-  function handleDrop(i: number) {
-    const from = dragFrom.current
-    setDragOver(null)
-    if (from === null || from === i) {
-      return
-    }
-    setImages((prev) => {
-      const n = [...prev]
-      const [moved] = n.splice(from, 1)
-      if (moved === undefined) {
-        return prev
-      }
-      n.splice(i, 0, moved)
-      return n
-    })
-    dragFrom.current = null
-  }
-
-  function handleDragEnd() {
-    dragFrom.current = null
-    setDragOver(null)
   }
 
   return (
@@ -479,10 +448,10 @@ function ImageGallery({
             <div key={i} title={url || undefined}>
               <div
                 draggable={!isEmpty && !isEditing}
-                onDragStart={() => handleDragStart(i)}
-                onDragOver={(e) => handleDragOver(e, i)}
-                onDrop={() => handleDrop(i)}
-                onDragEnd={handleDragEnd}
+                onDragStart={() => onDragStart(i)}
+                onDragOver={(e) => onDragOver(e, i)}
+                onDrop={(e) => onDrop(e, i)}
+                onDragEnd={onDragEnd}
                 className={cn(
                   'group relative overflow-hidden rounded-lg border-2 transition-colors',
                   !isEmpty &&
@@ -492,7 +461,7 @@ function ImageGallery({
                     ? 'border-(--color-copper)'
                     : 'border-(--color-line)',
                   isEmpty && 'border-dashed',
-                  dragOver === i && 'border-(--color-copper) bg-amber-50/20',
+                  overIndex === i && 'border-(--color-copper) bg-amber-50/20',
                   hasError && 'border-(--color-rust)',
                 )}
               >
