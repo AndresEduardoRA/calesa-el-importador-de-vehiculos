@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, X, GripVertical, Plus, Star } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
+import { useReorderableList } from '@/components/ui/use-reorderable-list'
 import type { Vehicle } from '@/types/database'
 import { updateVehicleImages } from '../actions/actions'
 
@@ -32,9 +33,16 @@ export function VehicleImagesModal({
   const [newUrl, setNewUrl] = useState('')
   const [saving, setSaving] = useState(false)
 
-  // Drag-to-reorder state
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const [overIndex, setOverIndex] = useState<number | null>(null)
+  // Drag-to-reorder + "hacer principal" (mover al frente)
+  const {
+    dragIndex,
+    overIndex,
+    onDragStart,
+    onDragOver,
+    onDrop,
+    onDragEnd,
+    moveToFront,
+  } = useReorderableList(setImages)
 
   // Recarga las fotos del vehículo al abrir, ajustado durante el render.
   const [prevResetKey, setPrevResetKey] = useState({ open, vehicle })
@@ -44,39 +52,6 @@ export function VehicleImagesModal({
       setImages(vehicleImageUrls(vehicle))
       setNewUrl('')
     }
-  }
-
-  function handleDragStart(i: number) {
-    setDragIndex(i)
-  }
-
-  function handleDragOver(e: React.DragEvent, i: number) {
-    e.preventDefault()
-    setOverIndex(i)
-  }
-
-  function handleDrop(e: React.DragEvent, i: number) {
-    e.preventDefault()
-    const from = dragIndex
-    if (from === null || from === i) {
-      setDragIndex(null)
-      setOverIndex(null)
-      return
-    }
-    const next = [...images]
-    const [item] = next.splice(from, 1)
-    if (item === undefined) {
-      return
-    }
-    next.splice(i, 0, item)
-    setImages(next)
-    setDragIndex(null)
-    setOverIndex(null)
-  }
-
-  function handleDragEnd() {
-    setDragIndex(null)
-    setOverIndex(null)
   }
 
   function removeImage(i: number) {
@@ -98,19 +73,6 @@ export function VehicleImagesModal({
     }
     setImages((prev) => [...prev, url])
     setNewUrl('')
-  }
-
-  function setMain(i: number) {
-    if (i === 0) {
-      return
-    }
-    const next = [...images]
-    const [item] = next.splice(i, 1)
-    if (item === undefined) {
-      return
-    }
-    next.unshift(item)
-    setImages(next)
   }
 
   async function handleSave() {
@@ -139,10 +101,10 @@ export function VehicleImagesModal({
               <div
                 key={url}
                 draggable
-                onDragStart={() => handleDragStart(i)}
-                onDragOver={(e) => handleDragOver(e, i)}
-                onDrop={(e) => handleDrop(e, i)}
-                onDragEnd={handleDragEnd}
+                onDragStart={() => onDragStart(i)}
+                onDragOver={(e) => onDragOver(e, i)}
+                onDrop={(e) => onDrop(e, i)}
+                onDragEnd={onDragEnd}
                 className={`group relative overflow-hidden rounded-lg border transition-all ${
                   overIndex === i && dragIndex !== i
                     ? 'border-(--color-copper) ring-1 ring-(--color-copper)'
@@ -172,7 +134,7 @@ export function VehicleImagesModal({
                 {i > 0 && (
                   <button
                     type="button"
-                    onClick={() => setMain(i)}
+                    onClick={() => moveToFront(i)}
                     title="Establecer como principal"
                     className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[0.6rem] text-white opacity-0 transition-opacity group-hover:opacity-100"
                   >

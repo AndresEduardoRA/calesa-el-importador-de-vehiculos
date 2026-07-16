@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Loader2, Upload, X, Star, GripVertical } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { useReorderableList } from '@/components/ui/use-reorderable-list'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { uploadCatalogImageByHash } from '@/features/cotizaciones/lib/catalog-images'
@@ -55,8 +56,15 @@ export function CatalogVehicleModal({
   const [imgItems, setImgItems] = useState<ImgItem[]>([])
   const [imgLoading, setImgLoading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [dragIdx, setDragIdx] = useState<number | null>(null)
-  const [overIdx, setOverIdx] = useState<number | null>(null)
+  const {
+    dragIndex,
+    overIndex,
+    onDragStart,
+    onDragOver,
+    onDrop,
+    onDragEnd,
+    moveToFront,
+  } = useReorderableList(setImgItems)
 
   // Carga las imágenes existentes al abrir (edición); vacío al crear.
   useEffect(() => {
@@ -113,39 +121,6 @@ export function CatalogVehicleModal({
         URL.revokeObjectURL(it.preview)
       }
       return prev.filter((_, idx) => idx !== i)
-    })
-  }
-
-  function makeImgPrimary(i: number) {
-    setImgItems((prev) => {
-      if (i === 0) {
-        return prev
-      }
-      const n = [...prev]
-      const [it] = n.splice(i, 1)
-      if (!it) {
-        return prev
-      }
-      n.unshift(it)
-      return n
-    })
-  }
-
-  function dropImg(i: number) {
-    const from = dragIdx
-    setDragIdx(null)
-    setOverIdx(null)
-    if (from === null || from === i) {
-      return
-    }
-    setImgItems((prev) => {
-      const n = [...prev]
-      const [it] = n.splice(from, 1)
-      if (!it) {
-        return prev
-      }
-      n.splice(i, 0, it)
-      return n
     })
   }
 
@@ -422,22 +397,16 @@ export function CatalogVehicleModal({
                   <div
                     key={i}
                     draggable
-                    onDragStart={() => setDragIdx(i)}
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setOverIdx(i)
-                    }}
-                    onDrop={() => dropImg(i)}
-                    onDragEnd={() => {
-                      setDragIdx(null)
-                      setOverIdx(null)
-                    }}
+                    onDragStart={() => onDragStart(i)}
+                    onDragOver={(e) => onDragOver(e, i)}
+                    onDrop={(e) => onDrop(e, i)}
+                    onDragEnd={onDragEnd}
                     className={cn(
                       'group relative overflow-hidden rounded-lg border transition-all',
-                      overIdx === i && dragIdx !== i
+                      overIndex === i && dragIndex !== i
                         ? 'border-(--color-copper) ring-1 ring-(--color-copper)'
                         : 'border-(--color-line)',
-                      dragIdx === i && 'opacity-40',
+                      dragIndex === i && 'opacity-40',
                     )}
                   >
                     <span className="absolute left-1 top-1 z-10 cursor-grab rounded bg-black/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100">
@@ -456,7 +425,7 @@ export function CatalogVehicleModal({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => makeImgPrimary(i)}
+                        onClick={() => moveToFront(i)}
                         title="Hacer principal"
                         className="absolute bottom-1 left-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-(--color-copper) group-hover:opacity-100"
                       >
