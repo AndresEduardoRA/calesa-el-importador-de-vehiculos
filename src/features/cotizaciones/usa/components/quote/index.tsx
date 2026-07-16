@@ -11,7 +11,7 @@ import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quot
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { cn, relativeTime } from '@/lib/utils'
-import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions'
+import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions/quotes'
 import { initState, makeDefaults, toQuoteInputs } from '../../utils'
 import { buildWizardPrefillFromParams } from '../../utils/prefill'
 import type { VehicleType, WizardPrefill, WizardState } from '../../types'
