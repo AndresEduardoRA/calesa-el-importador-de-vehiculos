@@ -1,8 +1,5 @@
 import type { CSSProperties } from 'react'
-import type {
-  QuoteExportData,
-  QuoteGroup,
-} from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import type { QuoteExportData, QuoteGroup } from '@/features/share/quote-export'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Tarjeta exportable para cotizaciones CHINA.

@@ -4,25 +4,21 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, Loader2 } from 'lucide-react'
 import { toPng } from 'html-to-image'
-import {
-  QuoteExportCard,
-  type QuoteExportData,
-} from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
-
-export type { QuoteExportData }
+import type { QuoteExportData } from '../quote-export'
 
 /**
  * Renders a download button that captures a React component as a PNG.
  *
- * Pass a custom `template` to use a different visual design for the export:
+ * `template` es la tarjeta a renderizar (el diseño concreto vive en el dominio
+ * que la usa, p. ej. `QuoteExportCard` de cotizaciones):
  *   <QuoteDownloadButton data={d} template={MyCustomCard} />
  */
 export function QuoteDownloadButton({
   data,
-  template: Template = QuoteExportCard,
+  template: Template,
 }: {
   data: QuoteExportData
-  template?: React.ComponentType<{ data: QuoteExportData }>
+  template: React.ComponentType<{ data: QuoteExportData }>
 }) {
   const [showPortal, setShowPortal] = useState(false)
   const [busy, setBusy] = useState(false)

@@ -13,7 +13,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { QuoteDownloadButton } from '@/features/share/components/quote-download-button'
-import type { QuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import type { QuoteExportData } from '@/features/share/quote-export'
 
 /** Barra de acciones del ítem expandido (compartir, cotizar de nuevo, moderación). */
 export function QuoteAccordionActions({
@@ -105,7 +106,7 @@ export function QuoteAccordionActions({
           </Link>
         </div>
 
-        <QuoteDownloadButton data={exportData} />
+        <QuoteDownloadButton data={exportData} template={QuoteExportCard} />
 
         {hasToggleFavorite && (
           <button

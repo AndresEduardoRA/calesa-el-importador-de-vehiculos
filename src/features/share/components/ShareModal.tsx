@@ -19,10 +19,8 @@ import {
   Maximize2,
 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import {
-  QuoteExportCard,
-  type QuoteExportData,
-} from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import type { QuoteExportData } from '../quote-export'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
 import { BRAND, NETWORK_ORDER, AI_CHIPS, type Network } from '../social'
 import { BrandGlyph } from './brand-glyph'

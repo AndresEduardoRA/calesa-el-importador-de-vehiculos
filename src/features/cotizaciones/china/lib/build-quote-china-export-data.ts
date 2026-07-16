@@ -1,9 +1,9 @@
-import { QuoteExportData } from '@/features/share/components/quote-download-button'
-import { snapNum } from '../../list/components/quote-accordion/utils'
-import {
+import type {
+  QuoteExportData,
   QuoteGroup,
   QuoteLineItem,
-} from '../../usa/components/quote/client-quote-result-image'
+} from '@/features/share/quote-export'
+import { snapNum } from '../../list/components/quote-accordion/utils'
 
 /**
  * Convierte un `china_snapshot` (jsonb) al formato de `QuoteExportCard`.
