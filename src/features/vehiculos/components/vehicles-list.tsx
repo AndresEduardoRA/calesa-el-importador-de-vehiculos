@@ -25,7 +25,7 @@ import {
   buildExportData,
   type QuoteWithLinks,
 } from '@/features/cotizaciones/list/components/quote-list-item'
-import { buildChinaExportData } from '@/features/cotizaciones/china/lib/quote'
+import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
 import { useLive } from '@/features/live/components/live-provider'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
 import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'

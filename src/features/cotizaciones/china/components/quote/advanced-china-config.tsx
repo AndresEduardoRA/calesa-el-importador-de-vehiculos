@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 import { fmtUsd } from '@/lib/utils'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
-import type { ChinaInputs } from '@/features/cotizaciones/china/lib/quote'
+import type { ChinaInputs } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { ChinaState } from '@/features/cotizaciones/china/types'
 
 export function AdvancedChinaConfig({

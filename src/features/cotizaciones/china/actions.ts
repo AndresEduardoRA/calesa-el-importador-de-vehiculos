@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import {
   computeChinaQuote,
   type ChinaInputs,
-} from '@/features/cotizaciones/china/lib/quote'
+} from '@/features/cotizaciones/china/lib/build-quote-china'
 
 export async function saveChinaQuote(
   inputs: ChinaInputs,

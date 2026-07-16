@@ -1,7 +1,7 @@
 import {
   defaultInputs,
   type QuoteInputs,
-} from '@/features/cotizaciones/usa/lib/quote'
+} from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import type { AppSettings } from '@/types/database'
 import type { WizardDefaults, WizardState } from '../types'
 

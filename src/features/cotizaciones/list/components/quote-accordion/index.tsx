@@ -11,7 +11,7 @@ import {
   buildChinaPrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
-import { buildAccordionExportData } from '@/features/cotizaciones/list/lib/export-data'
+import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
 import { useQuoteItemActions } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
 import { QuoteAccordionSummary } from './quote-accordion-summary'
 import { QuoteAccordionActions } from './quote-accordion-actions'

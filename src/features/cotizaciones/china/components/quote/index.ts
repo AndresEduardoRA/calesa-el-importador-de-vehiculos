@@ -1,2 +1,2 @@
-export { ChinaQuoteWizard } from './china-quote-wizard'
+export { ChinaQuote } from './china-quote'
 export type { ChinaPrefill } from '@/features/cotizaciones/china/types'

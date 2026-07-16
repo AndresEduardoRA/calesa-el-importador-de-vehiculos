@@ -6,8 +6,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import {
   computeChinaQuote,
   defaultChinaInputs,
-  buildChinaExportData,
-} from '@/features/cotizaciones/china/lib/quote'
+} from '@/features/cotizaciones/china/lib/build-quote-china'
 import { saveChinaQuote } from '@/features/cotizaciones/china/actions'
 import type { AppSettings, CatalogVehicle } from '@/types/database'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
@@ -17,11 +16,12 @@ import type {
   ChinaState,
   SelectedLead,
 } from '@/features/cotizaciones/china/types'
+import { buildChinaExportData } from '../lib/build-quote-china-export-data'
 
 /**
  * Motor del wizard China: estado, cálculo, precio negociado/MSRP, guardado y
  * configuración avanzada. La presentación (JSX + visibilidad de modales) vive en
- * `ChinaQuoteWizard`.
+ * `ChinaQuote`.
  */
 export function useChinaQuote({
   settings,

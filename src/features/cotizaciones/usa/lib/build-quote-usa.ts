@@ -1,4 +1,4 @@
-import type { AppSettings, Quote } from "@/types/database";
+import type { AppSettings, Quote } from '@/types/database'
 
 /**
  * All editable inputs for a quote. Fields that start at 0 are per-vehicle;
@@ -6,72 +6,72 @@ import type { AppSettings, Quote } from "@/types/database";
  */
 export interface QuoteInputs {
   // ── Per-vehicle (start empty) ──────────────────────────────────────────
-  auction: number;
-  crane: number;
-  transport: number;
-  fob_or_msrp: number;
-  hybrid_export_cost: number; // Additional cost for hybrid vehicles (blue $)
+  auction: number
+  crane: number
+  transport: number
+  fob_or_msrp: number
+  hybrid_export_cost: number // Additional cost for hybrid vehicles (blue $)
 
   // Optional special USA account: when enabled, sums into usdCosts (blue $).
   // NOT part of CIF/taxes. Starts OFF. Optional so non-USA callers (China,
   // which reuse computeQuote) don't need to supply it — absent = disabled.
-  special_usa_account_enabled?: boolean;
-  special_usa_account?: number;
+  special_usa_account_enabled?: boolean
+  special_usa_account?: number
 
   // ── Business constants (default from app_settings, overridable) ────────
-  commission: number;
-  documentation: number;
-  blue_dollar: number;
-  official_dollar: number;
-  fees_percent: number;
-  transfer_percent: number;
+  commission: number
+  documentation: number
+  blue_dollar: number
+  official_dollar: number
+  fees_percent: number
+  transfer_percent: number
 
   // CIF factors
-  gasoline_dp_factor: number;
-  sure_percent: number;
-  flete: number;
-  gto_pto: number;
-  gto_garage: number;
-  utility: number;
+  gasoline_dp_factor: number
+  sure_percent: number
+  flete: number
+  gto_pto: number
+  gto_garage: number
+  utility: number
 
   // Bolivian import taxes
-  ga_percent: number;
-  iva_percent: number;
-  ice_percent: number;
+  ga_percent: number
+  iva_percent: number
+  ice_percent: number
 
   // Despacho / póliza fees
-  policy_garage_invoice: number;
-  policy_agencia: number;
-  policy_gas_and_sao: number;
-  policy_sales_invoice: number;
-  policy_storage: number;
+  policy_garage_invoice: number
+  policy_agencia: number
+  policy_gas_and_sao: number
+  policy_sales_invoice: number
+  policy_storage: number
 
   // Participation guarantee (% of auction, displayed separately)
-  participation_guarantee_percent: number;
+  participation_guarantee_percent: number
 }
 
 /** All computed values returned by computeQuote. */
 export interface QuoteComputed {
-  computed_fees: number;
-  computed_transfer_usa: number;
-  computed_cif: number;
-  computed_tax_ga: number;
-  computed_tax_iva: number;
-  computed_tax_ice: number;
-  computed_tax_total: number;
-  computed_policy: number;
-  computed_total_usd: number;
-  computed_total_bob: number;
-  computed_total_usd_blue: number;
+  computed_fees: number
+  computed_transfer_usa: number
+  computed_cif: number
+  computed_tax_ga: number
+  computed_tax_iva: number
+  computed_tax_ice: number
+  computed_tax_total: number
+  computed_policy: number
+  computed_total_usd: number
+  computed_total_bob: number
+  computed_total_usd_blue: number
   /** Separate charge (~15% of auction). NOT included in computed_total_usd. */
-  computed_participation_guarantee: number;
+  computed_participation_guarantee: number
   breakdown: {
-    fob_base: number;
-    freight: number;
-    insurance: number;
-    fixed_costs: number;
-  };
-  constants_snapshot: Record<string, number | boolean>;
+    fob_base: number
+    freight: number
+    insurance: number
+    fixed_costs: number
+  }
+  constants_snapshot: Record<string, number | boolean>
 }
 
 export function defaultInputs(s: AppSettings): QuoteInputs {
@@ -103,8 +103,9 @@ export function defaultInputs(s: AppSettings): QuoteInputs {
     policy_gas_and_sao: s.quote_policy_gas_and_sao,
     policy_sales_invoice: s.quote_policy_sales_invoice,
     policy_storage: s.quote_policy_storage,
-    participation_guarantee_percent: s.quote_participation_guarantee_percent ?? 0.15,
-  };
+    participation_guarantee_percent:
+      s.quote_participation_guarantee_percent ?? 0.15,
+  }
 }
 
 /**
@@ -113,24 +114,24 @@ export function defaultInputs(s: AppSettings): QuoteInputs {
  * overridable per-quote). No settings object is read here directly.
  */
 export function computeQuote(input: QuoteInputs): QuoteComputed {
-  const fobRaw = input.fob_or_msrp > 0 ? input.fob_or_msrp : input.auction;
-  const fobBase = fobRaw * input.gasoline_dp_factor;
+  const fobRaw = input.fob_or_msrp > 0 ? input.fob_or_msrp : input.auction
+  const fobBase = fobRaw * input.gasoline_dp_factor
 
   // --- USA-side costs --------------------------------------------------
-  const fees = input.auction > 0 ? input.auction * input.fees_percent : 0;
-  const transferUsa = (input.auction + fees) * input.transfer_percent;
+  const fees = input.auction > 0 ? input.auction * input.fees_percent : 0
+  const transferUsa = (input.auction + fees) * input.transfer_percent
 
   // --- CIF (Cost + Insurance + Freight) --------------------------------
-  const freight = input.flete;
-  const insurance = fobBase * input.sure_percent;
-  const fixedCosts = input.gto_pto + input.gto_garage + input.utility;
-  const cif = fobBase + insurance + freight + fixedCosts;
+  const freight = input.flete
+  const insurance = fobBase * input.sure_percent
+  const fixedCosts = input.gto_pto + input.gto_garage + input.utility
+  const cif = fobBase + insurance + freight + fixedCosts
 
   // --- Bolivian import taxes ------------------------------------------
-  const taxGa = cif * input.ga_percent;
-  const taxIce = (cif + taxGa) * input.ice_percent;
-  const taxIva = (cif + taxGa) * input.iva_percent;
-  const taxTotal = taxGa + taxIva + taxIce;
+  const taxGa = cif * input.ga_percent
+  const taxIce = (cif + taxGa) * input.ice_percent
+  const taxIva = (cif + taxGa) * input.iva_percent
+  const taxTotal = taxGa + taxIva + taxIce
 
   // --- Despacho / póliza ----------------------------------------------
   const policy =
@@ -138,7 +139,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
     input.policy_agencia +
     input.policy_gas_and_sao +
     input.policy_sales_invoice +
-    input.policy_storage;
+    input.policy_storage
 
   // --- Totals ----------------------------------------------------------
   // USA-side costs convert at blue/parallel rate.
@@ -147,7 +148,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
   // Optional special USA account: only when enabled. Blue $, no CIF/taxes.
   const specialUsa = input.special_usa_account_enabled
     ? (input.special_usa_account ?? 0)
-    : 0;
+    : 0
 
   const usdCosts =
     input.auction +
@@ -158,21 +159,20 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
     input.commission +
     input.documentation +
     input.hybrid_export_cost +
-    specialUsa;
+    specialUsa
 
-  const totalUsd = usdCosts + taxTotal + policy;
+  const totalUsd = usdCosts + taxTotal + policy
 
   const totalBob =
-    usdCosts * input.blue_dollar +
-    (taxTotal + policy) * input.official_dollar;
+    usdCosts * input.blue_dollar + (taxTotal + policy) * input.official_dollar
 
-  const totalUsdBlue =
-    input.blue_dollar > 0 ? totalBob / input.blue_dollar : 0;
+  const totalUsdBlue = input.blue_dollar > 0 ? totalBob / input.blue_dollar : 0
 
   // Separate charge; not included in totals.
-  const participationGuarantee = input.auction * input.participation_guarantee_percent;
+  const participationGuarantee =
+    input.auction * input.participation_guarantee_percent
 
-  const round = (n: number) => Math.round(n * 100) / 100;
+  const round = (n: number) => Math.round(n * 100) / 100
 
   return {
     computed_fees: round(fees),
@@ -212,7 +212,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
       special_usa_account: input.special_usa_account ?? 0,
       special_usa_account_enabled: input.special_usa_account_enabled ?? false,
     },
-  };
+  }
 }
 
 /** Builds the row to insert into public.quotes. */
@@ -221,19 +221,19 @@ export function quoteInsertRow(
   computed: QuoteComputed,
   createdBy: string,
   links: {
-    vehicle_id?: string | null;
-    lead_id?: string | null;
-    vehicle_type?: string | null;
-    reference_url?: string | null;
-    kind?: string | null;
-    invoice_number?: string | null;
-    invoice_url?: string | null;
-    invoice_amount_usd?: number | null;
-    invoice_date?: string | null;
-    title?: string | null;
-    show_participation_guarantee?: boolean;
-    exchange_mode?: "official" | "blue" | "both" | null;
-    show_bob?: boolean;
+    vehicle_id?: string | null
+    lead_id?: string | null
+    vehicle_type?: string | null
+    reference_url?: string | null
+    kind?: string | null
+    invoice_number?: string | null
+    invoice_url?: string | null
+    invoice_amount_usd?: number | null
+    invoice_date?: string | null
+    title?: string | null
+    show_participation_guarantee?: boolean
+    exchange_mode?: 'official' | 'blue' | 'both' | null
+    show_bob?: boolean
   } = {},
 ): Partial<Quote> {
   return {
@@ -271,17 +271,23 @@ export function quoteInsertRow(
     // JSONB snapshot of overridable constants + classification fields
     constants_snapshot: {
       ...computed.constants_snapshot,
-      ...(links.vehicle_type != null ? { vehicle_type: links.vehicle_type } : {}),
+      ...(links.vehicle_type != null
+        ? { vehicle_type: links.vehicle_type }
+        : {}),
     },
     created_by: createdBy,
     vehicle_id: links.vehicle_id ?? null,
     lead_id: links.lead_id ?? null,
     reference_url: links.reference_url ?? null,
     ...(links.kind ? { kind: links.kind } : {}),
-    ...(links.invoice_number != null ? { invoice_number: links.invoice_number } : {}),
+    ...(links.invoice_number != null
+      ? { invoice_number: links.invoice_number }
+      : {}),
     ...(links.invoice_url != null ? { invoice_url: links.invoice_url } : {}),
-    ...(links.invoice_amount_usd != null ? { invoice_amount_usd: links.invoice_amount_usd } : {}),
+    ...(links.invoice_amount_usd != null
+      ? { invoice_amount_usd: links.invoice_amount_usd }
+      : {}),
     ...(links.invoice_date != null ? { invoice_date: links.invoice_date } : {}),
     ...(links.title != null ? { title: links.title } : {}),
-  };
+  }
 }

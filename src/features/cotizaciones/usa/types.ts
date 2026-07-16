@@ -1,4 +1,4 @@
-import type { computeQuote } from '@/features/cotizaciones/usa/lib/quote'
+import type { computeQuote } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 
 export type VehicleType = 'moto' | 'auto' | 'usa_chile' | 'hybrid'
 

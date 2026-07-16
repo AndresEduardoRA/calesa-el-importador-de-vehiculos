@@ -7,7 +7,7 @@ import {
   computeQuote,
   quoteInsertRow,
   type QuoteInputs,
-} from '@/features/cotizaciones/usa/lib/quote'
+} from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import type { LeadSafe, Vehicle } from '@/types/database'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'

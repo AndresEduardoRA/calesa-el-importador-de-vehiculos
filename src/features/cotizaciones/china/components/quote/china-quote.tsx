@@ -27,7 +27,7 @@ import type {
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
 
-export function ChinaQuoteWizard({
+export function ChinaQuote({
   settings,
   categories,
   vehicles,

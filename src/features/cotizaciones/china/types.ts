@@ -1,4 +1,4 @@
-import type { ChinaInputs } from '@/features/cotizaciones/china/lib/quote'
+import type { ChinaInputs } from '@/features/cotizaciones/china/lib/build-quote-china'
 
 export interface ChinaPrefill {
   catalog_vehicle_id: string | null

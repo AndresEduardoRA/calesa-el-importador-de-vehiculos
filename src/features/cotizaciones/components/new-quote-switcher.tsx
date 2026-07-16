@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Flag, Ship } from 'lucide-react'
-import { QuoteWizard } from '@/features/cotizaciones/usa/components/quote'
+import { UsaQuote } from '@/features/cotizaciones/usa/components/quote'
 import {
-  ChinaQuoteWizard,
+  ChinaQuote,
   type ChinaPrefill,
 } from '@/features/cotizaciones/china/components/quote'
 import { useLive } from '@/features/live/components/live-provider'
@@ -147,7 +147,7 @@ export function NewQuoteSwitcher({
       </div>
 
       {source === 'usa' ? (
-        <QuoteWizard
+        <UsaQuote
           settings={settings}
           vehicles={vehicles}
           leads={leads}
@@ -159,7 +159,7 @@ export function NewQuoteSwitcher({
           showBob={effShowBob}
         />
       ) : (
-        <ChinaQuoteWizard
+        <ChinaQuote
           settings={settings}
           categories={categories}
           vehicles={catalogVehicles}

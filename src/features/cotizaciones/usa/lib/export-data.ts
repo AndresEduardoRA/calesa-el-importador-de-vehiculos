@@ -1,5 +1,5 @@
-import { buildChinaExportData } from '@/features/cotizaciones/china/lib/quote'
-import { buildQuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-export'
+import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
+import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import type { QuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 

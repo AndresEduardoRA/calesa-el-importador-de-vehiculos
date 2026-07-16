@@ -5,9 +5,9 @@ import { FileClock, Eye, User2, Loader2, Save } from 'lucide-react'
 import {
   computeQuote,
   type QuoteComputed,
-} from '@/features/cotizaciones/usa/lib/quote'
+} from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
-import { buildQuoteExportData } from '@/features/cotizaciones/usa/components/quote/client-quote-export'
+import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { cn, relativeTime } from '@/lib/utils'
@@ -92,7 +92,7 @@ function buildWizardPreview(
   })
 }
 
-export function QuoteWizard({
+export function UsaQuote({
   settings,
   vehicles: _vehicles,
   leads: _leads,
