@@ -9,8 +9,8 @@ import {
   buildAppraisalData,
   buildChinaAppraisalData,
   type QuoteDetail,
-  type QuoteAppraisalAttachment,
-} from '@/features/share/lib/quote-appraisal'
+} from '@/features/cotizaciones/lib/quote-appraisal'
+import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/quote-list-item'
 import { QuoteModerationActions } from '@/features/cotizaciones/list/components/quote-accordion/quote-moderation-actions'
