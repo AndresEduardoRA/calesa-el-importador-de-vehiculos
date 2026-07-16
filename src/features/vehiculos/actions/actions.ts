@@ -3,11 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const normFuel = (v: string | null) =>
-  v?.toLowerCase() === 'gas' ? 'gasolina' : v
 
 // ─── Form helpers ─────────────────────────────────────────────────────────────
 

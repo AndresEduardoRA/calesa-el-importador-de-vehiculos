@@ -2,13 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
+import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
 import type { Vehicle } from '@/types/database'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
-
-const normFuel = (v: string | null) =>
-  v?.toLowerCase() === 'gas' ? 'gasolina' : v
 
 const ALLOWED_SALE_FLAGS = new Set([
   'BUY_NOW',
@@ -46,65 +43,6 @@ export async function lookupVehicleByLot(lot: string): Promise<{
     return { vehicle: null, error: error.message }
   }
   return { vehicle: data }
-}
-
-// ── Create vehicle from scraped data (legacy / vehicle wizard) ──────────────
-
-export async function createVehicleFromScrapedData(
-  lot: string,
-  scraped: CopartScrapedData,
-  sourceUrl?: string,
-): Promise<{ id?: string; error?: string }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return { error: 'No autenticado' }
-  }
-
-  const { data, error } = await supabase
-    .from('vehicles')
-    .insert({
-      lot: lot.trim(),
-      name: scraped.name ?? '',
-      year: scraped.year ?? null,
-      color: scraped.color ?? null,
-      transmission: scraped.transmission ?? null,
-      mileage: scraped.mileage ?? null,
-      location: scraped.location ?? null,
-      engine_type: scraped.engine_type ?? null,
-      drivetrain: scraped.drivetrain ?? null,
-      fuel_type: normFuel(scraped.fuel_type ?? null),
-      title_code: scraped.title_code ?? null,
-      run_and_drive: scraped.run_and_drive ?? null,
-      image_url: scraped.images?.[0] ?? null,
-      image_url_2: scraped.images?.[1] ?? null,
-      image_url_3: scraped.images?.[2] ?? null,
-      image_url_4: scraped.images?.[3] ?? null,
-      image_url_5: scraped.images?.[4] ?? null,
-      auction_date: scraped.auction_date ?? null,
-      auction_end_at: scraped.auction_end_at ?? null,
-      sale_status: (scraped.sale_status ?? 'UNKNOWN') as never,
-      sale_flags: scraped.sale_flags ?? [],
-      buy_now_price: scraped.buy_now_price ?? null,
-      estimated_retail_value: scraped.estimated_retail_value ?? null,
-      primary_damage: scraped.primary_damage ?? null,
-      secondary_damage: scraped.secondary_damage ?? null,
-      cylinders: scraped.cylinders ?? null,
-      has_key: scraped.has_key ?? null,
-      vehicle_type: scraped.vehicle_type ?? null,
-      body_style: scraped.body_style ?? null,
-      source_url: sourceUrl ?? null,
-      created_by: user.id,
-    })
-    .select('id')
-    .single()
-
-  if (error) {
-    return { error: error.message }
-  }
-  return { id: data.id }
 }
 
 // ── Fetch vehicle for editing in the quote wizard ──────────────────────────
