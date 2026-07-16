@@ -19,9 +19,8 @@ import {
   Maximize2,
 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type { QuoteExportData } from '../quote-export'
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
+import type { ShareableQuote } from '../quote-share'
 import { BRAND, NETWORK_ORDER, AI_CHIPS, type Network } from '../social'
 import { BrandGlyph } from './brand-glyph'
 import {
@@ -51,14 +50,17 @@ export function ShareModal({
   onClose,
   quote,
   exportData,
+  exportTemplate: ExportTemplate,
   titleText,
   defaultMode = 'cotizacion',
   advisor,
 }: {
   open: boolean
   onClose: () => void
-  quote: QuoteWithLinks
+  quote: ShareableQuote
   exportData: QuoteExportData
+  /** Tarjeta concreta del export (el diseño vive en el dominio que la usa). */
+  exportTemplate: React.ComponentType<{ data: QuoteExportData }>
   shareTitle: string
   titleText?: string | undefined
   defaultMode?: 'cotizacion' | 'fotos' | 'social' | undefined
@@ -725,7 +727,7 @@ export function ShareModal({
                   <>
                     <div className="overflow-x-auto rounded-lg border border-(--color-line)">
                       <div ref={imageRef} className="inline-block">
-                        <QuoteExportCard
+                        <ExportTemplate
                           data={{ ...exportData, logoUrl: logoBase64 }}
                         />
                       </div>
@@ -1094,7 +1096,7 @@ export function ShareModal({
             }}
           >
             <div ref={exportRef}>
-              <QuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
+              <ExportTemplate data={{ ...exportData, logoUrl: logoBase64 }} />
             </div>
           </div>,
           document.body,

@@ -7,7 +7,7 @@ import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { PaginationBar } from '@/components/ui/pagination'
 import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
+import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 import { normalizeSearch } from '@/lib/utils'
 import {
   reportQuote,

@@ -1,4 +1,4 @@
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
+import type { ShareableQuote } from './quote-share'
 import type { Network } from './social'
 import { DEFAULT_YARD_TZ, parseWallClock, shiftZone } from '@/lib/dates'
 
@@ -67,7 +67,7 @@ function buildAuctionLine(
 // ── Build rich vehicle text ─────────────────────────────────────────────────
 
 export function buildVehicleText(
-  quote: QuoteWithLinks,
+  quote: ShareableQuote,
   zoneKey: ShareZoneKey = 'bolivia',
   advisorName: string | null = null,
 ): string {

@@ -12,7 +12,7 @@ import {
 } from '@/features/cotizaciones/lib/quote-appraisal'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
-import { StatusSemaphore } from '@/features/cotizaciones/list/components/quote-list-item'
+import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import { QuoteModerationActions } from '@/features/cotizaciones/list/components/quote-accordion/quote-moderation-actions'
 import { QuoteAttachmentsSection } from '@/features/cotizaciones/components/quote-attachments-section'
 

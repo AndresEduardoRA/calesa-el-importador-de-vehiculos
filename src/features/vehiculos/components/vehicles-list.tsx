@@ -21,11 +21,10 @@ import {
 import { StatePill } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
 import { ShareModal } from '@/features/share/components/ShareModal'
-import {
-  buildExportData,
-  type QuoteWithLinks,
-} from '@/features/cotizaciones/list/components/quote-list-item'
+import { buildExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
+import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import { useLive } from '@/features/live/components/live-provider'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
 import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'
@@ -556,6 +555,7 @@ export function VehiclesListClient({
             ...buildExportDataForQuote(shareState.quote, exchangeMode),
             hideCurrency: live,
           }}
+          exportTemplate={QuoteExportCard}
           titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
           shareTitle={shareState.quote.vehicle?.name ?? ''}
           defaultMode={shareState.defaultMode}

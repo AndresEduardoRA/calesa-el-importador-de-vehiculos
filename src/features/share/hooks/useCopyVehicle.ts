@@ -3,11 +3,11 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { toast } from 'sonner'
 import { toPng } from 'html-to-image'
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
+import type { ShareableQuote } from '../quote-share'
 import { buildVehicleText } from '../share'
 import type { CopyMode } from '../social'
 
-export function useCopyVehicle(quote: QuoteWithLinks) {
+export function useCopyVehicle(quote: ShareableQuote) {
   const exportRef = useRef<HTMLDivElement>(null)
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
   const [copyMode, setCopyMode] = useState<CopyMode>(null)

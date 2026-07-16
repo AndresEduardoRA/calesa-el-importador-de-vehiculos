@@ -42,7 +42,7 @@ import {
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
 import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
-import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
+import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 import type { WizardUpdate } from '@/features/cotizaciones/usa/types'
 
 type SelectedLead = { id: string; name: string } | null

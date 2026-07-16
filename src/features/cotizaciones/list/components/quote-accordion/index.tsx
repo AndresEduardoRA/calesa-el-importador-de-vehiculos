@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useLive } from '@/features/live/components/live-provider'
 import { ShareModal } from '@/features/share/components/ShareModal'
+import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type {
   ActionResult,
   QuoteWithLinks,
@@ -198,6 +199,7 @@ export function QuoteAccordionItem({
           onClose={() => setShareOpen(false)}
           quote={quote}
           exportData={exportData}
+          exportTemplate={QuoteExportCard}
           shareTitle={shareTitle}
           titleText={titleText}
           advisor={advisor}
