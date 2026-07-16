@@ -5,6 +5,7 @@ import { LeadCombobox } from '@/features/cotizaciones/components/lead-combobox'
 
 type SelectedLead = { id: string; name: string } | null
 
+/** Modal compartido (USA + China) para asignar / quitar el cliente (lead). */
 export function ClientAssignModal({
   open,
   onClose,

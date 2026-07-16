@@ -23,7 +23,7 @@ import {
   isCopartUrl,
   toCopartUrl,
 } from '../../utils/url'
-import { ClientAssignModal } from './client-assign-modal'
+import { ClientAssignModal } from '@/features/cotizaciones/components/client-assign-modal'
 import { InvoiceDataModal } from './invoice-data-modal'
 
 type SelectedLead = { id: string; name: string } | null

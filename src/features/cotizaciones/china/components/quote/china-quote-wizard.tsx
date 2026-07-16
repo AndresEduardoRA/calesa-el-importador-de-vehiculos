@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
-import { LeadCombobox } from '@/features/cotizaciones/components/lead-combobox'
+import { ClientAssignModal } from '@/features/cotizaciones/components/client-assign-modal'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
 import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/depreciation'
 import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
@@ -18,6 +18,7 @@ import { CatalogPickerModal } from '@/features/cotizaciones/china/components/quo
 import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/china-total-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
+import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import type {
   AppSettings,
   CatalogCategory,
@@ -321,22 +322,20 @@ export function ChinaQuoteWizard({
               label="Póliza (USD)"
               value={computed.poliza_usd}
               onChange={(newTotal) => {
-                const T =
-                  state.ga_percent +
-                  (1 + state.ga_percent) *
-                    (state.ice_percent + state.iva_percent)
-                if (T <= 0 || state.gasoline_dp_factor <= 0) {
-                  return
-                }
-                const targetCif =
-                  (newTotal - computed.poliza.computed_policy) / T
-                const cifFixed =
-                  state.flete + state.gto_pto + state.gto_garage + state.utility
-                const newFob =
-                  (targetCif - cifFixed) /
-                  (1 + state.sure_percent) /
-                  state.gasoline_dp_factor
-                if (newFob >= 0) {
+                const newFob = solvePurchaseFromPoliza({
+                  newTotal,
+                  policyTotal: computed.poliza.computed_policy,
+                  gaPercent: state.ga_percent,
+                  ivaPercent: state.iva_percent,
+                  icePercent: state.ice_percent,
+                  gasolineDpFactor: state.gasoline_dp_factor,
+                  flete: state.flete,
+                  gtoPto: state.gto_pto,
+                  gtoGarage: state.gto_garage,
+                  utility: state.utility,
+                  surePercent: state.sure_percent,
+                })
+                if (newFob !== null) {
                   setPurchase(newFob)
                 }
               }}
@@ -447,34 +446,12 @@ export function ChinaQuoteWizard({
       </div>
 
       {/* ── Modal cliente ───────────────────────────────────────────────── */}
-      <Modal
+      <ClientAssignModal
         open={clientModalOpen}
         onClose={() => setClientModalOpen(false)}
-        title="Asignar cliente / lead"
-        size="full"
-      >
-        <LeadCombobox
-          value={selectedLead}
-          onChange={(lead) => {
-            setSelectedLead(lead)
-            if (lead) {
-              setClientModalOpen(false)
-            }
-          }}
-        />
-        {selectedLead && (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedLead(null)
-              setClientModalOpen(false)
-            }}
-            className="mt-3 w-full text-center text-sm text-red-500 hover:text-red-600"
-          >
-            Quitar cliente asignado
-          </button>
-        )}
-      </Modal>
+        selectedLead={selectedLead}
+        onLeadChange={setSelectedLead}
+      />
 
       {/* ── Modal examinar catálogo ─────────────────────────────────────── */}
       <CatalogPickerModal

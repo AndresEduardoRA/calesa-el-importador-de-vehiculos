@@ -39,6 +39,7 @@ import {
   DP_BY_YEAR,
   DP_BY_YEAR_MOTO,
 } from '@/features/cotizaciones/depreciation'
+import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
 import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
@@ -686,24 +687,20 @@ export function QuoteWizard({
                 label="Póliza (USD)"
                 value={computed.computed_policy + computed.computed_tax_total}
                 onChange={(newTotal) => {
-                  const T =
-                    state.ga_percent +
-                    (1 + state.ga_percent) *
-                      (state.ice_percent + state.iva_percent)
-                  if (T <= 0 || state.gasoline_dp_factor <= 0) {
-                    return
-                  }
-                  const targetCif = (newTotal - computed.computed_policy) / T
-                  const cifFixed =
-                    state.flete +
-                    state.gto_pto +
-                    state.gto_garage +
-                    state.utility
-                  const newFobMsrp =
-                    (targetCif - cifFixed) /
-                    (1 + state.sure_percent) /
-                    state.gasoline_dp_factor
-                  if (newFobMsrp >= 0) {
+                  const newFobMsrp = solvePurchaseFromPoliza({
+                    newTotal,
+                    policyTotal: computed.computed_policy,
+                    gaPercent: state.ga_percent,
+                    ivaPercent: state.iva_percent,
+                    icePercent: state.ice_percent,
+                    gasolineDpFactor: state.gasoline_dp_factor,
+                    flete: state.flete,
+                    gtoPto: state.gto_pto,
+                    gtoGarage: state.gto_garage,
+                    utility: state.utility,
+                    surePercent: state.sure_percent,
+                  })
+                  if (newFobMsrp !== null) {
                     update({ fob_or_msrp: newFobMsrp })
                   }
                 }}
