@@ -1,0 +1,69 @@
+'use client'
+
+import { Loader2 } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+
+type ConfirmAction = 'invalidate' | 'reactivate' | 'delete'
+
+export function ConfirmActionModal({
+  confirming,
+  onClose,
+  onConfirm,
+  saving,
+}: {
+  confirming: ConfirmAction | null
+  onClose: () => void
+  onConfirm: () => void
+  saving: boolean
+}) {
+  return (
+    <Modal
+      open={!!confirming}
+      onClose={onClose}
+      title={
+        confirming === 'invalidate'
+          ? 'Invalidar cotización'
+          : confirming === 'reactivate'
+            ? 'Reactivar cotización'
+            : 'Eliminar cotización'
+      }
+      size="sm"
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-(--color-ink-soft)">
+          {confirming === 'invalidate' &&
+            'La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos.'}
+          {confirming === 'reactivate' &&
+            'La cotización volverá a marcarse como activa.'}
+          {confirming === 'delete' &&
+            'Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer.'}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={saving}
+            className="btn btn-sm"
+            style={
+              confirming === 'delete'
+                ? { background: 'var(--color-rust)', color: '#fff' }
+                : undefined
+            }
+          >
+            {saving ? (
+              <Loader2 size={13} className="inline animate-spin" />
+            ) : null}
+            {saving ? '…' : 'Confirmar'}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-ghost btn-sm"
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
