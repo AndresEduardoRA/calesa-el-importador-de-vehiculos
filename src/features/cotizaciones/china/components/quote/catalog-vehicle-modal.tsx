@@ -14,77 +14,17 @@ import {
   updateVehicle,
   syncCatalogImages,
 } from '@/features/cotizaciones/catalog-actions'
-import type {
-  CatalogCategory,
-  CatalogVehicle,
-  CatalogFuelType,
-} from '@/types/database'
+import {
+  draftFromVehicle,
+  draftToPayload,
+  type VehicleDraft,
+} from '@/features/cotizaciones/china/lib/catalog-vehicle-draft'
+import type { CatalogCategory, CatalogVehicle } from '@/types/database'
 
 /** Imagen del editor: existente (URL persistida) o nueva (File sin subir aún). */
 type ImgItem =
   | { kind: 'existing'; url: string }
   | { kind: 'new'; file: File; preview: string }
-
-type CustomField = { key: string; value: string }
-
-type VehicleDraft = {
-  category_id: string
-  description: string
-  model: string
-  fob_usd: string
-  purchase_price_china: string
-  dimensions: string
-  qty_per_40hq: string
-  condition: '' | 'new' | 'used'
-  year: string
-  fuel_type: '' | CatalogFuelType
-  custom_fields: CustomField[]
-  note: string
-  is_active: boolean
-  sort_order: string
-}
-
-function customFieldsFromJson(cf: unknown): CustomField[] {
-  if (!cf || typeof cf !== 'object' || Array.isArray(cf)) {
-    return []
-  }
-  return Object.entries(cf as Record<string, unknown>).map(([key, value]) => ({
-    key,
-    value: String(value ?? ''),
-  }))
-}
-
-function draftFromVehicle(
-  v: CatalogVehicle | null,
-  defaultCategoryId: string,
-): VehicleDraft {
-  return {
-    category_id: v?.category_id ?? defaultCategoryId,
-    description: v?.description ?? '',
-    model: v?.model ?? '',
-    fob_usd: v?.fob_usd != null ? String(v.fob_usd) : '',
-    purchase_price_china:
-      v?.purchase_price_china != null ? String(v.purchase_price_china) : '',
-    dimensions: v?.dimensions ?? '',
-    qty_per_40hq: v?.qty_per_40hq != null ? String(v.qty_per_40hq) : '',
-    condition: (v?.condition as 'new' | 'used' | null) ?? '',
-    year: v?.year != null ? String(v.year) : '',
-    fuel_type: (v?.fuel_type as CatalogFuelType | null) ?? '',
-    custom_fields: customFieldsFromJson(v?.custom_fields),
-    note: v?.note ?? '',
-    is_active: v?.is_active ?? true,
-    sort_order: v?.sort_order != null ? String(v.sort_order) : '0',
-  }
-}
-
-function numOrNull(v: string): number | null {
-  const t = v.trim()
-  if (!t) {
-    return null
-  }
-  const n = Number(t)
-  return Number.isFinite(n) ? n : null
-}
 
 export function CatalogVehicleModal({
   open,
@@ -219,33 +159,7 @@ export function CatalogVehicleModal({
       return
     }
     setSaving(true)
-    // Nunca null: custom_fields es jsonb NOT NULL en DB (default '{}' solo
-    // aplica si la clave se omite, no si llega null).
-    const customFieldsObj =
-      draft.custom_fields.length > 0
-        ? Object.fromEntries(
-            draft.custom_fields
-              .filter((f) => f.key.trim())
-              .map((f) => [f.key.trim(), f.value]),
-          )
-        : {}
-
-    const payload = {
-      category_id: draft.category_id,
-      description: draft.description.trim(),
-      model: draft.model.trim() || null,
-      fob_usd: numOrNull(draft.fob_usd),
-      purchase_price_china: numOrNull(draft.purchase_price_china),
-      dimensions: draft.dimensions.trim() || null,
-      qty_per_40hq: numOrNull(draft.qty_per_40hq),
-      condition: (draft.condition || null) as 'new' | 'used' | null,
-      year: numOrNull(draft.year),
-      fuel_type: (draft.fuel_type || null) as CatalogFuelType | null,
-      custom_fields: customFieldsObj,
-      note: draft.note.trim() || null,
-      is_active: draft.is_active,
-      sort_order: numOrNull(draft.sort_order) ?? 0,
-    }
+    const payload = draftToPayload(draft)
     const res = vehicle
       ? await updateVehicle(vehicle.id, payload)
       : await createVehicle(payload)

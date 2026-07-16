@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { ChevronDown, Loader2, Search, UserRound, X } from 'lucide-react'
-import { searchLeads } from '@/features/cotizaciones/usa/actions'
-
-type Lead = { id: string; full_name: string }
+import {
+  useLeadSearch,
+  type Lead,
+} from '@/features/cotizaciones/hooks/use-lead-search'
 
 export function LeadCombobox({
   value,
@@ -14,17 +15,11 @@ export function LeadCombobox({
   onChange: (v: { id: string; name: string } | null) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [leads, setLeads] = useState<Lead[]>([])
-  const [offset, setOffset] = useState(0)
-  const [hasMore, setHasMore] = useState(true)
-  const [loading, setLoading] = useState(false)
-
   const rootRef = useRef<HTMLDivElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const genRef = useRef(0)
+
+  const { query, setQuery, leads, loading, hasMore, onScroll, listRef } =
+    useLeadSearch(open)
 
   // Close on outside click
   useEffect(() => {
@@ -40,16 +35,6 @@ export function LeadCombobox({
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
-  // Cierra el query al cerrar el combobox, ajustando el estado durante el
-  // render (evita el set-state dentro de un efecto para un cambio de prop).
-  const [prevOpen, setPrevOpen] = useState(open)
-  if (open !== prevOpen) {
-    setPrevOpen(open)
-    if (!open) {
-      setQuery('')
-    }
-  }
-
   // Focus search when opened
   useEffect(() => {
     if (open) {
@@ -58,58 +43,6 @@ export function LeadCombobox({
     }
     return undefined
   }, [open])
-
-  // Debounce query → debounced (280 ms)
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(query), 280)
-    return () => clearTimeout(t)
-  }, [query])
-
-  const doLoad = useCallback(async (q: string, off: number, reset: boolean) => {
-    const gen = ++genRef.current
-    try {
-      const res = await searchLeads(q, off)
-      if (gen !== genRef.current) {
-        return
-      }
-      setLeads((prev) => (reset ? res.leads : [...prev, ...res.leads]))
-      setOffset(off + res.leads.length)
-      setHasMore(res.hasMore)
-    } finally {
-      if (gen === genRef.current) {
-        setLoading(false)
-      }
-    }
-  }, [])
-
-  // Reset + reload whenever opens or debounced query changes. El loading
-  // arranca durante el render (abajo) para no hacer setState sync en el efecto.
-  const [prevDebounced, setPrevDebounced] = useState(debounced)
-  if (open && (open !== prevOpen || debounced !== prevDebounced)) {
-    setLoading(true)
-  }
-  if (debounced !== prevDebounced) {
-    setPrevDebounced(debounced)
-  }
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    doLoad(debounced, 0, true)
-  }, [open, debounced]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Infinite scroll — fires when user scrolls near the bottom of the list
-  function onScroll() {
-    const el = listRef.current
-    if (!el || loading || !hasMore) {
-      return
-    }
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
-      setLoading(true)
-      doLoad(debounced, offset, false)
-    }
-  }
 
   function select(lead: Lead | null) {
     onChange(lead ? { id: lead.id, name: lead.full_name } : null)
