@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { toPng } from 'html-to-image'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
 import { buildVehicleText } from '../share'
-import type { CopyMode } from '../../cotizaciones/list/components/quote-accordion/types'
+import type { CopyMode } from '../social'
 
 export function useCopyVehicle(quote: QuoteWithLinks) {
   const exportRef = useRef<HTMLDivElement>(null)

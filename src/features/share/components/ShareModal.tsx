@@ -24,8 +24,8 @@ import {
   type QuoteExportData,
 } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
-import { BRAND, NETWORK_ORDER, AI_CHIPS } from '../../cotizaciones/constants'
-import { BrandGlyph } from '../../cotizaciones/list/components/quote-accordion/parts'
+import { BRAND, NETWORK_ORDER, AI_CHIPS, type Network } from '../social'
+import { BrandGlyph } from './brand-glyph'
 import {
   buildVehicleText,
   formatForNetwork,
@@ -35,7 +35,6 @@ import {
   type ShareZoneKey,
 } from '../share'
 import { useCopyVehicle } from '../hooks/useCopyVehicle'
-import type { Network } from '../../cotizaciones/list/components/quote-accordion/types'
 import {
   SocialArtCard,
   ART_FORMATS,
@@ -43,7 +42,7 @@ import {
   type ArtFormat,
   type SocialArtCardProps,
 } from '@/features/share/components/social-art-card'
-import { SocialArtLightbox } from '../../cotizaciones/list/components/quote-accordion/SocialArtLightbox'
+import { SocialArtLightbox } from './social-art-lightbox'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { fromZonedTime, toZonedTime } from 'date-fns-tz'
 

@@ -1,5 +1,5 @@
 import type { QuoteWithLinks } from '@/features/cotizaciones/list/components/quote-list-item'
-import type { Network } from '../cotizaciones/list/components/quote-accordion/types'
+import type { Network } from './social'
 import { DEFAULT_YARD_TZ, parseWallClock, shiftZone } from '@/lib/dates'
 
 // ── Timezone zones ──────────────────────────────────────────────────────────

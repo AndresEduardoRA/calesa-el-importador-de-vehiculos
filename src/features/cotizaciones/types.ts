@@ -91,11 +91,5 @@ export type QuoteWithLinks = {
   creator: { handle: string | null; full_name: string } | null
 }
 
-/** Redes sociales soportadas por el compartir (glifos en `constants.BRAND`). */
-export type Network = 'whatsapp' | 'wa_status' | 'facebook' | 'tiktok'
-
 /** Resultado estándar de las server actions de moderación del accordion. */
 export type ActionResult = Promise<{ ok?: boolean; error?: string }>
-
-/** Modo de copia usado por el compartir. */
-export type CopyMode = 'img' | 'txt' | 'both' | null
