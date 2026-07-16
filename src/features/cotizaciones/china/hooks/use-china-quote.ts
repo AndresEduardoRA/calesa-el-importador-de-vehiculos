@@ -1,0 +1,264 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useLive } from '@/features/live/components/live-provider'
+import {
+  computeChinaQuote,
+  defaultChinaInputs,
+  buildChinaExportData,
+} from '@/features/cotizaciones/china/lib/quote'
+import { saveChinaQuote } from '@/features/cotizaciones/china/actions'
+import type { AppSettings, CatalogVehicle } from '@/types/database'
+import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
+import type {
+  ChinaKind,
+  ChinaPrefill,
+  ChinaState,
+  SelectedLead,
+} from '@/features/cotizaciones/china/types'
+
+/**
+ * Motor del wizard China: estado, cálculo, precio negociado/MSRP, guardado y
+ * configuración avanzada. La presentación (JSX + visibilidad de modales) vive en
+ * `ChinaQuoteWizard`.
+ */
+export function useChinaQuote({
+  settings,
+  vehicles,
+  prefill,
+  asesor,
+  exchangeMode,
+  showBob,
+}: {
+  settings: AppSettings
+  vehicles: CatalogVehicleCard[]
+  prefill?: ChinaPrefill | undefined
+  asesor: string
+  exchangeMode: 'official' | 'blue' | 'both'
+  showBob: boolean
+}) {
+  const defaults = useMemo(() => defaultChinaInputs(settings), [settings])
+  const live = useLive()
+
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+
+  // Tab preventa/final reflejada en ?tab= (persiste al recargar).
+  const initialKind: ChinaKind =
+    searchParams.get('tab') === 'final' ? 'final' : 'preliminary'
+
+  const [state, setState] = useState<ChinaState>(() => ({
+    ...defaults,
+    title: prefill?.title ?? '',
+    catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
+    kind: initialKind,
+    fob_or_msrp: prefill?.purchase_china ?? 0,
+    negotiated_price: prefill?.purchase_china ?? 0,
+    negotiated_linked: true,
+    transport: prefill?.transport ?? 0,
+    blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
+    official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
+  }))
+
+  const update = useCallback(
+    (u: Partial<ChinaState>) => setState((prev) => ({ ...prev, ...u })),
+    [],
+  )
+
+  // Cambia preventa/final y lo refleja en la URL (?tab=).
+  const setKind = useCallback(
+    (kind: ChinaKind) => {
+      update({ kind })
+      const params = new URLSearchParams(Array.from(searchParams.entries()))
+      params.set('tab', kind === 'final' ? 'final' : 'preventa')
+      router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    },
+    [update, searchParams, pathname, router],
+  )
+
+  // Compra usada en el cálculo: el MSRP de tabla mientras está sincronizado, o
+  // el precio negociado una vez desvinculado.
+  const effectivePurchase = state.negotiated_linked
+    ? state.fob_or_msrp
+    : state.negotiated_price
+
+  const computed = useMemo(
+    () => computeChinaQuote({ ...state, fob_or_msrp: effectivePurchase }),
+    [state, effectivePurchase],
+  )
+
+  // Escribe la compra: si está sincronizada, mantiene MSRP y negociado en par;
+  // si está desvinculada, solo actualiza el negociado.
+  const setPurchase = useCallback(
+    (v: number) =>
+      setState((prev) =>
+        prev.negotiated_linked
+          ? { ...prev, fob_or_msrp: v, negotiated_price: v }
+          : { ...prev, negotiated_price: v },
+      ),
+    [],
+  )
+
+  const [selectedLead, setSelectedLead] = useState<SelectedLead>(
+    prefill?.lead ?? null,
+  )
+
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const activeVehicles = useMemo(
+    () => vehicles.filter((v) => v.is_active),
+    [vehicles],
+  )
+  const selectedVehicle = state.catalog_vehicle_id
+    ? (activeVehicles.find((v) => v.id === state.catalog_vehicle_id) ?? null)
+    : null
+
+  // Al elegir un vehículo del catálogo: prellena título + compra + id (editable).
+  const selectCatalogVehicle = useCallback(
+    (v: CatalogVehicle) => {
+      update({
+        catalog_vehicle_id: v.id,
+        title: v.description,
+        fob_or_msrp: v.purchase_price_china ?? 0,
+        negotiated_price: v.purchase_price_china ?? 0,
+        negotiated_linked: true,
+      })
+    },
+    [update],
+  )
+
+  // ── Logo para la vista previa ───────────────────────────────────────────
+  const [logoBase64, setLogoBase64] = useState<string | null>(null)
+  useEffect(() => {
+    fetch('/img/logo-text.png')
+      .then((r) => r.blob())
+      .then((blob) => {
+        const reader = new FileReader()
+        reader.onloadend = () => setLogoBase64(reader.result as string)
+        reader.readAsDataURL(blob)
+      })
+      .catch(() => {})
+  }, [])
+
+  const exportData = buildChinaExportData({
+    quoteId: 'preview',
+    date: new Date().toLocaleDateString('es-BO', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }),
+    title: (state.title || '‎').toUpperCase(),
+    asesor,
+    snapshot: computed.snapshot as unknown as Record<string, unknown>,
+    exchangeMode,
+    showBob,
+    hideCurrency: live,
+  })
+
+  async function handleSave() {
+    if (effectivePurchase <= 0) {
+      setSaveError('Ingresa el precio de compra China.')
+      return
+    }
+    setSaving(true)
+    setSaveError(null)
+    // Extrae solo los inputs del motor (descarta title/catalog_vehicle_id/kind
+    // y los campos de precio negociado, que no son inputs del motor).
+    const {
+      title: _t,
+      catalog_vehicle_id: _c,
+      kind: _k,
+      negotiated_price: _np,
+      negotiated_linked: _nl,
+      ...inputs
+    } = state
+    void _t
+    void _c
+    void _k
+    void _np
+    void _nl
+    // Usa la compra efectiva (negociado si está desvinculado) en el cálculo.
+    await saveChinaQuote(
+      { ...inputs, fob_or_msrp: effectivePurchase },
+      {
+        catalog_vehicle_id: state.catalog_vehicle_id,
+        lead_id: selectedLead?.id ?? null,
+        title: state.title.trim() || null,
+        kind: state.kind,
+        exchange_mode: exchangeMode,
+        show_bob: showBob,
+      },
+    ).catch((e: unknown) => {
+      // redirect() lanza este error a propósito — debe seguir burbujeando para
+      // que Next.js complete la navegación (ver AppRouter's unhandledrejection).
+      if (e instanceof Error && e.message === 'NEXT_REDIRECT') {
+        throw e
+      }
+      if (e instanceof Error) {
+        setSaveError(e.message)
+      }
+    })
+    setSaving(false)
+  }
+
+  // ── Config avanzada modificada ──────────────────────────────────────────
+  const advancedModified =
+    state.flete !== defaults.flete ||
+    state.sure_percent !== defaults.sure_percent ||
+    state.gto_pto !== defaults.gto_pto ||
+    state.gto_garage !== defaults.gto_garage ||
+    state.utility !== defaults.utility ||
+    state.policy_garage_invoice !== defaults.policy_garage_invoice ||
+    state.policy_agencia !== defaults.policy_agencia ||
+    state.policy_gas_and_sao !== defaults.policy_gas_and_sao ||
+    state.policy_sales_invoice !== defaults.policy_sales_invoice ||
+    state.policy_storage !== defaults.policy_storage
+
+  function resetAdvanced() {
+    update({
+      flete: defaults.flete,
+      sure_percent: defaults.sure_percent,
+      gto_pto: defaults.gto_pto,
+      gto_garage: defaults.gto_garage,
+      utility: defaults.utility,
+      ga_percent: defaults.ga_percent,
+      iva_percent: defaults.iva_percent,
+      ice_percent: defaults.ice_percent,
+      policy_garage_invoice: defaults.policy_garage_invoice,
+      policy_agencia: defaults.policy_agencia,
+      policy_gas_and_sao: defaults.policy_gas_and_sao,
+      policy_sales_invoice: defaults.policy_sales_invoice,
+      policy_storage: defaults.policy_storage,
+    })
+  }
+
+  const taxBaseAfterGa =
+    computed.poliza.computed_cif + computed.poliza.computed_tax_ga
+
+  return {
+    defaults,
+    state,
+    update,
+    setKind,
+    setPurchase,
+    effectivePurchase,
+    computed,
+    taxBaseAfterGa,
+    selectedLead,
+    setSelectedLead,
+    activeVehicles,
+    selectedVehicle,
+    selectCatalogVehicle,
+    saving,
+    saveError,
+    handleSave,
+    advancedModified,
+    resetAdvanced,
+    exportData,
+    logoBase64,
+  }
+}
