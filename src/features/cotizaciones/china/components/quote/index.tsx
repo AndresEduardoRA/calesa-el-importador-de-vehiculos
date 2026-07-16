@@ -27,6 +27,10 @@ import type {
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
 
+// API pública de la carpeta: el wizard + su prefill (lo consumen
+// new-quote-switcher y la página /cotizaciones/nuevo).
+export type { ChinaPrefill }
+
 export function ChinaQuote({
   settings,
   categories,
