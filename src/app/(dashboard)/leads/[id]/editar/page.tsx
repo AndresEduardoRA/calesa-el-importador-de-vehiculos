@@ -1,10 +1,9 @@
 import { notFound } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, Card, BackLink } from '@/components/ui/ui'
 import { LeadForm } from '@/features/leads/components/lead-form'
-import { updateLead } from '../../../../../features/leads/actions'
-import type { LeadSafe, LeadPhones } from '@/types/database'
+import { getLeadForEdit } from '@/features/leads/queries/lead-edit'
+import { updateLead } from '@/features/leads/actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,22 +14,12 @@ export default async function EditLeadPage({
 }) {
   const { id } = await params
   const profile = await requireProfile()
-  const supabase = await createClient()
 
-  const [{ data: lead }, { data: phonesRaw }] = await Promise.all([
-    supabase
-      .from('leads_safe')
-      .select('*')
-      .eq('id', id)
-      .maybeSingle<LeadSafe>(),
-    supabase.rpc('get_lead_phones', { p_lead_id: id }),
-  ])
-  const leadsPhones = phonesRaw as LeadPhones | null
-  const phones = leadsPhones?.aux ?? []
-
-  if (!lead) {
+  const data = await getLeadForEdit(id)
+  if (!data) {
     notFound()
   }
+  const { lead, phones, primaryPhone } = data
 
   const update = updateLead.bind(null, id)
 
@@ -42,8 +31,8 @@ export default async function EditLeadPage({
         <LeadForm
           action={update}
           initial={lead}
-          initialPhones={phones ?? []}
-          initialPrimaryPhone={leadsPhones?.primary ?? null}
+          initialPhones={phones}
+          initialPrimaryPhone={primaryPhone}
           isCreator={profile.id === lead.created_by}
           mode="edit"
         />

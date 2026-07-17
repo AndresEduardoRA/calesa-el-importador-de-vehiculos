@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import type { LeadPhones, LeadSafe } from '@/types/database'
+import type { LeadSafe } from '@/types/database'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -299,18 +299,6 @@ export async function rotatePortalPassword(leadId: string) {
   return { ok: true, password: data as unknown as string }
 }
 
-/** Returns primary phone + auxiliaries for a lead the caller has access to. */
-export async function getLeadPhones(leadId: string) {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('get_lead_phones', {
-    p_lead_id: leadId,
-  })
-  if (error) {
-    return { error: error.message }
-  }
-  return { ok: true, data: data as LeadPhones }
-}
-
 export async function createOpportunity(
   leadId: string,
   vehicleId: string | null,
@@ -453,21 +441,6 @@ export async function removeVehicleInterest(leadId: string, vehicleId: string) {
   }
   revalidatePath(`/leads/${leadId}`)
   return { ok: true }
-}
-
-export async function getMyLeadTags() {
-  const supabase = await createClient()
-  const { data } = await supabase.from('lead_tags').select('*').order('name')
-  return data ?? []
-}
-
-export async function getLeadTagAssignments(leadId: string) {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('lead_tag_assignments')
-    .select('tag_id')
-    .eq('lead_id', leadId)
-  return (data ?? []).map((r) => r.tag_id)
 }
 
 export async function assignTagToLead(

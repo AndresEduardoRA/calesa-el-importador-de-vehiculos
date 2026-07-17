@@ -19,26 +19,12 @@ import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
 import type { LeadSafe, LeadTag } from '@/types/database'
+import type {
+  LeadFollowUpPreview,
+  LeadQuotePreview,
+} from '@/features/leads/types'
 
-export type LeadFollowUpPreview = {
-  id: string
-  lead_id: string
-  type: string
-  summary: string
-  happened_at: string
-}
-
-export type LeadQuotePreview = {
-  id: string
-  lead_id: string
-  created_at: string
-  computed_total_usd: number | null
-  computed_total_bob: number | null
-  kind: string
-  status: string
-  title: string | null
-  vehicle: { id: string; name: string; lot: string } | null
-}
+export type { LeadFollowUpPreview, LeadQuotePreview }
 
 const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
   call: <Phone size={13} />,
