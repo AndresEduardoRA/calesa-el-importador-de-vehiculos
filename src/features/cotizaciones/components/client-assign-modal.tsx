@@ -1,7 +1,7 @@
 'use client'
 
 import { Modal } from '@/components/ui/modal'
-import { LeadCombobox } from '@/features/cotizaciones/components/lead-combobox'
+import { LeadCombobox } from '@/features/leads/components/lead-combobox'
 
 type SelectedLead = { id: string; name: string } | null
 

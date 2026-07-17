@@ -46,7 +46,8 @@
       "Bash(grep -E \"^\\\\s*[0-9]+:[0-9]+\\\\s+error|\\\\.tsx$|\\\\.ts$\")",
       "Bash(tee /tmp/claude-1000/-home-andres-alpiri-Andres-proyectos-elimportadordevehiculos-ip/0aac99a6-4885-48af-a5a1-bfcc8aa9faae/scratchpad/lint_full.log)",
       "Bash(grep -v \"^$\")",
-      "Bash(git commit -q -m ' *)"
+      "Bash(git commit -q -m ' *)",
+      "Bash(git mv *)"
     ],
     "additionalDirectories": ["/tmp"]
   }
