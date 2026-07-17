@@ -38,6 +38,7 @@ import {
 } from '@/lib/utils'
 import { formatAuction } from '@/lib/dates'
 import { VehicleImageGallery } from '@/features/vehiculos/components/vehicle-image-gallery'
+import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import type {
   Vehicle,
   LeadSafe,
@@ -191,13 +192,7 @@ export default async function VehicleDetailPage({
   const canCreateReservation =
     !hasConfirmedReservation && !vehicle.current_lead_id
 
-  const vehicleImages = [
-    vehicle.image_url,
-    vehicle.image_url_2,
-    vehicle.image_url_3,
-    vehicle.image_url_4,
-    vehicle.image_url_5,
-  ].filter((u): u is string => !!u)
+  const vehicleImages = vehicleImageUrls(vehicle)
 
   const [{ data: quoteHistory }, estimateResult, settingsResult] =
     await Promise.all([

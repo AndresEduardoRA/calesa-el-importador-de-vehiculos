@@ -8,16 +8,7 @@ import { Modal } from '@/components/ui/modal'
 import { useReorderableList } from '@/components/ui/use-reorderable-list'
 import type { Vehicle } from '@/types/database'
 import { updateVehicleImages } from '../actions/actions'
-
-function vehicleImageUrls(v: Vehicle): string[] {
-  return [
-    v.image_url,
-    v.image_url_2,
-    v.image_url_3,
-    v.image_url_4,
-    v.image_url_5,
-  ].filter((u): u is string => typeof u === 'string' && u.trim() !== '')
-}
+import { vehicleImageUrls } from '../lib/vehicle-images'
 
 export function VehicleImagesModal({
   open,

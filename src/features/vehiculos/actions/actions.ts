@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
+import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -113,11 +114,7 @@ export async function updateVehicleImages(vehicleId: string, urls: string[]) {
   const { error } = await supabase
     .from('vehicles')
     .update({
-      image_url: urls[0] ?? null,
-      image_url_2: urls[1] ?? null,
-      image_url_3: urls[2] ?? null,
-      image_url_4: urls[3] ?? null,
-      image_url_5: urls[4] ?? null,
+      ...imagesToColumns(urls),
       updated_by: user.id,
     })
     .eq('id', vehicleId)

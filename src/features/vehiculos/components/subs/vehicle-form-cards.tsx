@@ -8,6 +8,10 @@ import { Card, Field } from '@/components/ui/ui'
 import { useReorderableList } from '@/components/ui/use-reorderable-list'
 import { Star, Pencil, X, ImageIcon, Check, Eye } from 'lucide-react'
 import { VehicleAuctionCard } from './VehicleAuctionCard'
+import {
+  IMAGE_URL_COLUMNS,
+  type ImageUrlColumn,
+} from '@/features/vehiculos/lib/vehicle-images'
 
 export type VehicleFormDefaults = Partial<{
   lot: string | undefined
@@ -103,16 +107,6 @@ const WARN_KEYS = [
 ] as const
 
 // ─── Image gallery ────────────────────────────────────────────────────────────
-
-const IMAGE_KEYS = [
-  'image_url',
-  'image_url_2',
-  'image_url_3',
-  'image_url_4',
-  'image_url_5',
-] as const
-
-type ImageKey = (typeof IMAGE_KEYS)[number]
 
 /** Miniatura de un slot seleccionado: ocupa el tile completo, con fallback si la URL falla. */
 function SlotImage({ url, onClick }: { url: string; onClick: () => void }) {
@@ -214,7 +208,7 @@ function SlotPreview({ url }: { url: string }) {
 }
 
 interface ImageGalleryProps {
-  defaults: Pick<VehicleFormDefaults, ImageKey>
+  defaults: Pick<VehicleFormDefaults, ImageUrlColumn>
   fieldErrors?: Record<string, string>
   onClearError?: ((key: string) => void) | undefined
   /** Todas las URLs scrapeadas de Copart: habilita el selector "elegir 5". */
@@ -289,7 +283,7 @@ function ImageGallery({
         n[i] = val
         return n
       })
-      onClearError?.(IMAGE_KEYS[i]!)
+      onClearError?.(IMAGE_URL_COLUMNS[i]!)
     },
     [onClearError],
   )
@@ -304,7 +298,7 @@ function ImageGallery({
 
   // Selector "elegir 5" (Copart): alterna una URL scrapeada dentro/fuera de los 5 slots.
   function toggleFromPicker(url: string) {
-    onClearError?.(IMAGE_KEYS[0])
+    onClearError?.(IMAGE_URL_COLUMNS[0])
     setImages((prev) => {
       if (prev.includes(url)) {
         const n = prev.filter((u) => u !== url)
@@ -349,7 +343,7 @@ function ImageGallery({
   return (
     <div className="space-y-4">
       {/* Hidden inputs carry the ordered values for FormData */}
-      {IMAGE_KEYS.map((key, i) => (
+      {IMAGE_URL_COLUMNS.map((key, i) => (
         <input key={key} type="hidden" name={key} value={images[i]} />
       ))}
 
@@ -442,7 +436,7 @@ function ImageGallery({
           const isPrimary = i === 0
           const isEmpty = !url
           const isEditing = editIdx === i
-          const hasError = !!fieldErrors[IMAGE_KEYS[i]!]
+          const hasError = !!fieldErrors[IMAGE_URL_COLUMNS[i]!]
 
           return (
             <div key={i} title={url || undefined}>
@@ -573,7 +567,7 @@ function ImageGallery({
                   </div>
                 )}
               </div>
-              <InlineError message={fieldErrors[IMAGE_KEYS[i]!]} />
+              <InlineError message={fieldErrors[IMAGE_URL_COLUMNS[i]!]} />
             </div>
           )
         })}

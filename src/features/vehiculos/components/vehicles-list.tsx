@@ -36,6 +36,7 @@ import type {
   ResSummary,
   VehicleFollowUpPreview,
 } from '@/features/vehiculos/types'
+import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 
 export type { VehicleFollowUpPreview }
 
@@ -138,16 +139,6 @@ export function VehiclesListClient({
     images: string[]
     index: number
   } | null>(null)
-
-  function vehicleImageUrls(v: Vehicle): string[] {
-    return [
-      v.image_url,
-      v.image_url_2,
-      v.image_url_3,
-      v.image_url_4,
-      v.image_url_5,
-    ].filter((u): u is string => typeof u === 'string' && u.trim() !== '')
-  }
 
   const selQuotes = selected ? (quotesByVehicle.get(selected.id) ?? []) : []
   const selFollowUps = selected
