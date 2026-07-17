@@ -25,7 +25,7 @@ import {
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
-} from '@/features/leads/components/lead-detail-parts'
+} from '@/features/leads/components/lead-detail'
 import {
   addFollowUp,
   updateFollowUp,

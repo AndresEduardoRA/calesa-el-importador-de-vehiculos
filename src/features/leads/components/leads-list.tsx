@@ -5,11 +5,7 @@ import Link from 'next/link'
 import {
   Phone,
   PhoneOff,
-  MessageSquare,
-  Mail,
-  Users,
   MapPin,
-  FileText,
   Clock,
   ExternalLink,
   Copy,
@@ -18,23 +14,14 @@ import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
-import type { LeadSafe, LeadTag } from '@/types/database'
+import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
+import type { LeadSafe, LeadTag, FollowUpType } from '@/types/database'
 import type {
   LeadFollowUpPreview,
   LeadQuotePreview,
 } from '@/features/leads/types'
 
 export type { LeadFollowUpPreview, LeadQuotePreview }
-
-const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
-  call: <Phone size={13} />,
-  whatsapp: <MessageSquare size={13} />,
-  email: <Mail size={13} />,
-  meeting: <Users size={13} />,
-  visit: <MapPin size={13} />,
-  note: <FileText size={13} />,
-  other: <Clock size={13} />,
-}
 
 const STATUS_CLASS: Record<string, string> = {
   active: 'badge',
@@ -249,7 +236,9 @@ export function LeadsListClient({
                       className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
                     >
                       <div className="flex items-center gap-1.5 text-xs text-(--color-ink-soft)">
-                        {FOLLOW_UP_ICON[fu.type] ?? <Clock size={13} />}
+                        {FOLLOW_UP_ICON[fu.type as FollowUpType] ?? (
+                          <Clock size={13} />
+                        )}
                         <span className="font-medium">
                           {followUpTypeLabel[
                             fu.type as keyof typeof followUpTypeLabel
