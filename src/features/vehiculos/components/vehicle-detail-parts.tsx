@@ -25,8 +25,7 @@ import type {
   VehicleReservation,
   VehiclePayment,
 } from '@/types/database'
-
-type ActionResult = { ok?: boolean; error?: string }
+import type { ActionResult } from '@/features/vehiculos/types'
 
 export function AddVehicleFollowUp({
   action,

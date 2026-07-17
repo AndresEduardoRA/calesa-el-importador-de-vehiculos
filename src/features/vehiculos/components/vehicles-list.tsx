@@ -31,24 +31,13 @@ import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type { Vehicle } from '@/types/database'
 import { VehicleImagesModal } from './VehicleImagesModal'
 import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
+import type {
+  VehicleState,
+  ResSummary,
+  VehicleFollowUpPreview,
+} from '@/features/vehiculos/types'
 
-export type VehicleFollowUpPreview = {
-  id: string
-  vehicle_id: string
-  type: string
-  summary: string
-  happened_at: string
-}
-
-type VehicleState = {
-  id: string
-  name: string
-  color: string
-  is_initial: boolean
-  allowed_roles: string[]
-}
-
-type ResSummary = { pending: number; has_confirmed: boolean }
+export type { VehicleFollowUpPreview }
 
 const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
   call: <Phone size={13} />,
