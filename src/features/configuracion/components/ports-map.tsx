@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
+import { ColorPicker } from '@/components/ui/color-picker'
 import {
   createPort,
   updatePort,
@@ -76,39 +77,6 @@ function parseArea(area: Json | null): PortFeature | null {
     }
   }
   return null
-}
-
-function ColorPicker({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (c: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {PRESET_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onChange(c)}
-          className="h-6 w-6 rounded-full border-2 transition-transform hover:scale-110"
-          style={{
-            background: c,
-            borderColor: value === c ? '#000' : 'transparent',
-          }}
-          title={c}
-        />
-      ))}
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-6 w-8 cursor-pointer rounded border border-(--color-line) p-0"
-        title="Color personalizado"
-      />
-    </div>
-  )
 }
 
 const AREAS_SOURCE = 'ports-areas'
@@ -847,7 +815,11 @@ export default function PortsMap({
           </Field>
 
           <Field label="Color en el mapa">
-            <ColorPicker value={fColor} onChange={setFColor} />
+            <ColorPicker
+              value={fColor}
+              onChange={setFColor}
+              colors={PRESET_COLORS}
+            />
           </Field>
 
           <div className="flex items-center gap-2">

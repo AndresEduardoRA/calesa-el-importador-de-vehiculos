@@ -14,6 +14,7 @@ import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
+import { TagPill } from '@/components/ui/tag-pill'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
 import type { LeadSafe, LeadTag, FollowUpType } from '@/types/database'
 import type {
@@ -81,17 +82,7 @@ export function LeadsListClient({
                     <LeadTypeBadge type={lead.type} />
                     <LeadOriginBadge origin={lead.origin} compact />
                     {leadTags.map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="rounded-full px-2 py-0.5 text-xs font-medium"
-                        style={{
-                          background: `${tag.color}20`,
-                          color: tag.color,
-                          border: `1px solid ${tag.color}`,
-                        }}
-                      >
-                        {tag.name}
-                      </span>
+                      <TagPill key={tag.id} tag={tag} className="px-2 py-0.5" />
                     ))}
                     {openOpps > 0 && (
                       <span className="badge badge-copper shrink-0">
@@ -161,17 +152,7 @@ export function LeadsListClient({
                   <LeadTypeBadge type={selected.type} />
                   <LeadOriginBadge origin={selected.origin} />
                   {selectedTags.map((tag) => (
-                    <span
-                      key={tag.id}
-                      className="rounded-full px-2 py-0.5 text-xs font-medium"
-                      style={{
-                        background: `${tag.color}20`,
-                        color: tag.color,
-                        border: `1px solid ${tag.color}`,
-                      }}
-                    >
-                      {tag.name}
-                    </span>
+                    <TagPill key={tag.id} tag={tag} className="px-2 py-0.5" />
                   ))}
                   {selected.creator_seq != null && (
                     <span className="font-mono text-xs text-(--color-ink-faint)">

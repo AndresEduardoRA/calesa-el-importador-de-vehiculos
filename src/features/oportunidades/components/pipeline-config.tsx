@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { Field } from '@/components/ui/ui'
+import { ColorPicker, TAG_PRESET_COLORS } from '@/components/ui/color-picker'
 import { useConfirm } from '@/components/ui/use-confirm'
 import type {
   Pipeline,
@@ -25,54 +26,6 @@ import type {
 import { StageInput } from '@/features/oportunidades/actions/pipeline-actions'
 
 type ActionResult = { ok?: boolean; error?: string }
-
-const PRESET_COLORS = [
-  '#6366f1',
-  '#8b5cf6',
-  '#ec4899',
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#14b8a6',
-  '#3b82f6',
-  '#06b6d4',
-  '#64748b',
-  '#a16207',
-]
-
-function ColorPicker({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (c: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {PRESET_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onChange(c)}
-          className="h-6 w-6 rounded-full border-2 transition-transform hover:scale-110"
-          style={{
-            background: c,
-            borderColor: value === c ? '#000' : 'transparent',
-          }}
-          title={c}
-        />
-      ))}
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-6 w-8 cursor-pointer rounded border border-(--color-line) p-0"
-        title="Color personalizado"
-      />
-    </div>
-  )
-}
 
 // ── Stage form (create/edit) ───────────────────────────────────────────────────
 
@@ -88,7 +41,7 @@ function StageForm({
   onCancel: () => void
 }) {
   const [name, setName] = useState(initial?.name ?? '')
-  const [color, setColor] = useState(initial?.color ?? PRESET_COLORS[0]!)
+  const [color, setColor] = useState(initial?.color ?? TAG_PRESET_COLORS[0]!)
   const [isInitial, setIsInitial] = useState(initial?.is_initial ?? false)
   const [isWon, setIsWon] = useState(initial?.is_won ?? false)
   const [isLost, setIsLost] = useState(initial?.is_lost ?? false)

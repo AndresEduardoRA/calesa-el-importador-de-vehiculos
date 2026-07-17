@@ -6,55 +6,11 @@ import { toast } from 'sonner'
 import { Plus, Loader2, X, Tag, Check } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
+import { ColorPicker, TAG_PRESET_COLORS } from '@/components/ui/color-picker'
+import { TagPill } from '@/components/ui/tag-pill'
 import type { LeadTag } from '@/types/database'
 import { assignTagToLead, unassignTagFromLead } from '@/features/leads/actions'
 import { createMyTag } from '@/features/perfil/actions/tag-actions'
-
-const PRESET_COLORS = [
-  '#6366f1',
-  '#8b5cf6',
-  '#ec4899',
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#14b8a6',
-  '#3b82f6',
-  '#06b6d4',
-  '#64748b',
-  '#a16207',
-]
-
-function ColorPicker({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (c: string) => void
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {PRESET_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onChange(c)}
-          className="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
-          style={{
-            background: c,
-            borderColor: value === c ? '#000' : 'transparent',
-          }}
-        />
-      ))}
-      <input
-        type="color"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-5 w-7 cursor-pointer rounded border border-(--color-line) p-0"
-      />
-    </div>
-  )
-}
 
 export function LeadTagsPanel({
   leadId,
@@ -71,7 +27,7 @@ export function LeadTagsPanel({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
-  const [newColor, setNewColor] = useState(PRESET_COLORS[0]!)
+  const [newColor, setNewColor] = useState(TAG_PRESET_COLORS[0]!)
   const [creating, setCreating] = useState(false)
 
   async function toggle(tagId: string) {
@@ -117,7 +73,7 @@ export function LeadTagsPanel({
     setCreating(false)
     setCreateOpen(false)
     setNewName('')
-    setNewColor(PRESET_COLORS[0]!)
+    setNewColor(TAG_PRESET_COLORS[0]!)
     setPickerOpen(false)
     router.refresh()
   }
@@ -136,16 +92,11 @@ export function LeadTagsPanel({
       {assignedTags.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">
           {assignedTags.map((tag) => (
-            <span
+            <TagPill
               key={tag.id}
-              className="group inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
-              style={{
-                background: `${tag.color}20`,
-                color: tag.color,
-                border: `1px solid ${tag.color}`,
-              }}
+              tag={tag}
+              className="group inline-flex items-center gap-1 px-2.5 py-0.5"
             >
-              {tag.name}
               <button
                 type="button"
                 onClick={() => toggle(tag.id)}
@@ -159,7 +110,7 @@ export function LeadTagsPanel({
                   <X size={10} />
                 )}
               </button>
-            </span>
+            </TagPill>
           ))}
         </div>
       ) : (
@@ -210,16 +161,7 @@ export function LeadTagsPanel({
                     ) : (
                       <span className="w-[13px]" />
                     )}
-                    <span
-                      className="rounded-full px-2 py-0.5 text-xs font-medium"
-                      style={{
-                        background: `${tag.color}20`,
-                        color: tag.color,
-                        border: `1px solid ${tag.color}`,
-                      }}
-                    >
-                      {tag.name}
-                    </span>
+                    <TagPill tag={tag} className="px-2 py-0.5" />
                   </button>
                 )
               })}
@@ -259,7 +201,12 @@ export function LeadTagsPanel({
           </Field>
           <div>
             <p className="label mb-2">Color</p>
-            <ColorPicker value={newColor} onChange={setNewColor} />
+            <ColorPicker
+              value={newColor}
+              onChange={setNewColor}
+              size="sm"
+              showTitles={false}
+            />
           </div>
           <div className="flex gap-2 border-t border-(--color-line) pt-3">
             <button
