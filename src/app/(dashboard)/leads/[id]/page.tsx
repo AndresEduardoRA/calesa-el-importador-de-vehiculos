@@ -2,30 +2,29 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import {
   Pencil,
-  MessageSquare,
-  Car,
   Share2,
   KeyRound,
-  Phone,
   Target,
   Plus,
-  UserRound,
   FileText,
   ArrowRightLeft,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
-import { Card, PageHeader, BackLink, LeadTypeBadge } from '@/components/ui/ui'
+import { Card, PageHeader, BackLink } from '@/components/ui/ui'
 import {
-  AddFollowUp,
-  EditFollowUpButton,
   ShareManager,
   PortalPassword,
-  AcquireButton,
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
 } from '@/features/leads/components/lead-detail'
+import {
+  LeadInfoCard,
+  FollowUpsCard,
+  LinkedVehiclesCard,
+  QuoteHistoryCard,
+} from '@/features/leads/components/lead-detail-sections'
 import {
   addFollowUp,
   updateFollowUp,
@@ -42,14 +41,6 @@ import {
 } from '@/features/leads/actions'
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
-import {
-  fmtDateTime,
-  fmtUsd,
-  fmtBob,
-  relativeTime,
-  followUpTypeLabel,
-} from '@/lib/utils'
-import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 
 export const dynamic = 'force-dynamic'
 
@@ -103,6 +94,9 @@ export default async function LeadDetailPage({
     lead_id: id,
     lead_name: lead.full_name,
   })
+  const newQuoteHref = `/cotizaciones/nuevo?${newQuoteParams.toString()}`
+  const buildUpdateFollowUpAction = (followUpId: string) =>
+    updateFollowUp.bind(null, id, followUpId)
 
   return (
     <div className="space-y-6">
@@ -133,82 +127,15 @@ export default async function LeadDetailPage({
         {/* Main column */}
         <div className="space-y-6 lg:col-span-2">
           {/* Seguimiento — primera sección, protagonista */}
-          <Card className="p-5">
-            <div className="mb-1 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <MessageSquare size={16} className="text-(--color-copper)" />
-                Seguimiento
-                {followUps && followUps.length > 0 && (
-                  <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
-                    {followUps.length}
-                  </span>
-                )}
-              </h2>
-              {hasAccess && <AddFollowUp action={addFollowUp.bind(null, id)} />}
-            </div>
-
-            {followUps && followUps.length > 0 ? (
-              <ul className="mt-4 space-y-2">
-                {followUps.map((f) => (
-                  <li
-                    key={f.id}
-                    className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="badge">
-                          {followUpTypeLabel[f.type]}
-                        </span>
-                        <span className="text-xs text-(--color-ink-faint)">
-                          {fmtDateTime(f.happened_at)}
-                        </span>
-                        {f.visibility === 'public' && (
-                          <span className="text-xs text-(--color-ink-faint)">
-                            · Pública
-                          </span>
-                        )}
-                      </div>
-                      {(profile.id === f.advisor_id ||
-                        isAdvisorOwner ||
-                        isAdmin) && (
-                        <EditFollowUpButton
-                          followUp={f}
-                          onUpdate={updateFollowUp.bind(null, id, f.id)}
-                        />
-                      )}
-                    </div>
-                    <p className="mt-2 text-sm font-medium">{f.summary}</p>
-                    {f.detail && (
-                      <p className="mt-1 text-sm text-(--color-ink-soft)">
-                        {f.detail}
-                      </p>
-                    )}
-                    {f.is_reminder && f.reminder_at && (
-                      <p className="mt-2 text-xs text-(--color-copper)">
-                        ⏰ Recordatorio: {fmtDateTime(f.reminder_at)}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="mt-4 rounded-lg border border-dashed border-(--color-line) py-8 text-center">
-                <MessageSquare
-                  size={24}
-                  className="mx-auto mb-2 text-(--color-ink-faint)"
-                />
-                <p className="text-sm text-(--color-ink-faint)">
-                  Sin contactos registrados.
-                </p>
-                {hasAccess && (
-                  <p className="mt-1 text-xs text-(--color-ink-faint)">
-                    Usa el botón &ldquo;Registrar contacto&rdquo; para agregar
-                    el primero.
-                  </p>
-                )}
-              </div>
-            )}
-          </Card>
+          <FollowUpsCard
+            followUps={followUps}
+            hasAccess={hasAccess}
+            profileId={profile.id}
+            isAdvisorOwner={isAdvisorOwner}
+            isAdmin={isAdmin}
+            onAddFollowUp={addFollowUp.bind(null, id)}
+            buildUpdateAction={buildUpdateFollowUpAction}
+          />
 
           {/* Oportunidades */}
           <Card className="p-5">
@@ -235,32 +162,7 @@ export default async function LeadDetailPage({
           </Card>
 
           {/* Vehículos vinculados */}
-          <Card className="p-5">
-            <h2 className="mb-4 flex items-center gap-2 font-semibold">
-              <Car size={16} className="text-(--color-copper)" />
-              Vehículos vinculados
-            </h2>
-            {vehicles && vehicles.length > 0 ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {vehicles.map((v) => (
-                  <Link
-                    key={v.id}
-                    href={`/vehiculos/${v.id}`}
-                    className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 transition-colors hover:border-(--color-copper)"
-                  >
-                    <p className="text-xs text-(--color-ink-faint)">
-                      Lote {v.lot}
-                    </p>
-                    <p className="text-sm font-medium">{v.name}</p>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-(--color-ink-faint)">
-                Ningún vehículo vinculado.
-              </p>
-            )}
-          </Card>
+          <LinkedVehiclesCard vehicles={vehicles} />
 
           {/* Vehículos de interés */}
           <Card className="p-5">
@@ -285,233 +187,24 @@ export default async function LeadDetailPage({
           )} */}
 
           {/* Quote history */}
-          <Card className="p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <FileText size={16} className="text-(--color-copper)" />
-                Cotizaciones
-                {quoteHistory && quoteHistory.length > 0 && (
-                  <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
-                    {quoteHistory.length}
-                  </span>
-                )}
-              </h2>
-              <Link
-                href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
-                className="btn btn-ghost btn-sm"
-              >
-                <Plus size={13} /> Nueva
-              </Link>
-            </div>
-            {quoteHistory && quoteHistory.length > 0 ? (
-              <ul className="space-y-2">
-                {quoteHistory.map((q) => {
-                  type QVehicle = {
-                    id: string
-                    name: string
-                    lot: string
-                  } | null
-                  const qv = (
-                    Array.isArray(q.vehicle) ? q.vehicle[0] : q.vehicle
-                  ) as QVehicle
-                  return (
-                    <li
-                      key={q.id}
-                      className="flex items-center justify-between gap-3 rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-sm"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">
-                          {(q.title as string | null) ??
-                            qv?.name ??
-                            'Sin título'}
-                          {q.kind === 'final' && (
-                            <span className="ml-1.5 badge badge-pine text-[10px]">
-                              Final
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-xs text-(--color-ink-faint)">
-                          {relativeTime(q.created_at as string)}
-                          {qv ? ` · ${qv.name}` : ''}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right tabular-nums">
-                        <p className="text-sm font-semibold">
-                          {fmtUsd(q.computed_total_usd_blue as number)}
-                        </p>
-                        <p className="text-xs text-(--color-ink-soft)">
-                          {fmtBob(q.computed_total_bob as number)}
-                        </p>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : (
-              <p className="text-sm text-(--color-ink-faint)">
-                Sin cotizaciones para este lead.
-              </p>
-            )}
-          </Card>
+          <QuoteHistoryCard
+            quoteHistory={quoteHistory}
+            newQuoteHref={newQuoteHref}
+          />
         </div>
 
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Info del lead */}
-          <Card className="p-5">
-            <h2 className="mb-4 flex items-center gap-2 font-semibold">
-              <UserRound size={16} className="text-(--color-copper)" />
-              Información
-            </h2>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-(--color-ink-soft)">Nombre</span>
-                <span className="font-medium text-right">{lead.full_name}</span>
-              </div>
-
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-(--color-ink-soft)">Tipo</span>
-                <LeadTypeBadge type={lead.type} />
-              </div>
-
-              {lead.origin && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-(--color-ink-soft)">Origen</span>
-                  <LeadOriginBadge origin={lead.origin} />
-                </div>
-              )}
-
-              {lead.creator_seq != null && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-(--color-ink-soft)">Número</span>
-                  <span className="font-mono">
-                    {isAdmin && lead.created_by !== profile.id
-                      ? `${profileNamesById.get(lead.created_by) ?? '—'} #${lead.creator_seq}`
-                      : `#${lead.creator_seq}`}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-(--color-ink-soft)">ID</span>
-                <span className="font-mono text-(--color-ink-faint)">
-                  {lead.id.slice(0, 8)}
-                </span>
-              </div>
-
-              <div className="border-t border-(--color-line) pt-3">
-                <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft) uppercase tracking-wide">
-                  Teléfono
-                </p>
-                {leadPhones?.full_access ? (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-sm">
-                      <Phone size={13} className="text-(--color-copper)" />
-                      <a
-                        href={`https://wa.me/${leadPhones.primary.replace(/\D/g, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="tabular font-medium hover:text-(--color-copper) hover:underline"
-                      >
-                        {leadPhones.primary}
-                      </a>
-                    </div>
-                    {leadPhones.aux.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center gap-2 text-sm"
-                      >
-                        <Phone size={13} className="text-(--color-copper)" />
-                        <a
-                          href={`https://wa.me/${p.phone.replace(/\D/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="tabular font-medium hover:text-(--color-copper) hover:underline"
-                        >
-                          {p.phone}
-                        </a>
-                        {p.label && (
-                          <span className="text-xs text-(--color-ink-faint)">
-                            ({p.label})
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="tabular text-sm text-(--color-ink-soft)">
-                    {leadPhones?.primary ?? lead.primary_phone ?? 'Oculto'}
-                  </p>
-                )}
-              </div>
-
-              {(lead.age ||
-                lead.gender ||
-                lead.city ||
-                lead.country ||
-                lead.address) && (
-                <div className="border-t border-(--color-line) pt-3 space-y-2">
-                  {lead.age && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-(--color-ink-soft)">Edad</span>
-                      <span>{lead.age}</span>
-                    </div>
-                  )}
-                  {lead.gender && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-(--color-ink-soft)">Género</span>
-                      <span>
-                        {{
-                          female: 'Femenino',
-                          male: 'Masculino',
-                          other: 'Otro',
-                          unspecified: 'Prefiere no decir',
-                        }[lead.gender] ?? lead.gender}
-                      </span>
-                    </div>
-                  )}
-                  {(lead.city || lead.country) && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-(--color-ink-soft)">Ubicación</span>
-                      <span>
-                        {[lead.city, lead.country].filter(Boolean).join(', ')}
-                      </span>
-                    </div>
-                  )}
-                  {lead.address && (
-                    <div className="flex items-start justify-between gap-4 text-sm">
-                      <span className="text-(--color-ink-soft) shrink-0">
-                        Dirección
-                      </span>
-                      <span className="text-right">{lead.address}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {lead.notes && (
-                <div className="border-t border-(--color-line) pt-3">
-                  <p className="mb-1 text-xs font-medium text-(--color-ink-soft) uppercase tracking-wide">
-                    Notas
-                  </p>
-                  <p className="text-sm text-(--color-ink-soft)">
-                    {lead.notes}
-                  </p>
-                </div>
-              )}
-
-              {!hasAccess && (
-                <div className="rounded border border-dashed border-(--color-line-strong) bg-(--color-surface-2) p-3 text-sm text-(--color-ink-soft)">
-                  No tienes acceso a este lead.
-                  <span className="mt-2 block">
-                    <AcquireButton
-                      onAcquire={acquireInactiveLead.bind(null, id)}
-                    />
-                  </span>
-                </div>
-              )}
-            </div>
-          </Card>
+          <LeadInfoCard
+            lead={lead}
+            leadPhones={leadPhones}
+            isAdmin={isAdmin}
+            profileId={profile.id}
+            profileNamesById={profileNamesById}
+            hasAccess={hasAccess}
+            onAcquire={acquireInactiveLead.bind(null, id)}
+          />
 
           {/* Mis etiquetas */}
           {hasAccess && (

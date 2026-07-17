@@ -25,6 +25,9 @@ export type GetLeadDetailParams = {
   isAdmin: boolean
 }
 
+/** Forma de datos que devuelve `getLeadDetail` (no nula). */
+export type LeadDetail = NonNullable<Awaited<ReturnType<typeof getLeadDetail>>>
+
 /**
  * Carga completa del detalle de un lead. Devuelve `null` cuando el lead no
  * existe o el usuario no tiene acceso (para que la página dispare `notFound`).
