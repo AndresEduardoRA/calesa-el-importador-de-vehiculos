@@ -16,7 +16,7 @@ import type {
   PipelineTransition,
   OpportunityStatus,
 } from '@/types/database'
-import type { ActionResult, OppWithPipelineStage } from '@/features/leads/types'
+import type { OppWithPipelineStage } from '@/features/leads/types'
 
 const STATUS_LABEL: Record<OpportunityStatus, string> = {
   open: 'Abierta',
@@ -57,7 +57,6 @@ export function OpportunitiesPanel({
     toStageId: string,
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
-  onDeleteOpportunity?: (opportunityId: string) => Promise<ActionResult>
 }) {
   const router = useRouter()
   const [creatingOpen, setCreatingOpen] = useState(false)
@@ -169,12 +168,6 @@ export function OpportunitiesPanel({
                   <span className="ml-auto font-mono text-xs text-(--color-ink-faint)">
                     {opp.id.slice(0, 8)}
                   </span>
-                  {/* {canManage && onDeleteOpportunity && (
-                    <DeleteOpportunityButton
-                      opportunityId={opp.id}
-                      onDelete={onDeleteOpportunity}
-                    />
-                  )} */}
                 </div>
                 {opp.notes && (
                   <p className="mt-1 text-xs text-(--color-ink-soft)">

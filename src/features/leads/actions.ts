@@ -385,21 +385,6 @@ export async function updateFollowUp(
   return { ok: true }
 }
 
-export async function deleteOpportunity(leadId: string, opportunityId: string) {
-  const supabase = await createClient()
-  const { error } = await supabase
-    .from('opportunities')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', opportunityId)
-    .eq('lead_id', leadId)
-  if (error) {
-    return { error: error.message }
-  }
-  revalidatePath(`/leads/${leadId}`)
-  revalidatePath('/oportunidades')
-  return { ok: true }
-}
-
 export async function addVehicleInterest(
   leadId: string,
   vehicleId: string,

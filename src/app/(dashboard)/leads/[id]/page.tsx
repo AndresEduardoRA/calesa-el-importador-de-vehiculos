@@ -34,7 +34,6 @@ import {
   rotatePortalPassword,
   createOpportunity,
   changeOpportunityState,
-  deleteOpportunity,
   addVehicleInterest,
   removeVehicleInterest,
   transferLeadOwnership,
@@ -157,7 +156,6 @@ export default async function LeadDetailPage({
               canManage={isAdvisorOwner || isAdmin}
               onCreateOpportunity={createOpportunity.bind(null, id)}
               onChangeStage={changeOpportunityState.bind(null, id)}
-              onDeleteOpportunity={deleteOpportunity.bind(null, id)}
             />
           </Card>
 

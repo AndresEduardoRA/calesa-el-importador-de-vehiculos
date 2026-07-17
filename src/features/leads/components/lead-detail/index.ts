@@ -1,6 +1,5 @@
 export { AddFollowUp } from './add-follow-up'
 export { EditFollowUpButton } from './edit-follow-up-button'
-export { DeleteFollowUpButton } from './delete-follow-up-button'
 export { ShareManager } from './share-manager'
 export { PortalPassword } from './portal-password'
 export { AcquireButton } from './acquire-button'
