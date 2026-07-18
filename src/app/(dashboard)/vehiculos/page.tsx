@@ -3,7 +3,7 @@ import { Car, Plus } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { PaginationBar } from '@/components/ui/pagination'
-import { VehiclesListClient } from '@/features/vehiculos/components/vehicles-list'
+import { VehiclesListClient } from '@/features/vehiculos/components/vehicle-list'
 import {
   getVehiclesListData,
   VEHICLES_LIST_PAGE_SIZE,
