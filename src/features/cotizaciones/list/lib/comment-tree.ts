@@ -1,12 +1,6 @@
-export type CommentRow = {
-  id: string
-  quote_id: string
-  author_id: string
-  parent_id: string | null
-  body: string
-  is_deleted: boolean
-  created_at: string
-  updated_at: string
+import type { QuoteComment } from '@/types/database'
+
+export type CommentRow = QuoteComment & {
   author: { handle: string | null; full_name: string } | null
 }
 

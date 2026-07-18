@@ -31,53 +31,8 @@ export type VehiclesListData = {
   exchangeMode: 'official' | 'blue' | 'both'
 }
 
-type QuoteRow = {
-  id: string
+type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
   vehicle_id: string | null
-  created_at: string
-  created_by: string
-  auction: number
-  fob_or_msrp: number
-  crane: number
-  transport: number
-  commission: number
-  documentation: number
-  hybrid_export_cost: number
-  special_usa_account_enabled: boolean | null
-  special_usa_account: number | null
-  blue_dollar: number
-  official_dollar: number
-  fees_percent: number
-  transfer_percent: number
-  computed_fees: number | null
-  computed_transfer_usa: number | null
-  computed_cif: number | null
-  computed_tax_ga: number | null
-  computed_tax_iva: number | null
-  computed_tax_ice: number | null
-  computed_tax_total: number | null
-  computed_policy: number | null
-  computed_total_usd: number | null
-  computed_total_bob: number | null
-  computed_total_usd_blue: number | null
-  participation_guarantee: number | null
-  show_participation_guarantee?: boolean | null
-  exchange_mode: 'official' | 'blue' | 'both' | null
-  show_bob: boolean
-  constants_snapshot: Record<string, unknown> | null
-  import_source: string
-  china_snapshot: Record<string, unknown> | null
-  catalog_vehicle_id: string | null
-  status: string
-  kind: string
-  reference_url: string | null
-  title: string | null
-  invoice_number: string | null
-  invoice_url: string | null
-  invoice_amount_usd: number | null
-  invoice_date: string | null
-  reports_count: number | null
-  creator: { full_name: string; handle: string | null } | null
   lead: { id: string | null; full_name: string | null } | null
 }
 
@@ -200,11 +155,11 @@ export async function getVehiclesListData({
             'blue_dollar, official_dollar, fees_percent, transfer_percent',
             'computed_fees, computed_transfer_usa, computed_cif',
             'computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total',
-            'computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue',
+            'computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified',
             'participation_guarantee, show_participation_guarantee, constants_snapshot, import_source, china_snapshot, catalog_vehicle_id',
             'status, kind, reference_url, title',
             'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
-            'exchange_mode, show_bob, reports_count',
+            'exchange_mode, show_bob, unified_dollar, favorites_count, reports_count',
             'creator:profiles!quotes_created_by_fkey(full_name, handle)',
             'lead:leads_safe(id, full_name)',
           ].join(', '),
@@ -245,81 +200,12 @@ export async function getVehiclesListData({
       const arr = quotesByVehicle.get(q.vehicle_id) ?? []
       if (arr.length < 3) {
         const quoteWithLinks: QuoteWithLinks = {
-          id: q.id,
-          created_at: q.created_at,
-          created_by: q.created_by,
-          auction: q.auction,
-          fob_or_msrp: q.fob_or_msrp,
-          crane: q.crane,
-          transport: q.transport,
-          commission: q.commission,
-          documentation: q.documentation,
-          hybrid_export_cost: q.hybrid_export_cost,
-          special_usa_account_enabled: q.special_usa_account_enabled,
-          special_usa_account: q.special_usa_account,
-          blue_dollar: q.blue_dollar,
-          official_dollar: q.official_dollar,
-          fees_percent: q.fees_percent,
-          transfer_percent: q.transfer_percent,
-          computed_fees: q.computed_fees,
-          computed_transfer_usa: q.computed_transfer_usa,
-          computed_cif: q.computed_cif,
-          computed_tax_ga: q.computed_tax_ga,
-          computed_tax_iva: q.computed_tax_iva,
-          computed_tax_ice: q.computed_tax_ice,
-          computed_tax_total: q.computed_tax_total,
-          computed_policy: q.computed_policy,
-          computed_total_usd: q.computed_total_usd,
-          computed_total_bob: q.computed_total_bob,
-          computed_total_usd_blue: q.computed_total_usd_blue,
-          participation_guarantee: q.participation_guarantee,
-          show_participation_guarantee: q.show_participation_guarantee,
-          exchange_mode: q.exchange_mode,
-          show_bob: q.show_bob,
-          constants_snapshot: q.constants_snapshot,
-          import_source: q.import_source,
-          china_snapshot: q.china_snapshot,
-          catalog_vehicle_id: q.catalog_vehicle_id,
-          status: q.status,
-          kind: q.kind,
-          reference_url: q.reference_url,
-          title: q.title,
-          invoice_number: q.invoice_number,
-          invoice_url: q.invoice_url,
-          invoice_amount_usd: q.invoice_amount_usd,
-          invoice_date: q.invoice_date,
-          reports_count: q.reports_count,
-          vehicle: {
-            id: vehicle.id,
-            name: vehicle.name,
-            lot: vehicle.lot,
-            year: vehicle.year,
-            image_url: vehicle.image_url,
-            image_url_2: vehicle.image_url_2,
-            image_url_3: vehicle.image_url_3,
-            image_url_4: vehicle.image_url_4,
-            image_url_5: vehicle.image_url_5,
-            source_url: vehicle.source_url,
-            auction_date: vehicle.auction_date,
-            auction_end_at: vehicle.auction_end_at,
-            color: vehicle.color,
-            mileage: vehicle.mileage,
-            transmission: vehicle.transmission as string | null,
-            engine_type: vehicle.engine_type,
-            cylinders: vehicle.cylinders,
-            drivetrain: vehicle.drivetrain,
-            fuel_type: vehicle.fuel_type,
-            primary_damage: vehicle.primary_damage,
-            secondary_damage: vehicle.secondary_damage,
-            has_key: vehicle.has_key,
-            run_and_drive: vehicle.run_and_drive,
-            title_code: vehicle.title_code,
-          },
+          ...q,
+          vehicle,
           lead:
             q.lead?.id && q.lead?.full_name
               ? { id: q.lead.id, full_name: q.lead.full_name }
               : null,
-          creator: q.creator,
         }
         arr.push(quoteWithLinks)
         quotesByVehicle.set(q.vehicle_id, arr)
