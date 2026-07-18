@@ -9,21 +9,17 @@ import {
   type VehiclePick,
 } from '@/features/vehiculos/components/subs/vehicle-combobox'
 import type { ActionResult } from '@/features/leads/types'
+import type { Vehicle, VehicleInterest } from '@/types/database'
 
-type VehicleRow = {
-  id: string
-  name: string
-  lot: string
-  image_url: string | null
-  source_url: string | null
-}
+type VehicleRow = Pick<
+  Vehicle,
+  'id' | 'name' | 'lot' | 'image_url' | 'source_url'
+>
 
-type VehicleInterestWithVehicle = {
-  id: string
-  vehicle_id: string
-  is_active: boolean
-  note: string | null
-  created_at: string
+type VehicleInterestWithVehicle = Pick<
+  VehicleInterest,
+  'id' | 'vehicle_id' | 'is_active' | 'note' | 'created_at'
+> & {
   vehicle: VehicleRow | VehicleRow[] | null
 }
 

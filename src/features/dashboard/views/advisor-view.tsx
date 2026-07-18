@@ -88,6 +88,9 @@ export async function AdvisorDashboard({ profile }: { profile: Profile }) {
       }
     }
     for (const q of quotesRes.data ?? []) {
+      if (!q.lead_id) {
+        continue
+      }
       const arr = quotesByLead.get(q.lead_id) ?? []
       if (arr.length < 3) {
         arr.push(q)

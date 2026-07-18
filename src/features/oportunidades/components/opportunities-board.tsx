@@ -18,6 +18,7 @@ import type {
   Opportunity,
   PipelineStage,
   PipelineTransition,
+  FollowUp,
   FollowUpType,
 } from '@/types/database'
 import {
@@ -28,15 +29,16 @@ import { followUpTypeLabel } from '@/lib/utils'
 import { localInputToISO } from '@/lib/dates'
 import { Modal } from '../../../components/ui/modal'
 
-export type LastFollowUp = {
-  id: string
-  lead_id: string
-  type: string
-  summary: string
-  happened_at: string
-  is_reminder: boolean
-  reminder_at: string | null
-}
+export type LastFollowUp = Pick<
+  FollowUp,
+  | 'id'
+  | 'lead_id'
+  | 'type'
+  | 'summary'
+  | 'happened_at'
+  | 'is_reminder'
+  | 'reminder_at'
+>
 
 export type OppForBoard = Opportunity & {
   leadName: string

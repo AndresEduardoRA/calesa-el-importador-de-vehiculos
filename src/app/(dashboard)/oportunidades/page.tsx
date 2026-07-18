@@ -2,7 +2,10 @@ import { Target } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
-import type { OppForBoard } from '@/features/oportunidades/components/opportunities-board'
+import type {
+  OppForBoard,
+  LastFollowUp,
+} from '@/features/oportunidades/components/opportunities-board'
 import { PipelineSelectorAndConfig } from '@/features/oportunidades/components/pipeline-shell'
 import {
   changeOpportunityStage,
@@ -130,15 +133,6 @@ export default async function OportunidadesPage({
   const uniqueLeadIds = [
     ...new Set(opportunities.map((o) => o.lead_id).filter(Boolean)),
   ]
-  type LastFollowUp = {
-    id: string
-    lead_id: string
-    type: string
-    summary: string
-    happened_at: string
-    is_reminder: boolean
-    reminder_at: string | null
-  }
   const lastFollowUpByLead: Map<string, LastFollowUp> = new Map()
   if (uniqueLeadIds.length > 0) {
     const { data: fuRows } = await supabase

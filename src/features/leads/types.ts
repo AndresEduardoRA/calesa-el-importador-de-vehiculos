@@ -1,27 +1,26 @@
-import type { Opportunity, Pipeline } from '@/types/database'
+import type { FollowUp, Opportunity, Pipeline, Quote } from '@/types/database'
 
 /** Resultado estándar de las server actions de leads. */
 export type ActionResult = { ok?: boolean; error?: string }
 
 /** Seguimiento resumido para el drawer de la lista de leads. */
-export type LeadFollowUpPreview = {
-  id: string
-  lead_id: string
-  type: string
-  summary: string
-  happened_at: string
-}
+export type LeadFollowUpPreview = Pick<
+  FollowUp,
+  'id' | 'lead_id' | 'type' | 'summary' | 'happened_at'
+>
 
 /** Cotización resumida para el drawer de la lista de leads. */
-export type LeadQuotePreview = {
-  id: string
-  lead_id: string
-  created_at: string
-  computed_total_usd: number | null
-  computed_total_bob: number | null
-  kind: string
-  status: string
-  title: string | null
+export type LeadQuotePreview = Pick<
+  Quote,
+  | 'id'
+  | 'lead_id'
+  | 'created_at'
+  | 'computed_total_usd'
+  | 'computed_total_bob'
+  | 'kind'
+  | 'status'
+  | 'title'
+> & {
   vehicle: { id: string; name: string; lot: string } | null
 }
 

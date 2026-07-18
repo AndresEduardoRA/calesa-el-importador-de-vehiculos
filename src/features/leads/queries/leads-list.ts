@@ -192,6 +192,9 @@ export async function getLeadsList({
       }
     }
     for (const quote of quotesResult.data ?? []) {
+      if (!quote.lead_id) {
+        continue
+      }
       const arr = quotesByLead.get(quote.lead_id) ?? []
       if (arr.length < 3) {
         arr.push(quote)
