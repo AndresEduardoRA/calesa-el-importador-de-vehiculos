@@ -27,7 +27,7 @@ export function CommentItem({
   const [saving, setSaving] = useState(false)
   const { confirm, dialog } = useConfirm()
 
-  const canEdit = currentUserId === node.user_id || isAdminOrOwner
+  const canEdit = currentUserId === node.author_id || isAdminOrOwner
 
   async function save() {
     if (!editBody.trim()) {

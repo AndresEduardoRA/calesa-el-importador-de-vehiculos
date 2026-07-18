@@ -26,7 +26,7 @@ export async function setUserBlocked(
   const { error } = await supabase.rpc('set_user_blocked', {
     p_user_id: userId,
     p_blocked: blocked,
-    p_reason: reason,
+    ...(reason != null ? { p_reason: reason } : {}),
   })
   if (error) {
     return { error: error.message }

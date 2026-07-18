@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import type { TablesUpdate } from '@/types/database'
 
 function num(v: FormDataEntryValue | null): number {
   const n = Number((v as string | null)?.trim())
@@ -54,7 +55,7 @@ export async function updateSettings(formData: FormData) {
     return { error: 'No autenticado' }
   }
 
-  const payload: Record<string, number | boolean | string> = {
+  const payload: TablesUpdate<'app_settings'> = {
     registration_open: formData.get('registration_open') === 'on',
     quote_exchange_mode:
       (formData.get('quote_exchange_mode') as string) || 'both',
@@ -94,8 +95,8 @@ export async function updateQuoteConstants(formData: FormData) {
   return { ok: true }
 }
 
-const stateTable = () => 'vehicle_states'
-const transTable = () => 'vehicle_state_transitions'
+const stateTable = () => 'vehicle_states' as const
+const transTable = () => 'vehicle_state_transitions' as const
 
 export async function createState(formData: FormData) {
   const supabase = await createClient()
@@ -209,7 +210,7 @@ export async function updateTaxVehicleType(id: string, formData: FormData) {
       ice: iceRaw != null ? Number(iceRaw) : null,
       sort_order: num(formData.get('sort_order')),
       is_active: formData.get('is_active') === 'on',
-      updated_by: user?.id,
+      updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
@@ -268,7 +269,7 @@ export async function updateTaxIceBracket(id: string, formData: FormData) {
       ice: num(formData.get('ice')),
       sort_order: num(formData.get('sort_order')),
       is_active: formData.get('is_active') === 'on',
-      updated_by: user?.id,
+      updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
@@ -309,7 +310,7 @@ export async function updateTransportRoute(id: string, formData: FormData) {
             .filter(Boolean)
         : [],
       note: s(formData.get('note')),
-      updated_by: user?.id,
+      updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)

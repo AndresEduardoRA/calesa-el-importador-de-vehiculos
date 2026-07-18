@@ -1,7 +1,7 @@
 import { Activity } from 'lucide-react'
 
 import { createClient } from '@/lib/supabase/server'
-import { fmtDateTime, normalizeSearch } from '@/lib/utils'
+import { asEnum, fmtDateTime, normalizeSearch } from '@/lib/utils'
 
 import { requireRole } from '@/features/auth/lib/auth'
 
@@ -18,7 +18,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 
-import type { AuditLog } from '@/types/database'
+import { Constants, type AuditLog, type LogAction } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
 
@@ -87,8 +87,12 @@ export default async function ActividadPage({
       .order('created_at', { ascending: false })
       .limit(SEARCH_CAP)
 
-    if (accion) {
-      query = query.eq('action', accion)
+    const accionEnum = asEnum<LogAction>(
+      accion,
+      Constants.public.Enums.log_action,
+    )
+    if (accionEnum) {
+      query = query.eq('action', accionEnum)
     }
 
     const { data, error } = await query
@@ -114,8 +118,12 @@ export default async function ActividadPage({
       .order('created_at', { ascending: false })
       .range(from, to)
 
-    if (accion) {
-      query = query.eq('action', accion)
+    const accionEnum = asEnum<LogAction>(
+      accion,
+      Constants.public.Enums.log_action,
+    )
+    if (accionEnum) {
+      query = query.eq('action', accionEnum)
     }
 
     const { data, count, error } = await query

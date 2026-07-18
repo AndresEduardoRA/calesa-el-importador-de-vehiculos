@@ -1,6 +1,14 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import type { LeadSafe, Profile, LeadTag } from '@/types/database'
+import {
+  Constants,
+  type LeadSafe,
+  type LeadType,
+  type LeadOrigin,
+  type Profile,
+  type LeadTag,
+} from '@/types/database'
+import { asEnum } from '@/lib/utils'
 import { getMyLeadTags } from '@/features/leads/queries/lead-tags'
 import type {
   LeadFollowUpPreview,
@@ -11,7 +19,6 @@ export const LEADS_LIST_PAGE_SIZE = 20
 
 export type LeadsListFilters = {
   q?: string | undefined
-  estado?: string | undefined
   tipo?: string | undefined
   origen?: string | undefined
   orden?: string | undefined
@@ -34,7 +41,6 @@ export type LeadsListResult = {
 
 export async function getLeadsList({
   q,
-  estado,
   tipo,
   origen,
   orden,
@@ -82,14 +88,16 @@ export async function getLeadsList({
 
     let query = supabase.from('leads_safe').select('*', { count: 'exact' })
 
-    if (estado) {
-      query = query.eq('current_state_id', estado)
+    const tipoEnum = asEnum<LeadType>(tipo, Constants.public.Enums.lead_type)
+    if (tipoEnum) {
+      query = query.eq('type', tipoEnum)
     }
-    if (tipo) {
-      query = query.eq('type', tipo)
-    }
-    if (origen) {
-      query = query.eq('origin', origen)
+    const origenEnum = asEnum<LeadOrigin>(
+      origen,
+      Constants.public.Enums.lead_origin,
+    )
+    if (origenEnum) {
+      query = query.eq('origin', origenEnum)
     }
     if (tagLeadIds) {
       query = query.in('id', tagLeadIds)

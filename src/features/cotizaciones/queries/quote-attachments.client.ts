@@ -33,7 +33,7 @@ export async function uploadQuoteAttachment({
     filename: file.name,
     mime_type: file.type || null,
     size_bytes: file.size,
-    uploaded_by: user?.id,
+    uploaded_by: user?.id ?? null,
   })
   if (insErr) {
     return { error: insErr.message }

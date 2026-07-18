@@ -1,4 +1,4 @@
-import type { AppSettings, Quote } from '@/types/database'
+import type { AppSettings, Json, TablesInsert } from '@/types/database'
 
 /**
  * All editable inputs for a quote. Fields that start at 0 are per-vehicle;
@@ -235,7 +235,7 @@ export function quoteInsertRow(
     exchange_mode?: 'official' | 'blue' | 'both' | null
     show_bob?: boolean
   } = {},
-): Partial<Quote> {
+): TablesInsert<'quotes'> {
   return {
     // Direct DB columns from input
     auction: input.auction,
@@ -274,7 +274,7 @@ export function quoteInsertRow(
       ...(links.vehicle_type != null
         ? { vehicle_type: links.vehicle_type }
         : {}),
-    },
+    } as unknown as Json,
     created_by: createdBy,
     vehicle_id: links.vehicle_id ?? null,
     lead_id: links.lead_id ?? null,

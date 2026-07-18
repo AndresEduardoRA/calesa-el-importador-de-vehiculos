@@ -17,7 +17,7 @@
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
     "preinstall": "only-allow pnpm",
-    "gen:types": "supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public > src/types/database.ts"
+    "gen:types": "(echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types --local). No editar a mano.'; supabase gen types typescript --local --schema public) > src/types/database.generated.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [

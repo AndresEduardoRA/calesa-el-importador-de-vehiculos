@@ -40,17 +40,13 @@ export default async function OportunidadesPage({
   searchParams: Promise<{ pipeline?: string; status?: string }>
 }) {
   const sp = await searchParams
-  await requireProfile()
+  const profile = await requireProfile()
   const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
 
   const { data: pipelines } = await supabase
     .from('pipelines')
     .select('*')
-    .eq('owner_id', user?.id)
+    .eq('owner_id', profile.id)
     .order('is_default', { ascending: false })
     .order('name')
     .returns<Pipeline[]>()

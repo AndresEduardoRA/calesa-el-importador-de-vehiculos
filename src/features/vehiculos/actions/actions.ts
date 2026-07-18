@@ -147,7 +147,7 @@ export async function changeVehicleState(
   const { error } = await supabase.rpc('change_vehicle_state', {
     p_vehicle_id: vehicleId,
     p_to_state_id: toStateId,
-    p_note: note,
+    ...(note != null ? { p_note: note } : {}),
   })
   if (error) {
     return { error: error.message }
@@ -165,7 +165,7 @@ export async function linkVehicleToLead(
   const { error } = await supabase.rpc('link_vehicle_to_lead', {
     p_vehicle_id: vehicleId,
     p_lead_id: leadId,
-    p_notes: notes,
+    ...(notes != null ? { p_notes: notes } : {}),
   })
   if (error) {
     return { error: error.message }
@@ -181,7 +181,7 @@ export async function unlinkVehicleFromLead(
   const supabase = await createClient()
   const { error } = await supabase.rpc('unlink_vehicle_from_lead', {
     p_vehicle_id: vehicleId,
-    p_notes: notes,
+    ...(notes != null ? { p_notes: notes } : {}),
   })
   if (error) {
     return { error: error.message }

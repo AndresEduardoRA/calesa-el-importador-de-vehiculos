@@ -19,7 +19,6 @@ export default async function LeadsPage({
 }: {
   searchParams: Promise<{
     q?: string
-    estado?: string
     tipo?: string
     origen?: string
     orden?: string
@@ -30,7 +29,6 @@ export default async function LeadsPage({
 }) {
   const {
     q,
-    estado,
     tipo,
     origen,
     orden,
@@ -38,7 +36,7 @@ export default async function LeadsPage({
     etiqueta,
     page: pageParam,
   } = await searchParams
-  const sp = { q, estado, tipo, origen, orden, frio, etiqueta, page: pageParam }
+  const sp = { q, tipo, origen, orden, frio, etiqueta, page: pageParam }
   const page = Math.max(1, parseInt(pageParam ?? '1', 10) || 1)
 
   const profile = await requireProfile()
@@ -56,7 +54,6 @@ export default async function LeadsPage({
     tagsByLead,
   } = await getLeadsList({
     q,
-    estado,
     tipo,
     origen,
     orden,

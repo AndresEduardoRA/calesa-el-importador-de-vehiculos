@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import type { Json } from '@/types/database'
 import {
   computeChinaQuote,
   type ChinaInputs,
@@ -45,7 +46,7 @@ export async function saveChinaQuote(
     computed_total_usd: c.total_usd,
     computed_total_bob: c.total_bob,
     computed_total_usd_blue: c.total_usd_blue,
-    china_snapshot: c.snapshot,
+    china_snapshot: c.snapshot as unknown as Json,
     created_by: user.id,
   })
 

@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   const { data: subs } = await supabase
     .from('push_subscriptions')
     .select('endpoint, p256dh, auth')
-    .eq('user_id', notification.recipient_id)
+    .eq('user_id', String(notification.recipient_id))
 
   if (!subs?.length) {
     return NextResponse.json({ ok: true })

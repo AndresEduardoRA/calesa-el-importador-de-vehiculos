@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/database'
 
 /**
  * Supabase admin client using the service role key.
@@ -12,7 +13,7 @@ export function createAdminClient() {
   if (!url || !key) {
     throw new Error('Missing Supabase admin env vars')
   }
-  return createClient(url, key, {
+  return createClient<Database>(url, key, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
 }

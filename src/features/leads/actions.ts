@@ -193,8 +193,10 @@ export async function updateLead(id: string, formData: FormData) {
       return { error: phoneErr.message }
     }
     // notify_duplicate_lead_attempt devuelve el mismo shape que DuplicateLeadInfo
-    if (!data?.success) {
-      return { duplicate: data as DuplicateLeadInfo }
+    const phoneResult = data as unknown as
+      { success: true } | ({ success: false } & DuplicateLeadInfo)
+    if (!phoneResult?.success) {
+      return { duplicate: phoneResult as DuplicateLeadInfo }
     }
   }
 
@@ -510,6 +512,9 @@ export async function searchLeads(
   if (error) {
     return { leads: [], hasMore: false }
   }
-  const leads = data ?? []
+  const leads = (data ?? []).filter(
+    (l): l is Pick<LeadSafe, 'id' | 'full_name'> =>
+      l.id != null && l.full_name != null,
+  )
   return { leads, hasMore: leads.length === LEAD_PAGE }
 }

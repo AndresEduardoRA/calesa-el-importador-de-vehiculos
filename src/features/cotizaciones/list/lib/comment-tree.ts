@@ -1,7 +1,7 @@
 export type CommentRow = {
   id: string
   quote_id: string
-  user_id: string
+  author_id: string
   parent_id: string | null
   body: string
   is_deleted: boolean

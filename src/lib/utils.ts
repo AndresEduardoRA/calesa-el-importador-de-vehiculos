@@ -10,6 +10,16 @@ export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ')
 }
 
+/** Angosta un valor de query string al literal de un enum, si es un valor válido. */
+export function asEnum<T extends string>(
+  value: string | undefined,
+  allowed: readonly T[],
+): T | undefined {
+  return value != null && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : undefined
+}
+
 export function normalizeSearch(s: string): string {
   return s
     .normalize('NFD')
