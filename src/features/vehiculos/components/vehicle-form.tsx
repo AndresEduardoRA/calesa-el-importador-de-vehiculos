@@ -4,10 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Save } from 'lucide-react'
 import type { Vehicle } from '@/types/database'
-import {
-  VehicleFormCards,
-  type VehicleFormDefaults,
-} from '@/features/vehiculos/components/subs/vehicle-form-cards'
+import { VehicleFormCards } from '@/features/vehiculos/components/vehicle-form/vehicle-form-cards'
+import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
 
 function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
   if (!v) {
