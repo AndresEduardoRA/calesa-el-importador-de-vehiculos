@@ -2,6 +2,7 @@
  * Tipos transversales de la feature vehículos. Espeja `cotizaciones/types.ts`:
  * un único lugar para las formas que cruzan páginas, componentes y queries.
  */
+import type { VehicleFollowUp } from '@/types/database'
 
 /** Resultado estándar de las server actions de vehículos (`{ ok?, error? }`). */
 export type ActionResult = { ok?: boolean; error?: string }
@@ -10,10 +11,7 @@ export type ActionResult = { ok?: boolean; error?: string }
 export type ResSummary = { pending: number; has_confirmed: boolean }
 
 /** Preview de una nota de seguimiento en el drawer de la lista de vehículos. */
-export type VehicleFollowUpPreview = {
-  id: string
-  vehicle_id: string
-  type: string
-  summary: string
-  happened_at: string
-}
+export type VehicleFollowUpPreview = Pick<
+  VehicleFollowUp,
+  'id' | 'vehicle_id' | 'type' | 'summary' | 'happened_at'
+>

@@ -7,29 +7,13 @@ import {
   computeQuote,
   quoteInsertRow,
   type QuoteInputs,
+  type QuoteLinks,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 // ── Save quote ──────────────────────────────────────────────────────────────
 
-export async function saveQuote(
-  inputs: QuoteInputs,
-  links: {
-    vehicle_id?: string | null
-    lead_id?: string | null
-    vehicle_type?: string | null
-    reference_url?: string | null
-    kind?: string | null
-    invoice_number?: string | null
-    invoice_url?: string | null
-    invoice_amount_usd?: number | null
-    invoice_date?: string | null
-    title?: string | null
-    show_participation_guarantee?: boolean
-    exchange_mode?: 'official' | 'blue' | 'both' | null
-    show_bob?: boolean
-  },
-) {
+export async function saveQuote(inputs: QuoteInputs, links: QuoteLinks) {
   const supabase = await createClient()
   const {
     data: { user },

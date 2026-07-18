@@ -215,26 +215,29 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
   }
 }
 
+/** Vínculos/clasificación de la cotización, además de los montos calculados. */
+export type QuoteLinks = {
+  vehicle_id?: string | null
+  lead_id?: string | null
+  vehicle_type?: string | null
+  reference_url?: string | null
+  kind?: string | null
+  invoice_number?: string | null
+  invoice_url?: string | null
+  invoice_amount_usd?: number | null
+  invoice_date?: string | null
+  title?: string | null
+  show_participation_guarantee?: boolean
+  exchange_mode?: 'official' | 'blue' | 'both' | null
+  show_bob?: boolean
+}
+
 /** Builds the row to insert into public.quotes. */
 export function quoteInsertRow(
   input: QuoteInputs,
   computed: QuoteComputed,
   createdBy: string,
-  links: {
-    vehicle_id?: string | null
-    lead_id?: string | null
-    vehicle_type?: string | null
-    reference_url?: string | null
-    kind?: string | null
-    invoice_number?: string | null
-    invoice_url?: string | null
-    invoice_amount_usd?: number | null
-    invoice_date?: string | null
-    title?: string | null
-    show_participation_guarantee?: boolean
-    exchange_mode?: 'official' | 'blue' | 'both' | null
-    show_bob?: boolean
-  } = {},
+  links: QuoteLinks = {},
 ): TablesInsert<'quotes'> {
   return {
     // Direct DB columns from input
