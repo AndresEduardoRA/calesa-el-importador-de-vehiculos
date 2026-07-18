@@ -1,18 +1,15 @@
 import { History } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { fmtDateTime } from '@/lib/utils'
-import type {
-  StateHistoryRow,
-  VehicleStateFull,
-} from '@/features/vehiculos/queries/vehicle-detail'
+import type { VehicleStateHistory, VehicleState } from '@/types/database'
 
 /** Tarjeta de historial de cambios de estado del vehículo (solo lectura). */
 export function VehicleStateHistoryCard({
   history,
   allStates,
 }: {
-  history: StateHistoryRow[]
-  allStates: VehicleStateFull[]
+  history: VehicleStateHistory[]
+  allStates: VehicleState[]
 }) {
   const stateName = (sid: string | null) =>
     allStates.find((st) => st.id === sid)?.name ?? '—'

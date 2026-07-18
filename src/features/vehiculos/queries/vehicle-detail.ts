@@ -3,61 +3,40 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type {
   Vehicle,
+  VehicleState,
+  VehicleStateHistory,
   LeadSafe,
   VehiclePayment,
   VehicleFollowUp,
   VehicleInterest,
   VehicleReservation,
+  Quote,
+  VehicleEstimate,
+  UserRole,
 } from '@/types/database'
 
-/** Estado del workflow con `is_final` (variante que consume el detalle). */
-export type VehicleStateFull = {
-  id: string
-  name: string
-  color: string
-  is_initial: boolean
-  allowed_roles: string[]
-  is_final: boolean
-}
-
-export type StateHistoryRow = {
-  id: string
-  vehicle_id: string
-  from_state_id: string
-  to_state_id: string
-  changed_at: string
-  note: string | null
-}
-
-export type QuoteHistoryRow = {
-  id: string
-  created_at: string
-  computed_total_usd_blue: number | null
-  computed_total_bob: number | null
-  kind: string
-  status: string
-  title: string | null
+export type QuoteHistoryRow = Pick<
+  Quote,
+  | 'id'
+  | 'created_at'
+  | 'computed_total_usd_blue'
+  | 'computed_total_bob'
+  | 'kind'
+  | 'status'
+  | 'title'
+> & {
   creator: { full_name: string } | { full_name: string }[] | null
-}
-
-export type VehicleEstimate = {
-  total_usd: number
-  total_usd_blue: number
-  total_bob: number
-  total_unified: number
-  kind: string
-  quote_id: string | null
 }
 
 export type VehicleDetailData = {
   vehicle: Vehicle
-  allStates: VehicleStateFull[]
-  currentState: VehicleStateFull | null
-  targets: VehicleStateFull[]
+  allStates: VehicleState[]
+  currentState: VehicleState | null
+  targets: VehicleState[]
   leads: LeadSafe[]
   payments: VehiclePayment[]
   followUps: VehicleFollowUp[]
-  history: StateHistoryRow[]
+  history: VehicleStateHistory[]
   interests: VehicleInterest[]
   reservations: VehicleReservation[]
   quoteHistory: QuoteHistoryRow[]
@@ -72,7 +51,7 @@ export type VehicleDetailData = {
  */
 export async function getVehicleDetailData(
   id: string,
-  role: string,
+  role: UserRole,
 ): Promise<VehicleDetailData | null> {
   const supabase = await createClient()
   const isAdminOrOwner = role === 'admin' || role === 'owner'
@@ -90,15 +69,8 @@ export async function getVehicleDetailData(
 
   // Load all states + transitions for the vehicle workflow.
   const [{ data: states }, { data: transitions }] = await Promise.all([
-    supabase
-      .from('vehicle_states')
-      .select('*')
-      .order('sort_order')
-      .returns<VehicleStateFull[]>(),
-    supabase
-      .from('vehicle_state_transitions')
-      .select('*')
-      .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
+    supabase.from('vehicle_states').select('*').order('sort_order'),
+    supabase.from('vehicle_state_transitions').select('*'),
   ])
 
   const allStates = states ?? []
@@ -107,7 +79,7 @@ export async function getVehicleDetailData(
 
   // Allowed targets: configured transitions from current state, otherwise the
   // initial states (matching the RPC's behaviour when no state is set).
-  let targets: VehicleStateFull[] = []
+  let targets: VehicleState[] = []
   if (currentState) {
     const allowed = (transitions ?? [])
       .filter((t) => t.from_state_id === currentState.id)
@@ -160,7 +132,7 @@ export async function getVehicleDetailData(
       .select('*')
       .eq('vehicle_id', id)
       .order('changed_at', { ascending: false })
-      .returns<StateHistoryRow[]>(),
+      .returns<VehicleStateHistory[]>(),
     supabase
       .from('vehicle_interests')
       .select('*')

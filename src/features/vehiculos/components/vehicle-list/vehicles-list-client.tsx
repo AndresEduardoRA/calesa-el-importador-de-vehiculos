@@ -5,9 +5,8 @@ import { ShareModal } from '@/features/share/components/ShareModal'
 import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 import { useLive } from '@/features/live/components/live-provider'
-import type { Vehicle } from '@/types/database'
+import type { Vehicle, VehicleState } from '@/types/database'
 import type {
-  VehicleState,
   ResSummary,
   VehicleFollowUpPreview,
 } from '@/features/vehiculos/types'

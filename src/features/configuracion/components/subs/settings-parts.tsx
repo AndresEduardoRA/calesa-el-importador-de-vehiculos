@@ -20,6 +20,8 @@ import type {
   TaxIceBracket,
   TransportRoute,
   TransportRate,
+  VehicleState,
+  VehicleStateTransition,
 } from '@/types/database'
 
 type ActionResult = { ok?: boolean; error?: string }
@@ -284,15 +286,8 @@ export function StatesManager({
   onRemoveTransition,
 }: {
   label: string
-  states: {
-    id: string
-    name: string
-    color: string
-    is_initial: boolean
-    allowed_roles: string[]
-    is_final: boolean
-  }[]
-  transitions: { id: string; from_state_id: string; to_state_id: string }[]
+  states: VehicleState[]
+  transitions: VehicleStateTransition[]
   onCreate: (fd: FormData) => Promise<ActionResult>
   onAddTransition: (from: string, to: string) => Promise<ActionResult>
   onRemoveTransition: (id: string) => Promise<ActionResult>

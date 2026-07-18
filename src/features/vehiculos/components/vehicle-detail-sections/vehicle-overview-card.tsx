@@ -3,8 +3,7 @@ import { fmtUsd, fmtBob } from '@/lib/utils'
 import { formatAuction } from '@/lib/dates'
 import { VehicleImageGallery } from '@/features/vehiculos/components/vehicle-image-gallery'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
-import type { Vehicle } from '@/types/database'
-import type { VehicleEstimate } from '@/features/vehiculos/queries/vehicle-detail'
+import type { Vehicle, VehicleEstimate } from '@/types/database'
 
 /** Galería + fila de specs (estimado, año, fin de subasta, VIN) del detalle. */
 export function VehicleOverviewCard({

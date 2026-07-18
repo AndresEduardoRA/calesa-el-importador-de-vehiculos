@@ -6,15 +6,6 @@
 /** Resultado estándar de las server actions de vehículos (`{ ok?, error? }`). */
 export type ActionResult = { ok?: boolean; error?: string }
 
-/** Estado del workflow de vehículos tal como lo consume la lista y el FilterBar. */
-export type VehicleState = {
-  id: string
-  name: string
-  color: string
-  is_initial: boolean
-  allowed_roles: string[]
-}
-
 /** Resumen de reservas por vehículo para las insignias de la tarjeta. */
 export type ResSummary = { pending: number; has_confirmed: boolean }
 

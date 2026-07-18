@@ -2,10 +2,9 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
-import type { Vehicle } from '@/types/database'
+import type { Vehicle, VehicleState } from '@/types/database'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 import type {
-  VehicleState,
   ResSummary,
   VehicleFollowUpPreview,
 } from '@/features/vehiculos/types'
@@ -121,11 +120,10 @@ export async function getVehiclesListData({
   const exchangeMode = (settingsRow?.quote_exchange_mode ?? 'both') as
     'official' | 'blue' | 'both'
 
-  const { data: statesData } = await supabase
+  const { data: states } = await supabase
     .from('vehicle_states')
     .select('*')
     .order('sort_order')
-  const states = statesData as VehicleState[] | null
   const stateMap = new Map(states?.map((s) => [s.id, s]) ?? [])
 
   let query = supabase

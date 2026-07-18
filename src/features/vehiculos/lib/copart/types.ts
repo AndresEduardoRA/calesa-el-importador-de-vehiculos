@@ -46,13 +46,3 @@ export type ScrapeResult = {
   imagesError?: boolean
   source?: 'copart'
 }
-
-export type SaleStatus =
-  | 'FUTURE'
-  | 'PRE_BID'
-  | 'LIVE'
-  | 'SOLD'
-  | 'NO_SALE'
-  | 'PENDING'
-  | 'CANCELLED'
-  | 'UNKNOWN'

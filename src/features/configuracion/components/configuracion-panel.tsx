@@ -32,6 +32,8 @@ import type {
   AppSettings,
   HelpLink,
   UserRole,
+  VehicleState,
+  VehicleStateTransition,
   TaxVehicleType,
   TaxIceBracket,
   TransportRoute,
@@ -56,20 +58,15 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
       .select('*')
       .eq('id', 1)
       .maybeSingle<AppSettings>(),
-    supabase.from('vehicle_states').select('*').order('sort_order').returns<
-      {
-        id: string
-        name: string
-        color: string
-        is_initial: boolean
-        allowed_roles: string[]
-        is_final: boolean
-      }[]
-    >(),
+    supabase
+      .from('vehicle_states')
+      .select('*')
+      .order('sort_order')
+      .returns<VehicleState[]>(),
     supabase
       .from('vehicle_state_transitions')
       .select('*')
-      .returns<{ id: string; from_state_id: string; to_state_id: string }[]>(),
+      .returns<VehicleStateTransition[]>(),
     supabase
       .from('tax_vehicle_types')
       .select('*')

@@ -3,15 +3,11 @@
 import { Car } from 'lucide-react'
 import { SearchCombobox } from '@/components/ui/search-combobox'
 import { searchVehicles } from '@/features/vehiculos/actions/search'
+import type { Vehicle } from '@/types/database'
 
 export type VehiclePick = { id: string; name: string; lot: string } | null
 
-type VehicleResult = {
-  id: string
-  name: string
-  lot: string
-  image_url: string | null
-}
+type VehicleResult = Pick<Vehicle, 'id' | 'name' | 'lot' | 'image_url'>
 
 export function VehicleCombobox({
   value,

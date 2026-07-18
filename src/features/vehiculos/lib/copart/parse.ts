@@ -1,4 +1,5 @@
-import type { CopartScrapedData, SaleStatus } from './types'
+import type { CopartScrapedData } from './types'
+import type { SaleStatus } from '@/types/database'
 
 /**
  * Parsing puro del JSON SOLR de Copart → `CopartScrapedData` (mapeo al schema de

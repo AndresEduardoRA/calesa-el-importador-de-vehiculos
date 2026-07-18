@@ -6,29 +6,15 @@ import { Loader2, ChevronDown } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { contrastText } from '@/lib/utils'
 import { usePrompt } from '@/components/ui/use-confirm'
-// import type { StateRow } from "@/types/database";
+import type { VehicleState } from '@/types/database'
 
 export function StateChanger({
   current,
   targets,
   onChange,
 }: {
-  current: {
-    id: string
-    name: string
-    color: string
-    is_initial: boolean
-    allowed_roles: string[]
-    is_final: boolean
-  } | null
-  targets: {
-    id: string
-    name: string
-    color: string
-    is_initial: boolean
-    allowed_roles: string[]
-    is_final: boolean
-  }[]
+  current: VehicleState | null
+  targets: VehicleState[]
   onChange: (
     toStateId: string,
     note: string | null,
@@ -40,14 +26,7 @@ export function StateChanger({
   const [error, setError] = useState<string | null>(null)
   const { promptText, dialog } = usePrompt()
 
-  async function pick(target: {
-    id: string
-    name: string
-    color: string
-    is_initial: boolean
-    allowed_roles: string[]
-    is_final: boolean
-  }) {
+  async function pick(target: VehicleState) {
     setPending(target.id)
     setError(null)
     const note = await promptText(
