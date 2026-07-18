@@ -12,7 +12,7 @@ import {
   VehicleInterests,
   VehicleReservations,
   PaymentsPanel,
-} from '@/features/vehiculos/components/vehicle-detail-parts'
+} from '@/features/vehiculos/components/vehicle-detail'
 import {
   changeVehicleState,
   linkVehicleToLead,
