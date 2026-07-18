@@ -8,6 +8,13 @@ import { InlineError } from './inline-error'
 import { AdvancedSection } from './advanced-section'
 import { ImageGallery } from './image-gallery'
 import { VehicleAuctionCard } from './vehicle-auction-card'
+import { FormField } from './form-field'
+import {
+  WARN_KEYS,
+  IDENTITY_EXTRA_FIELDS,
+  TECHNICAL_FIELDS,
+  DAMAGE_FIELDS,
+} from '@/features/vehiculos/lib/form-fields'
 
 const MIN_YEAR = 2025
 
@@ -23,18 +30,6 @@ interface Props {
    */
   mode?: 'full' | 'manual'
 }
-
-const WARN_KEYS = [
-  'year',
-  'mileage',
-  'engine_type',
-  'color',
-  'transmission',
-  'title_code',
-  'run_and_drive',
-  'primary_damage',
-  'has_key',
-] as const
 
 export function VehicleFormCards({
   defaults = {},
@@ -83,12 +78,6 @@ export function VehicleFormCards({
           : '',
     )
 
-  const selectWarnCls = (key: string) =>
-    cn(
-      'select',
-      warnedFields.has(key) ? 'border-orange-400 dark:border-orange-600' : '',
-    )
-
   const clearOn = (key: string) => () => {
     onClearError?.(key)
     clearWarn(key)
@@ -128,40 +117,16 @@ export function VehicleFormCards({
         />
         <InlineError message={combinedYearError} />
       </Field>
-      <Field label="Color">
-        <input
-          name="color"
-          defaultValue={defaults.color}
-          className={inputCls('color')}
-          onChange={clearOn('color')}
+      {IDENTITY_EXTRA_FIELDS.map((f) => (
+        <FormField
+          key={f.name}
+          descriptor={f}
+          defaults={defaults}
+          fieldErrors={fieldErrors}
+          warnedFields={warnedFields}
+          onClear={clearOn}
         />
-      </Field>
-      <Field label="Tipo de vehículo">
-        <input
-          name="vehicle_type"
-          defaultValue={defaults.vehicle_type}
-          placeholder="Automobile, Motorcycle…"
-          className="input"
-        />
-      </Field>
-      <Field label="Carrocería (Body style)">
-        <input
-          name="body_style"
-          defaultValue={defaults.body_style}
-          placeholder="SUV, Sedan, Coupe…"
-          className="input"
-        />
-      </Field>
-      <Field label="VIN / Nº de chasis">
-        <input
-          name="vin"
-          defaultValue={defaults.vin}
-          placeholder="1HGCM82633A004352"
-          className={inputCls('vin')}
-          onChange={clearOn('vin')}
-        />
-        <InlineError message={err('vin')} />
-      </Field>
+      ))}
     </>
   )
 
@@ -260,86 +225,16 @@ export function VehicleFormCards({
         <Card className="p-6">
           <h2 className="mb-4 font-semibold">Detalles técnicos</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Transmisión (Transmission)">
-              <select
-                name="transmission"
-                defaultValue={defaults.transmission}
-                className={selectWarnCls('transmission')}
-                onChange={clearOn('transmission')}
-              >
-                <option value="">—</option>
-                <option value="automatic">Automática</option>
-                <option value="manual">Manual</option>
-                <option value="cvt">CVT</option>
-                <option value="other">Otra</option>
-              </select>
-            </Field>
-            <Field label="Kilometraje (Odometer)">
-              <input
-                name="mileage"
-                type="number"
-                min="0"
-                step="1"
-                defaultValue={defaults.mileage}
-                className={inputCls('mileage')}
-                onChange={clearOn('mileage')}
-                placeholder="0"
+            {TECHNICAL_FIELDS.map((f) => (
+              <FormField
+                key={f.name}
+                descriptor={f}
+                defaults={defaults}
+                fieldErrors={fieldErrors}
+                warnedFields={warnedFields}
+                onClear={clearOn}
               />
-              <InlineError message={err('mileage')} />
-            </Field>
-            <Field label="Motor (Engine type)">
-              <input
-                name="engine_type"
-                defaultValue={defaults.engine_type}
-                placeholder="3.5L V-6 DOHC"
-                className={inputCls('engine_type')}
-                onChange={clearOn('engine_type')}
-              />
-            </Field>
-            <Field label="Cilindros">
-              <input
-                name="cylinders"
-                defaultValue={defaults.cylinders}
-                placeholder="4, 6, ROTARY, ELECTRIC…"
-                className="input"
-              />
-            </Field>
-            <Field label="Tren motriz (Drivetrain)">
-              <input
-                name="drivetrain"
-                defaultValue={defaults.drivetrain}
-                placeholder="FWD, RWD, AWD, 4WD…"
-                className="input"
-              />
-            </Field>
-            <Field label="Combustible (Fuel type)">
-              <input
-                name="fuel_type"
-                defaultValue={defaults.fuel_type}
-                className={selectWarnCls('fuel_type')}
-                placeholder="Gasoline, Electric, Hybrid…"
-              />
-            </Field>
-            <Field label="¿Tiene llave?">
-              <select
-                name="has_key"
-                defaultValue={defaults.has_key ?? ''}
-                className={selectWarnCls('has_key')}
-                onChange={clearOn('has_key')}
-              >
-                <option value="">—</option>
-                <option value="true">Sí</option>
-                <option value="false">No</option>
-              </select>
-            </Field>
-            <Field label="Ubicación (Location)">
-              <input
-                name="location"
-                defaultValue={defaults.location}
-                placeholder="Patio / Aduana / EE.UU."
-                className="input"
-              />
-            </Field>
+            ))}
           </div>
         </Card>
 
@@ -347,23 +242,16 @@ export function VehicleFormCards({
         <Card className="p-6">
           <h2 className="mb-4 font-semibold">Daños</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Daño primario">
-              <input
-                name="primary_damage"
-                defaultValue={defaults.primary_damage}
-                placeholder="Front End, Side…"
-                className={inputCls('primary_damage')}
-                onChange={clearOn('primary_damage')}
+            {DAMAGE_FIELDS.map((f) => (
+              <FormField
+                key={f.name}
+                descriptor={f}
+                defaults={defaults}
+                fieldErrors={fieldErrors}
+                warnedFields={warnedFields}
+                onClear={clearOn}
               />
-            </Field>
-            <Field label="Daño secundario">
-              <input
-                name="secondary_damage"
-                defaultValue={defaults.secondary_damage}
-                placeholder="Minor Dents/Scratches…"
-                className="input"
-              />
-            </Field>
+            ))}
           </div>
         </Card>
       </AdvancedSection>
