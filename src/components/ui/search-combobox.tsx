@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Loader2, Search, X } from 'lucide-react'
+import { useClickOutside } from '@/hooks/use-click-outside'
 
 /**
  * Combobox de búsqueda genérico y agnóstico del dominio: recibe la función de
@@ -60,18 +61,7 @@ export function SearchCombobox<
   const genRef = useRef(0)
 
   // Close on outside click
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    function handler(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  useClickOutside(rootRef, () => setOpen(false), { enabled: open })
 
   // Cierra query + resultados al cerrar, ajustado durante el render (evita el
   // set-state dentro de un efecto para un cambio de prop).

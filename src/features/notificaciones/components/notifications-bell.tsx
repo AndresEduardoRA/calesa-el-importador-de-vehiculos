@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { Bell, Check, BellOff, BellRing } from 'lucide-react'
 import { notificationTypeLabel, relativeTime } from '@/lib/utils'
 import { usePushSubscription } from '@/hooks/use-push-subscription'
+import { useClickOutside } from '@/hooks/use-click-outside'
 import { useNotificationsBell } from '../hooks/use-notifications-bell'
 
 export function NotificationsBell({ userId }: { userId: string }) {
@@ -13,15 +14,7 @@ export function NotificationsBell({ userId }: { userId: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const push = usePushSubscription()
 
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [])
+  useClickOutside(ref, () => setOpen(false))
 
   return (
     <div className="relative" ref={ref}>

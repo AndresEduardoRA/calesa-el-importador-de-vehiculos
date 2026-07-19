@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { DayPicker } from 'react-day-picker'
 import { es } from 'react-day-picker/locale'
 import { format } from 'date-fns'
@@ -9,6 +9,7 @@ import { CalendarClock, Calendar as CalendarIcon, X } from 'lucide-react'
 import 'react-day-picker/style.css'
 import { cn } from '@/lib/utils'
 import { format12h } from '@/lib/dates'
+import { useClickOutside } from '@/hooks/use-click-outside'
 
 export interface DateTimePickerProps {
   value: Date | null
@@ -42,28 +43,11 @@ export function DateTimePicker({
   const rootRef = useRef<HTMLDivElement>(null)
   const labelId = useId()
 
-  // Cerrar al hacer click fuera o con Escape.
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    function onDown(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  // Cerrar al hacer click fuera o con Escape (solo mientras está abierto).
+  useClickOutside(rootRef, () => setOpen(false), {
+    enabled: open,
+    escape: true,
+  })
 
   const withTime = mode === 'datetime'
 

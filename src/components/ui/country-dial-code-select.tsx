@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { countries as rawCountries } from 'country-codes-flags-phone-codes'
+import { useClickOutside } from '@/hooks/use-click-outside'
 
 export interface CountryItem {
   name: string
@@ -78,27 +79,7 @@ export function CountryDialCodeSelect({
   const selectedCountry =
     COUNTRIES.find((c) => c.code === value) ?? COUNTRIES[0]!
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false)
-      }
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleEscape)
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [])
+  useClickOutside(rootRef, () => setOpen(false), { escape: true })
 
   const filteredCountries = useMemo(() => {
     const q = query.trim().toLowerCase()

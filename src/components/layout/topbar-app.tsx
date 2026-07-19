@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Menu, LogOut, Plus } from 'lucide-react'
 import { NotificationsBell } from '@/features/notificaciones/components/notifications-bell'
+import { useClickOutside } from '@/hooks/use-click-outside'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
 import { LiveToggle } from '@/features/live/components/live-toggle'
@@ -42,15 +43,7 @@ export function TopbarApp({
     setMobileOpen(false)
   }
 
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [])
+  useClickOutside(menuRef, () => setMenuOpen(false))
 
   return (
     <>
