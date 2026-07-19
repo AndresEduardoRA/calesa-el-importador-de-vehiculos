@@ -5,9 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Plus, Loader2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { ActionResult } from '../../types'
-
-type EventVisibility = 'private' | 'public' | 'selected'
+import type { ActionResult } from '@/features/agenda/types'
+import type { EventVisibility } from '@/types/database'
 
 export function NewEventForm({
   action,

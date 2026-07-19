@@ -1,12 +1,11 @@
 import { CalendarClock } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { PaginationBar } from '@/components/ui/pagination'
 import { NewEventForm } from '@/features/agenda/components/agenda-parts'
-import { createEvent } from '../../../features/agenda/actions'
-import type { EventRow, Profile } from '@/types/database'
+import { createEvent } from '@/features/agenda/actions'
 import { EventCard } from '@/features/agenda/components/event-card'
+import { getAgendaData } from '@/features/agenda/queries/agenda-list'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,41 +22,8 @@ export default async function AgendaPage({
   const to = from + PAGE_SIZE - 1
 
   await requireProfile()
-  const supabase = await createClient()
-  const now = new Date().toISOString()
 
-  const { data: advisors } = await supabase
-    .from('profiles')
-    .select('id, full_name')
-    .eq('role', 'advisor')
-    .eq('is_active', true)
-    .eq('is_blocked', false)
-    .order('full_name')
-    .returns<Pick<Profile, 'id' | 'full_name'>[]>()
-
-  const [upcomingResult, pastResult] = await Promise.all([
-    supabase
-      .from('events')
-      .select('*')
-      .is('deleted_at', null)
-      .neq('status', 'cancelled')
-      .gte('starts_at', now)
-      .order('starts_at', { ascending: true })
-      .limit(50)
-      .returns<EventRow[]>(),
-    supabase
-      .from('events')
-      .select('*', { count: 'exact' })
-      .is('deleted_at', null)
-      .or(`starts_at.lt.${now},status.eq.cancelled`)
-      .order('starts_at', { ascending: false })
-      .range(from, to)
-      .returns<EventRow[]>(),
-  ])
-
-  const upcoming = upcomingResult.data ?? []
-  const past = pastResult.data ?? []
-  const pastTotal = pastResult.count ?? 0
+  const { advisors, upcoming, past, pastTotal } = await getAgendaData(from, to)
 
   return (
     <div className="space-y-6">
@@ -67,7 +33,7 @@ export default async function AgendaPage({
         subtitle="Reuniones, visitas y compromisos del equipo."
       />
 
-      <NewEventForm action={createEvent} advisors={advisors ?? []} />
+      <NewEventForm action={createEvent} advisors={advisors} />
 
       <section className="space-y-3">
         <h2 className="kicker">Próximos</h2>
