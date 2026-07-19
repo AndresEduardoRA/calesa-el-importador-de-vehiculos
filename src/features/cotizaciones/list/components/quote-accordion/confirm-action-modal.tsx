@@ -2,8 +2,7 @@
 
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-
-type ConfirmAction = 'invalidate' | 'reactivate' | 'delete'
+import type { ConfirmAction } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
 
 export function ConfirmActionModal({
   confirming,

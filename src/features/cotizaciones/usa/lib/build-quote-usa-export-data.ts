@@ -3,6 +3,7 @@ import type {
   QuoteGroup,
   QuoteLineItem,
 } from '@/features/share/quote-export'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 export const QUOTE_CATEGORIES: Record<string, string> = {
   auto: 'COTIZACIÓN VEHÍCULOS A GASOLINA EEUU - BOLVIA',
@@ -41,7 +42,7 @@ export interface QuoteBuildParams {
   computed_total_bob: number
   computed_total_usd?: number
   computed_total_unified?: number
-  exchangeMode?: 'official' | 'blue' | 'both'
+  exchangeMode?: ExchangeMode
   showBob?: boolean
   /** Valor pre-calculado de la garantía en USD. Si no se provee, usa auction * 0.15. */
   garantiaValue?: number

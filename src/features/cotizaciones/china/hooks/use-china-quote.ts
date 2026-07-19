@@ -9,7 +9,10 @@ import {
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { saveChinaQuote } from '@/features/cotizaciones/china/actions'
 import type { AppSettings, CatalogVehicle } from '@/types/database'
-import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
+import type {
+  CatalogVehicleCard,
+  ExchangeMode,
+} from '@/features/cotizaciones/types'
 import type {
   ChinaKind,
   ChinaPrefill,
@@ -35,7 +38,7 @@ export function useChinaQuote({
   vehicles: CatalogVehicleCard[]
   prefill?: ChinaPrefill | undefined
   asesor: string
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
   showBob: boolean
 }) {
   const defaults = useMemo(() => defaultChinaInputs(settings), [settings])

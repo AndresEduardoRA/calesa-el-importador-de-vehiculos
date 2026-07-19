@@ -3,8 +3,10 @@ import type {
   WizardState,
   WizardUpdate,
 } from '@/features/cotizaciones/usa/types'
+import type { SelectedLead } from '@/features/cotizaciones/types'
+import type { ScrapingStatus } from '@/features/cotizaciones/stores/scraping-store'
 
-export type SelectedLead = { id: string; name: string } | null
+export type { SelectedLead }
 
 export type SearchResult = Pick<
   LinkedVehicle,
@@ -26,7 +28,7 @@ export interface VehicleSectionProps {
   isSearching: boolean
   pendingAuctionUrl: string | null
   scrapingDone: boolean
-  scrapingStatus: 'idle' | 'loading' | 'done' | 'error'
+  scrapingStatus: ScrapingStatus
   scrapingError?: string | null | undefined
   scrapingPartial?: boolean | undefined
   onTitleChange: (value: string) => void

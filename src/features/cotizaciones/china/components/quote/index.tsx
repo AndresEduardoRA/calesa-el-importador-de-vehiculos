@@ -24,7 +24,10 @@ import type {
   CatalogCategory,
   CatalogVehicle,
 } from '@/types/database'
-import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
+import type {
+  CatalogVehicleCard,
+  ExchangeMode,
+} from '@/features/cotizaciones/types'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
 
 // API pública de la carpeta: el wizard + su prefill (lo consumen
@@ -47,7 +50,7 @@ export function ChinaQuote({
   prefill?: ChinaPrefill | undefined
   asesor?: string
   canManageCatalog?: boolean
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
   showBob: boolean
 }) {
   const live = useLive()

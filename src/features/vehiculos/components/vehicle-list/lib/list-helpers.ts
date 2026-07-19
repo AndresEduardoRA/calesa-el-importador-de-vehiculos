@@ -1,6 +1,9 @@
 import { buildExportData } from '@/features/cotizaciones/usa/lib/export-data'
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 
 // Hora de fin de subasta: se guarda como hora de pared del yard (sin zona).
@@ -15,7 +18,7 @@ export const auctionTimeFmt = new Intl.DateTimeFormat('es-BO', {
 
 export function buildExportDataForQuote(
   q: QuoteWithLinks,
-  fallbackExchangeMode: 'official' | 'blue' | 'both',
+  fallbackExchangeMode: ExchangeMode,
 ) {
   const exchangeMode = q.exchange_mode ?? fallbackExchangeMode
   if (q.import_source === 'china') {

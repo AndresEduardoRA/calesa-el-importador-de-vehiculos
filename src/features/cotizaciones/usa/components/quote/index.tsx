@@ -42,16 +42,18 @@ import {
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
 import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+  SelectedLead,
+} from '@/features/cotizaciones/types'
 import type { WizardUpdate } from '@/features/cotizaciones/usa/types'
-
-type SelectedLead = { id: string; name: string } | null
 
 function buildWizardPreview(
   state: WizardState,
   computed: QuoteComputed,
   asesor: string,
-  exchangeMode: 'official' | 'blue' | 'both',
+  exchangeMode: ExchangeMode,
   showBob: boolean,
 ) {
   return buildQuoteExportData({
@@ -110,7 +112,7 @@ export function UsaQuote({
   asesor?: string
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
   showBob: boolean
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings])

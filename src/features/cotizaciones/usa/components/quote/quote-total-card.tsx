@@ -1,6 +1,7 @@
 import { fmtBob, fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import type { QuoteComputed } from '../../types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 export function QuoteTotalCard({
   computed,
@@ -12,7 +13,7 @@ export function QuoteTotalCard({
   computed: QuoteComputed
   warranty: boolean
   participationGuaranteePercent?: number
-  exchangeMode?: 'official' | 'blue' | 'both'
+  exchangeMode?: ExchangeMode
   showBob?: boolean
 }) {
   const live = useLive()

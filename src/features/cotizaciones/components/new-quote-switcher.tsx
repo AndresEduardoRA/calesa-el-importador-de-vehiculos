@@ -10,7 +10,10 @@ import {
 } from '@/features/cotizaciones/china/components/quote'
 import { useLive } from '@/features/live/components/live-provider'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
-import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
+import type {
+  CatalogVehicleCard,
+  ExchangeMode,
+} from '@/features/cotizaciones/types'
 import type {
   AppSettings,
   CatalogCategory,
@@ -19,7 +22,6 @@ import type {
 } from '@/types/database'
 
 type ImportSource = 'usa' | 'china'
-type ExchangeMode = 'official' | 'blue' | 'both'
 
 const EXCHANGE_MODE_OPTIONS: { value: ExchangeMode; label: string }[] = [
   { value: 'official', label: 'Oficial' },

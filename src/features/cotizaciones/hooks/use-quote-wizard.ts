@@ -13,6 +13,7 @@ import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/v
 import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
 import { extractLot, toQuoteInputs } from '../usa/utils'
 import { isAuctionUrl } from '../usa/utils/url'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type {
   LinkedVehicle,
   WizardState,
@@ -409,7 +410,7 @@ export function useVehicleSearch({
 
 export function useQuoteSave(
   state: WizardState,
-  quoteMeta: { exchangeMode: 'official' | 'blue' | 'both'; showBob: boolean },
+  quoteMeta: { exchangeMode: ExchangeMode; showBob: boolean },
 ) {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)

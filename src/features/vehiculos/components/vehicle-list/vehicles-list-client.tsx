@@ -3,7 +3,10 @@
 import { useState } from 'react'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import { useLive } from '@/features/live/components/live-provider'
 import type { Vehicle, VehicleState } from '@/types/database'
 import type {
@@ -33,7 +36,7 @@ export function VehiclesListClient({
   vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>
   creatorsByVehicle: Map<string, string>
   advisor?: { name: string | null; phone: string | null } | undefined
-  exchangeMode?: 'official' | 'blue' | 'both' | undefined
+  exchangeMode?: ExchangeMode | undefined
 }) {
   const live = useLive()
   const [selected, setSelected] = useState<Vehicle | null>(null)

@@ -3,7 +3,10 @@
 import { Car, ChevronDown, Heart, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 
 /** Fila-resumen del ítem (botón que expande/colapsa el acordeón). */
 export function QuoteAccordionSummary({
@@ -25,7 +28,7 @@ export function QuoteAccordionSummary({
   localStatus: string
   titleText: string | null | undefined
   isChina: boolean
-  resolvedExchangeMode: 'official' | 'blue' | 'both'
+  resolvedExchangeMode: ExchangeMode
   live: boolean
   localFavCount: number
   isFav: boolean

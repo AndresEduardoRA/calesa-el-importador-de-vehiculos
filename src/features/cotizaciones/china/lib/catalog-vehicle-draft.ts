@@ -5,6 +5,9 @@ export interface CustomField {
   value: string
 }
 
+/** `condition` es `text` libre en la BD; el form ofrece 'new'/'used' o sin elegir. */
+type DraftCondition = '' | 'new' | 'used'
+
 export interface VehicleDraft {
   category_id: string
   description: string
@@ -13,7 +16,7 @@ export interface VehicleDraft {
   purchase_price_china: string
   dimensions: string
   qty_per_40hq: string
-  condition: '' | 'new' | 'used'
+  condition: DraftCondition
   year: string
   fuel_type: '' | CatalogFuelType
   custom_fields: CustomField[]

@@ -17,7 +17,10 @@ import {
 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { fmtUsd, relativeTime, followUpTypeLabel } from '@/lib/utils'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 import type { VehicleFollowUpPreview } from '@/features/vehiculos/types'
 import { newQuoteHref } from './lib/list-helpers'
@@ -60,7 +63,7 @@ export function VehicleQuickDrawer({
   quotes: QuoteWithLinks[]
   followUps: VehicleFollowUpPreview[]
   creatorName: string | undefined
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
   onClose: () => void
   onShareQuote: (q: QuoteWithLinks) => void
   onOpenImages: () => void

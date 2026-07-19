@@ -5,7 +5,10 @@ import { Car, Gavel, Clock, FileText, Share2, Plus, User } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { fmtUsd, fmtBob } from '@/lib/utils'
 import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import type { Vehicle, VehicleState } from '@/types/database'
 import type { ResSummary } from '@/features/vehiculos/types'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
@@ -28,7 +31,7 @@ export function VehicleCard({
   res: ResSummary | undefined
   latestQuote: QuoteWithLinks | undefined
   creatorName: string | undefined
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
   onOpenDetail: () => void
   onOpenPhotos: (images: string[]) => void
   onShare: () => void

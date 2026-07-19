@@ -8,8 +8,7 @@ import {
   fetchTransportRoute,
   type RouteWithRates,
 } from '@/features/cotizaciones/queries/transport-routes.client'
-
-type PriceType = 'office' | 'client'
+import type { PriceType } from '@/features/cotizaciones/types'
 
 export function TransportModal({
   open,

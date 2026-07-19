@@ -1,9 +1,10 @@
 import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
 import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import type { QuoteExportData } from '@/features/share/quote-export'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
-
-type ExchangeMode = 'official' | 'blue' | 'both'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 
 /** Convierte un QuoteWithLinks (USA) al formato que necesita QuoteExportCard. */
 export function buildExportData(

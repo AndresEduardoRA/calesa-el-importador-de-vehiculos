@@ -2,8 +2,7 @@
 
 import { Modal } from '@/components/ui/modal'
 import { LeadCombobox } from '@/features/leads/components/lead-combobox'
-
-type SelectedLead = { id: string; name: string } | null
+import type { SelectedLead } from '@/features/cotizaciones/types'
 
 /** Modal compartido (USA + China) para asignar / quitar el cliente (lead). */
 export function ClientAssignModal({

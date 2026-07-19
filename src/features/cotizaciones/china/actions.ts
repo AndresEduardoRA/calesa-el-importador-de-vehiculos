@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { Json } from '@/types/database'
+import type { ChinaKind } from '@/features/cotizaciones/china/types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
   computeChinaQuote,
   type ChinaInputs,
@@ -15,8 +17,8 @@ export async function saveChinaQuote(
     catalog_vehicle_id?: string | null
     lead_id?: string | null
     title?: string | null
-    kind?: 'preliminary' | 'final'
-    exchange_mode?: 'official' | 'blue' | 'both' | null
+    kind?: ChinaKind
+    exchange_mode?: ExchangeMode | null
     show_bob?: boolean
   },
 ) {

@@ -1,4 +1,7 @@
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import {
   snapNum,
   snapStr,
@@ -75,7 +78,7 @@ function buildVehicle(quote: QuoteDetail): QuoteAppraisalVehicle | null {
 }
 
 interface BuildOpts {
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
   showBob: boolean
   logoUrl?: string | null | undefined
   attachments: QuoteAppraisalAttachment[]

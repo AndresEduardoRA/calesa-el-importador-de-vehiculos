@@ -1,4 +1,5 @@
 import type { AppSettings, Json, TablesInsert } from '@/types/database'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
  * All editable inputs for a quote. Fields that start at 0 are per-vehicle;
@@ -228,7 +229,7 @@ export interface QuoteLinks {
   invoice_date?: string | null
   title?: string | null
   show_participation_guarantee?: boolean
-  exchange_mode?: 'official' | 'blue' | 'both' | null
+  exchange_mode?: ExchangeMode | null
   show_bob?: boolean
 }
 

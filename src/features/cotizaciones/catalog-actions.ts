@@ -6,6 +6,7 @@ import {
   CATALOG_BUCKET,
   catalogPathFromPublicUrl,
 } from '@/features/cotizaciones/lib/catalog-images'
+import type { CatalogFuelType, TablesInsert } from '@/types/database'
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
 
@@ -42,12 +43,10 @@ async function cleanupOrphanCatalogObjects(
 
 // ── Categorías ──────────────────────────────────────────────────────────────
 
-interface CategoryPayload {
-  name: string
-  description?: string | null
-  sort_order?: number
-  is_active?: boolean
-}
+type CategoryPayload = Pick<
+  TablesInsert<'catalog_categories'>,
+  'name' | 'description' | 'sort_order' | 'is_active'
+>
 
 export async function createCategory(payload: CategoryPayload) {
   const profile = await requireRole('admin', 'owner')
@@ -110,28 +109,30 @@ export async function deleteCategory(id: string) {
 
 // ── Vehículos ────────────────────────────────────────────────────────────────
 
-interface VehiclePayload {
-  category_id: string
-  description: string
-  model?: string | null
-  fob_usd?: number | null
-  purchase_price_china?: number | null
-  dimensions?: string | null
-  qty_per_40hq?: number | null
+type VehiclePayload = Omit<
+  Pick<
+    TablesInsert<'catalog_vehicles'>,
+    | 'category_id'
+    | 'description'
+    | 'model'
+    | 'fob_usd'
+    | 'purchase_price_china'
+    | 'dimensions'
+    | 'qty_per_40hq'
+    | 'condition'
+    | 'year'
+    | 'fuel_type'
+    | 'custom_fields'
+    | 'note'
+    | 'is_active'
+    | 'sort_order'
+  >,
+  'condition' | 'fuel_type' | 'custom_fields'
+> & {
+  // condition es `text` libre en la BD; la app solo ofrece estos 2 valores.
   condition?: 'new' | 'used' | null
-  year?: number | null
-  fuel_type?:
-    | 'gasoline'
-    | 'hybrid'
-    | 'plugin_hybrid'
-    | 'diesel'
-    | 'electric'
-    | 'other'
-    | null
+  fuel_type?: CatalogFuelType | null
   custom_fields?: Record<string, string> | null
-  note?: string | null
-  is_active?: boolean
-  sort_order?: number
 }
 
 export async function createVehicle(payload: VehiclePayload) {

@@ -3,6 +3,7 @@
 import { Loader2, Pencil, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
+import type { ScrapingStatus } from '@/features/cotizaciones/stores/scraping-store'
 
 /** Tarjeta del vehículo ya vinculado (con acciones editar/desvincular). */
 export function LinkedVehicleCard({
@@ -16,7 +17,7 @@ export function LinkedVehicleCard({
   linkedVehicle: LinkedVehicle
   vehicleIncomplete?: boolean | undefined
   onRetryImages?: (() => void) | undefined
-  scrapingStatus: 'idle' | 'loading' | 'done' | 'error'
+  scrapingStatus: ScrapingStatus
   onEditVehicle: () => void
   onUnlinkVehicle: () => void
 }) {

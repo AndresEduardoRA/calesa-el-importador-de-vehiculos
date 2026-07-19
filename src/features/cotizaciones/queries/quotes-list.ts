@@ -2,7 +2,10 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 
 export const QUOTES_LIST_PAGE_SIZE = 20
 export const QUOTES_SEARCH_CAP = 500
@@ -35,16 +38,14 @@ export async function getUserFavoriteQuoteIds(): Promise<Set<string>> {
 }
 
 /** Modo de cambio por defecto de la app (fallback de cotizaciones sin valor propio). */
-export async function getDefaultExchangeMode(): Promise<
-  'official' | 'blue' | 'both'
-> {
+export async function getDefaultExchangeMode(): Promise<ExchangeMode> {
   const supabase = await createClient()
   const { data } = await supabase
     .from('app_settings')
     .select('quote_exchange_mode')
     .eq('id', 1)
     .maybeSingle()
-  return (data?.quote_exchange_mode ?? 'both') as 'official' | 'blue' | 'both'
+  return (data?.quote_exchange_mode ?? 'both') as ExchangeMode
 }
 
 /** Nombre + lote del vehículo del banner "filtrando por vehículo". */

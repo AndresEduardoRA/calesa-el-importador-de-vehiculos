@@ -1,15 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { ScrapingStatus } from '@/features/cotizaciones/stores/scraping-store'
 
 /**
  * Cuenta regresiva de 5s para habilitar el reintento tras un error de scraping.
  * Arranca/apaga apenas cambia `scrapingStatus` (ajuste durante el render para
  * evitar el set-state sync dentro del efecto).
  */
-export function useScrapingRetryCountdown(
-  scrapingStatus: 'idle' | 'loading' | 'done' | 'error',
-) {
+export function useScrapingRetryCountdown(scrapingStatus: ScrapingStatus) {
   const [retryCountdown, setRetryCountdown] = useState(0)
 
   const [prevScrapingStatus, setPrevScrapingStatus] = useState(scrapingStatus)

@@ -1,10 +1,11 @@
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import {
   snapNum,
   snapStr,
 } from '@/features/cotizaciones/list/components/quote-accordion/utils'
-
-type ExchangeMode = 'official' | 'blue' | 'both'
 
 /**
  * Construye los parámetros de "Cotizar de nuevo" para una cotización USA a

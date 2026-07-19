@@ -6,6 +6,7 @@ import { ShareModal } from '@/features/share/components/ShareModal'
 import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import type {
   ActionResult,
+  ExchangeMode,
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
 import {
@@ -47,7 +48,7 @@ export function QuoteAccordionItem({
   hideShare?: boolean
   onRequote?: (params: URLSearchParams) => void
   /** Fallback cuando la cotización no tiene exchange_mode propio (p. ej. cotizaciones antiguas). */
-  exchangeMode?: 'official' | 'blue' | 'both' | undefined
+  exchangeMode?: ExchangeMode | undefined
   onToggleFavorite?: (quoteId: string) => Promise<{
     ok?: boolean
     favorited?: boolean

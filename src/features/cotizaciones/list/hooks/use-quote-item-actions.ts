@@ -8,7 +8,7 @@ import type {
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
 
-type ConfirmAction = 'invalidate' | 'reactivate' | 'delete'
+export type ConfirmAction = 'invalidate' | 'reactivate' | 'delete'
 
 type ToggleFavorite = (quoteId: string) => Promise<{
   ok?: boolean

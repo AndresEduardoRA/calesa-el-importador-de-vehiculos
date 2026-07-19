@@ -1,4 +1,5 @@
 import type { ChinaInputs } from '@/features/cotizaciones/china/lib/build-quote-china'
+import type { SelectedLead } from '@/features/cotizaciones/types'
 
 export interface ChinaPrefill {
   catalog_vehicle_id: string | null
@@ -7,7 +8,7 @@ export interface ChinaPrefill {
   transport?: number | undefined
   blue_dollar?: number | undefined
   official_dollar?: number | undefined
-  lead?: { id: string; name: string } | null | undefined
+  lead?: SelectedLead | undefined
 }
 
 export type ChinaKind = 'preliminary' | 'final'
@@ -22,4 +23,4 @@ export type ChinaState = ChinaInputs & {
   negotiated_linked: boolean
 }
 
-export type SelectedLead = { id: string; name: string } | null
+export type { SelectedLead }

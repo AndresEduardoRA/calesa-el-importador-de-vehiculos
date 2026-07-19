@@ -3,7 +3,10 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
 import type { Vehicle, VehicleState } from '@/types/database'
-import type { QuoteWithLinks } from '@/features/cotizaciones/types'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
 import type {
   ResSummary,
   VehicleFollowUpPreview,
@@ -28,7 +31,7 @@ export interface VehiclesListData {
   vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>
   creatorsByVehicle: Map<string, string>
   advisor: { name: string | null; phone: string | null } | null
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: ExchangeMode
 }
 
 type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
@@ -72,8 +75,8 @@ export async function getVehiclesListData({
     .select('quote_exchange_mode')
     .eq('id', 1)
     .maybeSingle()
-  const exchangeMode = (settingsRow?.quote_exchange_mode ?? 'both') as
-    'official' | 'blue' | 'both'
+  const exchangeMode = (settingsRow?.quote_exchange_mode ??
+    'both') as ExchangeMode
 
   const { data: states } = await supabase
     .from('vehicle_states')

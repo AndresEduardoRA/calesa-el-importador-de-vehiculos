@@ -1,12 +1,14 @@
 import type { computeQuote } from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import type { Vehicle } from '@/types/database'
 
 export type VehicleType = 'moto' | 'auto' | 'usa_chile' | 'hybrid'
 
-export interface LinkedVehicle {
-  id?: string
-  lot: string
-  name: string
-  image_url: string | null
+export interface LinkedVehicle extends Pick<
+  Vehicle,
+  'lot' | 'name' | 'image_url'
+> {
+  /** Ausente mientras el vehículo escrapeado todavía no se guardó en la BD. */
+  id?: Vehicle['id']
   /** FormData fields serialised as strings — vehicle not yet saved to DB. */
   pendingFields?: Record<string, string>
   pendingSourceUrl?: string | undefined

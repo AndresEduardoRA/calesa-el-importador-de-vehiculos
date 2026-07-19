@@ -3,6 +3,7 @@ import type {
   QuoteGroup,
   QuoteLineItem,
 } from '@/features/share/quote-export'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { snapNum } from '../../list/components/quote-accordion/utils'
 
 /**
@@ -20,7 +21,7 @@ export function buildChinaExportData(params: {
   title: string
   asesor: string
   snapshot: Record<string, unknown> | null
-  exchangeMode?: 'official' | 'blue' | 'both'
+  exchangeMode?: ExchangeMode
   showBob?: boolean
   hideCurrency?: boolean
 }): QuoteExportData {

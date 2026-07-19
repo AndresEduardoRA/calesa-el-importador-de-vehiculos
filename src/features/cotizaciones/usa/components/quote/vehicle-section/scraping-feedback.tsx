@@ -3,6 +3,7 @@
 import { FileText, Loader2, PenLine } from 'lucide-react'
 import { isCopartUrl } from '@/features/cotizaciones/usa/utils/url'
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
+import type { ScrapingStatus } from '@/features/cotizaciones/stores/scraping-store'
 
 /** Paneles de feedback del scraping: URL detectada, cargando, error y parcial. */
 export function ScrapingFeedback({
@@ -26,7 +27,7 @@ export function ScrapingFeedback({
   onStartScraping: () => void
   onOpenManual: () => void
   onWriteTitleOnly: () => void
-  scrapingStatus: 'idle' | 'loading' | 'done' | 'error'
+  scrapingStatus: ScrapingStatus
   scrapingError?: string | null | undefined
   retryCountdown: number
   onRetryAll?: (() => void) | undefined
