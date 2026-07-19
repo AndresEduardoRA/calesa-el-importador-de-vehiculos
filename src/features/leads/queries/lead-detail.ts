@@ -16,12 +16,13 @@ import type {
   Profile,
   PipelineStage,
   PipelineTransition,
+  UserRole,
 } from '@/types/database'
 
 export interface GetLeadDetailParams {
   id: string
   profileId: string
-  role: string
+  role: UserRole
   isAdmin: boolean
 }
 
