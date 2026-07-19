@@ -4,25 +4,10 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { toPng } from 'html-to-image'
-import {
-  Image as ImageIcon,
-  Loader2,
-  Share2,
-  Sparkles,
-  Send,
-  Download,
-  RefreshCw,
-  Copy,
-  ExternalLink,
-  AlignLeft,
-  Plus,
-  Maximize2,
-} from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import type { QuoteExportData } from '../quote-export'
 import type { ShareableQuote } from '../quote-share'
-import { BRAND, NETWORK_ORDER, AI_CHIPS, type Network } from '../social'
-import { BrandGlyph } from './brand-glyph'
+import { type Network } from '../social'
 import {
   buildVehicleText,
   formatForNetwork,
@@ -40,8 +25,12 @@ import {
   type SocialArtCardProps,
 } from '@/features/share/components/social-art-card'
 import { SocialArtLightbox } from './social-art-lightbox'
-import { DateTimePicker } from '@/components/ui/date-time-picker'
-import { fromZonedTime, toZonedTime } from 'date-fns-tz'
+import { fromZonedTime } from 'date-fns-tz'
+import { TextTab } from './share-modal/text-tab'
+import { ImageModeSwitcher } from './share-modal/image-mode-switcher'
+import { ImageQuoteTab } from './share-modal/image-quote-tab'
+import { ImageSocialTab } from './share-modal/image-social-tab'
+import { ImagePhotosTab } from './share-modal/image-photos-tab'
 
 type ActiveSelection = Network | 'raw'
 
@@ -485,595 +474,83 @@ export function ShareModal({
               {quote.creator?.full_name ?? quote.creator?.handle ?? '—'}
             </p>
             {shareTab === 'texto' ? (
-              <div className="space-y-4">
-                {/* Copart verification link */}
-                {copartUrl && (
-                  <div className="flex items-center gap-1.5 text-sm">
-                    <span className="text-(--color-ink-faint)">
-                      Verificar fecha en Copart:
-                    </span>
-                    <a
-                      href={copartUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 font-medium text-(--color-copper) hover:underline"
-                    >
-                      {quote.vehicle?.lot
-                        ? `Lote ${quote.vehicle.lot}`
-                        : 'Abrir lote'}
-                      <ExternalLink size={12} />
-                    </a>
-                  </div>
-                )}
-
-                {/* Selector row: raw + network options */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Raw text option */}
-                  <button
-                    type="button"
-                    onClick={() => select('raw')}
-                    title="Texto base (sin IA)"
-                    aria-label="Texto base (sin IA)"
-                    className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
-                      isRaw
-                        ? 'border-(--color-copper) bg-(--color-copper)/10'
-                        : 'border-(--color-line) hover:bg-(--color-surface-2)'
-                    }`}
-                  >
-                    <AlignLeft
-                      size={16}
-                      className={
-                        isRaw
-                          ? 'text-(--color-copper)'
-                          : 'text-(--color-ink-soft)'
-                      }
-                    />
-                  </button>
-
-                  {/* Vertical divider */}
-                  <span className="h-6 w-px bg-(--color-line)" />
-
-                  {/* Network buttons (AI) */}
-                  {NETWORK_ORDER.map((net) => (
-                    <button
-                      key={net}
-                      type="button"
-                      onClick={() => select(net)}
-                      disabled={generating}
-                      title={BRAND[net].label}
-                      aria-label={BRAND[net].label}
-                      className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors disabled:opacity-50 ${
-                        activeSelection === net
-                          ? 'border-(--color-copper) bg-(--color-copper)/10'
-                          : 'border-(--color-line) hover:bg-(--color-surface-2)'
-                      }`}
-                    >
-                      {generating && activeSelection === net ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <BrandGlyph
-                          path={BRAND[net].path}
-                          color={BRAND[net].color}
-                        />
-                      )}
-                    </button>
-                  ))}
-
-                  {/* Regenerate — only for AI networks */}
-                  {isAiNetwork && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void generateFor(activeSelection as Network)
-                      }
-                      disabled={generating}
-                      title="Regenerar con IA"
-                      aria-label="Regenerar con IA"
-                      className="ml-auto flex h-10 w-10 items-center justify-center rounded-full border border-(--color-line) transition-colors hover:bg-(--color-surface-2) disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        size={16}
-                        className={generating ? 'animate-spin' : ''}
-                      />
-                    </button>
-                  )}
-                </div>
-
-                {/* Zone selector — only in raw mode */}
-                {isRaw && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-(--color-ink-faint)">
-                      Zona horaria:
-                    </span>
-                    <div className="flex gap-1">
-                      {SHARE_ZONES.map((z) => (
-                        <button
-                          key={z.key}
-                          type="button"
-                          onClick={() => setZone(z.key)}
-                          className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
-                            zone === z.key
-                              ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-ink)'
-                              : 'border-(--color-line) text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-                          }`}
-                        >
-                          {z.short}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Live editable text */}
-                <textarea
-                  className="input min-h-45 w-full resize-y font-sans text-sm leading-relaxed"
-                  value={text}
-                  onChange={(e) => handleTextChange(e.target.value)}
-                  placeholder={
-                    generating
-                      ? 'Generando con IA…'
-                      : 'Tu mensaje aparecerá aquí…'
-                  }
-                  disabled={generating}
-                />
-
-                {/* AI assistant */}
-                <div className="space-y-2 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-(--color-ink-soft)">
-                    <Sparkles size={13} /> Asistente IA
-                  </p>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      className="input flex-1 text-sm"
-                      placeholder="Pídele un cambio…"
-                      value={aiInstruction}
-                      onChange={(e) => setAiInstruction(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          runAi(aiInstruction)
-                        }
-                      }}
-                      disabled={aiLoading}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => runAi(aiInstruction)}
-                      disabled={aiLoading || !aiInstruction.trim()}
-                      className="btn btn-primary btn-sm"
-                    >
-                      {aiLoading ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <Send size={13} />
-                      )}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {AI_CHIPS.map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => runAi(chip)}
-                        disabled={aiLoading}
-                        className="rounded-full border border-(--color-line) px-2.5 py-1 text-xs transition-colors hover:bg-(--color-surface) disabled:opacity-50"
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Action buttons */}
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={copyCurrentText}
-                    disabled={generating || !text.trim()}
-                    title="Copiar texto"
-                    className="btn btn-primary btn-sm flex-1"
-                  >
-                    <Copy size={14} /> Copiar
-                  </button>
-                  {isAiNetwork && (
-                    <button
-                      type="button"
-                      onClick={handleShareTo}
-                      disabled={generating || !text.trim()}
-                      className="btn btn-ghost btn-sm"
-                    >
-                      {activeSelection === 'wa_status' ? (
-                        <>
-                          <Copy size={14} /> Copiar para Estado
-                        </>
-                      ) : (
-                        <>
-                          <Share2 size={14} /> Compartir en{' '}
-                          {BRAND[activeSelection as Network].label}
-                        </>
-                      )}
-                    </button>
-                  )}
-                </div>
-              </div>
+              <TextTab
+                copartUrl={copartUrl}
+                lot={quote.vehicle?.lot}
+                isRaw={isRaw}
+                select={select}
+                generating={generating}
+                activeSelection={activeSelection}
+                isAiNetwork={isAiNetwork}
+                generateFor={generateFor}
+                zone={zone}
+                setZone={setZone}
+                text={text}
+                handleTextChange={handleTextChange}
+                aiInstruction={aiInstruction}
+                setAiInstruction={setAiInstruction}
+                aiLoading={aiLoading}
+                runAi={runAi}
+                copyCurrentText={copyCurrentText}
+                handleShareTo={handleShareTo}
+              />
             ) : (
               <div className="space-y-4">
-                {/* Modo: cotización / fotos / social */}
-                <div className="flex gap-1 rounded-lg bg-(--color-surface-2) p-1">
-                  {(
-                    [
-                      ['cotizacion', 'Cotización'],
-                      ['social', 'Social'],
-                      ['fotos', 'Fotos'],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setImageMode(mode)}
-                      className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                        imageMode === mode
-                          ? 'bg-(--color-surface) text-(--color-ink) shadow-sm'
-                          : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <ImageModeSwitcher
+                  imageMode={imageMode}
+                  setImageMode={setImageMode}
+                />
 
                 {imageMode === 'cotizacion' ? (
-                  <>
-                    <div className="overflow-x-auto rounded-lg border border-(--color-line)">
-                      <div ref={imageRef} className="inline-block">
-                        <ExportTemplate
-                          data={{ ...exportData, logoUrl: logoBase64 }}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={copyImg}
-                        disabled={copying}
-                        className="btn btn-primary btn-sm flex-1"
-                      >
-                        {copying ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <ImageIcon size={13} />
-                        )}
-                        Copiar al portapapeles
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDownloadImage}
-                        disabled={downloading}
-                        className="btn btn-ghost btn-sm flex-1"
-                      >
-                        {downloading ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <Download size={13} />
-                        )}
-                        Descargar imagen
-                      </button>
-                    </div>
-                    {quote.vehicle?.id && (
-                      <a
-                        href={`/cotizaciones/nuevo?vehicle_id=${quote.vehicle.id}`}
-                        className="btn btn-ghost btn-sm w-full justify-center gap-1"
-                        onClick={onClose}
-                      >
-                        <Plus size={13} /> Nueva cotización
-                      </a>
-                    )}
-                  </>
+                  <ImageQuoteTab
+                    imageRef={imageRef}
+                    ExportTemplate={ExportTemplate}
+                    exportData={exportData}
+                    logoBase64={logoBase64}
+                    copyImg={copyImg}
+                    copying={copying}
+                    handleDownloadImage={handleDownloadImage}
+                    downloading={downloading}
+                    vehicleId={quote.vehicle?.id}
+                    onClose={onClose}
+                  />
                 ) : imageMode === 'social' ? (
-                  <div className="space-y-3">
-                    {copartUrl && (
-                      <div className="flex items-center gap-1.5 text-sm">
-                        <span className="text-(--color-ink-faint)">
-                          Verificar fecha en Copart:
-                        </span>
-                        <a
-                          href={copartUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1 font-medium text-(--color-copper) hover:underline"
-                        >
-                          {quote.vehicle?.lot
-                            ? `Lote ${quote.vehicle.lot}`
-                            : 'Abrir lote'}
-                          <ExternalLink size={12} />
-                        </a>
-                      </div>
-                    )}
-                    {/* ── Compact controls ── */}
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Layout: Collage / Simple */}
-                      <div className="flex overflow-hidden rounded-md border border-(--color-line)">
-                        {(['collage', 'simple'] as const).map((layout) => {
-                          const isActive = artType.startsWith(layout)
-                          const theme = artType.endsWith('-light')
-                            ? 'light'
-                            : 'bg'
-                          return (
-                            <button
-                              key={layout}
-                              type="button"
-                              onClick={() =>
-                                setArtType(`${layout}-${theme}` as ArtType)
-                              }
-                              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                                isActive
-                                  ? 'bg-(--color-copper)/12 text-(--color-ink)'
-                                  : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-                              }`}
-                            >
-                              {layout === 'collage' ? 'Collage' : 'Simple'}
-                            </button>
-                          )
-                        })}
-                      </div>
-
-                      {/* Theme: Claro / Foto */}
-                      {/* <div className="flex overflow-hidden rounded-md border border-(--color-line)">
-                        {(["light", "bg"] as const).map((theme) => {
-                          const isActive = artType.endsWith(`-${theme}`);
-                          const layout = artType.startsWith("collage")
-                            ? "collage"
-                            : "simple";
-                          return (
-                            <button
-                              key={theme}
-                              type="button"
-                              onClick={() =>
-                                setArtType(`${layout}-${theme}` as ArtType)
-                              }
-                              className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                                isActive
-                                  ? "bg-(--color-copper)/12 text-(--color-ink)"
-                                  : "text-(--color-ink-faint) hover:text-(--color-ink-soft)"
-                              }`}
-                            >
-                              {theme === "light" ? "Claro" : "Foto"}
-                            </button>
-                          );
-                        })}
-                      </div> */}
-
-                      {/* Image fit: Recortar / Completa */}
-                      <div className="flex overflow-hidden rounded-md border border-(--color-line)">
-                        {(['cover', 'contain'] as const).map((fit) => (
-                          <button
-                            key={fit}
-                            type="button"
-                            onClick={() => setImageFit(fit)}
-                            className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                              imageFit === fit
-                                ? 'bg-(--color-copper)/12 text-(--color-ink)'
-                                : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-                            }`}
-                          >
-                            {fit === 'cover' ? 'Recortar' : 'Completa'}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Zone */}
-                      <div className="ml-auto flex gap-1">
-                        {SHARE_ZONES.map((z) => (
-                          <button
-                            key={z.key}
-                            type="button"
-                            onClick={() => setZone(z.key)}
-                            className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${
-                              zone === z.key
-                                ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-ink)'
-                                : 'border-(--color-line) text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-                            }`}
-                          >
-                            {z.short}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* ── Formato de imagen ── */}
-                    <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
-                        Formato:
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {ART_FORMATS.map((f) => (
-                          <button
-                            key={f.key}
-                            type="button"
-                            onClick={() => setArtFormat(f)}
-                            className={`rounded-full border px-2.5 py-0.5 text-xs transition-colors ${
-                              artFormat.key === f.key
-                                ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-ink)'
-                                : 'border-(--color-line) text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* ── Date/time override ── */}
-                    <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
-                        Subasta:
-                      </span>
-                      <div className="flex-1">
-                        <DateTimePicker
-                          mode="datetime"
-                          value={
-                            overrideEndAt
-                              ? toZonedTime(overrideEndAt, displayTz)
-                              : null
-                          }
-                          onChange={(d) =>
-                            setOverrideEndAt(
-                              d ? fromZonedTime(d, displayTz) : null,
-                            )
-                          }
-                          placeholder="— del vehículo"
-                        />
-                      </div>
-
-                      {overrideEndAt && (
-                        <span className="shrink-0 text-[0.65rem] text-(--color-ink-faint)">
-                          override
-                        </span>
-                      )}
-                    </div>
-
-                    {/* ── Compact photo strip ── */}
-                    {vehicleImages.length > 1 && (
-                      <div className="flex items-center gap-2">
-                        <span className="shrink-0 text-[0.65rem] font-medium uppercase tracking-[0.1em] text-(--color-ink-faint)">
-                          Foto:
-                        </span>
-                        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-                          {vehicleImages.map((url, i) => (
-                            <button
-                              key={url}
-                              type="button"
-                              onClick={() => setSocialMainIdx(i)}
-                              className={`relative h-10 w-14 shrink-0 overflow-hidden rounded border-2 transition-all ${
-                                i === socialMainIdx
-                                  ? 'border-(--color-copper) opacity-100'
-                                  : 'border-transparent opacity-50 hover:opacity-80'
-                              }`}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={url}
-                                alt=""
-                                className="h-full w-full object-cover"
-                              />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* ── Preview (protagonista) — click para ampliar ── */}
-                    <div className="flex justify-center">
-                      <button
-                        type="button"
-                        onClick={() => setSocialLightboxOpen(true)}
-                        className="group relative cursor-zoom-in overflow-hidden rounded-xl border border-(--color-line) shadow-md transition-shadow hover:shadow-lg"
-                        style={{
-                          width: socialPreviewW,
-                          height: socialPreviewH,
-                        }}
-                        aria-label="Ver previsualización en grande"
-                        title="Ver en grande"
-                      >
-                        <div
-                          style={{
-                            width: SOCIAL_W,
-                            height: SOCIAL_H,
-                            transform: `scale(${socialScale})`,
-                            transformOrigin: 'top left',
-                            pointerEvents: 'none',
-                          }}
-                        >
-                          <SocialArtCard {...socialCardProps} />
-                        </div>
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-all group-hover:bg-black/15 group-hover:opacity-100">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-(--color-ink) shadow">
-                            <Maximize2 size={16} />
-                          </span>
-                        </div>
-                      </button>
-                    </div>
-
-                    {/* ── Actions ── */}
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={handleCopySocial}
-                        disabled={copyingSocial}
-                        className="btn btn-primary btn-sm flex-1"
-                      >
-                        {copyingSocial ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <ImageIcon size={13} />
-                        )}
-                        Copiar al portapapeles
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDownloadSocial}
-                        disabled={downloadingSocial}
-                        className="btn btn-ghost btn-sm flex-1"
-                      >
-                        {downloadingSocial ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <Download size={13} />
-                        )}
-                        Descargar
-                      </button>
-                    </div>
-
-                    <p className="text-center text-xs text-(--color-ink-faint)">
-                      {artFormat.width} × {artFormat.height} px ·{' '}
-                      {artFormat.label}
-                    </p>
-                  </div>
-                ) : vehicleImages.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-(--color-ink-faint)">
-                    Este vehículo no tiene fotos cargadas.
-                  </p>
+                  <ImageSocialTab
+                    copartUrl={copartUrl}
+                    lot={quote.vehicle?.lot}
+                    artType={artType}
+                    setArtType={setArtType}
+                    imageFit={imageFit}
+                    setImageFit={setImageFit}
+                    zone={zone}
+                    setZone={setZone}
+                    artFormat={artFormat}
+                    setArtFormat={setArtFormat}
+                    overrideEndAt={overrideEndAt}
+                    setOverrideEndAt={setOverrideEndAt}
+                    displayTz={displayTz}
+                    vehicleImages={vehicleImages}
+                    socialMainIdx={socialMainIdx}
+                    setSocialMainIdx={setSocialMainIdx}
+                    socialPreviewW={socialPreviewW}
+                    socialPreviewH={socialPreviewH}
+                    socialWidth={SOCIAL_W}
+                    socialHeight={SOCIAL_H}
+                    socialScale={socialScale}
+                    setSocialLightboxOpen={setSocialLightboxOpen}
+                    socialCardProps={socialCardProps}
+                    handleCopySocial={handleCopySocial}
+                    copyingSocial={copyingSocial}
+                    handleDownloadSocial={handleDownloadSocial}
+                    downloadingSocial={downloadingSocial}
+                  />
                 ) : (
-                  <>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {vehicleImages.map((url, i) => (
-                        <div
-                          key={url}
-                          className="group relative overflow-hidden rounded-lg border border-(--color-line)"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={url}
-                            alt={`Foto ${i + 1}`}
-                            className="aspect-video w-full object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => copyImageUrl(url)}
-                            disabled={copyingImages}
-                            title="Copiar imagen"
-                            className="btn btn-primary btn-sm absolute right-1.5 bottom-1.5 opacity-0 transition-opacity group-hover:opacity-100 disabled:opacity-50"
-                          >
-                            <Copy size={12} /> Copiar
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyAllImages(vehicleImages)}
-                      disabled={copyingImages}
-                      className="btn btn-primary btn-sm w-full"
-                    >
-                      {copyingImages ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <ImageIcon size={13} />
-                      )}
-                      Copiar todas ({vehicleImages.length})
-                    </button>
-                  </>
+                  <ImagePhotosTab
+                    vehicleImages={vehicleImages}
+                    copyImageUrl={copyImageUrl}
+                    copyingImages={copyingImages}
+                    copyAllImages={copyAllImages}
+                  />
                 )}
               </div>
             )}
