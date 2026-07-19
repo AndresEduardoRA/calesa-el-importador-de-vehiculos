@@ -1,4 +1,3 @@
-import { createClient } from '@/lib/supabase/server'
 import { requireRole } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, Card } from '@/components/ui/ui'
@@ -9,35 +8,23 @@ import {
   setUserBlocked,
   reassignAdvisor,
   setImporterProfile,
-} from '../../../features/usuarios/actions'
-import type { Profile, AppSettings } from '@/types/database'
+} from '@/features/usuarios/actions'
+import { getUsuariosData } from '@/features/usuarios/queries/usuarios-list'
 
 export const dynamic = 'force-dynamic'
 
 export default async function UsuariosPage() {
   const profile = await requireRole('admin', 'owner')
   const { role } = await getPerspective()
-  const supabase = await createClient()
 
-  const [{ data: users }, { data: settings }] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: true })
-      .returns<Profile[]>(),
-    supabase
-      .from('app_settings')
-      .select('importer_profile_id')
-      .eq('id', 1)
-      .maybeSingle<Pick<AppSettings, 'importer_profile_id'>>(),
-  ])
+  const { users, importerProfileId } = await getUsuariosData()
 
   // Only owners may change roles / block / reassign. Admins can view.
   const isOwner = role === 'owner'
   const isAdmin = role === 'admin'
 
   const canManage = isOwner
-  const allAdvisors = (users ?? []).filter((u) => u.is_active && !u.is_blocked)
+  const allAdvisors = users.filter((u) => u.is_active && !u.is_blocked)
 
   return (
     <div className="space-y-8">
@@ -52,7 +39,7 @@ export default async function UsuariosPage() {
       />
 
       <div className="space-y-3">
-        {(users ?? []).map((u) => (
+        {users.map((u) => (
           <UserRow
             key={u.id}
             user={u}
@@ -73,7 +60,7 @@ export default async function UsuariosPage() {
                 id: u.id,
                 full_name: u.full_name,
               }))}
-              currentImporterId={settings?.importer_profile_id ?? null}
+              currentImporterId={importerProfileId}
               onReassign={reassignAdvisor}
               onSetImporter={setImporterProfile}
             />

@@ -6,8 +6,7 @@ import { Loader2, Ban, ShieldCheck } from 'lucide-react'
 import { initials } from '@/lib/utils'
 import type { Profile, UserRole } from '@/types/database'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
-
-type ActionResult = { ok?: boolean; error?: string }
+import type { ActionResult } from '@/features/usuarios/types'
 
 export function UserRow({
   user,

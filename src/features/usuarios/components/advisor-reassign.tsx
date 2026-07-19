@@ -5,12 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Loader2, UserMinus, Settings2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import type { Profile } from '@/types/database'
-
-type ActionResult = {
-  ok?: boolean
-  error?: string
-  result?: { leads_transferred: number }
-}
+import type { ActionResult } from '@/features/usuarios/types'
 
 export function AdvisorReassignPanel({
   advisors,
