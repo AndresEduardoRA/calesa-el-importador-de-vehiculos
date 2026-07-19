@@ -4,11 +4,8 @@ import {
   ProfilePersonalForm,
   ProfileSocialForm,
 } from '@/features/perfil/components/profile-form'
-import {
-  updateProfile,
-  updateSocial,
-} from '../../../features/perfil/actions/actions'
-import { getMyTags } from '../../../features/perfil/actions/tag-actions'
+import { updateProfile, updateSocial } from '@/features/perfil/actions/actions'
+import { getMyTags } from '@/features/perfil/queries/tags'
 import { MyTagsManager } from '@/features/perfil/components/my-tags-manager'
 import {
   Tag,

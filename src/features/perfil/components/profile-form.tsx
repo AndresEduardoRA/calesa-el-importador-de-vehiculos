@@ -10,7 +10,7 @@ import {
   CountryDialCodeSelect,
   parseDialCode,
   type CountryItem,
-} from '../../../components/ui/country-dial-code-select'
+} from '@/components/ui/country-dial-code-select'
 import type { Profile } from '@/types/database'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
