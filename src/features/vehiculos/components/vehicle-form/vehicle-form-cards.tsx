@@ -18,7 +18,7 @@ import {
 
 const MIN_YEAR = 2025
 
-interface Props {
+interface VehicleFormCardsProps {
   defaults?: VehicleFormDefaults
   fieldErrors?: Record<string, string>
   onClearError?: ((key: string) => void) | undefined
@@ -38,7 +38,7 @@ export function VehicleFormCards({
   onIgnoreIncomplete,
   warnEmpty = false,
   mode = 'full',
-}: Props) {
+}: VehicleFormCardsProps) {
   const isManual = mode === 'manual'
   const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
     if (!warnEmpty) {

@@ -15,6 +15,7 @@ import {
   serializeWallClock,
   shiftZone,
 } from '@/lib/dates'
+import type { VehicleFormDefaults } from './types'
 
 // ─── Estados de Copart ──────────────────────────────────────────────────────
 // Copart no tiene un único estado: el lote tiene un estado de ciclo (uno solo)
@@ -45,18 +46,19 @@ const SALE_FLAG_OPTIONS = [
 
 // ────────────────────────────────────────────────────────────────────────────
 
-interface Props {
-  defaults?: Partial<{
-    buy_now_price: string | undefined
-    estimated_retail_value: string | undefined
-    auction_date: string | undefined
-    auction_end_at: string | undefined
-    title_code: string | undefined
-    run_and_drive: string | undefined
-    auction_note: string | undefined
-    sale_status: string | undefined
-    sale_flags: string[] | undefined
-  }>
+interface VehicleAuctionCardProps {
+  defaults?: Pick<
+    VehicleFormDefaults,
+    | 'buy_now_price'
+    | 'estimated_retail_value'
+    | 'auction_date'
+    | 'auction_end_at'
+    | 'title_code'
+    | 'run_and_drive'
+    | 'auction_note'
+    | 'sale_status'
+    | 'sale_flags'
+  >
   fieldErrors?: Record<string, string>
   onClearError?: ((key: string) => void) | undefined
   warnedFields?: Set<string>
@@ -75,7 +77,7 @@ export function VehicleAuctionCard({
   onClearWarn,
   lotNumber,
   yardTimeZone,
-}: Props) {
+}: VehicleAuctionCardProps) {
   const yardTz = yardTimeZone || DEFAULT_YARD_TZ
 
   // Fuente de la verdad: hora de pared ORIGINAL del yard.

@@ -2,7 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
-import type { Vehicle, VehicleState } from '@/types/database'
+import type { Profile, Vehicle, VehicleState } from '@/types/database'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -113,11 +113,6 @@ export async function getVehiclesListData({
   const total = count ?? 0
 
   // ── Creator profiles ───────────────────────────────────────────────────────
-  interface ProfileRow {
-    id: string
-    full_name: string
-    handle: string | null
-  }
   const creatorIds = [...new Set(list.map((v) => v.created_by))]
   const creatorsByVehicle = new Map<string, string>()
 
@@ -126,7 +121,7 @@ export async function getVehiclesListData({
       .from('profiles')
       .select('id, full_name, handle')
       .in('id', creatorIds)
-      .returns<ProfileRow[]>()
+      .returns<Pick<Profile, 'id' | 'full_name' | 'handle'>[]>()
 
     const profileMap = new Map(
       (profiles ?? []).map((p) => [p.id, p.full_name || p.handle || '—']),
