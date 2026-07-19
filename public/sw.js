@@ -1,45 +1,79 @@
-// Static fallback — in production this file is served by /api/sw (see next.config.ts)
-// and includes the build ID in the cache name for automatic update detection.
-const CACHE = 'importadora-crm-v1'
+// Cambia la versión cada vez que modifiques la estrategia de caché.
+const CACHE = 'importadora-crm-v2'
+
 const PRECACHE = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png']
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)))
+self.addEventListener('install', (event) => {
+  self.skipWaiting()
+
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)))
 })
 
-self.addEventListener('message', (e) => {
-  if (e.data?.type === 'SKIP_WAITING') {
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
     self.skipWaiting()
   }
 })
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)),
-        ),
-      ),
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      // Eliminar todas las versiones anteriores
+      const keys = await caches.keys()
+
+      await Promise.all(
+        keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
+      )
+
+      await self.clients.claim()
+    })(),
   )
-  self.clients.claim()
 })
 
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') {
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') {return}
+
+  // Nunca cachear páginas HTML
+  if (event.request.mode === 'navigate') {
     return
   }
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const network = fetch(e.request).then((res) => {
-        if (res.ok) {
-          const clone = res.clone()
-          caches.open(CACHE).then((c) => c.put(e.request, clone))
-        }
-        return res
-      })
-      return cached || network
+
+  const url = new URL(event.request.url)
+
+  // Solo cachear recursos estáticos
+  const shouldCache =
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.jpg') ||
+    url.pathname.endsWith('.jpeg') ||
+    url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.ico') ||
+    url.pathname.endsWith('.woff') ||
+    url.pathname.endsWith('.woff2') ||
+    url.pathname.endsWith('.ttf') ||
+    url.pathname === '/manifest.json'
+
+  if (!shouldCache) {
+    return
+  }
+
+  event.respondWith(
+    caches.match(event.request).then(async (cached) => {
+      if (cached) {
+        return cached
+      }
+
+      const response = await fetch(event.request)
+
+      if (response.ok) {
+        const cache = await caches.open(CACHE)
+        cache.put(event.request, response.clone())
+      }
+
+      return response
     }),
   )
 })
