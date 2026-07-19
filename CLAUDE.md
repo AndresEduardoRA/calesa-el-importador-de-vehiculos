@@ -1,0 +1,146 @@
+# CLAUDE.md
+
+Guía operativa para trabajar en este repo sin re-explorarlo. Conciso a
+propósito: los detalles de cada dominio están en el `README.md` de su feature
+(ver [Índice de features](#índice-de-features)).
+
+## Stack y comandos
+
+- **Next.js 16** (App Router) · **React 19** (React Compiler activo) ·
+  **TypeScript** `strict` · **Supabase** (Postgres + Auth + Realtime + Storage) ·
+  **Tailwind CSS 4** · **pnpm** (obligatorio, `only-allow pnpm`).
+- Comandos (`package.json`):
+  - `pnpm dev` — desarrollo.
+  - `pnpm build` — build de producción (debe quedar en verde antes de commitear).
+  - `pnpm typecheck` — `tsc --noEmit`.
+  - `pnpm run lint` / `pnpm lint:fix` — ESLint.
+  - `pnpm format` — Prettier.
+  - `pnpm gen:types` — regenera los tipos de la BD (ver [Tipos](#tipos-de-bd)).
+- **Pre-commit** (husky + lint-staged): `prettier --write` + `eslint --fix`
+  sobre lo staged, y `pnpm typecheck` global. Todo commit debe dejar
+  `typecheck` + `lint` + `build` en **0 errores / 0 warnings**.
+
+## Arquitectura por features
+
+Todo el dominio vive en `src/features/<nombre>/`. Convención (uniforme en las 13
+features):
+
+```
+features/<nombre>/
+├── actions/  o  actions.ts     # mutaciones — cada archivo empieza con 'use server'
+├── queries/                    # lecturas — cada archivo empieza con import 'server-only'
+│   └── *.client.ts             # (opcional) fetch/realtime desde el browser (@/lib/supabase/client)
+├── lib/                        # helpers puros (sin I/O, sin React)
+├── hooks/                      # hooks de cliente
+├── components/                 # un componente por archivo; subcarpeta + index.ts (barrel) cuando agrupan
+└── types.ts                    # tipos transversales de la feature
+```
+
+- **Un componente por archivo.** Los grupos usan una subcarpeta con `index.ts`
+  de barrel (ej. `lead-detail/`, `vehicle-detail-sections/`).
+- **Componentes grandes stateful** se parten en "padre dueño del estado +
+  hijos de solo presentación" (ej. `share/ShareModal`,
+  `oportunidades/pipeline-config`), **no** por número de líneas.
+- **Criterio de split = responsabilidad, no tamaño.** Un archivo grande pero
+  cohesivo (un solo concern) se deja intacto.
+
+### Qué vive fuera de features
+
+- **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
+  (Modal, Drawer, SearchCombobox, DateTimePicker, ColorPicker, TagPill,
+  PhotoSwipeViewer, use-confirm…); `layout/` = chrome de la app (sidebar,
+  topbar, UpdateBanner). Si algo lo usa una sola feature, va dentro de esa
+  feature.
+- **`src/lib/`** — infraestructura sin dominio: `supabase/` (clientes
+  server/client/admin/session), `dates.ts`, `utils.ts`, `layout/` (live,
+  perspective, nav — con sus `*-actions.ts` `'use server'` y `*-shared.ts`).
+- **`src/hooks/`** — hooks genéricos compartidos (`use-click-outside`,
+  `use-push-subscription`).
+- **`src/types/`** — tipos de BD generados + alias (ver abajo).
+- **`src/app/`** — solo rutas (App Router). Las páginas son Server Components
+  delgados que llaman a `queries/` y pasan datos a los componentes de la feature.
+
+## Regla de la capa de datos (dura)
+
+**Ningún componente, hook o página consulta Supabase directamente.**
+
+- Lecturas → `queries/` (`import 'server-only'`), o `*.client.ts` para
+  fetch/realtime desde el browser.
+- Mutaciones → `actions/` (`'use server'`).
+- Las páginas de `src/app/` obtienen todo vía `queries/` y lo bajan por props.
+- Patrón de refresh tras mutar: `revalidatePath(...)` en el servidor **+**
+  `router.refresh()` en el cliente tras el `toast`.
+
+## Tipos de BD
+
+- **Siempre** importar desde `@/types/database`. Nunca desde
+  `@/types/database.generated`.
+- `src/types/database.generated.ts` = salida cruda de `pnpm gen:types`
+  (`supabase gen types typescript --local`). **No editar a mano.**
+- `src/types/database.ts` = `export * from './database.generated'` + alias de
+  conveniencia mantenidos a mano (`Vehicle`, `Quote`, enums, tipos de RPC…).
+  Este archivo **no** se regenera; aquí se agregan alias nuevos.
+- Los 4 clientes de Supabase pasan `Database` como genérico → las queries están
+  tipadas.
+- **Colocación de tipos** (de más local a más compartido): inline → bloque al
+  inicio del archivo → `feature/types.ts` → junto a su dueño (query/action) →
+  `src/types/` (solo si deriva de la BD o es dominio compartido genuino entre
+  features).
+
+### Tras un cambio de schema
+
+1. `pnpm gen:types` (regenera `database.generated.ts` desde la BD local).
+2. Ajustar/añadir alias en `database.ts` si hace falta.
+3. `pnpm typecheck` — los errores nuevos marcan qué código tocar.
+
+## Estilo e imports (ESLint los obliga)
+
+- **Alias `@/`** → `src/`. Preferir alias sobre imports relativos que suban
+  carpetas.
+- **Prettier**: comillas simples, sin punto y coma, trailing commas.
+- Reglas ESLint activas (extracto): `curly` (siempre llaves),
+  `eqeqeq` con **`null: 'ignore'`** (`!= null` es intencional y permitido),
+  `prefer-const`, `no-var`, `object-shorthand`, `prefer-template`,
+  `no-duplicate-imports`, `no-console` (solo `warn`/`error`).
+- En `src/components`, `src/lib` y las features `cotizaciones`/`leads`/
+  `vehiculos` hay además reglas de tipos: `consistent-type-definitions:
+interface` (para tipos-objeto simples), `consistent-type-imports`,
+  `no-explicit-any`, `no-import-type-side-effects`. (Ampliar este glob al resto
+  de features requiere corregir ~42 hallazgos auto-fixables primero.)
+
+## Errores comunes a evitar
+
+- **No hacer barrels de server actions.** Importar cada archivo `'use server'`
+  directamente; un `index.ts` que re-exporta acciones rompe el tree-shaking de
+  `'use server'`.
+- **`exactOptionalPropertyTypes: true`** está activo: `{ x?: T }` no acepta
+  `x: undefined` explícito. Usar spreads condicionales (`...(v ? { x: v } : {})`).
+- **`!= null` es deliberado** (chequea null y undefined a la vez) — no
+  "corregirlo" a `=== null`/`!== undefined`; ESLint lo permite.
+- **Confiar en los tipos generados**: tiparon los clientes de Supabase y eso
+  destapó bugs reales (una query pedía una columna `price` inexistente; otra
+  comparaba `user_id` cuando la columna era `author_id`). Si un tipo generado
+  contradice el código, el código probablemente está mal.
+- **No consultar la BD desde un componente/hook** (ver capa de datos).
+- **No dividir un archivo por tamaño** si es un solo concern cohesivo.
+
+## Índice de features
+
+Cada feature tiene su `README.md` con propósito, estructura, flujo de datos,
+componentes principales, dependencias y puntos de extensión.
+
+| Feature                                                   | Qué resuelve                                                  |
+| --------------------------------------------------------- | ------------------------------------------------------------- |
+| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador de importación USA/China + listado/detalle          |
+| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                   |
+| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos         |
+| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                |
+| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, arte social) |
+| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos   |
+| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                           |
+| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                     |
+| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                         |
+| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                         |
+| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                     |
+| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)          |
+| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                    |
