@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Loader2, Check, DollarSign } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
-import { updateDollarRates } from '@/features/dashboard/actions'
+import { updateDollarRates } from '@/features/configuracion/actions/settings-actions'
 
 export function DollarInputs({
   initialOfficial,

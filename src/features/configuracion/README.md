@@ -16,7 +16,7 @@ configuracion/
 │   └── configuracion-panel.ts      # getConfiguracionPanelData (server-only, 7 queries en paralelo)
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
-│   ├── settings-actions.ts         # updateSettings, updateQuoteConstants (app_settings)
+│   ├── settings-actions.ts         # updateSettings, updateQuoteConstants, updateDollarRates (app_settings)
 │   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates
@@ -74,9 +74,9 @@ en realidad no existen como tales — ambas viven embebidas en `/dashboard`, ver
   entrada visible: botón "Ver configuración completa" que abre `ConfiguracionPanel`
   dentro de un `Modal` de tamaño completo.
 - **`subs/dollar-inputs.tsx` (`DollarInputs`)** — atajo fuera del modal para
-  editar rápido el tipo de cambio; llama a `updateDollarRates`, que **vive en
-  `@/features/dashboard/actions`** (dependencia invertida conocida, no resuelta
-  en este refactor por tocar dos features — ver nota abajo).
+  editar rápido el tipo de cambio; llama a `updateDollarRates`
+  (`actions/settings-actions.ts`), que escribe vía el mismo RPC
+  `update_quote_constants` que `updateQuoteConstants`.
 
 ## Dependencias
 
@@ -84,14 +84,9 @@ en realidad no existen como tales — ambas viven embebidas en `/dashboard`, ver
   (`dashboard/views/admin-view.tsx`): importa `PortsMap`, `DollarInputs`,
   `ConfiguracionModal`, `ConfiguracionPanel`. Es una dependencia de solo
   lectura, no se modifica `dashboard` desde aquí.
-- **`subs/dollar-inputs.tsx` → `@/features/dashboard/actions`**
-  (`updateDollarRates`): dependencia invertida — la acción muta
-  `app_settings.quote_official_dollar`/`quote_blue_dollar`, un concern de
-  `configuracion`, pero está definida en `dashboard`. Candidato a mover a
-  `configuracion/actions/settings-actions.ts`, no ejecutado en este refactor
-  por cruzar dos features.
 - **`@/components/ui`** — `Field`, `Card`, `Modal`.
-- **`@/features/auth/lib/auth`** (`requireRole`) — usado en `port-actions.ts`.
+- **`@/features/auth/lib/auth`** (`requireRole`) — usado en `port-actions.ts` y
+  en `updateDollarRates` (`settings-actions.ts`).
 
 ## Puntos de extensión
 
