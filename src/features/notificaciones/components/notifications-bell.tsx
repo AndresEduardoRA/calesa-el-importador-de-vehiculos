@@ -3,60 +3,15 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Bell, Check, BellOff, BellRing } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
 import { notificationTypeLabel, relativeTime } from '@/lib/utils'
 import { usePushSubscription } from '@/hooks/use-push-subscription'
-import type { NotificationRow } from '@/types/database'
+import { useNotificationsBell } from '../hooks/use-notifications-bell'
 
 export function NotificationsBell({ userId }: { userId: string }) {
-  const [items, setItems] = useState<NotificationRow[]>([])
+  const { items, unread, markAll, markOne } = useNotificationsBell(userId)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const supabase = createClient()
   const push = usePushSubscription()
-
-  const unread = items.filter((n) => !n.is_read).length
-
-  useEffect(() => {
-    let mounted = true
-
-    async function load() {
-      const { data } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('recipient_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(15)
-      if (mounted && data) {
-        setItems(data as NotificationRow[])
-      }
-    }
-    load()
-
-    const channel = supabase
-      .channel('notifications-bell')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `recipient_id=eq.${userId}`,
-        },
-        (payload) => {
-          setItems((prev) =>
-            [payload.new as NotificationRow, ...prev].slice(0, 15),
-          )
-        },
-      )
-      .subscribe()
-
-    return () => {
-      mounted = false
-      supabase.removeChannel(channel)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId])
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -67,18 +22,6 @@ export function NotificationsBell({ userId }: { userId: string }) {
     document.addEventListener('mousedown', onClick)
     return () => document.removeEventListener('mousedown', onClick)
   }, [])
-
-  async function markAll() {
-    await supabase.rpc('mark_all_notifications_read')
-    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })))
-  }
-
-  async function markOne(id: string) {
-    await supabase.rpc('mark_notification_read', { p_notification_id: id })
-    setItems((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
-    )
-  }
 
   return (
     <div className="relative" ref={ref}>

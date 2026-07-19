@@ -6,8 +6,7 @@ import Link from 'next/link'
 import { Check, CheckCheck, Bell } from 'lucide-react'
 import { relativeTime, notificationTypeLabel } from '@/lib/utils'
 import type { NotificationRow } from '@/types/database'
-
-type ActionResult = { ok?: boolean; error?: string }
+import type { ActionResult } from '@/features/notificaciones/types'
 
 function refHref(n: NotificationRow): string | null {
   if (!n.ref_table || !n.ref_id) {
