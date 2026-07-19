@@ -1,11 +1,6 @@
 import { Target } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
-import type {
-  OppForBoard,
-  LastFollowUp,
-} from '@/features/oportunidades/components/opportunities-board'
 import { PipelineSelectorAndConfig } from '@/features/oportunidades/components/pipeline-shell'
 import {
   changeOpportunityStage,
@@ -23,19 +18,12 @@ import {
   setTransition,
   clearTransitions,
 } from '@/features/oportunidades/actions/pipeline-actions'
-import type {
-  Opportunity,
-  Pipeline,
-  PipelineStage,
-  PipelineTransition,
-} from '@/types/database'
+import {
+  getPipelines,
+  getPipelineBoardData,
+} from '@/features/oportunidades/queries/pipeline-board'
 
 export const dynamic = 'force-dynamic'
-
-type OppRow = Opportunity & {
-  lead: { id: string; full_name: string } | null
-  vehicle: { id: string; name: string } | null
-}
 
 export default async function OportunidadesPage({
   searchParams,
@@ -44,17 +32,8 @@ export default async function OportunidadesPage({
 }) {
   const sp = await searchParams
   const profile = await requireProfile()
-  const supabase = await createClient()
 
-  const { data: pipelines } = await supabase
-    .from('pipelines')
-    .select('*')
-    .eq('owner_id', profile.id)
-    .order('is_default', { ascending: false })
-    .order('name')
-    .returns<Pipeline[]>()
-
-  const allPipelines = pipelines ?? []
+  const allPipelines = await getPipelines(profile.id)
 
   const selectedPipelineId =
     sp.pipeline ??
@@ -98,58 +77,8 @@ export default async function OportunidadesPage({
     )
   }
 
-  const [{ data: stages }, { data: transitions }, { data: oppsRaw }] =
-    await Promise.all([
-      supabase
-        .from('pipeline_stages')
-        .select('*')
-        .eq('pipeline_id', selectedPipelineId)
-        .order('sort_order')
-        .returns<PipelineStage[]>(),
-      supabase
-        .from('pipeline_transitions')
-        .select('*')
-        .eq('pipeline_id', selectedPipelineId)
-        .returns<PipelineTransition[]>(),
-      supabase
-        .from('opportunities')
-        .select('*, lead:leads_safe(id, full_name), vehicle:vehicles(id, name)')
-        .eq('pipeline_id', selectedPipelineId)
-        .eq('status', sp.status ?? 'open')
-        .is('deleted_at', null)
-        .order('last_activity_at', { ascending: false, nullsFirst: false })
-        .returns<OppRow[]>(),
-    ])
-
-  const opportunities: OppForBoard[] = (oppsRaw ?? []).map((opp) => ({
-    ...opp,
-    leadName: opp.lead?.full_name ?? 'Lead desconocido',
-    leadId: opp.lead?.id ?? opp.lead_id,
-    vehicleName: opp.vehicle?.name ?? null,
-    vehicleId: opp.vehicle?.id ?? null,
-  }))
-
-  // Fetch the latest follow-up per lead for cards in this board
-  const uniqueLeadIds = [
-    ...new Set(opportunities.map((o) => o.lead_id).filter(Boolean)),
-  ]
-  const lastFollowUpByLead: Map<string, LastFollowUp> = new Map()
-  if (uniqueLeadIds.length > 0) {
-    const { data: fuRows } = await supabase
-      .from('follow_ups')
-      .select(
-        'id, lead_id, type, summary, happened_at, is_reminder, reminder_at',
-      )
-      .in('lead_id', uniqueLeadIds)
-      .is('deleted_at', null)
-      .order('happened_at', { ascending: false })
-      .returns<LastFollowUp[]>()
-    for (const f of fuRows ?? []) {
-      if (!lastFollowUpByLead.has(f.lead_id)) {
-        lastFollowUpByLead.set(f.lead_id, f)
-      }
-    }
-  }
+  const { stages, transitions, opportunities, lastFollowUpByLead } =
+    await getPipelineBoardData(selectedPipelineId, sp.status ?? 'open')
 
   return (
     <div className="space-y-6">
@@ -162,8 +91,8 @@ export default async function OportunidadesPage({
       <PipelineSelectorAndConfig
         pipelines={allPipelines}
         selectedPipelineId={selectedPipelineId}
-        stages={stages ?? []}
-        transitions={transitions ?? []}
+        stages={stages}
+        transitions={transitions}
         onCreatePipeline={createPipeline}
         onUpdatePipeline={updatePipeline}
         onDeletePipeline={deletePipeline}

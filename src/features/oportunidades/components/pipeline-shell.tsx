@@ -3,17 +3,14 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Settings2 } from 'lucide-react'
-import {
-  OpportunitiesBoard,
-  type OppForBoard,
-  type LastFollowUp,
-} from '@/features/oportunidades/components/opportunities-board'
+import { OpportunitiesBoard } from '@/features/oportunidades/components/opportunities-board'
 import { PipelineConfig } from '@/features/oportunidades/components/pipeline-config'
 import type {
   Pipeline,
   PipelineStage,
   PipelineTransition,
 } from '@/types/database'
+import type { OppForBoard, LastFollowUp } from '../types'
 import type { StageInput } from '../actions/pipeline-actions'
 
 type ActionResult = { ok?: boolean; error?: string; id?: string }

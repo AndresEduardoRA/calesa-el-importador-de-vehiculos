@@ -3,20 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import {
-  Plus,
-  Loader2,
-  Pencil,
-  Trash2,
-  Check,
-  Star,
-  X,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
-import { Field } from '@/components/ui/ui'
-import { ColorPicker, TAG_PRESET_COLORS } from '@/components/ui/color-picker'
 import { useConfirm } from '@/components/ui/use-confirm'
 import type {
   Pipeline,
@@ -24,144 +11,11 @@ import type {
   PipelineTransition,
 } from '@/types/database'
 import { StageInput } from '@/features/oportunidades/actions/pipeline-actions'
+import { StagesTab } from './pipeline-config/stages-tab'
+import { TransitionsTab } from './pipeline-config/transitions-tab'
+import { PipelinesTab } from './pipeline-config/pipelines-tab'
 
 type ActionResult = { ok?: boolean; error?: string }
-
-// ── Stage form (create/edit) ───────────────────────────────────────────────────
-
-function StageForm({
-  initial,
-  maxOrder,
-  onSubmit,
-  onCancel,
-}: {
-  initial?: PipelineStage
-  maxOrder: number
-  onSubmit: (data: StageInput) => Promise<ActionResult>
-  onCancel: () => void
-}) {
-  const [name, setName] = useState(initial?.name ?? '')
-  const [color, setColor] = useState(initial?.color ?? TAG_PRESET_COLORS[0]!)
-  const [isInitial, setIsInitial] = useState(initial?.is_initial ?? false)
-  const [isWon, setIsWon] = useState(initial?.is_won ?? false)
-  const [isLost, setIsLost] = useState(initial?.is_lost ?? false)
-  const [order, setOrder] = useState(initial?.sort_order ?? maxOrder + 10)
-  const [saving, setSaving] = useState(false)
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!name.trim()) {
-      return
-    }
-    setSaving(true)
-    const res = await onSubmit({
-      name: name.trim(),
-      color,
-      is_initial: isInitial,
-      is_won: isWon,
-      is_lost: isLost,
-      sort_order: order,
-    })
-    setSaving(false)
-    if (res.error) {
-      toast.error(res.error)
-      return
-    }
-    onCancel()
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      className="space-y-3 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
-    >
-      <Field label="Nombre">
-        <input
-          className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Ej. Propuesta enviada"
-          autoFocus
-          required
-        />
-      </Field>
-
-      <div>
-        <p className="label mb-1.5">Color</p>
-        <ColorPicker value={color} onChange={setColor} />
-      </div>
-
-      <div className="flex items-center gap-3 flex-wrap">
-        <Field label="Orden">
-          <input
-            type="number"
-            className="input w-20"
-            value={order}
-            onChange={(e) => setOrder(Number(e.target.value))}
-            min={0}
-          />
-        </Field>
-        <div className="flex gap-4 pt-5 text-sm">
-          <label className="flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isInitial}
-              onChange={(e) => setIsInitial(e.target.checked)}
-              className="rounded"
-            />
-            Inicial
-          </label>
-          <label className="flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isWon}
-              onChange={(e) => {
-                setIsWon(e.target.checked)
-                if (e.target.checked) {
-                  setIsLost(false)
-                }
-              }}
-              className="rounded"
-            />
-            Ganada
-          </label>
-          <label className="flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isLost}
-              onChange={(e) => {
-                setIsLost(e.target.checked)
-                if (e.target.checked) {
-                  setIsWon(false)
-                }
-              }}
-              className="rounded"
-            />
-            Perdida
-          </label>
-        </div>
-      </div>
-
-      <div className="flex gap-2 border-t border-(--color-line) pt-2">
-        <button
-          type="submit"
-          disabled={saving}
-          className="btn btn-copper btn-sm"
-        >
-          {saving && <Loader2 size={13} className="animate-spin" />}
-          {initial ? 'Guardar' : 'Crear etapa'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="btn btn-ghost btn-sm"
-        >
-          Cancelar
-        </button>
-      </div>
-    </form>
-  )
-}
 
 // ── Main PipelineConfig modal ──────────────────────────────────────────────────
 
@@ -270,6 +124,11 @@ export function PipelineConfig({
     if (res.id) {
       router.push(`/oportunidades?pipeline=${res.id}`)
     }
+  }
+
+  function startEditPipeline(id: string, name: string) {
+    setEditingPipelineId(id)
+    setEditingPipelineName(name)
   }
 
   async function handleRenamePipeline(id: string) {
@@ -461,6 +320,17 @@ export function PipelineConfig({
     startTransition(() => router.refresh())
   }
 
+  async function handleClearAllTransitions() {
+    const res = await onClearTransitions()
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    setTransitions([])
+    toast.success('Transiciones libres activadas')
+    startTransition(() => router.refresh())
+  }
+
   const realTransitions = transitions.filter((t) => t.id !== '__placeholder__')
   const showFree = freeMode && transitions.length === 0
   const isFreeMode =
@@ -498,364 +368,51 @@ export function PipelineConfig({
         ))}
       </div>
 
-      {/* ── Tab: Stages ── */}
       {tab === 'stages' && (
-        <div className="space-y-2">
-          {stages.map((stage, idx) => {
-            const isEditing = editingStageId === stage.id
-            return (
-              <div key={stage.id}>
-                {isEditing ? (
-                  <StageForm
-                    initial={stage}
-                    maxOrder={maxOrder}
-                    onSubmit={(data) => handleUpdateStage(stage.id, data)}
-                    onCancel={() => setEditingStageId(null)}
-                  />
-                ) : (
-                  <div className="flex items-center gap-2 rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3 py-2">
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full"
-                      style={{
-                        background: stage.is_won
-                          ? '#22c55e'
-                          : stage.is_lost
-                            ? '#ef4444'
-                            : stage.color,
-                      }}
-                    />
-                    <span className="flex-1 text-sm font-medium">
-                      {stage.name}
-                    </span>
-                    <div className="flex gap-1">
-                      {stage.is_initial && (
-                        <span className="badge text-[10px]">Inicial</span>
-                      )}
-                      {stage.is_won && (
-                        <span className="badge badge-pine text-[10px]">
-                          Ganada
-                        </span>
-                      )}
-                      {stage.is_lost && (
-                        <span className="badge badge-rust text-[10px]">
-                          Perdida
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-0.5 ml-1">
-                      <button
-                        type="button"
-                        onClick={() => handleReorder(stage.id, 'up')}
-                        disabled={idx === 0}
-                        className="btn btn-ghost btn-sm p-1 disabled:opacity-30"
-                        title="Subir"
-                      >
-                        <ChevronUp size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReorder(stage.id, 'down')}
-                        disabled={idx === stages.length - 1}
-                        className="btn btn-ghost btn-sm p-1 disabled:opacity-30"
-                        title="Bajar"
-                      >
-                        <ChevronDown size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingStageId(stage.id)}
-                        className="btn btn-ghost btn-sm p-1"
-                        title="Editar"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteStage(stage.id)}
-                        className="btn btn-ghost btn-sm p-1 text-(--color-rust)"
-                        title="Eliminar"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-
-          {addingStage ? (
-            <StageForm
-              maxOrder={maxOrder}
-              onSubmit={handleCreateStage}
-              onCancel={() => setAddingStage(false)}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAddingStage(true)}
-              className="btn btn-ghost btn-sm"
-            >
-              <Plus size={13} /> Nueva etapa
-            </button>
-          )}
-        </div>
+        <StagesTab
+          stages={stages}
+          maxOrder={maxOrder}
+          addingStage={addingStage}
+          setAddingStage={setAddingStage}
+          editingStageId={editingStageId}
+          setEditingStageId={setEditingStageId}
+          onCreateStage={handleCreateStage}
+          onUpdateStage={handleUpdateStage}
+          onDeleteStage={handleDeleteStage}
+          onReorder={handleReorder}
+        />
       )}
 
-      {/* ── Tab: Transitions ── */}
       {tab === 'transitions' && (
-        <div className="space-y-4">
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <div
-              onClick={() =>
-                handleToggleFree(!showFree && realTransitions.length === 0)
-              }
-              className={`relative h-5 w-9 rounded-full transition-colors ${
-                isFreeMode ? 'bg-(--color-copper)' : 'bg-(--color-line-strong)'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                  isFreeMode ? 'translate-x-4' : 'translate-x-0.5'
-                }`}
-              />
-            </div>
-            <span className="text-sm font-medium">Transiciones libres</span>
-            <span className="text-xs text-(--color-ink-faint)">
-              {isFreeMode
-                ? 'Cualquier movimiento está permitido'
-                : 'Solo los pares marcados están permitidos'}
-            </span>
-          </label>
-
-          {stages.length < 2 ? (
-            <p className="text-sm text-(--color-ink-faint)">
-              Necesitas al menos 2 etapas para configurar transiciones.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr>
-                    <th className="pb-2 pr-3 text-left text-xs font-medium text-(--color-ink-soft)">
-                      De → A
-                    </th>
-                    {stages.map((s) => (
-                      <th
-                        key={s.id}
-                        className="pb-2 px-2 text-center text-xs font-medium"
-                        style={{
-                          color: s.is_won
-                            ? '#16a34a'
-                            : s.is_lost
-                              ? '#dc2626'
-                              : 'var(--color-ink-soft)',
-                        }}
-                      >
-                        {s.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {stages.map((from) => (
-                    <tr
-                      key={from.id}
-                      className="border-t border-(--color-line)"
-                    >
-                      <td
-                        className="py-1.5 pr-3 text-xs font-medium"
-                        style={{
-                          color: from.is_won
-                            ? '#16a34a'
-                            : from.is_lost
-                              ? '#dc2626'
-                              : undefined,
-                        }}
-                      >
-                        {from.name}
-                      </td>
-                      {stages.map((to) => (
-                        <td key={to.id} className="py-1.5 px-2 text-center">
-                          {from.id === to.id ? (
-                            <span className="text-(--color-ink-faint)">—</span>
-                          ) : (
-                            <input
-                              type="checkbox"
-                              checked={transitions.some(
-                                (t) =>
-                                  t.from_stage_id === from.id &&
-                                  t.to_stage_id === to.id &&
-                                  t.id !== '__placeholder__',
-                              )}
-                              onChange={(e) =>
-                                handleSetTransition(
-                                  from.id,
-                                  to.id,
-                                  e.target.checked,
-                                )
-                              }
-                              className="h-4 w-4 cursor-pointer accent-(--color-copper)"
-                            />
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mt-2 text-xs text-(--color-ink-faint)">
-                Fila = desde, columna = hacia. Marca los pares permitidos.
-              </p>
-            </div>
-          )}
-
-          {realTransitions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                onClearTransitions().then((res) => {
-                  if (res.error) {
-                    toast.error(res.error)
-                    return
-                  }
-                  setTransitions([])
-                  toast.success('Transiciones libres activadas')
-                  startTransition(() => router.refresh())
-                })
-              }}
-              className="btn btn-ghost btn-sm text-(--color-rust)"
-            >
-              <X size={13} /> Quitar todas las restricciones
-            </button>
-          )}
-        </div>
+        <TransitionsTab
+          stages={stages}
+          transitions={transitions}
+          isFreeMode={isFreeMode}
+          showFree={showFree}
+          realTransitions={realTransitions}
+          onToggleFree={handleToggleFree}
+          onSetTransition={handleSetTransition}
+          onClearAll={handleClearAllTransitions}
+        />
       )}
 
-      {/* ── Tab: Pipelines ── */}
       {tab === 'pipelines' && (
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            {pipelines.map((p) => {
-              const isEditing = editingPipelineId === p.id
-              const isCurrent = p.id === selectedPipelineId
-              return (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${
-                    isCurrent
-                      ? 'border-(--color-copper) bg-copper-soft'
-                      : 'border-(--color-line) bg-(--color-surface-2)'
-                  }`}
-                >
-                  {isEditing ? (
-                    <input
-                      className="input flex-1 py-0.5 text-sm"
-                      value={editingPipelineName}
-                      onChange={(e) => setEditingPipelineName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          handleRenamePipeline(p.id)
-                        }
-                        if (e.key === 'Escape') {
-                          setEditingPipelineId(null)
-                        }
-                      }}
-                      autoFocus
-                    />
-                  ) : (
-                    <span className="flex-1 text-sm font-medium">{p.name}</span>
-                  )}
-
-                  {p.is_default && !isEditing && (
-                    <span className="badge text-[10px]">Predeterminado</span>
-                  )}
-
-                  <div className="flex items-center gap-0.5">
-                    {isEditing ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleRenamePipeline(p.id)}
-                          disabled={pipelineBusy}
-                          className="btn btn-ghost btn-sm p-1 text-(--color-copper)"
-                        >
-                          <Check size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingPipelineId(null)}
-                          className="btn btn-ghost btn-sm p-1"
-                        >
-                          <X size={13} />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        {!p.is_default && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetDefault(p.id)}
-                            disabled={pipelineBusy}
-                            className="btn btn-ghost btn-sm p-1"
-                            title="Marcar como predeterminado"
-                          >
-                            <Star size={13} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingPipelineId(p.id)
-                            setEditingPipelineName(p.name)
-                          }}
-                          className="btn btn-ghost btn-sm p-1"
-                          title="Renombrar"
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePipeline(p.id)}
-                          disabled={pipelineBusy || pipelines.length <= 1}
-                          className="btn btn-ghost btn-sm p-1 text-(--color-rust) disabled:opacity-30"
-                          title="Eliminar"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          <form
-            onSubmit={handleCreatePipeline}
-            className="flex gap-2 border-t border-(--color-line) pt-3"
-          >
-            <input
-              className="input flex-1"
-              placeholder="Nombre del nuevo embudo"
-              value={newPipelineName}
-              onChange={(e) => setNewPipelineName(e.target.value)}
-              required
-            />
-            <button
-              type="submit"
-              disabled={pipelineBusy}
-              className="btn btn-copper btn-sm shrink-0"
-            >
-              {pipelineBusy ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Plus size={13} />
-              )}
-              Crear
-            </button>
-          </form>
-        </div>
+        <PipelinesTab
+          pipelines={pipelines}
+          selectedPipelineId={selectedPipelineId}
+          pipelineBusy={pipelineBusy}
+          editingPipelineId={editingPipelineId}
+          editingPipelineName={editingPipelineName}
+          setEditingPipelineName={setEditingPipelineName}
+          onStartEdit={startEditPipeline}
+          onCancelEdit={() => setEditingPipelineId(null)}
+          onRename={handleRenamePipeline}
+          onSetDefault={handleSetDefault}
+          onDelete={handleDeletePipeline}
+          newPipelineName={newPipelineName}
+          setNewPipelineName={setNewPipelineName}
+          onCreate={handleCreatePipeline}
+        />
       )}
     </Drawer>
   )
