@@ -74,7 +74,7 @@ function buildVehicle(quote: QuoteDetail): QuoteAppraisalVehicle | null {
   }
 }
 
-type BuildOpts = {
+interface BuildOpts {
   exchangeMode: 'official' | 'blue' | 'both'
   showBob: boolean
   logoUrl?: string | null | undefined

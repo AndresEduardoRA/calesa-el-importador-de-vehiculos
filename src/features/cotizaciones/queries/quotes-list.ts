@@ -60,7 +60,7 @@ export async function getVehicleFilterInfo(
   return { name: data?.name ?? null, lot: data?.lot ?? null }
 }
 
-export type QuotesListFilters = {
+export interface QuotesListFilters {
   /** Búsqueda ya normalizada (`normalizeSearch`); vacío = sin búsqueda. */
   search: string
   page: number
@@ -71,7 +71,7 @@ export type QuotesListFilters = {
   userFavIds: string[]
 }
 
-export type QuotesListResult = {
+export interface QuotesListResult {
   quotes: QuoteWithLinks[] | null
   total: number
   page: number

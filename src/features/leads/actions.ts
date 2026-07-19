@@ -18,7 +18,11 @@ function n(v: FormDataEntryValue | null): number | null {
   return Number.isFinite(num) ? num : null
 }
 
-type AuxPhoneInput = { id?: string; phone: string; label: string | null }
+interface AuxPhoneInput {
+  id?: string
+  phone: string
+  label: string | null
+}
 
 type CreateLeadRPCResponse =
   | { success: true; lead: { id: string } }
@@ -35,12 +39,12 @@ type CreateLeadRPCResponse =
       }
     }
 
-export type DuplicateLeadInfo = {
+export interface DuplicateLeadInfo {
   message: string
   creator: { full_name: string; phone: string | null; email: string }
 }
 
-export type CheckLeadPhoneResult = {
+export interface CheckLeadPhoneResult {
   available: boolean
   reason?: 'duplicate'
   existing_lead?: { id: string; full_name: string; type: string }

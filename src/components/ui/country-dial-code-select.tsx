@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { countries as rawCountries } from 'country-codes-flags-phone-codes'
 
-export type CountryItem = {
+export interface CountryItem {
   name: string
   code: string // ISO 3166-1 alpha-2
   dialCode: string
@@ -56,7 +56,7 @@ export function parseDialCode(phone: string): {
   return { country: defaultCountry, local: normalized }
 }
 
-type CountryDialCodeSelectProps = {
+interface CountryDialCodeSelectProps {
   value: string
   onChange: (country: CountryItem) => void
   className?: string

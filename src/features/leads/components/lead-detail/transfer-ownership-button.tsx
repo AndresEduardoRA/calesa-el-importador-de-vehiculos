@@ -7,7 +7,7 @@ import { Loader2, ArrowRightLeft } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import type { Profile } from '@/types/database'
 
-type TransferResult = {
+interface TransferResult {
   ok?: boolean
   error?: string
   data?: Record<string, unknown>

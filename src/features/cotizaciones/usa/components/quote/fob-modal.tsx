@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 
-type FobLink = {
+interface FobLink {
   label: string
   href: string
   description: string

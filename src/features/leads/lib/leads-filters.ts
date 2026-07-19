@@ -1,7 +1,7 @@
 import { LEAD_ORIGIN_OPTIONS } from '@/features/leads/lib/lead-origin'
 import type { LeadTag } from '@/types/database'
 
-type LeadFilter = {
+interface LeadFilter {
   param: string
   label: string
   options: { value: string; label: string }[]

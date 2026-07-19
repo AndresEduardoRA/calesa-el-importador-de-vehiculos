@@ -4,8 +4,14 @@ import { UserRound } from 'lucide-react'
 import { SearchCombobox } from '@/components/ui/search-combobox'
 import { searchLeads } from '@/features/leads/actions'
 
-type LeadValue = { id: string; name: string }
-type LeadResult = { id: string; full_name: string }
+interface LeadValue {
+  id: string
+  name: string
+}
+interface LeadResult {
+  id: string
+  full_name: string
+}
 
 export function LeadCombobox({
   value,

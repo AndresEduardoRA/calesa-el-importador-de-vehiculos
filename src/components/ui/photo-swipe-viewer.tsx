@@ -3,13 +3,17 @@
 import 'photoswipe/style.css'
 import { useEffect } from 'react'
 
-interface Props {
+interface PhotoSwipeViewerProps {
   images: string[]
   index?: number
   onClose: () => void
 }
 
-export function PhotoSwipeViewer({ images, index = 0, onClose }: Props) {
+export function PhotoSwipeViewer({
+  images,
+  index = 0,
+  onClose,
+}: PhotoSwipeViewerProps) {
   useEffect(() => {
     if (images.length === 0) {
       onClose()

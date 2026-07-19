@@ -3,8 +3,9 @@
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Search } from 'lucide-react'
 import { useCallback } from 'react'
+import type { VehicleState } from '@/types/database'
 
-type ExtraFilter = {
+interface ExtraFilter {
   param: string
   label: string
   options: { value: string; label: string }[]
@@ -15,7 +16,7 @@ export function FilterBar({
   placeholder = 'Buscar…',
   extraFilters,
 }: {
-  states?: { id: string; name: string; color: string }[] | undefined
+  states?: Pick<VehicleState, 'id' | 'name' | 'color'>[] | undefined
   placeholder?: string | undefined
   extraFilters?: ExtraFilter[] | undefined
 }) {

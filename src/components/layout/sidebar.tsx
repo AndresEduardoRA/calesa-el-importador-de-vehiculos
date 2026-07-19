@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
 import { cn, roleLabel } from '@/lib/utils'
-import type { Profile, UserRole } from '@/types/database'
+import type { LayoutShellProps } from '@/components/layout/types'
 import Image from 'next/image'
 import { Plus } from 'lucide-react'
 import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
@@ -15,12 +15,7 @@ export function Sidebar({
   perspective,
   allowed,
   live,
-}: {
-  profile: Profile
-  perspective: UserRole
-  allowed: UserRole[]
-  live: boolean
-}) {
+}: LayoutShellProps) {
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
 

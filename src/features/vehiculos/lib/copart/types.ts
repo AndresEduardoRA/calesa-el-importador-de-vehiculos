@@ -4,7 +4,7 @@
  * solo módulo.
  */
 
-export type CopartScrapedData = {
+export interface CopartScrapedData {
   lot?: string
   name?: string
   year?: number
@@ -38,7 +38,7 @@ export type CopartScrapedData = {
   body_style?: string
 }
 
-export type ScrapeResult = {
+export interface ScrapeResult {
   data?: CopartScrapedData
   error?: string
   /** true when vehicle info loaded but images failed to fetch */

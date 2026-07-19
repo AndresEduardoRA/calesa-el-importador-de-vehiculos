@@ -216,7 +216,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
 }
 
 /** Vínculos/clasificación de la cotización, además de los montos calculados. */
-export type QuoteLinks = {
+export interface QuoteLinks {
   vehicle_id?: string | null
   lead_id?: string | null
   vehicle_type?: string | null

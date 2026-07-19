@@ -5,10 +5,16 @@
 import type { VehicleFollowUp } from '@/types/database'
 
 /** Resultado estándar de las server actions de vehículos (`{ ok?, error? }`). */
-export type ActionResult = { ok?: boolean; error?: string }
+export interface ActionResult {
+  ok?: boolean
+  error?: string
+}
 
 /** Resumen de reservas por vehículo para las insignias de la tarjeta. */
-export type ResSummary = { pending: number; has_confirmed: boolean }
+export interface ResSummary {
+  pending: number
+  has_confirmed: boolean
+}
 
 /** Preview de una nota de seguimiento en el drawer de la lista de vehículos. */
 export type VehicleFollowUpPreview = Pick<

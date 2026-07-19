@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getLeadPhones } from '@/features/leads/queries/lead-phones'
 import type { LeadSafe, LeadPhones } from '@/types/database'
 
-export type LeadForEdit = {
+export interface LeadForEdit {
   lead: LeadSafe
   phones: LeadPhones['aux']
   primaryPhone: string | null

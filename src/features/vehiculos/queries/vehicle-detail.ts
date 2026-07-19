@@ -28,7 +28,7 @@ export type QuoteHistoryRow = Pick<
   creator: { full_name: string } | { full_name: string }[] | null
 }
 
-export type VehicleDetailData = {
+export interface VehicleDetailData {
   vehicle: Vehicle
   allStates: VehicleState[]
   currentState: VehicleState | null

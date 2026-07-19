@@ -11,7 +11,7 @@ export const QUOTE_CATEGORIES: Record<string, string> = {
   usa_chile: 'COTIZACIÓN VEHÍCULOS EEUU - CHILE',
 }
 
-export type QuoteBuildParams = {
+export interface QuoteBuildParams {
   quoteId: string
   date: string
   vehicleType: string | undefined

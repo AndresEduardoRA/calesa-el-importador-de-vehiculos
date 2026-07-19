@@ -18,7 +18,7 @@ import type {
   PipelineTransition,
 } from '@/types/database'
 
-export type GetLeadDetailParams = {
+export interface GetLeadDetailParams {
   id: string
   profileId: string
   role: string

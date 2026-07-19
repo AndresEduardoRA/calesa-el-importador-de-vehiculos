@@ -20,10 +20,9 @@ import {
   updateMyHelpLink,
   deleteMyHelpLink,
   setGlobalLinkHidden,
+  type ActionResult,
 } from '@/lib/layout/help-link-actions'
 import type { HelpLink } from '@/types/database'
-
-type ActionResult = { ok?: boolean; error?: string }
 
 /**
  * Botón Ayuda del topbar + modal de links. Disponible en todas las

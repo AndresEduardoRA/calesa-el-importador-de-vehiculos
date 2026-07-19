@@ -11,14 +11,14 @@ import type {
 
 export const VEHICLES_LIST_PAGE_SIZE = 20
 
-export type VehiclesListParams = {
+export interface VehiclesListParams {
   q?: string | undefined
   estado?: string | undefined
   subasta?: string | undefined
   page: number
 }
 
-export type VehiclesListData = {
+export interface VehiclesListData {
   list: Vehicle[]
   total: number
   states: VehicleState[] | null
@@ -110,7 +110,11 @@ export async function getVehiclesListData({
   const total = count ?? 0
 
   // ── Creator profiles ───────────────────────────────────────────────────────
-  type ProfileRow = { id: string; full_name: string; handle: string | null }
+  interface ProfileRow {
+    id: string
+    full_name: string
+    handle: string | null
+  }
   const creatorIds = [...new Set(list.map((v) => v.created_by))]
   const creatorsByVehicle = new Map<string, string>()
 

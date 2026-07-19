@@ -16,7 +16,7 @@ import {
 } from '../../../components/ui/country-dial-code-select'
 import { LEAD_ORIGIN_OPTIONS } from '@/features/leads/lib/lead-origin'
 
-type AuxPhone = {
+interface AuxPhone {
   id?: string
   local: string
   label: string
@@ -24,7 +24,7 @@ type AuxPhone = {
   country: CountryItem
 }
 
-type LeadInitial = {
+interface LeadInitial {
   full_name?: string
   primary_phone?: string | null
   type?: LeadType

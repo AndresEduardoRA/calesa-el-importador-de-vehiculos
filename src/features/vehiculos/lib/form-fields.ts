@@ -24,7 +24,7 @@ export type VehicleFieldName =
   | 'primary_damage'
   | 'secondary_damage'
 
-export type VehicleFieldDescriptor = {
+export interface VehicleFieldDescriptor {
   name: VehicleFieldName
   label: string
   kind: 'text' | 'number' | 'select'

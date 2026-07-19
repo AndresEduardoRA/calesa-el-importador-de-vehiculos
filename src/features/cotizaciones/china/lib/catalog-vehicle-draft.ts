@@ -1,8 +1,11 @@
 import type { CatalogVehicle, CatalogFuelType } from '@/types/database'
 
-export type CustomField = { key: string; value: string }
+export interface CustomField {
+  key: string
+  value: string
+}
 
-export type VehicleDraft = {
+export interface VehicleDraft {
   category_id: string
   description: string
   model: string

@@ -17,7 +17,7 @@ import type {
 
 export const LEADS_LIST_PAGE_SIZE = 20
 
-export type LeadsListFilters = {
+export interface LeadsListFilters {
   q?: string | undefined
   tipo?: string | undefined
   origen?: string | undefined
@@ -28,7 +28,7 @@ export type LeadsListFilters = {
   isAdmin: boolean
 }
 
-export type LeadsListResult = {
+export interface LeadsListResult {
   leads: LeadSafe[]
   total: number
   oppCountMap: Map<string, number>

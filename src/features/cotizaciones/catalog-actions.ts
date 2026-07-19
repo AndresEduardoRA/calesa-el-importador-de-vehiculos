@@ -42,7 +42,7 @@ async function cleanupOrphanCatalogObjects(
 
 // ── Categorías ──────────────────────────────────────────────────────────────
 
-type CategoryPayload = {
+interface CategoryPayload {
   name: string
   description?: string | null
   sort_order?: number
@@ -110,7 +110,7 @@ export async function deleteCategory(id: string) {
 
 // ── Vehículos ────────────────────────────────────────────────────────────────
 
-type VehiclePayload = {
+interface VehiclePayload {
   category_id: string
   description: string
   model?: string | null

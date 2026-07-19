@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Modal } from '@/components/ui/modal'
 
-type ConfirmOptions = {
+interface ConfirmOptions {
   title?: string
   confirmLabel?: string
   cancelLabel?: string
@@ -58,10 +58,7 @@ export function useConfirm() {
   return { confirm, dialog }
 }
 
-type PromptOptions = {
-  title?: string
-  confirmLabel?: string
-  cancelLabel?: string
+interface PromptOptions extends ConfirmOptions {
   placeholder?: string
 }
 

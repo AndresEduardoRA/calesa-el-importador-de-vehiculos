@@ -9,7 +9,7 @@ import type {
   Vehicle,
 } from '@/types/database'
 
-export type NewQuoteData = {
+export interface NewQuoteData {
   settings: AppSettings | null
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   leads: Pick<LeadSafe, 'id' | 'full_name'>[]

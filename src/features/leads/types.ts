@@ -1,7 +1,10 @@
 import type { FollowUp, Opportunity, Pipeline, Quote } from '@/types/database'
 
 /** Resultado estándar de las server actions de leads. */
-export type ActionResult = { ok?: boolean; error?: string }
+export interface ActionResult {
+  ok?: boolean
+  error?: string
+}
 
 /** Seguimiento resumido para el drawer de la lista de leads. */
 export type LeadFollowUpPreview = Pick<

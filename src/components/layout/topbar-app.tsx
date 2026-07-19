@@ -10,7 +10,8 @@ import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
 import { LiveToggle } from '@/features/live/components/live-toggle'
 import { HelpButton } from '@/components/layout/help-modal'
 import { cn, roleLabel } from '@/lib/utils'
-import type { HelpLink, Profile, UserRole } from '@/types/database'
+import type { HelpLink } from '@/types/database'
+import type { LayoutShellProps } from '@/components/layout/types'
 import Image from 'next/image'
 import { ThemeToggle } from './theme-toggle'
 import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
@@ -22,11 +23,7 @@ export function TopbarApp({
   live,
   helpLinks,
   hiddenLinkIds,
-}: {
-  profile: Profile
-  perspective: UserRole
-  allowed: UserRole[]
-  live: boolean
+}: LayoutShellProps & {
   helpLinks: HelpLink[]
   hiddenLinkIds: string[]
 }) {

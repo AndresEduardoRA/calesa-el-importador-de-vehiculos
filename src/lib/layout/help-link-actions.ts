@@ -7,7 +7,10 @@
 
 import { createClient } from '@/lib/supabase/server'
 
-type ActionResult = { ok?: boolean; error?: string }
+export interface ActionResult {
+  ok?: boolean
+  error?: string
+}
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
