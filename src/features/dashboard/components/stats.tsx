@@ -1,31 +1,12 @@
-import Link from "next/link";
-import { Car, Users, Bell, Gavel } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { Card } from "@/components/ui/ui";
+import Link from 'next/link'
+import { Car, Users, Bell, Gavel } from 'lucide-react'
+import { Card } from '@/components/ui/ui'
+import { getDashboardStatsData } from '@/features/dashboard/queries/stats'
 
 /** Los 4 contadores del tope del dashboard — iguales para todas las perspectivas. */
 export async function DashboardStats({ profileId }: { profileId: string }) {
-  const supabase = await createClient();
-
-  const [vehiclesCount, leadsCount, auctionsCount, unreadCount] =
-    await Promise.all([
-      supabase
-        .from("vehicles")
-        .select("*", { count: "exact", head: true })
-        .is("deleted_at", null),
-      supabase.from("leads_safe").select("*", { count: "exact", head: true }),
-      supabase
-        .from("vehicles")
-        .select("*", { count: "exact", head: true })
-        .is("deleted_at", null)
-        .not("auction_end_at", "is", null)
-        .gt("auction_end_at", new Date().toISOString()),
-      supabase
-        .from("notifications")
-        .select("*", { count: "exact", head: true })
-        .eq("recipient_id", profileId)
-        .eq("is_read", false),
-    ]);
+  const { vehiclesCount, leadsCount, auctionsCount, unreadCount } =
+    await getDashboardStatsData(profileId)
 
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -33,29 +14,29 @@ export async function DashboardStats({ profileId }: { profileId: string }) {
         href="/vehiculos"
         icon={<Car size={16} />}
         label="Vehículos"
-        value={vehiclesCount.count ?? 0}
+        value={vehiclesCount}
       />
       <StatLink
         href="/leads"
         icon={<Users size={16} />}
         label="Leads accesibles"
-        value={leadsCount.count ?? 0}
+        value={leadsCount}
       />
       <StatLink
         href="/vehiculos?subasta=activa"
         icon={<Gavel size={16} />}
         label="Subastas activas"
-        value={auctionsCount.count ?? 0}
+        value={auctionsCount}
         accent
       />
       <StatLink
         href="/notificaciones"
         icon={<Bell size={16} />}
         label="Sin leer"
-        value={unreadCount.count ?? 0}
+        value={unreadCount}
       />
     </div>
-  );
+  )
 }
 
 function StatLink({
@@ -65,11 +46,11 @@ function StatLink({
   value,
   accent,
 }: {
-  href: string;
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  accent?: boolean;
+  href: string
+  icon: React.ReactNode
+  label: string
+  value: number
+  accent?: boolean
 }) {
   return (
     <Link href={href} className="group">
@@ -81,11 +62,11 @@ function StatLink({
           </span>
         </div>
         <p
-          className={`tabular mt-3 text-3xl font-semibold leading-none ${accent ? "text-(--color-copper)" : ""}`}
+          className={`tabular mt-3 text-3xl font-semibold leading-none ${accent ? 'text-(--color-copper)' : ''}`}
         >
           {value}
         </p>
       </Card>
     </Link>
-  );
+  )
 }

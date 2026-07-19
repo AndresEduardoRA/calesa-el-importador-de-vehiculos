@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { getVehicleCountsByState } from '@/features/dashboard/queries/state-distribution'
 
 /** Barras "Inventario por estado" — usada por las perspectivas admin y owner. */
 export async function StateDistribution({
@@ -6,17 +6,7 @@ export async function StateDistribution({
 }: {
   states: { id: string; name: string; color: string }[]
 }) {
-  const supabase = await createClient()
-  const counts = await Promise.all(
-    states.map(async (s) => {
-      const { count } = await supabase
-        .from('vehicles')
-        .select('*', { count: 'exact', head: true })
-        .is('deleted_at', null)
-        .eq('current_state_id', s.id)
-      return { state: s, count: count ?? 0 }
-    }),
-  )
+  const counts = await getVehicleCountsByState(states)
   const total = counts.reduce((a, b) => a + b.count, 0) || 1
   const active = counts.filter((c) => c.count > 0)
 

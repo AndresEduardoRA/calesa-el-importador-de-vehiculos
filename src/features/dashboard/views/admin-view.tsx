@@ -1,40 +1,17 @@
-import { createClient } from "@/lib/supabase/server";
-import { Card } from "@/components/ui/ui";
-import { DollarInputs } from "@/features/configuracion/components/subs/dollar-inputs";
-import { ConfiguracionModal } from "@/features/configuracion/components/subs/configuracion-modal";
-import { ConfiguracionPanel } from "@/features/configuracion/components/configuracion-panel";
-import PortsMap from "@/features/configuracion/components/ports-map";
-import type { AppSettings, Port, FollowUp, Profile } from "@/types/database";
-import { RemindersCard } from "../components/reminders-card";
-import { StateDistribution } from "../components/state-distribution";
+import { Card } from '@/components/ui/ui'
+import { DollarInputs } from '@/features/configuracion/components/subs/dollar-inputs'
+import { ConfiguracionModal } from '@/features/configuracion/components/subs/configuracion-modal'
+import { ConfiguracionPanel } from '@/features/configuracion/components/configuracion-panel'
+import PortsMap from '@/features/configuracion/components/ports-map'
+import type { Profile } from '@/types/database'
+import { RemindersCard } from '../components/reminders-card'
+import { StateDistribution } from '../components/state-distribution'
+import { getAdminDashboardData } from '../queries/admin-dashboard'
 
 /** Perspectiva ADMIN: mapa de puertos, recordatorios, dólar, inventario, config. */
 export async function AdminDashboard({ profile }: { profile: Profile }) {
-  const supabase = await createClient();
-
-  const [statesRes, remindersRes, settingsRes, portsRes] = await Promise.all([
-    supabase.from("vehicle_states").select("*").order("sort_order"),
-    supabase
-      .from("follow_ups")
-      .select("*")
-      .eq("advisor_id", profile.id)
-      .eq("is_reminder", true)
-      .eq("status", "pending")
-      .is("deleted_at", null)
-      .order("reminder_at", { ascending: true })
-      .limit(5),
-    supabase
-      .from("app_settings")
-      .select("quote_official_dollar, quote_blue_dollar, quote_exchange_mode")
-      .eq("id", 1)
-      .maybeSingle<AppSettings>(),
-    supabase.from("ports").select("*").order("name").returns<Port[]>(),
-  ]);
-
-  const states = statesRes.data ?? [];
-  const myReminders = (remindersRes.data ?? []) as FollowUp[];
-  const settings = settingsRes.data;
-  const adminPorts = portsRes.data ?? [];
+  const { states, myReminders, settings, adminPorts } =
+    await getAdminDashboardData(profile.id)
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -57,9 +34,7 @@ export async function AdminDashboard({ profile }: { profile: Profile }) {
               initialBlue={settings.quote_blue_dollar}
               exchangeMode={
                 (settings.quote_exchange_mode as
-                  | "official"
-                  | "blue"
-                  | "both") ?? "both"
+                  'official' | 'blue' | 'both') ?? 'both'
               }
             />
           ) : (
@@ -81,5 +56,5 @@ export async function AdminDashboard({ profile }: { profile: Profile }) {
         </Card>
       </div>
     </div>
-  );
+  )
 }
