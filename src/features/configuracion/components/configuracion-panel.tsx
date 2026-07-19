@@ -1,96 +1,53 @@
-import { createClient } from '@/lib/supabase/server'
 import { Card } from '@/components/ui/ui'
-import {
-  SettingsForm,
-  StatesManager,
-  TaxVehicleTypesManager,
-  TaxIceBracketsManager,
-  TransportRoutesManager,
-  HelpLinksManager,
-} from '@/features/configuracion/components/subs/settings-parts'
+import { SettingsForm } from '@/features/configuracion/components/subs/settings/settings-form'
+import { StatesManager } from '@/features/configuracion/components/subs/settings/states-manager'
+import { TaxVehicleTypesManager } from '@/features/configuracion/components/subs/settings/tax-vehicle-types-manager'
+import { TaxIceBracketsManager } from '@/features/configuracion/components/subs/settings/tax-ice-brackets-manager'
+import { TransportRoutesManager } from '@/features/configuracion/components/subs/settings/transport-routes-manager'
+import { HelpLinksManager } from '@/features/configuracion/components/subs/settings/help-links-manager'
 import {
   updateSettings,
   updateQuoteConstants,
+} from '@/features/configuracion/actions/settings-actions'
+import {
   createState,
   addTransition,
   removeTransition,
+} from '@/features/configuracion/actions/vehicle-state-actions'
+import {
   createTaxVehicleType,
   updateTaxVehicleType,
   deleteTaxVehicleType,
   createTaxIceBracket,
   updateTaxIceBracket,
   deleteTaxIceBracket,
+} from '@/features/configuracion/actions/tax-actions'
+import {
   updateTransportRoute,
   createTransportRate,
   updateTransportRate,
   deleteTransportRate,
+} from '@/features/configuracion/actions/transport-actions'
+import {
   createGlobalHelpLink,
   updateGlobalHelpLink,
   deleteGlobalHelpLink,
-} from '@/features/configuracion/actions/actions'
-import type {
-  AppSettings,
-  HelpLink,
-  UserRole,
-  VehicleState,
-  VehicleStateTransition,
-  TaxVehicleType,
-  TaxIceBracket,
-  TransportRoute,
-  TransportRate,
-} from '@/types/database'
+} from '@/features/configuracion/actions/help-links-actions'
+import { getConfiguracionPanelData } from '@/features/configuracion/queries/configuracion-panel'
+import type { UserRole } from '@/types/database'
 
 export async function ConfiguracionPanel({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
-  const supabase = await createClient()
 
-  const [
-    { data: settings },
-    { data: vStates },
-    { data: vTrans },
-    { data: taxVehicleTypes },
-    { data: taxIceBrackets },
-    { data: transportRoutesRaw },
-    { data: helpLinks },
-  ] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle<AppSettings>(),
-    supabase
-      .from('vehicle_states')
-      .select('*')
-      .order('sort_order')
-      .returns<VehicleState[]>(),
-    supabase
-      .from('vehicle_state_transitions')
-      .select('*')
-      .returns<VehicleStateTransition[]>(),
-    supabase
-      .from('tax_vehicle_types')
-      .select('*')
-      .order('sort_order')
-      .returns<TaxVehicleType[]>(),
-    supabase
-      .from('tax_ice_brackets')
-      .select('*')
-      .order('sort_order')
-      .returns<TaxIceBracket[]>(),
-    supabase
-      .from('transport_routes')
-      .select('*, rates:transport_rates(*)')
-      .order('sort_order')
-      .order('sort_order', { referencedTable: 'transport_rates' })
-      .returns<(TransportRoute & { rates: TransportRate[] })[]>(),
-    supabase
-      .from('help_links')
-      .select('*')
-      .is('owner_id', null)
-      .order('sort_order')
-      .returns<HelpLink[]>(),
-  ])
-  const transportRoutes = transportRoutesRaw ?? []
+  const {
+    settings,
+    vStates,
+    vTrans,
+    taxVehicleTypes,
+    taxIceBrackets,
+    transportRoutes,
+    helpLinks,
+  } = await getConfiguracionPanelData()
 
   return (
     <div className="space-y-8">
@@ -117,8 +74,8 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
           <div className="grid gap-6 lg:grid-cols-2">
             <StatesManager
               label="Estados de vehículo"
-              states={vStates ?? []}
-              transitions={vTrans ?? []}
+              states={vStates}
+              transitions={vTrans}
               onCreate={createState.bind(null)}
               onAddTransition={addTransition.bind(null, 'vehicle')}
               onRemoveTransition={removeTransition.bind(null, 'vehicle')}
@@ -131,13 +88,13 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
         <h2 className="kicker">Ayudas del cotizador</h2>
         <div className="grid gap-6 lg:grid-cols-2">
           <TaxVehicleTypesManager
-            rows={taxVehicleTypes ?? []}
+            rows={taxVehicleTypes}
             onCreate={createTaxVehicleType}
             onUpdate={updateTaxVehicleType}
             onDelete={deleteTaxVehicleType}
           />
           <TaxIceBracketsManager
-            rows={taxIceBrackets ?? []}
+            rows={taxIceBrackets}
             onCreate={createTaxIceBracket}
             onUpdate={updateTaxIceBracket}
             onDelete={deleteTaxIceBracket}
@@ -155,7 +112,7 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
       <section className="space-y-4">
         <h2 className="kicker">Links de ayuda</h2>
         <HelpLinksManager
-          rows={helpLinks ?? []}
+          rows={helpLinks}
           onCreate={createGlobalHelpLink}
           onUpdate={updateGlobalHelpLink}
           onDelete={deleteGlobalHelpLink}

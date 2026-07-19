@@ -1,11 +1,11 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { Settings } from "lucide-react";
-import { Modal } from "@/components/ui/modal";
+import { useState } from 'react'
+import { Settings } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
 
 export function ConfiguracionModal({ panel }: { panel: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false)
 
   return (
     <>
@@ -28,5 +28,5 @@ export function ConfiguracionModal({ panel }: { panel: React.ReactNode }) {
         {panel}
       </Modal>
     </>
-  );
+  )
 }
