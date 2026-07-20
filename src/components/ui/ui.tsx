@@ -25,12 +25,12 @@ export function PageHeader({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-line)] pb-5">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        {kicker && <p className="kicker mb-1.5">{kicker}</p>}
+        {kicker && <p className="kicker mb-2">{kicker}</p>}
         <h1 className="text-3xl font-bold leading-none">{title}</h1>
         {subtitle && (
-          <p className="mt-2 max-w-2xl text-sm text-[var(--color-ink-soft)]">
+          <p className="mt-3 max-w-2xl text-sm text-[var(--color-ink-soft)]">
             {subtitle}
           </p>
         )}
