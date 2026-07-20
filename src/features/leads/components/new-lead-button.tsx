@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { createLead } from '@/features/leads/actions'
@@ -11,6 +13,7 @@ export function NewLeadButton({
 }: {
   className?: string
 }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
 
   return (
@@ -25,7 +28,17 @@ export function NewLeadButton({
         title="Nuevo lead"
         size="lg"
       >
-        <LeadForm action={createLead} mode="create" />
+        <LeadForm
+          action={createLead}
+          mode="create"
+          onSuccess={(id) => {
+            toast.success('Lead creado')
+            setOpen(false)
+            if (id) {
+              router.push(`/leads/${id}`)
+            }
+          }}
+        />
       </Modal>
     </>
   )

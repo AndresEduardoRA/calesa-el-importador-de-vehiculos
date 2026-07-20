@@ -1,0 +1,165 @@
+'use client'
+
+import { Loader2 } from 'lucide-react'
+import { Field } from '@/components/ui/ui'
+import { cn } from '@/lib/utils'
+import { CountryDialCodeSelect } from '@/components/ui/country-dial-code-select'
+import { AuxPhones } from './aux-phones'
+import type { UseLeadFormReturn } from './use-lead-form'
+
+export function ContactStep({
+  form,
+  active,
+}: {
+  form: UseLeadFormReturn
+  active: boolean
+}) {
+  const {
+    mode,
+    isCreator,
+    attemptedSubmit,
+    nameValid,
+    phoneValid,
+    fullName,
+    setFullName,
+    createLocalPhone,
+    setCreateLocalPhone,
+    country,
+    setCountry,
+    editCountry,
+    setEditCountry,
+    editLocalPhone,
+    setEditLocalPhone,
+    checkingPhone,
+    phoneCheck,
+    phoneError,
+    duplicateCreator,
+  } = form
+
+  return (
+    <section
+      className={cn('space-y-3', !active && 'hidden')}
+      aria-hidden={!active}
+    >
+      <Field label="Nombre completo *">
+        <input
+          name="full_name"
+          className="input"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          placeholder="Ej. Juan Pérez"
+          autoFocus={mode === 'edit'}
+        />
+        {attemptedSubmit && !nameValid && (
+          <p className="mt-1 text-sm text-(--color-rust)">
+            El nombre es obligatorio.
+          </p>
+        )}
+      </Field>
+
+      {/* Teléfono principal */}
+      {mode === 'create' && (
+        <div>
+          <Field label="Teléfono principal *">
+            <div className="flex gap-2">
+              <CountryDialCodeSelect
+                value={country.code}
+                onChange={setCountry}
+                className="w-32 shrink-0"
+              />
+              <input
+                name="primary_phone_local"
+                type="tel"
+                className="input flex-1"
+                placeholder="7xxxxxxx"
+                value={createLocalPhone}
+                onChange={(e) => setCreateLocalPhone(e.target.value)}
+                autoFocus={mode === 'create'}
+              />
+            </div>
+          </Field>
+          {attemptedSubmit && !phoneValid && (
+            <p className="mt-1.5 text-sm text-(--color-rust)">
+              El teléfono es obligatorio.
+            </p>
+          )}
+          {checkingPhone && (
+            <p className="mt-1.5 flex items-center gap-1 text-xs text-(--color-ink-soft)">
+              <Loader2 size={12} className="animate-spin" /> Verificando…
+            </p>
+          )}
+          {!checkingPhone &&
+            phoneCheck?.available === false &&
+            phoneCheck.reason === 'duplicate' && (
+              <div className="mt-1.5 space-y-1">
+                <p className="text-sm text-(--color-rust)">
+                  Este número ya pertenece a{' '}
+                  <strong>{phoneCheck.existing_lead?.full_name}</strong> (
+                  {phoneCheck.existing_lead?.type === 'client'
+                    ? 'Cliente'
+                    : 'Prospecto'}
+                  ), registrado por {phoneCheck.creator?.full_name}.
+                </p>
+                {phoneCheck.is_mine && phoneCheck.existing_lead && (
+                  <a
+                    href={`/leads/${phoneCheck.existing_lead.id}`}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    Abrir lead
+                  </a>
+                )}
+              </div>
+            )}
+          {phoneError && (
+            <div className="mt-1.5 space-y-1">
+              <p className="text-sm text-(--color-rust)">{phoneError}</p>
+              {duplicateCreator && (
+                <p className="text-xs text-(--color-ink-soft)">
+                  Asesor: {duplicateCreator.full_name}
+                  {duplicateCreator.phone ? ` · ${duplicateCreator.phone}` : ''}
+                  {duplicateCreator.email ? ` · ${duplicateCreator.email}` : ''}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {mode === 'edit' && isCreator && (
+        <div>
+          <Field label="Teléfono principal">
+            <div className="flex gap-2">
+              <CountryDialCodeSelect
+                value={editCountry.code}
+                onChange={setEditCountry}
+                className="w-32 shrink-0"
+              />
+              <input
+                type="tel"
+                className="input flex-1"
+                value={editLocalPhone}
+                onChange={(e) => setEditLocalPhone(e.target.value)}
+                placeholder="71234567"
+              />
+            </div>
+          </Field>
+          {phoneError && (
+            <div className="mt-1.5 space-y-1">
+              <p className="text-sm text-(--color-rust)">{phoneError}</p>
+              {duplicateCreator && (
+                <p className="text-xs text-(--color-ink-soft)">
+                  Asesor: {duplicateCreator.full_name}
+                  {duplicateCreator.phone ? ` · ${duplicateCreator.phone}` : ''}
+                  {duplicateCreator.email ? ` · ${duplicateCreator.email}` : ''}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Teléfonos adicionales — secundarios, más discretos */}
+      <AuxPhones form={form} />
+    </section>
+  )
+}

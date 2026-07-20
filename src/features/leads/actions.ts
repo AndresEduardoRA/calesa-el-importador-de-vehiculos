@@ -95,7 +95,11 @@ async function syncAuxPhones(
 
 export async function createLead(
   formData: FormData,
-): Promise<{ error: string } | { duplicate: DuplicateLeadInfo } | void> {
+): Promise<
+  | { error: string }
+  | { duplicate: DuplicateLeadInfo }
+  | { ok: true; id: string }
+> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -159,7 +163,7 @@ export async function createLead(
   }
 
   revalidatePath('/leads')
-  redirect(`/leads/${leadId}`)
+  return { ok: true, id: leadId }
 }
 
 export async function updateLead(id: string, formData: FormData) {

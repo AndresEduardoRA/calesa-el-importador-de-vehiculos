@@ -19,12 +19,13 @@ leads/
 │   ├── lead-detail.ts               #   getLeadDetail (join lead + follow-ups + opps + interests + tags) → tipo LeadDetail
 │   ├── lead-phones.ts               #   getLeadPhones
 │   └── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
-├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (puros)
+├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts, lead-draft.ts (puros)
+├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
     ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
     ├── leads-list.tsx               # tabla del listado
-    ├── lead-form.tsx                # wizard de 2 pasos (contacto / detalles), alta y edición
+    ├── lead-form.tsx + lead-form/   # wizard de 2 pasos (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-step, aux-phones, details-step, step-tabs, pill, types
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
     ├── lead-detail/                 # 7 componentes interactivos ('use client') + index.ts (barrel)
@@ -51,25 +52,42 @@ delegan en `queries/`. Alta y edición ya no son rutas propias: son modales
   `edit-lead-button.tsx`, reutilizando el `lead`/`leadPhones` ya cargados por
   `getLeadDetail` (no hay query de edición aparte).
 
-`createLead` redirige server-side a `/leads/{id}` en éxito (el modal de alta
-no necesita `onSuccess`). `updateLead` no redirige — `edit-lead-button.tsx`
-pasa `onSuccess` a `lead-form.tsx` para cerrar el modal + `toast.success` +
-`router.refresh()` (mismo patrón dual que el resto del proyecto). Los
-follow-ups y oportunidades del detalle se editan inline sin salir de la
-página.
+`createLead` devuelve `{ ok, id }` en éxito (ya no hace `redirect` server-side):
+`new-lead-button.tsx` pasa `onSuccess(id)` a `lead-form.tsx` para limpiar el
+borrador, cerrar el modal, `toast.success` y `router.push(/leads/{id})`.
+`updateLead` devuelve `{ ok }` — `edit-lead-button.tsx` pasa `onSuccess` para
+cerrar el modal + `toast.success` + `router.refresh()` (mismo patrón dual que el
+resto del proyecto). Los follow-ups y oportunidades del detalle se editan inline
+sin salir de la página.
+
+### Borrador al crear (exclusivo de crear)
+
+Todo el estado del formulario vive en el hook `use-lead-form.ts` como un único
+objeto controlado. En **modo crear** ese estado se persiste con write-through en
+`lead-draft-store.ts` (Zustand + `persist` sobre **sessionStorage**, clave
+`lead-create-draft`) en cada cambio, incluido el paso actual. Al reabrir el modal
+de alta el hook rehidrata desde el store (init lazy); tras crear con éxito el
+store se limpia. El botón **"Descartar borrador"** (visible solo si hay contenido)
+llama `discardDraft()` y resetea todo. El **modo editar nunca lee ni escribe** el
+store: se inicializa desde `initial`/`initialPhones` y al cerrar sin guardar
+descarta los cambios (el `Modal` desmonta el formulario). Así ninguna secuencia
+crear↔editar filtra datos entre modos.
 
 ## Componentes/hooks principales
 
-- **`lead-form.tsx`** — wizard de 2 pasos con navegación libre (tabs
-  clicables, botones Anterior/Siguiente; ningún paso bloquea el acceso a
-  otro). Solo el paso 1 (Contacto) tiene campos obligatorios (nombre +
-  teléfono principal en alta); el guardado funciona desde cualquier paso. El
-  teléfono principal se muestra en una tarjeta destacada (acento copper) y los
-  teléfonos adicionales en una tarjeta secundaria más discreta, para
-  diferenciarlos visualmente. Paso 2 (Detalles) junta clasificación (tipo,
-  origen, estado inicial) y datos personales; tipo/origen/género usan pills en
-  vez de `<select>` nativo (origen reutiliza icon/color de
-  `lib/lead-origin.ts`).
+- **`lead-form.tsx` + `lead-form/`** — wizard de 2 pasos con navegación libre
+  (tabs clicables, botones Anterior/Siguiente; ningún paso bloquea el acceso a
+  otro). El entry es delgado: llama al hook `use-lead-form.ts` (único dueño de
+  todo el estado, validación, chequeo de duplicado, submit y borrador) y reparte
+  props a hijos presentacionales (`contact-step`, `aux-phones`, `details-step`,
+  `step-tabs`, `pill`; tipos en `types.ts`). Solo el paso 1 (Contacto) tiene
+  campos obligatorios (nombre + teléfono principal en alta); el guardado funciona
+  desde cualquier paso. El teléfono principal se muestra en una tarjeta destacada
+  (acento copper) y los adicionales en una tarjeta secundaria más discreta. Paso
+  2 (Detalles) junta clasificación (tipo, origen, estado inicial) y datos
+  personales; tipo/origen/género usan pills en vez de `<select>` nativo (origen
+  reutiliza icon/color de `lib/lead-origin.ts`). En modo crear el estado se
+  persiste como borrador (ver "Borrador al crear").
 - **`lead-detail/opportunities-panel.tsx`** — crea oportunidades y cambia su
   etapa (`createOpportunity`/`changeOpportunityState` vía RPC
   `change_opportunity_stage`); comparte la lógica `getTargets` con
@@ -101,7 +119,9 @@ página.
 ## Puntos de extensión
 
 - **Nuevo campo del lead**: columna en `leads` (BD) → `pnpm gen:types` →
-  `lead-form.tsx` + `actions.ts` (`createLead`/`updateLead`) →
+  `lead-form/use-lead-form.ts` (estado + submit) + `lead-form/contact-step.tsx`
+  o `details-step.tsx` (input) + `lib/lead-draft.ts` (si debe persistirse en el
+  borrador de crear) + `actions.ts` (`createLead`/`updateLead`) →
   `lead-detail-sections/lead-info-card.tsx`.
 - **Nuevo tipo de follow-up**: enum en BD → `lib/follow-up-format.tsx`
   (`FOLLOW_UP_ICON`) → `lead-detail/add-follow-up.tsx`.
