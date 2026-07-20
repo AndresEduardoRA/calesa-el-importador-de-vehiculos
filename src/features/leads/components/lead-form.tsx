@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Plus, X } from 'lucide-react'
+import { AlertCircle, Check, Loader2, Plus, X } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
+import { cn } from '@/lib/utils'
 import type { LeadPhone, LeadType } from '@/types/database'
 import {
   checkLeadPhone,
@@ -37,6 +38,15 @@ interface LeadInitial {
   origin?: string | null
 }
 
+type Step = 1 | 2 | 3
+type StepStatus = 'idle' | 'dirty' | 'ok' | 'error'
+
+const STEPS: { id: Step; label: string }[] = [
+  { id: 1, label: 'Contacto' },
+  { id: 2, label: 'Calificación' },
+  { id: 3, label: 'Datos personales' },
+]
+
 export function LeadForm({
   action,
   states,
@@ -67,9 +77,13 @@ export function LeadForm({
   isCreator?: boolean
   mode: 'create' | 'edit'
 }) {
+  const [step, setStep] = useState<Step>(1)
+  const [dirtySteps, setDirtySteps] = useState<Set<Step>>(new Set())
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [phoneError, setPhoneError] = useState<string | null>(null)
+  const [fullName, setFullName] = useState(initial?.full_name ?? '')
   const [createLocalPhone, setCreateLocalPhone] = useState('')
   const [phoneCheck, setPhoneCheck] = useState<CheckLeadPhoneResult | null>(
     null,
@@ -104,6 +118,24 @@ export function LeadForm({
   )
 
   const isClient = initial?.type === 'client'
+
+  const nameValid = fullName.trim() !== ''
+  const phoneValid = mode === 'edit' || createLocalPhone.trim() !== ''
+  const step1Valid = nameValid && phoneValid
+
+  function markDirty(s: Step) {
+    setDirtySteps((prev) => (prev.has(s) ? prev : new Set(prev).add(s)))
+  }
+
+  function stepStatus(s: Step): StepStatus {
+    if (s === 1) {
+      if (attemptedSubmit && !step1Valid) {
+        return 'error'
+      }
+      return step1Valid ? 'ok' : 'idle'
+    }
+    return dirtySteps.has(s) ? 'dirty' : 'idle'
+  }
 
   function addPhone() {
     setAuxPhones((prev) => [
@@ -186,13 +218,20 @@ export function LeadForm({
 
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
+    setAttemptedSubmit(true)
     setError(null)
     setPhoneError(null)
     setDuplicateCreator(null)
     setTypeError(null)
 
+    if (!step1Valid) {
+      setStep(1)
+      return
+    }
+
     if (mode === 'edit' && isClient && type === 'prospect') {
       setTypeError('No puede revertir un cliente a prospecto.')
+      setStep(2)
       return
     }
 
@@ -229,27 +268,35 @@ export function LeadForm({
     if (res && 'duplicate' in res) {
       setPhoneError(res.duplicate.message)
       setDuplicateCreator(res.duplicate.creator)
+      setStep(1)
     } else if (res && 'error' in res && res.error) {
       setError(res.error)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-8">
-      {/* Datos de contacto */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
-          Contacto
-        </h3>
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <StepTabs current={step} onSelect={setStep} status={stepStatus} />
+
+      {/* Paso 1 — Contacto */}
+      <section
+        className={cn('space-y-4', step !== 1 && 'hidden')}
+        aria-hidden={step !== 1}
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nombre completo *">
             <input
               name="full_name"
-              required
               className="input"
-              defaultValue={initial?.full_name ?? ''}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               placeholder="Ej. Juan Pérez"
             />
+            {attemptedSubmit && !nameValid && (
+              <p className="mt-1 text-sm text-(--color-rust)">
+                El nombre es obligatorio.
+              </p>
+            )}
           </Field>
 
           {mode === 'create' && (
@@ -263,7 +310,6 @@ export function LeadForm({
                   />
                   <input
                     name="primary_phone_local"
-                    required
                     type="tel"
                     className="input flex-1"
                     placeholder="7xxxxxxx"
@@ -272,6 +318,11 @@ export function LeadForm({
                   />
                 </div>
               </Field>
+              {attemptedSubmit && !phoneValid && (
+                <p className="mt-1.5 text-sm text-(--color-rust)">
+                  El teléfono es obligatorio.
+                </p>
+              )}
               {checkingPhone && (
                 <p className="mt-1.5 flex items-center gap-1 text-xs text-(--color-ink-soft)">
                   <Loader2 size={12} className="animate-spin" /> Verificando…
@@ -406,11 +457,12 @@ export function LeadForm({
         </div>
       </section>
 
-      {/* Clasificación */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
-          Clasificación
-        </h3>
+      {/* Paso 2 — Calificación */}
+      <section
+        className={cn('space-y-4', step !== 2 && 'hidden')}
+        aria-hidden={step !== 2}
+        onChange={() => markDirty(2)}
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Field label="Tipo">
@@ -472,11 +524,12 @@ export function LeadForm({
         </div>
       </section>
 
-      {/* Datos personales */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
-          Datos personales
-        </h3>
+      {/* Paso 3 — Datos personales + nota */}
+      <section
+        className={cn('space-y-6', step !== 3 && 'hidden')}
+        aria-hidden={step !== 3}
+        onChange={() => markDirty(3)}
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Edad">
             <input
@@ -530,20 +583,16 @@ export function LeadForm({
             </Field>
           </div>
         </div>
-      </section>
 
-      {/* Notas */}
-      <section className="space-y-4">
-        <h3 className="text-sm font-semibold text-(--color-ink-soft) uppercase tracking-wide">
-          Notas
-        </h3>
-        <textarea
-          name="notes"
-          rows={4}
-          className="textarea w-full"
-          defaultValue={initial?.notes ?? ''}
-          placeholder="Observaciones, intereses, referencias…"
-        />
+        <Field label="Notas">
+          <textarea
+            name="notes"
+            rows={4}
+            className="textarea w-full"
+            defaultValue={initial?.notes ?? ''}
+            placeholder="Observaciones, intereses, referencias…"
+          />
+        </Field>
       </section>
 
       {error && <p className="text-sm text-(--color-rust)">{error}</p>}
@@ -561,5 +610,83 @@ export function LeadForm({
         </button>
       </div>
     </form>
+  )
+}
+
+function StepTabs({
+  current,
+  onSelect,
+  status,
+}: {
+  current: Step
+  onSelect: (s: Step) => void
+  status: (s: Step) => StepStatus
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Pasos del formulario"
+      className="flex gap-2 overflow-x-auto pb-1"
+    >
+      {STEPS.map((s) => {
+        const isCurrent = s.id === current
+        const st = status(s.id)
+        return (
+          <button
+            key={s.id}
+            type="button"
+            role="tab"
+            aria-selected={isCurrent}
+            onClick={() => onSelect(s.id)}
+            className={cn(
+              'flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
+              isCurrent
+                ? 'border-(--color-copper) bg-(--color-copper-soft) text-(--color-copper-dark)'
+                : 'border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) hover:border-(--color-copper)',
+            )}
+          >
+            <StepBadge index={s.id} status={st} current={isCurrent} />
+            {s.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function StepBadge({
+  index,
+  status,
+  current,
+}: {
+  index: number
+  status: StepStatus
+  current: boolean
+}) {
+  if (status === 'error') {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-(--color-rust) text-white">
+        <AlertCircle size={12} />
+      </span>
+    )
+  }
+  if (status === 'ok' || status === 'dirty') {
+    return (
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-(--color-pine) text-white">
+        <Check size={12} />
+      </span>
+    )
+  }
+  return (
+    <span
+      className={cn(
+        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs',
+        current
+          ? 'border-(--color-copper) text-(--color-copper)'
+          : 'border-(--color-line-strong) text-(--color-ink-faint)',
+      )}
+    >
+      {index}
+    </span>
   )
 }

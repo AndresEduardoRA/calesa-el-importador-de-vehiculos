@@ -61,7 +61,7 @@ export function FilterBar({
         <div className="relative min-w-0 flex-1">
           <Search
             size={18}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--color-ink-faint)"
           />
           <input
             defaultValue={params.get('q') ?? ''}
@@ -129,7 +129,7 @@ export function FilterBar({
               }
               activeExtra.forEach(({ filter }) => setParam(filter.param, null))
             }}
-            className="px-1.5 text-xs font-medium text-ink-faint underline-offset-2 hover:text-(--color-copper) hover:underline"
+            className="px-1.5 text-xs font-medium text-(--color-ink-faint) underline-offset-2 hover:text-(--color-copper) hover:underline"
           >
             Limpiar todo
           </button>
