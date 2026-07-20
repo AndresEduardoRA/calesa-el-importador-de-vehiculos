@@ -20,6 +20,7 @@ export function Drawer({
   onClose,
   title,
   children,
+  footer,
   side = 'right',
   size = 'md',
 }: {
@@ -27,6 +28,7 @@ export function Drawer({
   onClose: () => void
   title: string
   children: React.ReactNode
+  footer?: React.ReactNode
   side?: DrawerSide
   size?: DrawerSize
 }) {
@@ -128,6 +130,11 @@ export function Drawer({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        {footer && (
+          <div className="shrink-0 border-t border-(--color-line) p-4">
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     document.body,

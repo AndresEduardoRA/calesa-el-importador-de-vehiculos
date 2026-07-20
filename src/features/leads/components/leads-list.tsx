@@ -2,20 +2,14 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import {
-  Phone,
-  PhoneOff,
-  MapPin,
-  Clock,
-  ExternalLink,
-  Copy,
-} from 'lucide-react'
+import { Phone, PhoneOff, Clock, ExternalLink, Copy } from 'lucide-react'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
 import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
 import { TagPill } from '@/components/ui/tag-pill'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
+import { GENDER_LABEL } from '@/features/leads/lib/gender-label'
 import type { LeadSafe, LeadTag, FollowUpType } from '@/types/database'
 import type {
   LeadFollowUpPreview,
@@ -141,58 +135,157 @@ export function LeadsListClient({
         title={selected?.full_name ?? 'Lead'}
         side="right"
         size="md"
+        footer={
+          selected && (
+            <Link
+              href={`/leads/${selected.id}`}
+              onClick={() => setSelected(null)}
+              className="btn btn-copper w-full justify-center gap-2"
+            >
+              <ExternalLink size={14} /> Ver detalles
+            </Link>
+          )
+        }
       >
         {selected && (
           <div className="space-y-6">
             {/* Contact */}
             <section>
               <p className="kicker mb-3">Contacto</p>
-              <div className="space-y-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-(--color-ink-soft)">Nombre</span>
+                  <span className="text-right font-medium">
+                    {selected.full_name}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-(--color-ink-soft)">Tipo</span>
                   <LeadTypeBadge type={selected.type} />
-                  <LeadOriginBadge origin={selected.origin} />
-                  {selectedTags.map((tag) => (
-                    <TagPill key={tag.id} tag={tag} className="px-2 py-0.5" />
-                  ))}
-                  {selected.creator_seq != null && (
-                    <span className="font-mono text-xs text-(--color-ink-faint)">
-                      #{selected.creator_seq}
+                </div>
+
+                {selected.origin && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-(--color-ink-soft)">Origen</span>
+                    <LeadOriginBadge origin={selected.origin} />
+                  </div>
+                )}
+
+                {selectedTags.length > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-(--color-ink-soft)">Etiquetas</span>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {selectedTags.map((tag) => (
+                        <TagPill
+                          key={tag.id}
+                          tag={tag}
+                          className="px-2 py-0.5"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selected.creator_seq != null && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-(--color-ink-soft)">Número</span>
+                    <span className="font-mono">
+                      {isAdmin && selected.created_by !== currentProfileId
+                        ? `${creatorNames.get(selected.created_by) ?? '—'} #${selected.creator_seq}`
+                        : `#${selected.creator_seq}`}
                     </span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <span className="text-(--color-ink-soft)">ID</span>
+                  <span className="font-mono text-(--color-ink-faint)">
+                    {selected.id.slice(0, 8)}
+                  </span>
+                </div>
+
+                <div className="border-t border-(--color-line) pt-3">
+                  <p className="mb-1.5 text-xs font-medium tracking-wide text-(--color-ink-soft) uppercase">
+                    Teléfono
+                  </p>
+                  {selected.phone_visible && selected.primary_phone ? (
+                    <div className="flex items-center gap-2">
+                      <Phone size={13} className="text-(--color-copper)" />
+                      <a
+                        href={`https://wa.me/${selected.primary_phone.replace(/\D/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tabular font-medium hover:text-(--color-copper) hover:underline"
+                      >
+                        {selected.primary_phone}
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-(--color-ink-soft)">
+                      <PhoneOff
+                        size={13}
+                        className="text-(--color-ink-faint)"
+                      />
+                      <span className="tabular">
+                        {selected.primary_phone ?? 'Oculto'}
+                      </span>
+                    </div>
                   )}
                 </div>
-                <p className="flex items-center gap-2">
-                  {selected.phone_visible ? (
-                    <Phone
-                      size={14}
-                      className="shrink-0 text-(--color-ink-faint)"
-                    />
-                  ) : (
-                    <PhoneOff
-                      size={14}
-                      className="shrink-0 text-(--color-ink-faint)"
-                    />
-                  )}
-                  <span
-                    className={
-                      selected.phone_visible
-                        ? ''
-                        : 'text-(--color-ink-faint) italic'
-                    }
-                  >
-                    {selected.primary_phone ?? 'Sin teléfono'}
-                  </span>
-                </p>
-                {(selected.city || selected.country) && (
-                  <p className="flex items-center gap-2 text-(--color-ink-soft)">
-                    <MapPin
-                      size={14}
-                      className="shrink-0 text-(--color-ink-faint)"
-                    />
-                    {[selected.city, selected.country]
-                      .filter(Boolean)
-                      .join(', ')}
-                  </p>
+
+                {(selected.age ||
+                  selected.gender ||
+                  selected.city ||
+                  selected.country ||
+                  selected.address) && (
+                  <div className="space-y-2 border-t border-(--color-line) pt-3">
+                    {selected.age && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-(--color-ink-soft)">Edad</span>
+                        <span>{selected.age}</span>
+                      </div>
+                    )}
+                    {selected.gender && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-(--color-ink-soft)">Género</span>
+                        <span>
+                          {GENDER_LABEL[selected.gender] ?? selected.gender}
+                        </span>
+                      </div>
+                    )}
+                    {(selected.city || selected.country) && (
+                      <div className="flex items-center justify-between">
+                        <span className="text-(--color-ink-soft)">
+                          Ubicación
+                        </span>
+                        <span>
+                          {[selected.city, selected.country]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </span>
+                      </div>
+                    )}
+                    {selected.address && (
+                      <div className="flex items-start justify-between gap-4">
+                        <span className="shrink-0 text-(--color-ink-soft)">
+                          Dirección
+                        </span>
+                        <span className="text-right">{selected.address}</span>
+                      </div>
+                    )}
+                  </div>
                 )}
+
+                {selected.notes && (
+                  <div className="border-t border-(--color-line) pt-3">
+                    <p className="mb-1 text-xs font-medium tracking-wide text-(--color-ink-soft) uppercase">
+                      Notas
+                    </p>
+                    <p className="text-(--color-ink-soft)">{selected.notes}</p>
+                  </div>
+                )}
+
                 <p className="text-xs text-(--color-ink-faint)">
                   Último contacto:{' '}
                   {selected.last_follow_up_at
@@ -307,17 +400,6 @@ export function LeadsListClient({
                 </div>
               )}
             </section>
-
-            {/* Footer action */}
-            <div className="border-t border-(--color-line) pt-4">
-              <Link
-                href={`/leads/${selected.id}`}
-                onClick={() => setSelected(null)}
-                className="btn btn-copper w-full justify-center gap-2"
-              >
-                <ExternalLink size={14} /> Ver detalles
-              </Link>
-            </div>
           </div>
         )}
       </Drawer>

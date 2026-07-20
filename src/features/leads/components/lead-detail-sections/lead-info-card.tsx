@@ -2,6 +2,7 @@ import { UserRound, Phone } from 'lucide-react'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { AcquireButton } from '@/features/leads/components/lead-detail'
+import { GENDER_LABEL } from '@/features/leads/lib/gender-label'
 import type { ActionResult } from '@/features/leads/types'
 import type { LeadDetail } from '@/features/leads/queries/lead-detail'
 
@@ -122,14 +123,7 @@ export function LeadInfoCard({
             {lead.gender && (
               <div className="flex items-center justify-between text-sm">
                 <span className="text-(--color-ink-soft)">Género</span>
-                <span>
-                  {{
-                    female: 'Femenino',
-                    male: 'Masculino',
-                    other: 'Otro',
-                    unspecified: 'Prefiere no decir',
-                  }[lead.gender] ?? lead.gender}
-                </span>
+                <span>{GENDER_LABEL[lead.gender] ?? lead.gender}</span>
               </div>
             )}
             {(lead.city || lead.country) && (
