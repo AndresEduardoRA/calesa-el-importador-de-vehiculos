@@ -17,14 +17,14 @@ leads/
 ├── queries/                         # lecturas server-only
 │   ├── leads-list.ts                #   getLeadsList (paginado + filtros)
 │   ├── lead-detail.ts               #   getLeadDetail (join lead + follow-ups + opps + interests + tags) → tipo LeadDetail
-│   ├── lead-edit.ts                 #   getLeadForEdit
 │   ├── lead-phones.ts               #   getLeadPhones
 │   └── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
 ├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (puros)
 └── components/
-    ├── new-lead-button.tsx          # botón de nuevo lead
+    ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
+    ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
     ├── leads-list.tsx               # tabla del listado
-    ├── lead-form.tsx                # alta/edición
+    ├── lead-form.tsx                # wizard de 2 pasos (contacto / detalles), alta y edición
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
     ├── lead-detail/                 # 7 componentes interactivos ('use client') + index.ts (barrel)
@@ -37,25 +37,39 @@ leads/
 
 ## Flujo de datos
 
-Cuatro rutas bajo `src/app/(dashboard)/leads/`, todas Server Components que
-delegan en `queries/`:
+Dos rutas bajo `src/app/(dashboard)/leads/`, ambas Server Components que
+delegan en `queries/`. Alta y edición ya no son rutas propias: son modales
+(`new-lead-button.tsx` / `edit-lead-button.tsx`) que envuelven `lead-form.tsx`.
 
 - **`page.tsx`**: `getLeadsList({...})` (paginado + filtros de
-  `lib/leads-filters.ts`) → `leads-list.tsx`.
+  `lib/leads-filters.ts`) → `leads-list.tsx`. El botón "Nuevo lead" abre
+  `new-lead-button.tsx` (no pasa `states`, igual que antes).
 - **`[id]/page.tsx` (detalle)**: `getLeadDetail({...})` trae el lead con todas
   sus relaciones en un solo tipo (`LeadDetail`); reparte a los cards de
   `lead-detail-sections/` (solo lectura, server) y a los paneles interactivos de
-  `lead-detail/` (`'use client'`).
-- **`[id]/editar/page.tsx`**: `getLeadForEdit(id)` → `lead-form.tsx`.
-- **`nuevo/page.tsx`**: `lead-form.tsx` en modo alta.
+  `lead-detail/` (`'use client'`). El botón "Editar" abre
+  `edit-lead-button.tsx`, reutilizando el `lead`/`leadPhones` ya cargados por
+  `getLeadDetail` (no hay query de edición aparte).
 
-Mutaciones: todo en `actions.ts` (`'use server'`), cada una con
-`revalidatePath`. Los componentes cliente hacen `router.refresh()` tras el
-`toast.success` (mismo patrón dual que el resto del proyecto). Los follow-ups y
-oportunidades del detalle se editan inline sin salir de la página.
+`createLead` redirige server-side a `/leads/{id}` en éxito (el modal de alta
+no necesita `onSuccess`). `updateLead` no redirige — `edit-lead-button.tsx`
+pasa `onSuccess` a `lead-form.tsx` para cerrar el modal + `toast.success` +
+`router.refresh()` (mismo patrón dual que el resto del proyecto). Los
+follow-ups y oportunidades del detalle se editan inline sin salir de la
+página.
 
 ## Componentes/hooks principales
 
+- **`lead-form.tsx`** — wizard de 2 pasos con navegación libre (tabs
+  clicables, botones Anterior/Siguiente; ningún paso bloquea el acceso a
+  otro). Solo el paso 1 (Contacto) tiene campos obligatorios (nombre +
+  teléfono principal en alta); el guardado funciona desde cualquier paso. El
+  teléfono principal se muestra en una tarjeta destacada (acento copper) y los
+  teléfonos adicionales en una tarjeta secundaria más discreta, para
+  diferenciarlos visualmente. Paso 2 (Detalles) junta clasificación (tipo,
+  origen, estado inicial) y datos personales; tipo/origen/género usan pills en
+  vez de `<select>` nativo (origen reutiliza icon/color de
+  `lib/lead-origin.ts`).
 - **`lead-detail/opportunities-panel.tsx`** — crea oportunidades y cambia su
   etapa (`createOpportunity`/`changeOpportunityState` vía RPC
   `change_opportunity_stage`); comparte la lógica `getTargets` con

@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import {
-  Pencil,
   Share2,
   KeyRound,
   Target,
@@ -40,6 +39,7 @@ import {
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
 import { NewLeadButton } from '@/features/leads/components/new-lead-button'
+import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 
 export const dynamic = 'force-dynamic'
 
@@ -113,9 +113,13 @@ export default async function LeadDetailPage({
               <FileText size={14} /> Nueva cotización
             </Link>
             <NewLeadButton className="btn btn-ghost btn-sm" />
-            <Link href={`/leads/${id}/editar`} className="btn btn-ghost btn-sm">
-              <Pencil size={14} /> Editar
-            </Link>
+            <EditLeadButton
+              leadId={id}
+              initial={lead}
+              initialPhones={leadPhones?.aux ?? []}
+              initialPrimaryPhone={leadPhones?.primary ?? null}
+              isCreator={profile.id === lead.created_by}
+            />
           </div>
         }
       />

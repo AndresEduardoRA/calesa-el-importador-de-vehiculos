@@ -1,7 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Check, Loader2, Plus, X } from 'lucide-react'
+import {
+  AlertCircle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Phone,
+  Plus,
+  X,
+} from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { cn } from '@/lib/utils'
 import type { LeadPhone, LeadType } from '@/types/database'
@@ -38,13 +47,26 @@ interface LeadInitial {
   origin?: string | null
 }
 
-type Step = 1 | 2 | 3
+type Step = 1 | 2
 type StepStatus = 'idle' | 'dirty' | 'ok' | 'error'
 
 const STEPS: { id: Step; label: string }[] = [
   { id: 1, label: 'Contacto' },
-  { id: 2, label: 'Calificación' },
-  { id: 3, label: 'Datos personales' },
+  { id: 2, label: 'Detalles' },
+]
+
+const TYPE_OPTIONS: { value: LeadType; label: string }[] = [
+  { value: 'lead', label: 'Lead' },
+  { value: 'prospect', label: 'Prospecto' },
+  { value: 'client', label: 'Cliente' },
+]
+
+const GENDER_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: 'Sin especificar' },
+  { value: 'female', label: 'Femenino' },
+  { value: 'male', label: 'Masculino' },
+  { value: 'other', label: 'Otro' },
+  { value: 'unspecified', label: 'Prefiere no decir' },
 ]
 
 export function LeadForm({
@@ -55,6 +77,7 @@ export function LeadForm({
   initialPrimaryPhone,
   isCreator,
   mode,
+  onSuccess,
 }: {
   action: (
     fd: FormData,
@@ -76,9 +99,10 @@ export function LeadForm({
   initialPrimaryPhone?: string | null
   isCreator?: boolean
   mode: 'create' | 'edit'
+  onSuccess?: () => void
 }) {
   const [step, setStep] = useState<Step>(1)
-  const [dirtySteps, setDirtySteps] = useState<Set<Step>>(new Set())
+  const [dirty2, setDirty2] = useState(false)
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,6 +119,8 @@ export function LeadForm({
   >(null)
   const [typeError, setTypeError] = useState<string | null>(null)
   const [type, setType] = useState<LeadType>(initial?.type ?? 'lead')
+  const [origin, setOrigin] = useState(initial?.origin ?? '')
+  const [gender, setGender] = useState(initial?.gender ?? '')
   const [country, setCountry] = useState<CountryItem>(
     () => parseDialCode('').country,
   )
@@ -123,10 +149,6 @@ export function LeadForm({
   const phoneValid = mode === 'edit' || createLocalPhone.trim() !== ''
   const step1Valid = nameValid && phoneValid
 
-  function markDirty(s: Step) {
-    setDirtySteps((prev) => (prev.has(s) ? prev : new Set(prev).add(s)))
-  }
-
   function stepStatus(s: Step): StepStatus {
     if (s === 1) {
       if (attemptedSubmit && !step1Valid) {
@@ -134,7 +156,11 @@ export function LeadForm({
       }
       return step1Valid ? 'ok' : 'idle'
     }
-    return dirtySteps.has(s) ? 'dirty' : 'idle'
+    return dirty2 ? 'dirty' : 'idle'
+  }
+
+  function goStep(delta: 1 | -1) {
+    setStep((s) => Math.min(2, Math.max(1, s + delta)) as Step)
   }
 
   function addPhone() {
@@ -237,6 +263,8 @@ export function LeadForm({
 
     const fd = new FormData(e.currentTarget)
     fd.set('type', type)
+    fd.set('origin', origin)
+    fd.set('gender', gender)
 
     if (mode === 'create') {
       const localPhone = (
@@ -271,178 +299,181 @@ export function LeadForm({
       setStep(1)
     } else if (res && 'error' in res && res.error) {
       setError(res.error)
+    } else {
+      onSuccess?.()
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-4">
       <StepTabs current={step} onSelect={setStep} status={stepStatus} />
 
       {/* Paso 1 — Contacto */}
       <section
-        className={cn('space-y-4', step !== 1 && 'hidden')}
+        className={cn('space-y-3', step !== 1 && 'hidden')}
         aria-hidden={step !== 1}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nombre completo *">
-            <input
-              name="full_name"
-              className="input"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Ej. Juan Pérez"
-            />
-            {attemptedSubmit && !nameValid && (
-              <p className="mt-1 text-sm text-(--color-rust)">
-                El nombre es obligatorio.
+        <Field label="Nombre completo *">
+          <input
+            name="full_name"
+            className="input"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="Ej. Juan Pérez"
+            autoFocus={mode === 'edit'}
+          />
+          {attemptedSubmit && !nameValid && (
+            <p className="mt-1 text-sm text-(--color-rust)">
+              El nombre es obligatorio.
+            </p>
+          )}
+        </Field>
+
+        {/* Teléfono principal */}
+        {mode === 'create' && (
+          <div>
+            <Field label="Teléfono principal *">
+              <div className="flex gap-2">
+                <CountryDialCodeSelect
+                  value={country.code}
+                  onChange={setCountry}
+                  className="w-32 shrink-0"
+                />
+                <input
+                  name="primary_phone_local"
+                  type="tel"
+                  className="input flex-1"
+                  placeholder="7xxxxxxx"
+                  value={createLocalPhone}
+                  onChange={(e) => setCreateLocalPhone(e.target.value)}
+                  autoFocus={mode === 'create'}
+                />
+              </div>
+            </Field>
+            {attemptedSubmit && !phoneValid && (
+              <p className="mt-1.5 text-sm text-(--color-rust)">
+                El teléfono es obligatorio.
               </p>
             )}
-          </Field>
-
-          {mode === 'create' && (
-            <div>
-              <Field label="Teléfono principal *">
-                <div className="flex gap-2">
-                  <CountryDialCodeSelect
-                    value={country.code}
-                    onChange={setCountry}
-                    className="w-40 shrink-0"
-                  />
-                  <input
-                    name="primary_phone_local"
-                    type="tel"
-                    className="input flex-1"
-                    placeholder="7xxxxxxx"
-                    value={createLocalPhone}
-                    onChange={(e) => setCreateLocalPhone(e.target.value)}
-                  />
-                </div>
-              </Field>
-              {attemptedSubmit && !phoneValid && (
-                <p className="mt-1.5 text-sm text-(--color-rust)">
-                  El teléfono es obligatorio.
-                </p>
-              )}
-              {checkingPhone && (
-                <p className="mt-1.5 flex items-center gap-1 text-xs text-(--color-ink-soft)">
-                  <Loader2 size={12} className="animate-spin" /> Verificando…
-                </p>
-              )}
-              {!checkingPhone &&
-                phoneCheck?.available === false &&
-                phoneCheck.reason === 'duplicate' && (
-                  <div className="mt-1.5 space-y-1">
-                    <p className="text-sm text-(--color-rust)">
-                      Este número ya pertenece a{' '}
-                      <strong>{phoneCheck.existing_lead?.full_name}</strong> (
-                      {phoneCheck.existing_lead?.type === 'client'
-                        ? 'Cliente'
-                        : 'Prospecto'}
-                      ), registrado por {phoneCheck.creator?.full_name}.
-                    </p>
-                    {phoneCheck.is_mine && phoneCheck.existing_lead && (
-                      <a
-                        href={`/leads/${phoneCheck.existing_lead.id}`}
-                        className="btn btn-ghost btn-sm"
-                      >
-                        Abrir lead
-                      </a>
-                    )}
-                  </div>
-                )}
-              {phoneError && (
+            {checkingPhone && (
+              <p className="mt-1.5 flex items-center gap-1 text-xs text-(--color-ink-soft)">
+                <Loader2 size={12} className="animate-spin" /> Verificando…
+              </p>
+            )}
+            {!checkingPhone &&
+              phoneCheck?.available === false &&
+              phoneCheck.reason === 'duplicate' && (
                 <div className="mt-1.5 space-y-1">
-                  <p className="text-sm text-(--color-rust)">{phoneError}</p>
-                  {duplicateCreator && (
-                    <p className="text-xs text-(--color-ink-soft)">
-                      Asesor: {duplicateCreator.full_name}
-                      {duplicateCreator.phone
-                        ? ` · ${duplicateCreator.phone}`
-                        : ''}
-                      {duplicateCreator.email
-                        ? ` · ${duplicateCreator.email}`
-                        : ''}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {mode === 'edit' && isCreator && (
-            <div>
-              <Field label="Teléfono principal">
-                <div className="flex gap-2">
-                  <CountryDialCodeSelect
-                    value={editCountry.code}
-                    onChange={setEditCountry}
-                    className="w-40 shrink-0"
-                  />
-                  <input
-                    type="tel"
-                    className="input flex-1"
-                    value={editLocalPhone}
-                    onChange={(e) => setEditLocalPhone(e.target.value)}
-                    placeholder="71234567"
-                  />
-                </div>
-              </Field>
-              {phoneError && (
-                <div className="mt-1.5 space-y-1">
-                  <p className="text-sm text-(--color-rust)">{phoneError}</p>
-                  {duplicateCreator && (
-                    <p className="text-xs text-(--color-ink-soft)">
-                      Asesor: {duplicateCreator.full_name}
-                      {duplicateCreator.phone
-                        ? ` · ${duplicateCreator.phone}`
-                        : ''}
-                      {duplicateCreator.email
-                        ? ` · ${duplicateCreator.email}`
-                        : ''}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Teléfonos adicionales */}
-        <div>
-          <p className="label mb-2">Teléfonos adicionales</p>
-          {auxPhones.length > 0 && (
-            <div className="mb-2 space-y-3">
-              {auxPhones.map((p) => (
-                <div key={p.key} className="space-y-1.5">
-                  <div className="flex gap-2">
-                    <CountryDialCodeSelect
-                      value={p.country.code}
-                      onChange={(c) => updateAuxCountry(p.key, c)}
-                      className="w-40 shrink-0"
-                    />
-                    <input
-                      type="tel"
-                      className="input flex-1"
-                      value={p.local}
-                      onChange={(e) => updateAuxLocal(p.key, e.target.value)}
-                      placeholder="7xxxxxxx"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removePhone(p.key)}
-                      className="btn btn-ghost btn-sm shrink-0"
-                      aria-label="Eliminar teléfono"
+                  <p className="text-sm text-(--color-rust)">
+                    Este número ya pertenece a{' '}
+                    <strong>{phoneCheck.existing_lead?.full_name}</strong> (
+                    {phoneCheck.existing_lead?.type === 'client'
+                      ? 'Cliente'
+                      : 'Prospecto'}
+                    ), registrado por {phoneCheck.creator?.full_name}.
+                  </p>
+                  {phoneCheck.is_mine && phoneCheck.existing_lead && (
+                    <a
+                      href={`/leads/${phoneCheck.existing_lead.id}`}
+                      className="btn btn-ghost btn-sm"
                     >
-                      <X size={14} />
-                    </button>
-                  </div>
+                      Abrir lead
+                    </a>
+                  )}
+                </div>
+              )}
+            {phoneError && (
+              <div className="mt-1.5 space-y-1">
+                <p className="text-sm text-(--color-rust)">{phoneError}</p>
+                {duplicateCreator && (
+                  <p className="text-xs text-(--color-ink-soft)">
+                    Asesor: {duplicateCreator.full_name}
+                    {duplicateCreator.phone
+                      ? ` · ${duplicateCreator.phone}`
+                      : ''}
+                    {duplicateCreator.email
+                      ? ` · ${duplicateCreator.email}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode === 'edit' && isCreator && (
+          <div>
+            <Field label="Teléfono principal">
+              <div className="flex gap-2">
+                <CountryDialCodeSelect
+                  value={editCountry.code}
+                  onChange={setEditCountry}
+                  className="w-32 shrink-0"
+                />
+                <input
+                  type="tel"
+                  className="input flex-1"
+                  value={editLocalPhone}
+                  onChange={(e) => setEditLocalPhone(e.target.value)}
+                  placeholder="71234567"
+                />
+              </div>
+            </Field>
+            {phoneError && (
+              <div className="mt-1.5 space-y-1">
+                <p className="text-sm text-(--color-rust)">{phoneError}</p>
+                {duplicateCreator && (
+                  <p className="text-xs text-(--color-ink-soft)">
+                    Asesor: {duplicateCreator.full_name}
+                    {duplicateCreator.phone
+                      ? ` · ${duplicateCreator.phone}`
+                      : ''}
+                    {duplicateCreator.email
+                      ? ` · ${duplicateCreator.email}`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Teléfonos adicionales — secundarios, más discretos */}
+        <div className="rounded-lg border border-(--color-line) bg-(--color-paper-soft) p-2.5">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-(--color-ink-faint)">
+            <Phone size={11} /> Teléfonos adicionales
+          </div>
+          {auxPhones.length > 0 && (
+            <div className="mb-2 space-y-2">
+              {auxPhones.map((p) => (
+                <div key={p.key} className="flex flex-wrap gap-2">
+                  <CountryDialCodeSelect
+                    value={p.country.code}
+                    onChange={(c) => updateAuxCountry(p.key, c)}
+                    className="w-28 shrink-0 bg-(--color-surface)"
+                  />
+                  <input
+                    type="tel"
+                    className="input min-w-32 flex-1 bg-(--color-surface)"
+                    value={p.local}
+                    onChange={(e) => updateAuxLocal(p.key, e.target.value)}
+                    placeholder="7xxxxxxx"
+                  />
                   <input
                     type="text"
-                    className="input"
+                    className="input min-w-32 flex-1 bg-(--color-surface)"
                     value={p.label}
                     onChange={(e) => updateAuxLabel(p.key, e.target.value)}
-                    placeholder="Etiqueta (opcional)"
+                    placeholder="Ej. Oficina, WhatsApp…"
                   />
+                  <button
+                    type="button"
+                    onClick={() => removePhone(p.key)}
+                    className="btn btn-ghost btn-sm shrink-0"
+                    aria-label="Eliminar teléfono"
+                  >
+                    <X size={14} />
+                  </button>
                 </div>
               ))}
             </div>
@@ -457,80 +488,90 @@ export function LeadForm({
         </div>
       </section>
 
-      {/* Paso 2 — Calificación */}
+      {/* Paso 2 — Calificación + datos personales */}
       <section
         className={cn('space-y-4', step !== 2 && 'hidden')}
         aria-hidden={step !== 2}
-        onChange={() => markDirty(2)}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Field label="Tipo">
-              <select
-                name="type"
-                className="select"
-                value={type}
-                onChange={(e) => setType(e.target.value as LeadType)}
+        <div>
+          <p className="label mb-1.5">Tipo</p>
+          <div className="flex flex-wrap gap-1.5">
+            {TYPE_OPTIONS.map((o) => (
+              <Pill
+                key={o.value}
+                selected={type === o.value}
                 disabled={isClient}
+                onClick={() => {
+                  setType(o.value)
+                  setDirty2(true)
+                }}
+                activeStyle={{ background: 'var(--color-copper)' }}
               >
-                <option value="lead">Lead</option>
-                <option value="prospect">Prospecto</option>
-                <option value="client">Cliente</option>
-              </select>
-            </Field>
-            {type === 'client' && !isClient && (
-              <p className="mt-1 text-xs text-(--color-ink-soft)">
-                Una vez convertido a cliente, no puede revertirse.
-              </p>
-            )}
-            {typeError && (
-              <p className="mt-1 text-sm text-(--color-rust)">{typeError}</p>
-            )}
+                {o.label}
+              </Pill>
+            ))}
           </div>
-
-          <Field label="Origen">
-            <select
-              name="origin"
-              className="select"
-              defaultValue={initial?.origin ?? ''}
-            >
-              <option value="">— Sin especificar —</option>
-              {LEAD_ORIGIN_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          {mode === 'create' && states && states.length > 0 && (
-            <Field label="Estado inicial">
-              <select
-                name="current_state_id"
-                className="select"
-                defaultValue=""
-              >
-                <option value="">— Ninguno —</option>
-                {states
-                  .filter((st) => st.is_initial)
-                  .map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
+          {type === 'client' && !isClient && (
+            <p className="mt-1.5 text-xs text-(--color-ink-soft)">
+              Una vez convertido a cliente, no puede revertirse.
+            </p>
+          )}
+          {typeError && (
+            <p className="mt-1.5 text-sm text-(--color-rust)">{typeError}</p>
           )}
         </div>
-      </section>
 
-      {/* Paso 3 — Datos personales + nota */}
-      <section
-        className={cn('space-y-6', step !== 3 && 'hidden')}
-        aria-hidden={step !== 3}
-        onChange={() => markDirty(3)}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <p className="label mb-1.5">Origen</p>
+          <div className="flex flex-wrap gap-1.5">
+            <Pill
+              selected={origin === ''}
+              onClick={() => {
+                setOrigin('')
+                setDirty2(true)
+              }}
+              activeStyle={{ background: 'var(--color-ink)' }}
+            >
+              Sin especificar
+            </Pill>
+            {LEAD_ORIGIN_OPTIONS.map((o) => (
+              <Pill
+                key={o.value}
+                selected={origin === o.value}
+                onClick={() => {
+                  setOrigin(o.value)
+                  setDirty2(true)
+                }}
+                activeStyle={{ background: o.color }}
+              >
+                {o.icon}
+                {o.label}
+              </Pill>
+            ))}
+          </div>
+        </div>
+
+        {mode === 'create' && states && states.length > 0 && (
+          <Field label="Estado inicial">
+            <select
+              name="current_state_id"
+              className="select"
+              defaultValue=""
+              onChange={() => setDirty2(true)}
+            >
+              <option value="">— Ninguno —</option>
+              {states
+                .filter((st) => st.is_initial)
+                .map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Edad">
             <input
               name="age"
@@ -538,21 +579,8 @@ export function LeadForm({
               className="input"
               defaultValue={initial?.age ?? ''}
               placeholder="Ej. 35"
+              onChange={() => setDirty2(true)}
             />
-          </Field>
-
-          <Field label="Género">
-            <select
-              name="gender"
-              className="select"
-              defaultValue={initial?.gender ?? ''}
-            >
-              <option value="">— Sin especificar —</option>
-              <option value="female">Femenino</option>
-              <option value="male">Masculino</option>
-              <option value="other">Otro</option>
-              <option value="unspecified">Prefiere no decir</option>
-            </select>
           </Field>
 
           <Field label="Ciudad">
@@ -561,6 +589,7 @@ export function LeadForm({
               className="input"
               defaultValue={initial?.city ?? ''}
               placeholder="Santa Cruz, La Paz…"
+              onChange={() => setDirty2(true)}
             />
           </Field>
 
@@ -569,6 +598,7 @@ export function LeadForm({
               name="country"
               className="input"
               defaultValue={initial?.country ?? 'Bolivia'}
+              onChange={() => setDirty2(true)}
             />
           </Field>
 
@@ -579,25 +609,70 @@ export function LeadForm({
                 className="input"
                 defaultValue={initial?.address ?? ''}
                 placeholder="Calle, número, barrio…"
+                onChange={() => setDirty2(true)}
               />
             </Field>
+          </div>
+        </div>
+
+        <div>
+          <p className="label mb-1.5">Género</p>
+          <div className="flex flex-wrap gap-1.5">
+            {GENDER_OPTIONS.map((o) => (
+              <Pill
+                key={o.value}
+                selected={gender === o.value}
+                onClick={() => {
+                  setGender(o.value)
+                  setDirty2(true)
+                }}
+                activeStyle={{
+                  background:
+                    o.value === '' ? 'var(--color-ink)' : 'var(--color-copper)',
+                }}
+              >
+                {o.label}
+              </Pill>
+            ))}
           </div>
         </div>
 
         <Field label="Notas">
           <textarea
             name="notes"
-            rows={4}
+            rows={3}
             className="textarea w-full"
             defaultValue={initial?.notes ?? ''}
             placeholder="Observaciones, intereses, referencias…"
+            onChange={() => setDirty2(true)}
           />
         </Field>
       </section>
 
       {error && <p className="text-sm text-(--color-rust)">{error}</p>}
 
-      <div className="flex gap-2 border-t border-(--color-line) pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--color-line) pt-3">
+        <div className="flex gap-2">
+          {step > 1 && (
+            <button
+              type="button"
+              onClick={() => goStep(-1)}
+              className="btn btn-ghost btn-sm"
+            >
+              <ChevronLeft size={14} /> Anterior
+            </button>
+          )}
+          {step < 2 && (
+            <button
+              type="button"
+              onClick={() => goStep(1)}
+              className="btn btn-ghost btn-sm"
+            >
+              Siguiente <ChevronRight size={14} />
+            </button>
+          )}
+        </div>
+
         <button
           type="submit"
           disabled={
@@ -610,6 +685,37 @@ export function LeadForm({
         </button>
       </div>
     </form>
+  )
+}
+
+function Pill({
+  selected,
+  onClick,
+  children,
+  activeStyle,
+  disabled,
+}: {
+  selected: boolean
+  onClick: () => void
+  children: React.ReactNode
+  activeStyle: React.CSSProperties
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        selected
+          ? 'border-transparent text-white'
+          : 'border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) hover:border-(--color-copper)',
+      )}
+      style={selected ? activeStyle : undefined}
+    >
+      {children}
+    </button>
   )
 }
 
@@ -626,7 +732,7 @@ function StepTabs({
     <div
       role="tablist"
       aria-label="Pasos del formulario"
-      className="flex gap-2 overflow-x-auto pb-1"
+      className="flex gap-2"
     >
       {STEPS.map((s) => {
         const isCurrent = s.id === current
@@ -639,7 +745,7 @@ function StepTabs({
             aria-selected={isCurrent}
             onClick={() => onSelect(s.id)}
             className={cn(
-              'flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors',
+              'flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors',
               isCurrent
                 ? 'border-(--color-copper) bg-(--color-copper-soft) text-(--color-copper-dark)'
                 : 'border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) hover:border-(--color-copper)',
