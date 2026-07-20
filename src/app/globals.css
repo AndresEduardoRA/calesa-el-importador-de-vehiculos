@@ -1,12 +1,13 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme {
   /* Fonts */
   --font-*: initial;
-  --font-sans: var(--font-outfit);
-  --font-display: var(--font-outfit);
+  --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
 
   /* Breakpoints */
   --breakpoint-*: initial;
@@ -73,15 +74,15 @@
   --color-theme-purple-500: #7a5af8;
 
   /* Legacy aliases from your system */
-  --color-paper: #f9fafb;
-  --color-paper-dim: #f2f4f7;
-  --color-surface: #ffffff;
-  --color-surface-2: #f9fafb;
-  --color-ink: #101828;
-  --color-ink-soft: #344054;
-  --color-ink-faint: #667085;
-  --color-line: #e4e7ec;
-  --color-line-strong: #d0d5dd;
+  --color-paper: #f7f8fa;
+  --color-paper-dim: #f0f2f5;
+  --color-surface: #fdfdfe;
+  --color-surface-2: #f8f9fb;
+  --color-ink: #1c2333;
+  --color-ink-soft: #48526b;
+  --color-ink-faint: #717c93;
+  --color-line: #e7e9ee;
+  --color-line-strong: #d3d7e0;
 
   --color-copper: #465fff;
   --color-copper-dark: #3641f5;
@@ -128,15 +129,15 @@
 
   /* Dark mode: override all semantic tokens on <html> */
   .dark {
-    --color-paper: #0c111d;
-    --color-paper-dim: #111827;
-    --color-surface: #1a2231;
-    --color-surface-2: #1d2939;
-    --color-ink: #f9fafb;
-    --color-ink-soft: #d0d5dd;
-    --color-ink-faint: #667085;
-    --color-line: #1d2939;
-    --color-line-strong: #344054;
+    --color-paper: #0b0e16;
+    --color-paper-dim: #10141f;
+    --color-surface: #161b29;
+    --color-surface-2: #1c2233;
+    --color-ink: #f3f4f7;
+    --color-ink-soft: #c4c9d4;
+    --color-ink-faint: #8890a0;
+    --color-line: #232a3b;
+    --color-line-strong: #313a50;
     --color-copper-soft: rgba(70, 95, 255, 0.2);
     --color-pine-soft: rgba(2, 122, 72, 0.15);
     --color-rust-soft: rgba(240, 68, 56, 0.15);
@@ -169,7 +170,7 @@
   }
 
   button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  [role='button']:not(:disabled) {
     cursor: pointer;
   }
 }
@@ -381,7 +382,7 @@
 
 /* Borde de viewport: anillo con gradiente que rota + glow que respira. */
 @property --live-angle {
-  syntax: "<angle>";
+  syntax: '<angle>';
   inherits: false;
   initial-value: 0deg;
 }
@@ -407,7 +408,7 @@
   pointer-events: none;
 }
 .live-frame::before {
-  content: "";
+  content: '';
   position: absolute;
   inset: 0;
   padding: 3px; /* grosor del anillo */
@@ -473,11 +474,7 @@
 .live-particle {
   position: absolute;
   border-radius: 9999px;
-  background: radial-gradient(
-    circle,
-    var(--color-brand-400),
-    transparent 70%
-  );
+  background: radial-gradient(circle, var(--color-brand-400), transparent 70%);
   opacity: 0;
   will-change: transform, opacity;
   animation-name: live-drift;

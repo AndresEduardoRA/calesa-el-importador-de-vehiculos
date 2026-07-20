@@ -15,9 +15,8 @@ export default async function DashboardPage() {
   return (
     <>
       <PageHeader
-        kicker={`Hola, ${profile.full_name.split(' ')[0]}`}
-        title="Resumen"
-        subtitle="Vista general de tu operación de importación."
+        title={`Hola, ${profile.full_name.split(' ')[0]} 👋`}
+        subtitle="Bienvenido a tu panel. Aquí tienes un resumen de tu actividad."
       />
 
       {/* Contadores comunes a todas las perspectivas */}

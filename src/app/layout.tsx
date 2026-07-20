@@ -1,20 +1,19 @@
 import type { Metadata } from 'next'
-import { Outfit, IBM_Plex_Mono } from 'next/font/google'
+import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { Toaster } from 'sonner'
 import UpdateBanner from '@/components/layout/UpdateBanner'
 
-const outfit = Outfit({
+const geistSans = Geist({
   subsets: ['latin'],
-  variable: '--font-outfit',
+  variable: '--font-geist-sans',
   display: 'swap',
 })
 
-const mono = IBM_Plex_Mono({
+const geistMono = Geist_Mono({
   subsets: ['latin'],
-  variable: '--font-mono',
+  variable: '--font-geist-mono',
   display: 'swap',
-  weight: '400',
 })
 
 export const metadata: Metadata = {
@@ -38,7 +37,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="es" className={`${outfit.variable} ${mono.variable}`}>
+    <html lang="es" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body>
         {process.env.NEXT_PUBLIC_ENABLE_SW === 'true' && <UpdateBanner />}
         {children}
