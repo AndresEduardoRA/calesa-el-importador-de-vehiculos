@@ -25,7 +25,7 @@ export function PageHeader({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
         {kicker && <p className="kicker mb-2">{kicker}</p>}
         <h1 className="text-3xl font-bold leading-none">{title}</h1>

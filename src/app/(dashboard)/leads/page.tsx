@@ -66,11 +66,10 @@ export default async function LeadsPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        kicker="Cartera"
-        title="Leads"
-        subtitle="Prospectos y clientes. El teléfono se muestra solo si tienes acceso al lead."
+        title="Gestión de Leads"
+        subtitle="Gestiona tus prospectos, clientes y oportunidades de venta."
         action={
-          <Link href="/leads/nuevo" className="btn btn-copper btn-sm">
+          <Link href="/leads/nuevo" className="btn btn-primary">
             <Plus size={15} /> Nuevo lead
           </Link>
         }
