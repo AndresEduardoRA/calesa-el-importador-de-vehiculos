@@ -8,7 +8,19 @@ import { OwnerDashboard } from '../../../features/dashboard/views/owner-view'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    q?: string
+    tipo?: string
+    origen?: string
+    orden?: string
+    frio?: string
+    etiqueta?: string
+    page?: string
+  }>
+}) {
   const profile = await requireProfile()
   const { role } = await getPerspective()
 
@@ -25,7 +37,9 @@ export default async function DashboardPage() {
 
         {/* Vista específica según la perspectiva activa */}
         <div className="card p-6">
-          {role === 'advisor' && <AdvisorDashboard profile={profile} />}
+          {role === 'advisor' && (
+            <AdvisorDashboard profile={profile} searchParams={searchParams} />
+          )}
           {role === 'admin' && <AdminDashboard profile={profile} />}
           {role === 'owner' && <OwnerDashboard />}
         </div>

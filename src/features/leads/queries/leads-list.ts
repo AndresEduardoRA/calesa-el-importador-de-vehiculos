@@ -139,10 +139,7 @@ export async function getLeadsList({
         query = query.order('creator_seq', { ascending: true })
         break
       default:
-        query = query.order('last_follow_up_at', {
-          ascending: false,
-          nullsFirst: false,
-        })
+        query = query.order('created_at', { ascending: false })
     }
 
     const { data, count } = await query.range(from, to).returns<LeadSafe[]>()
