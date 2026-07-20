@@ -1,5 +1,4 @@
-import Link from 'next/link'
-import { Plus, Users } from 'lucide-react'
+import { Users } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
@@ -11,6 +10,7 @@ import {
   LEADS_LIST_PAGE_SIZE,
 } from '@/features/leads/queries/leads-list'
 import { LeadsListClient } from '@/features/leads/components/leads-list'
+import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,11 +68,7 @@ export default async function LeadsPage({
       <PageHeader
         title="Gestión de Leads"
         subtitle="Gestiona tus prospectos, clientes y oportunidades de venta."
-        action={
-          <Link href="/leads/nuevo" className="btn btn-primary">
-            <Plus size={15} /> Nuevo lead
-          </Link>
-        }
+        action={<NewLeadButton />}
       />
 
       <FilterBar extraFilters={buildLeadsFilters(myTags)} />
@@ -102,11 +98,7 @@ export default async function LeadsPage({
           icon={<Users size={32} />}
           title="Sin leads"
           description="Registra tu primer prospecto o cliente para empezar a hacer seguimiento."
-          action={
-            <Link href="/leads/nuevo" className="btn btn-copper btn-sm">
-              <Plus size={15} /> Nuevo lead
-            </Link>
-          }
+          action={<NewLeadButton className="btn btn-copper btn-sm" />}
         />
       )}
     </div>

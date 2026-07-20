@@ -22,6 +22,7 @@ leads/
 │   └── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
 ├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (puros)
 └── components/
+    ├── new-lead-button.tsx          # botón de nuevo lead
     ├── leads-list.tsx               # tabla del listado
     ├── lead-form.tsx                # alta/edición
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)

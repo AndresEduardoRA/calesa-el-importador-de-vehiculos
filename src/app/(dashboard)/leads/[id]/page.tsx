@@ -5,7 +5,6 @@ import {
   Share2,
   KeyRound,
   Target,
-  Plus,
   FileText,
   ArrowRightLeft,
 } from 'lucide-react'
@@ -40,6 +39,7 @@ import {
 } from '@/features/leads/actions'
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
+import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 
 export const dynamic = 'force-dynamic'
 
@@ -112,9 +112,7 @@ export default async function LeadDetailPage({
             >
               <FileText size={14} /> Nueva cotización
             </Link>
-            <Link href="/leads/nuevo" className="btn btn-ghost btn-sm">
-              <Plus size={14} /> Nuevo lead
-            </Link>
+            <NewLeadButton className="btn btn-ghost btn-sm" />
             <Link href={`/leads/${id}/editar`} className="btn btn-ghost btn-sm">
               <Pencil size={14} /> Editar
             </Link>

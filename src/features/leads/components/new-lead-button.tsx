@@ -1,0 +1,32 @@
+'use client'
+
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import { createLead } from '@/features/leads/actions'
+import { LeadForm } from '@/features/leads/components/lead-form'
+
+export function NewLeadButton({
+  className = 'btn btn-primary',
+}: {
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={className}>
+        <Plus size={15} /> Nuevo lead
+      </button>
+
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Nuevo lead"
+        size="lg"
+      >
+        <LeadForm action={createLead} mode="create" />
+      </Modal>
+    </>
+  )
+}
