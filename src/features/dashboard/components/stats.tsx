@@ -34,28 +34,28 @@ export async function DashboardStats({ profileId }: { profileId: string }) {
     <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
       <StatLink
         href="/vehiculos"
-        icon={<Car size={18} />}
+        icon={<Car size={24} />}
         label="Vehículos"
         value={vehiclesCount}
         tone="brand"
       />
       <StatLink
         href="/leads"
-        icon={<Users size={18} />}
+        icon={<Users size={24} />}
         label="Leads"
         value={leadsCount}
         tone="pine"
       />
       <StatLink
         href="/vehiculos?subasta=activa"
-        icon={<Gavel size={18} />}
-        label="Subastas activas"
+        icon={<Gavel size={24} />}
+        label="Subastas"
         value={auctionsCount}
         tone="copper"
       />
       <StatLink
         href="/notificaciones"
-        icon={<Bell size={18} />}
+        icon={<Bell size={24} />}
         label="Sin leer"
         value={unreadCount}
         tone="rust"
@@ -92,10 +92,10 @@ function StatLink({
           hover:shadow-theme-md
         "
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-5">
           <div
             className={cn(
-              'flex h-12 w-12 items-center justify-center rounded-full',
+              'flex h-16 w-16 items-center justify-center rounded-full',
               chip,
             )}
           >
@@ -112,7 +112,7 @@ function StatLink({
               {value}
             </p>
 
-            <p className="mt-1 text-sm font-medium text-(--color-ink-muted)">
+            <p className="mt-2 text-sm font-medium text-(--color-ink-muted)">
               {label}
             </p>
           </div>
