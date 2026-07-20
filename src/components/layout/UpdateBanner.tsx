@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 
+const ENABLE_SW = process.env.NEXT_PUBLIC_ENABLE_SW === 'true'
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID ?? ''
 const STORAGE_KEY = 'crm_build_id'
 const POLL_MS = 5 * 60 * 1000
@@ -10,13 +11,13 @@ export default function UpdateBanner() {
   const regRef = useRef<ServiceWorkerRegistration | null>(null)
 
   useEffect(() => {
+    if (!ENABLE_SW || !('serviceWorker' in navigator)) {
+      return
+    }
+
     // Always write current build ID so the "just reloaded after update" case is silent.
     if (BUILD_ID) {
       localStorage.setItem(STORAGE_KEY, BUILD_ID)
-    }
-
-    if (!('serviceWorker' in navigator)) {
-      return
     }
 
     navigator.serviceWorker
@@ -24,16 +25,14 @@ export default function UpdateBanner() {
       .then((reg) => {
         regRef.current = reg
 
-        // New SW already waiting (e.g. page was open during deploy, then user navigated)
         if (reg.waiting && navigator.serviceWorker.controller) {
           setShow(true)
         }
 
         reg.addEventListener('updatefound', () => {
           const next = reg.installing
-          if (!next) {
-            return
-          }
+          if (!next) {return}
+
           next.addEventListener('statechange', () => {
             if (
               next.state === 'installed' &&
@@ -44,27 +43,26 @@ export default function UpdateBanner() {
           })
         })
 
-        // Kick off an update check immediately in the background.
         reg.update().catch(() => {})
       })
       .catch(() => {})
 
-    // Polling fallback: catches deployments when the SW update check hasn't
-    // fired yet (e.g. long-lived tab with no navigation).
     const iv = setInterval(async () => {
       try {
         const res = await fetch('/api/build-id', { cache: 'no-store' })
-        if (!res.ok) {
-          return
+
+        if (!res.ok) {return}
+
+        const { buildId } = (await res.json()) as {
+          buildId: string
         }
-        const { buildId } = (await res.json()) as { buildId: string }
+
         const stored = localStorage.getItem(STORAGE_KEY)
+
         if (stored && buildId && stored !== buildId) {
           setShow(true)
         }
-      } catch {
-        // network error — ignore
-      }
+      } catch {}
     }, POLL_MS)
 
     return () => clearInterval(iv)
