@@ -4,14 +4,12 @@ import { ConfiguracionModal } from '@/features/configuracion/components/subs/con
 import { ConfiguracionPanel } from '@/features/configuracion/components/configuracion-panel'
 import PortsMap from '@/features/configuracion/components/ports-map'
 import type { Profile } from '@/types/database'
-import { RemindersCard } from '../components/reminders-card'
 import { StateDistribution } from '../components/state-distribution'
 import { getAdminDashboardData } from '../queries/admin-dashboard'
 
 /** Perspectiva ADMIN: mapa de puertos, recordatorios, dólar, inventario, config. */
 export async function AdminDashboard({ profile }: { profile: Profile }) {
-  const { states, myReminders, settings, adminPorts } =
-    await getAdminDashboardData(profile.id)
+  const { states, settings, adminPorts } = await getAdminDashboardData()
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -24,8 +22,6 @@ export async function AdminDashboard({ profile }: { profile: Profile }) {
 
       {/* Panel derecho */}
       <div className="space-y-6">
-        <RemindersCard reminders={myReminders} />
-
         {/* Inputs de dólar */}
         <Card className="p-5">
           {settings ? (

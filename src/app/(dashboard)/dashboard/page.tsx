@@ -14,7 +14,7 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <section className="section space-y-10">
+      <section className="section space-y-8">
         <PageHeader
           title={`Hola, ${profile.full_name.split(' ').slice(0, 2).join(' ')} 👋`}
           subtitle="Bienvenido a tu panel. Aquí tienes un resumen de tu actividad."
@@ -22,13 +22,13 @@ export default async function DashboardPage() {
 
         {/* Contadores comunes a todas las perspectivas */}
         <DashboardStats profileId={profile.id} />
-      </section>
 
-      {/* Vista específica según la perspectiva activa */}
-      <section className="section">
-        {role === 'advisor' && <AdvisorDashboard profile={profile} />}
-        {role === 'admin' && <AdminDashboard profile={profile} />}
-        {role === 'owner' && <OwnerDashboard />}
+        {/* Vista específica según la perspectiva activa */}
+        <div className="card p-6">
+          {role === 'advisor' && <AdvisorDashboard profile={profile} />}
+          {role === 'admin' && <AdminDashboard profile={profile} />}
+          {role === 'owner' && <OwnerDashboard />}
+        </div>
       </section>
     </>
   )

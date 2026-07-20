@@ -4,43 +4,27 @@ import type {
   LeadFollowUpPreview,
   LeadQuotePreview,
 } from '@/features/leads/components/leads-list'
-import type { LeadSafe, LeadTag, FollowUp } from '@/types/database'
+import type { LeadSafe, LeadTag } from '@/types/database'
 
 export type AdvisorDashboardData = {
   advisorLeads: LeadSafe[]
-  advisorReminders: FollowUp[]
   oppCountMap: Map<string, number>
   followUpsByLead: Map<string, LeadFollowUpPreview[]>
   quotesByLead: Map<string, LeadQuotePreview[]>
   tagsByLead: Map<string, LeadTag[]>
 }
 
-export async function getAdvisorDashboardData(
-  profileId: string,
-): Promise<AdvisorDashboardData> {
+export async function getAdvisorDashboardData(): Promise<AdvisorDashboardData> {
   const supabase = await createClient()
 
-  const [leadsRes, remindersRes] = await Promise.all([
-    supabase
-      .from('leads_safe')
-      .select('*')
-      .order('last_follow_up_at', { ascending: false, nullsFirst: false })
-      .limit(20)
-      .returns<LeadSafe[]>(),
-    supabase
-      .from('follow_ups')
-      .select('*')
-      .eq('advisor_id', profileId)
-      .eq('is_reminder', true)
-      .eq('status', 'pending')
-      .is('deleted_at', null)
-      .order('reminder_at', { ascending: true })
-      .limit(5),
-  ])
+  const leadsRes = await supabase
+    .from('leads_safe')
+    .select('*')
+    .order('last_follow_up_at', { ascending: false, nullsFirst: false })
+    .limit(20)
+    .returns<LeadSafe[]>()
 
   const advisorLeads = leadsRes.data ?? []
-  const advisorReminders = (remindersRes.data ?? []) as FollowUp[]
-
   const oppCountMap = new Map<string, number>()
   const followUpsByLead = new Map<string, LeadFollowUpPreview[]>()
   const quotesByLead = new Map<string, LeadQuotePreview[]>()
@@ -119,7 +103,6 @@ export async function getAdvisorDashboardData(
 
   return {
     advisorLeads,
-    advisorReminders,
     oppCountMap,
     followUpsByLead,
     quotesByLead,

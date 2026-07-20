@@ -31,7 +31,7 @@ export async function DashboardStats({ profileId }: { profileId: string }) {
     await getDashboardStatsData(profileId)
 
   return (
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
       <StatLink
         href="/vehiculos"
         icon={<Car size={18} />}
@@ -83,14 +83,14 @@ function StatLink({
     <Link href={href} className="group block">
       <Card
         className="
-    h-[120px]
-    p-6
-    flex items-center
-    transition-all
-    duration-200
-    hover:-translate-y-0.5
-    hover:shadow-theme-md
-  "
+          h-[120px]
+          p-6
+          flex items-center
+          transition-all
+          duration-200
+          hover:-translate-y-0.5
+          hover:shadow-theme-md
+        "
       >
         <div className="flex items-center gap-4">
           <div
@@ -105,7 +105,7 @@ function StatLink({
           <div className="min-w-0 flex-1">
             <p
               className={cn(
-                'text-3xl font-bold leading-none tabular-nums',
+                'text-3xl font-black leading-none tabular-nums',
                 valueClass,
               )}
             >
