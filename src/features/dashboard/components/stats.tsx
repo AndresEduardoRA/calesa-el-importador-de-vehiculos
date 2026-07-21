@@ -83,36 +83,35 @@ function StatLink({
     <Link href={href} className="group block">
       <Card
         className="
-          h-[120px]
-          p-6
           flex items-center
-          transition-all
-          duration-200
+          p-4 sm:p-5 lg:p-6
+          min-h-24 sm:min-h-28 lg:h-[120px]
+          transition-all duration-200
           hover:-translate-y-0.5
           hover:shadow-theme-md
         "
       >
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-3 sm:gap-4 lg:gap-5">
           <div
             className={cn(
-              'flex h-16 w-16 items-center justify-center rounded-full',
+              'flex h-12 w-12 sm:h-14 sm:w-14 lg:h-16 lg:w-16 items-center justify-center rounded-full shrink-0',
               chip,
             )}
           >
             {icon}
           </div>
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0">
             <p
               className={cn(
-                'text-3xl font-black leading-none tabular-nums',
+                'text-2xl sm:text-3xl font-black leading-none tabular-nums',
                 valueClass,
               )}
             >
               {value}
             </p>
 
-            <p className="mt-2 text-sm font-medium text-(--color-ink-muted)">
+            <p className="mt-1 sm:mt-2 text-xs sm:text-sm font-medium text-(--color-ink-muted)">
               {label}
             </p>
           </div>
