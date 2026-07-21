@@ -118,7 +118,7 @@ export function VehicleCard({
               {usd != null ? (
                 <>
                   <span className="text-[0.65rem] font-medium uppercase tracking-[0.12em] text-(--color-rust)/70">
-                    Precio actual
+                    Precio estimado
                   </span>
                   <span className="tabular text-lg font-semibold leading-none text-(--color-copper)">
                     {fmtUsd(usd)}

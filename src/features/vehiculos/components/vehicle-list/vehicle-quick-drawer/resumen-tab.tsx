@@ -96,6 +96,7 @@ export function ResumenTab({
 
       <AccordionSection title="Especificaciones">
         <div className="divide-y divide-(--color-line)">
+          <Row label="Lote" value={vehicle.lot} />
           <Row label="Color" value={vehicle.color} />
           <Row label="Tipo de vehículo" value={vehicle.vehicle_type} />
           <Row label="Carrocería" value={vehicle.body_style} />
