@@ -64,7 +64,7 @@ export default async function LeadsPage({
   })
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
         title="Gestión de Leads"
         subtitle="Gestiona tus prospectos, clientes y oportunidades de venta."

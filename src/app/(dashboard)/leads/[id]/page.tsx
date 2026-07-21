@@ -1,24 +1,34 @@
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
 import {
-  Share2,
-  KeyRound,
-  Target,
+  Phone,
+  MessageSquare,
   FileText,
-  ArrowRightLeft,
+  Target,
+  Star,
+  UserRound,
+  StickyNote,
+  Info,
+  Settings2,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
-import { Card, PageHeader, BackLink } from '@/components/ui/ui'
+import { Card, BackLink, LeadTypeBadge } from '@/components/ui/ui'
+import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import {
   ShareManager,
   PortalPassword,
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
+  AccordionSection,
+  LeadDetailTabs,
+  type LeadDetailTabItem,
 } from '@/features/leads/components/lead-detail'
 import {
-  LeadInfoCard,
+  LeadContactCard,
+  LeadPersonalData,
+  LeadNotes,
+  LeadMeta,
   FollowUpsCard,
   LinkedVehiclesCard,
   QuoteHistoryCard,
@@ -38,7 +48,6 @@ import {
 } from '@/features/leads/actions'
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
-import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 
 export const dynamic = 'force-dynamic'
@@ -87,6 +96,7 @@ export default async function LeadDetailPage({
   const hasAccess = lead.phone_visible || isAdmin
   const canShare = isAdmin || isAdvisorOwner
   const canTransfer = isAdmin || isAdvisorOwner
+  const canManageActions = canTransfer || canShare || hasAccess
 
   // Build "Nueva cotización" URL pre-selecting this lead
   const newQuoteParams = new URLSearchParams({
@@ -97,22 +107,113 @@ export default async function LeadDetailPage({
   const buildUpdateFollowUpAction = (followUpId: string) =>
     updateFollowUp.bind(null, id, followUpId)
 
+  const tabs: LeadDetailTabItem[] = [
+    {
+      key: 'actividad',
+      label: 'Actividad',
+      icon: <MessageSquare size={15} />,
+      count: followUps.length,
+      content: (
+        <FollowUpsCard
+          followUps={followUps}
+          hasAccess={hasAccess}
+          profileId={profile.id}
+          isAdvisorOwner={isAdvisorOwner}
+          isAdmin={isAdmin}
+          onAddFollowUp={addFollowUp.bind(null, id)}
+          buildUpdateAction={buildUpdateFollowUpAction}
+        />
+      ),
+    },
+    {
+      key: 'cotizaciones',
+      label: 'Cotizaciones',
+      icon: <FileText size={15} />,
+      count: quoteHistory.length,
+      content: (
+        <QuoteHistoryCard
+          quoteHistory={quoteHistory}
+          newQuoteHref={newQuoteHref}
+        />
+      ),
+    },
+    {
+      key: 'oportunidades',
+      label: 'Oportunidades',
+      icon: <Target size={15} />,
+      count: opportunities.length,
+      content: (
+        <Card className="p-5">
+          <h2 className="mb-4 flex items-center gap-2 font-semibold">
+            <Target size={16} className="text-(--color-copper)" />
+            Oportunidades
+            {opportunities.length > 0 && (
+              <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
+                {opportunities.length}
+              </span>
+            )}
+          </h2>
+          <OpportunitiesPanel
+            leadId={id}
+            opportunities={opportunities}
+            pipelines={allPipelines}
+            stages={stages ?? []}
+            transitions={transitions ?? []}
+            canManage={isAdvisorOwner || isAdmin}
+            onCreateOpportunity={createOpportunity.bind(null, id)}
+            onChangeStage={changeOpportunityState.bind(null, id)}
+          />
+        </Card>
+      ),
+    },
+    {
+      key: 'intereses',
+      label: 'Intereses',
+      icon: <Star size={15} />,
+      count: vehicleInterests.length + vehicles.length,
+      content: (
+        <div className="space-y-6">
+          <Card className="p-5">
+            <VehicleInterestsPanel
+              interests={vehicleInterests ?? []}
+              onAdd={addVehicleInterest.bind(null, id)}
+              onRemove={removeVehicleInterest.bind(null, id)}
+            />
+          </Card>
+          <LinkedVehiclesCard vehicles={vehicles} />
+        </div>
+      ),
+    },
+  ]
+
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <BackLink href="/leads" label="Leads" />
 
-      <PageHeader
-        kicker={lead.type === 'client' ? 'Cliente' : 'Prospecto'}
-        title={lead.full_name}
-        action={
+      {/* Cabecera fija: identidad + acciones principales */}
+      <div className="sticky card top-20 z-20 px-4 py-4 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2">
+              <LeadTypeBadge type={lead.type} />
+              {lead.origin && <LeadOriginBadge origin={lead.origin} />}
+            </div>
+            <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
+              {lead.full_name}
+            </h1>
+          </div>
+
           <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/cotizaciones/nuevo?${newQuoteParams.toString()}`}
-              className="btn btn-copper btn-sm"
-            >
-              <FileText size={14} /> Nueva cotización
-            </Link>
-            <NewLeadButton className="btn btn-ghost btn-sm" />
+            {leadPhones?.full_access && (
+              <a
+                href={`https://wa.me/${leadPhones.primary.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-copper"
+              >
+                <Phone size={14} /> Contactar
+              </a>
+            )}
             <EditLeadButton
               leadId={id}
               initial={lead}
@@ -121,92 +222,24 @@ export default async function LeadDetailPage({
               isCreator={profile.id === lead.created_by}
             />
           </div>
-        }
-      />
+        </div>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Main column */}
-        <div className="space-y-6 lg:col-span-2">
-          {/* Seguimiento — primera sección, protagonista */}
-          <FollowUpsCard
-            followUps={followUps}
-            hasAccess={hasAccess}
-            profileId={profile.id}
-            isAdvisorOwner={isAdvisorOwner}
-            isAdmin={isAdmin}
-            onAddFollowUp={addFollowUp.bind(null, id)}
-            buildUpdateAction={buildUpdateFollowUpAction}
-          />
-
-          {/* Oportunidades */}
-          <Card className="p-5">
-            <h2 className="mb-4 flex items-center gap-2 font-semibold">
-              <Target size={16} className="text-(--color-copper)" />
-              Oportunidades
-              {opportunities.length > 0 && (
-                <span className="rounded-full bg-(--color-surface-3) px-2 py-0.5 text-xs text-(--color-ink-soft)">
-                  {opportunities.length}
-                </span>
-              )}
-            </h2>
-            <OpportunitiesPanel
-              leadId={id}
-              opportunities={opportunities}
-              pipelines={allPipelines}
-              stages={stages ?? []}
-              transitions={transitions ?? []}
-              canManage={isAdvisorOwner || isAdmin}
-              onCreateOpportunity={createOpportunity.bind(null, id)}
-              onChangeStage={changeOpportunityState.bind(null, id)}
-            />
-          </Card>
-
-          {/* Vehículos vinculados */}
-          <LinkedVehiclesCard vehicles={vehicles} />
-
-          {/* Vehículos de interés */}
-          <Card className="p-5">
-            <VehicleInterestsPanel
-              interests={vehicleInterests ?? []}
-              onAdd={addVehicleInterest.bind(null, id)}
-              onRemove={removeVehicleInterest.bind(null, id)}
-            />
-          </Card>
-
-          {/* Ventas */}
-          {/* {(sales.length > 0 || isAdmin) && (
-            <Card className="p-5">
-              <LeadSalesPanel
-                leadId={id}
-                leadName={lead.full_name}
-                sales={sales}
-                advisors={saleAdvisors ?? []}
-                canManage={isAdmin}
-              />
-            </Card>
-          )} */}
-
-          {/* Quote history */}
-          <QuoteHistoryCard
-            quoteHistory={quoteHistory}
-            newQuoteHref={newQuoteHref}
-          />
+        {/* Columna principal: contenido voluminoso en tabs */}
+        <div className="lg:col-span-2">
+          <LeadDetailTabs tabs={tabs} />
         </div>
 
-        {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Info del lead */}
-          <LeadInfoCard
-            lead={lead}
+        {/* Columna lateral: ficha resumida */}
+        <div className="space-y-4">
+          <LeadContactCard
             leadPhones={leadPhones}
-            isAdmin={isAdmin}
-            profileId={profile.id}
-            profileNamesById={profileNamesById}
+            fallbackPhone={lead.primary_phone}
             hasAccess={hasAccess}
             onAcquire={acquireInactiveLead.bind(null, id)}
           />
 
-          {/* Mis etiquetas */}
           {hasAccess && (
             <Card className="p-5">
               <LeadTagsPanel
@@ -217,47 +250,69 @@ export default async function LeadDetailPage({
             </Card>
           )}
 
-          {/* Transferir propiedad */}
-          {canTransfer && (
-            <Card className="p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-semibold">
-                <ArrowRightLeft size={16} className="text-(--color-copper)" />
-                Transferencia
-              </h2>
-              <TransferOwnershipButton
-                advisors={transferAdvisors}
-                onTransfer={transferLeadOwnership.bind(null, id)}
-              />
-            </Card>
+          {(lead.age ||
+            lead.gender ||
+            lead.city ||
+            lead.country ||
+            lead.address) && (
+            <AccordionSection
+              title="Datos personales"
+              icon={<UserRound size={16} className="text-(--color-copper)" />}
+            >
+              <LeadPersonalData lead={lead} />
+            </AccordionSection>
           )}
 
-          {canShare && (
-            <Card className="p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-semibold">
-                <Share2 size={16} className="text-(--color-copper)" />
-                Compartir acceso
-              </h2>
-              <ShareManager
-                advisors={advisors}
-                sharedWith={sharedWith}
-                onShare={shareLead.bind(null, id)}
-                onUnshare={unshareLead.bind(null, id)}
-              />
-            </Card>
+          {lead.notes && (
+            <AccordionSection
+              title="Notas"
+              icon={<StickyNote size={16} className="text-(--color-copper)" />}
+            >
+              <LeadNotes lead={lead} />
+            </AccordionSection>
           )}
 
-          {hasAccess && (
-            <Card className="p-5">
-              <h2 className="mb-3 flex items-center gap-2 font-semibold">
-                <KeyRound size={16} className="text-(--color-copper)" />
-                Portal del cliente
-              </h2>
-              <PortalPassword
-                onRotate={rotatePortalPassword.bind(null, id)}
-                leadPhone={leadPhones?.primary ?? lead.primary_phone ?? ''}
-                leadName={lead.full_name}
-              />
-            </Card>
+          <AccordionSection
+            title="Metadatos"
+            icon={<Info size={16} className="text-(--color-copper)" />}
+          >
+            <LeadMeta
+              lead={lead}
+              isAdmin={isAdmin}
+              profileId={profile.id}
+              profileNamesById={profileNamesById}
+            />
+          </AccordionSection>
+
+          {canManageActions && (
+            <AccordionSection
+              title="Acciones"
+              icon={<Settings2 size={16} className="text-(--color-copper)" />}
+            >
+              <div className="space-y-4">
+                {canTransfer && (
+                  <TransferOwnershipButton
+                    advisors={transferAdvisors}
+                    onTransfer={transferLeadOwnership.bind(null, id)}
+                  />
+                )}
+                {canShare && (
+                  <ShareManager
+                    advisors={advisors}
+                    sharedWith={sharedWith}
+                    onShare={shareLead.bind(null, id)}
+                    onUnshare={unshareLead.bind(null, id)}
+                  />
+                )}
+                {hasAccess && (
+                  <PortalPassword
+                    onRotate={rotatePortalPassword.bind(null, id)}
+                    leadPhone={leadPhones?.primary ?? lead.primary_phone ?? ''}
+                    leadName={lead.full_name}
+                  />
+                )}
+              </div>
+            </AccordionSection>
           )}
         </div>
       </div>

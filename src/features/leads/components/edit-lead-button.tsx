@@ -15,7 +15,7 @@ export function EditLeadButton({
   initialPhones,
   initialPrimaryPhone,
   isCreator,
-  className = 'btn btn-ghost btn-sm',
+  className = 'btn btn-ghost',
 }: {
   leadId: string
   initial: {

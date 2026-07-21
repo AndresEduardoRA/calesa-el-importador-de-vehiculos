@@ -78,6 +78,7 @@
   --color-paper-dim: #f0f2f5;
   --color-surface: #fdfdfe;
   --color-surface-2: #ffffff;
+  --color-surface-3: #f2f4f7;
   --color-ink: #1c2333;
   --color-ink-soft: #48526b;
   --color-ink-faint: #717c93;
@@ -134,6 +135,7 @@
     --color-paper-dim: #10141f;
     --color-surface: #232936;
     --color-surface-2: #2b3240;
+    --color-surface-3: #333c4d;
     --color-ink: #f5f7fa;
     --color-ink-soft: #c8cfdb;
     --color-ink-faint: #9099ab;
@@ -185,7 +187,7 @@
 
   /* Section: agrupa un bloque del dashboard, un tono por encima del canvas (nivel 2). */
   .section {
-    @apply px-5 py-6 sm:px-6 sm:py-8;
+    @apply px-5 py-6 sm:px-8 sm:py-10 rounded-lg min-h-[calc(100vh-7rem)];
     background-color: var(--color-section-bg);
   }
 

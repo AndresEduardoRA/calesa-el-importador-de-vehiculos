@@ -81,9 +81,10 @@ export function LeadTypeBadge({ type }: { type: LeadType }) {
   if (type === 'prospect') {
     return (
       <span
-        className="badge border-transparent"
+        className="badge"
         style={{
           background: 'var(--color-surface-2)',
+          borderColor: 'var(--color-line-strong)',
           color: 'var(--color-ink-soft)',
         }}
       >
@@ -93,9 +94,10 @@ export function LeadTypeBadge({ type }: { type: LeadType }) {
   }
   return (
     <span
-      className="badge border-transparent"
+      className="badge"
       style={{
         background: 'var(--color-surface-3)',
+        borderColor: 'var(--color-line-strong)',
         color: 'var(--color-ink-faint)',
       }}
     >

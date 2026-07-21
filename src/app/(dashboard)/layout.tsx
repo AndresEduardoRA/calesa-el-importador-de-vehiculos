@@ -48,7 +48,7 @@ export default async function AppLayout({
             helpLinks={helpLinks ?? []}
             hiddenLinkIds={(hiddenRows ?? []).map((r) => r.link_id)}
           />
-          <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <main className="flex-1 px-4 py-6 sm:px-6">
             <div className="mx-auto w-full space-y-6">{children}</div>
           </main>
         </div>
