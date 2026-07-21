@@ -2,10 +2,30 @@
 
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal } from '@/components/ui/modal'
 import { contrastText, cn } from '@/lib/utils'
 import type { VehicleState } from '@/types/database'
+
+const SEARCH_DEBOUNCE_MS = 350
+
+const ALL_ACTIVE_STYLE: React.CSSProperties = {
+  background: 'var(--color-ink)',
+  color: 'var(--color-paper)',
+  borderColor: 'var(--color-ink)',
+}
+
+const COPPER_ACTIVE_STYLE: React.CSSProperties = {
+  background: 'var(--color-copper)',
+  color: '#fff',
+  borderColor: 'var(--color-copper)',
+}
+
+interface FilterOption {
+  value: string
+  label: string
+  color?: string
+}
 
 interface ExtraFilter {
   param: string
@@ -13,13 +33,7 @@ interface ExtraFilter {
   options: { value: string; label: string }[]
 }
 
-export function FilterBar({
-  states,
-  placeholder = 'Buscar…',
-  extraFilters,
-  searchParam = 'q',
-  pageParam = 'page',
-}: {
+interface FilterBarProps {
   states?: Pick<VehicleState, 'id' | 'name' | 'color'>[] | undefined
   placeholder?: string | undefined
   extraFilters?: ExtraFilter[] | undefined
@@ -28,12 +42,29 @@ export function FilterBar({
   /** Nombre del query param de página a resetear al filtrar (default: "page").
    *  Permite varios FilterBar/PaginationBar independientes en la misma ruta. */
   pageParam?: string
-}) {
+}
+
+export function FilterBar({
+  states,
+  placeholder = 'Buscar…',
+  extraFilters,
+  searchParam = 'q',
+  pageParam = 'page',
+}: FilterBarProps) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Evita que un debounce pendiente navegue después de desmontar.
+  useEffect(() => {
+    return () => {
+      if (searchTimeout.current) {
+        clearTimeout(searchTimeout.current)
+      }
+    }
+  }, [])
 
   const setParam = useCallback(
     (key: string, value: string | null) => {
@@ -49,6 +80,20 @@ export function FilterBar({
     [params, pathname, router, pageParam],
   )
 
+  const handleSearchChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const value = e.target.value
+      if (searchTimeout.current) {
+        clearTimeout(searchTimeout.current)
+      }
+      searchTimeout.current = setTimeout(
+        () => setParam(searchParam, value || null),
+        SEARCH_DEBOUNCE_MS,
+      )
+    },
+    [searchParam, setParam],
+  )
+
   const activeState = states?.length
     ? states.find((s) => s.id === params.get('estado'))
     : undefined
@@ -60,6 +105,13 @@ export function FilterBar({
   })
 
   const activeCount = (activeState ? 1 : 0) + activeExtra.length
+
+  const clearAll = useCallback(() => {
+    if (activeState) {
+      setParam('estado', null)
+    }
+    activeExtra.forEach(({ filter }) => setParam(filter.param, null))
+  }, [activeState, activeExtra, setParam])
 
   return (
     <div className="space-y-2.5">
@@ -74,16 +126,7 @@ export function FilterBar({
             defaultValue={params.get(searchParam) ?? ''}
             placeholder={placeholder}
             className="input h-11 pl-10 text-[15px] shadow-theme-sm"
-            onChange={(e) => {
-              const v = e.target.value
-              if (searchTimeout.current) {
-                clearTimeout(searchTimeout.current)
-              }
-              searchTimeout.current = setTimeout(
-                () => setParam(searchParam, v || null),
-                350,
-              )
-            }}
+            onChange={handleSearchChange}
           />
         </div>
 
@@ -130,12 +173,7 @@ export function FilterBar({
           ))}
           <button
             type="button"
-            onClick={() => {
-              if (activeState) {
-                setParam('estado', null)
-              }
-              activeExtra.forEach(({ filter }) => setParam(filter.param, null))
-            }}
+            onClick={clearAll}
             className="px-1.5 text-xs font-medium text-(--color-ink-faint) underline-offset-2 hover:text-(--color-copper) hover:underline"
           >
             Limpiar todo
@@ -151,103 +189,38 @@ export function FilterBar({
       >
         <div className="space-y-5">
           {states && states.length > 0 && (
-            <FilterGroup label="Estado">
-              <button
-                onClick={() => setParam('estado', null)}
-                className="badge"
-                style={
-                  !activeState
-                    ? {
-                        background: 'var(--color-ink)',
-                        color: 'var(--color-paper)',
-                        borderColor: 'var(--color-ink)',
-                      }
-                    : undefined
-                }
-              >
-                Todos
-              </button>
-              {states.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() =>
-                    setParam('estado', activeState?.id === s.id ? null : s.id)
-                  }
-                  className="badge"
-                  style={
-                    activeState?.id === s.id
-                      ? {
-                          background: s.color,
-                          color: '#fff',
-                          borderColor: s.color,
-                        }
-                      : undefined
-                  }
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ background: s.color }}
-                  />
-                  {s.name}
-                </button>
-              ))}
-            </FilterGroup>
+            <FilterOptionsGroup
+              label="Estado"
+              options={states.map((s) => ({
+                value: s.id,
+                label: s.name,
+                color: s.color,
+              }))}
+              activeValue={activeState?.id ?? null}
+              activeStyle={(color) => ({
+                background: color,
+                color: '#fff',
+                borderColor: color,
+              })}
+              onChange={(value) => setParam('estado', value)}
+            />
           )}
 
-          {extraFilters?.map((f) => {
-            const activeVal = params.get(f.param)
-            return (
-              <FilterGroup key={f.param} label={f.label}>
-                <button
-                  onClick={() => setParam(f.param, null)}
-                  className="badge"
-                  style={
-                    !activeVal
-                      ? {
-                          background: 'var(--color-ink)',
-                          color: 'var(--color-paper)',
-                          borderColor: 'var(--color-ink)',
-                        }
-                      : undefined
-                  }
-                >
-                  Todos
-                </button>
-                {f.options.map((o) => (
-                  <button
-                    key={o.value}
-                    onClick={() =>
-                      setParam(f.param, activeVal === o.value ? null : o.value)
-                    }
-                    className="badge"
-                    style={
-                      activeVal === o.value
-                        ? {
-                            background: 'var(--color-copper)',
-                            color: '#fff',
-                            borderColor: 'var(--color-copper)',
-                          }
-                        : undefined
-                    }
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </FilterGroup>
-            )
-          })}
+          {extraFilters?.map((f) => (
+            <FilterOptionsGroup
+              key={f.param}
+              label={f.label}
+              options={f.options}
+              activeValue={params.get(f.param)}
+              activeStyle={() => COPPER_ACTIVE_STYLE}
+              onChange={(value) => setParam(f.param, value)}
+            />
+          ))}
 
           {activeCount > 0 && (
             <button
               type="button"
-              onClick={() => {
-                if (activeState) {
-                  setParam('estado', null)
-                }
-                activeExtra.forEach(({ filter }) =>
-                  setParam(filter.param, null),
-                )
-              }}
+              onClick={clearAll}
               className="btn btn-secondary w-full"
             >
               Limpiar filtros
@@ -256,6 +229,49 @@ export function FilterBar({
         </div>
       </Modal>
     </div>
+  )
+}
+
+/** Grupo "Todos" + opciones de un filtro de valor único (Estado o `extraFilters`). */
+function FilterOptionsGroup({
+  label,
+  options,
+  activeValue,
+  activeStyle,
+  onChange,
+}: {
+  label: string
+  options: FilterOption[]
+  activeValue: string | null
+  activeStyle: (color?: string) => React.CSSProperties
+  onChange: (value: string | null) => void
+}) {
+  return (
+    <FilterGroup label={label}>
+      <button
+        onClick={() => onChange(null)}
+        className="badge"
+        style={!activeValue ? ALL_ACTIVE_STYLE : undefined}
+      >
+        Todos
+      </button>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          onClick={() => onChange(activeValue === o.value ? null : o.value)}
+          className="badge"
+          style={activeValue === o.value ? activeStyle(o.color) : undefined}
+        >
+          {o.color && (
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ background: o.color }}
+            />
+          )}
+          {o.label}
+        </button>
+      ))}
+    </FilterGroup>
   )
 }
 

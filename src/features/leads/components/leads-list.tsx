@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   Phone,
@@ -21,8 +21,15 @@ import {
   AddFollowUp,
   EditFollowUpButton,
 } from '@/features/leads/components/lead-detail'
+import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 import { addFollowUp, updateFollowUp } from '@/features/leads/actions'
-import type { LeadSafe, LeadTag, FollowUpType } from '@/types/database'
+import { fetchLeadPhones } from '@/features/leads/queries/lead-phones.client'
+import type {
+  LeadSafe,
+  LeadTag,
+  FollowUpType,
+  LeadPhones,
+} from '@/types/database'
 import type {
   LeadFollowUpPreview,
   LeadQuotePreview,
@@ -63,10 +70,31 @@ export function LeadsListClient({
   tagsByLead: Map<string, LeadTag[]>
 }) {
   const [selected, setSelected] = useState<LeadSafe | null>(null)
+  // Cargado bajo demanda al abrir el drawer, keyed por lead, para no pisar
+  // initialPhones con [] y borrar los teléfonos auxiliares reales al guardar.
+  const [phonesByLeadId, setPhonesByLeadId] = useState<
+    Record<string, LeadPhones | null>
+  >({})
 
   const followUps = selected ? (followUpsByLead.get(selected.id) ?? []) : []
   const quotes = selected ? (quotesByLead.get(selected.id) ?? []) : []
   const selectedTags = selected ? (tagsByLead.get(selected.id) ?? []) : []
+  const selectedPhones = selected ? phonesByLeadId[selected.id] : undefined
+
+  useEffect(() => {
+    if (!selected || selected.id in phonesByLeadId) {
+      return
+    }
+    let canceled = false
+    fetchLeadPhones(selected.id).then((phones) => {
+      if (!canceled) {
+        setPhonesByLeadId((prev) => ({ ...prev, [selected.id]: phones }))
+      }
+    })
+    return () => {
+      canceled = true
+    }
+  }, [selected, phonesByLeadId])
 
   return (
     <>
@@ -175,7 +203,19 @@ export function LeadsListClient({
           <div className="space-y-6">
             {/* Contact */}
             <section>
-              <p className="kicker mb-3">Contacto</p>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="kicker">Contacto</p>
+                {selectedPhones !== undefined && (
+                  <EditLeadButton
+                    leadId={selected.id}
+                    initial={selected}
+                    initialPhones={selectedPhones?.aux ?? []}
+                    initialPrimaryPhone={selectedPhones?.primary ?? null}
+                    isCreator={selected.created_by === currentProfileId}
+                    className="btn btn-ghost btn-sm gap-1.5"
+                  />
+                )}
+              </div>
               <div className="space-y-3 text-sm">
                 <div className="flex items-center justify-between">
                   <span className="text-(--color-ink-soft)">Nombre</span>

@@ -43,11 +43,10 @@ export default async function VehiclesPage({
   })
 
   return (
-    <>
+    <section className="section space-y-6">
       <PageHeader
-        kicker="Inventario"
         title="Vehículos"
-        subtitle="Inventario de unidades importadas y en proceso."
+        subtitle="Administra el inventario de vehículos, su disponibilidad y estado."
       />
 
       <FilterBar
@@ -103,6 +102,6 @@ export default async function VehiclesPage({
           />
         </>
       )}
-    </>
+    </section>
   )
 }
