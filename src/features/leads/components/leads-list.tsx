@@ -2,7 +2,14 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Phone, PhoneOff, Clock, ExternalLink, Copy } from 'lucide-react'
+import {
+  Phone,
+  PhoneOff,
+  Clock,
+  ExternalLink,
+  Copy,
+  FileText,
+} from 'lucide-react'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { Drawer } from '@/components/ui/drawer'
@@ -10,6 +17,11 @@ import { fmtUsd, fmtBob, relativeTime, followUpTypeLabel } from '@/lib/utils'
 import { TagPill } from '@/components/ui/tag-pill'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
 import { GENDER_LABEL } from '@/features/leads/lib/gender-label'
+import {
+  AddFollowUp,
+  EditFollowUpButton,
+} from '@/features/leads/components/lead-detail'
+import { addFollowUp, updateFollowUp } from '@/features/leads/actions'
 import type { LeadSafe, LeadTag, FollowUpType } from '@/types/database'
 import type {
   LeadFollowUpPreview,
@@ -137,13 +149,25 @@ export function LeadsListClient({
         size="md"
         footer={
           selected && (
-            <Link
-              href={`/leads/${selected.id}`}
-              onClick={() => setSelected(null)}
-              className="btn btn-copper w-full justify-center gap-2"
-            >
-              <ExternalLink size={14} /> Ver detalles
-            </Link>
+            <div className="flex gap-2">
+              <Link
+                href={`/cotizaciones/nuevo?${new URLSearchParams({
+                  lead_id: selected.id,
+                  lead_name: selected.full_name,
+                }).toString()}`}
+                onClick={() => setSelected(null)}
+                className="btn btn-ghost flex-1 justify-center gap-2"
+              >
+                <FileText size={14} /> Nueva cotización
+              </Link>
+              <Link
+                href={`/leads/${selected.id}`}
+                onClick={() => setSelected(null)}
+                className="btn btn-copper flex-1 justify-center gap-2"
+              >
+                <ExternalLink size={14} /> Ver detalles
+              </Link>
+            </div>
           )
         }
       >
@@ -297,7 +321,10 @@ export function LeadsListClient({
 
             {/* Follow-ups */}
             <section>
-              <p className="kicker mb-3">Últimos seguimientos</p>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="kicker">Últimos seguimientos</p>
+                <AddFollowUp action={(fd) => addFollowUp(selected.id, fd)} />
+              </div>
               {followUps.length === 0 ? (
                 <p className="text-sm text-(--color-ink-faint) italic">
                   Sin seguimientos registrados.
@@ -321,6 +348,14 @@ export function LeadsListClient({
                         <span className="ml-auto text-(--color-ink-faint)">
                           {relativeTime(fu.happened_at)}
                         </span>
+                        {(currentProfileId === fu.advisor_id || isAdmin) && (
+                          <EditFollowUpButton
+                            followUp={fu}
+                            onUpdate={(fd) =>
+                              updateFollowUp(selected.id, fu.id, fd)
+                            }
+                          />
+                        )}
                       </div>
                       {fu.summary && (
                         <p className="mt-1.5 text-sm leading-snug">

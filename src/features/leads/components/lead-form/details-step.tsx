@@ -76,7 +76,7 @@ export function DetailsStep({
           <Pill
             selected={origin === ''}
             onClick={() => setOrigin('')}
-            activeStyle={{ background: 'var(--color-ink)' }}
+            activeStyle={{ background: 'var(--color-ink-soft)' }}
           >
             Sin especificar
           </Pill>
@@ -168,7 +168,9 @@ export function DetailsStep({
               onClick={() => setGender(o.value)}
               activeStyle={{
                 background:
-                  o.value === '' ? 'var(--color-ink)' : 'var(--color-copper)',
+                  o.value === ''
+                    ? 'var(--color-ink-soft  )'
+                    : 'var(--color-copper)',
               }}
             >
               {o.label}

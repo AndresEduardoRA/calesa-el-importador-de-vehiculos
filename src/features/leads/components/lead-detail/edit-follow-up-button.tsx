@@ -12,11 +12,16 @@ import type { FollowUp, FollowUpType } from '@/types/database'
 import type { ActionResult } from '@/features/leads/types'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
 
+type EditableFollowUp = Pick<
+  FollowUp,
+  'type' | 'summary' | 'detail' | 'is_reminder' | 'reminder_at'
+>
+
 export function EditFollowUpButton({
   followUp,
   onUpdate,
 }: {
-  followUp: FollowUp
+  followUp: EditableFollowUp
   onUpdate: (fd: FormData) => Promise<ActionResult>
 }) {
   const router = useRouter()

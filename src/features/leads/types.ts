@@ -6,10 +6,19 @@ export interface ActionResult {
   error?: string
 }
 
-/** Seguimiento resumido para el drawer de la lista de leads. */
+/** Seguimiento resumido para el drawer de la lista de leads (incluye los
+ *  campos que necesita EditFollowUpButton para poder editarlo desde ahí). */
 export type LeadFollowUpPreview = Pick<
   FollowUp,
-  'id' | 'lead_id' | 'type' | 'summary' | 'happened_at'
+  | 'id'
+  | 'lead_id'
+  | 'advisor_id'
+  | 'type'
+  | 'summary'
+  | 'detail'
+  | 'happened_at'
+  | 'is_reminder'
+  | 'reminder_at'
 >
 
 /** Cotización resumida para el drawer de la lista de leads. */

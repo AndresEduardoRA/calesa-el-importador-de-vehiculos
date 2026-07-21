@@ -31,12 +31,10 @@ export function NewLeadButton({
         <LeadForm
           action={createLead}
           mode="create"
-          onSuccess={(id) => {
+          onSuccess={() => {
             toast.success('Lead creado')
             setOpen(false)
-            if (id) {
-              router.push(`/leads/${id}`)
-            }
+            router.refresh()
           }}
         />
       </Modal>

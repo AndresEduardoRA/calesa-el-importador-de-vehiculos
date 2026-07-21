@@ -163,7 +163,9 @@ export async function getLeadsList({
         .is('deleted_at', null),
       supabase
         .from('follow_ups')
-        .select('id, lead_id, type, summary, happened_at')
+        .select(
+          'id, lead_id, advisor_id, type, summary, detail, happened_at, is_reminder, reminder_at',
+        )
         .in('lead_id', leadIds)
         .is('deleted_at', null)
         .order('happened_at', { ascending: false })

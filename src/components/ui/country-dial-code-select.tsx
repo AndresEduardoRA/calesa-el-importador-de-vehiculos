@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, Search } from 'lucide-react'
 import { countries as rawCountries } from 'country-codes-flags-phone-codes'
-import { useClickOutside } from '@/hooks/use-click-outside'
 
 export interface CountryItem {
   name: string
@@ -15,6 +15,10 @@ export interface CountryItem {
 const COUNTRIES = [...(rawCountries as CountryItem[])].sort((a, b) =>
   a.name.localeCompare(b.name, 'es'),
 )
+
+const PANEL_WIDTH = 320
+const PANEL_GAP = 6
+const PANEL_EST_HEIGHT = 360
 
 function flagEmojiFromCountryCode(code: string) {
   const clean = code.trim().toUpperCase()
@@ -65,6 +69,12 @@ interface CountryDialCodeSelectProps {
   placeholder?: string
 }
 
+interface PanelPosition {
+  left: number
+  top?: number
+  bottom?: number
+}
+
 export function CountryDialCodeSelect({
   value,
   onChange,
@@ -74,12 +84,82 @@ export function CountryDialCodeSelect({
 }: CountryDialCodeSelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [position, setPosition] = useState<PanelPosition | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
   const selectedCountry =
     COUNTRIES.find((c) => c.code === value) ?? COUNTRIES[0]!
 
-  useClickOutside(rootRef, () => setOpen(false), { escape: true })
+  // Posiciona el panel (portado a document.body) contra el botón trigger, en
+  // vez de `absolute` dentro del árbol: así no queda recortado por el
+  // `overflow` del Modal ni empuja su scrollHeight (lo que causaba el salto
+  // de layout al abrir).
+  function updatePosition() {
+    const btn = buttonRef.current
+    if (!btn) {
+      return
+    }
+    const rect = btn.getBoundingClientRect()
+    const left = Math.min(
+      Math.max(8, rect.left),
+      window.innerWidth - PANEL_WIDTH - 8,
+    )
+    const spaceBelow = window.innerHeight - rect.bottom
+    const spaceAbove = rect.top
+    if (spaceBelow < PANEL_EST_HEIGHT && spaceAbove > spaceBelow) {
+      setPosition({ left, bottom: window.innerHeight - rect.top + PANEL_GAP })
+    } else {
+      setPosition({ left, top: rect.bottom + PANEL_GAP })
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!open) {
+      return
+    }
+    updatePosition()
+  }, [open])
+
+  // Cierra al hacer click fuera del botón O del panel portado (el panel ya no
+  // es descendiente de rootRef en el DOM), al presionar Escape, o al hacer
+  // scroll/resize (evita que quede flotando mal posicionado).
+  useLayoutEffect(() => {
+    if (!open) {
+      return
+    }
+
+    function onDown(e: MouseEvent) {
+      const target = e.target as Node
+      if (
+        rootRef.current?.contains(target) ||
+        panelRef.current?.contains(target)
+      ) {
+        return
+      }
+      setOpen(false)
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    function onDismiss() {
+      setOpen(false)
+    }
+
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onDismiss, true)
+    window.addEventListener('resize', onDismiss)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onDismiss, true)
+      window.removeEventListener('resize', onDismiss)
+    }
+  }, [open])
 
   const filteredCountries = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -99,6 +179,7 @@ export function CountryDialCodeSelect({
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
@@ -114,52 +195,66 @@ export function CountryDialCodeSelect({
         <ChevronDown size={16} className="ml-auto opacity-60" />
       </button>
 
-      {open && !disabled && (
-        <div className="absolute z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-dark">
-          <div className="border-b border-gray-200 p-2 dark:border-gray-800">
-            <div className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 dark:border-gray-800">
-              <Search size={14} className="shrink-0 opacity-60" />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={placeholder}
-                className="w-full bg-transparent text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="max-h-72 overflow-auto p-1">
-            {filteredCountries.length > 0 ? (
-              filteredCountries.map((country) => (
-                <button
-                  key={country.code}
-                  type="button"
-                  onClick={() => {
-                    onChange(country)
-                    setOpen(false)
-                    setQuery('')
-                  }}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-gray-50 dark:hover:bg-white/5"
-                  title={country.name}
-                  aria-label={`${country.name} ${country.dialCode}`}
-                >
-                  <span className="text-base leading-none">
-                    {country.flag?.trim() ||
-                      flagEmojiFromCountryCode(country.code)}
-                  </span>
-                  <span className="font-medium">{country.dialCode}</span>
-                  <span className="sr-only">{country.name}</span>
-                </button>
-              ))
-            ) : (
-              <div className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
-                Sin resultados.
+      {open &&
+        !disabled &&
+        position &&
+        createPortal(
+          <div
+            ref={panelRef}
+            style={{
+              position: 'fixed',
+              left: position.left,
+              top: position.top,
+              bottom: position.bottom,
+              width: PANEL_WIDTH,
+            }}
+            className="z-10000 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-dark"
+          >
+            <div className="border-b border-gray-200 p-2 dark:border-gray-800">
+              <div className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 dark:border-gray-800">
+                <Search size={14} className="shrink-0 opacity-60" />
+                <input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={placeholder}
+                  className="w-full bg-transparent text-sm outline-none"
+                />
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </div>
+
+            <div className="max-h-72 overflow-auto p-1">
+              {filteredCountries.length > 0 ? (
+                filteredCountries.map((country) => (
+                  <button
+                    key={country.code}
+                    type="button"
+                    onClick={() => {
+                      onChange(country)
+                      setOpen(false)
+                      setQuery('')
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-gray-50 dark:hover:bg-white/5"
+                    title={country.name}
+                    aria-label={`${country.name} ${country.dialCode}`}
+                  >
+                    <span className="text-base leading-none">
+                      {country.flag?.trim() ||
+                        flagEmojiFromCountryCode(country.code)}
+                    </span>
+                    <span className="font-medium">{country.dialCode}</span>
+                    <span className="sr-only">{country.name}</span>
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
+                  Sin resultados.
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
