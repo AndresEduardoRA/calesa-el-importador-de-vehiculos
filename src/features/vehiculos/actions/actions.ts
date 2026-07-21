@@ -411,3 +411,29 @@ export async function addVehicleFollowUp(
   revalidatePath(`/vehiculos/${vehicleId}`)
   return { ok: true }
 }
+
+export async function updateVehicleFollowUp(
+  vehicleId: string,
+  followUpId: string,
+  formData: FormData,
+) {
+  const supabase = await createClient()
+  const isReminder = formData.get('is_reminder') === 'on'
+  const { error } = await supabase
+    .from('vehicle_follow_ups')
+    .update({
+      type: (s(formData.get('type')) ?? 'note') as never,
+      visibility: (s(formData.get('visibility')) ?? 'private') as never,
+      summary: s(formData.get('summary')) ?? '',
+      detail: s(formData.get('detail')),
+      is_reminder: isReminder,
+      reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
+    })
+    .eq('id', followUpId)
+    .eq('vehicle_id', vehicleId)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath(`/vehiculos/${vehicleId}`)
+  return { ok: true }
+}

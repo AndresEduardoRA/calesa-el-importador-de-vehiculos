@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 
-/** Sección colapsable de la ficha lateral del lead (detalles consultados a veces). */
+/** Sección colapsable genérica (detalles secundarios, consultados a veces). */
 export function AccordionSection({
   title,
   icon,

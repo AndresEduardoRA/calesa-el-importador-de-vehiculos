@@ -15,6 +15,8 @@ import { getPerspective } from '@/lib/layout/perspective'
 import { Card, BackLink, LeadTypeBadge } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { PaginationBar } from '@/components/ui/pagination'
+import { AccordionSection } from '@/components/ui/accordion-section'
+import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import {
   ShareManager,
@@ -22,9 +24,6 @@ import {
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
-  AccordionSection,
-  LeadDetailTabs,
-  type LeadDetailTabItem,
 } from '@/features/leads/components/lead-detail'
 import {
   LeadContactCard,
@@ -125,7 +124,7 @@ export default async function LeadDetailPage({
   const buildUpdateFollowUpAction = (followUpId: string) =>
     updateFollowUp.bind(null, id, followUpId)
 
-  const tabs: LeadDetailTabItem[] = [
+  const tabs: DetailTabItem[] = [
     {
       key: 'actividad',
       label: 'Actividad',
@@ -276,7 +275,7 @@ export default async function LeadDetailPage({
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna principal: contenido voluminoso en tabs */}
         <div className="lg:col-span-2">
-          <LeadDetailTabs tabs={tabs} />
+          <DetailTabs tabs={tabs} ariaLabel="Detalle del lead" />
         </div>
 
         {/* Columna lateral: ficha resumida */}

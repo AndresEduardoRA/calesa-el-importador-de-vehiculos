@@ -1,4 +1,5 @@
 export { AddVehicleFollowUp } from './add-vehicle-follow-up'
+export { EditVehicleFollowUpButton } from './edit-vehicle-follow-up-button'
 export { AddPayment } from './add-payment'
 export { LeadLinker } from './lead-linker'
 export { VehicleInterests } from './vehicle-interests'

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
-export interface LeadDetailTabItem {
+export interface DetailTabItem {
   key: string
   label: string
   icon: React.ReactNode
@@ -11,8 +11,14 @@ export interface LeadDetailTabItem {
   content: React.ReactNode
 }
 
-/** Tabs de la columna principal: un contenido voluminoso visible a la vez. */
-export function LeadDetailTabs({ tabs }: { tabs: LeadDetailTabItem[] }) {
+/** Tabs de una columna de detalle: un contenido voluminoso visible a la vez. */
+export function DetailTabs({
+  tabs,
+  ariaLabel,
+}: {
+  tabs: DetailTabItem[]
+  ariaLabel: string
+}) {
   const [active, setActive] = useState(tabs[0]?.key)
   const current = tabs.find((t) => t.key === active) ?? tabs[0]
 
@@ -20,7 +26,7 @@ export function LeadDetailTabs({ tabs }: { tabs: LeadDetailTabItem[] }) {
     <div className="space-y-4">
       <div
         role="tablist"
-        aria-label="Detalle del lead"
+        aria-label={ariaLabel}
         className="flex gap-1 overflow-x-auto border-b border-(--color-line)"
       >
         {tabs.map((tab) => {

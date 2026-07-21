@@ -31,7 +31,6 @@ export default async function VehiclesPage({
     stateMap,
     resSummary,
     quotesByVehicle,
-    vFollowUpsByVehicle,
     creatorsByVehicle,
     advisor,
     exchangeMode,
@@ -88,7 +87,6 @@ export default async function VehiclesPage({
             stateMap={stateMap}
             resSummary={resSummary}
             quotesByVehicle={quotesByVehicle}
-            vFollowUpsByVehicle={vFollowUpsByVehicle}
             creatorsByVehicle={creatorsByVehicle}
             advisor={advisor ?? undefined}
             exchangeMode={exchangeMode}
