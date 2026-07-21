@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { boliviaToday } from '@/lib/dates'
 import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
 
@@ -87,6 +88,7 @@ export async function updateVehicle(id: string, formData: FormData) {
       image_url_5: s(formData.get('image_url_5')),
       auction_date: s(formData.get('auction_date')),
       auction_end_at: s(formData.get('auction_end_at')),
+      yard_time_zone: s(formData.get('yard_time_zone')),
       auction_auto_state_id: s(formData.get('auction_auto_state_id')),
       sale_status: (s(formData.get('sale_status')) ?? 'UNKNOWN') as never,
       sale_flags: flags(formData, 'sale_flags'),
@@ -208,8 +210,7 @@ export async function addVehiclePayment(vehicleId: string, formData: FormData) {
     amount_usd: n(formData.get('amount_usd')),
     amount_bob: n(formData.get('amount_bob')),
     payment_method: (s(formData.get('payment_method')) ?? 'cash') as never,
-    payment_date:
-      s(formData.get('payment_date')) ?? new Date().toISOString().slice(0, 10),
+    payment_date: s(formData.get('payment_date')) ?? boliviaToday(),
     reference: s(formData.get('reference')),
     note: s(formData.get('note')),
     is_confirmed: formData.get('is_confirmed') === 'on',

@@ -21,6 +21,7 @@ export function buildExportData(
   return buildQuoteExportData({
     quoteId: quote.id,
     date: new Date(quote.created_at).toLocaleDateString('es-BO', {
+      timeZone: 'America/La_Paz',
       weekday: 'long',
       year: 'numeric',
       month: 'long',
@@ -81,6 +82,7 @@ export function buildAccordionExportData(
       ? buildChinaExportData({
           quoteId: quote.id,
           date: new Date(quote.created_at).toLocaleDateString('es-BO', {
+            timeZone: 'America/La_Paz',
             weekday: 'long',
             year: 'numeric',
             month: 'long',

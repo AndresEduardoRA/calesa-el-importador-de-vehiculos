@@ -104,13 +104,37 @@ export function localInputToISO(
   return date.toISOString()
 }
 
+/**
+ * Fecha de HOY en Bolivia ("YYYY-MM-DD"). Para defaults de columnas `date`:
+ * `new Date().toISOString().slice(0,10)` daría el día UTC (equivocado cerca de
+ * medianoche al operar en UTC-4).
+ */
+export function boliviaToday(): string {
+  return formatInTimeZone(new Date(), TZ, 'yyyy-MM-dd')
+}
+
+/**
+ * Instante ISO → valor para `<input type="datetime-local">` en hora de Bolivia.
+ * Reemplaza a los getters locales (`getHours()`…) que dependían de la zona del
+ * navegador.
+ */
+export function instantToLocalInput(iso: string | null | undefined): string {
+  if (!iso) {
+    return ''
+  }
+  const d = new Date(iso)
+  return isNaN(d.getTime()) ? '' : formatInTimeZone(d, TZ, "yyyy-MM-dd'T'HH:mm")
+}
+
 /* ───────────────────────────────────────────────────────────────────────────
-   Zona horaria de subastas (yard) — hora de pared literal, sin offset
+   Zona horaria de subastas (yard) — INSTANTE UTC real
    ---------------------------------------------------------------------------
-   `auction_date` / `auction_end_at` se guardan como la hora de PARED del yard
-   (los segmentos vienen tal cual del scrape, sin desplazar por zona). Estos
-   helpers son la ÚNICA fuente de verdad; usar SIEMPRE zonas IANA, nunca
-   abreviaturas (CDT/CST) ni offsets manuales.
+   `auction_end_at` es un INSTANTE absoluto (timestamptz). El scraper lo computa
+   combinando la hora de pared del yard con `yard_time_zone` (ver copart/parse).
+   Para MOSTRARLO se convierte al vuelo con `formatInTimeZone` a la zona del yard
+   (`yard_time_zone`) y/o a Bolivia (America/La_Paz). `auction_date` es sólo una
+   etiqueta de calendario (fecha del yard, "YYYY-MM-DD"). Usar SIEMPRE zonas
+   IANA, nunca abreviaturas (CDT/CST) ni offsets manuales.
    ─────────────────────────────────────────────────────────────────────────── */
 
 /** Zona IANA por defecto del yard cuando el vehículo no trae una. */
@@ -126,29 +150,6 @@ export const ZONES = [
 export type ZoneKey = (typeof ZONES)[number]['key']
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
-
-/**
- * Parsea una hora de pared "YYYY-MM-DDTHH:mm" (o con espacio) a un Date local
- * cuyos componentes coinciden EXACTAMENTE con los del string (no desplaza por
- * la zona del navegador). Devuelve null si no matchea.
- */
-export function parseWallClock(v: string | null | undefined): Date | null {
-  if (!v) {
-    return null
-  }
-  const m = v.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/)
-  if (!m) {
-    return null
-  }
-  const d = new Date(
-    Number(m[1]),
-    Number(m[2]) - 1,
-    Number(m[3]),
-    Number(m[4]),
-    Number(m[5]),
-  )
-  return isNaN(d.getTime()) ? null : d
-}
 
 /** Parsea una fecha "YYYY-MM-DD" a un Date local (mediodía implícito, sin hora). */
 export function parseDateOnly(v: string | null | undefined): Date | null {
@@ -168,17 +169,21 @@ export function serializeDateOnly(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 }
 
-/** Serializa un Date a "YYYY-MM-DDTHH:mm" (componentes locales, para hidden). */
-export function serializeWallClock(d: Date): string {
-  return `${serializeDateOnly(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+/**
+ * Convierte un instante UTC a la hora de pared de `tz` (Date cuyos componentes
+ * LOCALES representan el reloj de esa zona). Para alimentar el DateTimePicker.
+ */
+export function instantToZonedInput(iso: string, tz: string): Date | null {
+  const d = new Date(iso)
+  return isNaN(d.getTime()) ? null : toZonedTime(d, tz)
 }
 
 /**
- * Reinterpreta la hora de pared de `d` desde `fromTz` hacia `toTz`.
- * Recalcula SIEMPRE desde la hora de origen (no acumulativo).
+ * Inversa de `instantToZonedInput`: toma la hora de pared editada en `tz`
+ * (Date con componentes locales) y devuelve el instante UTC absoluto.
  */
-export function shiftZone(d: Date, fromTz: string, toTz: string): Date {
-  return toZonedTime(fromZonedTime(d, fromTz), toTz)
+export function zonedInputToInstant(d: Date, tz: string): Date {
+  return fromZonedTime(d, tz)
 }
 
 /** Formatea una hora como "12:00 PM" (12h, mayúsculas). */
@@ -190,32 +195,62 @@ export function format12h(d: Date): string {
   return `${pad2(h12)}:${pad2(min)} ${ampm}`
 }
 
+const isDateOnly = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v.trim())
+
 /**
- * Formatea la hora de subasta (wall-clock del yard) como
- * "8 jul 2026 · 12:00 PM (America/Chicago)". Acepta también fechas date-only
- * ("YYYY-MM-DD"), en cuyo caso muestra sólo la fecha, sin hora ni zona.
+ * Formatea un INSTANTE ISO (timestamptz) en una zona IANA:
+ * "8 jul 2026 · 12:00 PM". Acepta también fechas date-only ("YYYY-MM-DD"),
+ * en cuyo caso muestra sólo la fecha, sin hora ni zona.
  */
-export function formatAuction(
+export function formatAuctionInstant(
   iso: string | null | undefined,
-  yardTz: string | null | undefined,
+  tz: string,
   opts: { withZone?: boolean } = {},
 ): string {
   if (!iso) {
     return '—'
   }
-  const { withZone = true } = opts
-
-  const dt = parseWallClock(iso)
-  if (dt) {
-    const datePart = format(dt, 'd MMM yyyy', { locale: es })
-    const zonePart = withZone && yardTz ? ` (${yardTz})` : ''
-    return `${datePart} · ${format12h(dt)}${zonePart}`
+  if (isDateOnly(iso)) {
+    const d = parseDateOnly(iso)
+    return d ? format(d, 'd MMM yyyy', { locale: es }) : '—'
   }
-
-  const dateOnly = parseDateOnly(iso)
-  if (dateOnly) {
-    return format(dateOnly, 'd MMM yyyy', { locale: es })
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) {
+    return '—'
   }
+  const zoned = toZonedTime(d, tz)
+  const zonePart = opts.withZone ? ` (${tz})` : ''
+  return `${format(zoned, 'd MMM yyyy', { locale: es })} · ${format12h(zoned)}${zonePart}`
+}
 
-  return '—'
+export interface AuctionZoneTimes {
+  yard: string
+  bolivia: string
+}
+
+/**
+ * Instante de subasta expresado en DOS zonas: la del yard y Bolivia
+ * (America/La_Paz). `style`: "long" = "8 jul 2026 · 12:00 PM"; "short" =
+ * "08 jul 20:00" (24h, para chips). Devuelve null si `iso` no es un instante
+ * válido (date-only o vacío).
+ */
+export function auctionZoneTimes(
+  iso: string | null | undefined,
+  yardTz: string | null | undefined,
+  style: 'long' | 'short' = 'long',
+): AuctionZoneTimes | null {
+  if (!iso || isDateOnly(iso)) {
+    return null
+  }
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) {
+    return null
+  }
+  const line = (z: string) => {
+    const zoned = toZonedTime(d, z)
+    return style === 'short'
+      ? `${format(zoned, 'dd MMM', { locale: es })} ${pad2(zoned.getHours())}:${pad2(zoned.getMinutes())}`
+      : `${format(zoned, 'd MMM yyyy', { locale: es })} · ${format12h(zoned)}`
+  }
+  return { yard: line(yardTz || DEFAULT_YARD_TZ), bolivia: line(TZ) }
 }

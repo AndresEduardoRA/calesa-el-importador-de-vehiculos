@@ -7,7 +7,7 @@ import { Loader2, Pencil } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { followUpTypeLabel } from '@/lib/utils'
-import { localInputToISO } from '@/lib/dates'
+import { localInputToISO, instantToLocalInput } from '@/lib/dates'
 import type { FollowUp, FollowUpType } from '@/types/database'
 import type { ActionResult } from '@/features/leads/types'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
@@ -70,15 +70,6 @@ export function EditFollowUpButton({
     'note',
     'other',
   ]
-
-  function isoToLocal(iso: string | null): string {
-    if (!iso) {
-      return ''
-    }
-    const d = new Date(iso)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-  }
 
   return (
     <>
@@ -148,7 +139,7 @@ export function EditFollowUpButton({
                 type="datetime-local"
                 className="input"
                 required
-                defaultValue={isoToLocal(followUp.reminder_at ?? null)}
+                defaultValue={instantToLocalInput(followUp.reminder_at)}
               />
             </Field>
           )}

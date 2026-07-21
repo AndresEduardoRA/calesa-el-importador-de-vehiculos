@@ -6,6 +6,7 @@ import { Plus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { boliviaToday } from '@/lib/dates'
 import type { ActionResult } from '@/features/vehiculos/types'
 
 export function AddPayment({
@@ -85,7 +86,7 @@ export function AddPayment({
                 name="payment_date"
                 type="date"
                 className="input"
-                defaultValue={new Date().toISOString().slice(0, 10)}
+                defaultValue={boliviaToday()}
               />
             </Field>
           </div>

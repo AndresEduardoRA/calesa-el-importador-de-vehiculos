@@ -44,6 +44,7 @@ function scrapedToDefaults(
     image_url_5: data.images?.[4],
     auction_date: data.auction_date,
     auction_end_at: data.auction_end_at,
+    yard_time_zone: data.yard_time_zone,
     buy_now_price:
       data.buy_now_price != null ? String(data.buy_now_price) : undefined,
     estimated_retail_value:

@@ -248,7 +248,12 @@ export default async function PerfilPage() {
                 label="Miembro desde"
                 value={new Date(profile.created_at).toLocaleDateString(
                   'es-BO',
-                  { year: 'numeric', month: 'long', day: 'numeric' },
+                  {
+                    timeZone: 'America/La_Paz',
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                  },
                 )}
               />
               <InfoRow

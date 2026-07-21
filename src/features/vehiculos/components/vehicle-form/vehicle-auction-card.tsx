@@ -5,15 +5,13 @@ import { ExternalLink, AlertTriangle, CalendarClock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Card, Field } from '@/components/ui/ui'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { formatInTimeZone } from 'date-fns-tz'
 import {
   DEFAULT_YARD_TZ,
   ZONES,
   type ZoneKey,
-  parseWallClock,
-  parseDateOnly,
-  serializeDateOnly,
-  serializeWallClock,
-  shiftZone,
+  instantToZonedInput,
+  zonedInputToInstant,
 } from '@/lib/dates'
 import type { VehicleFormDefaults } from './types'
 
@@ -39,10 +37,10 @@ const SALE_FLAG_OPTIONS = [
   { value: 'PURE_SALE', label: 'Sin reserva' },
 ] as const
 
-// ─── Zonas horarias (sólo visualización) ────────────────────────────────────
-// La hora se guarda tal cual viene del yard. Los helpers de zona/parse/serialize
-// viven en @/lib/dates (única fuente de verdad). Las equivalencias se recalculan
-// SIEMPRE desde la hora original del yard (no acumulativo).
+// ─── Zonas horarias ─────────────────────────────────────────────────────────
+// `auction_end_at` se guarda como INSTANTE UTC. El picker edita la hora de pared
+// en la zona activa (por defecto la del yard); al cambiar se reconvierte al
+// instante con los helpers de @/lib/dates (única fuente de verdad).
 
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -80,15 +78,15 @@ export function VehicleAuctionCard({
 }: VehicleAuctionCardProps) {
   const yardTz = yardTimeZone || DEFAULT_YARD_TZ
 
-  // Fuente de la verdad: hora de pared ORIGINAL del yard.
-  const [auctionDate] = useState<Date | null>(() =>
-    parseDateOnly(defaults.auction_date),
-  )
-  const [auctionEnd, setAuctionEnd] = useState<Date | null>(
-    () =>
-      parseWallClock(defaults.auction_end_at) ??
-      parseDateOnly(defaults.auction_end_at),
-  )
+  // Fuente de la verdad: el INSTANTE UTC de fin de subasta (Date absoluto).
+  const [auctionEnd, setAuctionEnd] = useState<Date | null>(() => {
+    const iso = defaults.auction_end_at
+    if (!iso) {
+      return null
+    }
+    const d = new Date(iso)
+    return isNaN(d.getTime()) ? null : d
+  })
   const [zone] = useState<ZoneKey>('yard')
 
   const errCls = (key: string) =>
@@ -118,11 +116,13 @@ export function VehicleAuctionCard({
     onClearWarn?.(key)
   }
 
-  // El picker de fin se edita en la zona activa; la fuente sigue siendo el yard.
+  // El picker de fin se edita en la zona activa (por defecto la del yard); la
+  // fuente de verdad sigue siendo el INSTANTE UTC.
   const activeZone = ZONES.find((z) => z.key === zone)!
-  const activeTz = activeZone.tz
-  const toDisplay = (d: Date) => (activeTz ? shiftZone(d, yardTz, activeTz) : d)
-  const endDisplay = auctionEnd ? toDisplay(auctionEnd) : null
+  const displayTz = activeZone.tz ?? yardTz
+  const endDisplay = auctionEnd
+    ? instantToZonedInput(auctionEnd.toISOString(), displayTz)
+    : null
 
   function handleEndChange(v: Date | null) {
     if (!v) {
@@ -130,8 +130,8 @@ export function VehicleAuctionCard({
       clearOn('auction_end_at')()
       return
     }
-    // Lo que el usuario edita está en la zona activa → volvemos a la del yard.
-    setAuctionEnd(activeTz ? shiftZone(v, activeTz, yardTz) : v)
+    // Lo que el usuario edita está en la zona activa → volvemos al instante UTC.
+    setAuctionEnd(zonedInputToInstant(v, displayTz))
     clearOn('auction_end_at')()
   }
 
@@ -155,17 +155,23 @@ export function VehicleAuctionCard({
         defaultValue={defaults.estimated_retail_value ?? ''}
       />
 
-      {/* Hidden inputs: serializamos la hora ORIGINAL del yard. */}
+      {/* Hidden inputs: instante UTC + zona del yard (para el display) + fecha
+          de calendario del yard derivada del instante. */}
       <input
         type="hidden"
         name="auction_date"
-        value={auctionDate ? serializeDateOnly(auctionDate) : ''}
+        value={
+          auctionEnd
+            ? formatInTimeZone(auctionEnd, yardTz, 'yyyy-MM-dd')
+            : (defaults.auction_date ?? '')
+        }
       />
       <input
         type="hidden"
         name="auction_end_at"
-        value={auctionEnd ? serializeWallClock(auctionEnd) : ''}
+        value={auctionEnd ? auctionEnd.toISOString() : ''}
       />
+      <input type="hidden" name="yard_time_zone" value={yardTz} />
 
       {/* ── Aviso Copart ── */}
       {copartUrl && (

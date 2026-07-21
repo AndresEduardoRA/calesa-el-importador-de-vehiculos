@@ -3,7 +3,7 @@
 import { Car, Clock } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { fmtUsd, fmtBob } from '@/lib/utils'
-import { parseWallClock, shiftZone, DEFAULT_YARD_TZ } from '@/lib/dates'
+import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -11,7 +11,6 @@ import type {
 import type { Vehicle, VehicleState } from '@/types/database'
 import type { ResSummary } from '@/features/vehiculos/types'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
-import { auctionTimeFmt } from './lib/list-helpers'
 
 /**
  * Tarjeta de un vehículo en la grilla del inventario. Altura fija: solo
@@ -36,9 +35,13 @@ export function VehicleCard({
   onOpenPhotos: (images: string[]) => void
 }) {
   const auctionLive =
-    v.auction_end_at && new Date(v.auction_end_at) > new Date()
+    v.auction_end_at != null && new Date(v.auction_end_at) > new Date()
   const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ
-  const auctionWallClock = parseWallClock(v.auction_end_at)
+  const auctionTimes = auctionZoneTimes(
+    v.auction_end_at,
+    v.yard_time_zone,
+    'short',
+  )
 
   const mode = latestQuote?.exchange_mode ?? exchangeMode
   const usd = latestQuote
@@ -139,14 +142,14 @@ export function VehicleCard({
               )}
             </div>
 
-            {auctionLive && auctionWallClock && (
+            {auctionLive && auctionTimes && (
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <span
                   className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-0.5 text-[0.65rem] font-medium text-(--color-rust)"
                   title={`Hora del yard (${yardTz})`}
                 >
                   <Clock size={11} />
-                  {auctionTimeFmt.format(auctionWallClock)}
+                  {auctionTimes.yard}
                   <span className="font-normal opacity-70">(yard)</span>
                 </span>
                 <span
@@ -154,9 +157,7 @@ export function VehicleCard({
                   title="Hora de Bolivia (UTC-4)"
                 >
                   <Clock size={11} />
-                  {auctionTimeFmt.format(
-                    shiftZone(auctionWallClock, yardTz, 'America/La_Paz'),
-                  )}
+                  {auctionTimes.bolivia}
                   <span className="font-normal opacity-70">(Bolivia)</span>
                 </span>
               </div>

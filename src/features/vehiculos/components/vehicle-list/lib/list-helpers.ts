@@ -6,16 +6,6 @@ import type {
 } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 
-// Hora de fin de subasta: se guarda como hora de pared del yard (sin zona).
-// Se formatea tal cual para "yard" y se recalcula a Bolivia sólo para mostrar.
-export const auctionTimeFmt = new Intl.DateTimeFormat('es-BO', {
-  day: '2-digit',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
-
 export function buildExportDataForQuote(
   q: QuoteWithLinks,
   fallbackExchangeMode: ExchangeMode,
@@ -25,6 +15,7 @@ export function buildExportDataForQuote(
     return buildChinaExportData({
       quoteId: q.id,
       date: new Date(q.created_at).toLocaleDateString('es-BO', {
+        timeZone: 'America/La_Paz',
         weekday: 'long',
         year: 'numeric',
         month: 'long',

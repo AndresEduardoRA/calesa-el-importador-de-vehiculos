@@ -59,6 +59,7 @@ function buildWizardPreview(
   return buildQuoteExportData({
     quoteId: 'preview',
     date: new Date().toLocaleDateString('es-BO', {
+      timeZone: 'America/La_Paz',
       weekday: 'long',
       year: 'numeric',
       month: 'long',

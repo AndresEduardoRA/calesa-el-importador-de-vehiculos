@@ -1,6 +1,6 @@
 import { Card } from '@/components/ui/ui'
 import { fmtUsd, fmtBob } from '@/lib/utils'
-import { formatAuction } from '@/lib/dates'
+import { AuctionTimeValue } from '@/features/vehiculos/components/auction-time-value'
 import { VehicleImageGallery } from '@/features/vehiculos/components/vehicle-image-gallery'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import type { Vehicle, VehicleEstimate } from '@/types/database'
@@ -48,9 +48,10 @@ export function VehicleOverviewCard({
         <Spec
           label="Fin subasta"
           value={
-            vehicle.auction_end_at
-              ? formatAuction(vehicle.auction_end_at, vehicle.yard_time_zone)
-              : '—'
+            <AuctionTimeValue
+              iso={vehicle.auction_end_at}
+              yardTz={vehicle.yard_time_zone}
+            />
           }
         />
         <Spec label="VIN" value={vehicle.vin ?? '—'} />

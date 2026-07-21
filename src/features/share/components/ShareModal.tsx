@@ -12,7 +12,6 @@ import {
   buildVehicleText,
   formatForNetwork,
   buildShareUrl,
-  parseWallClock,
   SHARE_ZONES,
   type ShareZoneKey,
 } from '../share'
@@ -25,7 +24,6 @@ import {
   type SocialArtCardProps,
 } from '@/features/share/components/social-art-card'
 import { SocialArtLightbox } from './social-art-lightbox'
-import { fromZonedTime } from 'date-fns-tz'
 import { TextTab } from './share-modal/text-tab'
 import { ImageModeSwitcher } from './share-modal/image-mode-switcher'
 import { ImageQuoteTab } from './share-modal/image-quote-tab'
@@ -127,13 +125,12 @@ export function ShareModal({
       setImageFit('cover')
       setSocialLightboxOpen(false)
 
-      // Presetear fecha de subasta desde DB: vehículo vinculado (hora del yard),
-      // o la fecha de creación de la cotización si no hay vehículo.
+      // Presetear fecha de subasta desde DB: `auction_end_at` ya es el instante
+      // UTC; si no hay vehículo, la fecha de creación de la cotización.
       const v = quote.vehicle
       if (v?.auction_end_at) {
-        const yardTz = v.yard_time_zone || 'America/Los_Angeles'
-        const wc = parseWallClock(v.auction_end_at)
-        setOverrideEndAt(wc ? fromZonedTime(wc, yardTz) : null)
+        const d = new Date(v.auction_end_at)
+        setOverrideEndAt(isNaN(d.getTime()) ? null : d)
       } else {
         setOverrideEndAt(new Date(quote.created_at))
       }

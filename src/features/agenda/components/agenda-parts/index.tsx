@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Plus, Loader2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { localInputToISO } from '@/lib/dates'
 import type { ActionResult } from '@/features/agenda/types'
 import type { EventVisibility } from '@/types/database'
 
@@ -30,6 +31,20 @@ export function NewEventForm({
   async function submit(fd: FormData) {
     setSaving(true)
     setError(null)
+    // datetime-local → ISO UTC en el navegador (zona del usuario, Bolivia). Sin
+    // esto, el server (UTC) interpretaría "15:00" como 15:00 UTC (corrimiento 4h).
+    const starts = localInputToISO(fd.get('starts_at') as string | null)
+    const ends = localInputToISO(fd.get('ends_at') as string | null)
+    if (starts) {
+      fd.set('starts_at', starts)
+    } else {
+      fd.delete('starts_at')
+    }
+    if (ends) {
+      fd.set('ends_at', ends)
+    } else {
+      fd.delete('ends_at')
+    }
     const res = await action(fd)
     setSaving(false)
     if (res.error) {

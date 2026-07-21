@@ -3,8 +3,9 @@
 import { Pencil, User } from 'lucide-react'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import { fmtUsd } from '@/lib/utils'
-import { fmtDateTime, formatAuction } from '@/lib/dates'
+import { fmtDateTime } from '@/lib/dates'
 import type { Vehicle } from '@/types/database'
+import { AuctionTimeValue } from '@/features/vehiculos/components/auction-time-value'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import {
   TRANSMISSION_OPTIONS,
@@ -84,9 +85,10 @@ export function ResumenTab({
         <Spec
           label="Fin subasta"
           value={
-            vehicle.auction_end_at
-              ? formatAuction(vehicle.auction_end_at, vehicle.yard_time_zone)
-              : '—'
+            <AuctionTimeValue
+              iso={vehicle.auction_end_at}
+              yardTz={vehicle.yard_time_zone}
+            />
           }
         />
         <Spec label="VIN" value={vehicle.vin ?? '—'} />

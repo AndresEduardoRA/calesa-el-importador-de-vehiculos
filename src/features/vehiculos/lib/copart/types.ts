@@ -13,9 +13,10 @@ export interface CopartScrapedData {
   mileage?: number
   location?: string
   images?: string[]
-  // Fechas en hora del yard (sin conversión a Bolivia). Se muestran tal cual.
-  auction_date?: string // YYYY-MM-DD (hora local del yard)
-  auction_end_at?: string // YYYY-MM-DDTHH:mm (hora local del yard)
+  // Subasta: `auction_end_at` es el INSTANTE UTC (calculado con yard_time_zone);
+  // `auction_date` es la fecha de calendario del yard.
+  auction_date?: string // YYYY-MM-DD (fecha de calendario del yard)
+  auction_end_at?: string // ISO 8601, instante UTC (timestamptz)
   yard_time_zone?: string // IANA del yard (ianaTimeZone del payload)
   // Estados de Copart (dos ejes simultáneos)
   sale_status?: string // uno solo (enum sale_status)

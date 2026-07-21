@@ -34,6 +34,7 @@ export type QuoteDetail = QuoteWithLinks & {
 
 function fmtDateEs(iso: string): string {
   return new Date(iso).toLocaleDateString('es-BO', {
+    timeZone: 'America/La_Paz',
     weekday: 'long',
     year: 'numeric',
     month: 'long',

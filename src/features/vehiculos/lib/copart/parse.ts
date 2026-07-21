@@ -1,3 +1,4 @@
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import type { CopartScrapedData } from './types'
 import type { SaleStatus } from '@/types/database'
 
@@ -113,10 +114,10 @@ export function parseLotDetailsJson(
   // ("HH:mm:ss", hora local del yard). NO usar `lad` (subasta anterior) ni `lu`.
   const ad = num(lot.ad)
   if (ad && ad > 0) {
-    const wc = buildAuctionWallClock(ad, str(lot.at), yardTz)
-    if (wc) {
-      result.auction_date = wc.date
-      result.auction_end_at = wc.datetime
+    const inst = buildAuctionInstant(ad, str(lot.at), yardTz)
+    if (inst) {
+      result.auction_date = inst.date
+      result.auction_end_at = inst.endAt
     }
   }
 
@@ -434,54 +435,39 @@ function resolveYardTimeZone(iana?: string, tzAbbr?: string): string {
   return DEFAULT_YARD_TZ
 }
 
-/** Hora de pared del yard formateando un epoch UTC en la zona del yard. */
-function toYardWallClock(
-  utcMs: number,
-  timeZone: string,
-): { date: string; datetime: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date(utcMs))
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
-  let hour = get('hour')
-  if (hour === '24') {
-    hour = '00'
-  }
-  const date = `${get('year')}-${get('month')}-${get('day')}`
-  return { date, datetime: `${date}T${hour}:${get('minute')}` }
-}
-
 /**
- * Combina la FECHA de `ad` (calendario UTC de la subasta) con la HORA del día de
- * `at` ("HH:mm:ss", hora local del yard) → hora de pared local del yard.
- * Si `at` falta, deriva la hora desde `ad` en la zona del yard.
+ * Devuelve la fecha de calendario del yard y el INSTANTE UTC del fin de subasta.
+ * `ad` es el epoch UTC de la subasta; `at` ("HH:mm:ss") la hora local del yard.
+ * Si hay `at`, se combina la FECHA del yard (derivada de `ad` en `yardTz`) con
+ * esa hora de pared y se convierte al instante absoluto con `fromZonedTime`. Si
+ * falta `at`, el propio `ad` ya es el instante. `date` = fecha de calendario del
+ * yard ("YYYY-MM-DD"), calculada EN LA ZONA DEL YARD (no en UTC) para evitar el
+ * corrimiento de día cerca de medianoche.
  */
-function buildAuctionWallClock(
+function buildAuctionInstant(
   ad: number,
   at: string | undefined,
   yardTz: string,
-): { date: string; datetime: string } | null {
+): { date: string; endAt: string } | null {
   const d = new Date(ad)
   if (isNaN(d.getTime())) {
     return null
   }
 
-  const date = d.toISOString().slice(0, 10) // YYYY-MM-DD (calendario UTC)
+  const yardDate = formatInTimeZone(d, yardTz, 'yyyy-MM-dd')
 
   const tm = at?.match(/(\d{1,2}):(\d{2})/)
   if (tm) {
-    const hhmm = `${String(Number(tm[1])).padStart(2, '0')}:${tm[2]}`
-    return { date, datetime: `${date}T${hhmm}` }
+    const hh = String(Number(tm[1])).padStart(2, '0')
+    const wallClock = `${yardDate}T${hh}:${tm[2]}:00`
+    const instant = fromZonedTime(wallClock, yardTz)
+    if (!isNaN(instant.getTime())) {
+      return { date: yardDate, endAt: instant.toISOString() }
+    }
   }
 
-  // Sin `at`: tomamos fecha y hora directamente de `ad` en la zona del yard.
-  return toYardWallClock(ad, yardTz)
+  // Sin `at`: `ad` ya es el instante correcto.
+  return { date: yardDate, endAt: d.toISOString() }
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

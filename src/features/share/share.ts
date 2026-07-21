@@ -1,11 +1,12 @@
+import { toZonedTime } from 'date-fns-tz'
 import type { ShareableQuote } from './quote-share'
 import type { Network } from './social'
-import { DEFAULT_YARD_TZ, parseWallClock, shiftZone } from '@/lib/dates'
+import { DEFAULT_YARD_TZ } from '@/lib/dates'
 
 // ── Timezone zones ──────────────────────────────────────────────────────────
-// Los helpers de zona/parse viven en @/lib/dates (única fuente de verdad); se
-// re-exportan aquí por compatibilidad con consumidores existentes de `share`.
-export { DEFAULT_YARD_TZ, parseWallClock, shiftZone }
+// `auction_end_at` es un instante UTC; se muestra convirtiéndolo a la zona
+// destino con `toZonedTime`. `DEFAULT_YARD_TZ` se re-exporta por compatibilidad.
+export { DEFAULT_YARD_TZ }
 
 const MONTH_ES = [
   'enero',
@@ -45,10 +46,10 @@ function buildAuctionLine(
   zoneTz: string | null,
   zoneLabel: string,
 ): string | null {
-  if (auction_end_at) {
-    const wc = parseWallClock(auction_end_at)
-    if (wc) {
-      const shown = zoneTz ? shiftZone(wc, yardTz, zoneTz) : wc
+  if (auction_end_at && !/^\d{4}-\d{2}-\d{2}$/.test(auction_end_at)) {
+    const d = new Date(auction_end_at)
+    if (!isNaN(d.getTime())) {
+      const shown = toZonedTime(d, zoneTz ?? yardTz)
       const day = shown.getDate()
       const month = MONTH_ES[shown.getMonth()]
       return `Se subasta el ${day} de ${month} a las ${fmt12h(shown)} (${zoneLabel})`

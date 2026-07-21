@@ -264,6 +264,7 @@ export function OpportunitiesBoard({
                                 {new Date(
                                   lastFu.reminder_at,
                                 ).toLocaleDateString('es-BO', {
+                                  timeZone: 'America/La_Paz',
                                   day: 'numeric',
                                   month: 'short',
                                 })}

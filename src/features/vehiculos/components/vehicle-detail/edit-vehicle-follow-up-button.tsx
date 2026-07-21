@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Loader2, Pencil } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { localInputToISO } from '@/lib/dates'
+import { localInputToISO, instantToLocalInput } from '@/lib/dates'
 import type { VehicleFollowUp } from '@/types/database'
 import type { ActionResult } from '@/features/vehiculos/types'
 
@@ -30,15 +30,6 @@ export function EditVehicleFollowUpButton({
   function close() {
     setOpen(false)
     setReminder(followUp.is_reminder ?? false)
-  }
-
-  function isoToLocal(iso: string | null): string {
-    if (!iso) {
-      return ''
-    }
-    const d = new Date(iso)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
   }
 
   async function submit(fd: FormData) {
@@ -130,7 +121,7 @@ export function EditVehicleFollowUpButton({
                 type="datetime-local"
                 required
                 className="input"
-                defaultValue={isoToLocal(followUp.reminder_at)}
+                defaultValue={instantToLocalInput(followUp.reminder_at)}
               />
             </Field>
           )}

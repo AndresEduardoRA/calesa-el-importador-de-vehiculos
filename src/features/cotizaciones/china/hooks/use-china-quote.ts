@@ -149,6 +149,7 @@ export function useChinaQuote({
   const exportData = buildChinaExportData({
     quoteId: 'preview',
     date: new Date().toLocaleDateString('es-BO', {
+      timeZone: 'America/La_Paz',
       weekday: 'long',
       year: 'numeric',
       month: 'long',
