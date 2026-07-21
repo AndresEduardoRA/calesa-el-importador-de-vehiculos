@@ -11,7 +11,6 @@ import type {
 } from '@/features/leads/types'
 import type {
   LeadSafe,
-  FollowUp,
   LeadAdvisor,
   Profile,
   PipelineStage,
@@ -65,32 +64,24 @@ export async function getLeadDetail({
   }
   const canShare = isAdmin || isAdvisorOwner
 
-  const [{ data: pipelines }, { data: followUps }, { data: oppsRaw }] =
-    await Promise.all([
-      supabase
-        .from('pipelines')
-        .select('id, name, is_default')
-        .eq('owner_id', profileId)
-        .order('is_default', { ascending: false })
-        .order('name')
-        .returns<PipelineOption[]>(),
-      supabase
-        .from('follow_ups')
-        .select('*')
-        .eq('lead_id', id)
-        .is('deleted_at', null)
-        .order('happened_at', { ascending: false })
-        .returns<FollowUp[]>(),
-      supabase
-        .from('opportunities')
-        .select(
-          '*, pipeline:pipelines(id, name), stage:pipeline_stages(id, name, color, is_won, is_lost)',
-        )
-        .eq('lead_id', id)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: false })
-        .returns<OppWithPipelineStage[]>(),
-    ])
+  const [{ data: pipelines }, { data: oppsRaw }] = await Promise.all([
+    supabase
+      .from('pipelines')
+      .select('id, name, is_default')
+      .eq('owner_id', profileId)
+      .order('is_default', { ascending: false })
+      .order('name')
+      .returns<PipelineOption[]>(),
+    supabase
+      .from('opportunities')
+      .select(
+        '*, pipeline:pipelines(id, name), stage:pipeline_stages(id, name, color, is_won, is_lost)',
+      )
+      .eq('lead_id', id)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .returns<OppWithPipelineStage[]>(),
+  ])
 
   const allPipelines = (pipelines ?? []) as PipelineOption[]
   const opportunities = oppsRaw ?? []
@@ -158,7 +149,6 @@ export async function getLeadDetail({
   const [
     { data: vehicles },
     leadPhones,
-    { data: quoteHistory },
     { data: vehicleInterests },
     myTags,
     assignedTagIds,
@@ -169,14 +159,6 @@ export async function getLeadDetail({
       .eq('current_lead_id', id)
       .is('deleted_at', null),
     getLeadPhones(id),
-    supabase
-      .from('quotes')
-      .select(
-        'id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot), creator:profiles!quotes_created_by_fkey(full_name)',
-      )
-      .eq('lead_id', id)
-      .order('created_at', { ascending: false })
-      .limit(10),
     supabase
       .from('vehicle_interests')
       .select(
@@ -193,7 +175,6 @@ export async function getLeadDetail({
     lead,
     isAdvisorOwner,
     allPipelines,
-    followUps: followUps ?? [],
     opportunities,
     stages: stages ?? [],
     transitions: transitions ?? [],
@@ -203,7 +184,6 @@ export async function getLeadDetail({
     transferAdvisors,
     vehicles: vehicles ?? [],
     leadPhones,
-    quoteHistory: quoteHistory ?? [],
     vehicleInterests: vehicleInterests ?? [],
     myTags,
     assignedTagIds,

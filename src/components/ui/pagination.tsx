@@ -7,6 +7,9 @@ interface PaginationBarProps {
   total: number
   searchParams: Record<string, string | undefined>
   basePath: string
+  /** Nombre del query param de página (default: "page"). Permite varias
+   *  paginaciones independientes en la misma ruta (ver FilterBar). */
+  pageParam?: string
 }
 
 export function PaginationBar({
@@ -15,6 +18,7 @@ export function PaginationBar({
   total,
   searchParams,
   basePath,
+  pageParam = 'page',
 }: PaginationBarProps) {
   const totalPages = Math.ceil(total / pageSize)
   if (totalPages <= 1) {
@@ -24,12 +28,12 @@ export function PaginationBar({
   const buildUrl = (p: number) => {
     const params = new URLSearchParams()
     for (const [k, v] of Object.entries(searchParams)) {
-      if (v && k !== 'page') {
+      if (v && k !== pageParam) {
         params.set(k, v)
       }
     }
     if (p > 1) {
-      params.set('page', String(p))
+      params.set(pageParam, String(p))
     }
     const qs = params.toString()
     return qs ? `${basePath}?${qs}` : basePath

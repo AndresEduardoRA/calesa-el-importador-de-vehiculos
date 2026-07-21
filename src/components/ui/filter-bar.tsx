@@ -17,10 +17,17 @@ export function FilterBar({
   states,
   placeholder = 'Buscar…',
   extraFilters,
+  searchParam = 'q',
+  pageParam = 'page',
 }: {
   states?: Pick<VehicleState, 'id' | 'name' | 'color'>[] | undefined
   placeholder?: string | undefined
   extraFilters?: ExtraFilter[] | undefined
+  /** Nombre del query param de búsqueda (default: "q"). */
+  searchParam?: string
+  /** Nombre del query param de página a resetear al filtrar (default: "page").
+   *  Permite varios FilterBar/PaginationBar independientes en la misma ruta. */
+  pageParam?: string
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -36,10 +43,10 @@ export function FilterBar({
       } else {
         next.delete(key)
       }
-      next.delete('page')
+      next.delete(pageParam)
       router.push(`${pathname}?${next.toString()}`)
     },
-    [params, pathname, router],
+    [params, pathname, router, pageParam],
   )
 
   const activeState = states?.length
@@ -64,7 +71,7 @@ export function FilterBar({
             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--color-ink-faint)"
           />
           <input
-            defaultValue={params.get('q') ?? ''}
+            defaultValue={params.get(searchParam) ?? ''}
             placeholder={placeholder}
             className="input h-11 pl-10 text-[15px] shadow-theme-sm"
             onChange={(e) => {
@@ -73,7 +80,7 @@ export function FilterBar({
                 clearTimeout(searchTimeout.current)
               }
               searchTimeout.current = setTimeout(
-                () => setParam('q', v || null),
+                () => setParam(searchParam, v || null),
                 350,
               )
             }}

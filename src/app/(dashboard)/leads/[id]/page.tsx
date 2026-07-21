@@ -13,6 +13,8 @@ import {
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { Card, BackLink, LeadTypeBadge } from '@/components/ui/ui'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { PaginationBar } from '@/components/ui/pagination'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import {
   ShareManager,
@@ -47,6 +49,14 @@ import {
   transferLeadOwnership,
 } from '@/features/leads/actions'
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
+import {
+  getLeadFollowUps,
+  LEAD_FOLLOW_UPS_PAGE_SIZE,
+} from '@/features/leads/queries/lead-follow-ups'
+import {
+  getLeadQuoteHistory,
+  LEAD_QUOTE_HISTORY_PAGE_SIZE,
+} from '@/features/leads/queries/lead-quote-history'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
 import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 
@@ -54,20 +64,30 @@ export const dynamic = 'force-dynamic'
 
 export default async function LeadDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{
+    q_seg?: string
+    page_seg?: string
+    q_cot?: string
+    page_cot?: string
+  }>
 }) {
   const { id } = await params
+  const sp = await searchParams
   const profile = await requireProfile()
   const { role } = await getPerspective()
   const isAdmin = role === 'admin' || role === 'owner'
 
-  const detail = await getLeadDetail({
-    id,
-    profileId: profile.id,
-    role,
-    isAdmin,
-  })
+  const pageSeg = Math.max(1, parseInt(sp.page_seg ?? '1', 10) || 1)
+  const pageCot = Math.max(1, parseInt(sp.page_cot ?? '1', 10) || 1)
+
+  const [detail, followUpsResult, quoteHistoryResult] = await Promise.all([
+    getLeadDetail({ id, profileId: profile.id, role, isAdmin }),
+    getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
+    getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
+  ])
 
   if (!detail) {
     notFound()
@@ -77,7 +97,6 @@ export default async function LeadDetailPage({
     lead,
     isAdvisorOwner,
     allPipelines,
-    followUps,
     opportunities,
     stages,
     transitions,
@@ -87,7 +106,6 @@ export default async function LeadDetailPage({
     transferAdvisors,
     vehicles,
     leadPhones,
-    quoteHistory,
     vehicleInterests,
     myTags,
     assignedTagIds,
@@ -112,29 +130,59 @@ export default async function LeadDetailPage({
       key: 'actividad',
       label: 'Actividad',
       icon: <MessageSquare size={15} />,
-      count: followUps.length,
+      count: followUpsResult.total,
       content: (
-        <FollowUpsCard
-          followUps={followUps}
-          hasAccess={hasAccess}
-          profileId={profile.id}
-          isAdvisorOwner={isAdvisorOwner}
-          isAdmin={isAdmin}
-          onAddFollowUp={addFollowUp.bind(null, id)}
-          buildUpdateAction={buildUpdateFollowUpAction}
-        />
+        <div className="space-y-4">
+          <FilterBar
+            placeholder="Buscar seguimiento…"
+            searchParam="q_seg"
+            pageParam="page_seg"
+          />
+          <FollowUpsCard
+            followUps={followUpsResult.items}
+            hasAccess={hasAccess}
+            profileId={profile.id}
+            isAdvisorOwner={isAdvisorOwner}
+            isAdmin={isAdmin}
+            onAddFollowUp={addFollowUp.bind(null, id)}
+            buildUpdateAction={buildUpdateFollowUpAction}
+          />
+          <PaginationBar
+            page={pageSeg}
+            pageSize={LEAD_FOLLOW_UPS_PAGE_SIZE}
+            total={followUpsResult.total}
+            searchParams={sp}
+            basePath={`/leads/${id}`}
+            pageParam="page_seg"
+          />
+        </div>
       ),
     },
     {
       key: 'cotizaciones',
       label: 'Cotizaciones',
       icon: <FileText size={15} />,
-      count: quoteHistory.length,
+      count: quoteHistoryResult.total,
       content: (
-        <QuoteHistoryCard
-          quoteHistory={quoteHistory}
-          newQuoteHref={newQuoteHref}
-        />
+        <div className="space-y-4">
+          <FilterBar
+            placeholder="Buscar cotización…"
+            searchParam="q_cot"
+            pageParam="page_cot"
+          />
+          <QuoteHistoryCard
+            quoteHistory={quoteHistoryResult.items}
+            newQuoteHref={newQuoteHref}
+          />
+          <PaginationBar
+            page={pageCot}
+            pageSize={LEAD_QUOTE_HISTORY_PAGE_SIZE}
+            total={quoteHistoryResult.total}
+            searchParams={sp}
+            basePath={`/leads/${id}`}
+            pageParam="page_cot"
+          />
+        </div>
       ),
     },
     {

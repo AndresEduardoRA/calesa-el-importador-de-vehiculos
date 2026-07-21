@@ -2,13 +2,13 @@ import Link from 'next/link'
 import { FileText, Plus } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
-import type { LeadDetail } from '@/features/leads/queries/lead-detail'
+import type { LeadQuoteHistoryItem } from '@/features/leads/queries/lead-quote-history'
 
 export function QuoteHistoryCard({
   quoteHistory,
   newQuoteHref,
 }: {
-  quoteHistory: LeadDetail['quoteHistory']
+  quoteHistory: LeadQuoteHistoryItem[]
   newQuoteHref: string
 }) {
   return (
@@ -23,8 +23,8 @@ export function QuoteHistoryCard({
             </span>
           )}
         </h2>
-        <Link href={newQuoteHref} className="btn btn-ghost btn-sm">
-          <Plus size={13} /> Nueva
+        <Link href={newQuoteHref} className="btn btn-primary btn-sm">
+          <Plus size={13} /> Nueva cotización
         </Link>
       </div>
       {quoteHistory.length > 0 ? (

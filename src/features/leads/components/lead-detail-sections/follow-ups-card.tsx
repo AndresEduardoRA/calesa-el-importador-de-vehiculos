@@ -6,7 +6,7 @@ import {
   EditFollowUpButton,
 } from '@/features/leads/components/lead-detail'
 import type { ActionResult } from '@/features/leads/types'
-import type { LeadDetail } from '@/features/leads/queries/lead-detail'
+import type { FollowUp } from '@/types/database'
 
 export function FollowUpsCard({
   followUps,
@@ -17,7 +17,7 @@ export function FollowUpsCard({
   onAddFollowUp,
   buildUpdateAction,
 }: {
-  followUps: LeadDetail['followUps']
+  followUps: FollowUp[]
   hasAccess: boolean
   profileId: string
   isAdvisorOwner: boolean
