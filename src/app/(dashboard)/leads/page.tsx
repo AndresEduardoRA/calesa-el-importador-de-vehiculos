@@ -43,25 +43,17 @@ export default async function LeadsPage({
   const { role } = await getPerspective()
   const isAdmin = role === 'admin' || role === 'owner'
 
-  const {
-    leads,
-    total,
-    oppCountMap,
-    followUpsByLead,
-    quotesByLead,
-    creatorNames,
-    myTags,
-    tagsByLead,
-  } = await getLeadsList({
-    q,
-    tipo,
-    origen,
-    orden,
-    frio,
-    etiqueta,
-    page,
-    isAdmin,
-  })
+  const { leads, total, oppCountMap, creatorNames, myTags, tagsByLead } =
+    await getLeadsList({
+      q,
+      tipo,
+      origen,
+      orden,
+      frio,
+      etiqueta,
+      page,
+      isAdmin,
+    })
 
   return (
     <div className="section space-y-6">
@@ -78,8 +70,6 @@ export default async function LeadsPage({
           <LeadsListClient
             leads={leads}
             oppCountMap={oppCountMap}
-            followUpsByLead={followUpsByLead}
-            quotesByLead={quotesByLead}
             creatorNames={creatorNames}
             isAdmin={isAdmin}
             currentProfileId={profile.id}

@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ChevronLeft,
-  ChevronRight,
   Clock,
   FileText,
   Loader2,
@@ -13,6 +11,8 @@ import {
   Phone,
   Users,
 } from 'lucide-react'
+import { ListSearch } from '@/components/ui/list-search'
+import { SimplePagination } from '@/components/ui/simple-pagination'
 import { fmtDateTime, followUpTypeLabel } from '@/lib/utils'
 import type { VehicleFollowUp } from '@/types/database'
 import type { ActionResult } from '@/features/vehiculos/types'
@@ -41,6 +41,7 @@ const FOLLOW_UP_ICON: Record<string, React.ReactNode> = {
 
 export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
   const [page, setPage] = useState(1)
+  const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [result, setResult] = useState<{
     items: VehicleFollowUp[]
@@ -48,8 +49,8 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
   }>({ items: [], total: 0 })
 
   const load = useCallback(
-    (p: number) => {
-      fetchVehicleFollowUps({ vehicleId, page: p }).then((res) => {
+    (p: number, query: string) => {
+      fetchVehicleFollowUps({ vehicleId, page: p, q: query }).then((res) => {
         setResult(res)
         setLoaded(true)
       })
@@ -58,14 +59,14 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
   )
 
   useEffect(() => {
-    load(page)
-  }, [load, page])
+    load(page, q)
+  }, [load, page, q])
 
   async function handleAdd(fd: FormData): Promise<ActionResult> {
     const res = await addVehicleFollowUp(vehicleId, fd)
     if (!res.error) {
       setPage(1)
-      load(1)
+      load(1, q)
     }
     return res
   }
@@ -77,7 +78,17 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <ListSearch
+            value={q}
+            onChange={(next) => {
+              setPage(1)
+              setQ(next)
+            }}
+            placeholder="Buscar por resumen…"
+          />
+        </div>
         <AddVehicleFollowUp action={handleAdd} />
       </div>
 
@@ -116,7 +127,7 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
                       fd,
                     )
                     if (!res.error) {
-                      load(page)
+                      load(page, q)
                     }
                     return res
                   }}
@@ -140,29 +151,11 @@ export function SeguimientosTab({ vehicleId }: { vehicleId: string }) {
         </div>
       )}
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="btn btn-ghost btn-sm gap-1 text-xs disabled:opacity-40"
-          >
-            <ChevronLeft size={13} /> Anterior
-          </button>
-          <span className="text-xs text-(--color-ink-faint)">
-            Página {page} de {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-            className="btn btn-ghost btn-sm gap-1 text-xs disabled:opacity-40"
-          >
-            Siguiente <ChevronRight size={13} />
-          </button>
-        </div>
-      )}
+      <SimplePagination
+        page={page}
+        totalPages={totalPages}
+        onChange={setPage}
+      />
     </div>
   )
 }

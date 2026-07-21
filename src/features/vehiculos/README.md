@@ -21,8 +21,8 @@ vehiculos/
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
 │   ├── vehicle-edit.ts              #   getVehicleForEdit
-│   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado, vía browser) — tab "Cotizaciones" del drawer
-│   └── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado, vía browser) — tab "Seguimientos" del drawer
+│   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
+│   └── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
 ├── lib/
 │   ├── copart/                      #   scraper aislado: fetch.ts (transporte+extracción), parse.ts (JSON→schema puro), types.ts
 │   ├── vehicle-images.ts            #   fuente única de image_url..image_url_5 (IMAGE_URL_COLUMNS, vehicleImageUrls…)
@@ -79,15 +79,17 @@ El drawer reagrupa todo lo demás en 4 tabs (`@/components/ui/detail-tabs`,
   colapsados: Especificaciones, Costos y ubicación, Origen, Metadatos —
   creador/fechas). Todo sale de las columnas ya cargadas en `Vehicle`, sin
   fetches nuevos.
-- **Cotizaciones** (`cotizaciones-tab.tsx`) — paginado real (no el tope-3 de la
-  card) vía `fetchVehicleQuotes` (fetch on-demand al abrir el tab, mismo patrón
-  que `leads/queries/lead-phones.client.ts`), botón "Nueva cotización" y
-  "Compartir" por cotización (delega a `ShareModal`, manejado en
+- **Cotizaciones** (`cotizaciones-tab.tsx`) — búsqueda (`ListSearch`) +
+  paginación (`SimplePagination`) real (no el tope-3 de la card) vía
+  `fetchVehicleQuotes({ vehicle, page, q })` (fetch on-demand al abrir el tab,
+  mismo patrón que `leads/queries/lead-phones.client.ts`), botón "Nueva
+  cotización" y "Compartir" por cotización (delega a `ShareModal`, manejado en
   `vehicles-list-client.tsx`).
-- **Seguimientos** (`seguimientos-tab.tsx`) — paginado vía
-  `fetchVehicleFollowUps`, reutiliza `AddVehicleFollowUp` y el nuevo
-  `EditVehicleFollowUpButton` (`vehicle-detail/`, análogo a
-  `leads/edit-follow-up-button.tsx`; antes solo existía alta, no edición).
+- **Seguimientos** (`seguimientos-tab.tsx`) — búsqueda + paginación vía
+  `fetchVehicleFollowUps({ vehicleId, page, q })`, reutiliza
+  `AddVehicleFollowUp` y el nuevo `EditVehicleFollowUpButton` (`vehicle-detail/`,
+  análogo a `leads/edit-follow-up-button.tsx`; antes solo existía alta, no
+  edición).
 - **Fotos** (`fotos-tab.tsx`) — grilla de solo lectura + botón que abre
   `VehicleImagesModal` (reutilizado tal cual: agregar/quitar/reordenar y
   marcar principal), ahora manejado localmente en `vehicle-quick-drawer.tsx`.
@@ -130,8 +132,10 @@ duplica).
 - **`@/features/live`** (solo lectura, `useLive`).
 - **`@/components/ui`**: `Modal`, `Drawer`, `SearchCombobox`,
   `photo-swipe-viewer`, `use-confirm`, `use-reorderable-list`,
-  `AccordionSection`, `DetailTabs` (estos dos genéricos, compartidos con
-  `leads`).
+  `AccordionSection`, `DetailTabs`, `ListSearch`, `SimplePagination` (estos
+  cuatro genéricos, compartidos con `leads` — `ListSearch`/`SimplePagination`
+  son las versiones sin URL de `FilterBar`/`PaginationBar`, para listas
+  paginadas con estado local dentro de un drawer/tab).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
 - Consumida por **`leads`** y **`oportunidades`** (`VehicleCombobox`) y por
   **`cotizaciones`** (`vehicle-crud`, `search`, `actions-copart`,

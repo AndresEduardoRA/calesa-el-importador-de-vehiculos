@@ -12,13 +12,15 @@ transferir su propiedad. Es el CRM central; se conecta con `vehiculos`,
 
 ```
 leads/
-├── types.ts                         # ActionResult, LeadFollowUpPreview, LeadQuotePreview (preview = para el drawer del listado), OppWithPipelineStage, PipelineOption
+├── types.ts                         # ActionResult, LeadFollowUpPreview, LeadQuotePreview (previews de getLeadsList — ya no consumidos por la UI, ver Flujo de datos), OppWithPipelineStage, PipelineOption
 ├── actions.ts                       # todas las mutaciones ('use server'): createLead, updateLead, addFollowUp, createOpportunity, changeOpportunityState, tags, share/transfer, searchLeads…
-├── queries/                         # lecturas server-only
-│   ├── leads-list.ts                #   getLeadsList (paginado + filtros; batch-fetch de previews: follow-ups/quotes/tags/opps por lead)
+├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
+│   ├── leads-list.ts                #   getLeadsList (paginado + filtros; sigue devolviendo previews follow-ups/quotes tope 3, no usadas hoy por la UI)
 │   ├── lead-detail.ts               #   getLeadDetail (lead + opps + interests + tags + leadPhones…; YA NO incluye follow-ups ni cotizaciones) → tipo LeadDetail
-│   ├── lead-follow-ups.ts           #   getLeadFollowUps (paginado + búsqueda, para el tab "Actividad" del detalle)
-│   ├── lead-quote-history.ts        #   getLeadQuoteHistory (paginado + búsqueda, para el tab "Cotizaciones" del detalle)
+│   ├── lead-follow-ups.ts           #   getLeadFollowUps (paginado + búsqueda, server) — tab "Actividad" del detalle
+│   ├── lead-follow-ups.client.ts    #   fetchLeadFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer del listado
+│   ├── lead-quote-history.ts        #   getLeadQuoteHistory (paginado + búsqueda, server) — tab "Cotizaciones" del detalle
+│   ├── lead-quote-history.client.ts #   fetchLeadQuoteHistory (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer del listado
 │   ├── lead-phones.ts               #   getLeadPhones (server-only)
 │   ├── lead-phones.client.ts        #   fetchLeadPhones (mismo RPC vía cliente browser; fetch on-demand desde el drawer del listado)
 │   └── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
@@ -27,7 +29,8 @@ leads/
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
     ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
-    ├── leads-list.tsx               # LeadsListClient: grid de cards + Drawer de vista rápida (ver abajo)
+    ├── leads-list.tsx               # LeadsListClient: grid de cards + lead-quick-drawer/ (ver abajo)
+    ├── lead-quick-drawer/           # drawer con tabs: lead-quick-drawer.tsx (dueño del estado) + resumen-tab, seguimientos-tab, cotizaciones-tab + index.ts (barrel)
     ├── lead-form.tsx + lead-form/   # wizard de 2 pasos (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-step, aux-phones, details-step, step-tabs, pill, types
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
@@ -35,7 +38,7 @@ leads/
     │   ├── acquire-button · add-follow-up · edit-follow-up-button · portal-password
     │   ├── opportunities-panel · vehicle-interests-panel
     │   ├── share-manager · transfer-ownership-button
-    └── lead-detail-sections/        # 7 piezas server de solo lectura + index.ts (barrel)
+    └── lead-detail-sections/        # 7 piezas server de solo lectura + index.ts (barrel) — página completa /leads/{id}
         ├── lead-contact-card        #   LeadContactCard — Card propia, siempre visible (nombre, badges, tags, teléfono, notas resumidas, último contacto)
         ├── lead-personal-data · lead-notes · lead-meta   # fragmentos SIN Card propia — pensados para ir dentro de AccordionSection
         ├── follow-ups-card          #   FollowUpsCard — renderer puro (sin paginación propia, ver Flujo de datos)
@@ -50,11 +53,11 @@ delegan en `queries/`. Alta y edición no son rutas propias: son modales
 (`new-lead-button.tsx` / `edit-lead-button.tsx`) que envuelven `lead-form.tsx`.
 
 - **`page.tsx`**: `getLeadsList({...})` (paginado + filtros de
-  `lib/leads-filters.ts`) → `leads-list.tsx`. Además del listado paginado,
-  `getLeadsList` hace batch-fetch de datos livianos por lead (tope 3 c/u):
-  `followUpsByLead`, `quotesByLead`, más `oppCountMap` y `tagsByLead` — todo
-  para alimentar el drawer de vista rápida sin requests extra al abrirlo. El
-  botón "Nuevo lead" abre `new-lead-button.tsx`.
+  `lib/leads-filters.ts`) → `leads-list.tsx`. `getLeadsList` también devuelve
+  `oppCountMap` y `tagsByLead` (usados en la card) y, por compatibilidad,
+  `followUpsByLead`/`quotesByLead` (previews tope 3 por lead) — estos dos ya
+  no se pasan a `LeadsListClient`, que ahora pagina bajo demanda (ver abajo);
+  se dejó la query sin tocar. El botón "Nuevo lead" abre `new-lead-button.tsx`.
 - **`[id]/page.tsx` (detalle)**: tres fetches en paralelo vía `Promise.all`:
   `getLeadDetail({...})` (lead + relaciones, sin follow-ups/cotizaciones),
   `getLeadFollowUps({ leadId, page: pageSeg, q: q_seg })` y
@@ -77,26 +80,35 @@ sin salir de la página.
 ### Vista rápida en el listado (Drawer)
 
 `leads-list.tsx` ya no es solo una tabla: cada lead es una card clicable que
-abre un `Drawer` (`@/components/ui/drawer`, `side="right" size="md"`) con tres
-secciones:
+abre `lead-quick-drawer/` (`Drawer`, `side="right" size="md"`), extraído a su
+propia carpeta con el mismo patrón que `vehiculos/vehicle-list/vehicle-quick-drawer/`:
+`lead-quick-drawer.tsx` es el dueño del estado (arma el array `tabs` para
+`DetailTabs`), un archivo por tab, `index.ts` barrel. Footer: **solo** el link
+"Ver página completa" (`/leads/{id}`) — nada de acciones sueltas ahí.
 
-1. **Contacto** — datos del lead + `EditLeadButton`, que solo se renderiza una
-   vez resuelto el fetch on-demand de teléfonos (ver abajo), para no perder los
-   teléfonos adicionales reales al editar desde el drawer.
-2. **Últimos seguimientos** — el botón **`AddFollowUp`** vive acá (crear un
-   seguimiento sin salir del listado), seguido de los follow-ups de
-   `followUpsByLead` (con `EditFollowUpButton` si corresponde permiso).
-3. **Cotizaciones recientes** — de `quotesByLead`, con link "Cotizar de nuevo"
-   prefillado.
+- **Resumen** (`resumen-tab.tsx`) — la ficha compacta del lead (nombre, tipo,
+  origen, tags, número/creador, ID, teléfono, datos personales si existen,
+  notas, último contacto) + `EditLeadButton`. Es una extracción 1:1 de lo que
+  antes era la sección "Contacto" inline en `leads-list.tsx`, sin cambios de
+  lógica. El botón de editar solo se renderiza una vez resuelto el fetch
+  on-demand de teléfonos (`fetchLeadPhones`, `queries/lead-phones.client.ts`,
+  mismo RPC `get_lead_phones` vía cliente browser, en un `useEffect` al montar
+  el tab), para no perder los teléfonos adicionales reales al editar desde el
+  drawer.
+- **Seguimientos** (`seguimientos-tab.tsx`) — búsqueda (`ListSearch`) +
+  paginación (`SimplePagination`) real vía `fetchLeadFollowUps({ leadId, page,
+q })` (`queries/lead-follow-ups.client.ts`, fetch on-demand al abrir el tab,
+  espeja `getLeadFollowUps`), botón **`AddFollowUp`** para crear y
+  `EditFollowUpButton` por ítem si corresponde permiso.
+- **Cotizaciones** (`cotizaciones-tab.tsx`) — búsqueda + paginación real vía
+  `fetchLeadQuoteHistory({ leadId, page, q })`
+  (`queries/lead-quote-history.client.ts`, espeja `getLeadQuoteHistory`),
+  botón "Nueva cotización" y "Cotizar de nuevo" por ítem (prefill con
+  lead + vehículo vinculado si existe).
 
-Footer del drawer: "Nueva cotización" (prefill por lead) y "Ver detalles"
-(navega a `/leads/{id}`).
-
-Los teléfonos **no** vienen precargados por lead en `getLeadsList` (serían
-muchas filas innecesarias); se piden on-demand con `fetchLeadPhones`
-(`queries/lead-phones.client.ts`, mismo RPC `get_lead_phones` que la versión
-server, vía cliente browser) en un `useEffect` cuando se abre el drawer,
-cacheados en memoria por `leadId` mientras dura la sesión de la página.
+`ListSearch`/`SimplePagination` (`@/components/ui`) son las versiones sin URL
+de `FilterBar`/`PaginationBar` — necesarias porque la paginación de estos tabs
+vive en estado local del drawer, no en `searchParams` de la ruta.
 
 ### Detalle: tabs + acordeón
 
@@ -148,8 +160,11 @@ crear↔editar filtra datos entre modos.
   personales; tipo/origen/género usan pills en vez de `<select>` nativo (origen
   reutiliza icon/color de `lib/lead-origin.ts`). En modo crear el estado se
   persiste como borrador (ver "Borrador al crear").
-- **`leads-list.tsx` (`LeadsListClient`)** — grid de cards + `Drawer` de vista
-  rápida con fetch on-demand de teléfonos (ver "Vista rápida en el listado").
+- **`leads-list.tsx` (`LeadsListClient`)** — grid de cards; delega el drawer a
+  `lead-quick-drawer/` (ver "Vista rápida en el listado").
+- **`lead-quick-drawer/`** — `lead-quick-drawer.tsx` (dueño del estado) +
+  `resumen-tab`, `seguimientos-tab`, `cotizaciones-tab` (cada uno con su fetch
+  on-demand, búsqueda y paginación propios) + `index.ts`.
 - **`lead-detail/opportunities-panel.tsx`** — crea oportunidades y cambia su
   etapa (`createOpportunity`/`changeOpportunityState` vía RPC
   `change_opportunity_stage`); comparte la lógica `getTargets` con
@@ -181,8 +196,10 @@ crear↔editar filtra datos entre modos.
 - **`@/components/ui`**: `ColorPicker`/`TAG_PRESET_COLORS`, `TagPill`, `Modal`,
   `Drawer`, `SearchCombobox`, `country-dial-code-select`, `FilterBar`,
   `PaginationBar` (con `searchParam`/`pageParam` propios para convivir varios
-  pares filtro+paginación en una misma ruta), `AccordionSection`, `DetailTabs`
-  (estos dos genéricos, compartidos con `vehiculos`).
+  pares filtro+paginación en una misma ruta), `AccordionSection`, `DetailTabs`,
+  `ListSearch`, `SimplePagination` (estos cuatro genéricos, compartidos con
+  `vehiculos`; los dos últimos son las versiones sin URL de
+  `FilterBar`/`PaginationBar` para listas paginadas en estado local).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
 
 ## Puntos de extensión
@@ -203,3 +220,9 @@ crear↔editar filtra datos entre modos.
   `DetailTabs` o a un `AccordionSection` del sidebar en `[id]/page.tsx`.
 - **Nueva acción sobre el lead**: `actions.ts` + el componente cliente que la
   invoca; recordar `revalidatePath` + `router.refresh()`.
+- **Nuevo tab del drawer del listado**: nuevo archivo en `lead-quick-drawer/` +
+  sumarlo al array `tabs` en `lead-quick-drawer.tsx`. Si necesita datos
+  paginados/buscables que hoy solo carga la página completa del detalle,
+  agregar un `*.client.ts` en `queries/` que espeje la query `server-only`
+  correspondiente (patrón `lead-follow-ups.client.ts` /
+  `lead-quote-history.client.ts`), no cambiar la query de la página completa.

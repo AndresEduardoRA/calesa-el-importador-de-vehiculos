@@ -42,15 +42,7 @@ export async function AdvisorDashboard({
   const sp = { q, tipo, origen, orden, frio, etiqueta, page: pageParam }
   const page = Math.max(1, parseInt(pageParam ?? '1', 10) || 1)
 
-  const {
-    leads,
-    total,
-    oppCountMap,
-    followUpsByLead,
-    quotesByLead,
-    myTags,
-    tagsByLead,
-  } = await getLeadsList({
+  const { leads, total, oppCountMap, myTags, tagsByLead } = await getLeadsList({
     q,
     tipo,
     origen,
@@ -91,8 +83,6 @@ export async function AdvisorDashboard({
           <LeadsListClient
             leads={leads}
             oppCountMap={oppCountMap}
-            followUpsByLead={followUpsByLead}
-            quotesByLead={quotesByLead}
             creatorNames={new Map()}
             isAdmin={false}
             currentProfileId={profile.id}

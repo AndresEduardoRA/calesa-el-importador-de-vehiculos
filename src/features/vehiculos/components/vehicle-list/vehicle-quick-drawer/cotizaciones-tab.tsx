@@ -2,14 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Plus,
-  Share2,
-  User,
-} from 'lucide-react'
+import { Loader2, Plus, Share2, User } from 'lucide-react'
+import { ListSearch } from '@/components/ui/list-search'
+import { SimplePagination } from '@/components/ui/simple-pagination'
 import { fmtUsd, relativeTime } from '@/lib/utils'
 import type {
   ExchangeMode,
@@ -47,6 +42,7 @@ export function CotizacionesTab({
   onClose: () => void
 }) {
   const [page, setPage] = useState(1)
+  const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [result, setResult] = useState<{
     items: QuoteWithLinks[]
@@ -55,7 +51,7 @@ export function CotizacionesTab({
 
   useEffect(() => {
     let canceled = false
-    fetchVehicleQuotes({ vehicle, page }).then((res) => {
+    fetchVehicleQuotes({ vehicle, page, q }).then((res) => {
       if (!canceled) {
         setResult(res)
         setLoaded(true)
@@ -64,7 +60,7 @@ export function CotizacionesTab({
     return () => {
       canceled = true
     }
-  }, [vehicle, page])
+  }, [vehicle, page, q])
 
   const totalPages = Math.max(
     1,
@@ -81,6 +77,15 @@ export function CotizacionesTab({
         <Plus size={13} /> Nueva cotización
       </Link>
 
+      <ListSearch
+        value={q}
+        onChange={(next) => {
+          setPage(1)
+          setQ(next)
+        }}
+        placeholder="Buscar por título…"
+      />
+
       {!loaded ? (
         <div className="flex justify-center py-6">
           <Loader2
@@ -94,47 +99,47 @@ export function CotizacionesTab({
         </p>
       ) : (
         <div className="space-y-2">
-          {result.items.map((q) => (
+          {result.items.map((quote) => (
             <div
-              key={q.id}
+              key={quote.id}
               className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  {q.lead?.full_name && (
+                  {quote.lead?.full_name && (
                     <p className="truncate text-sm font-medium">
-                      {q.lead.full_name}
+                      {quote.lead.full_name}
                     </p>
                   )}
-                  {(q.creator?.full_name ?? q.creator?.handle) && (
+                  {(quote.creator?.full_name ?? quote.creator?.handle) && (
                     <p className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
                       <User size={10} />
-                      {q.creator?.full_name ?? q.creator?.handle}
+                      {quote.creator?.full_name ?? quote.creator?.handle}
                     </p>
                   )}
                 </div>
                 <span
-                  className={`${STATUS_CLASS[q.status] ?? 'badge'} shrink-0 text-[11px]`}
+                  className={`${STATUS_CLASS[quote.status] ?? 'badge'} shrink-0 text-[11px]`}
                 >
-                  {STATUS_LABEL[q.status] ?? q.status}
+                  {STATUS_LABEL[quote.status] ?? quote.status}
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
                   {fmtUsd(
-                    ((q.exchange_mode ?? exchangeMode) === 'official'
-                      ? q.computed_total_usd
-                      : q.computed_total_usd_blue) ?? 0,
+                    ((quote.exchange_mode ?? exchangeMode) === 'official'
+                      ? quote.computed_total_usd
+                      : quote.computed_total_usd_blue) ?? 0,
                   )}
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-(--color-ink-faint)">
-                    {relativeTime(q.created_at)}
+                    {relativeTime(quote.created_at)}
                   </span>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm gap-1 text-xs"
-                    onClick={() => onShareQuote(q)}
+                    onClick={() => onShareQuote(quote)}
                   >
                     <Share2 size={11} /> Compartir
                   </button>
@@ -145,29 +150,11 @@ export function CotizacionesTab({
         </div>
       )}
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="btn btn-ghost btn-sm gap-1 text-xs disabled:opacity-40"
-          >
-            <ChevronLeft size={13} /> Anterior
-          </button>
-          <span className="text-xs text-(--color-ink-faint)">
-            Página {page} de {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-            className="btn btn-ghost btn-sm gap-1 text-xs disabled:opacity-40"
-          >
-            Siguiente <ChevronRight size={13} />
-          </button>
-        </div>
-      )}
+      <SimplePagination
+        page={page}
+        totalPages={totalPages}
+        onChange={setPage}
+      />
     </div>
   )
 }

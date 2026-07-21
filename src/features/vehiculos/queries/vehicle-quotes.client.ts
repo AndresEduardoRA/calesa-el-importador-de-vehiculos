@@ -29,22 +29,36 @@ type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
   lead: { id: string | null; full_name: string | null } | null
 }
 
-/** Página de cotizaciones de un vehículo, fetch on-demand desde el drawer. */
+/**
+ * Página de cotizaciones de un vehículo, con búsqueda opcional por título
+ * (fetch on-demand desde el drawer). Nota: muchas cotizaciones no tienen
+ * `title` propio — igual que `getLeadQuoteHistory`, la búsqueda solo filtra
+ * por `title`.
+ */
 export async function fetchVehicleQuotes({
   vehicle,
   page,
+  q,
 }: {
   vehicle: Vehicle
   page: number
+  q?: string | undefined
 }): Promise<VehicleQuotesResult> {
   const supabase = createClient()
   const from = (page - 1) * VEHICLE_QUOTES_PAGE_SIZE
   const to = from + VEHICLE_QUOTES_PAGE_SIZE - 1
 
-  const { data, count } = await supabase
+  let query = supabase
     .from('quotes')
     .select(SELECT, { count: 'exact' })
     .eq('vehicle_id', vehicle.id)
+
+  const trimmed = q?.trim()
+  if (trimmed) {
+    query = query.ilike('title', `%${trimmed}%`)
+  }
+
+  const { data, count } = await query
     .order('created_at', { ascending: false })
     .range(from, to)
 
