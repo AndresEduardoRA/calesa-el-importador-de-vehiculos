@@ -9,12 +9,25 @@ import { X } from 'lucide-react'
 // vez de disparar el onClose de todas las instancias montadas.
 const openModalIds: string[] = []
 
+const SIZE_MAX_WIDTH: Record<
+  'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full',
+  string
+> = {
+  sm: 'max-w-md',
+  md: 'max-w-xl',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+  '2xl': 'max-w-6xl',
+  full: 'max-w-6xl',
+}
+
 export function Modal({
   open,
   onClose,
   title,
   children,
   size = 'md',
+  maxWidth,
   noPadding = false,
   zIndex,
 }: {
@@ -22,7 +35,13 @@ export function Modal({
   onClose: () => void
   title: string
   children: React.ReactNode
-  size?: 'sm' | 'md' | 'lg' | 'full'
+  /**
+   * Preset de ancho. `full` además fuerza altura completa (ver `heightClass`);
+   * el resto crece con el contenido y hace scroll interno si excede el viewport.
+   */
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full'
+  /** Clase(s) Tailwind de ancho custom (ej. `max-w-[1040px]`) — sobreescribe el ancho de `size`. */
+  maxWidth?: string
   noPadding?: boolean
   /** Sobrescribe el z-index por defecto (9999) — útil para anidar un modal sobre otro. */
   zIndex?: number
@@ -65,14 +84,7 @@ export function Modal({
     return null
   }
 
-  const maxW =
-    size === 'sm'
-      ? 'max-w-md'
-      : size === 'lg'
-        ? 'max-w-2xl'
-        : size === 'full'
-          ? 'max-w-6xl'
-          : 'max-w-xl'
+  const maxW = maxWidth || SIZE_MAX_WIDTH[size]
 
   const heightClass =
     size === 'full'
