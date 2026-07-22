@@ -24,7 +24,7 @@ export function VehicleOverviewCard({
         alt={vehicle.name}
         containerClassName="aspect-[16/9] w-full"
       />
-      <div className="grid grid-cols-2 gap-px bg-(--color-line) sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-px bg-(--color-line) sm:grid-cols-4">
         {estimate ? (
           <div className="bg-(--color-surface-1) p-3">
             <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wider text-(--color-ink-faint)">

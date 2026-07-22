@@ -3,15 +3,20 @@ import { Card } from '@/components/ui/ui'
 import { fmtDateTime, followUpTypeLabel } from '@/lib/utils'
 import type { VehicleFollowUp } from '@/types/database'
 import type { ActionResult } from '@/features/vehiculos/types'
-import { AddVehicleFollowUp } from '@/features/vehiculos/components/vehicle-detail'
+import {
+  AddVehicleFollowUp,
+  EditVehicleFollowUpButton,
+} from '@/features/vehiculos/components/vehicle-detail'
 
 /** Tarjeta de seguimiento del detalle: alta de nota + lista de notas. */
 export function VehicleFollowUpsCard({
   followUps,
   onAdd,
+  onUpdate,
 }: {
   followUps: VehicleFollowUp[]
   onAdd: (fd: FormData) => Promise<ActionResult>
+  onUpdate?: (followUpId: string, fd: FormData) => Promise<ActionResult>
 }) {
   return (
     <Card className="p-5">
@@ -31,9 +36,15 @@ export function VehicleFollowUpsCard({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="badge">{followUpTypeLabel[f.type]}</span>
-                <span className="text-xs text-(--color-ink-faint)">
+                <span className="ml-auto text-xs text-(--color-ink-faint)">
                   {fmtDateTime(f.happened_at)}
                 </span>
+                {onUpdate && (
+                  <EditVehicleFollowUpButton
+                    followUp={f}
+                    onUpdate={(fd) => onUpdate(f.id, fd)}
+                  />
+                )}
               </div>
               <p className="mt-2 text-sm font-medium">{f.summary}</p>
               {f.detail && (

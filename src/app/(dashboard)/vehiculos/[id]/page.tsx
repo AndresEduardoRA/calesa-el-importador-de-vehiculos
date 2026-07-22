@@ -1,9 +1,22 @@
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
-import { Pencil, Plus } from 'lucide-react'
+import {
+  Info,
+  FileText,
+  MessageSquare,
+  Images,
+  UserRound,
+  Heart,
+  CalendarCheck,
+  Wallet,
+  History,
+  Settings2,
+} from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
-import { Card, PageHeader, BackLink } from '@/components/ui/ui'
+import { BackLink } from '@/components/ui/ui'
+import { AccordionSection } from '@/components/ui/accordion-section'
+import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
+import { fmtDateTime } from '@/lib/dates'
 import { StateChanger } from '@/features/vehiculos/components/state-changer'
 import {
   LeadLinker,
@@ -11,12 +24,16 @@ import {
   VehicleInterests,
   VehicleReservations,
   PaymentsPanel,
+  EditVehicleButton,
 } from '@/features/vehiculos/components/vehicle-detail'
 import {
   VehicleOverviewCard,
   VehicleFollowUpsCard,
   VehicleQuoteHistoryCard,
   VehicleStateHistoryCard,
+  VehicleSpecsAccordions,
+  VehicleAuctionSummaryCard,
+  VehiclePhotosTab,
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import {
   changeVehicleState,
@@ -24,6 +41,7 @@ import {
   unlinkVehicleFromLead,
   addVehiclePayment,
   addVehicleFollowUp,
+  updateVehicleFollowUp,
   deleteVehicle,
   addVehicleInterest,
   removeVehicleInterest,
@@ -70,6 +88,9 @@ export default async function VehicleDetailPage({
     canCreateReservation,
   } = data
 
+  const canManageDelete =
+    isOwner || role === 'admin' || profile.id === vehicle.created_by
+
   // Build "Nueva cotización" URL prefilling vehicle
   const newQuoteParams = new URLSearchParams({
     vehicle_id: vehicle.id,
@@ -81,84 +102,149 @@ export default async function VehicleDetailPage({
   }
   const newQuoteHref = `/cotizaciones/nuevo?${newQuoteParams.toString()}`
 
-  return (
-    <div className="space-y-6">
-      <BackLink href="/vehiculos" label="Inventario" />
-      <PageHeader
-        kicker={`Lote ${vehicle.lot}`}
-        title={vehicle.name}
-        subtitle={[
-          vehicle.year,
-          vehicle.color,
-          vehicle.transmission,
-          vehicle.location,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        action={
-          <div className="flex items-center gap-2">
-            <Link href={newQuoteHref} className="btn btn-copper btn-sm">
-              <Plus size={14} /> Nueva cotización
-            </Link>
-            <Link
-              href={`/vehiculos/${id}/editar`}
-              className="btn btn-ghost btn-sm"
-            >
-              <Pencil size={14} /> Editar
-            </Link>
-            {(isOwner ||
-              role === 'admin' ||
-              profile.id === vehicle.created_by) && (
-              <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
-            )}
-          </div>
-        }
-      />
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left column */}
-        <div className="space-y-6 lg:col-span-2">
+  const tabs: DetailTabItem[] = [
+    {
+      key: 'resumen',
+      label: 'Resumen',
+      icon: <Info size={15} />,
+      content: (
+        <div className="space-y-4">
           <VehicleOverviewCard
             vehicle={vehicle}
             estimate={estimate}
             exchangeMode={exchangeMode}
           />
+          <VehicleSpecsAccordions vehicle={vehicle} />
+          <AccordionSection
+            title="Metadatos"
+            icon={<Info size={16} className="text-(--color-copper)" />}
+          >
+            <div className="divide-y divide-(--color-line)">
+              <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                <span className="text-(--color-ink-faint)">Creado el</span>
+                <span className="text-right font-medium">
+                  {fmtDateTime(vehicle.created_at)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                <span className="text-(--color-ink-faint)">Actualizado el</span>
+                <span className="text-right font-medium">
+                  {fmtDateTime(vehicle.updated_at)}
+                </span>
+              </div>
+            </div>
+          </AccordionSection>
+        </div>
+      ),
+    },
+    {
+      key: 'cotizaciones',
+      label: 'Cotizaciones',
+      icon: <FileText size={15} />,
+      count: quoteHistory.length,
+      content: (
+        <VehicleQuoteHistoryCard
+          quoteHistory={quoteHistory}
+          newQuoteHref={newQuoteHref}
+        />
+      ),
+    },
+    {
+      key: 'seguimientos',
+      label: 'Seguimientos',
+      icon: <MessageSquare size={15} />,
+      count: followUps.length,
+      content: (
+        <VehicleFollowUpsCard
+          followUps={followUps}
+          onAdd={addVehicleFollowUp.bind(null, id)}
+          onUpdate={(followUpId, fd) =>
+            updateVehicleFollowUp(id, followUpId, fd)
+          }
+        />
+      ),
+    },
+    {
+      key: 'fotos',
+      label: 'Fotos',
+      icon: <Images size={15} />,
+      content: <VehiclePhotosTab vehicle={vehicle} />,
+    },
+  ]
 
-          {vehicle.auction_note && (
-            <Card className="p-5">
-              <p className="kicker mb-2">Nota de subasta</p>
-              <p className="text-sm text-(--color-ink-soft)">
-                {vehicle.auction_note}
-              </p>
-            </Card>
-          )}
+  return (
+    <div className="section space-y-6">
+      <BackLink href="/vehiculos" label="Inventario" />
 
-          {vehicle.source_url && (
-            <Card className="p-5">
-              <p className="kicker mb-1">Origen</p>
-              <a
-                href={vehicle.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="break-all text-sm text-(--color-copper) hover:underline"
-              >
-                {vehicle.source_url}
-              </a>
-            </Card>
-          )}
+      {/* Cabecera fija: identidad + acciones principales */}
+      <div className="sticky card top-20 z-20 px-4 py-4 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2">
+              <span className="badge">Lote {vehicle.lot}</span>
+            </div>
+            <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
+              {vehicle.name}
+            </h1>
+          </div>
 
-          <VehicleFollowUpsCard
-            followUps={followUps}
-            onAdd={addVehicleFollowUp.bind(null, id)}
+          <div className="flex flex-wrap items-center gap-2">
+            <StateChanger
+              current={currentState}
+              targets={targets}
+              onChange={changeVehicleState.bind(null, id)}
+            />
+            <EditVehicleButton vehicle={vehicle} />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Columna principal: contenido voluminoso en tabs */}
+        <div className="lg:col-span-2">
+          <DetailTabs tabs={tabs} ariaLabel="Detalle del vehículo" />
+        </div>
+
+        {/* Columna lateral: ficha resumida */}
+        <div className="space-y-4">
+          <VehicleAuctionSummaryCard
+            vehicle={vehicle}
+            estimate={estimate}
+            exchangeMode={exchangeMode}
+            currentState={currentState}
           />
 
-          <VehicleQuoteHistoryCard
-            quoteHistory={quoteHistory}
-            newQuoteHref={newQuoteHref}
-          />
+          {isAdminOrOwner && (
+            <AccordionSection
+              title="Cliente"
+              icon={<UserRound size={16} className="text-(--color-copper)" />}
+            >
+              <LeadLinker
+                leads={leads}
+                currentLeadId={vehicle.current_lead_id}
+                onLink={linkVehicleToLead.bind(null, id)}
+                onUnlink={unlinkVehicleFromLead.bind(null, id)}
+                canUnlink={isAdminOrOwner}
+              />
+            </AccordionSection>
+          )}
 
-          {/* Reservations */}
-          <Card className="p-5">
+          <AccordionSection
+            title="Intereses"
+            icon={<Heart size={16} className="text-(--color-copper)" />}
+          >
+            <VehicleInterests
+              interests={interests}
+              leads={leads}
+              onAdd={addVehicleInterest.bind(null, id)}
+              onRemove={removeVehicleInterest.bind(null, id)}
+            />
+          </AccordionSection>
+
+          <AccordionSection
+            title="Reservas"
+            icon={<CalendarCheck size={16} className="text-(--color-copper)" />}
+          >
             <VehicleReservations
               reservations={reservations}
               leads={leads}
@@ -171,11 +257,13 @@ export default async function VehicleDetailPage({
               onRelease={releaseVehicleReservation.bind(null, id)}
               onNotifyWin={notifyReservationWin.bind(null, id)}
             />
-          </Card>
+          </AccordionSection>
 
-          {/* Payments (admin/owner) */}
           {isAdminOrOwner && (
-            <Card className="p-5">
+            <AccordionSection
+              title="Pagos"
+              icon={<Wallet size={16} className="text-(--color-copper)" />}
+            >
               <PaymentsPanel
                 payments={payments}
                 leadId={vehicle.current_lead_id}
@@ -183,45 +271,24 @@ export default async function VehicleDetailPage({
                 onAddPayment={addVehiclePayment.bind(null, id)}
                 onSetRefund={setPaymentRefund.bind(null, id)}
               />
-            </Card>
-          )}
-        </div>
-
-        {/* Right column */}
-        <div className="space-y-6">
-          <Card className="p-5">
-            <p className="kicker mb-3">Estado</p>
-            <StateChanger
-              current={currentState}
-              targets={targets}
-              onChange={changeVehicleState.bind(null, id)}
-            />
-          </Card>
-
-          {/* Cliente: solo admin/owner */}
-          {isAdminOrOwner && (
-            <Card className="p-5">
-              <p className="kicker mb-3">Cliente</p>
-              <LeadLinker
-                leads={leads}
-                currentLeadId={vehicle.current_lead_id}
-                onLink={linkVehicleToLead.bind(null, id)}
-                onUnlink={unlinkVehicleFromLead.bind(null, id)}
-                canUnlink={isAdminOrOwner}
-              />
-            </Card>
+            </AccordionSection>
           )}
 
-          <Card className="p-5">
-            <VehicleInterests
-              interests={interests}
-              leads={leads}
-              onAdd={addVehicleInterest.bind(null, id)}
-              onRemove={removeVehicleInterest.bind(null, id)}
-            />
-          </Card>
+          <AccordionSection
+            title="Historial de estados"
+            icon={<History size={16} className="text-(--color-copper)" />}
+          >
+            <VehicleStateHistoryCard history={history} allStates={allStates} />
+          </AccordionSection>
 
-          <VehicleStateHistoryCard history={history} allStates={allStates} />
+          {canManageDelete && (
+            <AccordionSection
+              title="Acciones"
+              icon={<Settings2 size={16} className="text-(--color-copper)" />}
+            >
+              <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
+            </AccordionSection>
+          )}
         </div>
       </div>
     </div>

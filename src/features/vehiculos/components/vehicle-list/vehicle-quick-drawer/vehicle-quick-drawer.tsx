@@ -17,11 +17,11 @@ import type {
 } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 import { VehicleImagesModal } from '@/features/vehiculos/components/VehicleImagesModal'
+import { EditVehicleModal } from '@/features/vehiculos/components/vehicle-detail'
 import { ResumenTab } from './resumen-tab'
 import { CotizacionesTab } from './cotizaciones-tab'
 import { SeguimientosTab } from './seguimientos-tab'
 import { FotosTab } from './fotos-tab'
-import { EditVehicleModal } from './edit-vehicle-modal'
 
 /** Drawer lateral con el detalle del vehículo: Resumen · Cotizaciones · Seguimientos · Fotos. */
 export function VehicleQuickDrawer({
