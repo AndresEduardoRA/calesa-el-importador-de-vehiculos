@@ -86,6 +86,9 @@ export function ScrapedVehicleModal({
 
   const defaults = editDefaults ?? scrapedToDefaults(lot, data)
   const isEdit = !!vehicleId
+  // Alta manual (sin scrape ni edición): solo campos básicos visibles; el resto
+  // dentro de "Datos avanzados".
+  const isManual = !isEdit && !data
   const modalTitle = isEdit
     ? 'Editar vehículo'
     : data
@@ -163,6 +166,7 @@ export function ScrapedVehicleModal({
         <div className="max-h-[65vh] overflow-y-auto space-y-4 pb-2">
           <VehicleFormCards
             defaults={defaults}
+            mode={isManual ? 'manual' : 'full'}
             fieldErrors={fieldErrors}
             onClearError={(k) =>
               setFieldErrors((prev) => {

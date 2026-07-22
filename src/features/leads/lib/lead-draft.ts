@@ -28,7 +28,6 @@ export interface LeadDraft {
   address: string
   notes: string
   auxPhones: LeadDraftAuxPhone[]
-  step: 1 | 2
 }
 
 export const DEFAULT_LEAD_COUNTRY = 'Bolivia'
@@ -47,12 +46,11 @@ export const EMPTY_LEAD_DRAFT: LeadDraft = {
   address: '',
   notes: '',
   auxPhones: [],
-  step: 1,
 }
 
 /** ¿El borrador está vacío (equivale a un formulario recién abierto)? Se usa
- *  para decidir si mostrar "descartar borrador". Ignora el país del prefijo y el
- *  paso, que por sí solos no representan contenido escrito por el usuario. */
+ *  para decidir si mostrar "descartar borrador". Ignora el país del prefijo, que
+ *  por sí solo no representa contenido escrito por el usuario. */
 export function isLeadDraftEmpty(draft: LeadDraft): boolean {
   return (
     draft.fullName.trim() === '' &&

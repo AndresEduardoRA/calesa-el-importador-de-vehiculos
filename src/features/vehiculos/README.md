@@ -100,9 +100,17 @@ duplica).
 
 ## Componentes/hooks principales
 
-- **`vehicle-form.tsx` (+ `vehicle-form/`)** — formulario declarativo de
+- **`vehicle-form.tsx` (+ `vehicle-form/`)** — formulario plano por tarjetas de
   alta/edición; `form-field.tsx` renderiza los descriptores de
   `lib/form-fields.ts`; `image-gallery` y `vehicle-auction-card` a mano.
+  `vehicle-form-cards.tsx` acepta `mode: 'full' | 'manual'`: en **`manual`**
+  (alta manual sin scrape — lo activa `scraped-vehicle-modal.tsx` cuando no hay
+  datos ni edición) solo quedan visibles los básicos (lote, nombre, enlace) más
+  la tarjeta **Subasta**, y identidad/imágenes/técnicos/daños se colapsan en
+  "Datos avanzados"; en **`full`** todo va visible. Controles: los Sí/No de tres
+  estados (`run_and_drive`, `has_key`) usan el `SegmentedControl` compartido
+  (`@/components/ui`) y las modalidades de venta (`sale_flags`, multi) son chips
+  toggle — ambos conservan el mismo `name=`/contrato de `FormData`.
 - **`vehicle-list/vehicles-list-client.tsx`** — grid del listado; dueño del
   estado compartido entre card y drawer (`selected`, `ShareModal`,
   `PhotoSwipeViewer`).

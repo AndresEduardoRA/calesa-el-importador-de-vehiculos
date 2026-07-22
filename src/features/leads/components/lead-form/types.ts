@@ -2,9 +2,6 @@ import type { LeadPhone, LeadType } from '@/types/database'
 import type { CountryItem } from '@/components/ui/country-dial-code-select'
 import type { DuplicateLeadInfo } from '@/features/leads/actions'
 
-export type Step = 1 | 2
-export type StepStatus = 'idle' | 'dirty' | 'ok' | 'error'
-
 export interface AuxPhone {
   id?: string
   local: string
@@ -51,11 +48,6 @@ export interface LeadFormProps {
   mode: 'create' | 'edit'
   onSuccess?: (id?: string) => void
 }
-
-export const STEPS: { id: Step; label: string }[] = [
-  { id: 1, label: 'Contacto' },
-  { id: 2, label: 'Detalles' },
-]
 
 export const TYPE_OPTIONS: { value: LeadType; label: string }[] = [
   { value: 'lead', label: 'Lead' },

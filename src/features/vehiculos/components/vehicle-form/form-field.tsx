@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/utils'
 import { Field } from '@/components/ui/ui'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import type {
   VehicleFieldDescriptor,
   VehicleFieldName,
@@ -47,6 +48,23 @@ export function FormField({
 
   const isWarned = warnedFields.has(name)
   const onChange = clear ? onClear(name) : undefined
+
+  if (kind === 'segmented') {
+    return (
+      <Field label={label}>
+        <SegmentedControl
+          name={name}
+          defaultValue={defaults[name] ?? ''}
+          options={options ?? []}
+          size="sm"
+          {...(onChange ? { onChange } : {})}
+          {...(warn && isWarned
+            ? { className: 'border-orange-400 dark:border-orange-600' }
+            : {})}
+        />
+      </Field>
+    )
+  }
 
   if (kind === 'select') {
     return (

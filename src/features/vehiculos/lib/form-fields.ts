@@ -27,7 +27,7 @@ export type VehicleFieldName =
 export interface VehicleFieldDescriptor {
   name: VehicleFieldName
   label: string
-  kind: 'text' | 'number' | 'select'
+  kind: 'text' | 'number' | 'select' | 'segmented'
   placeholder?: string
   options?: readonly { value: string; label: string }[]
   /** Aplica el resaltado de "campo importante vacío" (naranja). */
@@ -149,7 +149,7 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
   {
     name: 'has_key',
     label: '¿Tiene llave?',
-    kind: 'select',
+    kind: 'segmented',
     options: HAS_KEY_OPTIONS,
     warn: true,
     clear: true,

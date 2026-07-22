@@ -5,6 +5,7 @@ import { ExternalLink, AlertTriangle, CalendarClock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Card, Field } from '@/components/ui/ui'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { formatInTimeZone } from 'date-fns-tz'
 import {
   DEFAULT_YARD_TZ,
@@ -35,6 +36,12 @@ const SALE_FLAG_OPTIONS = [
   { value: 'PRE_BID_OPEN', label: 'Puja preliminar abierta' },
   { value: 'HAS_RESERVE', label: 'Con reserva' },
   { value: 'PURE_SALE', label: 'Sin reserva' },
+] as const
+
+const RUN_AND_DRIVE_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'true', label: 'Sí' },
+  { value: 'false', label: 'No' },
 ] as const
 
 // ─── Zonas horarias ─────────────────────────────────────────────────────────
@@ -299,18 +306,18 @@ export function VehicleAuctionCard({
 
         {/* ── Modalidades de venta (varias a la vez) ── */}
         <Field label="Modalidades de venta">
-          <div className="flex flex-col gap-1.5 pt-0.5">
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
             {SALE_FLAG_OPTIONS.map((f) => (
               <label
                 key={f.value}
-                className="flex items-center gap-2 text-sm text-(--color-text)"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-surface-2) px-3 py-1 text-xs font-medium text-(--color-ink-soft) transition-colors hover:border-(--color-copper) has-[:checked]:border-(--color-copper) has-[:checked]:bg-(--color-copper-soft) has-[:checked]:text-(--color-copper-dark)"
               >
                 <input
                   type="checkbox"
                   name="sale_flags"
                   value={f.value}
                   defaultChecked={currentFlags.has(f.value)}
-                  className="h-4 w-4 rounded border-(--color-line-strong) accent-(--color-copper)"
+                  className="sr-only"
                 />
                 {f.label}
               </label>
@@ -329,16 +336,16 @@ export function VehicleAuctionCard({
         </Field>
 
         <Field label="Run &amp; Drive">
-          <select
+          <SegmentedControl
             name="run_and_drive"
             defaultValue={defaults.run_and_drive ?? ''}
-            className={selectWarnCls('run_and_drive')}
+            options={RUN_AND_DRIVE_OPTIONS}
+            size="sm"
             onChange={clearOn('run_and_drive')}
-          >
-            <option value="">—</option>
-            <option value="true">Sí</option>
-            <option value="false">No</option>
-          </select>
+            {...(warnedFields?.has('run_and_drive')
+              ? { className: 'border-orange-400 dark:border-orange-600' }
+              : {})}
+          />
         </Field>
 
         <div className="sm:col-span-2">

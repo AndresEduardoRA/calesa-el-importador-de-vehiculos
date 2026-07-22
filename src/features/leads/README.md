@@ -31,7 +31,7 @@ leads/
     ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
     ├── leads-list.tsx               # LeadsListClient: grid de cards + lead-quick-drawer/ (ver abajo)
     ├── lead-quick-drawer/           # drawer con tabs: lead-quick-drawer.tsx (dueño del estado) + resumen-tab, seguimientos-tab, cotizaciones-tab + index.ts (barrel)
-    ├── lead-form.tsx + lead-form/   # wizard de 2 pasos (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-step, aux-phones, details-step, step-tabs, pill, types
+    ├── lead-form.tsx + lead-form/   # form plano (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-fields, aux-phones, details-fields, form-section, pill, types
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
     ├── lead-detail/                 # 7 componentes interactivos ('use client') + index.ts (barrel)
@@ -137,7 +137,7 @@ paginadas (`getLeadFollowUps` 10/página, `getLeadQuoteHistory` 10/página).
 Todo el estado del formulario vive en el hook `use-lead-form.ts` como un único
 objeto controlado. En **modo crear** ese estado se persiste con write-through en
 `lead-draft-store.ts` (Zustand + `persist` sobre **sessionStorage**, clave
-`lead-create-draft`) en cada cambio, incluido el paso actual. Al reabrir el modal
+`lead-create-draft`) en cada cambio. Al reabrir el modal
 de alta el hook rehidrata desde el store (init lazy); tras crear con éxito el
 store se limpia. El botón **"Descartar borrador"** (visible solo si hay contenido)
 llama `discardDraft()` y resetea todo. El **modo editar nunca lee ni escribe** el
@@ -147,19 +147,20 @@ crear↔editar filtra datos entre modos.
 
 ## Componentes/hooks principales
 
-- **`lead-form.tsx` + `lead-form/`** — wizard de 2 pasos con navegación libre
-  (tabs clicables, botones Anterior/Siguiente; ningún paso bloquea el acceso a
-  otro). El entry es delgado: llama al hook `use-lead-form.ts` (único dueño de
-  todo el estado, validación, chequeo de duplicado, submit y borrador) y reparte
-  props a hijos presentacionales (`contact-step`, `aux-phones`, `details-step`,
-  `step-tabs`, `pill`; tipos en `types.ts`). Solo el paso 1 (Contacto) tiene
-  campos obligatorios (nombre + teléfono principal en alta); el guardado funciona
-  desde cualquier paso. El teléfono principal se muestra en una tarjeta destacada
-  (acento copper) y los adicionales en una tarjeta secundaria más discreta. Paso
-  2 (Detalles) junta clasificación (tipo, origen, estado inicial) y datos
-  personales; tipo/origen/género usan pills en vez de `<select>` nativo (origen
-  reutiliza icon/color de `lib/lead-origin.ts`). En modo crear el estado se
-  persiste como borrador (ver "Borrador al crear").
+- **`lead-form.tsx` + `lead-form/`** — **formulario plano** (todo visible en una
+  vista, sin pasos), organizado por secciones con encabezado (`form-section.tsx`
+  = una tarjeta por grupo). El entry es delgado: llama al hook `use-lead-form.ts`
+  (único dueño de todo el estado, validación, chequeo de duplicado, submit y
+  borrador) y reparte props a hijos presentacionales (`contact-fields`,
+  `aux-phones`, `details-fields`, `form-section`, `pill`; tipos en `types.ts`).
+  Secciones: **Contacto** (obligatorios: nombre + teléfono principal en alta,
+  más teléfonos adicionales) · **Clasificación** (tipo, origen, estado inicial) ·
+  **Datos personales** (edad, ciudad, país, dirección, género) · **Notas**. Al
+  enviar con campos obligatorios vacíos se enfoca/scrollea el primer inválido (no
+  hay navegación por pasos que bloquee el guardado). Controles: **tipo** usa el
+  `SegmentedControl` compartido (`@/components/ui`); **origen/género** usan pills
+  (origen reutiliza icon/color de `lib/lead-origin.ts`). En modo crear el estado
+  se persiste como borrador (ver "Borrador al crear").
 - **`leads-list.tsx` (`LeadsListClient`)** — grid de cards; delega el drawer a
   `lead-quick-drawer/` (ver "Vista rápida en el listado").
 - **`lead-quick-drawer/`** — `lead-quick-drawer.tsx` (dueño del estado) +
@@ -205,8 +206,8 @@ crear↔editar filtra datos entre modos.
 ## Puntos de extensión
 
 - **Nuevo campo del lead**: columna en `leads` (BD) → `pnpm gen:types` →
-  `lead-form/use-lead-form.ts` (estado + submit) + `lead-form/contact-step.tsx`
-  o `details-step.tsx` (input) + `lib/lead-draft.ts` (si debe persistirse en el
+  `lead-form/use-lead-form.ts` (estado + submit) + `lead-form/contact-fields.tsx`
+  o `details-fields.tsx` (input) + `lib/lead-draft.ts` (si debe persistirse en el
   borrador de crear) + `actions.ts` (`createLead`/`updateLead`) →
   `lead-detail-sections/lead-contact-card.tsx` o `lead-personal-data.tsx`/
   `lead-meta.tsx` según corresponda.

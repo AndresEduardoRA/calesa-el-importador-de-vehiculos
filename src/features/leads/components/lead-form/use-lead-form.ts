@@ -13,7 +13,7 @@ import {
 import type { LeadType } from '@/types/database'
 import { useLeadDraftStore } from '@/features/leads/stores/lead-draft-store'
 import type { LeadDraft } from '@/features/leads/lib/lead-draft'
-import type { AuxPhone, LeadFormProps, Step, StepStatus } from './types'
+import type { AuxPhone, LeadFormProps } from './types'
 
 export function useLeadForm({
   action,
@@ -30,8 +30,6 @@ export function useLeadForm({
     mode === 'create' ? useLeadDraftStore.getState().draft : null,
   )
 
-  const [step, setStep] = useState<Step>(initDraft?.step ?? 1)
-  const [dirty2, setDirty2] = useState(false)
   const [attemptedSubmit, setAttemptedSubmit] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -51,13 +49,13 @@ export function useLeadForm({
     DuplicateLeadInfo['creator'] | null
   >(null)
   const [typeError, setTypeError] = useState<string | null>(null)
-  const [type, setTypeState] = useState<LeadType>(
+  const [type, setType] = useState<LeadType>(
     initDraft?.type ?? initial?.type ?? 'lead',
   )
-  const [origin, setOriginState] = useState(
+  const [origin, setOrigin] = useState(
     initDraft?.origin ?? initial?.origin ?? '',
   )
-  const [gender, setGenderState] = useState(
+  const [gender, setGender] = useState(
     initDraft?.gender ?? initial?.gender ?? '',
   )
   const [country, setCountry] = useState<CountryItem>(
@@ -90,82 +88,26 @@ export function useLeadForm({
     })
   })
 
-  // Campos del Paso 2 — controlados (antes no controlados) para tener un único
-  // objeto de estado del formulario.
+  // Campos secundarios — controlados para tener un único objeto de estado.
   const [currentStateId, setCurrentStateId] = useState(
     initDraft?.currentStateId ?? '',
   )
-  const [age, setAgeState] = useState(
+  const [age, setAge] = useState(
     initDraft?.age ?? (initial?.age != null ? String(initial.age) : ''),
   )
-  const [city, setCityState] = useState(initDraft?.city ?? initial?.city ?? '')
-  const [countryText, setCountryTextState] = useState(
+  const [city, setCity] = useState(initDraft?.city ?? initial?.city ?? '')
+  const [countryText, setCountryText] = useState(
     initDraft?.countryText ?? initial?.country ?? 'Bolivia',
   )
-  const [address, setAddressState] = useState(
+  const [address, setAddress] = useState(
     initDraft?.address ?? initial?.address ?? '',
   )
-  const [notes, setNotesState] = useState(
-    initDraft?.notes ?? initial?.notes ?? '',
-  )
+  const [notes, setNotes] = useState(initDraft?.notes ?? initial?.notes ?? '')
 
   const isClient = initial?.type === 'client'
 
   const nameValid = fullName.trim() !== ''
   const phoneValid = mode === 'edit' || createLocalPhone.trim() !== ''
-  const step1Valid = nameValid && phoneValid
-
-  // Marca el Paso 2 como tocado cuando cambia cualquiera de sus campos.
-  function setType(v: LeadType) {
-    setTypeState(v)
-    setDirty2(true)
-  }
-  function setOrigin(v: string) {
-    setOriginState(v)
-    setDirty2(true)
-  }
-  function setGender(v: string) {
-    setGenderState(v)
-    setDirty2(true)
-  }
-  function setAge(v: string) {
-    setAgeState(v)
-    setDirty2(true)
-  }
-  function setCity(v: string) {
-    setCityState(v)
-    setDirty2(true)
-  }
-  function setCountryText(v: string) {
-    setCountryTextState(v)
-    setDirty2(true)
-  }
-  function setAddress(v: string) {
-    setAddressState(v)
-    setDirty2(true)
-  }
-  function setNotes(v: string) {
-    setNotesState(v)
-    setDirty2(true)
-  }
-  function setCurrentState(v: string) {
-    setCurrentStateId(v)
-    setDirty2(true)
-  }
-
-  function stepStatus(s: Step): StepStatus {
-    if (s === 1) {
-      if (attemptedSubmit && !step1Valid) {
-        return 'error'
-      }
-      return step1Valid ? 'ok' : 'idle'
-    }
-    return dirty2 ? 'dirty' : 'idle'
-  }
-
-  function goStep(delta: 1 | -1) {
-    setStep((s) => Math.min(2, Math.max(1, s + delta)) as Step)
-  }
 
   function addPhone() {
     setAuxPhones((prev) => [
@@ -270,7 +212,6 @@ export function useLeadForm({
         label: p.label,
         country: p.country,
       })),
-      step,
     })
   }, [
     mode,
@@ -287,7 +228,6 @@ export function useLeadForm({
     address,
     notes,
     auxPhones,
-    step,
   ])
 
   function discardDraft() {
@@ -295,18 +235,16 @@ export function useLeadForm({
     setFullName('')
     setCreateLocalPhone('')
     setCountry(parseDialCode('').country)
-    setTypeState('lead')
-    setOriginState('')
-    setGenderState('')
+    setType('lead')
+    setOrigin('')
+    setGender('')
     setCurrentStateId('')
-    setAgeState('')
-    setCityState('')
-    setCountryTextState('Bolivia')
-    setAddressState('')
-    setNotesState('')
+    setAge('')
+    setCity('')
+    setCountryText('Bolivia')
+    setAddress('')
+    setNotes('')
     setAuxPhones([])
-    setStep(1)
-    setDirty2(false)
     setAttemptedSubmit(false)
     setError(null)
     setPhoneError(null)
@@ -330,26 +268,38 @@ export function useLeadForm({
       notes !== '' ||
       auxPhones.length > 0)
 
+  function focusField(form: HTMLFormElement, selector: string) {
+    const el = form.querySelector<HTMLElement>(selector)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el?.focus()
+  }
+
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
+    const form = e.currentTarget
     setAttemptedSubmit(true)
     setError(null)
     setPhoneError(null)
     setDuplicateCreator(null)
     setTypeError(null)
 
-    if (!step1Valid) {
-      setStep(1)
+    if (!nameValid || !phoneValid) {
+      focusField(
+        form,
+        !nameValid ? '[name="full_name"]' : '[name="primary_phone_local"]',
+      )
       return
     }
 
     if (mode === 'edit' && isClient && type === 'prospect') {
       setTypeError('No puede revertir un cliente a prospecto.')
-      setStep(2)
+      form
+        .querySelector<HTMLElement>('[data-field="type"]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
 
-    const fd = new FormData(e.currentTarget)
+    const fd = new FormData(form)
     fd.set('type', type)
     fd.set('origin', origin)
     fd.set('gender', gender)
@@ -384,7 +334,7 @@ export function useLeadForm({
     if (res && 'duplicate' in res) {
       setPhoneError(res.duplicate.message)
       setDuplicateCreator(res.duplicate.creator)
-      setStep(1)
+      focusField(form, '[name="primary_phone_local"]')
     } else if (res && 'error' in res && res.error) {
       setError(res.error)
     } else {
@@ -400,11 +350,6 @@ export function useLeadForm({
     mode,
     isCreator,
     isClient,
-    // pasos
-    step,
-    setStep,
-    goStep,
-    stepStatus,
     // validación / envío
     attemptedSubmit,
     nameValid,
@@ -446,7 +391,7 @@ export function useLeadForm({
     gender,
     setGender,
     currentStateId,
-    setCurrentState,
+    setCurrentState: setCurrentStateId,
     age,
     setAge,
     city,

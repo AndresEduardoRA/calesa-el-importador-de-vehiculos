@@ -48,7 +48,7 @@ features/<nombre>/
 
 - **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
   (Modal, Drawer, SearchCombobox, DateTimePicker, ColorPicker, TagPill,
-  PhotoSwipeViewer, use-confirm…); `layout/` = chrome de la app (sidebar,
+  SegmentedControl, PhotoSwipeViewer, use-confirm…); `layout/` = chrome de la app (sidebar,
   topbar, UpdateBanner). Si algo lo usa una sola feature, va dentro de esa
   feature.
 - **`src/lib/`** — infraestructura sin dominio: `supabase/` (clientes
