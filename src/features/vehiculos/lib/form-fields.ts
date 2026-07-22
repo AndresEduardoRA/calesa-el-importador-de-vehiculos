@@ -42,6 +42,8 @@ export interface VehicleFieldDescriptor {
   emptyDefault?: boolean
   min?: string
   step?: string
+  /** Ocupa el ancho completo de la grilla (campos largos/identificadores únicos, ej. VIN). */
+  fullWidth?: boolean
 }
 
 /** Campos marcados en naranja cuando `warnEmpty` y vienen vacíos del scrape. */
@@ -94,11 +96,17 @@ export const IDENTITY_EXTRA_FIELDS: readonly VehicleFieldDescriptor[] = [
     warn: true,
     clear: true,
     error: true,
+    fullWidth: true,
   },
 ]
 
-/** Card "Detalles técnicos". */
+/**
+ * Card "Detalles técnicos". Orden agrupado por lógica (no alfabético ni de
+ * llegada): tracción → motor → otros atributos cortos → uso/ubicación. Cada
+ * par consecutivo se renderiza lado a lado en la grilla de 2 columnas.
+ */
 export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
+  // Tracción: cómo se transmite la potencia.
   {
     name: 'transmission',
     label: 'Transmisión (Transmission)',
@@ -108,16 +116,12 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
     clear: true,
   },
   {
-    name: 'mileage',
-    label: 'Kilometraje (Odometer)',
-    kind: 'number',
-    min: '0',
-    step: '1',
-    placeholder: '0',
-    warn: true,
-    clear: true,
-    error: true,
+    name: 'drivetrain',
+    label: 'Tren motriz (Drivetrain)',
+    kind: 'text',
+    placeholder: 'FWD, RWD, AWD, 4WD…',
   },
+  // Motor: descripción + cilindros.
   {
     name: 'engine_type',
     label: 'Motor (Engine type)',
@@ -132,12 +136,7 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
     kind: 'text',
     placeholder: '4, 6, ROTARY, ELECTRIC…',
   },
-  {
-    name: 'drivetrain',
-    label: 'Tren motriz (Drivetrain)',
-    kind: 'text',
-    placeholder: 'FWD, RWD, AWD, 4WD…',
-  },
+  // Otros atributos cortos del vehículo.
   {
     name: 'fuel_type',
     label: 'Combustible (Fuel type)',
@@ -154,6 +153,18 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
     warn: true,
     clear: true,
     emptyDefault: true,
+  },
+  // Uso y ubicación de la unidad.
+  {
+    name: 'mileage',
+    label: 'Kilometraje (Odometer)',
+    kind: 'number',
+    min: '0',
+    step: '1',
+    placeholder: '0',
+    warn: true,
+    clear: true,
+    error: true,
   },
   {
     name: 'location',

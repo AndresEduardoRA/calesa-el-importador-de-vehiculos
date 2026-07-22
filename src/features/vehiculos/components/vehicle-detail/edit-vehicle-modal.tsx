@@ -40,7 +40,7 @@ export function EditVehicleModal({
       open={open}
       onClose={onClose}
       title={`Editar · ${vehicle.name}`}
-      size="lg"
+      size="2xl"
     >
       <VehicleForm
         action={updateVehicle.bind(null, vehicle.id)}

@@ -48,7 +48,7 @@ export function EditLeadButton({
         open={open}
         onClose={() => setOpen(false)}
         title="Editar lead"
-        size="lg"
+        size="2xl"
       >
         <LeadForm
           action={(fd) => updateLead(leadId, fd)}

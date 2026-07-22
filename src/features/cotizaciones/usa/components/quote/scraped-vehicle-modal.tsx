@@ -161,7 +161,7 @@ export function ScrapedVehicleModal({
   }
 
   return (
-    <Modal open={true} onClose={onClose} title={modalTitle} size="lg">
+    <Modal open={true} onClose={onClose} title={modalTitle} size="2xl">
       <form ref={formRef} onSubmit={handleSave}>
         <div className="max-h-[65vh] overflow-y-auto space-y-4 pb-2">
           <VehicleFormCards

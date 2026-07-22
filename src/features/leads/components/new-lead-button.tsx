@@ -26,7 +26,7 @@ export function NewLeadButton({
         open={open}
         onClose={() => setOpen(false)}
         title="Nuevo lead"
-        size="lg"
+        size="2xl"
       >
         <LeadForm
           action={createLead}
