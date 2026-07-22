@@ -1,7 +1,12 @@
+'use client'
+
+import { useState } from 'react'
+import { Images } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { fmtUsd, fmtBob } from '@/lib/utils'
 import { AuctionTimeValue } from '@/features/vehiculos/components/auction-time-value'
 import { VehicleImageGallery } from '@/features/vehiculos/components/vehicle-image-gallery'
+import { VehicleImagesModal } from '@/features/vehiculos/components/VehicleImagesModal'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 import type { Vehicle, VehicleEstimate } from '@/types/database'
 
@@ -15,15 +20,25 @@ export function VehicleOverviewCard({
   estimate: VehicleEstimate | null
   exchangeMode: string
 }) {
+  const [managingPhotos, setManagingPhotos] = useState(false)
   const vehicleImages = vehicleImageUrls(vehicle)
 
   return (
     <Card className="overflow-hidden">
-      <VehicleImageGallery
-        images={vehicleImages}
-        alt={vehicle.name}
-        containerClassName="aspect-[16/9] w-full"
-      />
+      <div className="relative">
+        <VehicleImageGallery
+          images={vehicleImages}
+          alt={vehicle.name}
+          containerClassName="aspect-[16/9] w-full"
+        />
+        <button
+          type="button"
+          onClick={() => setManagingPhotos(true)}
+          className="btn btn-copper btn-sm absolute right-3 top-3 shadow"
+        >
+          <Images size={13} /> Cambiar fotos
+        </button>
+      </div>
       <div className="grid grid-cols-2 gap-px bg-(--color-line) sm:grid-cols-4">
         {estimate ? (
           <div className="bg-(--color-surface-1) p-3">
@@ -56,6 +71,12 @@ export function VehicleOverviewCard({
         />
         <Spec label="VIN" value={vehicle.vin ?? '—'} />
       </div>
+
+      <VehicleImagesModal
+        open={managingPhotos}
+        onClose={() => setManagingPhotos(false)}
+        vehicle={vehicle}
+      />
     </Card>
   )
 }

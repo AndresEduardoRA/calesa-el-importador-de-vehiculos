@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, ChevronDown } from 'lucide-react'
+import { Loader2, ArrowRightLeft } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
+import { Modal } from '@/components/ui/modal'
 import { contrastText } from '@/lib/utils'
 import { usePrompt } from '@/components/ui/use-confirm'
 import type { VehicleState } from '@/types/database'
@@ -49,17 +50,22 @@ export function StateChanger({
         <StatePill name={current?.name ?? null} color={current?.color} />
         {targets.length > 0 && (
           <button
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => setOpen(true)}
             className="btn btn-ghost btn-sm"
           >
-            Cambiar estado <ChevronDown size={14} />
+            <ArrowRightLeft size={14} /> Cambiar estado
           </button>
         )}
       </div>
 
-      {open && (
-        <div className="mt-3 space-y-1.5 rounded border border-[var(--color-line)] bg-[var(--color-surface)] p-2">
-          <p className="px-2 py-1 text-xs text-[var(--color-ink-faint)]">
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Cambiar estado"
+        size="sm"
+      >
+        <div className="space-y-1.5">
+          <p className="px-2 py-1 text-xs text-(--color-ink-faint)">
             Transiciones disponibles:
           </p>
           {targets.map((t) => (
@@ -67,7 +73,7 @@ export function StateChanger({
               key={t.id}
               onClick={() => pick(t)}
               disabled={pending !== null}
-              className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-[var(--color-surface-2)]"
+              className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-(--color-surface-2)"
             >
               <span className="flex items-center gap-2">
                 <span
@@ -77,7 +83,7 @@ export function StateChanger({
                   {t.name}
                 </span>
                 {t.is_final && (
-                  <span className="text-xs text-[var(--color-ink-faint)]">
+                  <span className="text-xs text-(--color-ink-faint)">
                     final
                   </span>
                 )}
@@ -87,12 +93,9 @@ export function StateChanger({
               )}
             </button>
           ))}
+          {error && <p className="px-2 text-xs text-(--color-rust)">{error}</p>}
         </div>
-      )}
-
-      {error && (
-        <p className="mt-2 text-xs text-[var(--color-rust)]">{error}</p>
-      )}
+      </Modal>
     </div>
   )
 }

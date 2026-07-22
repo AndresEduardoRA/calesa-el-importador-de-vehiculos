@@ -15,7 +15,7 @@ import {
   fetchVehicleQuotes,
   VEHICLE_QUOTES_PAGE_SIZE,
 } from '@/features/vehiculos/queries/vehicle-quotes.client'
-import { newQuoteHref } from '../lib/list-helpers'
+import { newQuoteHref } from '@/features/vehiculos/components/vehicle-list/lib/list-helpers'
 
 const STATUS_CLASS: Record<string, string> = {
   active: 'badge',
@@ -38,8 +38,8 @@ export function CotizacionesTab({
 }: {
   vehicle: Vehicle
   exchangeMode: ExchangeMode
-  onShareQuote: (q: QuoteWithLinks) => void
-  onClose: () => void
+  onShareQuote?: (q: QuoteWithLinks) => void
+  onClose?: () => void
 }) {
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
@@ -71,7 +71,7 @@ export function CotizacionesTab({
     <div className="space-y-3">
       <Link
         href={newQuoteHref(vehicle)}
-        onClick={onClose}
+        {...(onClose ? { onClick: onClose } : {})}
         className="btn btn-primary btn-sm w-full justify-center gap-1"
       >
         <Plus size={13} /> Nueva cotización
@@ -136,13 +136,15 @@ export function CotizacionesTab({
                   <span className="text-xs text-(--color-ink-faint)">
                     {relativeTime(quote.created_at)}
                   </span>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm gap-1 text-xs"
-                    onClick={() => onShareQuote(quote)}
-                  >
-                    <Share2 size={11} /> Compartir
-                  </button>
+                  {onShareQuote && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm gap-1 text-xs"
+                      onClick={() => onShareQuote(quote)}
+                    >
+                      <Share2 size={11} /> Compartir
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

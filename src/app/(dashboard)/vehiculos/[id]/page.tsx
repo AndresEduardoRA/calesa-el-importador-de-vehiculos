@@ -3,16 +3,15 @@ import {
   Info,
   FileText,
   MessageSquare,
-  Images,
   UserRound,
   Heart,
   CalendarCheck,
   Wallet,
-  History,
   Settings2,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { BackLink } from '@/components/ui/ui'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
@@ -28,20 +27,17 @@ import {
 } from '@/features/vehiculos/components/vehicle-detail'
 import {
   VehicleOverviewCard,
-  VehicleFollowUpsCard,
-  VehicleQuoteHistoryCard,
-  VehicleStateHistoryCard,
   VehicleSpecsAccordions,
   VehicleAuctionSummaryCard,
-  VehiclePhotosTab,
+  CotizacionesTab,
+  SeguimientosTab,
+  VehicleStateHistoryCard,
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import {
   changeVehicleState,
   linkVehicleToLead,
   unlinkVehicleFromLead,
   addVehiclePayment,
-  addVehicleFollowUp,
-  updateVehicleFollowUp,
   deleteVehicle,
   addVehicleInterest,
   removeVehicleInterest,
@@ -78,11 +74,9 @@ export default async function VehicleDetailPage({
     targets,
     leads,
     payments,
-    followUps,
     history,
     interests,
     reservations,
-    quoteHistory,
     estimate,
     exchangeMode,
     canCreateReservation,
@@ -90,17 +84,6 @@ export default async function VehicleDetailPage({
 
   const canManageDelete =
     isOwner || role === 'admin' || profile.id === vehicle.created_by
-
-  // Build "Nueva cotización" URL prefilling vehicle
-  const newQuoteParams = new URLSearchParams({
-    vehicle_id: vehicle.id,
-    vehicle_name: vehicle.name,
-    vehicle_lot: vehicle.lot,
-  })
-  if (vehicle.image_url) {
-    newQuoteParams.set('vehicle_image', vehicle.image_url)
-  }
-  const newQuoteHref = `/cotizaciones/nuevo?${newQuoteParams.toString()}`
 
   const tabs: DetailTabItem[] = [
     {
@@ -141,11 +124,10 @@ export default async function VehicleDetailPage({
       key: 'cotizaciones',
       label: 'Cotizaciones',
       icon: <FileText size={15} />,
-      count: quoteHistory.length,
       content: (
-        <VehicleQuoteHistoryCard
-          quoteHistory={quoteHistory}
-          newQuoteHref={newQuoteHref}
+        <CotizacionesTab
+          vehicle={vehicle}
+          exchangeMode={exchangeMode as ExchangeMode}
         />
       ),
     },
@@ -153,22 +135,7 @@ export default async function VehicleDetailPage({
       key: 'seguimientos',
       label: 'Seguimientos',
       icon: <MessageSquare size={15} />,
-      count: followUps.length,
-      content: (
-        <VehicleFollowUpsCard
-          followUps={followUps}
-          onAdd={addVehicleFollowUp.bind(null, id)}
-          onUpdate={(followUpId, fd) =>
-            updateVehicleFollowUp(id, followUpId, fd)
-          }
-        />
-      ),
-    },
-    {
-      key: 'fotos',
-      label: 'Fotos',
-      icon: <Images size={15} />,
-      content: <VehiclePhotosTab vehicle={vehicle} />,
+      content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
   ]
 
@@ -274,13 +241,6 @@ export default async function VehicleDetailPage({
             </AccordionSection>
           )}
 
-          <AccordionSection
-            title="Historial de estados"
-            icon={<History size={16} className="text-(--color-copper)" />}
-          >
-            <VehicleStateHistoryCard history={history} allStates={allStates} />
-          </AccordionSection>
-
           {canManageDelete && (
             <AccordionSection
               title="Acciones"
@@ -289,6 +249,8 @@ export default async function VehicleDetailPage({
               <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
             </AccordionSection>
           )}
+
+          <VehicleStateHistoryCard history={history} allStates={allStates} />
         </div>
       </div>
     </div>

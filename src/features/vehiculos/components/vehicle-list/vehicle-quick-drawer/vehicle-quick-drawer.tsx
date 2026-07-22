@@ -18,9 +18,11 @@ import type {
 import type { Vehicle } from '@/types/database'
 import { VehicleImagesModal } from '@/features/vehiculos/components/VehicleImagesModal'
 import { EditVehicleModal } from '@/features/vehiculos/components/vehicle-detail'
+import {
+  CotizacionesTab,
+  SeguimientosTab,
+} from '@/features/vehiculos/components/vehicle-detail-sections'
 import { ResumenTab } from './resumen-tab'
-import { CotizacionesTab } from './cotizaciones-tab'
-import { SeguimientosTab } from './seguimientos-tab'
 import { FotosTab } from './fotos-tab'
 
 /** Drawer lateral con el detalle del vehículo: Resumen · Cotizaciones · Seguimientos · Fotos. */
