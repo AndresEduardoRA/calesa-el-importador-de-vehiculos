@@ -1,6 +1,6 @@
 'use client'
 
-import { cloneElement, useState, type ReactElement } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -13,22 +13,25 @@ import Image from 'next/image'
 import { Plus } from 'lucide-react'
 import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
 
-type Anchor = ReactElement<{
-  onMouseEnter?: (event: React.MouseEvent<HTMLElement>) => void
-  onMouseLeave?: (event: React.MouseEvent<HTMLElement>) => void
-  onFocus?: (event: React.FocusEvent<HTMLElement>) => void
-  onBlur?: (event: React.FocusEvent<HTMLElement>) => void
-}>
+interface TooltipHandlers {
+  onMouseEnter: (event: React.SyntheticEvent<HTMLElement>) => void
+  onMouseLeave: () => void
+  onFocus: (event: React.SyntheticEvent<HTMLElement>) => void
+  onBlur: () => void
+}
 
 /** Tooltip vía portal a `document.body`: evita crecer el ancho del `<nav>`
  * comprimido (un tooltip `absolute` ahí adentro dispara scroll horizontal,
- * ya que un `overflow-y` distinto de `visible` fuerza `overflow-x: auto`). */
+ * ya que un `overflow-y` distinto de `visible` fuerza `overflow-x: auto`).
+ * Render-prop en vez de `cloneElement`: soporta tanto elementos nativos
+ * (Link, div) como componentes propios (PerspectiveSwitcher) sin depender
+ * de que reenvíen props arbitrarias. */
 function CollapsedTooltip({
   label,
   children,
 }: {
   label: string
-  children: Anchor
+  children: (handlers: TooltipHandlers) => ReactNode
 }) {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(
     null,
@@ -45,7 +48,7 @@ function CollapsedTooltip({
 
   return (
     <>
-      {cloneElement(children, {
+      {children({
         onMouseEnter: show,
         onMouseLeave: hide,
         onFocus: show,
@@ -56,7 +59,7 @@ function CollapsedTooltip({
           <span
             role="tooltip"
             style={{ top: coords.top, left: coords.left }}
-            className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-(--color-ink) px-2 py-1 text-xs font-medium text-white shadow-md"
+            className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-(--color-ink-faint) px-2 py-1 text-xs font-medium text-white shadow-md"
           >
             {label}
           </span>,
@@ -128,10 +131,24 @@ export function Sidebar({
       <nav
         className={cn(
           'flex-1 overflow-x-hidden overflow-y-auto pb-8',
-          collapsed ? 'px-3 pt-6' : 'px-5',
+          collapsed ? 'px-3' : 'px-5',
         )}
       >
-        {!collapsed && (
+        {collapsed ? (
+          <CollapsedTooltip
+            label={`Perspectiva: ${PERSPECTIVE_LABEL[perspective]}`}
+          >
+            {(handlers) => (
+              <PerspectiveSwitcher
+                current={perspective}
+                allowed={allowed}
+                labels={PERSPECTIVE_LABEL}
+                collapsed
+                {...handlers}
+              />
+            )}
+          </CollapsedTooltip>
+        ) : (
           <PerspectiveSwitcher
             current={perspective}
             allowed={allowed}
@@ -141,12 +158,15 @@ export function Sidebar({
 
         {collapsed ? (
           <CollapsedTooltip label="Nueva cotización">
-            <Link
-              href="/cotizaciones/nuevo"
-              className="btn btn-primary mb-6 w-full justify-center px-0"
-            >
-              <Plus size={16} />
-            </Link>
+            {(handlers) => (
+              <Link
+                href="/cotizaciones/nuevo"
+                className="btn btn-primary mb-6 w-full justify-center px-0"
+                {...handlers}
+              >
+                <Plus size={16} />
+              </Link>
+            )}
           </CollapsedTooltip>
         ) : (
           <Link
@@ -175,29 +195,32 @@ export function Sidebar({
               {section.items.map((item) => {
                 const active =
                   pathname === item.href || pathname.startsWith(`${item.href}/`)
-                const link = (
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                      collapsed && 'justify-center px-0',
-                      active
-                        ? 'bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400'
-                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90',
-                    )}
-                  >
-                    <item.icon size={20} className="shrink-0" />
-                    {!collapsed && item.label}
-                  </Link>
+                const linkClassName = cn(
+                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                  collapsed && 'justify-center px-0',
+                  active
+                    ? 'bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90',
                 )
                 return (
                   <li key={item.href}>
                     {collapsed ? (
                       <CollapsedTooltip label={item.label}>
-                        {link}
+                        {(handlers) => (
+                          <Link
+                            href={item.href}
+                            className={linkClassName}
+                            {...handlers}
+                          >
+                            <item.icon size={20} className="shrink-0" />
+                          </Link>
+                        )}
                       </CollapsedTooltip>
                     ) : (
-                      link
+                      <Link href={item.href} className={linkClassName}>
+                        <item.icon size={20} className="shrink-0" />
+                        {item.label}
+                      </Link>
                     )}
                   </li>
                 )
@@ -212,11 +235,16 @@ export function Sidebar({
           <CollapsedTooltip
             label={`${profile.full_name} · ${roleLabel[profile.role]}`}
           >
-            <div className="flex items-center justify-center rounded px-0 py-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-copper-soft text-xs font-bold text-(--color-copper-dark)">
-                {profile.full_name.slice(0, 1).toUpperCase()}
+            {(handlers) => (
+              <div
+                className="flex items-center justify-center rounded px-0 py-2"
+                {...handlers}
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-copper-soft text-xs font-bold text-(--color-copper-dark)">
+                  {profile.full_name.slice(0, 1).toUpperCase()}
+                </div>
               </div>
-            </div>
+            )}
           </CollapsedTooltip>
         ) : (
           <div className="flex items-center gap-3 rounded px-2 py-2">
