@@ -56,7 +56,7 @@ export default async function NuevoPage({
       : undefined
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
         // kicker="Nueva cotización"
         title="Cotizador de importación"

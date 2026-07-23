@@ -3,11 +3,15 @@
 import { useState, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Menu, LogOut, Plus } from 'lucide-react'
+import { Menu, LogOut, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NotificationsBell } from '@/features/notificaciones/components/notifications-bell'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
+import {
+  useSidebarCollapsed,
+  toggleSidebarCollapsed,
+} from '@/lib/layout/sidebar-collapsed'
 import { LiveToggle } from '@/features/live/components/live-toggle'
 import { HelpButton } from '@/components/layout/help-modal'
 import { cn, roleLabel } from '@/lib/utils'
@@ -34,6 +38,7 @@ export function TopbarApp({
   const menuRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
+  const sidebarCollapsed = useSidebarCollapsed()
 
   // Cierra el menú móvil al navegar, ajustando el estado durante el render
   // (evita el set-state dentro de un efecto para un cambio derivado de props).
@@ -56,7 +61,23 @@ export function TopbarApp({
           <Menu size={18} />
         </button>
 
-        <div className="hidden lg:block" />
+        <button
+          type="button"
+          onClick={toggleSidebarCollapsed}
+          aria-pressed={sidebarCollapsed}
+          aria-label={
+            sidebarCollapsed
+              ? 'Expandir menú lateral'
+              : 'Comprimir menú lateral'
+          }
+          className="hidden h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2) lg:flex"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen size={18} />
+          ) : (
+            <PanelLeftClose size={18} />
+          )}
+        </button>
 
         <div className="flex items-center gap-2">
           {/* Acción rápida GLOBAL: nueva cotización, en todos los roles y modos
