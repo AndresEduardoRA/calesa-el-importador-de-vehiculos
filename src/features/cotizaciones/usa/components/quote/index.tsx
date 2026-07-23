@@ -571,7 +571,7 @@ export function UsaQuote({
         </h2>
         <hr />
 
-        <div className="grid gap-5 grid-cols-1 lg:grid-cols-2">
+        <div className="grid gap-5 grid-cols-1 xl:grid-cols-2">
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
@@ -631,7 +631,7 @@ export function UsaQuote({
                   return live ? (
                     <details className="rounded-md border border-(--color-line) px-3 py-2">
                       <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
-                        Configuración avanzada
+                        avanzado
                       </summary>
                       <div className="mt-3">{dpCell}</div>
                     </details>
@@ -642,7 +642,7 @@ export function UsaQuote({
             </div>
 
             {/* Total */}
-            <div className="hidden lg:block mt-auto pt-3">
+            <div className="hidden xl:block mt-auto pt-3">
               <QuoteTotalCard
                 computed={computed}
                 warranty={state.showParticipationGuarantee}
@@ -788,7 +788,7 @@ export function UsaQuote({
         {taxCells}
 
         {/* Total */}
-        <div className="lg:hidden">
+        <div className="xl:hidden">
           <QuoteTotalCard
             computed={computed}
             warranty={state.showParticipationGuarantee}

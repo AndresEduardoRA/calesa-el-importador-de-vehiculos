@@ -35,7 +35,7 @@ export function AdvancedChinaConfig({
         className="btn btn-secondary w-full justify-center gap-1.5"
       >
         <SlidersHorizontal size={14} />
-        Configuración avanzada
+        avanzado
         {modified && (
           <span className="badge badge-copper text-xs">modificada</span>
         )}

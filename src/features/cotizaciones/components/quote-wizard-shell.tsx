@@ -36,14 +36,14 @@ export function QuoteWizardShell({
   return (
     <>
       {/* ── Desktop: 3 zonas ─────────────────────────────────────────────── */}
-      <div className="hidden items-start gap-6 lg:grid lg:grid-cols-12">
-        <aside className="xl:col-span-2">{config}</aside>
-        <main className="min-w-0 space-y-4 xl:col-span-7">{center}</main>
+      <div className="hidden items-start gap-4 xl:grid xl:grid-cols-12">
+        <aside className="xl:col-span-3">{config}</aside>
+        <main className="xl:col-span-6 min-w-0 space-y-4">{center}</main>
         <aside className="xl:col-span-3">{data}</aside>
       </div>
 
       {/* ── Mobile: centro + accesos a los drawers ───────────────────────── */}
-      <div className="lg:hidden">
+      <div className="xl:hidden">
         <div className="mb-4 flex items-center gap-2">
           <button
             type="button"
