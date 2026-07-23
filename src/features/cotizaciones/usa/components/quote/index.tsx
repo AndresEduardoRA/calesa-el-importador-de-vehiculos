@@ -945,7 +945,7 @@ export function UsaQuote({
         open={showPreview}
         onClose={() => setShowPreview(false)}
         title="Vista previa de la cotización"
-        maxWidth="max-w-[992px]"
+        maxWidth="max-w-[995px]"
       >
         <div className="overflow-x-auto">
           <QuoteExportCard
