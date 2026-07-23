@@ -253,8 +253,6 @@ export function UsaQuote({
 
   const dpTable = state.vehicleType === 'moto' ? DP_BY_YEAR_MOTO : DP_BY_YEAR
 
-  const bothVisible = true
-
   const fees = computed.computed_fees
   const transfer = computed.computed_transfer_usa
 
@@ -297,26 +295,28 @@ export function UsaQuote({
 
   // ── Impuestos GA/IVA/ICE (izquierda en desktop · centro en mobile) ───────
   const taxCells = (
-    <div className="grid grid-cols-3 gap-3">
-      <XCell
-        label="ICE %"
-        value={state.ice_percent}
-        onChange={(v) => update({ ice_percent: v })}
-        defaultValue={defaults.ice_percent}
-        format="pct"
-        color="green"
-        inputStep={0.001}
-        formulaValue={computed.computed_tax_ice}
-        onFormulaChange={(v) =>
-          update({
-            ice_percent:
-              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
-          })
-        }
-        formulaFormat="usd"
-        formulaHint="Editar monto ICE en USD (recalcula el %)"
-        onHelp={() => setShowTaxModal(true)}
-      />
+    <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
+      <div className="xl:col-span-2 2xl:col-span-1">
+        <XCell
+          label="ICE %"
+          value={state.ice_percent}
+          onChange={(v) => update({ ice_percent: v })}
+          defaultValue={defaults.ice_percent}
+          format="pct"
+          color="green"
+          inputStep={0.001}
+          formulaValue={computed.computed_tax_ice}
+          onFormulaChange={(v) =>
+            update({
+              ice_percent:
+                taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
+            })
+          }
+          formulaFormat="usd"
+          formulaHint="Editar monto ICE en USD (recalcula el %)"
+          onHelp={() => setShowTaxModal(true)}
+        />
+      </div>
       <XCell
         label="IVA %"
         value={state.iva_percent}
@@ -575,9 +575,7 @@ export function UsaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div
-                className={`grid gap-3 ${bothVisible ? 'grid-cols-2' : 'grid-cols-1'}`}
-              >
+              <div className={`grid grid-cols-1 2xl:grid-cols-2 gap-3`}>
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}

@@ -223,7 +223,7 @@ export function ChinaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid grid-cols-1 2xl:grid-cols-2 gap-3`}>
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}

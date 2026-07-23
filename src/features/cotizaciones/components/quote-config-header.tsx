@@ -23,9 +23,10 @@ const EXCHANGE_OPTIONS = [
 
 /**
  * Controles de nivel superior de la cotización (viven arriba de la zona de
- * configuración): modo USA/China, tipo de cambio paralelo/oficial y total en
- * bolivianos. En modo live los dos últimos se ocultan (la cotización va siempre
- * en paralelo, sin bolivianos).
+ * configuración): modo USA/China, tipo de cambio paralelo/oficial (solo USA;
+ * China no tiene selector de tipo de cambio) y total en bolivianos. En modo
+ * live los dos últimos se ocultan (la cotización va siempre en paralelo, sin
+ * bolivianos).
  */
 export function QuoteConfigHeader({
   source,
@@ -59,7 +60,7 @@ export function QuoteConfigHeader({
         />
       </div>
 
-      {!live && (
+      {!live && source !== 'china' && (
         <div>
           <SegmentedControl
             ariaLabel="Tipo de cambio"
