@@ -32,7 +32,9 @@ export function DetailTabs({
 
   return (
     <div className="card p-5 space-y-3">
-      <h2 className="text-sm md:text-md font-semibold text-center">asd</h2>
+      <h2 className="text-sm md:text-md font-semibold text-center">
+        {current?.label}
+      </h2>
       <hr />
 
       <div

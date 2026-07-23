@@ -109,6 +109,7 @@ export function ChinaQuote({
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
+  const [showDpTableModal, setShowDpTableModal] = useState(false)
   const [vehicleModal, setVehicleModal] = useState<{
     open: boolean
     vehicle: CatalogVehicle | null
@@ -259,35 +260,16 @@ export function ChinaQuote({
 
               {/* Factor DP */}
               {(() => {
-                const dpBlock = (
-                  <div>
-                    <XCell
-                      label="FACTOR DP GASOLINA"
-                      value={state.gasoline_dp_factor}
-                      onChange={(v) => update({ gasoline_dp_factor: v })}
-                      defaultValue={defaults.gasoline_dp_factor}
-                      format="raw"
-                      inputStep={0.01}
-                    />
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {DP_BY_YEAR_CHINA.map(({ year, factor }) => (
-                        <button
-                          key={year}
-                          type="button"
-                          onClick={() => update({ gasoline_dp_factor: factor })}
-                          className={cn(
-                            'rounded border px-2 py-0.5 text-xs transition-colors',
-                            state.gasoline_dp_factor === factor
-                              ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
-                              : 'border-(--color-line) hover:border-(--color-copper)/50',
-                          )}
-                          title={`Factor ${factor}`}
-                        >
-                          {year}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                const dpCell = (
+                  <XCell
+                    label="FACTOR DP GASOLINA"
+                    value={state.gasoline_dp_factor}
+                    onChange={(v) => update({ gasoline_dp_factor: v })}
+                    defaultValue={defaults.gasoline_dp_factor}
+                    format="raw"
+                    inputStep={0.01}
+                    onHelp={() => setShowDpTableModal(true)}
+                  />
                 )
 
                 return live ? (
@@ -295,10 +277,10 @@ export function ChinaQuote({
                     <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
                       Configuración avanzada
                     </summary>
-                    <div className="mt-3">{dpBlock}</div>
+                    <div className="mt-3">{dpCell}</div>
                   </details>
                 ) : (
-                  dpBlock
+                  dpCell
                 )
               })()}
             </div>
@@ -308,6 +290,7 @@ export function ChinaQuote({
               <ChinaTotalCard
                 totalUsd={computed.total_usd}
                 totalBob={computed.total_bob}
+                showBob={effShowBob}
               />
             </div>
           </div>
@@ -447,6 +430,7 @@ export function ChinaQuote({
           <ChinaTotalCard
             totalUsd={computed.total_usd}
             totalBob={computed.total_bob}
+            showBob={effShowBob}
           />
         </div>
       </div>
@@ -561,6 +545,36 @@ export function ChinaQuote({
       >
         <div className="overflow-x-auto">
           <ChinaQuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
+        </div>
+      </Modal>
+
+      {/* ── Tabla de factor DP por año ─────────────────────────────────────── */}
+      <Modal
+        open={showDpTableModal}
+        onClose={() => setShowDpTableModal(false)}
+        title="Factor DP por año"
+        size="sm"
+      >
+        <div className="flex flex-wrap gap-1.5">
+          {DP_BY_YEAR_CHINA.map(({ year, factor }) => (
+            <button
+              key={year}
+              type="button"
+              onClick={() => {
+                update({ gasoline_dp_factor: factor })
+                setShowDpTableModal(false)
+              }}
+              className={cn(
+                'rounded border px-3 py-1.5 text-sm transition-colors',
+                state.gasoline_dp_factor === factor
+                  ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
+                  : 'border-(--color-line) hover:border-(--color-copper)/50',
+              )}
+              title={`Factor ${factor}`}
+            >
+              {year}
+            </button>
+          ))}
         </div>
       </Modal>
 

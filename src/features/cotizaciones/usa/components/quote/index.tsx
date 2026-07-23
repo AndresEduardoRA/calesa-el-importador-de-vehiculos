@@ -205,6 +205,7 @@ export function UsaQuote({
   const [showTransportModal, setShowTransportModal] = useState(false)
   const [showFobModal, setShowFobModal] = useState(false)
   const [showTaxModal, setShowTaxModal] = useState(false)
+  const [showDpTableModal, setShowDpTableModal] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
 
   // ── Cotización entregada previa del vehículo vinculado ──────────────────
@@ -372,24 +373,22 @@ export function UsaQuote({
 
       {/* Tipo de vehículo */}
       <div>
-        <p className="label mb-1.5">Tipo de vehículo</p>
-        <div className="flex flex-wrap gap-2">
+        <label className="label mb-1.5 block" htmlFor="vehicle-type-select">
+          Tipo de vehículo
+        </label>
+        <select
+          id="vehicle-type-select"
+          className="select w-full"
+          value={state.vehicleType ?? ''}
+          onChange={(e) => selectVehicleType(e.target.value as VehicleType)}
+        >
+          {!state.vehicleType && <option value="">Selecciona…</option>}
           {VEHICLE_TYPES.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => selectVehicleType(key)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
-                state.vehicleType === key
-                  ? 'border-(--color-copper) bg-(--color-copper) text-white'
-                  : 'border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)',
-              )}
-            >
+            <option key={key} value={key}>
               {label}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
       </div>
 
       {/* Garantía de participación */}
@@ -613,41 +612,20 @@ export function UsaQuote({
               {/* Factor DP */}
               {!isUsaChile &&
                 (() => {
-                  const dpBlock = (
-                    <div>
-                      <XCell
-                        label={
-                          state.vehicleType === 'moto'
-                            ? 'FACTOR DP GASOLINA MOTO'
-                            : 'FACTOR DP GASOLINA'
-                        }
-                        value={state.gasoline_dp_factor}
-                        onChange={(v) => update({ gasoline_dp_factor: v })}
-                        defaultValue={defaults.gasoline_dp_factor}
-                        format="raw"
-                        inputStep={0.01}
-                      />
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {dpTable.map(({ year, factor }) => (
-                          <button
-                            key={year}
-                            type="button"
-                            onClick={() =>
-                              update({ gasoline_dp_factor: factor })
-                            }
-                            className={cn(
-                              'rounded border px-2 py-0.5 text-xs transition-colors',
-                              state.gasoline_dp_factor === factor
-                                ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
-                                : 'border-(--color-line) hover:border-(--color-copper)/50',
-                            )}
-                            title={`Factor ${factor}`}
-                          >
-                            {year}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  const dpCell = (
+                    <XCell
+                      label={
+                        state.vehicleType === 'moto'
+                          ? 'FACTOR DP GASOLINA MOTO'
+                          : 'FACTOR DP GASOLINA'
+                      }
+                      value={state.gasoline_dp_factor}
+                      onChange={(v) => update({ gasoline_dp_factor: v })}
+                      defaultValue={defaults.gasoline_dp_factor}
+                      format="raw"
+                      inputStep={0.01}
+                      onHelp={() => setShowDpTableModal(true)}
+                    />
                   )
 
                   return live ? (
@@ -655,10 +633,10 @@ export function UsaQuote({
                       <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
                         Configuración avanzada
                       </summary>
-                      <div className="mt-3">{dpBlock}</div>
+                      <div className="mt-3">{dpCell}</div>
                     </details>
                   ) : (
-                    dpBlock
+                    dpCell
                   )
                 })()}
             </div>
@@ -931,6 +909,36 @@ export function UsaQuote({
         fob={{ open: showFobModal, onClose: () => setShowFobModal(false) }}
         tax={{ open: showTaxModal, onClose: () => setShowTaxModal(false) }}
       />
+
+      {/* ── Tabla de factor DP por año ─────────────────────────────────────── */}
+      <Modal
+        open={showDpTableModal}
+        onClose={() => setShowDpTableModal(false)}
+        title="Factor DP por año"
+        size="sm"
+      >
+        <div className="flex flex-wrap gap-1.5">
+          {dpTable.map(({ year, factor }) => (
+            <button
+              key={year}
+              type="button"
+              onClick={() => {
+                update({ gasoline_dp_factor: factor })
+                setShowDpTableModal(false)
+              }}
+              className={cn(
+                'rounded border px-3 py-1.5 text-sm transition-colors',
+                state.gasoline_dp_factor === factor
+                  ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
+                  : 'border-(--color-line) hover:border-(--color-copper)/50',
+              )}
+              title={`Factor ${factor}`}
+            >
+              {year}
+            </button>
+          ))}
+        </div>
+      </Modal>
 
       {/* ── Preview de la cotización exportable ──────────────────────────── */}
       <Modal
