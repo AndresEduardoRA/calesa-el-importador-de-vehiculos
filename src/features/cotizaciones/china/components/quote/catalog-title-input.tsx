@@ -1,26 +1,12 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import {
-  Eye,
-  Pencil,
-  Plus,
-  Search,
-  Ship,
-  User,
-  UserCheck,
-  X,
-} from 'lucide-react'
+import { Pencil, Plus, Search, Ship, X } from 'lucide-react'
 import { cn, fmtUsd } from '@/lib/utils'
-import { useLive } from '@/features/live/components/live-provider'
 import type { CatalogVehicle } from '@/types/database'
-import type {
-  ChinaKind,
-  SelectedLead,
-} from '@/features/cotizaciones/china/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Título inteligente: buscador sobre el catálogo + toolbar (cliente/preview)
+// Título inteligente: buscador sobre el catálogo + acciones (examinar / crear)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function CatalogTitleInput({
@@ -34,11 +20,6 @@ export function CatalogTitleInput({
   canManageCatalog,
   onCreate,
   onEdit,
-  kind,
-  onToggleKind,
-  selectedLead,
-  onOpenClient,
-  onShowPreview,
 }: {
   title: string
   onTitleChange: (t: string) => void
@@ -50,15 +31,9 @@ export function CatalogTitleInput({
   canManageCatalog: boolean
   onCreate: () => void
   onEdit: () => void
-  kind: ChinaKind
-  onToggleKind: () => void
-  selectedLead: SelectedLead
-  onOpenClient: () => void
-  onShowPreview: () => void
 }) {
   const [open, setOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
-  const live = useLive()
 
   const q = title.trim().toLowerCase()
   const results = useMemo(() => {
@@ -87,47 +62,6 @@ export function CatalogTitleInput({
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-        {/* Switch preventa / final — oculto en live */}
-        {!live && (
-          <button
-            type="button"
-            onClick={onToggleKind}
-            className={cn(
-              'mr-auto flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-              kind === 'preliminary'
-                ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400'
-                : 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400',
-            )}
-          >
-            <span
-              className={cn(
-                'h-2 w-2 rounded-full',
-                kind === 'preliminary' ? 'bg-blue-500' : 'bg-green-500',
-              )}
-            />
-            <span>{kind === 'preliminary' ? 'Preventa' : 'Final'}</span>
-          </button>
-        )}
-
-        {/* Asignar/quitar cliente — oculto en live */}
-        {!live && (
-          <button
-            type="button"
-            onClick={onOpenClient}
-            className={cn(
-              'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-              selectedLead
-                ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400'
-                : 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
-            )}
-          >
-            {selectedLead ? <UserCheck size={14} /> : <User size={14} />}
-            <span className="max-w-35 truncate">
-              {selectedLead ? selectedLead.name : 'Sin cliente'}
-            </span>
-          </button>
-        )}
-
         <button
           type="button"
           onClick={onBrowse}
@@ -145,14 +79,6 @@ export function CatalogTitleInput({
             <Plus size={14} /> Crear en catálogo
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={onShowPreview}
-          className="flex items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium transition-colors hover:bg-(--color-surface)"
-        >
-          <Eye size={14} /> Preview
-        </button>
       </div>
 
       {/* Input estilo XCell azul + dropdown */}

@@ -1,7 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileClock, Eye, User2, Loader2, Save } from 'lucide-react'
+import {
+  Car,
+  Eye,
+  FileClock,
+  Loader2,
+  Receipt,
+  Save,
+  User2,
+  UserRound,
+} from 'lucide-react'
 import {
   computeQuote,
   type QuoteComputed,
@@ -10,6 +19,7 @@ import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/cl
 import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
+import { DetailTabs } from '@/components/ui/detail-tabs'
 import { cn, relativeTime } from '@/lib/utils'
 import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions/quotes'
 import { initState, makeDefaults, toQuoteInputs } from '../../utils'
@@ -33,8 +43,15 @@ import {
 import { VehicleSection } from './vehicle-section'
 import { QuoteTotalCard } from './quote-total-card'
 import { AdvancedConfigSection } from './advanced-config-section'
+import { InvoiceTab, isInvoiceComplete } from './invoice-tab'
 import { QuoteModals } from './quote-modals'
 import { XCell } from '../../../components/x-cell'
+import { QuoteWizardShell } from '@/features/cotizaciones/components/quote-wizard-shell'
+import {
+  QuoteConfigHeader,
+  type ImportSource,
+} from '@/features/cotizaciones/components/quote-config-header'
+import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import {
   DP_BY_YEAR,
   DP_BY_YEAR_MOTO,
@@ -98,13 +115,17 @@ function buildWizardPreview(
 export function UsaQuote({
   settings,
   vehicles: _vehicles,
-  leads: _leads,
+  leads,
   prefill,
   asesor = '—',
   currentUserId,
   currentUserRole,
+  source,
+  onSourceChange,
   exchangeMode,
+  onExchangeModeChange,
   showBob,
+  onShowBobChange,
 }: {
   settings: AppSettings
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
@@ -113,11 +134,19 @@ export function UsaQuote({
   asesor?: string
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
+  source: ImportSource
+  onSourceChange: (s: ImportSource) => void
   exchangeMode: ExchangeMode
+  onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
+  onShowBobChange: (v: boolean) => void
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings])
   const live = useLive()
+
+  // En live: cotización siempre en paralelo (blue) y sin bolivianos.
+  const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
+  const effShowBob = live ? false : showBob
 
   const [state, setState] = useState<WizardState>(() => ({
     ...initState(settings),
@@ -151,8 +180,8 @@ export function UsaQuote({
   // ── Hooks de funcionalidad ──────────────────────────────────────────────
   const vehicle = useVehicleSearch({ state, update })
   const { saving, saveError, handleSave } = useQuoteSave(state, {
-    exchangeMode,
-    showBob,
+    exchangeMode: effExchangeMode,
+    showBob: effShowBob,
   })
   const { advancedModified, resetAdvanced } = useAdvancedConfig({
     state,
@@ -223,9 +252,6 @@ export function UsaQuote({
 
   const dpTable = state.vehicleType === 'moto' ? DP_BY_YEAR_MOTO : DP_BY_YEAR
 
-  // const showOfficial = exchangeMode === "official" || exchangeMode === "both";
-  // const showBlue = exchangeMode === "blue" || exchangeMode === "both";
-  // const bothVisible = showOfficial && showBlue;
   const bothVisible = true
 
   const fees = computed.computed_fees
@@ -268,9 +294,244 @@ export function UsaQuote({
   // IVA e ICE comparten la misma base (CIF + GA).
   const taxBaseAfterGa = computed.computed_cif + computed.computed_tax_ga
 
-  return (
-    <div className="space-y-4">
-      {/* ── Aviso: el vehículo ya tiene una cotización entregada ─────────── */}
+  // ── Impuestos GA/IVA/ICE (izquierda en desktop · centro en mobile) ───────
+  const taxCells = (
+    <div className="grid grid-cols-3 gap-3">
+      <XCell
+        label="ICE %"
+        value={state.ice_percent}
+        onChange={(v) => update({ ice_percent: v })}
+        defaultValue={defaults.ice_percent}
+        format="pct"
+        color="green"
+        inputStep={0.001}
+        formulaValue={computed.computed_tax_ice}
+        onFormulaChange={(v) =>
+          update({
+            ice_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto ICE en USD (recalcula el %)"
+        onHelp={() => setShowTaxModal(true)}
+      />
+      <XCell
+        label="IVA %"
+        value={state.iva_percent}
+        onChange={(v) => update({ iva_percent: v })}
+        defaultValue={defaults.iva_percent}
+        format="pct"
+        inputStep={0.001}
+        formulaValue={computed.computed_tax_iva}
+        onFormulaChange={(v) =>
+          update({
+            iva_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.iva_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto IVA en USD (recalcula el %)"
+        onHelp={() => setShowTaxModal(true)}
+      />
+      <XCell
+        label="GA %"
+        value={state.ga_percent}
+        onChange={(v) => update({ ga_percent: v })}
+        defaultValue={defaults.ga_percent}
+        format="pct"
+        inputStep={0.001}
+        formulaValue={computed.computed_tax_ga}
+        onFormulaChange={(v) =>
+          update({
+            ga_percent:
+              computed.computed_cif > 0
+                ? v / computed.computed_cif
+                : state.ga_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto GA en USD (recalcula el %)"
+        onHelp={() => setShowTaxModal(true)}
+      />
+    </div>
+  )
+
+  // ── ZONA IZQUIERDA: configuración ────────────────────────────────────────
+  const configZone = (
+    <div className="card p-5 space-y-5">
+      <QuoteConfigHeader
+        source={source}
+        onSourceChange={onSourceChange}
+        exchangeMode={exchangeMode}
+        onExchangeModeChange={onExchangeModeChange}
+        showBob={showBob}
+        onShowBobChange={onShowBobChange}
+        live={live}
+      />
+
+      {/* Tipo de vehículo */}
+      <div>
+        <p className="label mb-1.5">Tipo de vehículo</p>
+        <div className="flex flex-wrap gap-2">
+          {VEHICLE_TYPES.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => selectVehicleType(key)}
+              className={cn(
+                'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                state.vehicleType === key
+                  ? 'border-(--color-copper) bg-(--color-copper) text-white'
+                  : 'border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Garantía de participación */}
+      <div className="space-y-2">
+        <label className="flex cursor-pointer items-center gap-2 select-none">
+          <div className="relative">
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={state.showParticipationGuarantee}
+              onChange={(e) =>
+                update({ showParticipationGuarantee: e.target.checked })
+              }
+            />
+            <div
+              className={`h-5 w-9 rounded-full transition-colors ${
+                state.showParticipationGuarantee
+                  ? 'bg-(--color-copper)'
+                  : 'bg-(--color-line)'
+              }`}
+            />
+            <div
+              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                state.showParticipationGuarantee
+                  ? 'translate-x-4'
+                  : 'translate-x-0'
+              }`}
+            />
+          </div>
+          <span className="text-xs text-(--color-ink-soft)">
+            Mostrar garantía de participación
+          </span>
+        </label>
+
+        <div
+          className={
+            state.showParticipationGuarantee
+              ? undefined
+              : 'opacity-40 pointer-events-none'
+          }
+        >
+          <XCell
+            label="Garantía de participación"
+            value={computed.computed_participation_guarantee}
+            onChange={(v) =>
+              update({
+                participation_guarantee_percent:
+                  state.auction > 0
+                    ? v / state.auction
+                    : state.participation_guarantee_percent,
+              })
+            }
+            defaultValue={
+              state.auction * defaults.participation_guarantee_percent
+            }
+            formulaValue={state.participation_guarantee_percent}
+            onFormulaChange={(v) =>
+              update({ participation_guarantee_percent: v })
+            }
+            formulaDefaultValue={defaults.participation_guarantee_percent}
+            formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
+            formulaFormat="pct"
+            color="yellow"
+            onRevert={() =>
+              update({
+                participation_guarantee_percent:
+                  defaults.participation_guarantee_percent,
+              })
+            }
+            onRevertFormula={() =>
+              update({
+                participation_guarantee_percent:
+                  defaults.participation_guarantee_percent,
+              })
+            }
+          />
+        </div>
+      </div>
+
+      {/* Cuenta especial USA */}
+      <div className="space-y-2">
+        <label className="flex cursor-pointer items-center gap-2 select-none">
+          <div className="relative">
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={state.special_usa_account_enabled}
+              onChange={(e) =>
+                update({ special_usa_account_enabled: e.target.checked })
+              }
+            />
+            <div
+              className={`h-5 w-9 rounded-full transition-colors ${
+                state.special_usa_account_enabled
+                  ? 'bg-(--color-copper)'
+                  : 'bg-(--color-line)'
+              }`}
+            />
+            <div
+              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                state.special_usa_account_enabled
+                  ? 'translate-x-4'
+                  : 'translate-x-0'
+              }`}
+            />
+          </div>
+          <span className="text-xs text-(--color-ink-soft)">
+            Cuenta especial USA
+          </span>
+        </label>
+
+        <div
+          className={
+            state.special_usa_account_enabled
+              ? undefined
+              : 'opacity-40 pointer-events-none'
+          }
+        >
+          <XCell
+            label="Cuenta especial USA"
+            value={state.special_usa_account}
+            onChange={(v) => update({ special_usa_account: v })}
+            defaultValue={defaults.special_usa_account}
+            color="yellow"
+          />
+        </div>
+      </div>
+
+      {/* Configuración avanzada (acordeón, cerrado) */}
+      <AdvancedConfigSection
+        {...sectionProps}
+        showPolicy={showPolicy}
+        advancedModified={advancedModified}
+        onReset={resetAdvanced}
+      />
+    </div>
+  )
+
+  // ── ZONA CENTRAL: formulario principal + guardar ─────────────────────────
+  const centerZone = (
+    <>
+      {/* Aviso: el vehículo ya tiene una cotización entregada */}
       {deliveredQuote && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm dark:border-amber-700/50 dark:bg-amber-900/20">
           <FileClock
@@ -299,40 +560,20 @@ export function UsaQuote({
         </div>
       )}
 
-      {/* ── Formulario principal ─────────────────────────────────────────── */}
-      <div className="card p-5">
-        <VehicleSection
-          state={state}
-          update={update}
-          selectedLead={selectedLead}
-          onLeadChange={handleLeadChange}
-          title={state.title}
-          linkedVehicle={state.linkedVehicle}
-          vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
-          searchResults={vehicle.searchResults}
-          isSearching={vehicle.isSearching}
-          pendingAuctionUrl={vehicle.pendingAuctionUrl}
-          scrapingDone={vehicle.scrapingDone}
-          scrapingStatus={vehicle.scrapingStatus}
-          scrapingError={vehicle.scrapingError}
-          scrapingPartial={vehicle.scrapingPartial}
-          onTitleChange={vehicle.handleTitleChange}
-          onSelectVehicle={vehicle.handleSelectVehicle}
-          onStartScraping={vehicle.handleStartScraping}
-          onStartScrapingLot={vehicle.handleStartScrapingLot}
-          onRetryAll={vehicle.handleRetryAll}
-          onRetryInfo={vehicle.handleRetryInfo}
-          onRetryImages={vehicle.handleRetryImages}
-          onOpenManual={vehicle.handleOpenManual}
-          onUnlinkVehicle={vehicle.handleUnlinkVehicle}
-          onEditVehicle={vehicle.handleEditVehicle}
-          onShowScrapedModal={vehicle.openScrapedModal}
-          onSaveTitleOnly={vehicle.handleSaveTitleOnly}
-          onShowPreview={() => setShowPreview(true)}
-        />
+      <div className="card space-y-3 p-5">
+        <h2 className="text-sm md:text-md font-semibold text-center">
+          USA{' '}
+          <span
+            className="text-xs text-brand-500 hover:underline cursor-pointer"
+            onClick={() => setShowPreview(true)}
+          >
+            (Vista previa)
+          </span>
+        </h2>
+        <hr />
 
-        <div className="grid gap-6 md:grid-cols-2 mt-4">
-          <div className="flex flex-col justify-between gap-6">
+        <div className="grid gap-5 grid-cols-1 lg:grid-cols-2">
+          <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
               <div
@@ -369,7 +610,7 @@ export function UsaQuote({
                 />
               )}
 
-              {/* Factor DP — en live va dentro de una sección avanzada colapsada */}
+              {/* Factor DP */}
               {!isUsaChile &&
                 (() => {
                   const dpBlock = (
@@ -408,6 +649,7 @@ export function UsaQuote({
                       </div>
                     </div>
                   )
+
                   return live ? (
                     <details className="rounded-md border border-(--color-line) px-3 py-2">
                       <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
@@ -421,103 +663,20 @@ export function UsaQuote({
                 })()}
             </div>
 
-            {/* Toggle show/hide garantía */}
-            <div className="space-y-3">
-              <label className="flex cursor-pointer items-center gap-2 select-none">
-                <div className="relative">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={state.showParticipationGuarantee}
-                    onChange={(e) =>
-                      update({ showParticipationGuarantee: e.target.checked })
-                    }
-                  />
-                  <div
-                    className={`h-5 w-9 rounded-full transition-colors ${
-                      state.showParticipationGuarantee
-                        ? 'bg-(--color-copper)'
-                        : 'bg-(--color-line)'
-                    }`}
-                  />
-                  <div
-                    className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                      state.showParticipationGuarantee
-                        ? 'translate-x-4'
-                        : 'translate-x-0'
-                    }`}
-                  />
-                </div>
-                <span className="text-xs text-(--color-ink-soft)">
-                  Mostrar garantía de participación
-                </span>
-              </label>
-
-              <div
-                className={
-                  state.showParticipationGuarantee
-                    ? undefined
-                    : 'opacity-40 pointer-events-none'
-                }
-              >
-                <XCell
-                  label="Garantía de participación"
-                  value={computed.computed_participation_guarantee}
-                  onChange={(v) =>
-                    update({
-                      participation_guarantee_percent:
-                        state.auction > 0
-                          ? v / state.auction
-                          : state.participation_guarantee_percent,
-                    })
-                  }
-                  defaultValue={
-                    state.auction * defaults.participation_guarantee_percent
-                  }
-                  formulaValue={state.participation_guarantee_percent}
-                  onFormulaChange={(v) =>
-                    update({ participation_guarantee_percent: v })
-                  }
-                  formulaDefaultValue={defaults.participation_guarantee_percent}
-                  formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
-                  formulaFormat="pct"
-                  color="yellow"
-                  onRevert={() =>
-                    update({
-                      participation_guarantee_percent:
-                        defaults.participation_guarantee_percent,
-                    })
-                  }
-                  onRevertFormula={() =>
-                    update({
-                      participation_guarantee_percent:
-                        defaults.participation_guarantee_percent,
-                    })
-                  }
-                />
-              </div>
-            </div>
-
-            {/* Total — visible aquí solo en desktop */}
-            <div className="hidden md:block">
+            {/* Total */}
+            <div className="hidden lg:block mt-auto pt-3">
               <QuoteTotalCard
                 computed={computed}
                 warranty={state.showParticipationGuarantee}
                 participationGuaranteePercent={
                   state.participation_guarantee_percent
                 }
-                exchangeMode={exchangeMode}
-                showBob={showBob}
+                exchangeMode={effExchangeMode}
+                showBob={effShowBob}
               />
             </div>
           </div>
 
-          {/* <CostsColumn
-            {...sectionProps}
-            showDoc={showDoc}
-            showHybrid={showHybrid}
-            showPolicy={showPolicy}
-          /> */}
           <div className="space-y-3">
             {/* Subasta */}
             <XCell
@@ -526,48 +685,6 @@ export function UsaQuote({
               onChange={(v) => update({ auction: v })}
               color="yellow"
             />
-
-            {/* Cuenta especial USA (opcional) — se suma a costos USA (blue) cuando está activa */}
-            <div className="space-y-2">
-              <label className="flex cursor-pointer items-center gap-2 select-none">
-                <div className="relative">
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={state.special_usa_account_enabled}
-                    onChange={(e) =>
-                      update({ special_usa_account_enabled: e.target.checked })
-                    }
-                  />
-                  <div
-                    className={`h-5 w-9 rounded-full transition-colors ${
-                      state.special_usa_account_enabled
-                        ? 'bg-(--color-copper)'
-                        : 'bg-(--color-line)'
-                    }`}
-                  />
-                  <div
-                    className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                      state.special_usa_account_enabled
-                        ? 'translate-x-4'
-                        : 'translate-x-0'
-                    }`}
-                  />
-                </div>
-                <span className="text-xs text-(--color-ink-soft)">
-                  Cuenta especial USA
-                </span>
-              </label>
-              {state.special_usa_account_enabled && (
-                <XCell
-                  label="Cuenta especial USA"
-                  value={state.special_usa_account}
-                  onChange={(v) => update({ special_usa_account: v })}
-                  defaultValue={defaults.special_usa_account}
-                  color="yellow"
-                />
-              )}
-            </div>
 
             {/* Fees */}
             <XCell
@@ -618,30 +735,6 @@ export function UsaQuote({
               }
             />
 
-            {/* Tipo de vehículo */}
-            <div>
-              {/* <p className="mb-1.5 text-xs font-medium text-(--color-ink-soft)">
-                    Tipo de vehículo
-                  </p> */}
-              <div className="flex flex-wrap gap-2">
-                {VEHICLE_TYPES.map(({ key, label }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => selectVehicleType(key)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
-                      state.vehicleType === key
-                        ? 'border-(--color-copper) bg-(--color-copper) text-white'
-                        : 'border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Costos específicos del tipo */}
             <div className="grid grid-cols-2 gap-3">
               <XCell
@@ -684,7 +777,7 @@ export function UsaQuote({
               )}
             </div>
 
-            {/* Impuestos + Póliza — editar ajusta fob_or_msrp */}
+            {/* Póliza — editar ajusta fob_or_msrp */}
             {showPolicy && (
               <XCell
                 label="Póliza (USD)"
@@ -713,95 +806,25 @@ export function UsaQuote({
           </div>
         </div>
 
-        <div className="mt-6">
-          {/* <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-        Impuestos bolivianos
-      </p> */}
+        {/* Impuestos */}
+        {taxCells}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <XCell
-              label="GA %"
-              value={state.ga_percent}
-              onChange={(v) => update({ ga_percent: v })}
-              defaultValue={defaults.ga_percent}
-              format="pct"
-              inputStep={0.001}
-              formulaValue={computed.computed_tax_ga}
-              onFormulaChange={(v) =>
-                update({
-                  ga_percent:
-                    computed.computed_cif > 0
-                      ? v / computed.computed_cif
-                      : state.ga_percent,
-                })
-              }
-              formulaFormat="usd"
-              formulaHint="Editar monto GA en USD (recalcula el %)"
-              onHelp={() => setShowTaxModal(true)}
-            />
-            <XCell
-              label="IVA %"
-              value={state.iva_percent}
-              onChange={(v) => update({ iva_percent: v })}
-              defaultValue={defaults.iva_percent}
-              format="pct"
-              inputStep={0.001}
-              formulaValue={computed.computed_tax_iva}
-              onFormulaChange={(v) =>
-                update({
-                  iva_percent:
-                    taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.iva_percent,
-                })
-              }
-              formulaFormat="usd"
-              formulaHint="Editar monto IVA en USD (recalcula el %)"
-              onHelp={() => setShowTaxModal(true)}
-            />
-            <XCell
-              label="ICE %"
-              value={state.ice_percent}
-              onChange={(v) => update({ ice_percent: v })}
-              defaultValue={defaults.ice_percent}
-              format="pct"
-              color="green"
-              inputStep={0.001}
-              formulaValue={computed.computed_tax_ice}
-              onFormulaChange={(v) =>
-                update({
-                  ice_percent:
-                    taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
-                })
-              }
-              formulaFormat="usd"
-              formulaHint="Editar monto ICE en USD (recalcula el %)"
-              onHelp={() => setShowTaxModal(true)}
-            />
-          </div>
-        </div>
-
-        {/* Total — al final, solo en mobile */}
-        <div className="mt-6 md:hidden">
+        {/* Total */}
+        <div className="lg:hidden">
           <QuoteTotalCard
             computed={computed}
             warranty={state.showParticipationGuarantee}
             participationGuaranteePercent={
               state.participation_guarantee_percent
             }
-            exchangeMode={exchangeMode}
-            showBob={showBob}
+            exchangeMode={effExchangeMode}
+            showBob={effShowBob}
           />
         </div>
       </div>
 
-      {/* ── Configuración avanzada ───────────────────────────────────────── */}
-      <AdvancedConfigSection
-        {...sectionProps}
-        showPolicy={showPolicy}
-        advancedModified={advancedModified}
-        onReset={resetAdvanced}
-      />
-
-      <>
+      {/* Guardar */}
+      <div className="space-y-2">
         <button
           type="button"
           onClick={handleSave}
@@ -818,7 +841,83 @@ export function UsaQuote({
         {saveError && (
           <p className="text-sm text-(--color-rust)">{saveError}</p>
         )}
-      </>
+      </div>
+    </>
+  )
+
+  // ── ZONA DERECHA: tabs de datos ──────────────────────────────────────────
+  const dataZone = (
+    <DetailTabs
+      ariaLabel="Datos de la cotización"
+      tabs={[
+        {
+          key: 'vehicle',
+          label: 'Vehículo',
+          showLabel: false,
+          icon: <Car size={14} />,
+          complete: state.linkedVehicle != null,
+          content: (
+            <VehicleSection
+              update={update}
+              title={state.title}
+              linkedVehicle={state.linkedVehicle}
+              vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
+              searchResults={vehicle.searchResults}
+              isSearching={vehicle.isSearching}
+              pendingAuctionUrl={vehicle.pendingAuctionUrl}
+              scrapingDone={vehicle.scrapingDone}
+              scrapingStatus={vehicle.scrapingStatus}
+              scrapingError={vehicle.scrapingError}
+              scrapingPartial={vehicle.scrapingPartial}
+              onTitleChange={vehicle.handleTitleChange}
+              onSelectVehicle={vehicle.handleSelectVehicle}
+              onStartScraping={vehicle.handleStartScraping}
+              onStartScrapingLot={vehicle.handleStartScrapingLot}
+              onRetryAll={vehicle.handleRetryAll}
+              onRetryInfo={vehicle.handleRetryInfo}
+              onRetryImages={vehicle.handleRetryImages}
+              onOpenManual={vehicle.handleOpenManual}
+              onUnlinkVehicle={vehicle.handleUnlinkVehicle}
+              onEditVehicle={vehicle.handleEditVehicle}
+              onShowScrapedModal={vehicle.openScrapedModal}
+              onSaveTitleOnly={vehicle.handleSaveTitleOnly}
+            />
+          ),
+        },
+        {
+          key: 'client',
+          label: 'Cliente',
+          showLabel: false,
+          icon: <UserRound size={14} />,
+          complete: selectedLead != null,
+          content: (
+            <QuoteClientTab
+              leads={leads}
+              selectedLead={selectedLead}
+              onSelect={handleLeadChange}
+            />
+          ),
+        },
+        {
+          key: 'invoice',
+          label: 'Invoice',
+          showLabel: false,
+          icon: <Receipt size={14} />,
+          complete: isInvoiceComplete(state),
+          content: <InvoiceTab state={state} update={update} live={live} />,
+        },
+      ]}
+    />
+  )
+
+  return (
+    <>
+      <QuoteWizardShell
+        config={configZone}
+        center={centerZone}
+        data={dataZone}
+      />
+
       {/* ── Modales ──────────────────────────────────────────────────────── */}
       <QuoteModals
         state={state}
@@ -838,20 +937,23 @@ export function UsaQuote({
         open={showPreview}
         onClose={() => setShowPreview(false)}
         title="Vista previa de la cotización"
+        maxWidth="max-w-[992px]"
       >
-        <QuoteExportCard
-          data={{
-            ...buildWizardPreview(
-              state,
-              computed,
-              asesor,
-              exchangeMode,
-              showBob,
-            ),
-            logoUrl: logoBase64,
-            hideCurrency: live,
-          }}
-        />
+        <div className="overflow-x-auto">
+          <QuoteExportCard
+            data={{
+              ...buildWizardPreview(
+                state,
+                computed,
+                asesor,
+                effExchangeMode,
+                effShowBob,
+              ),
+              logoUrl: logoBase64,
+              hideCurrency: live,
+            }}
+          />
+        </div>
       </Modal>
 
       {/* ── Cotización entregada previa (mismas acciones, sin Compartir) ─── */}
@@ -871,10 +973,10 @@ export function UsaQuote({
             onDelete={deleteQuote}
             hideShare
             onRequote={handleRequote}
-            exchangeMode={exchangeMode}
+            exchangeMode={effExchangeMode}
           />
         )}
       </Modal>
-    </div>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export interface DetailTabItem {
@@ -8,6 +9,13 @@ export interface DetailTabItem {
   label: string
   icon: React.ReactNode
   count?: number
+  /**
+   * Estado de completitud del tab (opcional). Cuando se define, pinta un punto
+   * de estado: apagado = incompleto, check copper = completo. El tab sigue
+   * siendo clickeable en ambos casos.
+   */
+  complete?: boolean
+  showLabel?: boolean
   content: React.ReactNode
 }
 
@@ -23,7 +31,10 @@ export function DetailTabs({
   const current = tabs.find((t) => t.key === active) ?? tabs[0]
 
   return (
-    <div className="space-y-4">
+    <div className="card p-5 space-y-3">
+      <h2 className="text-sm md:text-md font-semibold text-center">asd</h2>
+      <hr />
+
       <div
         role="tablist"
         aria-label={ariaLabel}
@@ -44,9 +55,18 @@ export function DetailTabs({
                   ? 'border-(--color-copper) text-(--color-ink)'
                   : 'border-transparent text-(--color-ink-faint) hover:text-(--color-ink-soft)',
               )}
+              title={tab.label}
             >
+              {tab.complete != null &&
+                (tab.complete ? (
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-(--color-copper) text-white">
+                    <Check size={11} strokeWidth={3} />
+                  </span>
+                ) : (
+                  <span className="h-2 w-2 rounded-full bg-(--color-ink-faint)/50" />
+                ))}
               {tab.icon}
-              {tab.label}
+              {tab.showLabel === false ? null : tab.label}
               {!!tab.count && (
                 <span
                   className={cn(

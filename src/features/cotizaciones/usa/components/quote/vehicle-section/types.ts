@@ -1,6 +1,5 @@
 import type {
   LinkedVehicle,
-  WizardState,
   WizardUpdate,
 } from '@/features/cotizaciones/usa/types'
 import type { SelectedLead } from '@/features/cotizaciones/types'
@@ -16,10 +15,7 @@ export type SearchResult = Pick<
 }
 
 export interface VehicleSectionProps {
-  state: WizardState
   update: WizardUpdate
-  selectedLead: SelectedLead
-  onLeadChange: (lead: SelectedLead) => void
   // ---
   title: string
   linkedVehicle: LinkedVehicle | null
@@ -42,6 +38,5 @@ export interface VehicleSectionProps {
   onEditVehicle: () => void
   onShowScrapedModal: () => void
   onSaveTitleOnly: () => void
-  onShowPreview?: (() => void) | undefined
   onStartScrapingLot?: ((url: string) => void) | undefined
 }

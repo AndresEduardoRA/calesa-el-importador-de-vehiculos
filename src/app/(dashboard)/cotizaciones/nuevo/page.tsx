@@ -1,5 +1,5 @@
 import { requireProfile } from '@/features/auth/lib/auth'
-import { PageHeader, Card } from '@/components/ui/ui'
+import { Card } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
@@ -57,11 +57,6 @@ export default async function NuevoPage({
 
   return (
     <div className="section space-y-6">
-      <PageHeader
-        // kicker="Nueva cotización"
-        title="Cotizador de importación"
-        // subtitle="Calcula el costo total de importar un vehículo. Todos los valores son editables antes de guardar."
-      />
       {settings ? (
         <NewQuoteSwitcher
           settings={settings}

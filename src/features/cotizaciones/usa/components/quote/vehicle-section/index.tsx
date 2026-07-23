@@ -1,24 +1,22 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { useLive } from '@/features/live/components/live-provider'
+import { useRef } from 'react'
+import { PenLine } from 'lucide-react'
 import { isAuctionUrl } from '@/features/cotizaciones/usa/utils/url'
-import { ClientAssignModal } from '@/features/cotizaciones/components/client-assign-modal'
-import { InvoiceDataModal } from '../invoice-data-modal'
 import type { VehicleSectionProps } from './types'
 import { useScrapingRetryCountdown } from './use-scraping-retry-countdown'
 import { ScrapingBanner } from './scraping-banner'
-import { TitleToolbar } from './title-toolbar'
 import { VehicleSearchInput } from './vehicle-search-input'
 import { ScrapingFeedback } from './scraping-feedback'
 import { LinkedVehicleCard } from './linked-vehicle-card'
 
+/**
+ * Contenido del tab **Vehículo** (USA): búsqueda/scraping del vehículo de
+ * subasta, tarjeta del vehículo vinculado y creación manual. El cliente y el
+ * invoice viven en sus propios tabs; la vista previa se dispara desde el centro.
+ */
 export function VehicleSection({
-  state,
   update,
-  selectedLead,
-  onLeadChange,
-  // ---
   title,
   linkedVehicle,
   vehicleIncomplete,
@@ -40,12 +38,8 @@ export function VehicleSection({
   onEditVehicle,
   onShowScrapedModal,
   onSaveTitleOnly,
-  onShowPreview,
   onStartScrapingLot,
 }: VehicleSectionProps) {
-  const live = useLive()
-  const [clientModalOpen, setClientModalOpen] = useState(false)
-  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const retryCountdown = useScrapingRetryCountdown(scrapingStatus)
 
@@ -58,40 +52,26 @@ export function VehicleSection({
   const trimmed = title.trim()
   const isUrl = isAuctionUrl(trimmed)
 
-  const isFinal = state.kind === 'final'
-  const invoiceComplete =
-    isFinal &&
-    Boolean(
-      state.invoice_number &&
-      state.invoice_date &&
-      state.invoice_amount_usd &&
-      state.invoice_url,
-    )
-
   return (
-    <>
-      {/* ── Scraping banner ─────────────────────────────────────────────── */}
+    <div className="space-y-3">
+      {/* ── Scraping banner ───────────────────────────────────────────────── */}
       {scrapingDone && <ScrapingBanner onShow={onShowScrapedModal} />}
 
-      {/* ── Título ──────────────────────────────────────────────────────── */}
-      <div>
-        <TitleToolbar
-          live={live}
-          kind={state.kind}
-          onToggleKind={() =>
-            update({
-              kind: state.kind === 'preliminary' ? 'final' : 'preliminary',
-            })
-          }
-          selectedLead={selectedLead}
-          onOpenClient={() => setClientModalOpen(true)}
-          isFinal={isFinal}
-          invoiceComplete={invoiceComplete}
-          onOpenInvoice={() => setInvoiceModalOpen(true)}
-          onShowPreview={onShowPreview}
-          onOpenManual={onOpenManual}
-        />
+      {/* ── Crear vehículo manualmente ────────────────────────────────────── */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onOpenManual}
+          className="flex items-center gap-1.5 rounded-full border border-(--color-line) bg-(--color-surface-2) px-3 py-1.5 text-sm font-medium transition-colors hover:bg-(--color-surface)"
+          title="Crear vehículo manualmente"
+        >
+          <PenLine size={14} />
+          <span>Crear vehículo manualmente</span>
+        </button>
+      </div>
 
+      {/* ── Título / búsqueda ─────────────────────────────────────────────── */}
+      <div>
         <VehicleSearchInput
           title={title}
           onTitleChange={onTitleChange}
@@ -132,25 +112,6 @@ export function VehicleSection({
           />
         )}
       </div>
-
-      {/* ── Modal: asignar cliente ────────────────────────────────────── */}
-      <ClientAssignModal
-        open={clientModalOpen}
-        onClose={() => setClientModalOpen(false)}
-        selectedLead={selectedLead}
-        onLeadChange={onLeadChange}
-      />
-
-      {/* ── Modal: datos de invoice ──────────────────────────────────────── */}
-      <InvoiceDataModal
-        open={invoiceModalOpen}
-        onClose={() => setInvoiceModalOpen(false)}
-        invoiceNumber={state.invoice_number}
-        invoiceDate={state.invoice_date}
-        invoiceAmountUsd={state.invoice_amount_usd}
-        invoiceUrl={state.invoice_url}
-        update={update}
-      />
-    </>
+    </div>
   )
 }

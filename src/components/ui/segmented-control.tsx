@@ -62,7 +62,7 @@ export function SegmentedControl({
       role="radiogroup"
       {...(ariaLabel ? { 'aria-label': ariaLabel } : {})}
       className={cn(
-        'inline-flex w-full gap-1 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-1 sm:w-auto',
+        'inline-flex w-full! gap-1 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-1 sm:w-auto',
         disabled && 'opacity-50',
         className,
       )}
@@ -79,7 +79,7 @@ export function SegmentedControl({
             disabled={disabled}
             onClick={() => select(o.value)}
             className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed sm:flex-none',
+              'flex flex-1! items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed sm:flex-none',
               size === 'sm'
                 ? 'px-2.5 py-1 text-xs sm:px-3.5'
                 : 'px-3 py-1.5 text-sm sm:px-4',

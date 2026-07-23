@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Save } from 'lucide-react'
+import { Loader2, Save, Ship, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
+import { DetailTabs } from '@/components/ui/detail-tabs'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
-import { ClientAssignModal } from '@/features/cotizaciones/components/client-assign-modal'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
 import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/depreciation'
 import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
@@ -19,10 +19,17 @@ import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/c
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
+import { QuoteWizardShell } from '@/features/cotizaciones/components/quote-wizard-shell'
+import {
+  QuoteConfigHeader,
+  type ImportSource,
+} from '@/features/cotizaciones/components/quote-config-header'
+import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import type {
   AppSettings,
   CatalogCategory,
   CatalogVehicle,
+  LeadSafe,
 } from '@/types/database'
 import type {
   CatalogVehicleCard,
@@ -38,27 +45,40 @@ export function ChinaQuote({
   settings,
   categories,
   vehicles,
+  leads,
   prefill,
   asesor = '—',
   canManageCatalog = false,
+  source,
+  onSourceChange,
   exchangeMode,
+  onExchangeModeChange,
   showBob,
+  onShowBobChange,
 }: {
   settings: AppSettings
   categories: CatalogCategory[]
   vehicles: CatalogVehicleCard[]
+  leads: Pick<LeadSafe, 'id' | 'full_name'>[]
   prefill?: ChinaPrefill | undefined
   asesor?: string
   canManageCatalog?: boolean
+  source: ImportSource
+  onSourceChange: (s: ImportSource) => void
   exchangeMode: ExchangeMode
+  onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
+  onShowBobChange: (v: boolean) => void
 }) {
   const live = useLive()
+  const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
+  const effShowBob = live ? false : showBob
+
   const {
     defaults,
     state,
     update,
-    setKind,
+    // setKind,
     setPurchase,
     effectivePurchase,
     computed,
@@ -80,12 +100,11 @@ export function ChinaQuote({
     vehicles,
     prefill,
     asesor,
-    exchangeMode,
-    showBob,
+    exchangeMode: effExchangeMode,
+    showBob: effShowBob,
   })
 
   const [showPreview, setShowPreview] = useState(false)
-  const [clientModalOpen, setClientModalOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
@@ -95,68 +114,136 @@ export function ChinaQuote({
     vehicle: CatalogVehicle | null
   }>({ open: false, vehicle: null })
 
-  return (
-    <div className="space-y-4">
-      <div className="card p-5">
-        {/* ── Título inteligente (buscador de catálogo) ─────────────────── */}
-        <CatalogTitleInput
-          title={state.title}
-          onTitleChange={(t) => update({ title: t })}
-          vehicles={activeVehicles}
-          selectedVehicle={selectedVehicle}
-          onSelectVehicle={selectCatalogVehicle}
-          onUnlink={() => update({ catalog_vehicle_id: null })}
-          onBrowse={() => setPickerOpen(true)}
-          canManageCatalog={canManageCatalog}
-          onCreate={() => setVehicleModal({ open: true, vehicle: null })}
-          onEdit={() =>
-            selectedVehicle &&
-            setVehicleModal({ open: true, vehicle: selectedVehicle })
-          }
-          kind={state.kind}
-          onToggleKind={() =>
-            setKind(state.kind === 'preliminary' ? 'final' : 'preliminary')
-          }
-          selectedLead={selectedLead}
-          onOpenClient={() => setClientModalOpen(true)}
-          onShowPreview={() => setShowPreview(true)}
-        />
+  // ── Impuestos GA/IVA/ICE (izquierda en desktop · centro en mobile) ───────
+  const taxCells = (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <XCell
+        label="GA %"
+        value={state.ga_percent}
+        onChange={(v) => update({ ga_percent: v })}
+        defaultValue={defaults.ga_percent}
+        format="pct"
+        inputStep={0.001}
+        formulaValue={computed.poliza.computed_tax_ga}
+        onFormulaChange={(v) =>
+          update({
+            ga_percent:
+              computed.poliza.computed_cif > 0
+                ? v / computed.poliza.computed_cif
+                : state.ga_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto GA en USD (recalcula el %)"
+        onHelp={() => setTaxHelpOpen(true)}
+      />
+      <XCell
+        label="IVA %"
+        value={state.iva_percent}
+        onChange={(v) => update({ iva_percent: v })}
+        defaultValue={defaults.iva_percent}
+        format="pct"
+        inputStep={0.001}
+        formulaValue={computed.poliza.computed_tax_iva}
+        onFormulaChange={(v) =>
+          update({
+            iva_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.iva_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto IVA en USD (recalcula el %)"
+        onHelp={() => setTaxHelpOpen(true)}
+      />
+      <XCell
+        label="ICE %"
+        value={state.ice_percent}
+        onChange={(v) => update({ ice_percent: v })}
+        defaultValue={defaults.ice_percent}
+        format="pct"
+        color="green"
+        inputStep={0.001}
+        formulaValue={computed.poliza.computed_tax_ice}
+        onFormulaChange={(v) =>
+          update({
+            ice_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto ICE en USD (recalcula el %)"
+        onHelp={() => setTaxHelpOpen(true)}
+      />
+    </div>
+  )
 
-        {/* ── Dos columnas (referencia / costos) ────────────────────────── */}
-        <div className="mt-4 grid gap-6 md:grid-cols-2">
-          {/* Columna referencia */}
-          <div className="flex flex-col justify-between gap-6">
+  // ── ZONA IZQUIERDA: configuración ────────────────────────────────────────
+  const configZone = (
+    <div className="card p-5 space-y-5">
+      <QuoteConfigHeader
+        source={source}
+        onSourceChange={onSourceChange}
+        exchangeMode={exchangeMode}
+        onExchangeModeChange={onExchangeModeChange}
+        showBob={showBob}
+        onShowBobChange={onShowBobChange}
+        live={live}
+      />
+
+      {/* Configuración avanzada (acordeón, cerrado) */}
+      <AdvancedChinaConfig
+        state={state}
+        defaults={defaults}
+        update={update}
+        cif={computed.poliza.computed_cif}
+        policyTotal={computed.poliza.computed_policy}
+        modified={advancedModified}
+        onReset={resetAdvanced}
+      />
+    </div>
+  )
+
+  // ── ZONA CENTRAL: formulario principal + guardar ─────────────────────────
+  const centerZone = (
+    <>
+      <div className="card space-y-3 p-5">
+        <h2 className="text-sm md:text-md font-semibold text-center">
+          CHINA{' '}
+          <span
+            className="text-xs text-brand-500 hover:underline cursor-pointer"
+            onClick={() => setShowPreview(true)}
+          >
+            (Vista previa)
+          </span>
+        </h2>
+        <hr />
+
+        <div className="grid gap-5 grid-cols-1 lg:grid-cols-2">
+          <div className="flex h-full flex-col">
             <div className="space-y-3">
-              {(() => {
-                // const mode = (settings.quote_exchange_mode as "official" | "blue" | "both") ?? "both";
-                // const showOfficial = mode === "official" || mode === "both";
-                // const showBlue = mode === "blue" || mode === "both";
-                // const cols = showOfficial && showBlue ? "grid-cols-2" : "grid-cols-1";
-                const cols = 'grid-cols-2'
-                return (
-                  <div className={`grid ${cols} gap-3`}>
-                    <XCell
-                      label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
-                      value={state.official_dollar}
-                      onChange={(v) => update({ official_dollar: v })}
-                      defaultValue={defaults.official_dollar}
-                      format="raw"
-                      inputStep={0.01}
-                      color="yellow"
-                    />
-                    <XCell
-                      label={live ? 'Dólar paralelo' : 'Dólar paralelo (Bs)'}
-                      value={state.blue_dollar}
-                      onChange={(v) => update({ blue_dollar: v })}
-                      defaultValue={defaults.blue_dollar}
-                      format="raw"
-                      inputStep={0.01}
-                      color="yellow"
-                    />
-                  </div>
-                )
-              })()}
+              {/* Tipos de cambio */}
+              <div className="grid grid-cols-2 gap-3">
+                <XCell
+                  label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
+                  value={state.official_dollar}
+                  onChange={(v) => update({ official_dollar: v })}
+                  defaultValue={defaults.official_dollar}
+                  format="raw"
+                  inputStep={0.01}
+                  color="yellow"
+                />
+                <XCell
+                  label={live ? 'Dólar paralelo' : 'Dólar paralelo (Bs)'}
+                  value={state.blue_dollar}
+                  onChange={(v) => update({ blue_dollar: v })}
+                  defaultValue={defaults.blue_dollar}
+                  format="raw"
+                  inputStep={0.01}
+                  color="yellow"
+                />
+              </div>
 
+              {/* MSRP */}
               <XCell
                 label={live ? 'PRECIO BASE' : 'VALOR TABLA MSRP'}
                 value={state.fob_or_msrp}
@@ -170,6 +257,7 @@ export function ChinaQuote({
                 color="yellow"
               />
 
+              {/* Factor DP */}
               {(() => {
                 const dpBlock = (
                   <div>
@@ -201,6 +289,7 @@ export function ChinaQuote({
                     </div>
                   </div>
                 )
+
                 return live ? (
                   <details className="rounded-md border border-(--color-line) px-3 py-2">
                     <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
@@ -214,8 +303,8 @@ export function ChinaQuote({
               })()}
             </div>
 
-            {/* Total — desktop */}
-            <div className="hidden md:block">
+            {/* Total */}
+            <div className="hidden lg:block mt-auto pt-3">
               <ChinaTotalCard
                 totalUsd={computed.total_usd}
                 totalBob={computed.total_bob}
@@ -223,10 +312,8 @@ export function ChinaQuote({
             </div>
           </div>
 
-          {/* Columna costos (componentes a TC paralelo) */}
           <div className="space-y-3">
-            {/* Precio negociado: espejo del MSRP; al editarlo se desvincula y
-                reemplaza al MSRP en el cálculo. */}
+            {/* Precio negociado: espejo del MSRP; al editarlo se desvincula. */}
             <div>
               <XCell
                 label="Compra en china"
@@ -264,12 +351,12 @@ export function ChinaQuote({
               defaultValue={defaults.export_docs}
               color="green"
             />
+
             <XCell
               label="Transferencia a China"
               value={computed.transfer}
               onChange={(v) => {
                 // Base del %: compra China + documentos de exportación.
-                // Editar el total recalcula el % (bilateral).
                 const base = effectivePurchase + state.export_docs
                 if (base > 0) {
                   update({ transfer_percent: v / base })
@@ -292,6 +379,7 @@ export function ChinaQuote({
                 update({ transfer_percent: defaults.transfer_percent })
               }
             />
+
             <div className="grid grid-cols-2 gap-3">
               <XCell
                 label="Grúa"
@@ -351,69 +439,11 @@ export function ChinaQuote({
           </div>
         </div>
 
-        {/* ── Impuestos bolivianos ──────────────────────────────────────── */}
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <XCell
-            label="GA %"
-            value={state.ga_percent}
-            onChange={(v) => update({ ga_percent: v })}
-            defaultValue={defaults.ga_percent}
-            format="pct"
-            inputStep={0.001}
-            formulaValue={computed.poliza.computed_tax_ga}
-            onFormulaChange={(v) =>
-              update({
-                ga_percent:
-                  computed.poliza.computed_cif > 0
-                    ? v / computed.poliza.computed_cif
-                    : state.ga_percent,
-              })
-            }
-            formulaFormat="usd"
-            formulaHint="Editar monto GA en USD (recalcula el %)"
-            onHelp={() => setTaxHelpOpen(true)}
-          />
-          <XCell
-            label="IVA %"
-            value={state.iva_percent}
-            onChange={(v) => update({ iva_percent: v })}
-            defaultValue={defaults.iva_percent}
-            format="pct"
-            inputStep={0.001}
-            formulaValue={computed.poliza.computed_tax_iva}
-            onFormulaChange={(v) =>
-              update({
-                iva_percent:
-                  taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.iva_percent,
-              })
-            }
-            formulaFormat="usd"
-            formulaHint="Editar monto IVA en USD (recalcula el %)"
-            onHelp={() => setTaxHelpOpen(true)}
-          />
-          <XCell
-            label="ICE %"
-            value={state.ice_percent}
-            onChange={(v) => update({ ice_percent: v })}
-            defaultValue={defaults.ice_percent}
-            format="pct"
-            color="green"
-            inputStep={0.001}
-            formulaValue={computed.poliza.computed_tax_ice}
-            onFormulaChange={(v) =>
-              update({
-                ice_percent:
-                  taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
-              })
-            }
-            formulaFormat="usd"
-            formulaHint="Editar monto ICE en USD (recalcula el %)"
-            onHelp={() => setTaxHelpOpen(true)}
-          />
-        </div>
+        {/* Impuestos */}
+        {taxCells}
 
-        {/* Total — mobile */}
-        <div className="mt-6 md:hidden">
+        {/* Total */}
+        <div className="lg:hidden">
           <ChinaTotalCard
             totalUsd={computed.total_usd}
             totalBob={computed.total_bob}
@@ -421,18 +451,7 @@ export function ChinaQuote({
         </div>
       </div>
 
-      {/* ── Configuración avanzada ───────────────────────────────────────── */}
-      <AdvancedChinaConfig
-        state={state}
-        defaults={defaults}
-        update={update}
-        cif={computed.poliza.computed_cif}
-        policyTotal={computed.poliza.computed_policy}
-        modified={advancedModified}
-        onReset={resetAdvanced}
-      />
-
-      {/* ── Guardar ──────────────────────────────────────────────────────── */}
+      {/* Guardar */}
       <div className="space-y-2">
         <button
           type="button"
@@ -451,13 +470,62 @@ export function ChinaQuote({
           <p className="text-sm text-(--color-rust)">{saveError}</p>
         )}
       </div>
+    </>
+  )
 
-      {/* ── Modal cliente ───────────────────────────────────────────────── */}
-      <ClientAssignModal
-        open={clientModalOpen}
-        onClose={() => setClientModalOpen(false)}
-        selectedLead={selectedLead}
-        onLeadChange={setSelectedLead}
+  // ── ZONA DERECHA: tabs de datos ──────────────────────────────────────────
+  const dataZone = (
+    <DetailTabs
+      ariaLabel="Datos de la cotización"
+      tabs={[
+        {
+          key: 'catalog',
+          label: 'Catálogo',
+          showLabel: false,
+          icon: <Ship size={14} />,
+          complete: selectedVehicle != null,
+          content: (
+            <CatalogTitleInput
+              title={state.title}
+              onTitleChange={(t) => update({ title: t })}
+              vehicles={activeVehicles}
+              selectedVehicle={selectedVehicle}
+              onSelectVehicle={selectCatalogVehicle}
+              onUnlink={() => update({ catalog_vehicle_id: null })}
+              onBrowse={() => setPickerOpen(true)}
+              canManageCatalog={canManageCatalog}
+              onCreate={() => setVehicleModal({ open: true, vehicle: null })}
+              onEdit={() =>
+                selectedVehicle &&
+                setVehicleModal({ open: true, vehicle: selectedVehicle })
+              }
+            />
+          ),
+        },
+        {
+          key: 'client',
+          label: 'Cliente',
+          showLabel: false,
+          icon: <UserRound size={14} />,
+          complete: selectedLead != null,
+          content: (
+            <QuoteClientTab
+              leads={leads}
+              selectedLead={selectedLead}
+              onSelect={setSelectedLead}
+            />
+          ),
+        },
+      ]}
+    />
+  )
+
+  return (
+    <>
+      <QuoteWizardShell
+        config={configZone}
+        center={centerZone}
+        data={dataZone}
       />
 
       {/* ── Modal examinar catálogo ─────────────────────────────────────── */}
@@ -489,6 +557,7 @@ export function ChinaQuote({
         open={showPreview}
         onClose={() => setShowPreview(false)}
         title="Vista previa de la cotización"
+        maxWidth="max-w-[992px]"
       >
         <div className="overflow-x-auto">
           <ChinaQuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />
@@ -517,6 +586,6 @@ export function ChinaQuote({
         onSelectIva={(v) => update({ iva_percent: v })}
         onSelectIce={(v) => update({ ice_percent: v })}
       />
-    </div>
+    </>
   )
 }

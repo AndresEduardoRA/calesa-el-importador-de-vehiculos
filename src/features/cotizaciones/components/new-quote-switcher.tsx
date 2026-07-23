@@ -2,13 +2,12 @@
 
 import { useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Flag, Ship } from 'lucide-react'
 import { UsaQuote } from '@/features/cotizaciones/usa/components/quote'
 import {
   ChinaQuote,
   type ChinaPrefill,
 } from '@/features/cotizaciones/china/components/quote'
-import { useLive } from '@/features/live/components/live-provider'
+import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type {
   CatalogVehicleCard,
@@ -20,14 +19,6 @@ import type {
   LeadSafe,
   Vehicle,
 } from '@/types/database'
-
-type ImportSource = 'usa' | 'china'
-
-const EXCHANGE_MODE_OPTIONS: { value: ExchangeMode; label: string }[] = [
-  { value: 'official', label: 'Oficial' },
-  { value: 'blue', label: 'Paralelo' },
-  // { value: "both", label: "Ambos" },
-]
 
 export function NewQuoteSwitcher({
   settings,
@@ -73,12 +64,6 @@ export function NewQuoteSwitcher({
   const [showBob, setShowBob] = useState<boolean>(
     initialShowBob ?? settings.quote_show_bob ?? false,
   )
-  const live = useLive()
-
-  // En live: cotización siempre en paralelo (blue) y sin bolivianos; los
-  // controles de cambio/bolivianos se ocultan (ver más abajo).
-  const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
-  const effShowBob = live ? false : showBob
 
   // Refleja el tab en ?source= para que persista al recargar.
   const selectSource = (next: ImportSource) => {
@@ -88,90 +73,41 @@ export function NewQuoteSwitcher({
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
   }
 
+  if (source === 'usa') {
+    return (
+      <UsaQuote
+        settings={settings}
+        vehicles={vehicles}
+        leads={leads}
+        prefill={usaPrefill}
+        asesor={asesor}
+        currentUserId={currentUserId}
+        currentUserRole={currentUserRole}
+        source={source}
+        onSourceChange={selectSource}
+        exchangeMode={exchangeMode}
+        onExchangeModeChange={setExchangeMode}
+        showBob={showBob}
+        onShowBobChange={setShowBob}
+      />
+    )
+  }
+
   return (
-    <div className="space-y-4">
-      {/* ── Selector de origen + modo de cambio de la cotización ─────────── */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
-          <button
-            type="button"
-            onClick={() => selectSource('usa')}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              source === 'usa'
-                ? 'bg-(--color-copper) text-white'
-                : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
-            }`}
-          >
-            <Flag size={14} /> USA
-          </button>
-          <button
-            type="button"
-            onClick={() => selectSource('china')}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              source === 'china'
-                ? 'bg-(--color-copper) text-white'
-                : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
-            }`}
-          >
-            <Ship size={14} /> China
-          </button>
-        </div>
-
-        {!live && (
-          <div className="inline-flex gap-1.5 rounded-lg border border-(--color-line) bg-(--color-surface) p-1">
-            {EXCHANGE_MODE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setExchangeMode(opt.value)}
-                className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                  exchangeMode === opt.value
-                    ? 'bg-(--color-copper) text-white'
-                    : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {!live && (
-          <label className="flex items-center gap-2 text-sm text-(--color-ink-soft)">
-            <input
-              type="checkbox"
-              checked={showBob}
-              onChange={(e) => setShowBob(e.target.checked)}
-            />
-            Mostrar total en bolivianos
-          </label>
-        )}
-      </div>
-
-      {source === 'usa' ? (
-        <UsaQuote
-          settings={settings}
-          vehicles={vehicles}
-          leads={leads}
-          prefill={usaPrefill}
-          asesor={asesor}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          exchangeMode={effExchangeMode}
-          showBob={effShowBob}
-        />
-      ) : (
-        <ChinaQuote
-          settings={settings}
-          categories={categories}
-          vehicles={catalogVehicles}
-          prefill={chinaPrefill}
-          asesor={asesor}
-          canManageCatalog={canManageCatalog}
-          exchangeMode={effExchangeMode}
-          showBob={effShowBob}
-        />
-      )}
-    </div>
+    <ChinaQuote
+      settings={settings}
+      categories={categories}
+      vehicles={catalogVehicles}
+      leads={leads}
+      prefill={chinaPrefill}
+      asesor={asesor}
+      canManageCatalog={canManageCatalog}
+      source={source}
+      onSourceChange={selectSource}
+      exchangeMode={exchangeMode}
+      onExchangeModeChange={setExchangeMode}
+      showBob={showBob}
+      onShowBobChange={setShowBob}
+    />
   )
 }
