@@ -40,7 +40,7 @@ import {
   useQuoteSave,
   useVehicleSearch,
 } from '../../../hooks/use-quote-wizard'
-import { VehicleSection } from './vehicle-section'
+import { VehicleTab } from './vehicle-section/vehicle-tab'
 import { QuoteTotalCard } from './quote-total-card'
 import { AdvancedConfigSection } from './advanced-config-section'
 import { InvoiceTab, isInvoiceComplete } from './invoice-tab'
@@ -855,7 +855,8 @@ export function UsaQuote({
           icon: <Car size={14} />,
           complete: state.linkedVehicle != null,
           content: (
-            <VehicleSection
+            <VehicleTab
+              exchangeMode={effExchangeMode}
               title={state.title}
               linkedVehicle={state.linkedVehicle}
               vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
@@ -864,14 +865,6 @@ export function UsaQuote({
               onOpenCreate={vehicle.handleOpenManual}
               onUnlinkVehicle={vehicle.handleUnlinkVehicle}
               onEditVehicle={vehicle.handleEditVehicle}
-              onOpenDetail={(v) =>
-                vehicle.handleSelectVehicle({
-                  id: v.id,
-                  name: v.name,
-                  lot: v.lot,
-                  image_url: v.image_url,
-                })
-              }
             />
           ),
         },
@@ -886,6 +879,8 @@ export function UsaQuote({
               leads={leads}
               selectedLead={selectedLead}
               onSelect={handleLeadChange}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
             />
           ),
         },

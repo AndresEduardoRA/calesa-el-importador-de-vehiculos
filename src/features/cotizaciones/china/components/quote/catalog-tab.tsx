@@ -1,0 +1,105 @@
+'use client'
+
+import { useState } from 'react'
+import { Pencil, X } from 'lucide-react'
+import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
+import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
+import type { CatalogCategory, CatalogVehicle } from '@/types/database'
+import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
+import { CatalogPickerList } from './catalog-picker-list'
+import { CatalogDetailBody } from './catalog-detail-body'
+
+/**
+ * Tab Catálogo (China) = título + lista navegable inline + detalle
+ * maestro-detalle. Reemplaza al antiguo modal "examinar catálogo".
+ */
+export function CatalogTab({
+  title,
+  onTitleChange,
+  vehicles,
+  categories,
+  selectedVehicle,
+  onSelect,
+  onUnlink,
+  canManageCatalog,
+  onCreate,
+  onEditSelected,
+}: {
+  title: string
+  onTitleChange: (t: string) => void
+  vehicles: CatalogVehicleCard[]
+  categories: CatalogCategory[]
+  selectedVehicle: CatalogVehicle | null
+  onSelect: (v: CatalogVehicleCard) => void
+  onUnlink: () => void
+  canManageCatalog: boolean
+  onCreate: () => void
+  onEditSelected: () => void
+}) {
+  const [detailVehicle, setDetailVehicle] = useState<CatalogVehicleCard | null>(
+    null,
+  )
+
+  const list = (
+    <div className="space-y-3">
+      <QuoteTitleField
+        title={title}
+        onTitleChange={onTitleChange}
+        label="Título / vehículo"
+        {...(canManageCatalog
+          ? { onCreate, createTitle: 'Crear en catálogo' }
+          : {})}
+      />
+
+      {selectedVehicle && (
+        <div className="flex items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">
+              {selectedVehicle.description}
+            </p>
+            <p className="truncate text-xs text-(--color-ink-faint)">
+              Vinculado al catálogo · el título y la compra son editables.
+            </p>
+          </div>
+          {canManageCatalog && (
+            <button
+              type="button"
+              onClick={onEditSelected}
+              className="btn btn-ghost btn-sm"
+              title="Editar ítem del catálogo"
+            >
+              <Pencil size={14} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onUnlink}
+            className="btn btn-ghost btn-sm"
+            title="Desvincular del catálogo"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      <CatalogPickerList
+        vehicles={vehicles}
+        categories={categories}
+        selectedId={selectedVehicle?.id}
+        onSelect={onSelect}
+        onOpenDetail={setDetailVehicle}
+      />
+    </div>
+  )
+
+  return (
+    <QuoteMasterDetail
+      list={list}
+      detail={
+        detailVehicle ? <CatalogDetailBody vehicle={detailVehicle} /> : null
+      }
+      detailTitle={detailVehicle?.description ?? 'Catálogo'}
+      onBack={() => setDetailVehicle(null)}
+    />
+  )
+}

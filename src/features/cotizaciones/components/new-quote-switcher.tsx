@@ -102,6 +102,8 @@ export function NewQuoteSwitcher({
       prefill={chinaPrefill}
       asesor={asesor}
       canManageCatalog={canManageCatalog}
+      currentUserId={currentUserId}
+      currentUserRole={currentUserRole}
       source={source}
       onSourceChange={selectSource}
       exchangeMode={exchangeMode}

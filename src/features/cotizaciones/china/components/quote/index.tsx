@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Pencil, Save, Ship, UserRound, X } from 'lucide-react'
+import { Loader2, Save, Ship, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
@@ -13,7 +13,7 @@ import { ChinaTransportModal } from '@/features/cotizaciones/china/components/qu
 import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
 import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
-import { CatalogPickerList } from '@/features/cotizaciones/china/components/quote/catalog-picker-list'
+import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catalog-tab'
 import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/china-total-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
@@ -49,6 +49,8 @@ export function ChinaQuote({
   prefill,
   asesor = '—',
   canManageCatalog = false,
+  currentUserId,
+  currentUserRole,
   source,
   onSourceChange,
   exchangeMode,
@@ -63,6 +65,8 @@ export function ChinaQuote({
   prefill?: ChinaPrefill | undefined
   asesor?: string
   canManageCatalog?: boolean
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
   source: ImportSource
   onSourceChange: (s: ImportSource) => void
   exchangeMode: ExchangeMode
@@ -481,65 +485,22 @@ export function ChinaQuote({
           icon: <Ship size={14} />,
           complete: selectedVehicle != null,
           content: (
-            <div className="space-y-3">
-              <QuoteTitleField
-                title={state.title}
-                onTitleChange={(t) => update({ title: t })}
-                label="Título / vehículo"
-                {...(canManageCatalog
-                  ? {
-                      onCreate: () =>
-                        setVehicleModal({ open: true, vehicle: null }),
-                      createTitle: 'Crear en catálogo',
-                    }
-                  : {})}
-              />
-
-              {selectedVehicle && (
-                <div className="flex items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {selectedVehicle.description}
-                    </p>
-                    <p className="truncate text-xs text-(--color-ink-faint)">
-                      Vinculado al catálogo · el título y la compra son
-                      editables.
-                    </p>
-                  </div>
-                  {canManageCatalog && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVehicleModal({
-                          open: true,
-                          vehicle: selectedVehicle,
-                        })
-                      }
-                      className="btn btn-ghost btn-sm"
-                      title="Editar ítem del catálogo"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => update({ catalog_vehicle_id: null })}
-                    className="btn btn-ghost btn-sm"
-                    title="Desvincular del catálogo"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
-
-              <CatalogPickerList
-                vehicles={activeVehicles}
-                categories={categories.filter((c) => c.is_active)}
-                selectedId={selectedVehicle?.id}
-                onSelect={selectCatalogVehicle}
-                onOpenDetail={selectCatalogVehicle}
-              />
-            </div>
+            <CatalogTab
+              title={state.title}
+              onTitleChange={(t) => update({ title: t })}
+              vehicles={activeVehicles}
+              categories={categories.filter((c) => c.is_active)}
+              selectedVehicle={selectedVehicle}
+              onSelect={selectCatalogVehicle}
+              onUnlink={() => update({ catalog_vehicle_id: null })}
+              canManageCatalog={canManageCatalog}
+              onCreate={() => setVehicleModal({ open: true, vehicle: null })}
+              onEditSelected={() => {
+                if (selectedVehicle) {
+                  setVehicleModal({ open: true, vehicle: selectedVehicle })
+                }
+              }}
+            />
           ),
         },
         {
@@ -553,6 +514,8 @@ export function ChinaQuote({
               leads={leads}
               selectedLead={selectedLead}
               onSelect={setSelectedLead}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
             />
           ),
         },
