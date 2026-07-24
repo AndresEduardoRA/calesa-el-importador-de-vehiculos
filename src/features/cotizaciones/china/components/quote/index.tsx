@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Save, Ship, UserRound } from 'lucide-react'
+import { Loader2, Pencil, Save, Ship, UserRound, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
@@ -13,8 +13,8 @@ import { ChinaTransportModal } from '@/features/cotizaciones/china/components/qu
 import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
 import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
-import { CatalogTitleInput } from '@/features/cotizaciones/china/components/quote/catalog-title-input'
-import { CatalogPickerModal } from '@/features/cotizaciones/china/components/quote/catalog-picker-modal'
+import { CatalogPickerList } from '@/features/cotizaciones/china/components/quote/catalog-picker-list'
+import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/china-total-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
@@ -105,7 +105,6 @@ export function ChinaQuote({
   })
 
   const [showPreview, setShowPreview] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
@@ -218,6 +217,19 @@ export function ChinaQuote({
           </span>
         </h2>
         <hr />
+
+        {/* Título de la cotización (sincronizado con el de la columna derecha) */}
+        <QuoteTitleField
+          title={state.title}
+          onTitleChange={(t) => update({ title: t })}
+          label="Título / vehículo"
+          {...(canManageCatalog
+            ? {
+                onCreate: () => setVehicleModal({ open: true, vehicle: null }),
+                createTitle: 'Crear en catálogo',
+              }
+            : {})}
+        />
 
         <div className="grid gap-5 grid-cols-1 xl:grid-cols-2">
           <div className="flex h-full flex-col">
@@ -469,21 +481,65 @@ export function ChinaQuote({
           icon: <Ship size={14} />,
           complete: selectedVehicle != null,
           content: (
-            <CatalogTitleInput
-              title={state.title}
-              onTitleChange={(t) => update({ title: t })}
-              vehicles={activeVehicles}
-              selectedVehicle={selectedVehicle}
-              onSelectVehicle={selectCatalogVehicle}
-              onUnlink={() => update({ catalog_vehicle_id: null })}
-              onBrowse={() => setPickerOpen(true)}
-              canManageCatalog={canManageCatalog}
-              onCreate={() => setVehicleModal({ open: true, vehicle: null })}
-              onEdit={() =>
-                selectedVehicle &&
-                setVehicleModal({ open: true, vehicle: selectedVehicle })
-              }
-            />
+            <div className="space-y-3">
+              <QuoteTitleField
+                title={state.title}
+                onTitleChange={(t) => update({ title: t })}
+                label="Título / vehículo"
+                {...(canManageCatalog
+                  ? {
+                      onCreate: () =>
+                        setVehicleModal({ open: true, vehicle: null }),
+                      createTitle: 'Crear en catálogo',
+                    }
+                  : {})}
+              />
+
+              {selectedVehicle && (
+                <div className="flex items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {selectedVehicle.description}
+                    </p>
+                    <p className="truncate text-xs text-(--color-ink-faint)">
+                      Vinculado al catálogo · el título y la compra son
+                      editables.
+                    </p>
+                  </div>
+                  {canManageCatalog && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVehicleModal({
+                          open: true,
+                          vehicle: selectedVehicle,
+                        })
+                      }
+                      className="btn btn-ghost btn-sm"
+                      title="Editar ítem del catálogo"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => update({ catalog_vehicle_id: null })}
+                    className="btn btn-ghost btn-sm"
+                    title="Desvincular del catálogo"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
+              <CatalogPickerList
+                vehicles={activeVehicles}
+                categories={categories.filter((c) => c.is_active)}
+                selectedId={selectedVehicle?.id}
+                onSelect={selectCatalogVehicle}
+                onOpenDetail={selectCatalogVehicle}
+              />
+            </div>
           ),
         },
         {
@@ -510,18 +566,6 @@ export function ChinaQuote({
         config={configZone}
         center={centerZone}
         data={dataZone}
-      />
-
-      {/* ── Modal examinar catálogo ─────────────────────────────────────── */}
-      <CatalogPickerModal
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        categories={categories.filter((c) => c.is_active)}
-        vehicles={activeVehicles}
-        onPick={(v) => {
-          selectCatalogVehicle(v)
-          setPickerOpen(false)
-        }}
       />
 
       {/* ── Modal CRUD de catálogo (admin/owner) ────────────────────────── */}
