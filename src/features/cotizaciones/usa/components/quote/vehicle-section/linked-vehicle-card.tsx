@@ -22,7 +22,7 @@ export function LinkedVehicleCard({
   onUnlinkVehicle: () => void
 }) {
   return (
-    <div className="mt-3 flex items-start gap-3 rounded-lg border border-(--color-line) p-3">
+    <div className="flex items-start gap-3 rounded-lg border border-(--color-line) p-3">
       {linkedVehicle.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -42,11 +42,9 @@ export function LinkedVehicleCard({
         </button>
       ) : null}
       <div className="flex-1 min-w-0">
-        <p className="truncate text-xs text-(--color-ink-soft)">
-          Vinculado · Lote {linkedVehicle.lot}
-        </p>
+        <p className="truncate text-xs text-(--color-ink-soft)">Vinculado</p>
         <p className="mt-0.5 text-xs text-(--color-ink-faint)">
-          El título es editable arriba. El ID del vehículo se mantiene.
+          {linkedVehicle.lot}
         </p>
         {vehicleIncomplete && (
           <p className="mt-1 flex items-center gap-1 text-xs font-medium text-orange-500">

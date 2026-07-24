@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Eye, Loader2, Save, Ship, UserRound } from 'lucide-react'
+import { Eye, Loader2, Save, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
@@ -13,7 +13,6 @@ import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/q
 import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
 import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catalog-tab'
-import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/china-total-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
@@ -23,6 +22,7 @@ import {
   type ImportSource,
 } from '@/features/cotizaciones/components/quote-config-header'
 import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
+import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import type {
   AppSettings,
@@ -216,7 +216,7 @@ export function ChinaQuote({
     </div>
   )
 
-  // ── Accesos a datos: catálogo, cliente, vista previa (fila superior) ─────
+  // ── Accesos a datos: cliente, vista previa (fila secundaria) ─────────────
   const quickAccessRow = (
     <div className="flex flex-wrap gap-2">
       <QuoteSectionButton
@@ -230,13 +230,6 @@ export function ChinaQuote({
         icon={<Eye size={14} />}
         label="Vista previa"
         onClick={() => setShowPreview(true)}
-      />
-      <QuoteSectionButton
-        icon={<Ship size={14} />}
-        label="Catálogo"
-        complete={selectedVehicle != null}
-        valueLabel={selectedVehicle?.description}
-        onClick={() => setCatalogModalOpen(true)}
       />
     </div>
   )
@@ -257,17 +250,13 @@ export function ChinaQuote({
       {quickAccessRow}
 
       <div className="card space-y-3 p-5">
-        {/* Título de la cotización */}
-        <QuoteTitleField
+        {/* Botón-publicación de vehículo (donde antes iba el título): abre el
+          modal con el catálogo (selección/creación). */}
+        <QuoteVehiclePostButton
           title={state.title}
-          onTitleChange={(t) => update({ title: t })}
-          label="Título / vehículo"
-          {...(canManageCatalog
-            ? {
-                onCreate: () => setVehicleModal({ open: true, vehicle: null }),
-                createTitle: 'Crear en catálogo',
-              }
-            : {})}
+          vehicleName={selectedVehicle?.description}
+          placeholder="Selecciona del catálogo"
+          onClick={() => setCatalogModalOpen(true)}
         />
 
         <div className="grid gap-5 grid-cols-1 xl:grid-cols-2">

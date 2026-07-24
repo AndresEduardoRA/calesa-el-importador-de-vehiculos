@@ -30,27 +30,33 @@ export function QuoteModals({
 }: QuoteModalsProps) {
   const lot = extractLot(state.lotOrUrl)
   const sourceUrl = state.lotOrUrl.includes('://') ? state.lotOrUrl : undefined
+  const imported = vehicle.importPayload
 
   return (
     <>
-      {/* Crear vehículo (manual o importando desde Copart) */}
-      {vehicle.showManualModal && (
-        <ScrapedVehicleModal
-          lot={lot}
-          sourceUrl={sourceUrl}
-          editDefaults={{
-            lot,
-            name: state.title.trim() || undefined,
-            source_url: sourceUrl,
-          }}
-          onSave={vehicle.handleManualSave}
-          onSelectExisting={(v) => {
-            vehicle.handleSelectVehicle(v)
-            vehicle.closeManualModal()
-          }}
-          onClose={vehicle.closeManualModal}
-        />
-      )}
+      {/* Crear vehículo: confirmación de importado (Copart) o alta manual */}
+      {vehicle.showManualModal &&
+        (imported ? (
+          <ScrapedVehicleModal
+            lot={imported.lot}
+            data={imported.data}
+            sourceUrl={imported.sourceUrl}
+            onSave={vehicle.handleManualSave}
+            onClose={vehicle.closeManualModal}
+          />
+        ) : (
+          <ScrapedVehicleModal
+            lot={lot}
+            sourceUrl={sourceUrl}
+            editDefaults={{
+              lot,
+              name: state.title.trim() || undefined,
+              source_url: sourceUrl,
+            }}
+            onSave={vehicle.handleManualSave}
+            onClose={vehicle.closeManualModal}
+          />
+        ))}
 
       {/* Precios de transporte */}
       <TransportModal

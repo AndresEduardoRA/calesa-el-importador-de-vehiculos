@@ -1,16 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  Car,
-  Eye,
-  FileClock,
-  Loader2,
-  Receipt,
-  Save,
-  User2,
-  UserRound,
-} from 'lucide-react'
+import { Eye, Loader2, Receipt, Save, UserRound } from 'lucide-react'
 import {
   computeQuote,
   type QuoteComputed,
@@ -19,7 +10,7 @@ import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/cl
 import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
-import { cn, relativeTime } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions/quotes'
 import { initState, makeDefaults, toQuoteInputs } from '../../utils'
 import { buildWizardPrefillFromParams } from '../../utils/prefill'
@@ -51,7 +42,7 @@ import {
 } from '@/features/cotizaciones/components/quote-config-header'
 import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
-import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
+import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import {
   DP_BY_YEAR,
   DP_BY_YEAR_MOTO,
@@ -542,7 +533,7 @@ export function UsaQuote({
     </div>
   )
 
-  // ── Accesos a datos: vehículo, cliente, invoice, vista previa (fila superior) ──
+  // ── Accesos a datos: cliente, invoice, vista previa (fila secundaria) ──
   const quickAccessRow = (
     <div className="flex flex-wrap gap-2">
       <QuoteSectionButton
@@ -564,13 +555,6 @@ export function UsaQuote({
         label="Vista previa"
         onClick={() => setShowPreview(true)}
       />
-      <QuoteSectionButton
-        icon={<Car size={14} />}
-        label="Vehículo"
-        complete={state.linkedVehicle != null}
-        valueLabel={state.linkedVehicle?.name}
-        onClick={() => setVehicleModalOpen(true)}
-      />
     </div>
   )
 
@@ -589,42 +573,15 @@ export function UsaQuote({
 
       {quickAccessRow}
 
-      {/* Aviso: el vehículo ya tiene una cotización entregada */}
-      {deliveredQuote && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm dark:border-amber-700/50 dark:bg-amber-900/20">
-          <FileClock
-            size={18}
-            className="shrink-0 text-amber-600 dark:text-amber-400"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium text-amber-800 dark:text-amber-200">
-              Este vehículo ya tiene una cotización entregada.
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-amber-700 dark:text-amber-300/90">
-              <User2 size={12} className="shrink-0" />
-              <span>Por {deliveredAuthor}</span>
-              <span>·</span>
-              <span>{relativeTime(deliveredQuote.created_at)}</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowPrevPreview(true)}
-            className="btn btn-secondary btn-sm shrink-0"
-          >
-            <Eye size={14} />
-            Previsualizar
-          </button>
-        </div>
-      )}
-
       <div className="card space-y-3 p-5">
-        {/* Título de la cotización */}
-        <QuoteTitleField
+        {/* Botón-publicación de vehículo (donde antes iba el título): abre el
+          modal con el flujo real de selección/creación. */}
+        <QuoteVehiclePostButton
           title={state.title}
-          onTitleChange={(t) => update({ title: t })}
-          onCreate={vehicle.handleOpenManual}
-          createTitle="Crear vehículo"
+          vehicleName={state.linkedVehicle?.name}
+          imageUrl={state.linkedVehicle?.image_url}
+          warning={deliveredQuote != null}
+          onClick={() => setVehicleModalOpen(true)}
         />
 
         <div className="grid gap-5 grid-cols-1 xl:grid-cols-2">
@@ -910,8 +867,18 @@ export function UsaQuote({
           onTitleChange={(t) => update({ title: t })}
           onSelectVehicle={vehicle.handleSelectVehicle}
           onOpenCreate={vehicle.handleOpenManual}
+          onImported={vehicle.handleOpenImported}
           onUnlinkVehicle={vehicle.handleUnlinkVehicle}
           onEditVehicle={vehicle.handleEditVehicle}
+          deliveredWarning={
+            deliveredQuote
+              ? {
+                  author: deliveredAuthor,
+                  createdAt: deliveredQuote.created_at,
+                  onPreview: () => setShowPrevPreview(true),
+                }
+              : null
+          }
         />
       </Modal>
 

@@ -8,6 +8,7 @@ import {
 } from '@/features/vehiculos/actions/vehicle-crud'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { toQuoteInputs } from '../usa/utils'
+import type { ImportedPayload } from '../usa/components/quote/vehicle-section/copart-importer'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type {
   LinkedVehicle,
@@ -36,6 +37,11 @@ export function useVehicleSearch({
   const [editDefaults, setEditDefaults] = useState<VehicleFormDefaults | null>(
     null,
   )
+  // Datos importados de Copart pendientes de confirmar (abre el modal de crear
+  // en modo "confirmar importado"); null = alta manual.
+  const [importPayload, setImportPayload] = useState<ImportedPayload | null>(
+    null,
+  )
 
   const handleSelectVehicle = useCallback(
     (vehicle: LinkedVehicle) => {
@@ -48,7 +54,16 @@ export function useVehicleSearch({
     [update],
   )
 
-  const handleOpenManual = useCallback(() => setShowManualModal(true), [])
+  const handleOpenManual = useCallback(() => {
+    setImportPayload(null)
+    setShowManualModal(true)
+  }, [])
+
+  // Abre el modal de crear con datos ya importados de Copart (confirmación).
+  const handleOpenImported = useCallback((payload: ImportedPayload) => {
+    setImportPayload(payload)
+    setShowManualModal(true)
+  }, [])
 
   const handleUnlinkVehicle = useCallback(() => {
     update({ linkedVehicle: null, lotOrUrl: '' })
@@ -78,6 +93,7 @@ export function useVehicleSearch({
     (vehicle: LinkedVehicle) => {
       update({ linkedVehicle: vehicle })
       setShowManualModal(false)
+      setImportPayload(null)
     },
     [update],
   )
@@ -108,7 +124,10 @@ export function useVehicleSearch({
     setEditDefaults(null)
   }, [state.linkedVehicle, update])
 
-  const closeManualModal = useCallback(() => setShowManualModal(false), [])
+  const closeManualModal = useCallback(() => {
+    setShowManualModal(false)
+    setImportPayload(null)
+  }, [])
   const closeEditModal = useCallback(() => {
     setShowEditModal(false)
     setEditDefaults(null)
@@ -117,6 +136,8 @@ export function useVehicleSearch({
   return {
     handleSelectVehicle,
     handleOpenManual,
+    handleOpenImported,
+    importPayload,
     handleUnlinkVehicle,
     handleEditVehicle,
     showManualModal,
