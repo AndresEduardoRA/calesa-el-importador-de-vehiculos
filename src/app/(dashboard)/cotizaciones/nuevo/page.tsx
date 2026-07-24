@@ -1,5 +1,5 @@
 import { requireProfile } from '@/features/auth/lib/auth'
-import { Card } from '@/components/ui/ui'
+import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
@@ -57,9 +57,7 @@ export default async function NuevoPage({
 
   return (
     <div className="section space-y-6">
-      <h1 className="text-3xl font-bold leading-none text-center">
-        Crea tu cotización
-      </h1>
+      <PageHeader title="Cotizador de importación" />
 
       {settings ? (
         <NewQuoteSwitcher

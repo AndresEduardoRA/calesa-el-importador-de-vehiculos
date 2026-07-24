@@ -17,7 +17,7 @@
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
     "preinstall": "only-allow pnpm",
-    "gen:types": "(echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types --local). No editar a mano.'; supabase gen types typescript --local --schema public) > src/types/database.generated.ts"
+    "gen:types": "supabase gen types typescript --db-url \"postgresql://postgres:postgres@127.0.0.1:54322/postgres\" --schema public > src/types/database.generated.ts.tmp && (echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.'; cat src/types/database.generated.ts.tmp) > src/types/database.generated.ts && rm -f src/types/database.generated.ts.tmp && prettier --write src/types/database.generated.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [

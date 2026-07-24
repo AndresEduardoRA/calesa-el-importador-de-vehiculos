@@ -1,4 +1,4 @@
-// AUTO-GENERADO por `pnpm gen:types` (supabase gen types --local). No editar a mano.
+// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.
 export type Json =
   | string
   | number
@@ -3380,176 +3380,35 @@ export type Database = {
       }
       quote_picker_vehicles: {
         Row: {
-          auction_auto_state_id: string | null
           auction_date: string | null
           auction_end_at: string | null
           auction_end_utc: string | null
           auction_instant_utc: string | null
-          auction_note: string | null
-          auction_processed_at: string | null
           auction_sort_at: string | null
-          body_style: string | null
           buy_now_price: number | null
           color: string | null
           created_at: string | null
-          created_by: string | null
           current_lead_id: string | null
           current_state_id: string | null
-          cylinders: string | null
           deleted_at: string | null
-          deleted_by: string | null
-          drivetrain: string | null
-          engine_type: string | null
           estimated_retail_value: number | null
-          fuel_type: string | null
-          has_key: boolean | null
           id: string | null
           image_url: string | null
-          image_url_2: string | null
-          image_url_3: string | null
-          image_url_4: string | null
-          image_url_5: string | null
           last_quoted_at: string | null
-          last_scraped_at: string | null
           location: string | null
           lot: string | null
           mileage: number | null
           name: string | null
           port_id: string | null
-          primary_damage: string | null
-          run_and_drive: boolean | null
           sale_flags: string[] | null
           sale_status: Database['public']['Enums']['sale_status'] | null
-          secondary_damage: string | null
-          source_url: string | null
-          title_code: string | null
-          transmission: Database['public']['Enums']['transmission_type'] | null
+          search_text: string | null
           updated_at: string | null
-          updated_by: string | null
-          vehicle_type: string | null
           vin: string | null
           yard_time_zone: string | null
           year: number | null
         }
-        Insert: {
-          auction_auto_state_id?: string | null
-          auction_date?: string | null
-          auction_end_at?: string | null
-          auction_end_utc?: string | null
-          auction_instant_utc?: string | null
-          auction_note?: string | null
-          auction_processed_at?: string | null
-          auction_sort_at?: never
-          body_style?: string | null
-          buy_now_price?: number | null
-          color?: string | null
-          created_at?: string | null
-          created_by?: string | null
-          current_lead_id?: string | null
-          current_state_id?: string | null
-          cylinders?: string | null
-          deleted_at?: string | null
-          deleted_by?: string | null
-          drivetrain?: string | null
-          engine_type?: string | null
-          estimated_retail_value?: number | null
-          fuel_type?: string | null
-          has_key?: boolean | null
-          id?: string | null
-          image_url?: string | null
-          image_url_2?: string | null
-          image_url_3?: string | null
-          image_url_4?: string | null
-          image_url_5?: string | null
-          last_quoted_at?: never
-          last_scraped_at?: string | null
-          location?: string | null
-          lot?: string | null
-          mileage?: number | null
-          name?: string | null
-          port_id?: string | null
-          primary_damage?: string | null
-          run_and_drive?: boolean | null
-          sale_flags?: string[] | null
-          sale_status?: Database['public']['Enums']['sale_status'] | null
-          secondary_damage?: string | null
-          source_url?: string | null
-          title_code?: string | null
-          transmission?: Database['public']['Enums']['transmission_type'] | null
-          updated_at?: string | null
-          updated_by?: string | null
-          vehicle_type?: string | null
-          vin?: string | null
-          yard_time_zone?: string | null
-          year?: number | null
-        }
-        Update: {
-          auction_auto_state_id?: string | null
-          auction_date?: string | null
-          auction_end_at?: string | null
-          auction_end_utc?: string | null
-          auction_instant_utc?: string | null
-          auction_note?: string | null
-          auction_processed_at?: string | null
-          auction_sort_at?: never
-          body_style?: string | null
-          buy_now_price?: number | null
-          color?: string | null
-          created_at?: string | null
-          created_by?: string | null
-          current_lead_id?: string | null
-          current_state_id?: string | null
-          cylinders?: string | null
-          deleted_at?: string | null
-          deleted_by?: string | null
-          drivetrain?: string | null
-          engine_type?: string | null
-          estimated_retail_value?: number | null
-          fuel_type?: string | null
-          has_key?: boolean | null
-          id?: string | null
-          image_url?: string | null
-          image_url_2?: string | null
-          image_url_3?: string | null
-          image_url_4?: string | null
-          image_url_5?: string | null
-          last_quoted_at?: never
-          last_scraped_at?: string | null
-          location?: string | null
-          lot?: string | null
-          mileage?: number | null
-          name?: string | null
-          port_id?: string | null
-          primary_damage?: string | null
-          run_and_drive?: boolean | null
-          sale_flags?: string[] | null
-          sale_status?: Database['public']['Enums']['sale_status'] | null
-          secondary_damage?: string | null
-          source_url?: string | null
-          title_code?: string | null
-          transmission?: Database['public']['Enums']['transmission_type'] | null
-          updated_at?: string | null
-          updated_by?: string | null
-          vehicle_type?: string | null
-          vin?: string | null
-          yard_time_zone?: string | null
-          year?: number | null
-        }
         Relationships: [
-          {
-            foreignKeyName: 'vehicles_auction_auto_state_fk'
-            columns: ['auction_auto_state_id']
-            isOneToOne: false
-            referencedRelation: 'vehicle_states'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'vehicles_created_by_fkey'
-            columns: ['created_by']
-            isOneToOne: false
-            referencedRelation: 'profiles'
-            referencedColumns: ['id']
-          },
           {
             foreignKeyName: 'vehicles_current_lead_fk'
             columns: ['current_lead_id']
@@ -3572,24 +3431,10 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
-            foreignKeyName: 'vehicles_deleted_by_fkey'
-            columns: ['deleted_by']
-            isOneToOne: false
-            referencedRelation: 'profiles'
-            referencedColumns: ['id']
-          },
-          {
             foreignKeyName: 'vehicles_port_id_fkey'
             columns: ['port_id']
             isOneToOne: false
             referencedRelation: 'ports'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'vehicles_updated_by_fkey'
-            columns: ['updated_by']
-            isOneToOne: false
-            referencedRelation: 'profiles'
             referencedColumns: ['id']
           },
         ]
@@ -3760,6 +3605,30 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      search_quote_vehicles: {
+        Args: {
+          p_orden?: string
+          p_page?: number
+          p_page_size?: number
+          p_q?: string
+        }
+        Returns: {
+          auction_end_at: string
+          auction_end_utc: string
+          auction_sort_at: string
+          buy_now_price: number
+          current_state_id: string
+          estimated_retail_value: number
+          id: string
+          image_url: string
+          last_quoted_at: string
+          lot: string
+          name: string
+          sale_status: Database['public']['Enums']['sale_status']
+          total_count: number
+          yard_time_zone: string
+        }[]
       }
       seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }
       set_payment_refund: {

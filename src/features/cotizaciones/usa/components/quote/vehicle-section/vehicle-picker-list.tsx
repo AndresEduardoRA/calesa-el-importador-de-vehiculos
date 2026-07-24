@@ -18,8 +18,8 @@ import type { VehicleState } from '@/types/database'
 import { QuoteVehicleCard } from './quote-vehicle-card'
 
 const ORDER_OPTIONS = [
-  { value: 'cierre', label: 'Cierre subasta' },
   { value: 'cotizacion', label: 'Últ. cotización' },
+  { value: 'cierre', label: 'Cierre subasta' },
 ] as const
 
 /**
@@ -38,7 +38,7 @@ export function VehiclePickerList({
   onOpenDetail: (vehicle: QuotePickerVehicle) => void
 }) {
   const [q, setQ] = useState('')
-  const [orden, setOrden] = useState<QuoteVehicleOrder>('cierre')
+  const [orden, setOrden] = useState<QuoteVehicleOrder>('cotizacion')
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState<QuotePickerVehicle[]>([])
   const [total, setTotal] = useState(0)
