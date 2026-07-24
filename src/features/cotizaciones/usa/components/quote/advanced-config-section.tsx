@@ -98,51 +98,64 @@ export function AdvancedConfigSection({
           </div>
 
           {/* Póliza */}
-          {showPolicy && (
-            <div>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                Póliza
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <XCell
-                  label="Factura garaje"
-                  value={state.policy_garage_invoice}
-                  onChange={(v) => update({ policy_garage_invoice: v })}
-                  defaultValue={defaults.policy_garage_invoice}
-                />
-                <XCell
-                  label="Agencia"
-                  value={state.policy_agencia}
-                  onChange={(v) => update({ policy_agencia: v })}
-                  defaultValue={defaults.policy_agencia}
-                />
-                <XCell
-                  label="Gas y SAO"
-                  value={state.policy_gas_and_sao}
-                  onChange={(v) => update({ policy_gas_and_sao: v })}
-                  defaultValue={defaults.policy_gas_and_sao}
-                />
-                <XCell
-                  label="Factura ventas"
-                  value={state.policy_sales_invoice}
-                  onChange={(v) => update({ policy_sales_invoice: v })}
-                  defaultValue={defaults.policy_sales_invoice}
-                />
-                <XCell
-                  label="Almacenaje"
-                  value={state.policy_storage}
-                  onChange={(v) => update({ policy_storage: v })}
-                  defaultValue={defaults.policy_storage}
-                />
-              </div>
-              <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
-                <span>Total póliza</span>
-                <span className="font-mono font-medium">
-                  {fmtUsd(computed.computed_policy, live)}
-                </span>
-              </div>
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
+              Póliza
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <XCell
+                label="Factura garaje"
+                value={state.policy_garage_invoice}
+                onChange={(v) => update({ policy_garage_invoice: v })}
+                defaultValue={defaults.policy_garage_invoice}
+                {...(!showPolicy
+                  ? { disabledReason: 'No aplica para USA → Chile' }
+                  : {})}
+              />
+              <XCell
+                label="Agencia"
+                value={state.policy_agencia}
+                onChange={(v) => update({ policy_agencia: v })}
+                defaultValue={defaults.policy_agencia}
+                {...(!showPolicy
+                  ? { disabledReason: 'No aplica para USA → Chile' }
+                  : {})}
+              />
+              <XCell
+                label="Gas y SAO"
+                value={state.policy_gas_and_sao}
+                onChange={(v) => update({ policy_gas_and_sao: v })}
+                defaultValue={defaults.policy_gas_and_sao}
+                {...(!showPolicy
+                  ? { disabledReason: 'No aplica para USA → Chile' }
+                  : {})}
+              />
+              <XCell
+                label="Factura ventas"
+                value={state.policy_sales_invoice}
+                onChange={(v) => update({ policy_sales_invoice: v })}
+                defaultValue={defaults.policy_sales_invoice}
+                {...(!showPolicy
+                  ? { disabledReason: 'No aplica para USA → Chile' }
+                  : {})}
+              />
+              <XCell
+                label="Almacenaje"
+                value={state.policy_storage}
+                onChange={(v) => update({ policy_storage: v })}
+                defaultValue={defaults.policy_storage}
+                {...(!showPolicy
+                  ? { disabledReason: 'No aplica para USA → Chile' }
+                  : {})}
+              />
             </div>
-          )}
+            <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
+              <span>Total póliza</span>
+              <span className="font-mono font-medium">
+                {fmtUsd(computed.computed_policy, live)}
+              </span>
+            </div>
+          </div>
 
           {advancedModified && (
             <button

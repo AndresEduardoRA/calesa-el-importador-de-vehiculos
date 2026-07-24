@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { HelpCircle, RotateCcw } from 'lucide-react'
+import { HelpCircle, Lock, RotateCcw } from 'lucide-react'
 import { fmtUsd, cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 
@@ -24,6 +24,7 @@ export function XCell({
   onHelp,
   onRevert,
   onRevertFormula,
+  disabledReason,
 }: {
   value: number
   onChange: (v: number) => void
@@ -45,10 +46,17 @@ export function XCell({
   onRevert?: () => void
   /** Revierte solo la fórmula a su default (usado al editar la fórmula). */
   onRevertFormula?: () => void
+  /**
+   * Cuando está presente, la celda se muestra siempre (sin desmontarse) pero
+   * deshabilitada: no editable por clic, teclado ni foco. El texto se usa
+   * como tooltip explicando qué la habilita.
+   */
+  disabledReason?: string
 }) {
   const [mode, setMode] = useState<XMode>('view')
   const [draft, setDraft] = useState<string | null>(null)
   const live = useLive()
+  const disabled = disabledReason != null
 
   function fmt(n: number) {
     if (format === 'usd') {
@@ -75,7 +83,7 @@ export function XCell({
     onFormulaChange !== undefined &&
     formulaDefaultValue !== undefined &&
     (formulaValue ?? 0) !== formulaDefaultValue
-  const editing = mode !== 'view'
+  const editing = mode !== 'view' && !disabled
   const isFormula = mode === 'formula'
 
   // En modo formula con formato pct, mostramos y editamos el valor ×100
@@ -127,6 +135,7 @@ export function XCell({
 
   return (
     <div
+      title={disabled ? disabledReason : undefined}
       className={cn(
         'group relative flex h-11 w-full items-center rounded-md border transition-colors',
         color === 'yellow'
@@ -136,8 +145,10 @@ export function XCell({
             : color === 'orange'
               ? 'border-orange-400/70 bg-orange-50 hover:bg-orange-100 dark:border-orange-600/50 dark:bg-orange-900/25 dark:hover:bg-orange-900/35'
               : 'border-(--color-line) bg-(--color-surface) hover:bg-(--color-surface-2)',
-        'hover:border-(--color-copper) focus-within:border-(--color-copper) focus-within:ring-1 focus-within:ring-(--color-copper)',
-        isModified && 'ring-1 ring-(--color-copper)/30',
+        !disabled &&
+          'hover:border-(--color-copper) focus-within:border-(--color-copper) focus-within:ring-1 focus-within:ring-(--color-copper)',
+        isModified && !disabled && 'ring-1 ring-(--color-copper)/30',
+        disabled && 'cursor-not-allowed opacity-45 grayscale-[0.4]',
         className,
       )}
     >
@@ -179,13 +190,21 @@ export function XCell({
           <button
             type="button"
             aria-label={label}
-            className="flex h-full flex-1 cursor-pointer select-none items-center justify-end gap-1.5 rounded-md px-3 outline-none"
-            onClick={() => enterEdit('edit')}
-            onKeyDown={(e) => {
-              if (e.key === 'F2') {
-                enterEdit('edit')
-              }
-            }}
+            disabled={disabled}
+            className={cn(
+              'flex h-full flex-1 select-none items-center justify-end gap-1.5 rounded-md px-3 outline-none',
+              disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+            )}
+            onClick={disabled ? undefined : () => enterEdit('edit')}
+            onKeyDown={
+              disabled
+                ? undefined
+                : (e) => {
+                    if (e.key === 'F2') {
+                      enterEdit('edit')
+                    }
+                  }
+            }
           >
             <span className="font-mono text-base font-semibold tabular-nums">
               {fmt(value)}
@@ -193,7 +212,7 @@ export function XCell({
           </button>
 
           {/* Indicador secundario clickeable para editar el valor alternativo */}
-          {formulaValue !== undefined && onFormulaChange && (
+          {!disabled && formulaValue !== undefined && onFormulaChange && (
             <button
               type="button"
               onClick={() => enterEdit('formula')}
@@ -206,8 +225,18 @@ export function XCell({
         </>
       )}
 
+      {/* Motivo de deshabilitado: qué la habilitaría. */}
+      {disabled && (
+        <span
+          title={disabledReason}
+          className="mr-1.5 shrink-0 rounded p-1 text-(--color-ink-faint)"
+        >
+          <Lock size={12} />
+        </span>
+      )}
+
       {/* Botón de ayuda */}
-      {onHelp && !editing && (
+      {!disabled && onHelp && !editing && (
         <button
           type="button"
           onClick={(e) => {
@@ -222,7 +251,7 @@ export function XCell({
       )}
 
       {/* Botón de reset (vista): revierte ambos — fórmula + total. */}
-      {!editing && (isModified || isFormulaModified) && (
+      {!disabled && !editing && (isModified || isFormulaModified) && (
         <button
           type="button"
           onClick={() => (onRevert ? onRevert() : onChange(defaultValue!))}
@@ -234,7 +263,7 @@ export function XCell({
       )}
 
       {/* Botón de reset (editando fórmula): revierte solo la fórmula. */}
-      {isFormula && isFormulaModified && (
+      {!disabled && isFormula && isFormulaModified && (
         <button
           type="button"
           // Evita que el blur del input confirme antes de revertir.

@@ -296,27 +296,6 @@ export function UsaQuote({
   // ── Impuestos GA/IVA/ICE (izquierda en desktop · centro en mobile) ───────
   const taxCells = (
     <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
-      <div className="xl:col-span-2 2xl:col-span-1">
-        <XCell
-          label="ICE %"
-          value={state.ice_percent}
-          onChange={(v) => update({ ice_percent: v })}
-          defaultValue={defaults.ice_percent}
-          format="pct"
-          color="green"
-          inputStep={0.001}
-          formulaValue={computed.computed_tax_ice}
-          onFormulaChange={(v) =>
-            update({
-              ice_percent:
-                taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
-            })
-          }
-          formulaFormat="usd"
-          formulaHint="Editar monto ICE en USD (recalcula el %)"
-          onHelp={() => setShowTaxModal(true)}
-        />
-      </div>
       <XCell
         label="IVA %"
         value={state.iva_percent}
@@ -355,6 +334,27 @@ export function UsaQuote({
         formulaHint="Editar monto GA en USD (recalcula el %)"
         onHelp={() => setShowTaxModal(true)}
       />
+      <div className="xl:col-span-2 xl:row-start-1 2xl:row-start-auto 2xl:col-span-1">
+        <XCell
+          label="ICE %"
+          value={state.ice_percent}
+          onChange={(v) => update({ ice_percent: v })}
+          defaultValue={defaults.ice_percent}
+          format="pct"
+          color="green"
+          inputStep={0.001}
+          formulaValue={computed.computed_tax_ice}
+          onFormulaChange={(v) =>
+            update({
+              ice_percent:
+                taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
+            })
+          }
+          formulaFormat="usd"
+          formulaHint="Editar monto ICE en USD (recalcula el %)"
+          onHelp={() => setShowTaxModal(true)}
+        />
+      </div>
     </div>
   )
 
@@ -423,49 +423,47 @@ export function UsaQuote({
           </span>
         </label>
 
-        <div
-          className={
-            state.showParticipationGuarantee
-              ? undefined
-              : 'opacity-40 pointer-events-none'
+        <XCell
+          label="Garantía de participación"
+          value={computed.computed_participation_guarantee}
+          onChange={(v) =>
+            update({
+              participation_guarantee_percent:
+                state.auction > 0
+                  ? v / state.auction
+                  : state.participation_guarantee_percent,
+            })
           }
-        >
-          <XCell
-            label="Garantía de participación"
-            value={computed.computed_participation_guarantee}
-            onChange={(v) =>
-              update({
-                participation_guarantee_percent:
-                  state.auction > 0
-                    ? v / state.auction
-                    : state.participation_guarantee_percent,
-              })
-            }
-            defaultValue={
-              state.auction * defaults.participation_guarantee_percent
-            }
-            formulaValue={state.participation_guarantee_percent}
-            onFormulaChange={(v) =>
-              update({ participation_guarantee_percent: v })
-            }
-            formulaDefaultValue={defaults.participation_guarantee_percent}
-            formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
-            formulaFormat="pct"
-            color="yellow"
-            onRevert={() =>
-              update({
-                participation_guarantee_percent:
-                  defaults.participation_guarantee_percent,
-              })
-            }
-            onRevertFormula={() =>
-              update({
-                participation_guarantee_percent:
-                  defaults.participation_guarantee_percent,
-              })
-            }
-          />
-        </div>
+          defaultValue={
+            state.auction * defaults.participation_guarantee_percent
+          }
+          formulaValue={state.participation_guarantee_percent}
+          onFormulaChange={(v) =>
+            update({ participation_guarantee_percent: v })
+          }
+          formulaDefaultValue={defaults.participation_guarantee_percent}
+          formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
+          formulaFormat="pct"
+          color="yellow"
+          onRevert={() =>
+            update({
+              participation_guarantee_percent:
+                defaults.participation_guarantee_percent,
+            })
+          }
+          onRevertFormula={() =>
+            update({
+              participation_guarantee_percent:
+                defaults.participation_guarantee_percent,
+            })
+          }
+          {...(!state.showParticipationGuarantee
+            ? {
+                disabledReason:
+                  'Activa "Mostrar garantía de participación" para editar',
+              }
+            : {})}
+        />
       </div>
 
       {/* Cuenta especial USA */}
@@ -500,21 +498,18 @@ export function UsaQuote({
           </span>
         </label>
 
-        <div
-          className={
-            state.special_usa_account_enabled
-              ? undefined
-              : 'opacity-40 pointer-events-none'
-          }
-        >
-          <XCell
-            label="Cuenta especial USA"
-            value={state.special_usa_account}
-            onChange={(v) => update({ special_usa_account: v })}
-            defaultValue={defaults.special_usa_account}
-            color="yellow"
-          />
-        </div>
+        <XCell
+          label="Cuenta especial USA"
+          value={state.special_usa_account}
+          onChange={(v) => update({ special_usa_account: v })}
+          defaultValue={defaults.special_usa_account}
+          color="yellow"
+          {...(!state.special_usa_account_enabled
+            ? {
+                disabledReason: 'Activa "Cuenta especial USA" para editar',
+              }
+            : {})}
+        />
       </div>
 
       {/* Configuración avanzada (acordeón, cerrado) */}
@@ -597,46 +592,49 @@ export function UsaQuote({
               </div>
 
               {/* FOB / MSRP */}
-              {!isUsaChile && (
-                <XCell
-                  label={live ? 'PRECIO BASE' : 'VALOR TABLA (FOB o MSRP)'}
-                  value={state.fob_or_msrp}
-                  onChange={(v) => update({ fob_or_msrp: v })}
-                  color="yellow"
-                  onHelp={() => setShowFobModal(true)}
-                />
-              )}
+              <XCell
+                label={live ? 'PRECIO BASE' : 'VALOR TABLA (FOB o MSRP)'}
+                value={state.fob_or_msrp}
+                onChange={(v) => update({ fob_or_msrp: v })}
+                color="yellow"
+                onHelp={() => setShowFobModal(true)}
+                {...(isUsaChile
+                  ? { disabledReason: 'No aplica para USA → Chile' }
+                  : {})}
+              />
 
               {/* Factor DP */}
-              {!isUsaChile &&
-                (() => {
-                  const dpCell = (
-                    <XCell
-                      label={
-                        state.vehicleType === 'moto'
-                          ? 'FACTOR DP GASOLINA MOTO'
-                          : 'FACTOR DP GASOLINA'
-                      }
-                      value={state.gasoline_dp_factor}
-                      onChange={(v) => update({ gasoline_dp_factor: v })}
-                      defaultValue={defaults.gasoline_dp_factor}
-                      format="raw"
-                      inputStep={0.01}
-                      onHelp={() => setShowDpTableModal(true)}
-                    />
-                  )
+              {(() => {
+                const dpCell = (
+                  <XCell
+                    label={
+                      state.vehicleType === 'moto'
+                        ? 'FACTOR DP GASOLINA MOTO'
+                        : 'FACTOR DP GASOLINA'
+                    }
+                    value={state.gasoline_dp_factor}
+                    onChange={(v) => update({ gasoline_dp_factor: v })}
+                    defaultValue={defaults.gasoline_dp_factor}
+                    format="raw"
+                    inputStep={0.01}
+                    onHelp={() => setShowDpTableModal(true)}
+                    {...(isUsaChile
+                      ? { disabledReason: 'No aplica para USA → Chile' }
+                      : {})}
+                  />
+                )
 
-                  return live ? (
-                    <details className="rounded-md border border-(--color-line) px-3 py-2">
-                      <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
-                        avanzado
-                      </summary>
-                      <div className="mt-3">{dpCell}</div>
-                    </details>
-                  ) : (
-                    dpCell
-                  )
-                })()}
+                return live ? (
+                  <details className="rounded-md border border-(--color-line) px-3 py-2">
+                    <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
+                      avanzado
+                    </summary>
+                    <div className="mt-3">{dpCell}</div>
+                  </details>
+                ) : (
+                  dpCell
+                )
+              })()}
             </div>
 
             {/* Total */}
@@ -720,65 +718,80 @@ export function UsaQuote({
                 color="green"
               />
               <XCell
-                label="Transporte"
-                value={state.transport}
-                onChange={(v) => update({ transport: v })}
-                color="green"
-                onHelp={() => setShowTransportModal(true)}
-              />
-              <XCell
                 label="Comisión"
                 value={state.commission}
                 onChange={(v) => update({ commission: v })}
                 defaultValue={defaults.commission}
                 color="green"
               />
-              {showDoc && (
+              <div className="col-span-2">
+                <XCell
+                  label="Transporte"
+                  value={state.transport}
+                  onChange={(v) => update({ transport: v })}
+                  color="green"
+                  onHelp={() => setShowTransportModal(true)}
+                />
+              </div>
+              <div className="col-span-2">
                 <XCell
                   label="Documentacion de ingreso"
                   value={state.documentation}
                   onChange={(v) => update({ documentation: v })}
                   defaultValue={defaults.documentation}
                   color="green"
+                  {...(!showDoc
+                    ? {
+                        disabledReason:
+                          'Solo para vehículos Auto Gasolina o Híbrido / Eléctrico',
+                      }
+                    : {})}
                 />
-              )}
-              {showHybrid && (
+              </div>
+              <div className="col-span-2">
                 <XCell
                   label="Costo Export. Híbrido / Eléctrico"
                   value={state.hybrid_export_cost}
                   onChange={(v) => update({ hybrid_export_cost: v })}
                   defaultValue={defaults.hybrid_export_cost}
                   color="green"
+                  {...(!showHybrid
+                    ? {
+                        disabledReason:
+                          'Solo para vehículos Híbrido / Eléctrico',
+                      }
+                    : {})}
                 />
-              )}
+              </div>
             </div>
 
             {/* Póliza — editar ajusta fob_or_msrp */}
-            {showPolicy && (
-              <XCell
-                label="Póliza (USD)"
-                value={computed.computed_policy + computed.computed_tax_total}
-                onChange={(newTotal) => {
-                  const newFobMsrp = solvePurchaseFromPoliza({
-                    newTotal,
-                    policyTotal: computed.computed_policy,
-                    gaPercent: state.ga_percent,
-                    ivaPercent: state.iva_percent,
-                    icePercent: state.ice_percent,
-                    gasolineDpFactor: state.gasoline_dp_factor,
-                    flete: state.flete,
-                    gtoPto: state.gto_pto,
-                    gtoGarage: state.gto_garage,
-                    utility: state.utility,
-                    surePercent: state.sure_percent,
-                  })
-                  if (newFobMsrp !== null) {
-                    update({ fob_or_msrp: newFobMsrp })
-                  }
-                }}
-                color="yellow"
-              />
-            )}
+            <XCell
+              label="Póliza (USD)"
+              value={computed.computed_policy + computed.computed_tax_total}
+              onChange={(newTotal) => {
+                const newFobMsrp = solvePurchaseFromPoliza({
+                  newTotal,
+                  policyTotal: computed.computed_policy,
+                  gaPercent: state.ga_percent,
+                  ivaPercent: state.iva_percent,
+                  icePercent: state.ice_percent,
+                  gasolineDpFactor: state.gasoline_dp_factor,
+                  flete: state.flete,
+                  gtoPto: state.gto_pto,
+                  gtoGarage: state.gto_garage,
+                  utility: state.utility,
+                  surePercent: state.sure_percent,
+                })
+                if (newFobMsrp !== null) {
+                  update({ fob_or_msrp: newFobMsrp })
+                }
+              }}
+              color="yellow"
+              {...(!showPolicy
+                ? { disabledReason: 'No aplica para USA → Chile' }
+                : {})}
+            />
           </div>
         </div>
 
