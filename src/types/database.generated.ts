@@ -1284,6 +1284,13 @@ export type Database = {
             foreignKeyName: 'opportunities_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'opportunities_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
@@ -2100,6 +2107,13 @@ export type Database = {
             foreignKeyName: 'quotes_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
@@ -2175,6 +2189,13 @@ export type Database = {
             columns: ['lead_id']
             isOneToOne: false
             referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'sales_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -2462,6 +2483,13 @@ export type Database = {
             foreignKeyName: 'vehicle_follow_ups_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_follow_ups_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
@@ -2518,6 +2546,13 @@ export type Database = {
             columns: ['lead_id']
             isOneToOne: false
             referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_interests_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -2590,6 +2625,13 @@ export type Database = {
             columns: ['unlinked_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_leads_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -2733,6 +2775,13 @@ export type Database = {
             foreignKeyName: 'vehicle_payments_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_payments_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
@@ -2852,6 +2901,13 @@ export type Database = {
             foreignKeyName: 'vehicle_reservations_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_reservations_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
@@ -2912,6 +2968,13 @@ export type Database = {
             columns: ['to_state_id']
             isOneToOne: false
             referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -3309,6 +3372,222 @@ export type Database = {
           {
             foreignKeyName: 'leads_created_by_fkey'
             columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      quote_picker_vehicles: {
+        Row: {
+          auction_auto_state_id: string | null
+          auction_date: string | null
+          auction_end_at: string | null
+          auction_end_utc: string | null
+          auction_instant_utc: string | null
+          auction_note: string | null
+          auction_processed_at: string | null
+          auction_sort_at: string | null
+          body_style: string | null
+          buy_now_price: number | null
+          color: string | null
+          created_at: string | null
+          created_by: string | null
+          current_lead_id: string | null
+          current_state_id: string | null
+          cylinders: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          drivetrain: string | null
+          engine_type: string | null
+          estimated_retail_value: number | null
+          fuel_type: string | null
+          has_key: boolean | null
+          id: string | null
+          image_url: string | null
+          image_url_2: string | null
+          image_url_3: string | null
+          image_url_4: string | null
+          image_url_5: string | null
+          last_quoted_at: string | null
+          last_scraped_at: string | null
+          location: string | null
+          lot: string | null
+          mileage: number | null
+          name: string | null
+          port_id: string | null
+          primary_damage: string | null
+          run_and_drive: boolean | null
+          sale_flags: string[] | null
+          sale_status: Database['public']['Enums']['sale_status'] | null
+          secondary_damage: string | null
+          source_url: string | null
+          title_code: string | null
+          transmission: Database['public']['Enums']['transmission_type'] | null
+          updated_at: string | null
+          updated_by: string | null
+          vehicle_type: string | null
+          vin: string | null
+          yard_time_zone: string | null
+          year: number | null
+        }
+        Insert: {
+          auction_auto_state_id?: string | null
+          auction_date?: string | null
+          auction_end_at?: string | null
+          auction_end_utc?: string | null
+          auction_instant_utc?: string | null
+          auction_note?: string | null
+          auction_processed_at?: string | null
+          auction_sort_at?: never
+          body_style?: string | null
+          buy_now_price?: number | null
+          color?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          current_lead_id?: string | null
+          current_state_id?: string | null
+          cylinders?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          drivetrain?: string | null
+          engine_type?: string | null
+          estimated_retail_value?: number | null
+          fuel_type?: string | null
+          has_key?: boolean | null
+          id?: string | null
+          image_url?: string | null
+          image_url_2?: string | null
+          image_url_3?: string | null
+          image_url_4?: string | null
+          image_url_5?: string | null
+          last_quoted_at?: never
+          last_scraped_at?: string | null
+          location?: string | null
+          lot?: string | null
+          mileage?: number | null
+          name?: string | null
+          port_id?: string | null
+          primary_damage?: string | null
+          run_and_drive?: boolean | null
+          sale_flags?: string[] | null
+          sale_status?: Database['public']['Enums']['sale_status'] | null
+          secondary_damage?: string | null
+          source_url?: string | null
+          title_code?: string | null
+          transmission?: Database['public']['Enums']['transmission_type'] | null
+          updated_at?: string | null
+          updated_by?: string | null
+          vehicle_type?: string | null
+          vin?: string | null
+          yard_time_zone?: string | null
+          year?: number | null
+        }
+        Update: {
+          auction_auto_state_id?: string | null
+          auction_date?: string | null
+          auction_end_at?: string | null
+          auction_end_utc?: string | null
+          auction_instant_utc?: string | null
+          auction_note?: string | null
+          auction_processed_at?: string | null
+          auction_sort_at?: never
+          body_style?: string | null
+          buy_now_price?: number | null
+          color?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          current_lead_id?: string | null
+          current_state_id?: string | null
+          cylinders?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          drivetrain?: string | null
+          engine_type?: string | null
+          estimated_retail_value?: number | null
+          fuel_type?: string | null
+          has_key?: boolean | null
+          id?: string | null
+          image_url?: string | null
+          image_url_2?: string | null
+          image_url_3?: string | null
+          image_url_4?: string | null
+          image_url_5?: string | null
+          last_quoted_at?: never
+          last_scraped_at?: string | null
+          location?: string | null
+          lot?: string | null
+          mileage?: number | null
+          name?: string | null
+          port_id?: string | null
+          primary_damage?: string | null
+          run_and_drive?: boolean | null
+          sale_flags?: string[] | null
+          sale_status?: Database['public']['Enums']['sale_status'] | null
+          secondary_damage?: string | null
+          source_url?: string | null
+          title_code?: string | null
+          transmission?: Database['public']['Enums']['transmission_type'] | null
+          updated_at?: string | null
+          updated_by?: string | null
+          vehicle_type?: string | null
+          vin?: string | null
+          yard_time_zone?: string | null
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicles_auction_auto_state_fk'
+            columns: ['auction_auto_state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_lead_fk'
+            columns: ['current_lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_lead_fk'
+            columns: ['current_lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_state_fk'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_port_id_fkey'
+            columns: ['port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_updated_by_fkey'
+            columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']

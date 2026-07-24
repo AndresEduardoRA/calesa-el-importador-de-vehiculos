@@ -2,12 +2,37 @@ import type {
   CatalogVehicle,
   CatalogVehicleImage,
   Quote,
+  SaleStatus,
   Vehicle,
 } from '@/types/database'
 
 /** Ítem del catálogo China con su imagen de portada (menor sort_order). */
 export type CatalogVehicleCard = CatalogVehicle & {
   images: Pick<CatalogVehicleImage, 'url'>[]
+}
+
+/** Orden de la lista de vehículos del cotizador (columna derecha, tab Vehículos). */
+export type QuoteVehicleOrder = 'cierre' | 'cotizacion'
+
+/**
+ * Fila de la vista `quote_picker_vehicles` con solo los campos que necesita la
+ * card del selector. `id/name/lot/sale_status` son NOT NULL en la tabla base
+ * (la vista los tipa nullable) — el fetcher los entrega ya no-nulos.
+ */
+export interface QuotePickerVehicle {
+  id: string
+  name: string
+  lot: string
+  image_url: string | null
+  buy_now_price: number | null
+  estimated_retail_value: number | null
+  current_state_id: string | null
+  auction_end_at: string | null
+  auction_end_utc: string | null
+  yard_time_zone: string | null
+  sale_status: SaleStatus
+  auction_sort_at: string | null
+  last_quoted_at: string | null
 }
 
 // `exchange_mode` es `text` en la BD, pero la app solo usa estos 3 valores.

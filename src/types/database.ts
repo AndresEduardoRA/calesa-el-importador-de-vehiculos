@@ -86,6 +86,12 @@ export type AuditLog = Omit<Tables<'audit_logs'>, 'old_data' | 'new_data'> & {
   new_data: Record<string, unknown> | null
 }
 
+// ── Vista quote_picker_vehicles ────────────────────────────────────────────────
+// Vehículos + last_quoted_at (última cotización) y auction_sort_at (cierre de
+// subasta unificado) para el selector del cotizador. Ver la migración
+// supabase/migrations/*_quote_picker_vehicles.sql.
+export type QuotePickerRow = Tables<'quote_picker_vehicles'>
+
 // ── Vista leads_safe ──────────────────────────────────────────────────────────
 export type LeadSafe = Omit<
   Tables<'leads_safe'>,

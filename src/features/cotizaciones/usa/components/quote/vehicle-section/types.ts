@@ -1,9 +1,8 @@
+import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
 import type {
-  LinkedVehicle,
-  WizardUpdate,
-} from '@/features/cotizaciones/usa/types'
-import type { SelectedLead } from '@/features/cotizaciones/types'
-import type { ScrapingStatus } from '@/features/cotizaciones/stores/scraping-store'
+  QuotePickerVehicle,
+  SelectedLead,
+} from '@/features/cotizaciones/types'
 
 export type { SelectedLead }
 
@@ -15,28 +14,16 @@ export type SearchResult = Pick<
 }
 
 export interface VehicleSectionProps {
-  update: WizardUpdate
-  // ---
   title: string
   linkedVehicle: LinkedVehicle | null
   vehicleIncomplete?: boolean | undefined
-  searchResults: SearchResult[]
-  isSearching: boolean
-  pendingAuctionUrl: string | null
-  scrapingDone: boolean
-  scrapingStatus: ScrapingStatus
-  scrapingError?: string | null | undefined
-  scrapingPartial?: boolean | undefined
   onTitleChange: (value: string) => void
+  /** Vincula un vehículo ya en BD (elegido en la lista). */
   onSelectVehicle: (vehicle: SearchResult) => void
-  onStartScraping: () => void
-  onRetryAll?: (() => void) | undefined
-  onRetryInfo?: (() => void) | undefined
-  onRetryImages?: (() => void) | undefined
-  onOpenManual: () => void
+  /** Abre el modal de crear vehículo (donde vive el scraping desde la Fase 4). */
+  onOpenCreate: () => void
   onUnlinkVehicle: () => void
   onEditVehicle: () => void
-  onShowScrapedModal: () => void
-  onSaveTitleOnly: () => void
-  onStartScrapingLot?: ((url: string) => void) | undefined
+  /** Abre el detalle del vehículo (drawer en desktop / maestro-detalle mobile). */
+  onOpenDetail: (vehicle: QuotePickerVehicle) => void
 }

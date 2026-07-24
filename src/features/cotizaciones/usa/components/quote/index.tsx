@@ -52,6 +52,7 @@ import {
   type ImportSource,
 } from '@/features/cotizaciones/components/quote-config-header'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
+import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import {
   DP_BY_YEAR,
   DP_BY_YEAR_MOTO,
@@ -566,6 +567,14 @@ export function UsaQuote({
         </h2>
         <hr />
 
+        {/* Título de la cotización (sincronizado con el de la columna derecha) */}
+        <QuoteTitleField
+          title={state.title}
+          onTitleChange={(t) => update({ title: t })}
+          onCreate={vehicle.handleOpenManual}
+          createTitle="Crear vehículo"
+        />
+
         <div className="grid gap-5 grid-cols-1 xl:grid-cols-2">
           <div className="flex h-full flex-col">
             <div className="space-y-3">
@@ -847,29 +856,22 @@ export function UsaQuote({
           complete: state.linkedVehicle != null,
           content: (
             <VehicleSection
-              update={update}
               title={state.title}
               linkedVehicle={state.linkedVehicle}
               vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
-              searchResults={vehicle.searchResults}
-              isSearching={vehicle.isSearching}
-              pendingAuctionUrl={vehicle.pendingAuctionUrl}
-              scrapingDone={vehicle.scrapingDone}
-              scrapingStatus={vehicle.scrapingStatus}
-              scrapingError={vehicle.scrapingError}
-              scrapingPartial={vehicle.scrapingPartial}
-              onTitleChange={vehicle.handleTitleChange}
+              onTitleChange={(t) => update({ title: t })}
               onSelectVehicle={vehicle.handleSelectVehicle}
-              onStartScraping={vehicle.handleStartScraping}
-              onStartScrapingLot={vehicle.handleStartScrapingLot}
-              onRetryAll={vehicle.handleRetryAll}
-              onRetryInfo={vehicle.handleRetryInfo}
-              onRetryImages={vehicle.handleRetryImages}
-              onOpenManual={vehicle.handleOpenManual}
+              onOpenCreate={vehicle.handleOpenManual}
               onUnlinkVehicle={vehicle.handleUnlinkVehicle}
               onEditVehicle={vehicle.handleEditVehicle}
-              onShowScrapedModal={vehicle.openScrapedModal}
-              onSaveTitleOnly={vehicle.handleSaveTitleOnly}
+              onOpenDetail={(v) =>
+                vehicle.handleSelectVehicle({
+                  id: v.id,
+                  name: v.name,
+                  lot: v.lot,
+                  image_url: v.image_url,
+                })
+              }
             />
           ),
         },
