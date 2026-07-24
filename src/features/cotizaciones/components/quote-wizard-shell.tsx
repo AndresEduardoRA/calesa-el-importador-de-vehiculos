@@ -1,62 +1,48 @@
 'use client'
 
 import { useState } from 'react'
-import { ClipboardList, SlidersHorizontal } from 'lucide-react'
+import { ClipboardList } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 
 /**
  * Cascarón presentacional del wizard de cotizaciones.
  *
- * - **Desktop (`lg`+)**: 3 zonas — configuración (izq) · formulario + guardar
- *   (centro) · tabs de datos (der).
- * - **Mobile**: el centro es la vista principal; dos botones abren sendos
- *   `Drawer` con la configuración (izq) y los datos (der).
+ * - **Desktop (`xl`+)**: 2 zonas — central (config + formulario + guardar,
+ *   fusionadas) y tabs de datos (der).
+ * - **Mobile**: el centro es la vista principal (incluye la configuración
+ *   fusionada); un botón abre un `Drawer` con los datos (der).
  *
- * No es dueño de ningún estado del formulario: recibe los tres bloques ya
- * construidos por cada wizard (USA/China) y solo los ubica. Renderiza `config`
- * y `data` dos veces (columna desktop + drawer mobile); es seguro porque todo
- * el estado vive levantado en el wizard.
+ * No es dueño de ningún estado del formulario: recibe los bloques ya
+ * construidos por cada wizard (USA/China) y solo los ubica. Renderiza `data`
+ * dos veces (columna desktop + drawer mobile); es seguro porque todo el
+ * estado vive levantado en el wizard.
  */
 export function QuoteWizardShell({
-  config,
   center,
   data,
-  configTitle = 'Configuración de la cotización',
   dataTitle = 'Datos de la cotización',
 }: {
-  config: React.ReactNode
   center: React.ReactNode
   data: React.ReactNode
-  configTitle?: string
   dataTitle?: string
 }) {
-  const [configOpen, setConfigOpen] = useState(false)
   const [dataOpen, setDataOpen] = useState(false)
 
   return (
     <>
-      {/* ── Desktop: 3 zonas ─────────────────────────────────────────────── */}
+      {/* ── Desktop: 2 zonas ─────────────────────────────────────────────── */}
       <div className="hidden items-start gap-4 xl:grid xl:grid-cols-12">
-        <aside className="xl:col-span-3">{config}</aside>
-        <main className="xl:col-span-6 min-w-0 space-y-4">{center}</main>
+        <main className="xl:col-span-9 min-w-0 space-y-4">{center}</main>
         <aside className="xl:col-span-3">{data}</aside>
       </div>
 
-      {/* ── Mobile: centro + accesos a los drawers ───────────────────────── */}
+      {/* ── Mobile: centro + acceso al drawer de datos ───────────────────── */}
       <div className="xl:hidden">
         <div className="mb-4 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setConfigOpen(true)}
-            className="btn btn-secondary flex-1 gap-1.5"
-          >
-            <SlidersHorizontal size={15} />
-            Configuración
-          </button>
-          <button
-            type="button"
             onClick={() => setDataOpen(true)}
-            className="btn btn-secondary flex-1 gap-1.5"
+            className="btn btn-secondary w-full gap-1.5"
           >
             <ClipboardList size={15} />
             Datos
@@ -65,15 +51,6 @@ export function QuoteWizardShell({
         <div className="min-w-0 space-y-4">{center}</div>
       </div>
 
-      <Drawer
-        open={configOpen}
-        onClose={() => setConfigOpen(false)}
-        title={configTitle}
-        side="left"
-        size="lg"
-      >
-        {config}
-      </Drawer>
       <Drawer
         open={dataOpen}
         onClose={() => setDataOpen(false)}

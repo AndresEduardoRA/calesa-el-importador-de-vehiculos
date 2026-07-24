@@ -22,10 +22,10 @@ const EXCHANGE_OPTIONS = [
 ] as const
 
 /**
- * Controles de nivel superior de la cotización (viven arriba de la zona de
- * configuración): modo USA/China, tipo de cambio paralelo/oficial (solo USA;
- * China no tiene selector de tipo de cambio) y total en bolivianos. En modo
- * live los dos últimos se ocultan (la cotización va siempre en paralelo, sin
+ * Controles de nivel superior de la cotización (encabezado de la zona
+ * central): modo USA/China, tipo de cambio paralelo/oficial (solo USA; China
+ * no tiene selector de tipo de cambio) y total en bolivianos. En modo live
+ * los dos últimos se ocultan (la cotización va siempre en paralelo, sin
  * bolivianos).
  */
 export function QuoteConfigHeader({
@@ -46,11 +46,7 @@ export function QuoteConfigHeader({
   live: boolean
 }) {
   return (
-    <div className="space-y-3">
-      <h2 className="text-sm md:text-md font-semibold text-center">
-        Configuración
-      </h2>
-      <hr />
+    <div className="flex gap-4">
       <div>
         <SegmentedControl
           ariaLabel="Modo de cotización"

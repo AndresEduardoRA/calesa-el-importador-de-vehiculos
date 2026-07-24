@@ -206,7 +206,6 @@ export function UsaQuote({
   const [showTransportModal, setShowTransportModal] = useState(false)
   const [showFobModal, setShowFobModal] = useState(false)
   const [showTaxModal, setShowTaxModal] = useState(false)
-  const [showDpTableModal, setShowDpTableModal] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
 
   // ── Cotización entregada previa del vehículo vinculado ──────────────────
@@ -294,7 +293,7 @@ export function UsaQuote({
   // IVA e ICE comparten la misma base (CIF + GA).
   const taxBaseAfterGa = computed.computed_cif + computed.computed_tax_ga
 
-  // ── Impuestos GA/IVA/ICE (izquierda en desktop · centro en mobile) ───────
+  // ── Impuestos GA/IVA/ICE ──────────────────────────────────────────────────
   const taxCells = (
     <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
       <XCell
@@ -359,9 +358,191 @@ export function UsaQuote({
     </div>
   )
 
-  // ── ZONA IZQUIERDA: configuración ────────────────────────────────────────
-  const configZone = (
-    <div className="card p-5 space-y-5">
+  // ── Garantía de participación (arriba del total) ─────────────────────────
+  const warrantySection = (
+    <div className="space-y-2">
+      <label className="flex cursor-pointer items-center gap-2 select-none">
+        <div className="relative">
+          <input
+            type="checkbox"
+            className="sr-only"
+            checked={state.showParticipationGuarantee}
+            onChange={(e) =>
+              update({ showParticipationGuarantee: e.target.checked })
+            }
+          />
+          <div
+            className={`h-5 w-9 rounded-full transition-colors ${
+              state.showParticipationGuarantee
+                ? 'bg-(--color-copper)'
+                : 'bg-(--color-line)'
+            }`}
+          />
+          <div
+            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+              state.showParticipationGuarantee
+                ? 'translate-x-4'
+                : 'translate-x-0'
+            }`}
+          />
+        </div>
+        <span className="text-xs text-(--color-ink-soft)">
+          Mostrar garantía de participación
+        </span>
+      </label>
+
+      <XCell
+        label="Garantía de participación"
+        value={computed.computed_participation_guarantee}
+        onChange={(v) =>
+          update({
+            participation_guarantee_percent:
+              state.auction > 0
+                ? v / state.auction
+                : state.participation_guarantee_percent,
+          })
+        }
+        defaultValue={state.auction * defaults.participation_guarantee_percent}
+        formulaValue={state.participation_guarantee_percent}
+        onFormulaChange={(v) => update({ participation_guarantee_percent: v })}
+        formulaDefaultValue={defaults.participation_guarantee_percent}
+        formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
+        formulaFormat="pct"
+        color="yellow"
+        onRevert={() =>
+          update({
+            participation_guarantee_percent:
+              defaults.participation_guarantee_percent,
+          })
+        }
+        onRevertFormula={() =>
+          update({
+            participation_guarantee_percent:
+              defaults.participation_guarantee_percent,
+          })
+        }
+        {...(!state.showParticipationGuarantee
+          ? {
+              disabledReason:
+                'Activa "Mostrar garantía de participación" para editar',
+            }
+          : {})}
+      />
+    </div>
+  )
+
+  // ── Cuenta especial USA (debajo de remate aproximado) ────────────────────
+  const specialAccountSection = (
+    <div className="space-y-2">
+      <label className="flex cursor-pointer items-center gap-2 select-none">
+        <div className="relative">
+          <input
+            type="checkbox"
+            className="sr-only"
+            checked={state.special_usa_account_enabled}
+            onChange={(e) =>
+              update({ special_usa_account_enabled: e.target.checked })
+            }
+          />
+          <div
+            className={`h-5 w-9 rounded-full transition-colors ${
+              state.special_usa_account_enabled
+                ? 'bg-(--color-copper)'
+                : 'bg-(--color-line)'
+            }`}
+          />
+          <div
+            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+              state.special_usa_account_enabled
+                ? 'translate-x-4'
+                : 'translate-x-0'
+            }`}
+          />
+        </div>
+        <span className="text-xs text-(--color-ink-soft)">
+          Cuenta especial USA
+        </span>
+      </label>
+
+      <XCell
+        label="Cuenta especial USA"
+        value={state.special_usa_account}
+        onChange={(v) => update({ special_usa_account: v })}
+        defaultValue={defaults.special_usa_account}
+        color="yellow"
+        {...(!state.special_usa_account_enabled
+          ? {
+              disabledReason: 'Activa "Cuenta especial USA" para editar',
+            }
+          : {})}
+      />
+    </div>
+  )
+
+  // ── Tipo de vehículo (debajo de transferencia USA, en pills) ─────────────
+  const vehicleTypeSection = (
+    <div className="flex flex-wrap gap-2">
+      {VEHICLE_TYPES.map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => selectVehicleType(key)}
+          className={cn(
+            'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+            state.vehicleType === key
+              ? 'border-(--color-copper) bg-(--color-copper) text-white'
+              : 'border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+
+  // ── Factor DP gasolina — la tabla de ayuda se muestra debajo de la XCell,
+  // en pills chicas y con estilo distinto a las de tipo de vehículo. ────────
+  const dpSection = (
+    <div className="space-y-2">
+      <XCell
+        label={
+          state.vehicleType === 'moto'
+            ? 'FACTOR DP GASOLINA MOTO'
+            : 'FACTOR DP GASOLINA'
+        }
+        value={state.gasoline_dp_factor}
+        onChange={(v) => update({ gasoline_dp_factor: v })}
+        defaultValue={defaults.gasoline_dp_factor}
+        format="raw"
+        inputStep={0.01}
+        {...(isUsaChile
+          ? { disabledReason: 'No aplica para USA → Chile' }
+          : {})}
+      />
+      <div className="flex flex-wrap gap-1">
+        {dpTable.map(({ year, factor }) => (
+          <button
+            key={year}
+            type="button"
+            onClick={() => update({ gasoline_dp_factor: factor })}
+            className={cn(
+              'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+              state.gasoline_dp_factor === factor
+                ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
+                : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-copper)/50',
+            )}
+            title={`Factor ${factor}`}
+          >
+            {year}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
+  // ── ZONA CENTRAL: configuración + formulario principal + guardar ─────────
+  const centerZone = (
+    <>
       <QuoteConfigHeader
         source={source}
         onSourceChange={onSourceChange}
@@ -372,160 +553,6 @@ export function UsaQuote({
         live={live}
       />
 
-      {/* Tipo de vehículo */}
-      <div>
-        <label className="label mb-1.5 block" htmlFor="vehicle-type-select">
-          Tipo de vehículo
-        </label>
-        <select
-          id="vehicle-type-select"
-          className="select w-full"
-          value={state.vehicleType ?? ''}
-          onChange={(e) => selectVehicleType(e.target.value as VehicleType)}
-        >
-          {!state.vehicleType && <option value="">Selecciona…</option>}
-          {VEHICLE_TYPES.map(({ key, label }) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Garantía de participación */}
-      <div className="space-y-2">
-        <label className="flex cursor-pointer items-center gap-2 select-none">
-          <div className="relative">
-            <input
-              type="checkbox"
-              className="sr-only"
-              checked={state.showParticipationGuarantee}
-              onChange={(e) =>
-                update({ showParticipationGuarantee: e.target.checked })
-              }
-            />
-            <div
-              className={`h-5 w-9 rounded-full transition-colors ${
-                state.showParticipationGuarantee
-                  ? 'bg-(--color-copper)'
-                  : 'bg-(--color-line)'
-              }`}
-            />
-            <div
-              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                state.showParticipationGuarantee
-                  ? 'translate-x-4'
-                  : 'translate-x-0'
-              }`}
-            />
-          </div>
-          <span className="text-xs text-(--color-ink-soft)">
-            Mostrar garantía de participación
-          </span>
-        </label>
-
-        <XCell
-          label="Garantía de participación"
-          value={computed.computed_participation_guarantee}
-          onChange={(v) =>
-            update({
-              participation_guarantee_percent:
-                state.auction > 0
-                  ? v / state.auction
-                  : state.participation_guarantee_percent,
-            })
-          }
-          defaultValue={
-            state.auction * defaults.participation_guarantee_percent
-          }
-          formulaValue={state.participation_guarantee_percent}
-          onFormulaChange={(v) =>
-            update({ participation_guarantee_percent: v })
-          }
-          formulaDefaultValue={defaults.participation_guarantee_percent}
-          formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
-          formulaFormat="pct"
-          color="yellow"
-          onRevert={() =>
-            update({
-              participation_guarantee_percent:
-                defaults.participation_guarantee_percent,
-            })
-          }
-          onRevertFormula={() =>
-            update({
-              participation_guarantee_percent:
-                defaults.participation_guarantee_percent,
-            })
-          }
-          {...(!state.showParticipationGuarantee
-            ? {
-                disabledReason:
-                  'Activa "Mostrar garantía de participación" para editar',
-              }
-            : {})}
-        />
-      </div>
-
-      {/* Cuenta especial USA */}
-      <div className="space-y-2">
-        <label className="flex cursor-pointer items-center gap-2 select-none">
-          <div className="relative">
-            <input
-              type="checkbox"
-              className="sr-only"
-              checked={state.special_usa_account_enabled}
-              onChange={(e) =>
-                update({ special_usa_account_enabled: e.target.checked })
-              }
-            />
-            <div
-              className={`h-5 w-9 rounded-full transition-colors ${
-                state.special_usa_account_enabled
-                  ? 'bg-(--color-copper)'
-                  : 'bg-(--color-line)'
-              }`}
-            />
-            <div
-              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                state.special_usa_account_enabled
-                  ? 'translate-x-4'
-                  : 'translate-x-0'
-              }`}
-            />
-          </div>
-          <span className="text-xs text-(--color-ink-soft)">
-            Cuenta especial USA
-          </span>
-        </label>
-
-        <XCell
-          label="Cuenta especial USA"
-          value={state.special_usa_account}
-          onChange={(v) => update({ special_usa_account: v })}
-          defaultValue={defaults.special_usa_account}
-          color="yellow"
-          {...(!state.special_usa_account_enabled
-            ? {
-                disabledReason: 'Activa "Cuenta especial USA" para editar',
-              }
-            : {})}
-        />
-      </div>
-
-      {/* Configuración avanzada (acordeón, cerrado) */}
-      <AdvancedConfigSection
-        {...sectionProps}
-        showPolicy={showPolicy}
-        advancedModified={advancedModified}
-        onReset={resetAdvanced}
-      />
-    </div>
-  )
-
-  // ── ZONA CENTRAL: formulario principal + guardar ─────────────────────────
-  const centerZone = (
-    <>
       {/* Aviso: el vehículo ya tiene una cotización entregada */}
       {deliveredQuote && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-3 text-sm dark:border-amber-700/50 dark:bg-amber-900/20">
@@ -613,37 +640,19 @@ export function UsaQuote({
               />
 
               {/* Factor DP */}
-              {(() => {
-                const dpCell = (
-                  <XCell
-                    label={
-                      state.vehicleType === 'moto'
-                        ? 'FACTOR DP GASOLINA MOTO'
-                        : 'FACTOR DP GASOLINA'
-                    }
-                    value={state.gasoline_dp_factor}
-                    onChange={(v) => update({ gasoline_dp_factor: v })}
-                    defaultValue={defaults.gasoline_dp_factor}
-                    format="raw"
-                    inputStep={0.01}
-                    onHelp={() => setShowDpTableModal(true)}
-                    {...(isUsaChile
-                      ? { disabledReason: 'No aplica para USA → Chile' }
-                      : {})}
-                  />
-                )
+              {live ? (
+                <details className="rounded-md border border-(--color-line) px-3 py-2">
+                  <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
+                    avanzado
+                  </summary>
+                  <div className="mt-3">{dpSection}</div>
+                </details>
+              ) : (
+                dpSection
+              )}
 
-                return live ? (
-                  <details className="rounded-md border border-(--color-line) px-3 py-2">
-                    <summary className="cursor-pointer select-none text-xs font-medium text-(--color-ink-soft)">
-                      avanzado
-                    </summary>
-                    <div className="mt-3">{dpCell}</div>
-                  </details>
-                ) : (
-                  dpCell
-                )
-              })()}
+              {/* Garantía de participación (arriba del total) */}
+              {warrantySection}
             </div>
 
             {/* Total */}
@@ -668,6 +677,9 @@ export function UsaQuote({
               onChange={(v) => update({ auction: v })}
               color="yellow"
             />
+
+            {/* Cuenta especial USA (debajo de remate aproximado) */}
+            {specialAccountSection}
 
             {/* Fees */}
             <XCell
@@ -717,6 +729,9 @@ export function UsaQuote({
                 update({ transfer_percent: defaults.transfer_percent })
               }
             />
+
+            {/* Tipo de vehículo (debajo de transferencia USA) */}
+            {vehicleTypeSection}
 
             {/* Costos específicos del tipo */}
             <div className="grid grid-cols-2 gap-3">
@@ -806,6 +821,14 @@ export function UsaQuote({
 
         {/* Impuestos */}
         {taxCells}
+
+        {/* Configuración avanzada (debajo de los impuestos) */}
+        <AdvancedConfigSection
+          {...sectionProps}
+          showPolicy={showPolicy}
+          advancedModified={advancedModified}
+          onReset={resetAdvanced}
+        />
 
         {/* Total */}
         <div className="xl:hidden">
@@ -898,11 +921,7 @@ export function UsaQuote({
 
   return (
     <>
-      <QuoteWizardShell
-        config={configZone}
-        center={centerZone}
-        data={dataZone}
-      />
+      <QuoteWizardShell center={centerZone} data={dataZone} />
 
       {/* ── Modales ──────────────────────────────────────────────────────── */}
       <QuoteModals
@@ -917,36 +936,6 @@ export function UsaQuote({
         fob={{ open: showFobModal, onClose: () => setShowFobModal(false) }}
         tax={{ open: showTaxModal, onClose: () => setShowTaxModal(false) }}
       />
-
-      {/* ── Tabla de factor DP por año ─────────────────────────────────────── */}
-      <Modal
-        open={showDpTableModal}
-        onClose={() => setShowDpTableModal(false)}
-        title="Factor DP por año"
-        size="sm"
-      >
-        <div className="flex flex-wrap gap-1.5">
-          {dpTable.map(({ year, factor }) => (
-            <button
-              key={year}
-              type="button"
-              onClick={() => {
-                update({ gasoline_dp_factor: factor })
-                setShowDpTableModal(false)
-              }}
-              className={cn(
-                'rounded border px-3 py-1.5 text-sm transition-colors',
-                state.gasoline_dp_factor === factor
-                  ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
-                  : 'border-(--color-line) hover:border-(--color-copper)/50',
-              )}
-              title={`Factor ${factor}`}
-            >
-              {year}
-            </button>
-          ))}
-        </div>
-      </Modal>
 
       {/* ── Preview de la cotización exportable ──────────────────────────── */}
       <Modal

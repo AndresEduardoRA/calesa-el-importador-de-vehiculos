@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export interface DetailTabItem {
@@ -52,7 +51,7 @@ export function DetailTabs({
               aria-selected={isActive}
               onClick={() => setActive(tab.key)}
               className={cn(
-                'flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors',
+                'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors',
                 isActive
                   ? 'border-(--color-copper) text-(--color-ink)'
                   : 'border-transparent text-(--color-ink-faint) hover:text-(--color-ink-soft)',
@@ -61,9 +60,7 @@ export function DetailTabs({
             >
               {tab.complete != null &&
                 (tab.complete ? (
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-(--color-copper) text-white">
-                    <Check size={11} strokeWidth={3} />
-                  </span>
+                  <span className="inline-flex h-2 w-2 items-center justify-center rounded-full bg-(--color-copper) text-white" />
                 ) : (
                   <span className="h-2 w-2 rounded-full bg-(--color-ink-faint)/50" />
                 ))}
