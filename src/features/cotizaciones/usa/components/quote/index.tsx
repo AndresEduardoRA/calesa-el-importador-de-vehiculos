@@ -19,7 +19,6 @@ import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/cl
 import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
-import { DetailTabs } from '@/components/ui/detail-tabs'
 import { cn, relativeTime } from '@/lib/utils'
 import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions/quotes'
 import { initState, makeDefaults, toQuoteInputs } from '../../utils'
@@ -46,11 +45,11 @@ import { AdvancedConfigSection } from './advanced-config-section'
 import { InvoiceTab, isInvoiceComplete } from './invoice-tab'
 import { QuoteModals } from './quote-modals'
 import { XCell } from '../../../components/x-cell'
-import { QuoteWizardShell } from '@/features/cotizaciones/components/quote-wizard-shell'
 import {
   QuoteConfigHeader,
   type ImportSource,
 } from '@/features/cotizaciones/components/quote-config-header'
+import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import {
@@ -208,6 +207,11 @@ export function UsaQuote({
   const [showTaxModal, setShowTaxModal] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
 
+  // ── Modales de datos (vehículo / cliente / invoice) ─────────────────────
+  const [vehicleModalOpen, setVehicleModalOpen] = useState(false)
+  const [clientModalOpen, setClientModalOpen] = useState(false)
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
+
   // ── Cotización entregada previa del vehículo vinculado ──────────────────
   const linkedVehicleId = state.linkedVehicle?.id
   const [deliveredQuote, setDeliveredQuote] = useState<QuoteWithLinks | null>(
@@ -295,7 +299,7 @@ export function UsaQuote({
 
   // ── Impuestos GA/IVA/ICE ──────────────────────────────────────────────────
   const taxCells = (
-    <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
       <XCell
         label="IVA %"
         value={state.iva_percent}
@@ -334,27 +338,25 @@ export function UsaQuote({
         formulaHint="Editar monto GA en USD (recalcula el %)"
         onHelp={() => setShowTaxModal(true)}
       />
-      <div className="xl:col-span-2 xl:row-start-1 2xl:row-start-auto 2xl:col-span-1">
-        <XCell
-          label="ICE %"
-          value={state.ice_percent}
-          onChange={(v) => update({ ice_percent: v })}
-          defaultValue={defaults.ice_percent}
-          format="pct"
-          color="green"
-          inputStep={0.001}
-          formulaValue={computed.computed_tax_ice}
-          onFormulaChange={(v) =>
-            update({
-              ice_percent:
-                taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
-            })
-          }
-          formulaFormat="usd"
-          formulaHint="Editar monto ICE en USD (recalcula el %)"
-          onHelp={() => setShowTaxModal(true)}
-        />
-      </div>
+      <XCell
+        label="ICE %"
+        value={state.ice_percent}
+        onChange={(v) => update({ ice_percent: v })}
+        defaultValue={defaults.ice_percent}
+        format="pct"
+        color="green"
+        inputStep={0.001}
+        formulaValue={computed.computed_tax_ice}
+        onFormulaChange={(v) =>
+          update({
+            ice_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto ICE en USD (recalcula el %)"
+        onHelp={() => setShowTaxModal(true)}
+      />
     </div>
   )
 
@@ -488,7 +490,7 @@ export function UsaQuote({
           type="button"
           onClick={() => selectVehicleType(key)}
           className={cn(
-            'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+            'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
             state.vehicleType === key
               ? 'border-(--color-copper) bg-(--color-copper) text-white'
               : 'border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)',
@@ -540,7 +542,39 @@ export function UsaQuote({
     </div>
   )
 
-  // ── ZONA CENTRAL: configuración + formulario principal + guardar ─────────
+  // ── Accesos a datos: vehículo, cliente, invoice, vista previa (fila superior) ──
+  const quickAccessRow = (
+    <div className="flex flex-wrap gap-2">
+      <QuoteSectionButton
+        icon={<Receipt size={14} />}
+        label="Invoice"
+        complete={isInvoiceComplete(state)}
+        valueLabel={state.kind === 'final' ? 'Final' : 'Preventa'}
+        onClick={() => setInvoiceModalOpen(true)}
+      />
+      <QuoteSectionButton
+        icon={<UserRound size={14} />}
+        label="Cliente"
+        complete={selectedLead != null}
+        valueLabel={selectedLead?.name}
+        onClick={() => setClientModalOpen(true)}
+      />
+      <QuoteSectionButton
+        icon={<Eye size={14} />}
+        label="Vista previa"
+        onClick={() => setShowPreview(true)}
+      />
+      <QuoteSectionButton
+        icon={<Car size={14} />}
+        label="Vehículo"
+        complete={state.linkedVehicle != null}
+        valueLabel={state.linkedVehicle?.name}
+        onClick={() => setVehicleModalOpen(true)}
+      />
+    </div>
+  )
+
+  // ── ZONA CENTRAL (única): configuración + accesos + formulario + guardar ──
   const centerZone = (
     <>
       <QuoteConfigHeader
@@ -552,6 +586,8 @@ export function UsaQuote({
         onShowBobChange={onShowBobChange}
         live={live}
       />
+
+      {quickAccessRow}
 
       {/* Aviso: el vehículo ya tiene una cotización entregada */}
       {deliveredQuote && (
@@ -583,18 +619,7 @@ export function UsaQuote({
       )}
 
       <div className="card space-y-3 p-5">
-        <h2 className="text-sm md:text-md font-semibold text-center">
-          USA{' '}
-          <span
-            className="text-xs text-brand-500 hover:underline cursor-pointer"
-            onClick={() => setShowPreview(true)}
-          >
-            (Vista previa)
-          </span>
-        </h2>
-        <hr />
-
-        {/* Título de la cotización (sincronizado con el de la columna derecha) */}
+        {/* Título de la cotización */}
         <QuoteTitleField
           title={state.title}
           onTitleChange={(t) => update({ title: t })}
@@ -606,7 +631,7 @@ export function UsaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div className={`grid grid-cols-1 2xl:grid-cols-2 gap-3`}>
+              <div className={`grid grid-cols-1 lg:grid-cols-2 gap-3`}>
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}
@@ -650,13 +675,13 @@ export function UsaQuote({
               ) : (
                 dpSection
               )}
-
-              {/* Garantía de participación (arriba del total) */}
-              {warrantySection}
             </div>
 
             {/* Total */}
-            <div className="hidden xl:block mt-auto pt-3">
+            <div className="hidden xl:block mt-auto pt-3 space-y-3">
+              {/* Garantía de participación (arriba del total) */}
+              {warrantySection}
+
               <QuoteTotalCard
                 computed={computed}
                 warranty={state.showParticipationGuarantee}
@@ -742,19 +767,19 @@ export function UsaQuote({
                 color="green"
               />
               <XCell
-                label="Comisión"
-                value={state.commission}
-                onChange={(v) => update({ commission: v })}
-                defaultValue={defaults.commission}
+                label="Transporte"
+                value={state.transport}
+                onChange={(v) => update({ transport: v })}
                 color="green"
+                onHelp={() => setShowTransportModal(true)}
               />
               <div className="col-span-2">
                 <XCell
-                  label="Transporte"
-                  value={state.transport}
-                  onChange={(v) => update({ transport: v })}
+                  label="Comisión"
+                  value={state.commission}
+                  onChange={(v) => update({ commission: v })}
+                  defaultValue={defaults.commission}
                   color="green"
-                  onHelp={() => setShowTransportModal(true)}
                 />
               </div>
               <div className="col-span-2">
@@ -866,64 +891,54 @@ export function UsaQuote({
     </>
   )
 
-  // ── ZONA DERECHA: tabs de datos ──────────────────────────────────────────
-  const dataZone = (
-    <DetailTabs
-      ariaLabel="Datos de la cotización"
-      tabs={[
-        {
-          key: 'vehicle',
-          label: 'Vehículo',
-          showLabel: false,
-          icon: <Car size={14} />,
-          complete: state.linkedVehicle != null,
-          content: (
-            <VehicleTab
-              exchangeMode={effExchangeMode}
-              title={state.title}
-              linkedVehicle={state.linkedVehicle}
-              vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
-              onTitleChange={(t) => update({ title: t })}
-              onSelectVehicle={vehicle.handleSelectVehicle}
-              onOpenCreate={vehicle.handleOpenManual}
-              onUnlinkVehicle={vehicle.handleUnlinkVehicle}
-              onEditVehicle={vehicle.handleEditVehicle}
-            />
-          ),
-        },
-        {
-          key: 'client',
-          label: 'Cliente',
-          showLabel: false,
-          icon: <UserRound size={14} />,
-          complete: selectedLead != null,
-          content: (
-            <QuoteClientTab
-              leads={leads}
-              selectedLead={selectedLead}
-              onSelect={handleLeadChange}
-              currentUserId={currentUserId}
-              currentUserRole={currentUserRole}
-            />
-          ),
-        },
-        {
-          key: 'invoice',
-          label: 'Invoice',
-          showLabel: false,
-          icon: <Receipt size={14} />,
-          complete: isInvoiceComplete(state),
-          content: <InvoiceTab state={state} update={update} live={live} />,
-        },
-      ]}
-    />
-  )
-
   return (
     <>
-      <QuoteWizardShell center={centerZone} data={dataZone} />
+      <div className="mx-auto w-full space-y-4">{centerZone}</div>
 
-      {/* ── Modales ──────────────────────────────────────────────────────── */}
+      {/* ── Modales de datos ─────────────────────────────────────────────── */}
+      <Modal
+        open={vehicleModalOpen}
+        onClose={() => setVehicleModalOpen(false)}
+        title="Vehículo"
+        size="lg"
+      >
+        <VehicleTab
+          exchangeMode={effExchangeMode}
+          title={state.title}
+          linkedVehicle={state.linkedVehicle}
+          vehicleIncomplete={state.linkedVehicle?.vehicleIncomplete}
+          onTitleChange={(t) => update({ title: t })}
+          onSelectVehicle={vehicle.handleSelectVehicle}
+          onOpenCreate={vehicle.handleOpenManual}
+          onUnlinkVehicle={vehicle.handleUnlinkVehicle}
+          onEditVehicle={vehicle.handleEditVehicle}
+        />
+      </Modal>
+
+      <Modal
+        open={clientModalOpen}
+        onClose={() => setClientModalOpen(false)}
+        title="Cliente"
+        size="lg"
+      >
+        <QuoteClientTab
+          leads={leads}
+          selectedLead={selectedLead}
+          onSelect={handleLeadChange}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+        />
+      </Modal>
+
+      <Modal
+        open={invoiceModalOpen}
+        onClose={() => setInvoiceModalOpen(false)}
+        title="Invoice"
+      >
+        <InvoiceTab state={state} update={update} live={live} />
+      </Modal>
+
+      {/* ── Modales de ayuda ─────────────────────────────────────────────── */}
       <QuoteModals
         state={state}
         update={update}

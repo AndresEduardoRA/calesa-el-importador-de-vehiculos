@@ -75,7 +75,6 @@ export function VehicleTab({
       <QuoteMasterDetail
         list={<VehicleSection {...sectionProps} onOpenDetail={openDetail} />}
         detail={detail}
-        detailTitle={detailVehicle?.name ?? 'Vehículo'}
         detailFooter={detailFooter}
         onBack={closeDetail}
       />

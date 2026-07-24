@@ -30,7 +30,7 @@ export function DetailTabs({
   const current = tabs.find((t) => t.key === active) ?? tabs[0]
 
   return (
-    <div className="card p-5 space-y-3">
+    <div className="space-y-3">
       <h2 className="text-sm md:text-md font-semibold text-center">
         {current?.label}
       </h2>
@@ -51,7 +51,7 @@ export function DetailTabs({
               aria-selected={isActive}
               onClick={() => setActive(tab.key)}
               className={cn(
-                'flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors',
+                'flex flex-1 shrink-0 items-center justify-center gap-1.5 border-b-2 px-2.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors',
                 isActive
                   ? 'border-(--color-copper) text-(--color-ink)'
                   : 'border-transparent text-(--color-ink-faint) hover:text-(--color-ink-soft)',

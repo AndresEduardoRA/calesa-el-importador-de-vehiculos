@@ -1,11 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Save, Ship, UserRound } from 'lucide-react'
+import { Eye, Loader2, Save, Ship, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
-import { DetailTabs } from '@/components/ui/detail-tabs'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
 import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/depreciation'
@@ -19,11 +18,11 @@ import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/c
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
-import { QuoteWizardShell } from '@/features/cotizaciones/components/quote-wizard-shell'
 import {
   QuoteConfigHeader,
   type ImportSource,
 } from '@/features/cotizaciones/components/quote-config-header'
+import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import type {
   AppSettings,
@@ -117,9 +116,13 @@ export function ChinaQuote({
     vehicle: CatalogVehicle | null
   }>({ open: false, vehicle: null })
 
+  // ── Modales de datos (catálogo / cliente) ───────────────────────────────
+  const [catalogModalOpen, setCatalogModalOpen] = useState(false)
+  const [clientModalOpen, setClientModalOpen] = useState(false)
+
   // ── Impuestos GA/IVA/ICE ──────────────────────────────────────────────────
   const taxCells = (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <XCell
         label="GA %"
         value={state.ga_percent}
@@ -213,7 +216,32 @@ export function ChinaQuote({
     </div>
   )
 
-  // ── ZONA CENTRAL: configuración + formulario principal + guardar ─────────
+  // ── Accesos a datos: catálogo, cliente, vista previa (fila superior) ─────
+  const quickAccessRow = (
+    <div className="flex flex-wrap gap-2">
+      <QuoteSectionButton
+        icon={<UserRound size={14} />}
+        label="Cliente"
+        complete={selectedLead != null}
+        valueLabel={selectedLead?.name}
+        onClick={() => setClientModalOpen(true)}
+      />
+      <QuoteSectionButton
+        icon={<Eye size={14} />}
+        label="Vista previa"
+        onClick={() => setShowPreview(true)}
+      />
+      <QuoteSectionButton
+        icon={<Ship size={14} />}
+        label="Catálogo"
+        complete={selectedVehicle != null}
+        valueLabel={selectedVehicle?.description}
+        onClick={() => setCatalogModalOpen(true)}
+      />
+    </div>
+  )
+
+  // ── ZONA CENTRAL (única): configuración + accesos + formulario + guardar ──
   const centerZone = (
     <>
       <QuoteConfigHeader
@@ -226,19 +254,10 @@ export function ChinaQuote({
         live={live}
       />
 
-      <div className="card space-y-3 p-5">
-        <h2 className="text-sm md:text-md font-semibold text-center">
-          CHINA{' '}
-          <span
-            className="text-xs text-brand-500 hover:underline cursor-pointer"
-            onClick={() => setShowPreview(true)}
-          >
-            (Vista previa)
-          </span>
-        </h2>
-        <hr />
+      {quickAccessRow}
 
-        {/* Título de la cotización (sincronizado con el de la columna derecha) */}
+      <div className="card space-y-3 p-5">
+        {/* Título de la cotización */}
         <QuoteTitleField
           title={state.title}
           onTitleChange={(t) => update({ title: t })}
@@ -255,7 +274,7 @@ export function ChinaQuote({
           <div className="flex h-full flex-col">
             <div className="space-y-3">
               {/* Tipos de cambio */}
-              <div className={`grid grid-cols-1 2xl:grid-cols-2 gap-3`}>
+              <div className={`grid grid-cols-1 lg:grid-cols-2 gap-3`}>
                 <XCell
                   label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
                   value={state.official_dollar}
@@ -486,59 +505,49 @@ export function ChinaQuote({
     </>
   )
 
-  // ── ZONA DERECHA: tabs de datos ──────────────────────────────────────────
-  const dataZone = (
-    <DetailTabs
-      ariaLabel="Datos de la cotización"
-      tabs={[
-        {
-          key: 'catalog',
-          label: 'Catálogo',
-          showLabel: false,
-          icon: <Ship size={14} />,
-          complete: selectedVehicle != null,
-          content: (
-            <CatalogTab
-              title={state.title}
-              onTitleChange={(t) => update({ title: t })}
-              vehicles={activeVehicles}
-              categories={categories.filter((c) => c.is_active)}
-              selectedVehicle={selectedVehicle}
-              onSelect={selectCatalogVehicle}
-              onUnlink={() => update({ catalog_vehicle_id: null })}
-              canManageCatalog={canManageCatalog}
-              onCreate={() => setVehicleModal({ open: true, vehicle: null })}
-              onEditSelected={() => {
-                if (selectedVehicle) {
-                  setVehicleModal({ open: true, vehicle: selectedVehicle })
-                }
-              }}
-            />
-          ),
-        },
-        {
-          key: 'client',
-          label: 'Cliente',
-          showLabel: false,
-          icon: <UserRound size={14} />,
-          complete: selectedLead != null,
-          content: (
-            <QuoteClientTab
-              leads={leads}
-              selectedLead={selectedLead}
-              onSelect={setSelectedLead}
-              currentUserId={currentUserId}
-              currentUserRole={currentUserRole}
-            />
-          ),
-        },
-      ]}
-    />
-  )
-
   return (
     <>
-      <QuoteWizardShell center={centerZone} data={dataZone} />
+      <div className="mx-auto w-full space-y-4">{centerZone}</div>
+
+      {/* ── Modales de datos ─────────────────────────────────────────────── */}
+      <Modal
+        open={catalogModalOpen}
+        onClose={() => setCatalogModalOpen(false)}
+        title="Catálogo"
+        size="lg"
+      >
+        <CatalogTab
+          title={state.title}
+          onTitleChange={(t) => update({ title: t })}
+          vehicles={activeVehicles}
+          categories={categories.filter((c) => c.is_active)}
+          selectedVehicle={selectedVehicle}
+          onSelect={selectCatalogVehicle}
+          onUnlink={() => update({ catalog_vehicle_id: null })}
+          canManageCatalog={canManageCatalog}
+          onCreate={() => setVehicleModal({ open: true, vehicle: null })}
+          onEditSelected={() => {
+            if (selectedVehicle) {
+              setVehicleModal({ open: true, vehicle: selectedVehicle })
+            }
+          }}
+        />
+      </Modal>
+
+      <Modal
+        open={clientModalOpen}
+        onClose={() => setClientModalOpen(false)}
+        title="Cliente"
+        size="lg"
+      >
+        <QuoteClientTab
+          leads={leads}
+          selectedLead={selectedLead}
+          onSelect={setSelectedLead}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+        />
+      </Modal>
 
       {/* ── Modal CRUD de catálogo (admin/owner) ────────────────────────── */}
       {canManageCatalog && vehicleModal.open && (

@@ -98,7 +98,6 @@ export function CatalogTab({
       detail={
         detailVehicle ? <CatalogDetailBody vehicle={detailVehicle} /> : null
       }
-      detailTitle={detailVehicle?.description ?? 'Catálogo'}
       onBack={() => setDetailVehicle(null)}
     />
   )

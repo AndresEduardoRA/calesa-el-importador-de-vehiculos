@@ -218,7 +218,6 @@ export function QuoteClientTab({
       <QuoteMasterDetail
         list={list}
         detail={detail}
-        detailTitle={detailLead?.full_name ?? 'Cliente'}
         detailFooter={detailFooter}
         onBack={closeDetail}
       />

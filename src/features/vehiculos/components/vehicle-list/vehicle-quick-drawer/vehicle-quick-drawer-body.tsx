@@ -45,6 +45,7 @@ export function VehicleQuickDrawerBody({
     {
       key: 'resumen',
       label: 'Resumen',
+      showLabel: false,
       icon: <Info size={14} />,
       content: (
         <ResumenTab
@@ -58,6 +59,7 @@ export function VehicleQuickDrawerBody({
     {
       key: 'cotizaciones',
       label: 'Cotizaciones',
+      showLabel: false,
       icon: <FileText size={14} />,
       content: (
         <CotizacionesTab
@@ -71,12 +73,14 @@ export function VehicleQuickDrawerBody({
     {
       key: 'seguimientos',
       label: 'Seguimientos',
+      showLabel: false,
       icon: <MessageSquare size={14} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
     {
       key: 'fotos',
       label: 'Fotos',
+      showLabel: false,
       icon: <Images size={14} />,
       content: (
         <FotosTab
