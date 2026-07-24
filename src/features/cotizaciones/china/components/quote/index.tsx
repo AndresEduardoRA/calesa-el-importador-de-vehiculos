@@ -415,21 +415,25 @@ export function ChinaQuote({
                 onHelp={() => setTransportHelpOpen(true)}
                 color="green"
               />
-              <XCell
-                label="Comisión"
-                value={state.logistics_commission}
-                onChange={(v) => update({ logistics_commission: v })}
-                onHelp={() => setCommissionHelpOpen(true)}
-                defaultValue={defaults.logistics_commission}
-                color="green"
-              />
-              <XCell
-                label="Documentos de ingreso"
-                value={state.entry_docs}
-                onChange={(v) => update({ entry_docs: v })}
-                defaultValue={defaults.entry_docs}
-                color="green"
-              />
+              <div className="col-span-2">
+                <XCell
+                  label="Comisión"
+                  value={state.logistics_commission}
+                  onChange={(v) => update({ logistics_commission: v })}
+                  onHelp={() => setCommissionHelpOpen(true)}
+                  defaultValue={defaults.logistics_commission}
+                  color="green"
+                />
+              </div>
+              <div className="col-span-2">
+                <XCell
+                  label="Documentos de ingreso"
+                  value={state.entry_docs}
+                  onChange={(v) => update({ entry_docs: v })}
+                  defaultValue={defaults.entry_docs}
+                  color="green"
+                />
+              </div>
             </div>
 
             {/* Póliza (USD) — editar ajusta la compra (como USA) */}
