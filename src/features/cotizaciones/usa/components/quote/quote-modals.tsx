@@ -33,18 +33,7 @@ export function QuoteModals({
 
   return (
     <>
-      {/* Vehículo scrapeado */}
-      {vehicle.showScrapedModal && vehicle.scrapingData && (
-        <ScrapedVehicleModal
-          lot={lot}
-          data={vehicle.scrapingData}
-          sourceUrl={sourceUrl}
-          onSave={vehicle.handleScrapedSave}
-          onClose={vehicle.closeScrapedModal}
-        />
-      )}
-
-      {/* Creación manual */}
+      {/* Crear vehículo (manual o importando desde Copart) */}
       {vehicle.showManualModal && (
         <ScrapedVehicleModal
           lot={lot}
@@ -55,6 +44,10 @@ export function QuoteModals({
             source_url: sourceUrl,
           }}
           onSave={vehicle.handleManualSave}
+          onSelectExisting={(v) => {
+            vehicle.handleSelectVehicle(v)
+            vehicle.closeManualModal()
+          }}
           onClose={vehicle.closeManualModal}
         />
       )}

@@ -1,0 +1,41 @@
+import { extractLot } from './index'
+import { isAuctionUrl, isCopartUrl } from './url'
+
+export type CopartInput = { lot: string } | { error: string }
+
+/**
+ * Normaliza y valida la entrada del importador de vehículos (número de lote o
+ * URL de Copart) SIN llamar a ninguna API. Distintas formas de URL del mismo
+ * lote resuelven al MISMO número de lote, para no scrapear dos veces lo mismo.
+ *
+ * - URL: debe ser de copart.com y contener un lote de 6–9 dígitos.
+ * - Número: 6–9 dígitos (tolera espacios/guiones).
+ * - Cualquier otra cosa → error claro (y el caller NO llama a la API).
+ */
+export function normalizeCopartInput(raw: string): CopartInput {
+  const input = raw.trim()
+  if (!input) {
+    return { error: 'Pega un enlace de Copart o un número de lote.' }
+  }
+
+  if (isAuctionUrl(input)) {
+    if (!isCopartUrl(input)) {
+      return { error: 'Solo se admiten enlaces de copart.com.' }
+    }
+    const lot = extractLot(input)
+    if (!/^\d{6,9}$/.test(lot)) {
+      return { error: 'No se pudo leer el número de lote del enlace.' }
+    }
+    return { lot }
+  }
+
+  const digits = input.replace(/[\s-]/g, '')
+  if (/^\d{6,9}$/.test(digits)) {
+    return { lot: digits }
+  }
+
+  return {
+    error:
+      'Ingresa un número de lote válido (6–9 dígitos) o un enlace de Copart.',
+  }
+}
