@@ -57,6 +57,10 @@ export default async function NuevoPage({
 
   return (
     <div className="section space-y-6">
+      <h1 className="text-3xl font-bold leading-none text-center">
+        Crea tu cotización
+      </h1>
+
       {settings ? (
         <NewQuoteSwitcher
           settings={settings}
