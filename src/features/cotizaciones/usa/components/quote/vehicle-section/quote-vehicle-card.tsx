@@ -1,19 +1,11 @@
 'use client'
 
-import {
-  ArrowRight,
-  Car,
-  Clock,
-  Eye,
-  FileClock,
-  Pencil,
-  User2,
-  X,
-} from 'lucide-react'
+import { Car, Clock, Eye, FileClock, Pencil, User2, X } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { cn, fmtUsd, relativeTime } from '@/lib/utils'
 import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type { VehicleState } from '@/types/database'
+import { QuotePickerRow } from '@/features/cotizaciones/components/quote-picker-row'
 import type { DeliveredWarning } from './types'
 
 /** Forma mínima que necesita la card: cubre tanto una fila de la lista
@@ -33,11 +25,10 @@ export interface QuoteVehicleCardVehicle {
 }
 
 /**
- * Card de un vehículo del selector (tab Vehículos). La misma card sirve para
- * las filas de la lista y para el vehículo ya vinculado (`selected`): mismos
- * datos y misma estructura, solo se diferencian por el resaltado y los
- * controles de editar/desvincular. Clic en la card selecciona el vehículo;
- * la flecha de la derecha abre el detalle (única forma de navegar).
+ * Card de un vehículo del selector (tab Vehículos), sobre la fila genérica
+ * `QuotePickerRow`. La misma card sirve para las filas de la lista y para el
+ * vehículo ya vinculado (`selected`): mismos datos y misma estructura, solo
+ * se diferencian por el resaltado y los controles de editar/desvincular.
  */
 export function QuoteVehicleCard({
   vehicle: v,
@@ -70,46 +61,31 @@ export function QuoteVehicleCard({
 
   return (
     <div className="space-y-2">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onSelect}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            onSelect()
-          }
-        }}
-        className={cn(
-          'flex h-24 items-center gap-3 overflow-hidden rounded-lg border p-2.5 text-left transition-colors cursor-pointer',
-          selected
-            ? 'border-(--color-copper) bg-(--color-copper)/5 ring-1 ring-(--color-copper)'
-            : 'border-(--color-line) hover:border-(--color-copper)/50 hover:bg-(--color-surface-2)',
-        )}
-      >
-        {v.image_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={v.image_url}
-            alt=""
-            className="h-16 w-20 shrink-0 rounded object-cover"
-          />
-        ) : (
-          <div className="flex h-16 w-20 shrink-0 items-center justify-center rounded bg-(--color-surface-2) text-(--color-ink-faint)">
-            <Car size={18} />
-          </div>
-        )}
-
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-2">
+      <QuotePickerRow
+        selected={selected}
+        onSelect={onSelect}
+        onOpenDetail={onOpenDetail}
+        leading={
+          v.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={v.image_url}
+              alt=""
+              className="h-16 w-20 shrink-0 rounded object-cover"
+            />
+          ) : (
+            <div className="flex h-16 w-20 shrink-0 items-center justify-center rounded bg-(--color-surface-2) text-(--color-ink-faint)">
+              <Car size={18} />
+            </div>
+          )
+        }
+        title={
+          <>
             <h4 className="truncate text-sm font-medium">{v.name}</h4>
             {state && <StatePill name={state.name} color={state.color} />}
-            {selected && (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-(--color-copper)/15 px-2 py-0.5 text-[11px] font-medium text-(--color-copper)">
-                Seleccionado
-              </span>
-            )}
-          </div>
+          </>
+        }
+        meta={
           <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-xs text-(--color-ink-faint)">
             <span className="shrink-0">Lote {v.lot}</span>
             {price != null && (
@@ -132,61 +108,51 @@ export function QuoteVehicleCard({
               </span>
             )}
           </div>
-          {selected && vehicleIncomplete && (
+        }
+        extra={
+          selected &&
+          vehicleIncomplete && (
             <p className="flex items-center gap-1 whitespace-nowrap text-xs font-medium text-orange-500">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500" />
               Faltan datos del vehículo
             </p>
-          )}
-        </div>
-
-        <div
-          className="flex shrink-0 items-center gap-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {selected && onEditVehicle && (
-            <button
-              type="button"
-              onClick={onEditVehicle}
-              className={cn(
-                'btn btn-ghost btn-sm relative',
-                vehicleIncomplete && 'text-orange-500',
-              )}
-              title={
-                vehicleIncomplete
-                  ? 'Editar vehículo (faltan datos)'
-                  : 'Editar vehículo'
-              }
-            >
-              <Pencil size={14} />
-              {vehicleIncomplete && (
-                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-orange-500 ring-1 ring-(--color-surface)" />
-              )}
-            </button>
-          )}
-          {selected && onUnlinkVehicle && (
-            <button
-              type="button"
-              onClick={onUnlinkVehicle}
-              className="btn btn-ghost btn-sm"
-              title="Desvincular"
-            >
-              <X size={14} />
-            </button>
-          )}
-          {onOpenDetail && (
-            <button
-              type="button"
-              onClick={onOpenDetail}
-              className="btn btn-ghost btn-sm"
-              title="Ver detalle"
-              aria-label="Ver detalle del vehículo"
-            >
-              <ArrowRight size={16} />
-            </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+        actions={
+          <>
+            {selected && onEditVehicle && (
+              <button
+                type="button"
+                onClick={onEditVehicle}
+                className={cn(
+                  'btn btn-ghost btn-sm relative',
+                  vehicleIncomplete && 'text-orange-500',
+                )}
+                title={
+                  vehicleIncomplete
+                    ? 'Editar vehículo (faltan datos)'
+                    : 'Editar vehículo'
+                }
+              >
+                <Pencil size={14} />
+                {vehicleIncomplete && (
+                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-orange-500 ring-1 ring-(--color-surface)" />
+                )}
+              </button>
+            )}
+            {selected && onUnlinkVehicle && (
+              <button
+                type="button"
+                onClick={onUnlinkVehicle}
+                className="btn btn-ghost btn-sm"
+                title="Desvincular"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </>
+        }
+      />
 
       {selected && deliveredWarning && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-300/70 bg-amber-50 px-3 py-2 text-sm dark:border-amber-700/50 dark:bg-amber-900/20">

@@ -23,7 +23,7 @@ import {
   deleteQuote,
 } from '@/features/cotizaciones/actions'
 
-import type { AppSettings, LeadSafe, Vehicle } from '@/types/database'
+import type { AppSettings, Vehicle } from '@/types/database'
 
 import {
   useAdvancedConfig,
@@ -107,7 +107,6 @@ function buildWizardPreview(
 export function UsaQuote({
   settings,
   vehicles: _vehicles,
-  leads,
   prefill,
   asesor = '—',
   currentUserId,
@@ -121,7 +120,6 @@ export function UsaQuote({
 }: {
   settings: AppSettings
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
-  leads: Pick<LeadSafe, 'id' | 'full_name'>[]
   prefill?: WizardPrefill | undefined
   asesor?: string
   currentUserId?: string | undefined
@@ -890,7 +888,6 @@ export function UsaQuote({
         size="lg"
       >
         <QuoteClientTab
-          leads={leads}
           selectedLead={selectedLead}
           onSelect={handleLeadChange}
           currentUserId={currentUserId}

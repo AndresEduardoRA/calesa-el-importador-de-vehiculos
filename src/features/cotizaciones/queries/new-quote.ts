@@ -2,29 +2,27 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
-import type {
-  AppSettings,
-  CatalogCategory,
-  LeadSafe,
-  Vehicle,
-} from '@/types/database'
+import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export interface NewQuoteData {
   settings: AppSettings | null
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
-  leads: Pick<LeadSafe, 'id' | 'full_name'>[]
   categories: CatalogCategory[]
   catalogVehicles: CatalogVehicleCard[]
 }
 
-/** Todo lo que necesita el cotizador nuevo (settings + catálogos), en paralelo. */
+/**
+ * Todo lo que necesita el cotizador nuevo (settings + catálogos), en
+ * paralelo. Los leads NO viajan por acá: el tab Cliente (`QuoteClientTab`)
+ * los pide server-side por lotes vía `fetchQuoteLeads` (mismo patrón que los
+ * vehículos del selector), en vez de traer la tabla completa en esta carga.
+ */
 export async function getNewQuoteData(): Promise<NewQuoteData> {
   const supabase = await createClient()
 
   const [
     { data: settings },
     { data: vehicles },
-    { data: leads },
     { data: categories },
     { data: catalogVehicles },
   ] = await Promise.all([
@@ -39,11 +37,6 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .returns<Pick<Vehicle, 'id' | 'name' | 'lot'>[]>(),
-    supabase
-      .from('leads_safe')
-      .select('id, full_name')
-      .order('full_name')
-      .returns<Pick<LeadSafe, 'id' | 'full_name'>[]>(),
     supabase
       .from('catalog_categories')
       .select('*')
@@ -63,7 +56,6 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
   return {
     settings: settings ?? null,
     vehicles: vehicles ?? [],
-    leads: leads ?? [],
     categories: categories ?? [],
     catalogVehicles: catalogVehicles ?? [],
   }

@@ -28,13 +28,13 @@ import type {
   AppSettings,
   CatalogCategory,
   CatalogVehicle,
-  LeadSafe,
 } from '@/types/database'
 import type {
   CatalogVehicleCard,
   ExchangeMode,
 } from '@/features/cotizaciones/types'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
+import { Drawer } from '@/components/ui/drawer'
 
 // API pública de la carpeta: el wizard + su prefill (lo consumen
 // new-quote-switcher y la página /cotizaciones/nuevo).
@@ -44,7 +44,6 @@ export function ChinaQuote({
   settings,
   categories,
   vehicles,
-  leads,
   prefill,
   asesor = '—',
   canManageCatalog = false,
@@ -60,7 +59,6 @@ export function ChinaQuote({
   settings: AppSettings
   categories: CatalogCategory[]
   vehicles: CatalogVehicleCard[]
-  leads: Pick<LeadSafe, 'id' | 'full_name'>[]
   prefill?: ChinaPrefill | undefined
   asesor?: string
   canManageCatalog?: boolean
@@ -503,7 +501,7 @@ export function ChinaQuote({
       <div className="mx-auto w-full space-y-4">{centerZone}</div>
 
       {/* ── Modales de datos ─────────────────────────────────────────────── */}
-      <Modal
+      <Drawer
         open={catalogModalOpen}
         onClose={() => setCatalogModalOpen(false)}
         title="Catálogo"
@@ -525,22 +523,21 @@ export function ChinaQuote({
             }
           }}
         />
-      </Modal>
+      </Drawer>
 
-      <Modal
+      <Drawer
         open={clientModalOpen}
         onClose={() => setClientModalOpen(false)}
         title="Cliente"
         size="lg"
       >
         <QuoteClientTab
-          leads={leads}
           selectedLead={selectedLead}
           onSelect={setSelectedLead}
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}
         />
-      </Modal>
+      </Drawer>
 
       {/* ── Modal CRUD de catálogo (admin/owner) ────────────────────────── */}
       {canManageCatalog && vehicleModal.open && (

@@ -13,17 +13,11 @@ import type {
   CatalogVehicleCard,
   ExchangeMode,
 } from '@/features/cotizaciones/types'
-import type {
-  AppSettings,
-  CatalogCategory,
-  LeadSafe,
-  Vehicle,
-} from '@/types/database'
+import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export function NewQuoteSwitcher({
   settings,
   vehicles,
-  leads,
   asesor,
   usaPrefill,
   categories,
@@ -38,7 +32,6 @@ export function NewQuoteSwitcher({
 }: {
   settings: AppSettings
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
-  leads: Pick<LeadSafe, 'id' | 'full_name'>[]
   asesor: string
   usaPrefill?: WizardPrefill | undefined
   categories: CatalogCategory[]
@@ -78,7 +71,6 @@ export function NewQuoteSwitcher({
       <UsaQuote
         settings={settings}
         vehicles={vehicles}
-        leads={leads}
         prefill={usaPrefill}
         asesor={asesor}
         currentUserId={currentUserId}
@@ -98,7 +90,6 @@ export function NewQuoteSwitcher({
       settings={settings}
       categories={categories}
       vehicles={catalogVehicles}
-      leads={leads}
       prefill={chinaPrefill}
       asesor={asesor}
       canManageCatalog={canManageCatalog}

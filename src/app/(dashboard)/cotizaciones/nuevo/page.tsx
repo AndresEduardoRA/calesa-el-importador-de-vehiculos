@@ -23,7 +23,7 @@ export default async function NuevoPage({
   const profile = await requireProfile()
   const sp = await searchParams
 
-  const { settings, vehicles, leads, categories, catalogVehicles } =
+  const { settings, vehicles, categories, catalogVehicles } =
     await getNewQuoteData()
 
   const prefill = buildWizardPrefillFromParams(sp)
@@ -63,7 +63,6 @@ export default async function NuevoPage({
         <NewQuoteSwitcher
           settings={settings}
           vehicles={vehicles}
-          leads={leads}
           asesor={profile.full_name || profile.handle || '—'}
           usaPrefill={prefill}
           categories={categories}
