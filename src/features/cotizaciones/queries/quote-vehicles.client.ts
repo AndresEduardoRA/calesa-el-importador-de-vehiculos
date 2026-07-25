@@ -5,7 +5,7 @@ import type {
 } from '@/features/cotizaciones/types'
 import type { VehicleState } from '@/types/database'
 
-export const QUOTE_VEHICLES_PAGE_SIZE = 12
+export const QUOTE_VEHICLES_PAGE_SIZE = 3
 
 /** Fila cruda del RPC: los campos del vehículo + el total de la consulta. */
 type QuoteVehicleRow = QuotePickerVehicle & { total_count: number }
