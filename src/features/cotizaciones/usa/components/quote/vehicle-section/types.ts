@@ -1,9 +1,6 @@
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
-import type {
-  QuotePickerVehicle,
-  SelectedLead,
-} from '@/features/cotizaciones/types'
-import type { ImportedPayload } from './copart-importer'
+import type { SelectedLead } from '@/features/cotizaciones/types'
+import type { ImportedPayload } from './vehicle-quick-find'
 
 export type { SelectedLead }
 
@@ -35,7 +32,7 @@ export interface VehicleSectionProps {
   onUnlinkVehicle: () => void
   onEditVehicle: () => void
   /** Abre el detalle del vehículo (drawer en desktop / maestro-detalle mobile). */
-  onOpenDetail: (vehicle: QuotePickerVehicle) => void
+  onOpenDetail: (vehicleId: string) => void
   /** Aviso "ya tiene cotización entregada" (se muestra dentro del modal). */
   deliveredWarning?: DeliveredWarning | null | undefined
 }

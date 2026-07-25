@@ -8,7 +8,7 @@ import {
 } from '@/features/vehiculos/actions/vehicle-crud'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { toQuoteInputs } from '../usa/utils'
-import type { ImportedPayload } from '../usa/components/quote/vehicle-section/copart-importer'
+import type { ImportedPayload } from '../usa/components/quote/vehicle-section/vehicle-quick-find'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type {
   LinkedVehicle,

@@ -1,0 +1,360 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  Car,
+  Check,
+  Download,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Search,
+} from 'lucide-react'
+import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
+import { lookupVehicleByLot } from '@/features/vehiculos/actions/vehicle-crud'
+import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
+import { normalizeCopartInput } from '@/features/cotizaciones/usa/utils/copart-input'
+import {
+  isAuctionUrl,
+  toCopartUrl,
+} from '@/features/cotizaciones/usa/utils/url'
+import type { LinkedVehicle } from '../../../types'
+
+const INPUT_DEBOUNCE_MS = 350
+
+export type ExistingVehicle = Pick<
+  LinkedVehicle,
+  'id' | 'lot' | 'name' | 'image_url'
+> & { id: string }
+
+export interface ImportedPayload {
+  lot: string
+  data: CopartScrapedData
+  sourceUrl?: string | undefined
+}
+
+/** ¿Lo pegado/tecleado parece un link o lote de Copart (en vez de texto de búsqueda)? */
+function looksLikeImportInput(input: string): boolean {
+  if (isAuctionUrl(input)) {
+    return true
+  }
+  const digits = input.replace(/[\s-]/g, '')
+  return digits.length > 0 && /^\d+$/.test(digits)
+}
+
+/**
+ * Campo único: fusiona el buscador de vehículos en BD con el importador de
+ * Copart. El modo se decide por el formato de lo tecleado/pegado
+ * (`looksLikeImportInput`):
+ *
+ * - Texto libre → busca en BD (con debounce, vía `onSearchQueryChange`, que
+ *   filtra `VehiclePickerList` en el componente padre).
+ * - Link/lote de Copart → comprueba PRIMERO en BD (`lookupVehicleByLot`,
+ *   obligatorio antes de scrapear, la API es cara):
+ *   - Si existe: se ofrece seleccionarlo directamente y además se refleja
+ *     como búsqueda (aparece resaltado en la lista de abajo si está "en
+ *     subasta").
+ *   - Si no existe: dos acciones explícitas — "Traer datos automáticamente"
+ *     (scraping) o "Crear manualmente" (`onOpenCreate`).
+ *
+ * Conserva 1:1 el resto de protecciones del antiguo `CopartImporter`:
+ * `useScrapingStore` (dedup en vuelo, caché por lote, cooldown, resiliencia
+ * al cierre del modal) y bloqueo de doble submit (`disabled={importing}`).
+ */
+export function VehicleQuickFind({
+  linkedVehicleId,
+  onImported,
+  onSelectExisting,
+  onSearchQueryChange,
+  onOpenCreate,
+}: {
+  /** Id del vehículo ya vinculado a la cotización, si hay uno. */
+  linkedVehicleId?: string | undefined
+  onImported: (payload: ImportedPayload) => void
+  onSelectExisting: (vehicle: ExistingVehicle) => void
+  onSearchQueryChange: (query: string) => void
+  onOpenCreate: () => void
+}) {
+  const byLot = useScrapingStore((s) => s.byLot)
+  const setCurrentLot = useScrapingStore((s) => s.setCurrentLot)
+  const importLot = useScrapingStore((s) => s.importLot)
+  // Restaura el lote en curso/resuelto al reabrir el modal (no relanza nada).
+  const [activeLot, setActiveLot] = useState<string | null>(
+    () => useScrapingStore.getState().currentLot,
+  )
+  const [importInput, setImportInput] = useState('')
+  const [importError, setImportError] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [existing, setExisting] = useState<ExistingVehicle | null>(null)
+  const [notFound, setNotFound] = useState(false)
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (debounce.current) {
+        clearTimeout(debounce.current)
+      }
+    }
+  }, [])
+
+  const mode = looksLikeImportInput(importInput) ? 'import' : 'search'
+  const lotState = activeLot ? byLot[activeLot] : undefined
+  const importing = lotState?.status === 'loading' || checking
+  const importedData = lotState?.status === 'done' ? lotState.data : null
+
+  // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear.
+  async function checkExisting(lot: string) {
+    setActiveLot(lot)
+    setCurrentLot(lot)
+    setChecking(true)
+    const { vehicle } = await lookupVehicleByLot(lot)
+    setChecking(false)
+    if (vehicle?.id) {
+      setExisting({ ...vehicle, id: vehicle.id })
+      setNotFound(false)
+      // También lo refleja como búsqueda: aparece en la lista si está "en subasta".
+      onSearchQueryChange(lot)
+    } else {
+      setExisting(null)
+      setNotFound(true)
+    }
+  }
+
+  function handleInputChange(value: string) {
+    setImportInput(value)
+    setImportError(null)
+    setExisting(null)
+    setNotFound(false)
+    if (debounce.current) {
+      clearTimeout(debounce.current)
+    }
+
+    if (!looksLikeImportInput(value)) {
+      onSearchQueryChange('')
+      debounce.current = setTimeout(
+        () => onSearchQueryChange(value),
+        INPUT_DEBOUNCE_MS,
+      )
+      return
+    }
+
+    onSearchQueryChange('')
+    debounce.current = setTimeout(() => {
+      const parsed = normalizeCopartInput(value)
+      if ('error' in parsed) {
+        setImportError(parsed.error)
+        return
+      }
+      checkExisting(parsed.lot)
+    }, INPUT_DEBOUNCE_MS)
+  }
+
+  async function handleScrape(force = false) {
+    const parsed = normalizeCopartInput(importInput)
+    if ('error' in parsed) {
+      setImportError(parsed.error)
+      return
+    }
+    setImportError(null)
+    setNotFound(false)
+    const targetLot = parsed.lot
+    setActiveLot(targetLot)
+    setCurrentLot(targetLot)
+    await importLot(targetLot, { force })
+  }
+
+  function clearImport() {
+    setActiveLot(null)
+    setCurrentLot(null)
+    setImportInput('')
+    setImportError(null)
+    setExisting(null)
+    setNotFound(false)
+    onSearchQueryChange('')
+  }
+
+  function confirmImported() {
+    if (!activeLot || !importedData) {
+      return
+    }
+    onImported({
+      lot: importedData.lot ?? activeLot,
+      data: importedData,
+      sourceUrl: toCopartUrl(activeLot),
+    })
+  }
+
+  return (
+    <>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          {mode === 'import' ? (
+            <Download
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--color-ink-faint)"
+            />
+          ) : (
+            <Search
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--color-ink-faint)"
+            />
+          )}
+          <input
+            type="text"
+            value={importInput}
+            onChange={(e) => handleInputChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || mode !== 'import') {
+                return
+              }
+              e.preventDefault()
+              if (debounce.current) {
+                clearTimeout(debounce.current)
+              }
+              const parsed = normalizeCopartInput(importInput)
+              if ('error' in parsed) {
+                setImportError(parsed.error)
+                return
+              }
+              if (notFound) {
+                handleScrape(false)
+              } else if (!existing) {
+                checkExisting(parsed.lot)
+              }
+            }}
+            placeholder="Link/lote de Copart o nombre del vehículo…"
+            className="input h-9 w-full pl-8 text-sm"
+          />
+          {checking && (
+            <Loader2
+              size={14}
+              className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-(--color-ink-faint)"
+            />
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onOpenCreate}
+          title="Crear vehículo manualmente"
+          aria-label="Crear vehículo manualmente"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-(--color-line) bg-(--color-surface) text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
+        >
+          <Plus size={16} />
+        </button>
+      </div>
+
+      {importError && (
+        <p className="flex items-center gap-1.5 text-xs text-(--color-rust)">
+          <AlertTriangle size={13} /> {importError}
+        </p>
+      )}
+
+      {/* Lote ya existente en la BD */}
+      {existing && (
+        <div className="flex items-center gap-3 rounded-md border border-amber-300/70 bg-amber-50 p-2.5 dark:border-amber-700/50 dark:bg-amber-900/20">
+          {existing.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={existing.image_url}
+              alt=""
+              className="h-11 w-14 shrink-0 rounded object-cover"
+            />
+          ) : (
+            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-3) text-(--color-ink-faint)">
+              <Car size={16} />
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{existing.name}</p>
+            <p className="text-xs text-(--color-ink-soft)">
+              Ya existe · Lote {existing.lot}
+            </p>
+          </div>
+          {existing.id === linkedVehicleId ? (
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-(--color-copper)/15 px-2.5 py-1 text-xs font-medium text-(--color-copper)">
+              Ya seleccionado
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onSelectExisting(existing)}
+              className="btn btn-copper btn-sm shrink-0"
+            >
+              Seleccionar
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleScrape(true)}
+            className="btn btn-ghost btn-sm shrink-0 gap-1"
+            title="Scrapear de nuevo aunque ya exista"
+          >
+            <RotateCcw size={13} /> Actualizar
+          </button>
+        </div>
+      )}
+
+      {/* Lote no encontrado: ofrecer las dos acciones */}
+      {notFound && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs">
+          <span className="min-w-0 flex-1 text-(--color-ink-soft)">
+            No está en la base todavía.
+          </span>
+          <button
+            type="button"
+            onClick={() => handleScrape(false)}
+            disabled={importing}
+            className="btn btn-copper btn-sm shrink-0 gap-1.5"
+          >
+            {importing ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Download size={14} />
+            )}
+            Traer datos automáticamente
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCreate}
+            className="btn btn-secondary btn-sm shrink-0 gap-1.5"
+          >
+            <Plus size={14} />
+            Crear manualmente
+          </button>
+        </div>
+      )}
+
+      {/* Error de scraping */}
+      {lotState?.status === 'error' && lotState.errorMessage && (
+        <p className="flex items-center gap-1.5 text-xs text-(--color-rust)">
+          <AlertTriangle size={13} /> {lotState.errorMessage}
+        </p>
+      )}
+
+      {/* Importado con éxito */}
+      {importedData && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-green-300/70 bg-green-50 p-2.5 text-xs text-green-700 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400">
+          <Check size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            Datos importados de Copart. Revísalos y confirma.
+          </span>
+          <button
+            type="button"
+            onClick={confirmImported}
+            className="btn btn-copper btn-sm shrink-0"
+          >
+            Revisar y confirmar
+          </button>
+          <button
+            type="button"
+            onClick={clearImport}
+            className="font-medium underline hover:no-underline"
+          >
+            Limpiar
+          </button>
+        </div>
+      )}
+    </>
+  )
+}

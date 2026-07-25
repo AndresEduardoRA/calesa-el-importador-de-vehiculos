@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
@@ -17,7 +16,6 @@ import type {
 import type { VehicleState } from '@/types/database'
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
 import { QuoteVehicleCard } from './quote-vehicle-card'
-import { LinkedVehicleCard } from './linked-vehicle-card'
 import type { DeliveredWarning } from './types'
 
 const ORDER_OPTIONS = [
@@ -26,16 +24,19 @@ const ORDER_OPTIONS = [
 ] as const
 
 /**
- * Lista navegable de vehículos "en subasta" para cotizar (tab Vehículos). Trae
- * datos server-side (`fetchQuoteVehicles`), con buscador integrado, orden
- * (cierre de subasta / última cotización) y paginación.
+ * Lista navegable de vehículos "en subasta" para cotizar (tab Vehículos), en
+ * su propia card con header/footer fijos: el orden y el vehículo vinculado
+ * viven en el header (fijo, siempre visibles), las filas scrollean en medio
+ * y la paginación queda fija en el footer.
  *
- * El vehículo vinculado (si hay uno) se fija SIEMPRE como primer ítem —
- * independiente de filtro/página— usando `LinkedVehicleCard` (info + editar/
- * desvincular + aviso "ya cotizado"), en vez de repetirse también como fila
- * resaltada de la lista (se excluye por `id` de las filas normales).
+ * El vehículo vinculado (si hay uno) se fija SIEMPRE en el header —
+ * independiente de filtro/página— con la misma `QuoteVehicleCard` que las
+ * filas (mismos datos, resaltado + editar/desvincular/aviso "ya cotizado"
+ * como única diferencia), en vez de repetirse también como fila de la lista
+ * (se excluye por `id` de las filas normales).
  */
 export function VehiclePickerList({
+  query,
   linkedVehicle,
   vehicleIncomplete,
   deliveredWarning,
@@ -44,17 +45,23 @@ export function VehiclePickerList({
   onSelect,
   onOpenDetail,
 }: {
+  query: string
   linkedVehicle: LinkedVehicle | null
   vehicleIncomplete?: boolean | undefined
   deliveredWarning?: DeliveredWarning | null | undefined
   onEditVehicle: () => void
   onUnlinkVehicle: () => void
   onSelect: (vehicle: QuotePickerVehicle) => void
-  onOpenDetail: (vehicle: QuotePickerVehicle) => void
+  onOpenDetail: (vehicleId: string) => void
 }) {
-  const [q, setQ] = useState('')
   const [orden, setOrden] = useState<QuoteVehicleOrder>('cotizacion')
   const [page, setPage] = useState(1)
+  // Un cambio de búsqueda (prop controlada por VehicleQuickFind) vuelve a página 1.
+  const [prevQuery, setPrevQuery] = useState(query)
+  if (query !== prevQuery) {
+    setPrevQuery(query)
+    setPage(1)
+  }
   const [rows, setRows] = useState<QuotePickerVehicle[]>([])
   const [total, setTotal] = useState(0)
   const [loaded, setLoaded] = useState(false)
@@ -82,7 +89,7 @@ export function VehiclePickerList({
 
   useEffect(() => {
     let active = true
-    fetchQuoteVehicles({ q, orden, page })
+    fetchQuoteVehicles({ q: query, orden, page })
       .then((res) => {
         if (!active) {
           return
@@ -101,75 +108,77 @@ export function VehiclePickerList({
     return () => {
       active = false
     }
-  }, [q, orden, page])
+  }, [query, orden, page])
 
   const totalPages = Math.max(1, Math.ceil(total / QUOTE_VEHICLES_PAGE_SIZE))
   const visibleRows = rows.filter((v) => v.id !== linkedVehicle?.id)
+  const linkedVehicleId = linkedVehicle?.id
 
   return (
-    <div className="space-y-3">
-      <ListSearch
-        value={q}
-        onChange={(v) => {
-          setQ(v)
-          setPage(1)
-        }}
-        placeholder="Buscar por nombre o lote…"
-      />
-      <SegmentedControl
-        size="sm"
-        ariaLabel="Ordenar vehículos"
-        options={ORDER_OPTIONS}
-        value={orden}
-        onChange={(v) => {
-          setOrden(v as QuoteVehicleOrder)
-          setPage(1)
-        }}
-      />
-
-      {linkedVehicle && (
-        <LinkedVehicleCard
-          linkedVehicle={linkedVehicle}
-          vehicleIncomplete={vehicleIncomplete}
-          scrapingStatus="idle"
-          onEditVehicle={onEditVehicle}
-          onUnlinkVehicle={onUnlinkVehicle}
-          deliveredWarning={deliveredWarning}
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-(--color-line) bg-(--color-surface)">
+      <div className="shrink-0 space-y-3 border-b border-(--color-line) p-3">
+        <SegmentedControl
+          size="sm"
+          ariaLabel="Ordenar vehículos"
+          options={ORDER_OPTIONS}
+          value={orden}
+          onChange={(v) => {
+            setOrden(v as QuoteVehicleOrder)
+            setPage(1)
+          }}
         />
-      )}
 
-      {!loaded ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
-          <Loader2 size={15} className="animate-spin" /> Cargando…
-        </div>
-      ) : error ? (
-        <p className="py-10 text-center text-sm text-(--color-rust)">
-          No se pudo cargar la lista.
-        </p>
-      ) : visibleRows.length === 0 ? (
-        <p className="py-10 text-center text-sm text-(--color-ink-faint)">
-          No hay vehículos en subasta{q ? ' que coincidan' : ''}.
-        </p>
-      ) : (
-        <div className="space-y-2.5">
-          {visibleRows.map((v) => (
-            <QuoteVehicleCard
-              key={v.id}
-              vehicle={v}
-              state={stateMap.get(v.current_state_id ?? '')}
-              isSelected={false}
-              onSelect={() => onSelect(v)}
-              onOpenDetail={() => onOpenDetail(v)}
-            />
-          ))}
-        </div>
-      )}
+        {linkedVehicle && (
+          <QuoteVehicleCard
+            vehicle={linkedVehicle}
+            selected
+            vehicleIncomplete={vehicleIncomplete}
+            deliveredWarning={deliveredWarning}
+            onSelect={() => {}}
+            onEditVehicle={onEditVehicle}
+            onUnlinkVehicle={onUnlinkVehicle}
+            onOpenDetail={
+              linkedVehicleId ? () => onOpenDetail(linkedVehicleId) : undefined
+            }
+          />
+        )}
+      </div>
 
-      <SimplePagination
-        page={page}
-        totalPages={totalPages}
-        onChange={setPage}
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {!loaded ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
+            <Loader2 size={15} className="animate-spin" /> Cargando…
+          </div>
+        ) : error ? (
+          <p className="py-10 text-center text-sm text-(--color-rust)">
+            No se pudo cargar la lista.
+          </p>
+        ) : visibleRows.length === 0 ? (
+          <p className="py-10 text-center text-sm text-(--color-ink-faint)">
+            No hay vehículos en subasta{query ? ' que coincidan' : ''}.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {visibleRows.map((v) => (
+              <QuoteVehicleCard
+                key={v.id}
+                vehicle={v}
+                state={stateMap.get(v.current_state_id ?? '')}
+                onSelect={() => onSelect(v)}
+                onOpenDetail={() => onOpenDetail(v.id)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0 border-t border-(--color-line) p-3">
+        <SimplePagination
+          page={page}
+          totalPages={totalPages}
+          onChange={setPage}
+        />
+      </div>
     </div>
   )
 }

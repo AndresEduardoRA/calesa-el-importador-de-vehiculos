@@ -1,8 +1,9 @@
 'use client'
 
+import { useState } from 'react'
 import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import type { VehicleSectionProps } from './types'
-import { CopartImporter } from './copart-importer'
+import { VehicleQuickFind } from './vehicle-quick-find'
 import { VehiclePickerList } from './vehicle-picker-list'
 
 /** Encabezado de sección dentro del modal de vehículo. */
@@ -19,13 +20,14 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
  * jerarquía fijos (de arriba a abajo):
  *
  * 1. Título de la cotización.
- * 2. Importar desde Copart (link/lote) o crear manualmente.
- * 3. Filtros de búsqueda + lista de vehículos en subasta.
- *
- * El vehículo vinculado, si existe, se fija como primer ítem de la lista
- * (dentro de `VehiclePickerList`) en vez de repetirse aquí: una sola
- * representación (info + editar/desvincular + aviso "ya cotizado"), sin
- * datos duplicados.
+ * 2. Campo único: pegar link/lote de Copart (importar, con todas sus
+ *    protecciones) o escribir texto libre (busca en la lista de abajo). El
+ *    botón "+" de crear manualmente vive a la derecha de este campo.
+ * 3. Lista de vehículos en subasta, en su propia card: el vehículo vinculado
+ *    (si existe) y el orden viven en el header fijo de esa card —en vez de
+ *    repetirse aparte, es la misma `QuoteVehicleCard` resaltada, sin datos
+ *    duplicados—, las filas scrollean en medio y no hay scroll estructural
+ *    del modal completo.
  */
 export function VehicleSection({
   title,
@@ -40,44 +42,46 @@ export function VehicleSection({
   onOpenDetail,
   deliveredWarning,
 }: VehicleSectionProps) {
+  const [query, setQuery] = useState('')
+
   return (
-    <div className="space-y-5">
-      <section>
+    <div className="flex h-full min-h-0 flex-col gap-5">
+      <section className="shrink-0">
         <SectionLabel>Título de la cotización</SectionLabel>
-        <QuoteTitleField
-          title={title}
-          onTitleChange={onTitleChange}
-          onCreate={onOpenCreate}
-          createTitle="Crear vehículo manualmente"
-        />
+        <QuoteTitleField title={title} onTitleChange={onTitleChange} />
       </section>
 
-      <section>
-        <SectionLabel>Importar desde Copart</SectionLabel>
-        <CopartImporter
-          onImported={onImported}
-          onSelectExisting={onSelectVehicle}
-        />
-      </section>
+      <section className="flex min-h-0 flex-1 flex-col">
+        <SectionLabel>Buscar o importar vehículo</SectionLabel>
+        <div className="shrink-0">
+          <VehicleQuickFind
+            linkedVehicleId={linkedVehicle?.id}
+            onImported={onImported}
+            onSelectExisting={onSelectVehicle}
+            onSearchQueryChange={setQuery}
+            onOpenCreate={onOpenCreate}
+          />
+        </div>
 
-      <section>
-        <SectionLabel>Vehículos en subasta</SectionLabel>
-        <VehiclePickerList
-          linkedVehicle={linkedVehicle}
-          vehicleIncomplete={vehicleIncomplete}
-          deliveredWarning={deliveredWarning}
-          onEditVehicle={onEditVehicle}
-          onUnlinkVehicle={onUnlinkVehicle}
-          onSelect={(v) =>
-            onSelectVehicle({
-              id: v.id,
-              lot: v.lot,
-              name: v.name,
-              image_url: v.image_url,
-            })
-          }
-          onOpenDetail={onOpenDetail}
-        />
+        <div className="mt-3 min-h-0 flex-1">
+          <VehiclePickerList
+            query={query}
+            linkedVehicle={linkedVehicle}
+            vehicleIncomplete={vehicleIncomplete}
+            deliveredWarning={deliveredWarning}
+            onEditVehicle={onEditVehicle}
+            onUnlinkVehicle={onUnlinkVehicle}
+            onSelect={(v) =>
+              onSelectVehicle({
+                id: v.id,
+                lot: v.lot,
+                name: v.name,
+                image_url: v.image_url,
+              })
+            }
+            onOpenDetail={onOpenDetail}
+          />
+        </div>
       </section>
     </div>
   )

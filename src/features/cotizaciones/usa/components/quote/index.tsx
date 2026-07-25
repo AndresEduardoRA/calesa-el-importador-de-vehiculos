@@ -56,6 +56,7 @@ import type {
   SelectedLead,
 } from '@/features/cotizaciones/types'
 import type { WizardUpdate } from '@/features/cotizaciones/usa/types'
+import { Drawer } from '@/components/ui/drawer'
 
 function buildWizardPreview(
   state: WizardState,
@@ -853,7 +854,7 @@ export function UsaQuote({
       <div className="mx-auto w-full space-y-4">{centerZone}</div>
 
       {/* ── Modales de datos ─────────────────────────────────────────────── */}
-      <Modal
+      <Drawer
         open={vehicleModalOpen}
         onClose={() => setVehicleModalOpen(false)}
         title="Vehículo"
@@ -880,9 +881,9 @@ export function UsaQuote({
               : null
           }
         />
-      </Modal>
+      </Drawer>
 
-      <Modal
+      <Drawer
         open={clientModalOpen}
         onClose={() => setClientModalOpen(false)}
         title="Cliente"
@@ -895,15 +896,15 @@ export function UsaQuote({
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}
         />
-      </Modal>
+      </Drawer>
 
-      <Modal
+      <Drawer
         open={invoiceModalOpen}
         onClose={() => setInvoiceModalOpen(false)}
         title="Invoice"
       >
         <InvoiceTab state={state} update={update} live={live} />
-      </Modal>
+      </Drawer>
 
       {/* ── Modales de ayuda ─────────────────────────────────────────────── */}
       <QuoteModals

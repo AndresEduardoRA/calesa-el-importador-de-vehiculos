@@ -7,10 +7,7 @@ import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
 import { VehicleQuickDrawerBody } from '@/features/vehiculos/components/vehicle-list/vehicle-quick-drawer'
 import { fetchVehicleFull } from '@/features/cotizaciones/queries/quote-detail.client'
 import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
-import type {
-  ExchangeMode,
-  QuotePickerVehicle,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 import { VehicleSection } from './index'
 import type { VehicleSectionProps } from './types'
@@ -33,10 +30,10 @@ export function VehicleTab({
     index: number
   } | null>(null)
 
-  async function openDetail(v: QuotePickerVehicle) {
+  async function openDetail(vehicleId: string) {
     setDetailOpen(true)
     setDetailVehicle(null)
-    const full = await fetchVehicleFull(v.id)
+    const full = await fetchVehicleFull(vehicleId)
     setDetailVehicle(full)
   }
 
