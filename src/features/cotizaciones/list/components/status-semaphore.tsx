@@ -17,7 +17,7 @@ export function StatusSemaphore({
     <span
       key={key}
       className="h-2.5 w-2.5 rounded-full transition-opacity"
-      style={{ background: color, opacity: active === key ? 1 : 0.2 }}
+      style={{ background: color, opacity: active === key ? 1 : 0.07 }}
     />
   )
   return (

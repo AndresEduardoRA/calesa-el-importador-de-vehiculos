@@ -3,24 +3,22 @@
 import Link from 'next/link'
 import { Copy, Heart, Loader2, Share2 } from 'lucide-react'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
-import { QuoteDownloadButton } from '@/features/share/components/quote-download-button'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
 import {
   buildChinaPrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
-import type { QuoteExportData } from '@/features/share/quote-export'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 
 /**
- * Acciones primarias del detalle: avalúo, compartir, cotizar de nuevo,
- * descargar y favorito. La moderación vive en su propia tab.
+ * Acciones del detalle: "Compartir" es la principal (la que más se usa al
+ * cerrar una cotización con el cliente); "Cotizar de nuevo" y "Descargar PDF"
+ * son secundarias. El favorito queda aparte, a la derecha. La moderación vive
+ * en su propia tab.
  */
 export function QuoteQuickDrawerFooter({
   quote,
   appraisal,
-  exportData,
   resolvedExchangeMode,
   hideShare,
   onShare,
@@ -33,7 +31,6 @@ export function QuoteQuickDrawerFooter({
 }: {
   quote: QuoteDetail
   appraisal: QuoteAppraisalData
-  exportData: QuoteExportData
   resolvedExchangeMode: ExchangeMode
   hideShare: boolean
   onShare: () => void
@@ -52,44 +49,44 @@ export function QuoteQuickDrawerFooter({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <QuoteAppraisalButton data={appraisal} />
+      <div className="flex flex-1 flex-wrap items-center gap-2">
+        {!hideShare && (
+          <button
+            type="button"
+            onClick={onShare}
+            className="btn btn-copper btn-md gap-1.5"
+          >
+            <Share2 size={16} /> Compartir
+          </button>
+        )}
 
-      {!hideShare && (
-        <button
-          type="button"
-          onClick={onShare}
-          className="btn btn-primary btn-sm gap-1"
-        >
-          <Share2 size={15} /> Compartir
-        </button>
-      )}
+        {onRequote ? (
+          <button
+            type="button"
+            onClick={() => onRequote(prefillParams)}
+            className="btn btn-secondary gap-1"
+          >
+            <Copy size={14} />
+          </button>
+        ) : (
+          <Link
+            href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
+            {...(onNavigate ? { onClick: onNavigate } : {})}
+            className="btn btn-secondary gap-1"
+          >
+            <Copy size={14} />
+          </Link>
+        )}
 
-      {onRequote ? (
-        <button
-          type="button"
-          onClick={() => onRequote(prefillParams)}
-          className="btn btn-secondary btn-sm gap-1"
-        >
-          <Copy size={15} /> Cotizar de nuevo
-        </button>
-      ) : (
-        <Link
-          href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
-          {...(onNavigate ? { onClick: onNavigate } : {})}
-          className="btn btn-secondary btn-sm gap-1"
-        >
-          <Copy size={15} /> Cotizar de nuevo
-        </Link>
-      )}
-
-      <QuoteDownloadButton data={exportData} template={QuoteExportCard} />
+        <QuoteAppraisalButton data={appraisal} />
+      </div>
 
       <button
         type="button"
         onClick={onToggleFavorite}
         disabled={favLoading}
         title={isFav ? 'Quitar de favoritos' : 'Agregar a favoritos'}
-        className={`btn btn-icon ml-auto gap-1 ${isFav ? 'text-(--color-rust)' : ''}`}
+        className={`btn btn-icon gap-1 ${isFav ? 'text-(--color-rust)' : ''}`}
       >
         {favLoading ? (
           <Loader2 size={15} className="animate-spin" />

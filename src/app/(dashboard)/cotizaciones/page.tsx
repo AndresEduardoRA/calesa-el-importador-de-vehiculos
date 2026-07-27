@@ -71,13 +71,12 @@ export default async function CotizacionesPage({
   })
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
-        kicker="Historial"
         title="Cotizaciones"
         subtitle={'Todas las cotizaciones del sistema.'}
         action={
-          <Link href="/cotizaciones/nuevo" className="btn btn-copper btn-sm">
+          <Link href="/cotizaciones/nuevo" className="btn btn-copper">
             <Plus size={15} /> Nueva cotización
           </Link>
         }

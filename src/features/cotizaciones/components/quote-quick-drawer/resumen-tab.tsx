@@ -1,13 +1,16 @@
 'use client'
 
 import { Card, Stat } from '@/components/ui/ui'
+import { AccordionSection } from '@/components/ui/accordion-section'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
 
 /**
- * Identificación del vehículo, cliente, tipos de cambio y totales. Es lo que
- * más se consulta al abrir una cotización, de ahí que sea la primera tab.
+ * Resumen + desglose en una sola vista, ordenados por lo que un asesor
+ * consulta primero: quién/qué es la cotización y su total, luego los tipos
+ * de cambio y la garantía, y por último el desglose línea a línea (colapsado
+ * por defecto — se consulta a veces, no en cada vistazo).
  */
 export function ResumenTab({
   appraisal,
@@ -27,19 +30,9 @@ export function ResumenTab({
   live: boolean
 }) {
   return (
-    <div className="space-y-3">
-      {/* ── Meta ── */}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-(--color-ink-soft)">
-        <StatusSemaphore status={status} reportsCount={reportsCount} />
-        <span>
-          {appraisal.kindLabel} · {appraisal.statusLabel} · creada{' '}
-          {relativeTime(createdAt)}
-        </span>
-      </div>
-
-      {/* ── Identificación ── */}
+    <div className="space-y-4">
+      {/* ── Identificación: vehículo, cliente y estado ── */}
       <Card className="p-4">
-        <h3 className="mb-3 font-semibold">Identificación</h3>
         <div className="flex flex-wrap gap-4">
           {appraisal.vehicle?.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -50,12 +43,22 @@ export function ResumenTab({
             />
           )}
           <div className="min-w-0 flex-1 space-y-1 text-sm">
-            {appraisal.vehicle ? (
-              <>
-                <p className="font-semibold">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusSemaphore status={status} reportsCount={reportsCount} />
+              {appraisal.vehicle ? (
+                <span className="font-semibold">
                   {appraisal.vehicle.name}
                   {appraisal.vehicle.year ? ` (${appraisal.vehicle.year})` : ''}
-                </p>
+                </span>
+              ) : (
+                <span className="text-(--color-ink-faint) italic">
+                  Sin vehículo vinculado
+                </span>
+              )}
+            </div>
+
+            {appraisal.vehicle && (
+              <>
                 <p className="text-(--color-ink-soft)">
                   Lote {appraisal.vehicle.lot || '—'} · VIN{' '}
                   {appraisal.vehicle.vin ?? '—'}
@@ -70,33 +73,21 @@ export function ResumenTab({
                     .join(' · ') || '—'}
                 </p>
               </>
-            ) : (
-              <p className="text-(--color-ink-faint) italic">
-                Sin vehículo vinculado.
-              </p>
             )}
+
             <p className="text-(--color-ink-soft)">
               Cliente: {appraisal.leadName ?? 'Sin cliente asignado'}
+            </p>
+
+            <p className="text-xs text-(--color-ink-faint)">
+              {appraisal.kindLabel} · {appraisal.statusLabel} · creada{' '}
+              {relativeTime(createdAt)}
             </p>
           </div>
         </div>
       </Card>
 
-      {/* ── Tipos de cambio ── */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Stat
-          label="Dólar oficial"
-          value={appraisal.officialDollar.toFixed(2)}
-          accent={showOfficial}
-        />
-        <Stat
-          label="Dólar paralelo"
-          value={appraisal.blueDollar.toFixed(2)}
-          accent={showBlue}
-        />
-      </div>
-
-      {/* ── Totales destacados ── */}
+      {/* ── Lo primero que se consulta: el total ── */}
       <div className="grid gap-3 sm:grid-cols-2">
         {showBlue && (
           <Stat
@@ -116,11 +107,22 @@ export function ResumenTab({
           />
         )}
         {appraisal.showBob && (
-          <Stat
-            label="Total en bolivianos"
-            value={fmtBob(appraisal.totalBob, live)}
-          />
+          <div className="col-span-2">
+            <Stat
+              label="Total en bolivianos"
+              value={fmtBob(appraisal.totalBob, live)}
+            />
+          </div>
         )}
+      </div>
+
+      {/* ── Secundario: tipos de cambio y garantía ── */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Stat
+          label="Dólar oficial"
+          value={appraisal.officialDollar.toFixed(2)}
+        />
+        <Stat label="Dólar paralelo" value={appraisal.blueDollar.toFixed(2)} />
       </div>
 
       {appraisal.showParticipationGuarantee &&
@@ -130,6 +132,34 @@ export function ResumenTab({
             value={fmtUsd(appraisal.participationGuarantee, live)}
           />
         )}
+
+      {/* ── Desglose línea a línea: se consulta a veces, no siempre ── */}
+      <div className="space-y-2">
+        {appraisal.sections.map((s) => (
+          <AccordionSection key={s.title} title={s.title}>
+            <div className="divide-y divide-(--color-line) text-sm">
+              {s.items.map((it) => (
+                <div
+                  key={it.label}
+                  className="flex items-center justify-between gap-2 py-1.5"
+                >
+                  <span className="min-w-0">
+                    {it.label}
+                    {it.hint && (
+                      <span className="ml-1.5 text-xs text-(--color-ink-faint)">
+                        ({it.hint})
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 font-medium tabular-nums">
+                    {fmtUsd(it.value, live)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </AccordionSection>
+        ))}
+      </div>
     </div>
   )
 }

@@ -128,10 +128,9 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn btn-copper btn-sm"
+        className="btn btn-secondary gap-1"
       >
-        <FileText size={15} />
-        Vista previa / Descargar PDF
+        <FileText size={14} />
       </button>
 
       <Modal

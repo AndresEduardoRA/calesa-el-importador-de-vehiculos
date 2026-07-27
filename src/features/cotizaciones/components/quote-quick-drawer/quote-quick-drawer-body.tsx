@@ -6,7 +6,6 @@ import {
   Info,
   MessageSquare,
   Paperclip,
-  Receipt,
   ShieldAlert,
 } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
@@ -33,7 +32,6 @@ import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import { ResumenTab } from './resumen-tab'
-import { DesgloseTab } from './desglose-tab'
 import { HistorialTab } from './historial-tab'
 import { AdjuntosTab } from './adjuntos-tab'
 import { ModeracionTab } from './moderacion-tab'
@@ -202,13 +200,6 @@ export function QuoteQuickDrawerBody({
       ),
     },
     {
-      key: 'desglose',
-      label: 'Desglose',
-      showLabel: false,
-      icon: <Receipt size={14} />,
-      content: <DesgloseTab sections={appraisal.sections} live={live} />,
-    },
-    {
       key: 'historial',
       label: 'Historial del vehículo',
       showLabel: false,
@@ -288,27 +279,36 @@ export function QuoteQuickDrawerBody({
 
   return (
     <>
-      <DetailTabs
-        key={quote.id}
-        tabs={tabs}
-        ariaLabel="Detalle de la cotización"
-      />
+      {/*
+        `min-h-full` + `flex-1` en el contenido hace que el footer quede pegado
+        al fondo cuando el contenido es corto, y `sticky bottom-0` lo mantiene
+        visible al hacer scroll cuando el contenido lo supera — el contenedor
+        que scrollea es el propio `Drawer` (`overflow-y-auto`), no este árbol.
+      */}
+      <div className="flex min-h-full flex-col">
+        <div className="flex-1">
+          <DetailTabs
+            key={quote.id}
+            tabs={tabs}
+            ariaLabel="Detalle de la cotización"
+          />
+        </div>
 
-      <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 border-t border-(--color-line) bg-(--color-surface) px-4 py-3">
-        <QuoteQuickDrawerFooter
-          quote={quote}
-          appraisal={appraisal}
-          exportData={exportData}
-          resolvedExchangeMode={resolvedExchangeMode}
-          hideShare={hideShare}
-          onShare={() => setShareOpen(true)}
-          {...(onRequote ? { onRequote } : {})}
-          {...(onNavigate ? { onNavigate } : {})}
-          isFav={isFav}
-          favCount={localFavCount}
-          favLoading={favLoading}
-          onToggleFavorite={handleToggleFavorite}
-        />
+        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-4 border-t border-(--color-line) bg-(--color-surface) px-4 py-3">
+          <QuoteQuickDrawerFooter
+            quote={quote}
+            appraisal={appraisal}
+            resolvedExchangeMode={resolvedExchangeMode}
+            hideShare={hideShare}
+            onShare={() => setShareOpen(true)}
+            {...(onRequote ? { onRequote } : {})}
+            {...(onNavigate ? { onNavigate } : {})}
+            isFav={isFav}
+            favCount={localFavCount}
+            favLoading={favLoading}
+            onToggleFavorite={handleToggleFavorite}
+          />
+        </div>
       </div>
 
       {!hideShare && (
