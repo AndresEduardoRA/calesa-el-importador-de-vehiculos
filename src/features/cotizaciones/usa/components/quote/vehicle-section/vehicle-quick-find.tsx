@@ -245,7 +245,7 @@ export function VehicleQuickFind({
       </div>
 
       {importError && (
-        <p className="flex items-center gap-1.5 text-xs text-(--color-rust)">
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-(--color-rust)">
           <AlertTriangle size={13} /> {importError}
         </p>
       )}
@@ -297,7 +297,7 @@ export function VehicleQuickFind({
 
       {/* Lote no encontrado: ofrecer las dos acciones */}
       {notFound && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs">
           <span className="min-w-0 flex-1 text-(--color-ink-soft)">
             No está en la base todavía.
           </span>
@@ -312,7 +312,7 @@ export function VehicleQuickFind({
             ) : (
               <Download size={14} />
             )}
-            Traer datos automáticamente
+            Importar datos
           </button>
           <button
             type="button"
@@ -334,7 +334,7 @@ export function VehicleQuickFind({
 
       {/* Importado con éxito */}
       {importedData && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-green-300/70 bg-green-50 p-2.5 text-xs text-green-700 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-300/70 bg-green-50 p-2.5 text-xs text-green-700 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400">
           <Check size={14} className="shrink-0" />
           <span className="min-w-0 flex-1">
             Datos importados de Copart. Revísalos y confirma.

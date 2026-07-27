@@ -1,10 +1,10 @@
 import { createClient } from '@/lib/supabase/client'
-import type { LeadSafe } from '@/types/database'
+import type { LeadSafe, LeadType } from '@/types/database'
 
 export const QUOTE_LEADS_PAGE_SIZE = 10
 
 export interface QuoteLeadsResult {
-  rows: Pick<LeadSafe, 'id' | 'full_name'>[]
+  rows: Pick<LeadSafe, 'id' | 'full_name' | 'type'>[]
   total: number
 }
 
@@ -19,9 +19,12 @@ export interface QuoteLeadsResult {
  */
 export async function fetchQuoteLeads({
   q,
+  tipo,
   page,
 }: {
   q?: string | undefined
+  /** Filtro por clasificación (lead/prospecto/cliente); vacío = todos. */
+  tipo?: LeadType | undefined
   page: number
 }): Promise<QuoteLeadsResult> {
   const supabase = await createClient()
@@ -35,16 +38,19 @@ export async function fetchQuoteLeads({
 
   let query = supabase
     .from('leads_safe')
-    .select('id, full_name', { count: 'exact' })
+    .select('id, full_name, type', { count: 'exact' })
     .order('full_name')
 
   if (trimmed) {
     query = query.ilike('full_name', `%${trimmed}%`)
   }
+  if (tipo) {
+    query = query.eq('type', tipo)
+  }
 
   const { data, count, error } = await query
     .range(from, to)
-    .returns<Pick<LeadSafe, 'id' | 'full_name'>[]>()
+    .returns<Pick<LeadSafe, 'id' | 'full_name' | 'type'>[]>()
 
   if (error) {
     throw new Error(`No se pudieron cargar los clientes: ${error.message}`)

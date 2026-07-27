@@ -7,12 +7,15 @@ import { toast } from 'sonner'
 import { ExternalLink, Loader2, Plus, UserRound, X } from 'lucide-react'
 import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Modal } from '@/components/ui/modal'
+import { LeadTypeBadge } from '@/components/ui/ui'
 import { LeadForm } from '@/features/leads/components/lead-form'
 import { createLead } from '@/features/leads/actions'
 import { LeadQuickDrawerBody } from '@/features/leads/components/lead-quick-drawer'
 import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
 import { QuotePickerRow } from '@/features/cotizaciones/components/quote-picker-row'
+import { QuotePickerListShell } from '@/features/cotizaciones/components/quote-picker-list-shell'
 import {
   fetchLeadFull,
   fetchLeadTags,
@@ -22,14 +25,26 @@ import {
   QUOTE_LEADS_PAGE_SIZE,
 } from '@/features/cotizaciones/queries/quote-leads.client'
 import type { SelectedLead } from '@/features/cotizaciones/types'
-import type { LeadSafe, LeadTag } from '@/types/database'
+import type { LeadSafe, LeadTag, LeadType } from '@/types/database'
+
+const TIPO_OPTIONS = [
+  { value: '', label: 'Todos' },
+  { value: 'lead', label: 'Lead' },
+  { value: 'prospect', label: 'Prospecto' },
+  { value: 'client', label: 'Cliente' },
+] as const
 
 /**
- * Tab de selección de cliente (compartido USA/China). Búsqueda + paginación
- * server-side sobre `leads_safe` (mismo patrón que `VehiclePickerList`/
- * `fetchQuoteVehicles`: no trae la tabla completa, pide la página que
- * corresponde en cada cambio de búsqueda/página). Tocar un lead abre su
- * detalle (drawer desktop / maestro-detalle mobile, reutilizando
+ * Tab de selección de cliente (compartido USA/China), en su propia card con
+ * header/footer fijos — mismo patrón que `VehiclePickerList`: el filtro por
+ * clasificación vive en el header (fijo, siempre visible), las filas
+ * scrollean en medio y la paginación queda fija en el footer, para que el
+ * modal que la contiene nunca necesite scroll estructural.
+ *
+ * Búsqueda + filtro + paginación son server-side sobre `leads_safe`
+ * (`fetchQuoteLeads`, mismo patrón que `fetchQuoteVehicles`: no trae la
+ * tabla completa, pide la página que corresponde en cada cambio). Tocar un
+ * lead abre su detalle (drawer desktop / maestro-detalle mobile, reutilizando
  * LeadQuickDrawerBody); la fila lo vincula a la cotización. Botón "+" para
  * crear lead (reutiliza LeadForm).
  */
@@ -46,6 +61,7 @@ export function QuoteClientTab({
 }) {
   const router = useRouter()
   const [query, setQuery] = useState('')
+  const [tipo, setTipo] = useState<LeadType | ''>('')
   const [page, setPage] = useState(1)
   const [createOpen, setCreateOpen] = useState(false)
   const [refreshToken, setRefreshToken] = useState(0)
@@ -54,7 +70,9 @@ export function QuoteClientTab({
   const [detailLead, setDetailLead] = useState<LeadSafe | null>(null)
   const [tags, setTags] = useState<LeadTag[]>([])
 
-  const [rows, setRows] = useState<Pick<LeadSafe, 'id' | 'full_name'>[]>([])
+  const [rows, setRows] = useState<
+    Pick<LeadSafe, 'id' | 'full_name' | 'type'>[]
+  >([])
   const [total, setTotal] = useState(0)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
@@ -73,7 +91,7 @@ export function QuoteClientTab({
 
   useEffect(() => {
     let active = true
-    fetchQuoteLeads({ q: query, page })
+    fetchQuoteLeads({ q: query, tipo: tipo || undefined, page })
       .then((res) => {
         if (!active) {
           return
@@ -92,7 +110,7 @@ export function QuoteClientTab({
     return () => {
       active = false
     }
-  }, [query, page, refreshToken])
+  }, [query, tipo, page, refreshToken])
 
   const isAdmin = currentUserRole === 'admin' || currentUserRole === 'owner'
 
@@ -136,8 +154,8 @@ export function QuoteClientTab({
   ) : undefined
 
   const list = (
-    <div className="space-y-3">
-      <div className="flex gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 gap-2">
         <div className="flex-1">
           <ListSearch
             value={query}
@@ -160,7 +178,7 @@ export function QuoteClientTab({
       </div>
 
       {selectedLead && (
-        <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm dark:border-green-800 dark:bg-green-900/20">
+        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm dark:border-green-800 dark:bg-green-900/20">
           <UserRound
             size={14}
             className="shrink-0 text-green-700 dark:text-green-400"
@@ -179,55 +197,76 @@ export function QuoteClientTab({
         </div>
       )}
 
-      {!loaded ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
-          <Loader2 size={15} className="animate-spin" /> Cargando…
-        </div>
-      ) : error ? (
-        <p className="py-10 text-center text-sm text-(--color-rust)">
-          No se pudo cargar la lista.
-        </p>
-      ) : rows.length === 0 ? (
-        <p className="px-1 py-6 text-center text-sm text-(--color-ink-faint)">
-          {query ? 'Sin coincidencias.' : 'No hay clientes.'}
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {rows.map((lead) => {
-            const active = selectedLead?.id === lead.id
-            return (
-              <QuotePickerRow
-                key={lead.id}
-                selected={active}
-                heightClassName="h-16"
-                selectedLabel="Elegido"
-                onSelect={() =>
-                  onSelect(
-                    active ? null : { id: lead.id, name: lead.full_name ?? '' },
-                  )
-                }
-                onOpenDetail={() => openDetail(lead.id)}
-                leading={
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-(--color-surface-2) text-(--color-ink-faint)">
-                    <UserRound size={16} />
-                  </div>
-                }
-                title={
-                  <h4 className="truncate text-sm font-medium">
-                    {lead.full_name ?? '—'}
-                  </h4>
-                }
-              />
-            )
-          })}
-        </div>
-      )}
-
-      <SimplePagination
-        page={page}
-        totalPages={totalPages}
-        onChange={setPage}
-      />
+      <QuotePickerListShell
+        header={
+          <SegmentedControl
+            size="sm"
+            ariaLabel="Filtrar por clasificación"
+            options={TIPO_OPTIONS}
+            value={tipo}
+            onChange={(v) => {
+              setTipo(v as LeadType | '')
+              setPage(1)
+            }}
+          />
+        }
+        footer={
+          <SimplePagination
+            page={page}
+            totalPages={totalPages}
+            onChange={setPage}
+          />
+        }
+      >
+        {!loaded ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
+            <Loader2 size={15} className="animate-spin" /> Cargando…
+          </div>
+        ) : error ? (
+          <p className="py-10 text-center text-sm text-(--color-rust)">
+            No se pudo cargar la lista.
+          </p>
+        ) : rows.length === 0 ? (
+          <p className="px-1 py-6 text-center text-sm text-(--color-ink-faint)">
+            {query || tipo ? 'Sin coincidencias.' : 'No hay clientes.'}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {rows.map((lead) => {
+              const active = selectedLead?.id === lead.id
+              return (
+                <QuotePickerRow
+                  key={lead.id}
+                  selected={active}
+                  heightClassName="h-16"
+                  selectedLabel="Elegido"
+                  onSelect={() =>
+                    onSelect(
+                      active
+                        ? null
+                        : { id: lead.id, name: lead.full_name ?? '' },
+                    )
+                  }
+                  onOpenDetail={() => openDetail(lead.id)}
+                  leading={
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-(--color-surface-2) text-(--color-ink-faint)">
+                      <UserRound size={16} />
+                    </div>
+                  }
+                  title={
+                    <>
+                      <h4 className="truncate text-sm font-medium">
+                        {lead.full_name ?? '—'}
+                      </h4>
+                      <LeadTypeBadge type={lead.type} />
+                    </>
+                  }
+                />
+              )
+            })}
+          </div>
+        )}
+      </QuotePickerListShell>
     </div>
   )
 

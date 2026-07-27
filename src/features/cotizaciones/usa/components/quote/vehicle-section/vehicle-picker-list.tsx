@@ -15,6 +15,7 @@ import type {
 } from '@/features/cotizaciones/types'
 import type { VehicleState } from '@/types/database'
 import type { LinkedVehicle } from '@/features/cotizaciones/usa/types'
+import { QuotePickerListShell } from '@/features/cotizaciones/components/quote-picker-list-shell'
 import { QuoteVehicleCard } from './quote-vehicle-card'
 import type { DeliveredWarning } from './types'
 
@@ -115,70 +116,71 @@ export function VehiclePickerList({
   const linkedVehicleId = linkedVehicle?.id
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-(--color-line) bg-(--color-surface)">
-      <div className="shrink-0 space-y-3 border-b border-(--color-line) p-3">
-        <SegmentedControl
-          size="sm"
-          ariaLabel="Ordenar vehículos"
-          options={ORDER_OPTIONS}
-          value={orden}
-          onChange={(v) => {
-            setOrden(v as QuoteVehicleOrder)
-            setPage(1)
-          }}
-        />
-
-        {linkedVehicle && (
-          <QuoteVehicleCard
-            vehicle={linkedVehicle}
-            selected
-            vehicleIncomplete={vehicleIncomplete}
-            deliveredWarning={deliveredWarning}
-            onSelect={() => {}}
-            onEditVehicle={onEditVehicle}
-            onUnlinkVehicle={onUnlinkVehicle}
-            onOpenDetail={
-              linkedVehicleId ? () => onOpenDetail(linkedVehicleId) : undefined
-            }
+    <QuotePickerListShell
+      header={
+        <>
+          <SegmentedControl
+            size="sm"
+            ariaLabel="Ordenar vehículos"
+            options={ORDER_OPTIONS}
+            value={orden}
+            onChange={(v) => {
+              setOrden(v as QuoteVehicleOrder)
+              setPage(1)
+            }}
           />
-        )}
-      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {!loaded ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
-            <Loader2 size={15} className="animate-spin" /> Cargando…
-          </div>
-        ) : error ? (
-          <p className="py-10 text-center text-sm text-(--color-rust)">
-            No se pudo cargar la lista.
-          </p>
-        ) : visibleRows.length === 0 ? (
-          <p className="py-10 text-center text-sm text-(--color-ink-faint)">
-            No hay vehículos en subasta{query ? ' que coincidan' : ''}.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {visibleRows.map((v) => (
-              <QuoteVehicleCard
-                key={v.id}
-                vehicle={v}
-                state={stateMap.get(v.current_state_id ?? '')}
-                onSelect={() => onSelect(v)}
-                onOpenDetail={() => onOpenDetail(v.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="shrink-0 border-t border-(--color-line) p-3">
+          {linkedVehicle && (
+            <QuoteVehicleCard
+              vehicle={linkedVehicle}
+              selected
+              vehicleIncomplete={vehicleIncomplete}
+              deliveredWarning={deliveredWarning}
+              onSelect={() => {}}
+              onEditVehicle={onEditVehicle}
+              onUnlinkVehicle={onUnlinkVehicle}
+              onOpenDetail={
+                linkedVehicleId
+                  ? () => onOpenDetail(linkedVehicleId)
+                  : undefined
+              }
+            />
+          )}
+        </>
+      }
+      footer={
         <SimplePagination
           page={page}
           totalPages={totalPages}
           onChange={setPage}
         />
-      </div>
-    </div>
+      }
+    >
+      {!loaded ? (
+        <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
+          <Loader2 size={15} className="animate-spin" /> Cargando…
+        </div>
+      ) : error ? (
+        <p className="py-10 text-center text-sm text-(--color-rust)">
+          No se pudo cargar la lista.
+        </p>
+      ) : visibleRows.length === 0 ? (
+        <p className="py-10 text-center text-sm text-(--color-ink-faint)">
+          No hay vehículos en subasta{query ? ' que coincidan' : ''}.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {visibleRows.map((v) => (
+            <QuoteVehicleCard
+              key={v.id}
+              vehicle={v}
+              state={stateMap.get(v.current_state_id ?? '')}
+              onSelect={() => onSelect(v)}
+              onOpenDetail={() => onOpenDetail(v.id)}
+            />
+          ))}
+        </div>
+      )}
+    </QuotePickerListShell>
   )
 }
