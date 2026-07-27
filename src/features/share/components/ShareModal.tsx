@@ -7,7 +7,7 @@ import { toPng } from 'html-to-image'
 import { Modal } from '@/components/ui/modal'
 import type { QuoteExportData } from '../quote-export'
 import type { ShareableQuote } from '../quote-share'
-import { type Network } from '../social'
+import { BRAND, type Network } from '../social'
 import {
   buildVehicleText,
   formatForNetwork,
@@ -296,7 +296,9 @@ export function ShareModal({
     if (!url) {
       try {
         await navigator.clipboard.writeText(text)
-        toast.success('Texto copiado. Pégalo en tu estado de WhatsApp.')
+        toast.success(
+          `Texto copiado. Pégalo en ${BRAND[activeSelection].label}.`,
+        )
       } catch {
         toast.error('No se pudo copiar el texto')
       }

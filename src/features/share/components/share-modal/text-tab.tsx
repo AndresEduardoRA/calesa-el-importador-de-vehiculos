@@ -12,7 +12,11 @@ import {
 } from 'lucide-react'
 import { BRAND, NETWORK_ORDER, AI_CHIPS, type Network } from '../../social'
 import { BrandGlyph } from '../brand-glyph'
-import { SHARE_ZONES, type ShareZoneKey } from '../../share'
+import {
+  SHARE_ZONES,
+  isClipboardOnlyNetwork,
+  type ShareZoneKey,
+} from '../../share'
 
 type ActiveSelection = Network | 'raw'
 
@@ -240,9 +244,10 @@ export function TextTab({
             disabled={generating || !text.trim()}
             className="btn btn-ghost btn-sm"
           >
-            {activeSelection === 'wa_status' ? (
+            {isClipboardOnlyNetwork(activeSelection as Network) ? (
               <>
-                <Copy size={14} /> Copiar para Estado
+                <Copy size={14} /> Copiar para{' '}
+                {BRAND[activeSelection as Network].label}
               </>
             ) : (
               <>

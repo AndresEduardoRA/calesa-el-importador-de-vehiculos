@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getCurrentProfile } from '@/features/auth/lib/auth'
 
 export const dynamic = 'force-dynamic'
+
+/** Topes de entrada: sin ellos la ruta es un LLM de propósito general gratis. */
+const MAX_TEXT = 8000
+const MAX_INSTRUCTION = 500
 
 /**
  * POST /api/share/rewrite
@@ -12,6 +17,15 @@ export const dynamic = 'force-dynamic'
  *   Response: { text: string }   |   { error: string }
  */
 export async function POST(req: NextRequest) {
+  // Auth primero: la key de DeepSeek la paga la empresa, no internet.
+  const profile = await getCurrentProfile()
+  if (!profile) {
+    return NextResponse.json({ error: 'No autenticado.' }, { status: 401 })
+  }
+  if (profile.is_blocked) {
+    return NextResponse.json({ error: 'Sin permisos.' }, { status: 403 })
+  }
+
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey) {
     return NextResponse.json(
@@ -41,6 +55,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Falta la instrucción.' },
       { status: 400 },
+    )
+  }
+  if (text.length > MAX_TEXT || instruction.length > MAX_INSTRUCTION) {
+    return NextResponse.json(
+      { error: 'El texto es demasiado largo.' },
+      {
+        status: 413,
+      },
     )
   }
 

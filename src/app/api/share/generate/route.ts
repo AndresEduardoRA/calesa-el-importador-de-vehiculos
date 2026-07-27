@@ -19,6 +19,9 @@ type Network = 'whatsapp' | 'wa_status' | 'facebook' | 'tiktok'
 // Ubicación física de la importadora (siempre se incluye en el copy).
 const LOCATION_URL = 'https://maps.app.goo.gl/K2Zb1uym7n2Pu9KY9'
 
+/** Tope del bloque de vehículo que se manda al modelo. */
+const MAX_VEHICLE = 8000
+
 // Estilo + presupuesto de tokens por red. max_tokens acotado = menos gasto.
 const NETWORK_SPEC: Record<
   Network,
@@ -59,6 +62,16 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  // ── Datos reales del asesor (perfil autenticado) ─────────────────────────
+  // Va antes del parse: un anónimo no debe hacernos gastar ni un ciclo.
+  const profile = await getCurrentProfile()
+  if (!profile) {
+    return NextResponse.json({ error: 'No autenticado.' }, { status: 401 })
+  }
+  if (profile.is_blocked) {
+    return NextResponse.json({ error: 'Sin permisos.' }, { status: 403 })
+  }
+
   let body: {
     network?: unknown
     vehicle?: unknown
@@ -81,6 +94,15 @@ export async function POST(req: NextRequest) {
     typeof body.referenceUrl === 'string' ? body.referenceUrl.trim() : ''
   const hasVehicle = vehicleRaw !== '' && vehicleRaw !== 'Sin vehículo'
 
+  // `max_tokens` acota la salida, no la entrada: sin este tope el prompt puede
+  // crecer sin límite y el coste con él.
+  if (vehicleRaw.length > MAX_VEHICLE) {
+    return NextResponse.json(
+      { error: 'Los datos del vehículo son demasiado largos.' },
+      { status: 413 },
+    )
+  }
+
   // El número de lote SOLO va en el mensaje directo de WhatsApp; en Facebook,
   // TikTok y Estado de WhatsApp no debe aparecer.
   const includeLot = network === 'whatsapp'
@@ -102,12 +124,6 @@ export async function POST(req: NextRequest) {
   const vehicleLabel = hasVehicle
     ? (vehicleRaw.split('\n')[0] ?? '').trim()
     : ''
-
-  // ── Datos reales del asesor (perfil autenticado) ─────────────────────────
-  const profile = await getCurrentProfile()
-  if (!profile) {
-    return NextResponse.json({ error: 'No autenticado.' }, { status: 401 })
-  }
 
   const firstName = profile.full_name.split(' ')[0] || profile.full_name
 

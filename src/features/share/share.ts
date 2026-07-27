@@ -155,8 +155,17 @@ export function formatForNetwork(base: string): { text: string } {
 }
 
 /**
- * URL de compartir por red. El Estado de WhatsApp no tiene intent web (se pega
- * manualmente en el estado), por eso devuelve `null` y el caller copia el texto.
+ * Redes sin intent web: no hay URL a la que abrir, el texto se copia y se pega
+ * a mano en la app. El Estado de WhatsApp no tiene intent, y TikTok solo permite
+ * publicar desde su app (no acepta un texto por URL).
+ */
+export function isClipboardOnlyNetwork(net: Network): boolean {
+  return net === 'wa_status' || net === 'tiktok'
+}
+
+/**
+ * URL de compartir por red, o `null` para las redes de solo portapapeles
+ * (ver `isClipboardOnlyNetwork`), donde el caller copia el texto.
  */
 export function buildShareUrl(
   net: Network,
@@ -173,6 +182,6 @@ export function buildShareUrl(
     case 'facebook':
       return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}`
     case 'tiktok':
-      return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`
+      return null
   }
 }
