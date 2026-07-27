@@ -31,7 +31,6 @@ export async function invalidateQuote(quoteId: string) {
     return { error: error.message }
   }
   revalidatePath('/cotizaciones')
-  revalidatePath(`/cotizaciones/${quoteId}`)
   return { ok: true }
 }
 
@@ -45,7 +44,6 @@ export async function reactivateQuote(quoteId: string) {
     return { error: error.message }
   }
   revalidatePath('/cotizaciones')
-  revalidatePath(`/cotizaciones/${quoteId}`)
   return { ok: true }
 }
 

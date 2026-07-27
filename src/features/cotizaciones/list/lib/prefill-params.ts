@@ -5,7 +5,7 @@ import type {
 import {
   snapNum,
   snapStr,
-} from '@/features/cotizaciones/list/components/quote-accordion/utils'
+} from '@/features/cotizaciones/list/components/quote-item/utils'
 
 /**
  * Construye los parámetros de "Cotizar de nuevo" para una cotización USA a

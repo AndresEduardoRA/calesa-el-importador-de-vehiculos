@@ -13,26 +13,28 @@ comparten la raíz.
 
 ```
 cotizaciones/
-├── types.ts                     # QuoteWithLinks (tipo transversal), ExchangeMode, SelectedLead, PriceType, ActionResult
+├── types.ts                     # QuoteWithLinks / QuoteDetail (tipos transversales), ExchangeMode, SelectedLead, ActionResult
 ├── constants.ts · depreciation.ts   # constantes de cálculo y tabla de depreciación
 ├── actions.ts                   # moderación/comentarios/favoritos (report, invalidate, deleteQuote, addQuoteComment…)
 ├── catalog-actions.ts           # CRUD del catálogo China (categorías, vehículos de catálogo, imágenes)
 ├── queries/                     # lecturas server-only + clientes realtime (.client.ts)
 │   ├── new-quote.ts             #   getNewQuoteData (settings + rutas + tax para el wizard)
-│   ├── quotes-list.ts           #   getQuotesList, getDefaultExchangeMode, getVehicleFilterInfo, favoritos
-│   ├── quote-detail.ts          #   getQuoteDetail, getQuoteAttachments, getQuoteDisplaySettings
+│   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
+│   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
 ├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
 ├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell)
+│   ├── quotes-list-client.tsx · quote-card.tsx   #   listado clicable
+│   ├── quote-quick-drawer/           #   detalle en drawer: cascarón + body (tabs) + footer + una tab por archivo
 │   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
 │   └── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
-├── list/                        # el listado y su acordeón
-│   ├── components/quote-accordion/   # un archivo por parte (summary, actions, comments, moderation, report-modal…)
+├── list/                        # piezas del ítem de cotización
+│   ├── components/quote-item/   # comentarios, modales de confirmar/reportar, utils del snapshot
 │   ├── components/status-semaphore.tsx
 │   ├── hooks/                   # use-quote-comments, use-quote-item-actions
 │   └── lib/                     # comment-tree.ts, prefill-params.ts
@@ -53,18 +55,24 @@ cotizaciones/
 
 ## Flujo de datos
 
-Tres rutas bajo `src/app/(dashboard)/cotizaciones/`, todas Server Components que
+Dos rutas bajo `src/app/(dashboard)/cotizaciones/`, ambas Server Components que
 delegan en `queries/` (nunca consultan Supabase directo):
 
 - **`page.tsx` (listado)**: `getQuotesList({...})` (paginado + filtros) +
-  `getUserFavoriteQuoteIds` + `getDefaultExchangeMode` +
-  `getVehicleFilterInfo`. Renderiza `QuoteAccordionItem` por fila.
+  `getUserFavoriteQuoteIds` + `getQuoteDisplaySettings` +
+  `getVehicleFilterInfo`. Baja todo a `QuotesListClient`, que renderiza una
+  `QuoteCard` por fila y **un solo** `QuoteQuickDrawer` fuera del map.
 - **`nuevo/page.tsx` (crear)**: `getNewQuoteData()` (settings del cotizador,
   rutas de transporte, referencia fiscal) + prefill desde `searchParams`; pasa
   todo a `NewQuoteSwitcher`, que elige el wizard `usa/` o `china/`.
-- **`[id]/page.tsx` (detalle)**: `getQuoteDetail(id)` + `getQuoteAttachments` +
-  `getQuoteDisplaySettings`; muestra desglose, semáforo de estado, moderación y
-  adjuntos.
+
+No hay ruta de detalle: el detalle es el drawer del listado
+(`components/quote-quick-drawer/`), con seis tabs — Resumen · Desglose ·
+Historial del vehículo · Comentarios · Adjuntos · Moderación. Abre sin fetch
+porque `getQuotesList` ya trae el `QuoteDetail` completo; solo los adjuntos y el
+historial se piden on-demand desde el browser (`*.client.ts`). El mismo _body_
+lo monta el modal «Última cotización entregada» del cotizador — nunca un
+`Drawer` dentro de un `Modal`.
 
 Cálculo: los wizards (`usa|china/components/quote/index.tsx`) mantienen el
 estado del formulario vía hooks (`use-quote-wizard`, `use-china-quote`) y
@@ -82,8 +90,10 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
   y el resultado exportable (`client-quote-result-image.tsx`).
 - **`usa/components/quote/vehicle-section/`** — búsqueda/scraping del vehículo
   de subasta (banner, feedback, retry countdown, `scraping-store`).
-- **`list/components/quote-accordion/`** — el acordeón del listado, partido por
-  responsabilidad (summary, actions, comments, moderation, report-modal).
+- **`components/quote-quick-drawer/`** — el detalle: cascarón `Drawer`, body con
+  las tabs y los modales, footer de acciones, y una tab por archivo.
+- **`list/components/quote-item/`** — piezas compartidas del ítem: hilo de
+  comentarios y modales de confirmar/reportar.
 - **`hooks/use-quote-wizard.ts` · `china/hooks/use-china-quote.ts`** — estado +
   derivados del cálculo de cada wizard.
 - **`queries/*`** — único punto de entrada de datos (server-only) + los
@@ -115,6 +125,8 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
   verse en la imagen compartible.
 - **Nuevo filtro del listado**: `queries/quotes-list.ts` (`getQuotesList`) +
   `FilterBar` en `page.tsx`.
+- **Nueva tab del detalle**: un archivo en `components/quote-quick-drawer/` +
+  su entrada en el array `tabs` de `quote-quick-drawer-body.tsx`.
 - **Nuevo tipo de impuesto/regla fiscal**: `constants.ts`/`depreciation.ts` +
   `lib/build-quote-*.ts`; las tablas de referencia fiscal se editan inline en
   `components/tax-modal.tsx` (ver abajo).
@@ -155,5 +167,6 @@ Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 sólo para admin/owner. Las actions siguen viviendo en `configuracion/actions/`.
 
 - **Nueva acción de moderación**: `actions.ts` +
-  `list/components/quote-accordion/quote-moderation-actions.tsx`.
+  `components/quote-quick-drawer/moderacion-tab.tsx` (el estado optimista vive
+  en `list/hooks/use-quote-item-actions.ts`).
 - **Catálogo China**: `catalog-actions.ts` + `china/components/quote/catalog-*`.

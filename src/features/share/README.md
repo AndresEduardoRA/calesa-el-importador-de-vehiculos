@@ -80,7 +80,7 @@ valores y los setters/handlers ya resueltos por props, sin estado propio
 ## Dependencias
 
 - Consumida por **`cotizaciones`** (9 archivos: `quote-attachments-section`,
-  `quote-accordion`, `client-quote-result-image` de USA y China,
+  `quote-quick-drawer`, `client-quote-result-image` de USA y China,
   `build-quote-*-export-data`, `lib/quote-appraisal.ts`) y por
   **`vehiculos`** (`vehicle-list/vehicles-list-client.tsx`) — ambas relaciones
   de solo lectura, no se tocaron.

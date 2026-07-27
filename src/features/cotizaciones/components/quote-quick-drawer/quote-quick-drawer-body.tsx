@@ -27,9 +27,9 @@ import {
   toggleQuoteFavorite,
 } from '@/features/cotizaciones/actions'
 import { useQuoteItemActions } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
-import { QuoteComments } from '@/features/cotizaciones/list/components/quote-accordion/quote-comments'
-import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quote-accordion/confirm-action-modal'
-import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-accordion/report-quote-modal'
+import { QuoteComments } from '@/features/cotizaciones/list/components/quote-item/quote-comments'
+import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quote-item/confirm-action-modal'
+import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-item/report-quote-modal'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import { ResumenTab } from './resumen-tab'

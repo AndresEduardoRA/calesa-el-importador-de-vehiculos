@@ -4,7 +4,7 @@ import type {
   QuoteLineItem,
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
-import { snapNum } from '../../list/components/quote-accordion/utils'
+import { snapNum } from '../../list/components/quote-item/utils'
 
 /**
  * Convierte un `china_snapshot` (jsonb) al formato de `QuoteExportCard`.

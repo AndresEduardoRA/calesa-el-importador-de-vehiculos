@@ -18,9 +18,9 @@ type ToggleFavorite = (quoteId: string) => Promise<{
 }>
 
 /**
- * State machine optimista del ítem del listado: estado (activa/inválida/
+ * State machine optimista de una cotización: estado (activa/inválida/
  * eliminada), favorito, reporte y confirmaciones. La presentación vive en
- * `QuoteAccordionItem` y sus modales.
+ * `QuoteQuickDrawerBody` y sus modales.
  */
 export function useQuoteItemActions({
   quote,
