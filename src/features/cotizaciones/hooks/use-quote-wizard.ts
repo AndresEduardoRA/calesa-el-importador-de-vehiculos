@@ -2,10 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import { saveQuote } from '@/features/cotizaciones/usa/actions/quotes'
-import {
-  createVehicleFromForm,
-  fetchVehicleById,
-} from '@/features/vehiculos/actions/vehicle-crud'
+import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { toQuoteInputs } from '../usa/utils'
 import type { ImportedPayload } from '../usa/components/quote/vehicle-section/vehicle-quick-find'
@@ -22,7 +19,7 @@ import type {
  * El scraping desde Copart (pegar URL/lote e importar) vive ahora en el modal
  * de crear vehículo (`ScrapedVehicleModal`) sobre `useScrapingStore`. Este hook
  * solo maneja: vincular un vehículo elegido en la lista, y los modales de crear
- * (alta diferida) / editar el vehículo vinculado.
+ * (persiste en la BD al guardar el modal) / editar el vehículo vinculado.
  */
 
 export function useVehicleSearch({
@@ -70,15 +67,7 @@ export function useVehicleSearch({
   }, [update])
 
   const handleEditVehicle = useCallback(async () => {
-    if (!state.linkedVehicle) {
-      return
-    }
-    if (!state.linkedVehicle.id) {
-      // Vehículo pendiente (aún sin id) — edita sobre sus campos guardados.
-      setEditDefaults(
-        (state.linkedVehicle.pendingFields ?? {}) as VehicleFormDefaults,
-      )
-      setShowEditModal(true)
+    if (!state.linkedVehicle?.id) {
       return
     }
     const res = await fetchVehicleById(state.linkedVehicle.id)
@@ -164,31 +153,7 @@ export function useQuoteSave(
     setSaving(true)
     setSaveError(null)
 
-    let vehicleId = state.linkedVehicle?.id ?? null
-
-    // Si el vehículo es pendiente (no tiene id aún), crearlo ahora.
-    if (
-      state.linkedVehicle &&
-      !vehicleId &&
-      state.linkedVehicle.pendingFields
-    ) {
-      const fd = new FormData()
-      for (const [k, v] of Object.entries(state.linkedVehicle.pendingFields)) {
-        if (v) {
-          fd.append(k, v)
-        }
-      }
-      const res = await createVehicleFromForm(
-        fd,
-        state.linkedVehicle.pendingSourceUrl,
-      )
-      if (res.error || !res.id) {
-        setSaveError(res.error ?? 'Error al crear el vehículo.')
-        setSaving(false)
-        return
-      }
-      vehicleId = res.id
-    }
+    const vehicleId = state.linkedVehicle?.id ?? null
 
     const referenceUrl =
       !state.linkedVehicle && state.lotOrUrl.includes('://')

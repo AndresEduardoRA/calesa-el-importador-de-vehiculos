@@ -100,8 +100,20 @@ export function VehicleQuickFind({
 
   const mode = looksLikeImportInput(importInput) ? 'import' : 'search'
   const lotState = activeLot ? byLot[activeLot] : undefined
-  const importing = lotState?.status === 'loading' || checking
+  const scraping = lotState?.status === 'loading'
+  const importing = scraping || checking
   const importedData = lotState?.status === 'done' ? lotState.data : null
+
+  // Tras vincular un vehículo (creado o ya existente), deja el campo de
+  // importación listo para el siguiente en vez de mostrar el estado previo.
+  const prevLinkedVehicleId = useRef(linkedVehicleId)
+  useEffect(() => {
+    if (linkedVehicleId && linkedVehicleId !== prevLinkedVehicleId.current) {
+      clearImport()
+    }
+    prevLinkedVehicleId.current = linkedVehicleId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedVehicleId])
 
   // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear.
   async function checkExisting(lot: string) {
@@ -322,6 +334,17 @@ export function VehicleQuickFind({
             <Plus size={14} />
             Crear manualmente
           </button>
+        </div>
+      )}
+
+      {/* Scraping en curso: feedback visual mientras trae los datos de Copart */}
+      {scraping && (
+        <div className="mt-3 flex items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs text-(--color-ink-soft)">
+          <Loader2
+            size={14}
+            className="shrink-0 animate-spin text-(--color-copper)"
+          />
+          Trayendo datos de Copart…
         </div>
       )}
 

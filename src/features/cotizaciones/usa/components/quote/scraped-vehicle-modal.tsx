@@ -3,7 +3,10 @@
 import { useRef, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
-import { updateVehicleFromForm } from '@/features/vehiculos/actions/vehicle-crud'
+import {
+  createVehicleFromForm,
+  updateVehicleFromForm,
+} from '@/features/vehiculos/actions/vehicle-crud'
 import {
   VehicleFormCards,
   type VehicleFormDefaults,
@@ -130,9 +133,10 @@ export function ScrapedVehicleModal({
 
     const imageUrl = (fd.get('image_url') as string) || null
 
+    setSaving(true)
+    setError(null)
+
     if (isEdit) {
-      setSaving(true)
-      setError(null)
       const res = await updateVehicleFromForm(vehicleId!, fd)
       setSaving(false)
       if (res.error) {
@@ -146,19 +150,17 @@ export function ScrapedVehicleModal({
         image_url: imageUrl,
       })
     } else {
-      // Deferred: no DB write yet — caller saves on "Guardar cotización".
-      const pendingFields: Record<string, string> = {}
-      for (const [key, value] of fd.entries()) {
-        if (typeof value === 'string') {
-          pendingFields[key] = value
-        }
+      const res = await createVehicleFromForm(fd, sourceUrl)
+      setSaving(false)
+      if (res.error || !res.id) {
+        setError(res.error ?? 'Error al crear el vehículo.')
+        return
       }
       onSave({
+        id: res.id,
         lot: lotVal,
         name: nameVal,
         image_url: imageUrl,
-        pendingFields,
-        ...(sourceUrl ? { pendingSourceUrl: sourceUrl } : {}),
       })
     }
   }

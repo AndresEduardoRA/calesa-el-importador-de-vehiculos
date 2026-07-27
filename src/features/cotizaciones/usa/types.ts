@@ -7,11 +7,7 @@ export interface LinkedVehicle extends Pick<
   Vehicle,
   'lot' | 'name' | 'image_url'
 > {
-  /** Ausente mientras el vehículo escrapeado todavía no se guardó en la BD. */
   id?: Vehicle['id']
-  /** FormData fields serialised as strings — vehicle not yet saved to DB. */
-  pendingFields?: Record<string, string>
-  pendingSourceUrl?: string | undefined
   vehicleIncomplete?: boolean | undefined
 }
 
