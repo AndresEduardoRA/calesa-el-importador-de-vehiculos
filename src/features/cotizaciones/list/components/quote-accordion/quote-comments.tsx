@@ -28,18 +28,14 @@ export function QuoteComments({
   const hasMore = visibleCount < tree.length
 
   return (
-    <div className="space-y-3 border-t border-(--color-line) p-4">
-      <h4 className="text-sm font-semibold text-(--color-ink-soft)">
-        Comentarios
-      </h4>
-
+    <div className="space-y-3">
       {loading ? (
         <Loader2 size={16} className="animate-spin text-(--color-ink-faint)" />
       ) : tree.length === 0 ? (
         <p className="text-xs text-(--color-ink-faint)">Sin comentarios aún.</p>
       ) : (
         <div className="space-y-2">
-          <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+          <div className="space-y-2">
             {visibleTree.map((node) => (
               <CommentItem
                 key={node.id}

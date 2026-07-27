@@ -1,0 +1,347 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import {
+  History,
+  Info,
+  MessageSquare,
+  Paperclip,
+  Receipt,
+  ShieldAlert,
+} from 'lucide-react'
+import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
+import { useLive } from '@/features/live/components/live-provider'
+import { ShareModal } from '@/features/share/components/ShareModal'
+import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import {
+  buildAppraisalData,
+  buildChinaAppraisalData,
+} from '@/features/cotizaciones/lib/quote-appraisal'
+import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
+import {
+  deleteQuote,
+  invalidateQuote,
+  reactivateQuote,
+  reportQuote,
+  toggleQuoteFavorite,
+} from '@/features/cotizaciones/actions'
+import { useQuoteItemActions } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
+import { QuoteComments } from '@/features/cotizaciones/list/components/quote-accordion/quote-comments'
+import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quote-accordion/confirm-action-modal'
+import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-accordion/report-quote-modal'
+import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import { ResumenTab } from './resumen-tab'
+import { DesgloseTab } from './desglose-tab'
+import { HistorialTab } from './historial-tab'
+import { AdjuntosTab } from './adjuntos-tab'
+import { ModeracionTab } from './moderacion-tab'
+import { QuoteQuickDrawerFooter } from './quote-quick-drawer-footer'
+
+export interface QuoteQuickDrawerBodyProps {
+  quote: QuoteDetail
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  /** Fallback cuando la cotización no trae `exchange_mode` propio (las antiguas). */
+  exchangeMode?: ExchangeMode | undefined
+  /** Fallback cuando la cotización no trae `show_bob` propio. */
+  showBob?: boolean | undefined
+  /** Usuario actual (asesor) — se usa como "Asesor" al compartir, no el creador. */
+  advisor?: { name: string | null; phone: string | null } | null | undefined
+  initialIsFav?: boolean | undefined
+  /** Oculta "Compartir" y su modal (p. ej. previsualización en el wizard). */
+  hideShare?: boolean | undefined
+  /** Rellena el cotizador in-place en vez de navegar a `/cotizaciones/nuevo`. */
+  onRequote?: ((params: URLSearchParams) => void) | undefined
+  /** La cotización se eliminó — el contenedor debe cerrar el detalle. */
+  onDeleted?: (() => void) | undefined
+  /** Cierra el detalle al navegar fuera desde el footer. */
+  onNavigate?: (() => void) | undefined
+}
+
+/**
+ * Cuerpo del detalle de cotización (tabs + footer de acciones), sin el cascarón
+ * `Drawer`. Lo usa `QuoteQuickDrawer` (listado) y el modal del cotizador — que
+ * lo monta tal cual, para no anidar un drawer dentro de un modal.
+ *
+ * El footer va `sticky` al final del contenido en vez de usar la prop `footer`
+ * del `Drawer`: así las dos superficies comparten el mismo árbol y el appraisal
+ * se calcula una sola vez.
+ */
+export function QuoteQuickDrawerBody({
+  quote,
+  currentUserId,
+  currentUserRole,
+  exchangeMode,
+  showBob,
+  advisor,
+  initialIsFav,
+  hideShare = false,
+  onRequote,
+  onDeleted,
+  onNavigate,
+}: QuoteQuickDrawerBodyProps) {
+  const live = useLive()
+  const [shareOpen, setShareOpen] = useState(false)
+  const [attachments, setAttachments] = useState<QuoteAppraisalAttachment[]>([])
+  const [attachmentsLoaded, setAttachmentsLoaded] = useState(false)
+  const [attachmentsNonce, setAttachmentsNonce] = useState(0)
+
+  const {
+    reporting,
+    setReporting,
+    reportReason,
+    setReportReason,
+    reportSaving,
+    confirming,
+    setConfirming,
+    actionSaving,
+    localStatus,
+    isDeleted,
+    localFavCount,
+    isFav,
+    favLoading,
+    handleConfirm,
+    handleToggleFavorite,
+    openConfirm,
+    handleReport,
+  } = useQuoteItemActions({
+    quote,
+    initialIsFav,
+    onReport: reportQuote,
+    onInvalidate: invalidateQuote,
+    onReactivate: reactivateQuote,
+    onDelete: deleteQuote,
+    onToggleFavorite: toggleQuoteFavorite,
+  })
+
+  useEffect(() => {
+    let canceled = false
+    fetchQuoteAttachments(quote.id).then((rows) => {
+      if (!canceled) {
+        setAttachments(rows)
+        setAttachmentsLoaded(true)
+      }
+    })
+    return () => {
+      canceled = true
+    }
+  }, [quote.id, attachmentsNonce])
+
+  // El contenedor cierra el detalle cuando la cotización deja de existir.
+  useEffect(() => {
+    if (isDeleted && onDeleted) {
+      onDeleted()
+    }
+  }, [isDeleted, onDeleted])
+
+  const reloadAttachments = useCallback(() => {
+    setAttachmentsLoaded(false)
+    setAttachmentsNonce((n) => n + 1)
+  }, [])
+
+  // La cotización manda; las props solo cubren las que no tienen valor propio.
+  const resolvedExchangeMode = quote.exchange_mode ?? exchangeMode ?? 'both'
+  const resolvedShowBob = quote.show_bob ?? showBob ?? true
+  const isChina = quote.import_source === 'china'
+
+  const appraisal = isChina
+    ? buildChinaAppraisalData(quote, {
+        exchangeMode: resolvedExchangeMode,
+        showBob: resolvedShowBob,
+        attachments,
+      })
+    : buildAppraisalData(quote, {
+        exchangeMode: resolvedExchangeMode,
+        showBob: resolvedShowBob,
+        attachments,
+      })
+
+  const showBlue =
+    resolvedExchangeMode === 'blue' ||
+    resolvedExchangeMode === 'both' ||
+    isChina
+  const showOfficial =
+    !isChina &&
+    (resolvedExchangeMode === 'official' || resolvedExchangeMode === 'both')
+
+  const exportData = buildAccordionExportData(quote, {
+    resolvedExchangeMode,
+    advisorName: advisor?.name,
+    live,
+  })
+
+  const isAdminOrOwner =
+    currentUserRole === 'owner' || currentUserRole === 'admin'
+  const canDelete = currentUserId === quote.created_by || isAdminOrOwner
+  const canReport = !!currentUserId && currentUserId !== quote.created_by
+  const showModeration =
+    (quote.reports_count ?? 0) > 0 ||
+    localStatus === 'invalid' ||
+    isAdminOrOwner
+
+  const titleText = quote.title ?? quote.vehicle?.name
+
+  const tabs: DetailTabItem[] = [
+    {
+      key: 'resumen',
+      label: 'Resumen',
+      showLabel: false,
+      icon: <Info size={14} />,
+      content: (
+        <ResumenTab
+          appraisal={appraisal}
+          status={localStatus}
+          reportsCount={quote.reports_count}
+          createdAt={quote.created_at}
+          showBlue={showBlue}
+          showOfficial={showOfficial}
+          live={live}
+        />
+      ),
+    },
+    {
+      key: 'desglose',
+      label: 'Desglose',
+      showLabel: false,
+      icon: <Receipt size={14} />,
+      content: <DesgloseTab sections={appraisal.sections} live={live} />,
+    },
+    {
+      key: 'historial',
+      label: 'Historial del vehículo',
+      showLabel: false,
+      icon: <History size={14} />,
+      content: (
+        <HistorialTab
+          vehicleId={quote.vehicle?.id ?? null}
+          vehicleName={quote.vehicle?.name ?? null}
+          quoteId={quote.id}
+          live={live}
+        />
+      ),
+    },
+    ...(currentUserId && !live
+      ? [
+          {
+            key: 'comentarios',
+            label: 'Comentarios',
+            showLabel: false,
+            icon: <MessageSquare size={14} />,
+            content: (
+              <QuoteComments
+                quoteId={quote.id}
+                currentUserId={currentUserId}
+                currentUserRole={currentUserRole}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'adjuntos',
+      label: 'Adjuntos',
+      showLabel: false,
+      icon: <Paperclip size={14} />,
+      ...(attachmentsLoaded && attachments.length > 0
+        ? { count: attachments.length }
+        : {}),
+      content: (
+        <AdjuntosTab
+          quoteId={quote.id}
+          attachments={attachments}
+          loaded={attachmentsLoaded}
+          canManage={isAdminOrOwner || currentUserId === quote.created_by}
+          onChanged={reloadAttachments}
+        />
+      ),
+    },
+    ...(showModeration
+      ? [
+          {
+            key: 'moderacion',
+            label: 'Moderación',
+            showLabel: false,
+            icon: <ShieldAlert size={14} />,
+            content: (
+              <ModeracionTab
+                status={localStatus}
+                reportsCount={quote.reports_count ?? 0}
+                reportReason={quote.report_reason}
+                reportedAtLabel={appraisal.reportedAtLabel}
+                reporterName={quote.reporter?.full_name ?? null}
+                canReport={canReport}
+                canManage={isAdminOrOwner}
+                canDelete={canDelete}
+                onOpenReport={() => {
+                  setReporting(true)
+                  setConfirming(null)
+                }}
+                onConfirm={openConfirm}
+              />
+            ),
+          },
+        ]
+      : []),
+  ]
+
+  return (
+    <>
+      <DetailTabs
+        key={quote.id}
+        tabs={tabs}
+        ariaLabel="Detalle de la cotización"
+      />
+
+      <div className="sticky bottom-0 -mx-4 -mb-4 mt-4 border-t border-(--color-line) bg-(--color-surface) px-4 py-3">
+        <QuoteQuickDrawerFooter
+          quote={quote}
+          appraisal={appraisal}
+          exportData={exportData}
+          resolvedExchangeMode={resolvedExchangeMode}
+          hideShare={hideShare}
+          onShare={() => setShareOpen(true)}
+          {...(onRequote ? { onRequote } : {})}
+          {...(onNavigate ? { onNavigate } : {})}
+          isFav={isFav}
+          favCount={localFavCount}
+          favLoading={favLoading}
+          onToggleFavorite={handleToggleFavorite}
+        />
+      </div>
+
+      {!hideShare && (
+        <ShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          quote={quote}
+          exportData={exportData}
+          exportTemplate={QuoteExportCard}
+          shareTitle={titleText ?? 'Cotización'}
+          titleText={titleText}
+          advisor={advisor}
+        />
+      )}
+
+      <ConfirmActionModal
+        confirming={confirming}
+        onClose={() => setConfirming(null)}
+        onConfirm={handleConfirm}
+        saving={actionSaving}
+      />
+
+      <ReportQuoteModal
+        open={reporting}
+        onClose={() => {
+          setReporting(false)
+          setReportReason('')
+        }}
+        reason={reportReason}
+        onReasonChange={setReportReason}
+        onConfirm={handleReport}
+        saving={reportSaving}
+      />
+    </>
+  )
+}

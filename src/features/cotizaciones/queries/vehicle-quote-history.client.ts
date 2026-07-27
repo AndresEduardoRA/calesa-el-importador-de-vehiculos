@@ -3,7 +3,11 @@ import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 export const VEHICLE_QUOTE_HISTORY_PAGE_SIZE = 10
 
-/** Fila de la tab "Historial": solo lo que pinta su card, no la cotización entera. */
+/**
+ * Fila de la tab "Historial". Lleva lo justo para la card del listado **y** para
+ * el mini-desglose del maestro-detalle (comparar dos cotizaciones del mismo
+ * vehículo) — no la cotización entera.
+ */
 export interface VehicleQuoteHistoryItem {
   id: string
   created_at: string
@@ -12,6 +16,14 @@ export interface VehicleQuoteHistoryItem {
   kind: string
   import_source: string | null
   exchange_mode: ExchangeMode | null
+  show_bob: boolean | null
+  blue_dollar: number
+  official_dollar: number
+  auction: number
+  fob_or_msrp: number
+  computed_cif: number | null
+  computed_tax_total: number | null
+  computed_policy: number | null
   computed_total_usd: number | null
   computed_total_usd_blue: number | null
   computed_total_bob: number | null
@@ -25,7 +37,9 @@ export interface VehicleQuoteHistoryResult {
 }
 
 const SELECT = [
-  'id, created_at, title, status, kind, import_source, exchange_mode',
+  'id, created_at, title, status, kind, import_source, exchange_mode, show_bob',
+  'blue_dollar, official_dollar, auction, fob_or_msrp',
+  'computed_cif, computed_tax_total, computed_policy',
   'computed_total_usd, computed_total_usd_blue, computed_total_bob',
   'creator:profiles!quotes_created_by_fkey(full_name)',
   'lead:leads_safe(full_name)',

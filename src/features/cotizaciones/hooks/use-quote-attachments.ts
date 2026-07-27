@@ -13,8 +13,14 @@ import {
  * Subida y borrado de adjuntos de una cotización. Las queries (storage + tabla)
  * viven en `queries/quote-attachments.client`; la presentación en
  * `QuoteAttachmentsSection`.
+ *
+ * `onChanged` lo usa el drawer, cuya lista de adjuntos viene de un fetch cliente
+ * y no la refresca `router.refresh()`.
  */
-export function useQuoteAttachments(quoteId: string) {
+export function useQuoteAttachments(
+  quoteId: string,
+  onChanged?: (() => void) | undefined,
+) {
   const router = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
   const [kind, setKind] = useState<'invoice' | 'other'>('invoice')
@@ -34,7 +40,11 @@ export function useQuoteAttachments(quoteId: string) {
     if (fileRef.current) {
       fileRef.current.value = ''
     }
-    router.refresh()
+    if (onChanged) {
+      onChanged()
+    } else {
+      router.refresh()
+    }
   }
 
   async function handleDelete(id: string, storagePath: string) {
@@ -49,7 +59,11 @@ export function useQuoteAttachments(quoteId: string) {
       return
     }
     toast.success('Adjunto eliminado')
-    router.refresh()
+    if (onChanged) {
+      onChanged()
+    } else {
+      router.refresh()
+    }
   }
 
   return {

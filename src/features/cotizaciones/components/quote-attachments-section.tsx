@@ -10,10 +10,13 @@ export function QuoteAttachmentsSection({
   quoteId,
   attachments,
   canManage,
+  onChanged,
 }: {
   quoteId: string
   attachments: QuoteAppraisalAttachment[]
   canManage: boolean
+  /** Recarga la lista cuando quien la provee no depende de `router.refresh()`. */
+  onChanged?: (() => void) | undefined
 }) {
   const {
     fileRef,
@@ -24,7 +27,7 @@ export function QuoteAttachmentsSection({
     handleUpload,
     handleDelete,
     dialog,
-  } = useQuoteAttachments(quoteId)
+  } = useQuoteAttachments(quoteId, onChanged)
 
   return (
     <div className="card p-5">

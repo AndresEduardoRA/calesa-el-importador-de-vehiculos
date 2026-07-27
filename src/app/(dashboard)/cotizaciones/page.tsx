@@ -5,23 +5,16 @@ import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { PaginationBar } from '@/components/ui/pagination'
-import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
+import { QuotesListClient } from '@/features/cotizaciones/components/quotes-list-client'
 import { normalizeSearch } from '@/lib/utils'
 import {
-  getDefaultExchangeMode,
+  getQuoteDisplaySettings,
   getQuotesList,
   getUserFavoriteQuoteIds,
   getVehicleFilterInfo,
   QUOTES_LIST_PAGE_SIZE,
   QUOTES_SEARCH_CAP,
 } from '@/features/cotizaciones/queries/quotes-list'
-import {
-  reportQuote,
-  invalidateQuote,
-  reactivateQuote,
-  deleteQuote,
-  toggleQuoteFavorite,
-} from '@/features/cotizaciones/actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,7 +49,7 @@ export default async function CotizacionesPage({
   }
 
   const userFavSet = await getUserFavoriteQuoteIds()
-  const exchangeMode = await getDefaultExchangeMode()
+  const { exchangeMode, showBob } = await getQuoteDisplaySettings()
 
   const vehicleFilter = vehicleIdFilter
     ? await getVehicleFilterInfo(vehicleIdFilter)
@@ -149,25 +142,15 @@ export default async function CotizacionesPage({
 
       {quotes && quotes.length > 0 ? (
         <>
-          <div className="grid gap-3">
-            {quotes.map((qt) => (
-              <div key={qt.id}>
-                <QuoteAccordionItem
-                  quote={qt}
-                  currentUserId={profile.id}
-                  currentUserRole={role}
-                  onReport={reportQuote}
-                  onInvalidate={invalidateQuote}
-                  onReactivate={reactivateQuote}
-                  onDelete={deleteQuote}
-                  onToggleFavorite={toggleQuoteFavorite}
-                  exchangeMode={exchangeMode}
-                  initialIsFav={userFavSet.has(qt.id)}
-                  advisor={advisor}
-                />
-              </div>
-            ))}
-          </div>
+          <QuotesListClient
+            quotes={quotes}
+            currentUserId={profile.id}
+            currentUserRole={role}
+            exchangeMode={exchangeMode}
+            showBob={showBob}
+            favIds={[...userFavSet]}
+            advisor={advisor}
+          />
           {(!lq || vehicleIdFilter) && (
             <PaginationBar
               page={page}

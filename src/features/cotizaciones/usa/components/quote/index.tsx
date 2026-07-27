@@ -16,13 +16,6 @@ import { initState, makeDefaults, toQuoteInputs } from '../../utils'
 import { buildWizardPrefillFromParams } from '../../utils/prefill'
 import type { VehicleType, WizardPrefill, WizardState } from '../../types'
 
-import {
-  reportQuote,
-  invalidateQuote,
-  reactivateQuote,
-  deleteQuote,
-} from '@/features/cotizaciones/actions'
-
 import type { AppSettings, Vehicle } from '@/types/database'
 
 import {
@@ -49,10 +42,10 @@ import {
 } from '@/features/cotizaciones/depreciation'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
-import { QuoteAccordionItem } from '@/features/cotizaciones/list/components/quote-accordion'
+import { QuoteQuickDrawerBody } from '@/features/cotizaciones/components/quote-quick-drawer'
 import type {
   ExchangeMode,
-  QuoteWithLinks,
+  QuoteDetail,
   SelectedLead,
 } from '@/features/cotizaciones/types'
 import type { WizardUpdate } from '@/features/cotizaciones/usa/types'
@@ -204,9 +197,7 @@ export function UsaQuote({
 
   // ── Cotización entregada previa del vehículo vinculado ──────────────────
   const linkedVehicleId = state.linkedVehicle?.id
-  const [deliveredQuote, setDeliveredQuote] = useState<QuoteWithLinks | null>(
-    null,
-  )
+  const [deliveredQuote, setDeliveredQuote] = useState<QuoteDetail | null>(null)
   const [showPrevPreview, setShowPrevPreview] = useState(false)
   useEffect(() => {
     let active = true
@@ -991,17 +982,15 @@ export function UsaQuote({
         title="Última cotización entregada"
       >
         {deliveredQuote && (
-          <QuoteAccordionItem
+          <QuoteQuickDrawerBody
             quote={deliveredQuote}
             currentUserId={currentUserId}
             currentUserRole={currentUserRole}
-            onReport={reportQuote}
-            onInvalidate={invalidateQuote}
-            onReactivate={reactivateQuote}
-            onDelete={deleteQuote}
             hideShare
             onRequote={handleRequote}
+            onDeleted={() => setShowPrevPreview(false)}
             exchangeMode={effExchangeMode}
+            showBob={effShowBob}
           />
         )}
       </Modal>
