@@ -13,7 +13,6 @@ import {
 } from '@/features/configuracion/actions/transport-actions'
 import type { RouteWithRates } from '@/features/cotizaciones/queries/transport-routes.client'
 import type { TransportRateInput } from '@/features/configuracion/types'
-import type { PriceType } from '@/features/cotizaciones/types'
 
 const thCls =
   'px-3 py-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)'
@@ -51,14 +50,13 @@ function toPrice(v: string): number | null {
 
 /**
  * Tabla de tarifas de una ruta de transporte, compartida por los modales de
- * ayuda de USA y de China. En modo lectura muestra sólo la tarifa elegida en el
- * selector y aplicarla es un clic; para admin/owner muestra ambas columnas y
+ * ayuda de USA y de China. Siempre muestra ambas columnas (oficina/cliente) y
+ * aplicar un precio es un clic sobre esa celda; para admin/owner además
  * permite editarlas ahí mismo (son la fuente de verdad de esta ayuda, antes en
  * el panel de configuración).
  */
 export function TransportRatesTable({
   route,
-  priceType,
   officeLabel,
   clientLabel,
   hideUnavailable = false,
@@ -66,10 +64,9 @@ export function TransportRatesTable({
   onChanged,
 }: {
   route: RouteWithRates | null
-  priceType: PriceType
   officeLabel: string
   clientLabel: string
-  /** China oculta las filas sin tarifa; USA las muestra con «X». */
+  /** China oculta las filas sin ninguna tarifa; USA las muestra con «X». */
   hideUnavailable?: boolean
   onSelect: (price: number) => void
   /** Refresca la ruta tras una mutación. */
@@ -84,7 +81,6 @@ export function TransportRatesTable({
 
   // Los inactivos sólo se muestran a quien puede reactivarlos.
   const rows = (route?.rates ?? []).filter((r) => canEdit || r.is_active)
-  const selectedLabel = priceType === 'office' ? officeLabel : clientLabel
 
   async function run(fn: () => Promise<{ ok?: boolean; error?: string }>) {
     setBusy(true)
@@ -203,22 +199,14 @@ export function TransportRatesTable({
           <thead>
             <tr className="border-b border-(--color-line) bg-(--color-surface-2)">
               <th className={`${thCls} text-left`}>Tipo de vehículo</th>
-              {canEdit ? (
-                <>
-                  <th className={`${thCls} text-right`}>{officeLabel}</th>
-                  <th className={`${thCls} text-right`}>{clientLabel}</th>
-                  <th className={`${thCls} w-20`} />
-                </>
-              ) : (
-                <th className={`${thCls} text-right`}>{selectedLabel}</th>
-              )}
+              <th className={`${thCls} text-right`}>{officeLabel}</th>
+              <th className={`${thCls} text-right`}>{clientLabel}</th>
+              {canEdit && <th className={`${thCls} w-20`} />}
             </tr>
           </thead>
 
           <tbody>
             {rows.map((row, i) => {
-              const price =
-                priceType === 'office' ? row.office_price : row.client_price
               const border = i > 0 ? 'border-t border-(--color-line)' : ''
 
               if (editingId === row.id) {
@@ -229,40 +217,49 @@ export function TransportRatesTable({
                 )
               }
 
-              if (canEdit) {
-                return (
-                  <tr key={row.id} className={border}>
-                    <td className="px-3 py-2.5">
-                      {row.category}
-                      {!row.is_active && (
-                        <span className="ml-1.5 rounded bg-(--color-surface-2) px-1 text-[10px] text-(--color-ink-faint)">
-                          Inactivo
-                        </span>
-                      )}
-                    </td>
-                    {(['office', 'client'] as const).map((kind) => {
-                      const p =
-                        kind === 'office' ? row.office_price : row.client_price
-                      return (
-                        <td
-                          key={kind}
-                          className="px-3 py-2.5 text-right font-mono font-semibold"
-                        >
-                          {p !== null ? (
-                            <button
-                              type="button"
-                              onClick={() => onSelect(p)}
-                              title="Aplicar este precio"
-                              className="rounded px-1.5 py-0.5 transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
-                            >
-                              {fmtUsd(p)}
-                            </button>
-                          ) : (
-                            <span className="text-(--color-ink-faint)">X</span>
-                          )}
-                        </td>
-                      )
-                    })}
+              if (
+                !canEdit &&
+                hideUnavailable &&
+                row.office_price === null &&
+                row.client_price === null
+              ) {
+                return null
+              }
+
+              return (
+                <tr key={row.id} className={border}>
+                  <td className="px-3 py-2.5">
+                    {row.category}
+                    {canEdit && !row.is_active && (
+                      <span className="ml-1.5 rounded bg-(--color-surface-2) px-1 text-[10px] text-(--color-ink-faint)">
+                        Inactivo
+                      </span>
+                    )}
+                  </td>
+                  {(['office', 'client'] as const).map((kind) => {
+                    const p =
+                      kind === 'office' ? row.office_price : row.client_price
+                    return (
+                      <td
+                        key={kind}
+                        className="px-3 py-2.5 text-right font-mono font-semibold"
+                      >
+                        {p !== null ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelect(p)}
+                            title="Aplicar este precio"
+                            className="rounded px-1.5 py-0.5 transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
+                          >
+                            {fmtUsd(p)}
+                          </button>
+                        ) : (
+                          <span className="text-(--color-ink-faint)">X</span>
+                        )}
+                      </td>
+                    )
+                  })}
+                  {canEdit && (
                     <td className="px-2 py-2.5">
                       <div className="flex items-center justify-end gap-1">
                         <button
@@ -299,30 +296,7 @@ export function TransportRatesTable({
                         </button>
                       </div>
                     </td>
-                  </tr>
-                )
-              }
-
-              if (price === null && hideUnavailable) {
-                return null
-              }
-
-              const available = price !== null
-              return (
-                <tr
-                  key={row.id}
-                  onClick={available ? () => onSelect(price) : undefined}
-                  className={[
-                    border,
-                    available
-                      ? 'cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)'
-                      : 'cursor-not-allowed bg-(--color-surface-2)/50 text-(--color-ink-faint)',
-                  ].join(' ')}
-                >
-                  <td className="px-3 py-2.5">{row.category}</td>
-                  <td className="px-3 py-2.5 text-right font-mono font-semibold">
-                    {available ? fmtUsd(price) : 'X'}
-                  </td>
+                  )}
                 </tr>
               )
             })}

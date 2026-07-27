@@ -41,9 +41,6 @@ export type ExchangeMode = 'official' | 'blue' | 'both'
 /** Lead elegido en un combobox de cotizaciones (china/usa/client-assign). */
 export type SelectedLead = { id: string; name: string } | null
 
-/** Tarifa de transporte según a quién se factura. */
-export type PriceType = 'office' | 'client'
-
 /** Columnas de `vehicles` embebidas al traer una cotización con su vehículo. */
 type QuoteLinkedVehicle = Pick<
   Vehicle,

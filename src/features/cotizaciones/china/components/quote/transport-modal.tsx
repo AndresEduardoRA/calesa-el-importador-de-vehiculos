@@ -9,7 +9,6 @@ import {
   fetchTransportRoute,
   type RouteWithRates,
 } from '@/features/cotizaciones/queries/transport-routes.client'
-import type { PriceType } from '@/features/cotizaciones/types'
 
 export function ChinaTransportModal({
   open,
@@ -20,7 +19,6 @@ export function ChinaTransportModal({
   onClose: () => void
   onSelect: (price: number) => void
 }) {
-  const [priceType, setPriceType] = useState<PriceType>('client')
   const [loading, setLoading] = useState(false)
   const [route, setRoute] = useState<RouteWithRates | null>(null)
 
@@ -48,15 +46,12 @@ export function ChinaTransportModal({
     }
   }, [open, load])
 
-  const selectedLabel =
-    priceType === 'office' ? 'Precio de transporte' : 'Para vendedores'
-
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Precio de transporte (China)"
-      size="sm"
+      size="md"
     >
       {loading ? (
         <div className="flex justify-center py-10">
@@ -75,52 +70,12 @@ export function ChinaTransportModal({
             onChanged={load}
           />
 
-          {/* Selector de tarifa */}
-          <div>
-            <p className="mb-1.5 text-xs text-(--color-ink-soft)">
-              Tipo de tarifa:
-            </p>
-
-            <div
-              className="inline-flex rounded-lg border border-(--color-line) bg-(--color-surface-2) p-1"
-              role="group"
-              aria-label="Tipo de tarifa"
-            >
-              <button
-                type="button"
-                onClick={() => setPriceType('office')}
-                className={[
-                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
-                  priceType === 'office'
-                    ? 'bg-(--color-copper) text-white shadow-sm'
-                    : 'text-(--color-ink-soft) hover:text-(--color-ink)',
-                ].join(' ')}
-              >
-                Oficina
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPriceType('client')}
-                className={[
-                  'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
-                  priceType === 'client'
-                    ? 'bg-(--color-copper) text-white shadow-sm'
-                    : 'text-(--color-ink-soft) hover:text-(--color-ink)',
-                ].join(' ')}
-              >
-                Cliente
-              </button>
-            </div>
-          </div>
-
           <p className="text-xs text-(--color-ink-faint)">
-            Haz clic en una fila para aplicar el {selectedLabel.toLowerCase()}.
+            Haz clic en un precio para aplicarlo.
           </p>
 
           <TransportRatesTable
             route={route}
-            priceType={priceType}
             officeLabel="Precio de transporte"
             clientLabel="Para vendedores"
             hideUnavailable
