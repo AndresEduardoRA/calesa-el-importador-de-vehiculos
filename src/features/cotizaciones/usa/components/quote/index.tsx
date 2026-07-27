@@ -307,6 +307,7 @@ export function UsaQuote({
         formulaFormat="usd"
         formulaHint="Editar monto IVA en USD (recalcula el %)"
         onHelp={() => setShowTaxModal(true)}
+        defaultSetting={{ key: 'quote_iva_percent', label: 'IVA' }}
       />
       <XCell
         label="GA %"
@@ -327,6 +328,7 @@ export function UsaQuote({
         formulaFormat="usd"
         formulaHint="Editar monto GA en USD (recalcula el %)"
         onHelp={() => setShowTaxModal(true)}
+        defaultSetting={{ key: 'quote_ga_percent', label: 'GA' }}
       />
       <XCell
         label="ICE %"
@@ -346,6 +348,7 @@ export function UsaQuote({
         formulaFormat="usd"
         formulaHint="Editar monto ICE en USD (recalcula el %)"
         onHelp={() => setShowTaxModal(true)}
+        defaultSetting={{ key: 'quote_ice_percent', label: 'ICE' }}
       />
     </div>
   )
@@ -401,6 +404,10 @@ export function UsaQuote({
         formulaHint={`Editar % · ahora: ${(state.participation_guarantee_percent * 100).toFixed(2)}% de la subasta`}
         formulaFormat="pct"
         color="yellow"
+        formulaDefaultSetting={{
+          key: 'quote_participation_guarantee_percent',
+          label: 'Garantía de participación',
+        }}
         onRevert={() =>
           update({
             participation_guarantee_percent:
@@ -462,6 +469,10 @@ export function UsaQuote({
         onChange={(v) => update({ special_usa_account: v })}
         defaultValue={defaults.special_usa_account}
         color="yellow"
+        defaultSetting={{
+          key: 'quote_special_usa_account',
+          label: 'Cuenta especial USA',
+        }}
         {...(!state.special_usa_account_enabled
           ? {
               disabledReason: 'Activa "Cuenta especial USA" para editar',
@@ -507,6 +518,10 @@ export function UsaQuote({
         defaultValue={defaults.gasoline_dp_factor}
         format="raw"
         inputStep={0.01}
+        defaultSetting={{
+          key: 'quote_gasoline_dp_factor',
+          label: 'Factor DP gasolina',
+        }}
         {...(isUsaChile
           ? { disabledReason: 'No aplica para USA → Chile' }
           : {})}
@@ -596,6 +611,10 @@ export function UsaQuote({
                   format="raw"
                   inputStep={0.01}
                   color="yellow"
+                  defaultSetting={{
+                    key: 'quote_official_dollar',
+                    label: 'Dólar oficial',
+                  }}
                 />
                 <XCell
                   label={live ? 'Dólar paralelo' : 'Dólar paralelo (Bs)'}
@@ -605,6 +624,10 @@ export function UsaQuote({
                   format="raw"
                   inputStep={0.01}
                   color="yellow"
+                  defaultSetting={{
+                    key: 'quote_blue_dollar',
+                    label: 'Dólar paralelo',
+                  }}
                 />
               </div>
 
@@ -679,6 +702,10 @@ export function UsaQuote({
               formulaHint={`Editar % · ahora: ${(state.fees_percent * 100).toFixed(2)}% de la subasta`}
               formulaFormat="pct"
               color="yellow"
+              formulaDefaultSetting={{
+                key: 'quote_fees_percent',
+                label: 'Fees / Tarifa USA',
+              }}
               onRevert={() => update({ fees_percent: defaults.fees_percent })}
               onRevertFormula={() =>
                 update({ fees_percent: defaults.fees_percent })
@@ -703,6 +730,10 @@ export function UsaQuote({
               formulaHint={`Editar % · ahora: ${(state.transfer_percent * 100).toFixed(2)}% de (subasta + fees)`}
               formulaFormat="pct"
               color="yellow"
+              formulaDefaultSetting={{
+                key: 'quote_transfer_percent',
+                label: 'Transferencia a USA',
+              }}
               onRevert={() =>
                 update({ transfer_percent: defaults.transfer_percent })
               }
@@ -736,6 +767,10 @@ export function UsaQuote({
                   onChange={(v) => update({ commission: v })}
                   defaultValue={defaults.commission}
                   color="green"
+                  defaultSetting={{
+                    key: 'quote_commission',
+                    label: 'Comisión',
+                  }}
                 />
               </div>
               <div className="col-span-2">
@@ -745,6 +780,10 @@ export function UsaQuote({
                   onChange={(v) => update({ documentation: v })}
                   defaultValue={defaults.documentation}
                   color="green"
+                  defaultSetting={{
+                    key: 'quote_documentation',
+                    label: 'Documentación de ingreso',
+                  }}
                   {...(!showDoc
                     ? {
                         disabledReason:
@@ -760,6 +799,10 @@ export function UsaQuote({
                   onChange={(v) => update({ hybrid_export_cost: v })}
                   defaultValue={defaults.hybrid_export_cost}
                   color="green"
+                  defaultSetting={{
+                    key: 'quote_hybrid_export_cost',
+                    label: 'Costo export. híbrido / eléctrico',
+                  }}
                   {...(!showHybrid
                     ? {
                         disabledReason:

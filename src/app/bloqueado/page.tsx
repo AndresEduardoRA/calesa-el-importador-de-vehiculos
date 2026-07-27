@@ -1,4 +1,4 @@
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert } from 'lucide-react'
 
 export default function BlockedPage() {
   return (
@@ -15,5 +15,5 @@ export default function BlockedPage() {
         </form>
       </div>
     </main>
-  );
+  )
 }

@@ -23,8 +23,8 @@ export default defineConfig([
       'react-hooks/preserve-manual-memoization': 'warn',
 
       // JS
-      'curly': ['error', 'all'],
-      'eqeqeq': ['error', 'always', { null: 'ignore' }],
+      curly: ['error', 'all'],
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
       'no-var': 'error',
       'prefer-const': 'error',
       'object-shorthand': 'error',

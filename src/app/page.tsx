@@ -1,12 +1,12 @@
-import { ThemeToggle } from "@/components/layout/theme-toggle";
-import Image from "next/image";
-import Link from "next/link";
+import { ThemeToggle } from '@/components/layout/theme-toggle'
+import Image from 'next/image'
+import Link from 'next/link'
 
 export default function HomePage() {
   return (
     <main
       className="relative flex min-h-screen flex-col items-center justify-center px-6"
-      style={{ backgroundColor: "var(--color-paper)" }}
+      style={{ backgroundColor: 'var(--color-paper)' }}
     >
       {/* Subtle radial glow */}
       <div
@@ -15,7 +15,7 @@ export default function HomePage() {
       >
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-120 w-120 rounded-full opacity-[0.07] blur-3xl"
-          style={{ backgroundColor: "var(--color-copper)" }}
+          style={{ backgroundColor: 'var(--color-copper)' }}
         />
       </div>
 
@@ -23,10 +23,10 @@ export default function HomePage() {
       <div
         className="fade-up relative z-10 flex flex-col items-center gap-8 rounded-2xl border p-10 text-center shadow-theme-lg"
         style={{
-          backgroundColor: "var(--color-surface)",
-          borderColor: "var(--color-line)",
+          backgroundColor: 'var(--color-surface)',
+          borderColor: 'var(--color-line)',
           maxWidth: 400,
-          width: "100%",
+          width: '100%',
         }}
       >
         <ThemeToggle />
@@ -53,7 +53,7 @@ export default function HomePage() {
           <span className="kicker">CRM · Gestión de vehículos</span>
           <p
             className="text-sm leading-relaxed"
-            style={{ color: "var(--color-ink-faint)" }}
+            style={{ color: 'var(--color-ink-faint)' }}
           >
             Lleva el control de leads, inventario y cotizaciones desde un solo
             lugar.
@@ -61,7 +61,10 @@ export default function HomePage() {
         </div>
 
         {/* CTA */}
-        <Link href="/auth/login" className="btn btn-copper w-full py-2.5 text-sm">
+        <Link
+          href="/auth/login"
+          className="btn btn-copper w-full py-2.5 text-sm"
+        >
           Entrar al sistema
         </Link>
       </div>
@@ -70,13 +73,13 @@ export default function HomePage() {
       <p
         className="fade-up mt-8 text-xs"
         style={{
-          color: "var(--color-ink-faint)",
-          animationDelay: "80ms",
+          color: 'var(--color-ink-faint)',
+          animationDelay: '80ms',
         }}
       >
         © {new Date().getFullYear()} El Importador · Todos los derechos
         reservados
       </p>
     </main>
-  );
+  )
 }

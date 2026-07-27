@@ -1,15 +1,15 @@
-import Link from "next/link";
-import { Car, ArrowUpRight } from "lucide-react";
-import { Card, StatePill, EmptyState } from "@/components/ui/ui";
-import type { Vehicle } from "@/types/database";
+import Link from 'next/link'
+import { Car, ArrowUpRight } from 'lucide-react'
+import { Card, StatePill, EmptyState } from '@/components/ui/ui'
+import type { Vehicle } from '@/types/database'
 
 /** Card "Vehículos recientes" — usada por la perspectiva owner. */
 export function RecentVehiclesCard({
   vehicles,
   stateMap,
 }: {
-  vehicles: Partial<Vehicle>[];
-  stateMap: Map<string, { id: string; name: string; color: string }>;
+  vehicles: Partial<Vehicle>[]
+  stateMap: Map<string, { id: string; name: string; color: string }>
 }) {
   return (
     <Card className="overflow-hidden">
@@ -34,7 +34,7 @@ export function RecentVehiclesCard({
           {vehicles.map((v) => {
             const st = v.current_state_id
               ? stateMap.get(v.current_state_id)
-              : null;
+              : null
             return (
               <li key={v.id}>
                 <Link
@@ -56,16 +56,16 @@ export function RecentVehiclesCard({
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{v.name}</p>
                     <p className="text-xs text-(--color-ink-faint)">
-                      Lote {v.lot} · {v.year ?? "—"}
+                      Lote {v.lot} · {v.year ?? '—'}
                     </p>
                   </div>
                   <StatePill name={st?.name ?? null} color={st?.color} />
                 </Link>
               </li>
-            );
+            )
           })}
         </ul>
       )}
     </Card>
-  );
+  )
 }

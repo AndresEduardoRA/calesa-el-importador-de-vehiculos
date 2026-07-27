@@ -1,9 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { HelpCircle, Lock, RotateCcw } from 'lucide-react'
+import { HelpCircle, Lock, RotateCcw, Settings2 } from 'lucide-react'
 import { fmtUsd, cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
+import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
+import {
+  QuoteDefaultModal,
+  type QuoteDefaultSetting,
+} from '@/features/cotizaciones/components/quote-default-modal'
 
 type XMode = 'view' | 'edit' | 'formula'
 
@@ -25,6 +30,8 @@ export function XCell({
   onRevert,
   onRevertFormula,
   disabledReason,
+  defaultSetting,
+  formulaDefaultSetting,
 }: {
   value: number
   onChange: (v: number) => void
@@ -52,11 +59,28 @@ export function XCell({
    * como tooltip explicando qué la habilita.
    */
   disabledReason?: string
+  /**
+   * Ajuste de `app_settings` que respalda el valor principal de la celda. Con
+   * él, admin/owner ven un ⚙ que abre el editor del **valor por defecto
+   * global** — una acción distinta de editar la celda, que sigue afectando
+   * sólo a esta cotización.
+   */
+  defaultSetting?: QuoteDefaultSetting
+  /** Igual que `defaultSetting`, pero para el valor secundario (fórmula). */
+  formulaDefaultSetting?: QuoteDefaultSetting
 }) {
   const [mode, setMode] = useState<XMode>('view')
   const [draft, setDraft] = useState<string | null>(null)
+  const [showDefaultModal, setShowDefaultModal] = useState(false)
   const live = useLive()
+  const { canEdit: canEditDefaults } = useQuoteDefaults()
   const disabled = disabledReason != null
+
+  // El ajuste global puede respaldar el valor principal o el de fórmula; en el
+  // segundo caso el modal contrasta contra el valor de fórmula.
+  const setting = defaultSetting ?? formulaDefaultSetting
+  const settingIsFormula =
+    defaultSetting == null && formulaDefaultSetting != null
 
   function fmt(n: number) {
     if (format === 'usd') {
@@ -235,6 +259,21 @@ export function XCell({
         </span>
       )}
 
+      {/* Editar el VALOR POR DEFECTO global (admin/owner) — no esta cotización */}
+      {!disabled && !editing && canEditDefaults && setting && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            setShowDefaultModal(true)
+          }}
+          title={`Editar el valor por defecto de ${setting.label} (afecta a todas las cotizaciones)`}
+          className="mr-1 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400"
+        >
+          <Settings2 size={13} />
+        </button>
+      )}
+
       {/* Botón de ayuda */}
       {!disabled && onHelp && !editing && (
         <button
@@ -281,6 +320,19 @@ export function XCell({
         >
           <RotateCcw size={11} />
         </button>
+      )}
+
+      {canEditDefaults && setting && (
+        <QuoteDefaultModal
+          open={showDefaultModal}
+          onClose={() => setShowDefaultModal(false)}
+          setting={setting}
+          format={settingIsFormula ? (formulaFormat ?? 'raw') : format}
+          currentQuoteValue={settingIsFormula ? formulaRaw : value}
+          onApplyLocal={
+            settingIsFormula ? (onFormulaChange ?? onChange) : onChange
+          }
+        />
       )}
     </div>
   )

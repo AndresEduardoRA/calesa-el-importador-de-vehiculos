@@ -1,27 +1,35 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { num, s } from './form-helpers'
+import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import type {
+  TaxIceBracketInput,
+  TaxVehicleTypeInput,
+} from '@/features/configuracion/types'
 
-// ── Ayudas estáticas: impuestos por tipo de vehículo ──────────────────────
+// ── Ayudas del cotizador: impuestos por tipo de vehículo ───────────────────
+//
+// Se editan desde el modal de referencia de impuestos del cotizador
+// (`TaxModal`), no desde el panel de configuración.
 
-export async function createTaxVehicleType(formData: FormData) {
+export async function createTaxVehicleType(input: TaxVehicleTypeInput) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) {
-    return { error: 'No autenticado' }
-  }
 
-  const iceRaw = s(formData.get('ice'))
   const { error } = await supabase.from('tax_vehicle_types').insert({
-    label: s(formData.get('label')) ?? '',
-    ga: num(formData.get('ga')),
-    iva: num(formData.get('iva')),
-    ice: iceRaw != null ? Number(iceRaw) : null,
-    sort_order: num(formData.get('sort_order')),
-    created_by: user.id,
+    label: input.label,
+    ga: input.ga,
+    iva: input.iva,
+    ice: input.ice,
+    sort_order: input.sort_order,
+    created_by: user?.id ?? null,
   })
   if (error) {
     return { error: error.message }
@@ -29,21 +37,29 @@ export async function createTaxVehicleType(formData: FormData) {
   return { ok: true }
 }
 
-export async function updateTaxVehicleType(id: string, formData: FormData) {
+export async function updateTaxVehicleType(
+  id: string,
+  input: TaxVehicleTypeInput,
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  const iceRaw = s(formData.get('ice'))
+
   const { error } = await supabase
     .from('tax_vehicle_types')
     .update({
-      label: s(formData.get('label')) ?? '',
-      ga: num(formData.get('ga')),
-      iva: num(formData.get('iva')),
-      ice: iceRaw != null ? Number(iceRaw) : null,
-      sort_order: num(formData.get('sort_order')),
-      is_active: formData.get('is_active') === 'on',
+      label: input.label,
+      ga: input.ga,
+      iva: input.iva,
+      ice: input.ice,
+      sort_order: input.sort_order,
+      is_active: input.is_active ?? true,
       updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })
@@ -55,6 +71,11 @@ export async function updateTaxVehicleType(id: string, formData: FormData) {
 }
 
 export async function deleteTaxVehicleType(id: string) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('tax_vehicle_types')
@@ -66,23 +87,25 @@ export async function deleteTaxVehicleType(id: string) {
   return { ok: true }
 }
 
-// ── Ayudas estáticas: ICE por año y cilindrada ─────────────────────────────
+// ── Ayudas del cotizador: ICE por año y cilindrada ─────────────────────────
 
-export async function createTaxIceBracket(formData: FormData) {
+export async function createTaxIceBracket(input: TaxIceBracketInput) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) {
-    return { error: 'No autenticado' }
-  }
 
   const { error } = await supabase.from('tax_ice_brackets').insert({
-    year_offset: num(formData.get('year_offset')),
-    displacement: s(formData.get('displacement')) ?? '',
-    ice: num(formData.get('ice')),
-    sort_order: num(formData.get('sort_order')),
-    created_by: user.id,
+    year_offset: input.year_offset,
+    displacement: input.displacement,
+    ice: input.ice,
+    sort_order: input.sort_order,
+    created_by: user?.id ?? null,
   })
   if (error) {
     return { error: error.message }
@@ -90,19 +113,28 @@ export async function createTaxIceBracket(formData: FormData) {
   return { ok: true }
 }
 
-export async function updateTaxIceBracket(id: string, formData: FormData) {
+export async function updateTaxIceBracket(
+  id: string,
+  input: TaxIceBracketInput,
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
+
   const { error } = await supabase
     .from('tax_ice_brackets')
     .update({
-      year_offset: num(formData.get('year_offset')),
-      displacement: s(formData.get('displacement')) ?? '',
-      ice: num(formData.get('ice')),
-      sort_order: num(formData.get('sort_order')),
-      is_active: formData.get('is_active') === 'on',
+      year_offset: input.year_offset,
+      displacement: input.displacement,
+      ice: input.ice,
+      sort_order: input.sort_order,
+      is_active: input.is_active ?? true,
       updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })
@@ -114,6 +146,11 @@ export async function updateTaxIceBracket(id: string, formData: FormData) {
 }
 
 export async function deleteTaxIceBracket(id: string) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('tax_ice_brackets')

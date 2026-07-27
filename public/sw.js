@@ -33,15 +33,21 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const request = event.request
 
-  if (request.method !== 'GET') {return}
+  if (request.method !== 'GET') {
+    return
+  }
 
   // Nunca cachear páginas HTML
-  if (request.mode === 'navigate') {return}
+  if (request.mode === 'navigate') {
+    return
+  }
 
   const url = new URL(request.url)
 
   // No interferir con rutas internas de Next.js
-  if (url.pathname.startsWith('/_next/')) {return}
+  if (url.pathname.startsWith('/_next/')) {
+    return
+  }
 
   // Solo cachear recursos estáticos
   const shouldCache =
@@ -51,7 +57,9 @@ self.addEventListener('fetch', (event) => {
     request.destination === 'script' ||
     url.pathname === '/manifest.json'
 
-  if (!shouldCache) {return}
+  if (!shouldCache) {
+    return
+  }
 
   event.respondWith(
     (async () => {

@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from 'next/server'
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic'
 
 /**
  * POST /api/share/rewrite
@@ -12,83 +12,89 @@ export const dynamic = "force-dynamic";
  *   Response: { text: string }   |   { error: string }
  */
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.DEEPSEEK_API_KEY;
+  const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey) {
     return NextResponse.json(
-      { error: "El asistente no está configurado (falta DEEPSEEK_API_KEY)." },
+      { error: 'El asistente no está configurado (falta DEEPSEEK_API_KEY).' },
       { status: 500 },
-    );
+    )
   }
 
-  let body: { text?: unknown; instruction?: unknown };
+  let body: { text?: unknown; instruction?: unknown }
   try {
-    body = await req.json();
+    body = await req.json()
   } catch {
-    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+    return NextResponse.json({ error: 'JSON inválido' }, { status: 400 })
   }
 
-  const text = typeof body.text === "string" ? body.text.trim() : "";
+  const text = typeof body.text === 'string' ? body.text.trim() : ''
   const instruction =
-    typeof body.instruction === "string" ? body.instruction.trim() : "";
+    typeof body.instruction === 'string' ? body.instruction.trim() : ''
 
   if (!text) {
-    return NextResponse.json({ error: "Falta el texto a reescribir." }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Falta el texto a reescribir.' },
+      { status: 400 },
+    )
   }
   if (!instruction) {
-    return NextResponse.json({ error: "Falta la instrucción." }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Falta la instrucción.' },
+      { status: 400 },
+    )
   }
 
   try {
-    const resp = await fetch("https://api.deepseek.com/chat/completions", {
-      method: "POST",
+    const resp = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
       headers: {
-        "Content-Type": "application/json",
+        'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "deepseek-chat",
+        model: 'deepseek-chat',
         stream: false,
         temperature: 1.3,
         max_tokens: 700,
         messages: [
           {
-            role: "system",
+            role: 'system',
             content:
-              "Reescribes mensajes de una importadora de autos en Bolivia. " +
-              "Aplica la instrucción y devuelve solo el texto reescrito (sin comillas ni markdown). " +
-              "Conserva intactos precios, lote, año y URLs.",
+              'Reescribes mensajes de una importadora de autos en Bolivia. ' +
+              'Aplica la instrucción y devuelve solo el texto reescrito (sin comillas ni markdown). ' +
+              'Conserva intactos precios, lote, año y URLs.',
           },
           {
-            role: "user",
+            role: 'user',
             content: `Instrucción: ${instruction}\n\nTexto:\n${text}`,
           },
         ],
       }),
-    });
+    })
 
     if (!resp.ok) {
       return NextResponse.json(
         { error: `El asistente respondió con un error (${resp.status}).` },
         { status: 502 },
-      );
+      )
     }
 
     const data = (await resp.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const out = data.choices?.[0]?.message?.content?.trim();
+      choices?: { message?: { content?: string } }[]
+    }
+    const out = data.choices?.[0]?.message?.content?.trim()
     if (!out) {
       return NextResponse.json(
-        { error: "El asistente no devolvió texto." },
+        { error: 'El asistente no devolvió texto.' },
         { status: 502 },
-      );
+      )
     }
 
-    return NextResponse.json({ text: out });
+    return NextResponse.json({ text: out })
   } catch {
     return NextResponse.json(
-      { error: "No se pudo conectar con el asistente." },
+      { error: 'No se pudo conectar con el asistente.' },
       { status: 502 },
-    );
+    )
   }
 }

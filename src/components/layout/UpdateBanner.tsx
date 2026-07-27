@@ -31,7 +31,9 @@ export default function UpdateBanner() {
 
         reg.addEventListener('updatefound', () => {
           const next = reg.installing
-          if (!next) {return}
+          if (!next) {
+            return
+          }
 
           next.addEventListener('statechange', () => {
             if (
@@ -51,7 +53,9 @@ export default function UpdateBanner() {
       try {
         const res = await fetch('/api/build-id', { cache: 'no-store' })
 
-        if (!res.ok) {return}
+        if (!res.ok) {
+          return
+        }
 
         const { buildId } = (await res.json()) as {
           buildId: string

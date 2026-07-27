@@ -1,5 +1,7 @@
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic'
 
 export function GET() {
-  return Response.json({ buildId: process.env.NEXT_PUBLIC_BUILD_ID ?? "unknown" });
+  return Response.json({
+    buildId: process.env.NEXT_PUBLIC_BUILD_ID ?? 'unknown',
+  })
 }

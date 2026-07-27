@@ -7,6 +7,7 @@ import {
   ChinaQuote,
   type ChinaPrefill,
 } from '@/features/cotizaciones/china/components/quote'
+import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type {
@@ -66,41 +67,46 @@ export function NewQuoteSwitcher({
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
   }
 
-  if (source === 'usa') {
-    return (
-      <UsaQuote
-        settings={settings}
-        vehicles={vehicles}
-        prefill={usaPrefill}
-        asesor={asesor}
-        currentUserId={currentUserId}
-        currentUserRole={currentUserRole}
-        source={source}
-        onSourceChange={selectSource}
-        exchangeMode={exchangeMode}
-        onExchangeModeChange={setExchangeMode}
-        showBob={showBob}
-        onShowBobChange={setShowBob}
-      />
-    )
-  }
+  // Los valores por defecto del cotizador se editan desde las propias celdas;
+  // sólo admin/owner ven ese control.
+  const canEditDefaults =
+    currentUserRole === 'admin' || currentUserRole === 'owner'
 
   return (
-    <ChinaQuote
-      settings={settings}
-      categories={categories}
-      vehicles={catalogVehicles}
-      prefill={chinaPrefill}
-      asesor={asesor}
-      canManageCatalog={canManageCatalog}
-      currentUserId={currentUserId}
-      currentUserRole={currentUserRole}
-      source={source}
-      onSourceChange={selectSource}
-      exchangeMode={exchangeMode}
-      onExchangeModeChange={setExchangeMode}
-      showBob={showBob}
-      onShowBobChange={setShowBob}
-    />
+    <QuoteDefaultsProvider canEdit={canEditDefaults} settings={settings}>
+      {source === 'usa' ? (
+        <UsaQuote
+          settings={settings}
+          vehicles={vehicles}
+          prefill={usaPrefill}
+          asesor={asesor}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+          source={source}
+          onSourceChange={selectSource}
+          exchangeMode={exchangeMode}
+          onExchangeModeChange={setExchangeMode}
+          showBob={showBob}
+          onShowBobChange={setShowBob}
+        />
+      ) : (
+        <ChinaQuote
+          settings={settings}
+          categories={categories}
+          vehicles={catalogVehicles}
+          prefill={chinaPrefill}
+          asesor={asesor}
+          canManageCatalog={canManageCatalog}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+          source={source}
+          onSourceChange={selectSource}
+          exchangeMode={exchangeMode}
+          onExchangeModeChange={setExchangeMode}
+          showBob={showBob}
+          onShowBobChange={setShowBob}
+        />
+      )}
+    </QuoteDefaultsProvider>
   )
 }

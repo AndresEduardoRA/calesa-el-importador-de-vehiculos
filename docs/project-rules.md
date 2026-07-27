@@ -14,18 +14,18 @@ Usamos [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## Tipos
 
-| Tipo | Uso |
-|------|-----|
-| `feat` | Nueva funcionalidad |
-| `fix` | Corrección de bug |
+| Tipo       | Uso                                      |
+| ---------- | ---------------------------------------- |
+| `feat`     | Nueva funcionalidad                      |
+| `fix`      | Corrección de bug                        |
 | `refactor` | Reestructurar sin cambiar comportamiento |
-| `docs` | Solo documentación |
-| `style` | Formato/indentación (sin lógica) |
-| `chore` | Mantenimiento general |
-| `build` | Dependencias o build |
-| `test` | Tests |
-| `perf` | Performance |
-| `ci` | Pipeline CI/CD |
+| `docs`     | Solo documentación                       |
+| `style`    | Formato/indentación (sin lógica)         |
+| `chore`    | Mantenimiento general                    |
+| `build`    | Dependencias o build                     |
+| `test`     | Tests                                    |
+| `perf`     | Performance                              |
+| `ci`       | Pipeline CI/CD                           |
 
 ---
 

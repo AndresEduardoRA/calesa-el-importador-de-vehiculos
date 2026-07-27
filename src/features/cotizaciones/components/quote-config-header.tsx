@@ -1,6 +1,10 @@
 'use client'
 
+import { useState } from 'react'
+import { Settings2 } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
+import { QuoteModeDefaultModal } from '@/features/cotizaciones/components/quote-mode-default-modal'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 export type ImportSource = 'usa' | 'china'
@@ -45,6 +49,9 @@ export function QuoteConfigHeader({
   onShowBobChange: (v: boolean) => void
   live: boolean
 }) {
+  const { canEdit: canEditDefaults } = useQuoteDefaults()
+  const [showModeDefault, setShowModeDefault] = useState(false)
+
   return (
     <div className="flex gap-4">
       <div>
@@ -76,6 +83,31 @@ export function QuoteConfigHeader({
           />
           Ver total Bs
         </label>
+      )}
+
+      {/* Editar el modo por defecto de las cotizaciones nuevas (admin/owner) */}
+      {!live && canEditDefaults && (
+        <button
+          type="button"
+          onClick={() => setShowModeDefault(true)}
+          title="Editar el modo de cotización por defecto (afecta a todas las cotizaciones nuevas)"
+          className="shrink-0 self-center rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400"
+        >
+          <Settings2 size={14} />
+        </button>
+      )}
+
+      {canEditDefaults && (
+        <QuoteModeDefaultModal
+          open={showModeDefault}
+          onClose={() => setShowModeDefault(false)}
+          currentMode={exchangeMode}
+          currentShowBob={showBob}
+          onApplyLocal={(mode, bob) => {
+            onExchangeModeChange(mode)
+            onShowBobChange(bob)
+          }}
+        />
       )}
     </div>
   )

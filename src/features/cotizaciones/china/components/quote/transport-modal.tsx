@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { fmtUsd } from '@/lib/utils'
+import { TransportRatesTable } from '@/features/cotizaciones/components/transport-rates-table'
+import { TransportRouteMeta } from '@/features/cotizaciones/components/transport-route-meta'
 import {
   fetchTransportRoute,
   type RouteWithRates,
@@ -35,7 +36,7 @@ export function ChinaTransportModal({
   }
 
   const load = useCallback(() => {
-    fetchTransportRoute('china').then((data) => {
+    return fetchTransportRoute('china').then((data) => {
       setRoute(data)
       setLoading(false)
     })
@@ -46,8 +47,6 @@ export function ChinaTransportModal({
       load()
     }
   }, [open, load])
-
-  const rows = (route?.rates ?? []).filter((r) => r.is_active)
 
   const selectedLabel =
     priceType === 'office' ? 'Precio de transporte' : 'Para vendedores'
@@ -68,19 +67,11 @@ export function ChinaTransportModal({
         </div>
       ) : (
         <div className="space-y-3">
-          <div>
-            <p className="mb-1.5 text-xs text-(--color-ink-soft)">Origen:</p>
-            <div className="flex flex-wrap gap-1.5">
-              {(route?.origins ?? []).map((loc) => (
-                <span
-                  key={loc}
-                  className="rounded-full border border-(--color-line) bg-(--color-surface-2) px-2.5 py-0.5 text-xs text-(--color-ink-soft)"
-                >
-                  {loc}
-                </span>
-              ))}
-            </div>
-          </div>
+          <TransportRouteMeta
+            route={route}
+            originsLabel="Origen:"
+            onChanged={load}
+          />
 
           {/* Selector de tarifa */}
           <div>
@@ -125,48 +116,18 @@ export function ChinaTransportModal({
             Haz clic en una fila para aplicar el {selectedLabel.toLowerCase()}.
           </p>
 
-          <div className="overflow-hidden rounded-lg border border-(--color-line)">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-(--color-line) bg-(--color-surface-2)">
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                    Tipo de vehículo
-                  </th>
-                  <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                    {selectedLabel}
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {rows.map((row, i) => {
-                  const price =
-                    priceType === 'office' ? row.office_price : row.client_price
-                  if (price === null) {
-                    return null
-                  }
-                  return (
-                    <tr
-                      key={row.id}
-                      onClick={() => {
-                        onSelect(price)
-                        onClose()
-                      }}
-                      className={[
-                        i > 0 ? 'border-t border-(--color-line)' : '',
-                        'cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)',
-                      ].join(' ')}
-                    >
-                      <td className="px-3 py-2.5">{row.category}</td>
-                      <td className="px-3 py-2.5 text-right font-mono font-semibold">
-                        {fmtUsd(price)}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <TransportRatesTable
+            route={route}
+            priceType={priceType}
+            officeLabel="Precio de transporte"
+            clientLabel="Para vendedores"
+            hideUnavailable
+            onSelect={(price) => {
+              onSelect(price)
+              onClose()
+            }}
+            onChanged={load}
+          />
 
           {route?.note && (
             <p className="text-xs text-(--color-ink-faint)">{route.note}</p>

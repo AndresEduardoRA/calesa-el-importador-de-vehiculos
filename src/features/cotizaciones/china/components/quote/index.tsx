@@ -140,6 +140,7 @@ export function ChinaQuote({
         formulaFormat="usd"
         formulaHint="Editar monto GA en USD (recalcula el %)"
         onHelp={() => setTaxHelpOpen(true)}
+        defaultSetting={{ key: 'quote_china_ga_percent', label: 'GA China' }}
       />
       <XCell
         label="IVA %"
@@ -158,6 +159,7 @@ export function ChinaQuote({
         formulaFormat="usd"
         formulaHint="Editar monto IVA en USD (recalcula el %)"
         onHelp={() => setTaxHelpOpen(true)}
+        defaultSetting={{ key: 'quote_china_iva_percent', label: 'IVA China' }}
       />
       <XCell
         label="ICE %"
@@ -177,6 +179,7 @@ export function ChinaQuote({
         formulaFormat="usd"
         formulaHint="Editar monto ICE en USD (recalcula el %)"
         onHelp={() => setTaxHelpOpen(true)}
+        defaultSetting={{ key: 'quote_china_ice_percent', label: 'ICE China' }}
       />
     </div>
   )
@@ -192,6 +195,10 @@ export function ChinaQuote({
         defaultValue={defaults.gasoline_dp_factor}
         format="raw"
         inputStep={0.01}
+        defaultSetting={{
+          key: 'quote_gasoline_dp_factor',
+          label: 'Factor DP gasolina',
+        }}
       />
       <div className="flex flex-wrap gap-1">
         {DP_BY_YEAR_CHINA.map(({ year, factor }) => (
@@ -270,6 +277,10 @@ export function ChinaQuote({
                   format="raw"
                   inputStep={0.01}
                   color="yellow"
+                  defaultSetting={{
+                    key: 'quote_official_dollar',
+                    label: 'Dólar oficial',
+                  }}
                 />
                 <XCell
                   label={live ? 'Dólar paralelo' : 'Dólar paralelo (Bs)'}
@@ -279,6 +290,10 @@ export function ChinaQuote({
                   format="raw"
                   inputStep={0.01}
                   color="yellow"
+                  defaultSetting={{
+                    key: 'quote_blue_dollar',
+                    label: 'Dólar paralelo',
+                  }}
                 />
               </div>
 
@@ -357,6 +372,10 @@ export function ChinaQuote({
               onChange={(v) => update({ export_docs: v })}
               defaultValue={defaults.export_docs}
               color="green"
+              defaultSetting={{
+                key: 'quote_china_export_docs',
+                label: 'Documentos de exportación (China)',
+              }}
             />
 
             <XCell
@@ -379,6 +398,10 @@ export function ChinaQuote({
               formulaHint={`Editar % · ahora: ${(state.transfer_percent * 100).toFixed(2)}% de (compra + docs. exportación)`}
               formulaFormat="pct"
               color="green"
+              formulaDefaultSetting={{
+                key: 'quote_transfer_percent',
+                label: 'Transferencia',
+              }}
               onRevert={() =>
                 update({ transfer_percent: defaults.transfer_percent })
               }
@@ -394,6 +417,7 @@ export function ChinaQuote({
                 onChange={(v) => update({ crane: v })}
                 defaultValue={defaults.crane}
                 color="green"
+                defaultSetting={{ key: 'quote_china_crane', label: 'Grúa' }}
               />
               <XCell
                 label="Transporte"
@@ -410,6 +434,10 @@ export function ChinaQuote({
                   onHelp={() => setCommissionHelpOpen(true)}
                   defaultValue={defaults.logistics_commission}
                   color="green"
+                  defaultSetting={{
+                    key: 'quote_china_logistics_commission',
+                    label: 'Comisión logística',
+                  }}
                 />
               </div>
               <div className="col-span-2">
@@ -419,6 +447,10 @@ export function ChinaQuote({
                   onChange={(v) => update({ entry_docs: v })}
                   defaultValue={defaults.entry_docs}
                   color="green"
+                  defaultSetting={{
+                    key: 'quote_china_entry_docs',
+                    label: 'Documentos de ingreso (China)',
+                  }}
                 />
               </div>
             </div>

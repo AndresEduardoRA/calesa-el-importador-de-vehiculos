@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server'
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic'
 
 export function GET() {
-  const buildId = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
-  const cacheName = `importadora-crm-${buildId}`;
+  const buildId = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev'
+  const cacheName = `importadora-crm-${buildId}`
 
   // Embedding the buildId in the cache name means every deploy produces a
   // byte-different sw.js, so the browser's update check triggers automatically.
@@ -76,13 +76,13 @@ self.addEventListener("notificationclick", (e) => {
       else self.clients.openWindow(url);
     })
   );
-});`;
+});`
 
   return new NextResponse(script, {
     headers: {
-      "Content-Type": "application/javascript; charset=utf-8",
-      "Cache-Control": "no-cache, no-store, must-revalidate",
-      "Service-Worker-Allowed": "/",
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Service-Worker-Allowed': '/',
     },
-  });
+  })
 }

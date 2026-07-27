@@ -7,8 +7,11 @@ import type { TaxVehicleType, TaxIceBracket } from '@/types/database'
 /**
  * Carga las tablas de referencia de impuestos cuando el modal se abre.
  * La query vive en `queries/tax-reference.client`; la presentación en `TaxModal`.
+ *
+ * `includeInactive` lo activan admin/owner, que editan estas tablas desde el
+ * propio modal; `reload` refresca tras cada mutación.
  */
-export function useTaxReference(open: boolean) {
+export function useTaxReference(open: boolean, includeInactive = false) {
   const [loading, setLoading] = useState(false)
   const [vehicleTypes, setVehicleTypes] = useState<TaxVehicleType[]>([])
   const [iceBrackets, setIceBrackets] = useState<TaxIceBracket[]>([])
@@ -24,12 +27,14 @@ export function useTaxReference(open: boolean) {
   }
 
   const load = useCallback(() => {
-    fetchTaxReference().then(({ vehicleTypes: vt, iceBrackets: ib }) => {
-      setVehicleTypes(vt)
-      setIceBrackets(ib)
-      setLoading(false)
-    })
-  }, [])
+    return fetchTaxReference(includeInactive).then(
+      ({ vehicleTypes: vt, iceBrackets: ib }) => {
+        setVehicleTypes(vt)
+        setIceBrackets(ib)
+        setLoading(false)
+      },
+    )
+  }, [includeInactive])
 
   useEffect(() => {
     if (open) {
@@ -37,5 +42,5 @@ export function useTaxReference(open: boolean) {
     }
   }, [open, load])
 
-  return { loading, vehicleTypes, iceBrackets }
+  return { loading, vehicleTypes, iceBrackets, reload: load }
 }

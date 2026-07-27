@@ -27,6 +27,10 @@ cotizaciones/
 ├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
 ├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell)
+│   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings } que consume el XCell
+│   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
+│   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
+│   └── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
 ├── list/                        # el listado y su acordeón
 │   ├── components/quote-accordion/   # un archivo por parte (summary, actions, comments, moderation, report-modal…)
 │   ├── components/status-semaphore.tsx
@@ -112,7 +116,44 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
 - **Nuevo filtro del listado**: `queries/quotes-list.ts` (`getQuotesList`) +
   `FilterBar` en `page.tsx`.
 - **Nuevo tipo de impuesto/regla fiscal**: `constants.ts`/`depreciation.ts` +
-  `lib/build-quote-*.ts`; la referencia fiscal editable vive en `configuracion`.
+  `lib/build-quote-*.ts`; las tablas de referencia fiscal se editan inline en
+  `components/tax-modal.tsx` (ver abajo).
+- **Nuevo valor por defecto editable desde el wizard**: añadir la columna en
+  `app_settings` (`pnpm gen:types`), la clave a `QUOTE_SETTING_TYPES`
+  (`configuracion/lib/quote-settings.ts`) y la prop `defaultSetting={{ key,
+label }}` al `XCell` que lo consume — o `formulaDefaultSetting` si el ajuste
+  respalda el badge de fórmula y no el valor principal (fees, transferencia,
+  garantía de participación).
+
+## Valores por defecto vs. valor de esta cotización
+
+Toda la configuración del cotizador se edita **desde el cotizador**, no desde el
+panel de admin. El `XCell` distingue dos acciones con dos zonas distintas:
+
+- **Clic en el número o en el badge** → cambia sólo la cotización abierta.
+  Es lo que ve y usa cualquier asesor, igual que siempre.
+- **Botón ⚙ (`Settings2`)** → sólo admin/owner. Abre `QuoteDefaultModal`, que
+  escribe el valor por defecto **global** en `app_settings` vía
+  `updateQuoteSetting` (una clave por llamada). Los porcentajes se escriben en
+  entero (12 = 12%). Una casilla marcada por defecto, «Aplicar también a esta
+  cotización», es el único puente entre ambos.
+
+El permiso llega por contexto (`QuoteDefaultsProvider`, montado en
+`new-quote-switcher.tsx`) y no por props: el `XCell` ya consumía `useLive` con
+el mismo patrón. Fuera del wizard el contexto devuelve `canEdit: false`, así que
+el ⚙ no aparece.
+
+Guardar un default hace `router.refresh()`: `settings` es prop de un Server
+Component, así que `makeDefaults(settings)` (un `useMemo`) recalcula `defaults`
+mientras el `state` del wizard queda intacto. Por eso cambiar el default no
+altera la cotización en curso; sólo mueve la referencia contra la que se pinta
+el anillo «modificado».
+
+Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
+`transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,
+`TransportModal`— con lápiz/papelera por fila y una fila «+ Añadir», también
+sólo para admin/owner. Las actions siguen viviendo en `configuracion/actions/`.
+
 - **Nueva acción de moderación**: `actions.ts` +
   `list/components/quote-accordion/quote-moderation-actions.tsx`.
 - **Catálogo China**: `catalog-actions.ts` + `china/components/quote/catalog-*`.

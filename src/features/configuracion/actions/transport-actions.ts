@@ -1,25 +1,35 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
-import { num, s } from './form-helpers'
+import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import type {
+  TransportRateInput,
+  TransportRouteInput,
+} from '@/features/configuracion/types'
 
-export async function updateTransportRoute(id: string, formData: FormData) {
+// Las tarifas de transporte se editan desde el modal de transporte del
+// cotizador (`TransportModal`), no desde el panel de configuración.
+
+export async function updateTransportRoute(
+  id: string,
+  input: TransportRouteInput,
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  const origins = s(formData.get('origins'))
+
   const { error } = await supabase
     .from('transport_routes')
     .update({
-      name: s(formData.get('name')) ?? '',
-      origins: origins
-        ? origins
-            .split(',')
-            .map((o) => o.trim())
-            .filter(Boolean)
-        : [],
-      note: s(formData.get('note')),
+      name: input.name,
+      origins: input.origins,
+      note: input.note,
       updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })
@@ -30,20 +40,22 @@ export async function updateTransportRoute(id: string, formData: FormData) {
   return { ok: true }
 }
 
-export async function createTransportRate(routeId: string, formData: FormData) {
+export async function createTransportRate(
+  routeId: string,
+  input: TransportRateInput,
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase.from('transport_rates').insert({
     route_id: routeId,
-    category: s(formData.get('category')) ?? '',
-    office_price: (() => {
-      const v = s(formData.get('office_price'))
-      return v != null ? Number(v) : null
-    })(),
-    client_price: (() => {
-      const v = s(formData.get('client_price'))
-      return v != null ? Number(v) : null
-    })(),
-    sort_order: num(formData.get('sort_order')),
+    category: input.category,
+    office_price: input.office_price,
+    client_price: input.client_price,
+    sort_order: input.sort_order,
   })
   if (error) {
     return { error: error.message }
@@ -51,18 +63,24 @@ export async function createTransportRate(routeId: string, formData: FormData) {
   return { ok: true }
 }
 
-export async function updateTransportRate(id: string, formData: FormData) {
+export async function updateTransportRate(
+  id: string,
+  input: TransportRateInput,
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
-  const officeRaw = s(formData.get('office_price'))
-  const clientRaw = s(formData.get('client_price'))
   const { error } = await supabase
     .from('transport_rates')
     .update({
-      category: s(formData.get('category')) ?? '',
-      office_price: officeRaw != null ? Number(officeRaw) : null,
-      client_price: clientRaw != null ? Number(clientRaw) : null,
-      sort_order: num(formData.get('sort_order')),
-      is_active: formData.get('is_active') === 'on',
+      category: input.category,
+      office_price: input.office_price,
+      client_price: input.client_price,
+      sort_order: input.sort_order,
+      is_active: input.is_active ?? true,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
@@ -73,6 +91,11 @@ export async function updateTransportRate(id: string, formData: FormData) {
 }
 
 export async function deleteTransportRate(id: string) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase.from('transport_rates').delete().eq('id', id)
   if (error) {

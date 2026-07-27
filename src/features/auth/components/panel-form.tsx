@@ -1,49 +1,49 @@
-"use client";
+'use client'
 
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Mail, Lock, AlertCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { Loader2, Mail, Lock, AlertCircle } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
 
 export function AdvisorLoginForm({
   registrationOpen,
 }: {
-  registrationOpen: boolean;
+  registrationOpen: boolean
 }) {
-  const router = useRouter();
-  const params = useSearchParams();
+  const router = useRouter()
+  const params = useSearchParams()
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
 
   async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    const supabase = createClient();
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+    const supabase = createClient()
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
-    });
+    })
     if (error) {
-      setError(error.message); // en vez de "Correo o contraseña incorrectos."
-      setLoading(false);
-      return;
+      setError(error.message) // en vez de "Correo o contraseña incorrectos."
+      setLoading(false)
+      return
     }
-    router.push(params.get("next") || "/dashboard");
-    router.refresh();
+    router.push(params.get('next') || '/dashboard')
+    router.refresh()
   }
 
   async function loginWithGoogle() {
-    setGoogleLoading(true);
-    const supabase = createClient();
+    setGoogleLoading(true)
+    const supabase = createClient()
     await supabase.auth.signInWithOAuth({
-      provider: "google",
+      provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
-    });
+    })
   }
 
   return (
@@ -146,5 +146,5 @@ export function AdvisorLoginForm({
         </p>
       )}
     </div>
-  );
+  )
 }

@@ -1,23 +1,24 @@
 import { createClient } from '@/lib/supabase/client'
 import type { TaxVehicleType, TaxIceBracket } from '@/types/database'
 
-/** Tablas de referencia de impuestos activas (tipos de vehículo + tramos ICE). */
-export async function fetchTaxReference(): Promise<{
+/**
+ * Tablas de referencia de impuestos (tipos de vehículo + tramos ICE).
+ *
+ * `includeInactive` sólo lo usan admin/owner, que editan estas tablas desde el
+ * modal de referencia y necesitan ver también las filas desactivadas.
+ */
+export async function fetchTaxReference(includeInactive = false): Promise<{
   vehicleTypes: TaxVehicleType[]
   iceBrackets: TaxIceBracket[]
 }> {
   const supabase = createClient()
+  const vtQuery = supabase.from('tax_vehicle_types').select('*')
+  const ibQuery = supabase.from('tax_ice_brackets').select('*')
   const [vt, ib] = await Promise.all([
-    supabase
-      .from('tax_vehicle_types')
-      .select('*')
-      .eq('is_active', true)
+    (includeInactive ? vtQuery : vtQuery.eq('is_active', true))
       .order('sort_order')
       .returns<TaxVehicleType[]>(),
-    supabase
-      .from('tax_ice_brackets')
-      .select('*')
-      .eq('is_active', true)
+    (includeInactive ? ibQuery : ibQuery.eq('is_active', true))
       .order('sort_order')
       .returns<TaxIceBracket[]>(),
   ])

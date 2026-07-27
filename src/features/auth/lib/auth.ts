@@ -37,6 +37,23 @@ export async function requireProfile(): Promise<Profile> {
   return profile
 }
 
+/**
+ * Comprueba que el usuario sea admin u owner **sin redirigir**. Devuelve el
+ * mensaje de error, o `null` si tiene permiso. Para server actions que se
+ * llaman desde el cliente y devuelven `{ error }` (a diferencia de
+ * `requireRole`, cuyo `redirect` no tiene sentido en ese contexto).
+ */
+export async function checkAdminOrOwner(): Promise<string | null> {
+  const profile = await getCurrentProfile()
+  if (!profile || profile.is_blocked) {
+    return 'No autenticado'
+  }
+  if (profile.role !== 'admin' && profile.role !== 'owner') {
+    return 'Sin permisos'
+  }
+  return null
+}
+
 /** Redirects unless the profile has one of the allowed roles. */
 export async function requireRole(
   ...roles: Profile['role'][]

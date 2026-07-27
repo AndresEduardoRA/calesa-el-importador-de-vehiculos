@@ -1,6 +1,6 @@
-import Image from "next/image";
-import Link from "next/link";
-import { ThemeToggle } from "@/components/layout/theme-toggle";
+import Image from 'next/image'
+import Link from 'next/link'
+import { ThemeToggle } from '@/components/layout/theme-toggle'
 
 export default function NotFound() {
   return (
@@ -14,7 +14,7 @@ export default function NotFound() {
 
       <div
         className="relative z-10 flex flex-col items-center text-center"
-        style={{ animation: "fade-up 0.5s cubic-bezier(0.16,1,0.3,1) both" }}
+        style={{ animation: 'fade-up 0.5s cubic-bezier(0.16,1,0.3,1) both' }}
       >
         <p className="kicker mb-6">Error 404</p>
 
@@ -51,5 +51,5 @@ export default function NotFound() {
         &copy; {new Date().getFullYear()} — El Importador de Vehículos
       </p>
     </main>
-  );
+  )
 }

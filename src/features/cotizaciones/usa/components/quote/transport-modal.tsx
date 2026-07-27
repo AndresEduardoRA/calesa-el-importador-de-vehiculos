@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { fmtUsd } from '@/lib/utils'
+import { TransportRatesTable } from '@/features/cotizaciones/components/transport-rates-table'
+import { TransportRouteMeta } from '@/features/cotizaciones/components/transport-route-meta'
 import {
   fetchTransportRoute,
   type RouteWithRates,
@@ -38,10 +39,12 @@ export function TransportModal({
   }
 
   const load = useCallback((chile: boolean) => {
-    fetchTransportRoute(chile ? 'usa_chile' : 'usa_bolivia').then((data) => {
-      setRoute(data)
-      setLoading(false)
-    })
+    return fetchTransportRoute(chile ? 'usa_chile' : 'usa_bolivia').then(
+      (data) => {
+        setRoute(data)
+        setLoading(false)
+      },
+    )
   }, [])
 
   useEffect(() => {
@@ -49,8 +52,6 @@ export function TransportModal({
       load(isChile)
     }
   }, [open, isChile, load])
-
-  const rows = (route?.rates ?? []).filter((r) => r.is_active)
 
   const title = isChile
     ? 'Precio de transporte hasta Chile'
@@ -70,22 +71,11 @@ export function TransportModal({
         </div>
       ) : (
         <div className="space-y-3">
-          <div>
-            <p className="mb-1.5 text-xs text-(--color-ink-soft)">
-              Aplica desde:
-            </p>
-
-            <div className="flex flex-wrap gap-1.5">
-              {(route?.origins ?? []).map((loc) => (
-                <span
-                  key={loc}
-                  className="rounded-full border border-(--color-line) bg-(--color-surface-2) px-2.5 py-0.5 text-xs text-(--color-ink-soft)"
-                >
-                  {loc}
-                </span>
-              ))}
-            </div>
-          </div>
+          <TransportRouteMeta
+            route={route}
+            originsLabel="Aplica desde:"
+            onChanged={() => load(isChile)}
+          />
 
           {/* Selector de tarifa */}
           <div>
@@ -131,56 +121,17 @@ export function TransportModal({
             {selectedLabel.toLowerCase()}.
           </p>
 
-          <div className="overflow-hidden rounded-lg border border-(--color-line)">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-(--color-line) bg-(--color-surface-2)">
-                  <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                    Tipo de vehículo
-                  </th>
-
-                  <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
-                    {selectedLabel}
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {rows.map((row, i) => {
-                  const price =
-                    priceType === 'office' ? row.office_price : row.client_price
-
-                  const available = price !== null
-
-                  return (
-                    <tr
-                      key={row.id}
-                      onClick={() => {
-                        if (price === null) {
-                          return
-                        }
-
-                        onSelect(price)
-                        onClose()
-                      }}
-                      className={[
-                        i > 0 ? 'border-t border-(--color-line)' : '',
-                        available
-                          ? 'cursor-pointer transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)'
-                          : 'cursor-not-allowed bg-(--color-surface-2)/50 text-(--color-ink-faint)',
-                      ].join(' ')}
-                    >
-                      <td className="px-3 py-2.5">{row.category}</td>
-
-                      <td className="px-3 py-2.5 text-right font-mono font-semibold">
-                        {price !== null ? fmtUsd(price) : 'X'}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <TransportRatesTable
+            route={route}
+            priceType={priceType}
+            officeLabel="Precio oficina"
+            clientLabel="Precio cliente"
+            onSelect={(price) => {
+              onSelect(price)
+              onClose()
+            }}
+            onChanged={() => load(isChile)}
+          />
         </div>
       )}
     </Modal>
