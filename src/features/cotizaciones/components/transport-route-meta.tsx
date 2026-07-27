@@ -1,25 +1,39 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Loader2, Pencil, X } from 'lucide-react'
+import { Check, Loader2, Pencil, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
-import { updateTransportRoute } from '@/features/configuracion/actions/transport-actions'
-import type { RouteWithRates } from '@/features/cotizaciones/queries/transport-routes.client'
+import {
+  createTransportRoute,
+  updateTransportRoute,
+} from '@/features/configuracion/actions/transport-actions'
+import type {
+  RouteWithRates,
+  TransportRouteKey,
+} from '@/features/cotizaciones/queries/transport-routes.client'
 
 const iconBtn =
   'rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)'
 
 /**
  * Cabecera de una ruta de transporte dentro del modal de ayuda: los orígenes a
- * los que aplica y la nota al pie. Admin/owner los editan aquí mismo.
+ * los que aplica y la nota al pie. Admin/owner los editan aquí mismo, y también
+ * crean la ruta si todavía no existe en `transport_routes` (sin esto no hay
+ * `route.id` al que colgar tarifas, así que no se puede empezar el CRUD).
  */
 export function TransportRouteMeta({
   route,
+  routeKey,
+  defaultName,
   originsLabel,
   onChanged,
 }: {
   route: RouteWithRates | null
+  /** Clave fija de la ruta (`usa_chile` / `usa_bolivia` / `china`). */
+  routeKey: TransportRouteKey
+  /** Nombre con el que se crea la ruta si aún no existe. */
+  defaultName: string
   /** «Aplica desde:» en USA, «Origen:» en China. */
   originsLabel: string
   onChanged: () => void | Promise<void>
@@ -50,6 +64,43 @@ export function TransportRouteMeta({
     }
     await onChanged()
     setEditing(false)
+  }
+
+  async function createRoute() {
+    setBusy(true)
+    const res = await createTransportRoute({
+      key: routeKey,
+      name: defaultName,
+    })
+    setBusy(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    await onChanged()
+  }
+
+  if (!route && canEdit) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-(--color-line) bg-(--color-surface-2)/40 p-2.5 text-xs">
+        <span className="text-(--color-ink-soft)">
+          Esta ruta todavía no existe en la base de datos.
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={createRoute}
+          className="btn btn-copper btn-sm shrink-0 gap-1"
+        >
+          {busy ? (
+            <Loader2 size={13} className="animate-spin" />
+          ) : (
+            <Plus size={13} />
+          )}
+          Crear ruta
+        </button>
+      </div>
+    )
   }
 
   if (editing) {

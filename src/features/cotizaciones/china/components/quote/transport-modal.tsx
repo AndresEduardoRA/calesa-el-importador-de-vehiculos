@@ -69,6 +69,8 @@ export function ChinaTransportModal({
         <div className="space-y-3">
           <TransportRouteMeta
             route={route}
+            routeKey="china"
+            defaultName="Transporte China"
             originsLabel="Origen:"
             onChanged={load}
           />

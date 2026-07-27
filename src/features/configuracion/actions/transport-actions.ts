@@ -10,6 +10,41 @@ import type {
 // Las tarifas de transporte se editan desde el modal de transporte del
 // cotizador (`TransportModal`), no desde el panel de configuración.
 
+/**
+ * Crea la fila de `transport_routes` para una clave que todavía no existe
+ * (`usa_chile` / `usa_bolivia` / `china`). Sin esto, si la ruta nunca se
+ * sembró en la BD, admin/owner no tienen forma de empezar a cargar tarifas:
+ * `createTransportRate` exige un `route_id` existente.
+ */
+export async function createTransportRoute(input: {
+  key: string
+  name: string
+}) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const { data, error } = await supabase
+    .from('transport_routes')
+    .insert({
+      key: input.key,
+      name: input.name,
+      created_by: user?.id ?? null,
+    })
+    .select('id')
+    .single()
+  if (error) {
+    return { error: error.message }
+  }
+  return { ok: true, id: data.id }
+}
+
 export async function updateTransportRoute(
   id: string,
   input: TransportRouteInput,

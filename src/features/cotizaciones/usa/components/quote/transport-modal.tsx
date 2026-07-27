@@ -73,6 +73,10 @@ export function TransportModal({
         <div className="space-y-3">
           <TransportRouteMeta
             route={route}
+            routeKey={isChile ? 'usa_chile' : 'usa_bolivia'}
+            defaultName={
+              isChile ? 'Transporte USA → Chile' : 'Transporte USA → Bolivia'
+            }
             originsLabel="Aplica desde:"
             onChanged={() => load(isChile)}
           />
