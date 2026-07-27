@@ -2,16 +2,17 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
-import type {
-  ExchangeMode,
-  QuoteWithLinks,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 
 export const QUOTES_LIST_PAGE_SIZE = 20
 export const QUOTES_SEARCH_CAP = 500
 
 // Use leads directly (same RLS as leads_safe) to avoid PostgREST view-cache
 // ambiguity after the leads_safe view was recreated by the migration.
+//
+// El SELECT es el de `QuoteDetail`: incluye los campos que solo consume el
+// drawer (garantía en %, moderación, VIN) para que abrir el detalle no necesite
+// una segunda query.
 const SELECT = [
   'id, created_at, created_by',
   'auction, fob_or_msrp, crane, transport, commission, documentation',
@@ -19,15 +20,17 @@ const SELECT = [
   'computed_fees, computed_transfer_usa, computed_cif',
   'computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total',
   'computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified',
-  'participation_guarantee, show_participation_guarantee, favorites_count, reports_count',
+  'participation_guarantee, participation_guarantee_percent, show_participation_guarantee',
+  'favorites_count, reports_count, reported_by, reported_at, report_reason',
   'hybrid_export_cost, special_usa_account_enabled, special_usa_account, constants_snapshot',
   'import_source, china_snapshot, catalog_vehicle_id',
   'status, kind, reference_url, title',
   'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
   'exchange_mode, show_bob',
-  'vehicle:vehicles(id, name, lot, year, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code)',
+  'vehicle:vehicles(id, name, lot, year, vin, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code)',
   'lead:leads_safe(id, full_name)',
   'creator:profiles!quotes_created_by_fkey(handle, full_name)',
+  'reporter:profiles!quotes_reported_by_fkey(full_name)',
 ].join(', ')
 
 /** IDs de cotizaciones marcadas como favoritas por el usuario actual. */
@@ -46,6 +49,26 @@ export async function getDefaultExchangeMode(): Promise<ExchangeMode> {
     .eq('id', 1)
     .maybeSingle()
   return (data?.quote_exchange_mode ?? 'both') as ExchangeMode
+}
+
+/**
+ * Defaults de cambio/bolivianos de la app — fallback de las cotizaciones que no
+ * traen `exchange_mode`/`show_bob` propios (las antiguas).
+ */
+export async function getQuoteDisplaySettings(): Promise<{
+  exchangeMode: ExchangeMode
+  showBob: boolean
+}> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('app_settings')
+    .select('quote_exchange_mode, quote_show_bob')
+    .eq('id', 1)
+    .maybeSingle()
+  return {
+    exchangeMode: (data?.quote_exchange_mode ?? 'both') as ExchangeMode,
+    showBob: data?.quote_show_bob ?? true,
+  }
 }
 
 /** Nombre + lote del vehículo del banner "filtrando por vehículo". */
@@ -73,7 +96,7 @@ export interface QuotesListFilters {
 }
 
 export interface QuotesListResult {
-  quotes: QuoteWithLinks[] | null
+  quotes: QuoteDetail[] | null
   total: number
   page: number
   error: string | null
@@ -127,7 +150,7 @@ export async function getQuotesList({
     if (error) {
       return { quotes: null, total: 0, page: 1, error: error.message }
     }
-    const raw = data as unknown as QuoteWithLinks[] | null
+    const raw = data as unknown as QuoteDetail[] | null
     const quotes =
       raw?.filter((qt) => {
         const vehicle = normalizeSearch(qt.vehicle?.name ?? '')
@@ -172,7 +195,7 @@ export async function getQuotesList({
     return { quotes: null, total: 0, page, error: error.message }
   }
   return {
-    quotes: data as unknown as QuoteWithLinks[] | null,
+    quotes: data as unknown as QuoteDetail[] | null,
     total: count ?? 0,
     page,
     error: null,

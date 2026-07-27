@@ -135,5 +135,23 @@ export type QuoteWithLinks = Omit<
   creator: { handle: string | null; full_name: string } | null
 }
 
-/** Resultado estándar de las server actions de moderación del accordion. */
+/**
+ * Superset de `QuoteWithLinks` con los campos que solo necesita el detalle
+ * (drawer): garantía en %, moderación y VIN. Es lo que devuelve `getQuotesList`
+ * — el drawer abre sin ningún fetch adicional.
+ */
+export type QuoteDetail = QuoteWithLinks & {
+  participation_guarantee_percent: number
+  reported_by: string | null
+  reported_at: string | null
+  report_reason: string | null
+  reporter: { full_name: string | null } | null
+  vehicle:
+    | (QuoteWithLinks['vehicle'] & {
+        vin?: string | null
+      })
+    | null
+}
+
+/** Resultado estándar de las server actions de moderación de una cotización. */
 export type ActionResult = Promise<{ ok?: boolean; error?: string }>

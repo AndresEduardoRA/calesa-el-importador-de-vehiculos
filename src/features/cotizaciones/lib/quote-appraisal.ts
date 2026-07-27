@@ -1,7 +1,4 @@
-import type {
-  ExchangeMode,
-  QuoteWithLinks,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import {
   snapNum,
   snapStr,
@@ -19,18 +16,9 @@ import type {
   QuoteAppraisalVehicle,
 } from '@/features/share/lib/quote-appraisal'
 
-/** Superset de `QuoteWithLinks` con los campos que solo trae el detalle (A1/A2). */
-export type QuoteDetail = QuoteWithLinks & {
-  participation_guarantee_percent: number
-  reported_by: string | null
-  reported_at: string | null
-  report_reason: string | null
-  vehicle:
-    | (QuoteWithLinks['vehicle'] & {
-        vin?: string | null
-      })
-    | null
-}
+// `QuoteDetail` vive en `types.ts` (junto a `QuoteWithLinks`, del que es
+// superset); se re-exporta aquí porque los builders son su consumidor principal.
+export type { QuoteDetail }
 
 function fmtDateEs(iso: string): string {
   return new Date(iso).toLocaleDateString('es-BO', {

@@ -1,6 +1,42 @@
 import { createClient } from '@/lib/supabase/client'
+import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 
 const BUCKET = 'quote-files'
+const SIGNED_URL_TTL_SECONDS = 60 * 60
+
+/**
+ * Adjuntos de la cotización, ya con su signed URL de descarga (1 h).
+ * Fetch on-demand desde el drawer (RLS bajo la sesión del browser).
+ */
+export async function fetchQuoteAttachments(
+  quoteId: string,
+): Promise<QuoteAppraisalAttachment[]> {
+  const supabase = createClient()
+  const { data: rows } = await supabase
+    .from('quote_attachments')
+    .select(
+      'id, kind, storage_path, filename, mime_type, size_bytes, created_at',
+    )
+    .eq('quote_id', quoteId)
+    .order('created_at', { ascending: false })
+
+  return Promise.all(
+    (rows ?? []).map(async (a) => {
+      const { data: signed } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(a.storage_path, SIGNED_URL_TTL_SECONDS)
+      return {
+        id: a.id,
+        filename: a.filename ?? a.storage_path.split('/').pop() ?? 'archivo',
+        kind: a.kind,
+        sizeBytes: a.size_bytes,
+        createdAt: a.created_at,
+        signedUrl: signed?.signedUrl ?? null,
+        storagePath: a.storage_path,
+      }
+    }),
+  )
+}
 
 /** Sube el archivo al bucket y registra el adjunto de la cotización. */
 export async function uploadQuoteAttachment({
