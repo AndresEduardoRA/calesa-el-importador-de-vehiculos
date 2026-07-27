@@ -58,6 +58,20 @@ export type BackgroundSpec =
 export type EditorNode =
   TextNode | PhotoNode | LogoNode | QuoteCardNode | ShapeNode
 
+/**
+ * Parche parcial de un nodo. Es la intersección de todas las variantes sin
+ * `id`/`type` (los dos campos que nunca se editan): las claves que comparten
+ * varias variantes tienen el mismo tipo en todas, así que la intersección es
+ * sana y da autocompletado, en vez de un `Record<string, unknown>`.
+ */
+export type NodePatch = Partial<
+  Omit<TextNode, 'id' | 'type'> &
+    Omit<PhotoNode, 'id' | 'type'> &
+    Omit<LogoNode, 'id' | 'type'> &
+    Omit<QuoteCardNode, 'id' | 'type'> &
+    Omit<ShapeNode, 'id' | 'type'>
+>
+
 interface BaseNode {
   id: string
   /** Coordenadas en px lógicos del documento, nunca en px de pantalla. */

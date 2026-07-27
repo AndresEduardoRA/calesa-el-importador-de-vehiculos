@@ -1,9 +1,23 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import type Konva from 'konva'
-import { Layer, Rect, Stage } from 'react-konva'
-import { PhotoCanvasNode } from './canvas-nodes/photo-canvas-node'
-import type { EditorDoc } from '../types'
+import { Layer, Rect, Stage, Transformer } from 'react-konva'
+import {
+  LogoCanvasNode,
+  PhotoCanvasNode,
+  ShapeCanvasNode,
+  TextCanvasNode,
+  MIN_NODE_SIZE,
+} from './canvas-nodes'
+import type { EditorDoc, NodePatch } from '../types'
+
+/**
+ * Nombre de la capa que contiene solo el `Transformer`. El export la oculta
+ * antes de rasterizar para que las manijas de selección no queden horneadas en
+ * el PNG.
+ */
+export const UI_LAYER_NAME = 'ui-layer'
 
 /**
  * El lienzo. Se monta siempre vía `next/dynamic` con `ssr: false` — Konva toca
@@ -18,12 +32,18 @@ export function EditorCanvas({
   scale,
   width,
   height,
+  selectedId,
+  onSelect,
+  onChangeNode,
   onStageReady,
 }: {
   doc: EditorDoc
   scale: number
   width: number
   height: number
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  onChangeNode: (id: string, patch: NodePatch) => void
   /**
    * Entrega el Stage al padre para exportar. Va como callback ref del propio
    * Stage (no como efecto) para que el padre lo reciba en cuanto monta: el
@@ -32,6 +52,22 @@ export function EditorCanvas({
    */
   onStageReady: (stage: Konva.Stage | null) => void
 }) {
+  const transformerRef = useRef<Konva.Transformer>(null)
+
+  // El Transformer se engancha por id en vez de con un ref por nodo: así el
+  // lienzo no tiene que mantener un mapa de refs que se desincroniza al
+  // reordenar capas o borrar nodos.
+  useEffect(() => {
+    const transformer = transformerRef.current
+    if (!transformer) {
+      return
+    }
+    const stage = transformer.getStage()
+    const target = selectedId ? stage?.findOne(`#${selectedId}`) : null
+    transformer.nodes(target ? [target] : [])
+    transformer.getLayer()?.batchDraw()
+  }, [selectedId, doc])
+
   if (scale <= 0) {
     return null
   }
@@ -43,21 +79,74 @@ export function EditorCanvas({
       height={height}
       scaleX={scale}
       scaleY={scale}
+      // Pulsar el fondo deselecciona; pulsar un nodo lo selecciona (cada nodo
+      // para la propagación con su propio handler).
+      onMouseDown={(e) => {
+        if (e.target === e.target.getStage()) {
+          onSelect(null)
+        }
+      }}
+      onTouchStart={(e) => {
+        if (e.target === e.target.getStage()) {
+          onSelect(null)
+        }
+      }}
     >
       <Layer>
-        <Background doc={doc} />
-        {doc.nodes.map((node) =>
-          node.type === 'photo' ? (
-            <PhotoCanvasNode key={node.id} node={node} />
-          ) : null,
-        )}
+        <Background doc={doc} onSelect={onSelect} />
+        {doc.nodes.map((node) => {
+          // `key` va suelto y no dentro del spread: React 19 avisa si se
+          // esparce un objeto de props que la contiene.
+          const shared = {
+            isSelected: node.id === selectedId,
+            onSelect: () => onSelect(node.id),
+            onChange: (patch: NodePatch) => onChangeNode(node.id, patch),
+          }
+          switch (node.type) {
+            case 'photo':
+              return <PhotoCanvasNode key={node.id} {...shared} node={node} />
+            case 'text':
+              return <TextCanvasNode key={node.id} {...shared} node={node} />
+            case 'logo':
+              return <LogoCanvasNode key={node.id} {...shared} node={node} />
+            case 'shape':
+              return <ShapeCanvasNode key={node.id} {...shared} node={node} />
+            default:
+              // 'quote-card' llega en F3.
+              return null
+          }
+        })}
+      </Layer>
+
+      <Layer name={UI_LAYER_NAME}>
+        <Transformer
+          ref={transformerRef}
+          rotateEnabled
+          ignoreStroke
+          // Evita que se pueda colapsar un nodo a cero y perderlo de vista.
+          boundBoxFunc={(oldBox, newBox) =>
+            newBox.width < MIN_NODE_SIZE || newBox.height < MIN_NODE_SIZE
+              ? oldBox
+              : newBox
+          }
+        />
       </Layer>
     </Stage>
   )
 }
 
-function Background({ doc }: { doc: EditorDoc }) {
+function Background({
+  doc,
+  onSelect,
+}: {
+  doc: EditorDoc
+  onSelect: (id: string | null) => void
+}) {
+  // El fondo cubre todo el lienzo, así que es él quien recibe la mayoría de los
+  // clics "en vacío": deselecciona igual que pulsar fuera del Stage.
+  const deselect = () => onSelect(null)
   const bg = doc.background
+
   if (bg.kind === 'gradient') {
     // El ángulo se traduce a los dos puntos que Konva usa para el degradado.
     const radians = ((bg.angle - 90) * Math.PI) / 180
@@ -72,8 +161,19 @@ function Background({ doc }: { doc: EditorDoc }) {
         fillLinearGradientStartPoint={{ x: halfW - dx, y: halfH - dy }}
         fillLinearGradientEndPoint={{ x: halfW + dx, y: halfH + dy }}
         fillLinearGradientColorStops={[0, bg.from, 1, bg.to]}
+        onMouseDown={deselect}
+        onTouchStart={deselect}
       />
     )
   }
-  return <Rect width={doc.width} height={doc.height} fill={bg.color} />
+
+  return (
+    <Rect
+      width={doc.width}
+      height={doc.height}
+      fill={bg.color}
+      onMouseDown={deselect}
+      onTouchStart={deselect}
+    />
+  )
 }

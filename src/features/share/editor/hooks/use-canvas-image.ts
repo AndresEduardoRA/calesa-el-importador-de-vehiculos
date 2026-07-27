@@ -74,3 +74,54 @@ export function useCanvasImage(url: string | null): CanvasImage {
     failed: current != null && current.image == null,
   }
 }
+
+export interface CanvasImagesReady {
+  /** Todas las imágenes del documento terminaron (con éxito o no). */
+  allReady: boolean
+  /** Las que fallaron, por su URL original. */
+  failed: string[]
+}
+
+/**
+ * Estado de carga del conjunto de imágenes que usa el lienzo.
+ *
+ * Sirve para no dejar exportar mientras algo sigue cargando: el PNG saldría con
+ * el placeholder "Cargando…" horneado dentro, que además se confunde con un
+ * fallo de CORS. Comparte la caché de módulo con `useCanvasImage`, así que
+ * pedirlas aquí no dispara ni una descarga extra.
+ */
+export function useCanvasImagesReady(srcs: string[]): CanvasImagesReady {
+  // Una clave escalar evita re-lanzar el efecto por un array nuevo con el mismo
+  // contenido, que es lo que produce el render en cada cambio del documento.
+  const key = srcs.join('\n')
+
+  const [entry, setEntry] = useState<{ key: string; failed: string[] } | null>(
+    null,
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    const list = key === '' ? [] : key.split('\n')
+    Promise.all(
+      list.map((src) =>
+        loadImage(toCanvasSrc(src)).then(
+          () => null,
+          () => src,
+        ),
+      ),
+    ).then((results) => {
+      if (!cancelled) {
+        setEntry({
+          key,
+          failed: results.filter((r): r is string => r !== null),
+        })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [key])
+
+  const current = entry && entry.key === key ? entry : null
+  return { allReady: current != null, failed: current?.failed ?? [] }
+}

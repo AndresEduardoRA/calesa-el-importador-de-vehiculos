@@ -5,10 +5,16 @@ import {
   type EditorDoc,
   type EditorNode,
   type EditorQuote,
+  type PhotoNode,
+  type ShapeNode,
+  type TextNode,
 } from '../types'
 
 /** Formato por defecto al abrir el editor (story 9:16). */
 export const DEFAULT_FORMAT: ArtFormat = ART_FORMATS[0]!
+
+/** El logo de la marca, same-origin: no pasa por el proxy de imágenes. */
+export const LOGO_SRC = '/img/logo-text.png'
 
 export function formatByKey(key: ArtFormat['key']): ArtFormat {
   return ART_FORMATS.find((f) => f.key === key) ?? DEFAULT_FORMAT
@@ -18,6 +24,121 @@ export function formatByKey(key: ArtFormat['key']): ArtFormat {
 export function nodeId(): string {
   return `n_${Math.random().toString(36).slice(2, 10)}`
 }
+
+// ── Fábricas de nodos ────────────────────────────────────────────────────────
+//
+// Todas colocan el nodo centrado en el lienzo: al añadir algo el usuario lo ve
+// sin tener que buscarlo.
+
+function centered(doc: EditorDoc, width: number, height: number) {
+  return {
+    x: Math.round((doc.width - width) / 2),
+    y: Math.round((doc.height - height) / 2),
+    rotation: 0,
+    opacity: 1,
+  }
+}
+
+export function createTextNode(
+  doc: EditorDoc,
+  text = 'Escribe aquí',
+): TextNode {
+  const width = Math.round(doc.width * 0.8)
+  const fontSize = Math.round(doc.width * 0.06)
+  return {
+    id: nodeId(),
+    type: 'text',
+    ...centered(doc, width, fontSize * 1.4),
+    text,
+    width,
+    fontSize,
+    fontFamily: 'Arial',
+    fill: '#ffffff',
+    align: 'left',
+    fontStyle: 'bold',
+    lineHeight: 1.2,
+  }
+}
+
+export function createPhotoNode(doc: EditorDoc, src: string): PhotoNode {
+  const width = Math.round(doc.width * 0.7)
+  const height = Math.round(width * 0.75)
+  return {
+    id: nodeId(),
+    type: 'photo',
+    ...centered(doc, width, height),
+    src,
+    width,
+    height,
+    fit: 'cover',
+    cornerRadius: 0,
+  }
+}
+
+export function createLogoNode(doc: EditorDoc): EditorNode {
+  const width = Math.round(doc.width * 0.4)
+  const height = Math.round(width * 0.3)
+  return {
+    id: nodeId(),
+    type: 'logo',
+    ...centered(doc, width, height),
+    width,
+    height,
+  }
+}
+
+export function createShapeNode(
+  doc: EditorDoc,
+  shape: ShapeNode['shape'] = 'rect',
+): ShapeNode {
+  const width = Math.round(doc.width * 0.5)
+  const height = Math.round(doc.width * 0.25)
+  return {
+    id: nodeId(),
+    type: 'shape',
+    ...centered(doc, width, height),
+    shape,
+    width,
+    height,
+    fill: '#465fff',
+    cornerRadius: 0,
+  }
+}
+
+// ── Capas ────────────────────────────────────────────────────────────────────
+//
+// El orden del array ES el orden de pintado: el índice 0 va al fondo. "Subir"
+// una capa la acerca al frente, o sea la mueve hacia el FINAL del array.
+
+export type LayerMove = 'front' | 'back' | 'up' | 'down'
+
+export function reorderNodes(
+  nodes: EditorNode[],
+  id: string,
+  move: LayerMove,
+): EditorNode[] {
+  const from = nodes.findIndex((n) => n.id === id)
+  if (from === -1) {
+    return nodes
+  }
+  const to =
+    move === 'front'
+      ? nodes.length - 1
+      : move === 'back'
+        ? 0
+        : move === 'up'
+          ? Math.min(nodes.length - 1, from + 1)
+          : Math.max(0, from - 1)
+  if (to === from) {
+    return nodes
+  }
+  const next = [...nodes]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
+// ── Documento ────────────────────────────────────────────────────────────────
 
 /**
  * Documento inicial: fondo + la primera foto del vehículo a sangre.
