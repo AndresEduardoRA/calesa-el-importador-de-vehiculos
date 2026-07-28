@@ -6,7 +6,6 @@ export const ART_FORMATS: ArtFormat[] = [
   { key: 'square', label: 'Cuadrado · 1:1', width: 1080, height: 1080 },
   { key: 'portrait', label: 'Retrato · 4:5', width: 1080, height: 1350 },
   { key: 'landscape', label: 'Horizontal', width: 1200, height: 630 },
-  { key: 'wide', label: 'Wide · 16:9', width: 1920, height: 1080 },
 ]
 
 export const MONTHS_LONG_ES = [

@@ -17,8 +17,8 @@ export interface BackgroundPreset {
 }
 
 export const BACKGROUND_PRESETS: BackgroundPreset[] = [
-  { key: 'ink', label: 'Tinta', spec: { kind: 'solid', color: '#0d1117' } },
   { key: 'white', label: 'Blanco', spec: { kind: 'solid', color: '#ffffff' } },
+  { key: 'ink', label: 'Tinta', spec: { kind: 'solid', color: '#0d1117' } },
   {
     key: 'brand',
     label: 'Marca',
@@ -76,7 +76,7 @@ function fullBleed(
 export const EFFECT_PRESETS: EffectPreset[] = [
   {
     key: 'scrim-bottom',
-    label: 'Degradado inferior',
+    label: 'Deg inferior',
     build: (doc) =>
       fullBleed(doc, {
         from: 'rgba(13,17,23,0)',
@@ -86,7 +86,7 @@ export const EFFECT_PRESETS: EffectPreset[] = [
   },
   {
     key: 'scrim-top',
-    label: 'Degradado superior',
+    label: 'Deg superior',
     build: (doc) =>
       fullBleed(doc, {
         from: 'rgba(13,17,23,0.95)',

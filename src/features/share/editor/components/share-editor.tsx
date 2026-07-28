@@ -47,6 +47,7 @@ import type { ShareZoneKey } from '../../share'
 import type { QuoteExportData } from '../../quote-export'
 import type { ShareableQuote } from '../../quote-share'
 import type { EditorQuote } from '../types'
+import { ThemeToggle } from '@/components/layout/theme-toggle'
 
 // El rasterizador monta la tarjeta en un portal sobre `document.body`, que no
 // existe en servidor. Cargarlo con `ssr: false` es más limpio que un guard de
@@ -446,25 +447,27 @@ export function ShareEditor({
       />
 
       <header className="flex shrink-0 items-center gap-1.5 border-b border-(--color-line) bg-(--color-surface) px-3 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
-        <Link
-          href="/cotizaciones"
-          className="btn btn-ghost btn-sm shrink-0 gap-1.5"
-          title="Volver a cotizaciones"
-        >
-          <ArrowLeft size={15} />
-          <span className="hidden sm:inline">Volver</span>
-        </Link>
+        <div className="flex gap-1.5">
+          <Link
+            href="/cotizaciones"
+            className="btn btn-link shrink-0 gap-1.5"
+            title="Volver a cotizaciones"
+          >
+            <ArrowLeft size={15} />
+            <span className="hidden sm:inline">Volver</span>
+          </Link>
 
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-(--color-ink)">
-            {quote.title}
-          </p>
-          {/* La segunda línea es contexto, no acción: en móvil cede el sitio. */}
-          <p className="hidden text-xs text-(--color-ink-faint) sm:block">
-            {tab === 'lienzo'
-              ? `${format.label} · ${doc.width}×${doc.height} px`
-              : 'Texto para compartir'}
-          </p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-(--color-ink)">
+              {quote.title}
+            </p>
+            {/* La segunda línea es contexto, no acción: en móvil cede el sitio. */}
+            <p className="hidden text-xs text-(--color-ink-faint) sm:block">
+              {tab === 'lienzo'
+                ? `${format.label} · ${doc.width}×${doc.height} px`
+                : 'Texto para compartir'}
+            </p>
+          </div>
         </div>
 
         {/*
@@ -472,35 +475,37 @@ export function ShareEditor({
           aparte: es lo único del encabezado que puede explicar un PNG con un
           hueco dentro.
         */}
-        {tab === 'lienzo' && images.failed.length > 0 && (
-          <span
-            title={
-              images.failed.length === 1
-                ? 'No se pudo cargar una imagen'
-                : `No se pudieron cargar ${images.failed.length} imágenes`
-            }
-            className="flex shrink-0 items-center gap-1 rounded-full bg-(--color-rust-soft) px-2 py-0.5 text-xs font-medium text-(--color-rust)"
-          >
-            <AlertTriangle size={12} />
-            {images.failed.length}
-          </span>
-        )}
-
-        <div className="flex shrink-0 gap-1 rounded-lg bg-(--color-surface-2) p-1">
-          {(['lienzo', 'texto'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`rounded-md px-2.5 py-1 text-sm font-medium capitalize transition-colors sm:px-3 ${
-                tab === key
-                  ? 'bg-(--color-surface) text-(--color-ink) shadow-sm'
-                  : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
-              }`}
+        <div className="mx-auto">
+          {tab === 'lienzo' && images.failed.length > 0 && (
+            <span
+              title={
+                images.failed.length === 1
+                  ? 'No se pudo cargar una imagen'
+                  : `No se pudieron cargar ${images.failed.length} imágenes`
+              }
+              className="flex shrink-0 items-center gap-1 rounded-full bg-(--color-rust-soft) px-2 py-0.5 text-xs font-medium text-(--color-rust)"
             >
-              {key}
-            </button>
-          ))}
+              <AlertTriangle size={12} />
+              {images.failed.length}
+            </span>
+          )}
+
+          <div className="flex shrink-0 gap-1 rounded-lg bg-(--color-surface-2) p-1">
+            {(['lienzo', 'texto'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                className={`rounded-md px-2.5 py-1 text-sm font-medium capitalize transition-colors sm:px-3 ${
+                  tab === key
+                    ? 'bg-(--color-surface) text-(--color-ink) shadow-sm'
+                    : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
+                }`}
+              >
+                {key}
+              </button>
+            ))}
+          </div>
         </div>
 
         {tab === 'lienzo' && (
@@ -553,6 +558,8 @@ export function ShareEditor({
             </button>
           </>
         )}
+
+        <ThemeToggle />
       </header>
 
       {tab === 'texto' ? (
