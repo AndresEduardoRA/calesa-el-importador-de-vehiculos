@@ -318,7 +318,6 @@ export function QuoteQuickDrawerBody({
           quote={quote}
           exportData={exportData}
           exportTemplate={resolveExportTemplate(quote.import_source)}
-          shareTitle={titleText ?? 'Cotización'}
           titleText={titleText}
           advisor={advisor}
         />

@@ -3,6 +3,7 @@
 import { ShareEditor } from '@/features/share/editor/components/share-editor'
 import { resolveExportTemplate } from './quote-export-template'
 import type { QuoteExportData } from '@/features/share/quote-export'
+import type { ShareableQuote } from '@/features/share/quote-share'
 import type { EditorQuote } from '@/features/share/editor/types'
 
 /**
@@ -19,16 +20,22 @@ import type { EditorQuote } from '@/features/share/editor/types'
  */
 export function QuoteShareEditor({
   quote,
+  shareQuote,
+  advisorName,
   exportData,
   importSource,
 }: {
   quote: EditorQuote
+  shareQuote: ShareableQuote
+  advisorName: string | null
   exportData: QuoteExportData
   importSource: string
 }) {
   return (
     <ShareEditor
       quote={quote}
+      shareQuote={shareQuote}
+      advisorName={advisorName}
       exportData={exportData}
       exportTemplate={resolveExportTemplate(importSource)}
     />

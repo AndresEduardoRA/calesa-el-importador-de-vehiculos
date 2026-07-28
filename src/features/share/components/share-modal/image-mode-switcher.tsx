@@ -4,15 +4,14 @@ export function ImageModeSwitcher({
   imageMode,
   setImageMode,
 }: {
-  imageMode: 'cotizacion' | 'fotos' | 'social'
-  setImageMode: (mode: 'cotizacion' | 'fotos' | 'social') => void
+  imageMode: 'cotizacion' | 'fotos'
+  setImageMode: (mode: 'cotizacion' | 'fotos') => void
 }) {
   return (
     <div className="flex gap-1 rounded-lg bg-(--color-surface-2) p-1">
       {(
         [
           ['cotizacion', 'Cotización'],
-          ['social', 'Social'],
           ['fotos', 'Fotos'],
         ] as const
       ).map(([mode, label]) => (

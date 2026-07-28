@@ -42,6 +42,10 @@ export default async function CompartirPage({
   return (
     <QuoteShareEditor
       quote={buildEditorQuote(quote)}
+      // `QuoteDetail` es estructuralmente un `ShareableQuote`: el redactor de
+      // texto consume la misma forma que ya usaba el ShareModal.
+      shareQuote={quote}
+      advisorName={profile.full_name}
       exportData={exportData}
       importSource={quote.import_source}
     />

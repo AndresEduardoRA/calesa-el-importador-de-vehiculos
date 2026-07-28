@@ -36,17 +36,14 @@ export function VehiclesListClient({
   const [selected, setSelected] = useState<Vehicle | null>(null)
   const [shareState, setShareState] = useState<{
     quote: QuoteWithLinks
-    defaultMode: 'cotizacion' | 'fotos' | 'social'
+    defaultMode: 'cotizacion' | 'fotos'
   } | null>(null)
   const [photoSwipe, setPhotoSwipe] = useState<{
     images: string[]
     index: number
   } | null>(null)
 
-  function openShare(
-    q: QuoteWithLinks,
-    defaultMode: 'cotizacion' | 'fotos' | 'social',
-  ) {
+  function openShare(q: QuoteWithLinks, defaultMode: 'cotizacion' | 'fotos') {
     setShareState({ quote: q, defaultMode })
   }
 
@@ -95,7 +92,6 @@ export function VehiclesListClient({
           }}
           exportTemplate={resolveExportTemplate(shareState.quote.import_source)}
           titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
-          shareTitle={shareState.quote.vehicle?.name ?? ''}
           defaultMode={shareState.defaultMode}
           advisor={advisor}
         />

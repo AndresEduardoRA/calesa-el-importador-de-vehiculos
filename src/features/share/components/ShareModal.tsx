@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import Link from 'next/link'
+import { Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toPng } from 'html-to-image'
 import { Modal } from '@/components/ui/modal'
@@ -12,22 +14,12 @@ import {
   buildVehicleText,
   formatForNetwork,
   buildShareUrl,
-  SHARE_ZONES,
   type ShareZoneKey,
 } from '../share'
 import { useCopyVehicle } from '../hooks/useCopyVehicle'
-import {
-  SocialArtCard,
-  ART_FORMATS,
-  type ArtType,
-  type ArtFormat,
-  type SocialArtCardProps,
-} from '@/features/share/components/social-art-card'
-import { SocialArtLightbox } from './social-art-lightbox'
 import { TextTab } from './share-modal/text-tab'
 import { ImageModeSwitcher } from './share-modal/image-mode-switcher'
 import { ImageQuoteTab } from './share-modal/image-quote-tab'
-import { ImageSocialTab } from './share-modal/image-social-tab'
 import { ImagePhotosTab } from './share-modal/image-photos-tab'
 
 type ActiveSelection = Network | 'raw'
@@ -48,27 +40,17 @@ export function ShareModal({
   exportData: QuoteExportData
   /** Tarjeta concreta del export (el diseño vive en el dominio que la usa). */
   exportTemplate: React.ComponentType<{ data: QuoteExportData }>
-  shareTitle: string
   titleText?: string | undefined
-  defaultMode?: 'cotizacion' | 'fotos' | 'social' | undefined
+  defaultMode?: 'cotizacion' | 'fotos' | undefined
   advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   const [shareTab, setShareTab] = useState<'texto' | 'imagen'>('imagen')
-  const [imageMode, setImageMode] = useState<'cotizacion' | 'fotos' | 'social'>(
+  const [imageMode, setImageMode] = useState<'cotizacion' | 'fotos'>(
     defaultMode,
   )
-  const [artType, setArtType] = useState<ArtType>('collage-light')
-  const [artFormat, setArtFormat] = useState<ArtFormat>(ART_FORMATS[0]!)
-  const [imageFit, setImageFit] = useState<'cover' | 'contain'>('cover')
-  const [socialMainIdx, setSocialMainIdx] = useState(0)
-  const [copyingSocial, setCopyingSocial] = useState(false)
-  const [downloadingSocial, setDownloadingSocial] = useState(false)
-  const [socialLightboxOpen, setSocialLightboxOpen] = useState(false)
-  const socialExportRef = useRef<HTMLDivElement>(null)
 
-  // Timezone zone — applies to raw text and social art
+  // Zona horaria del texto base.
   const [zone, setZone] = useState<ShareZoneKey>('bolivia')
-  const [overrideEndAt, setOverrideEndAt] = useState<Date | null>(null)
 
   // Active selection: "raw" = no AI, Network = AI-generated for that network
   const [activeSelection, setActiveSelection] = useState<ActiveSelection>('raw')
@@ -96,13 +78,6 @@ export function ShareModal({
     [quote, zone, advisor?.name],
   )
 
-  // Total a mostrar en el arte social: oficial usa el tipo de cambio oficial,
-  // "blue" y "both" usan el paralelo (mismo criterio que QuoteListItem/VehiclesList).
-  const socialTotalUsd =
-    (quote.exchange_mode ?? 'both') === 'official'
-      ? quote.computed_total_usd
-      : quote.computed_total_usd_blue
-
   // Ref so effects always read the latest vehicleText without stale closures
   const vehicleTextRef = useRef(vehicleText)
   useEffect(() => {
@@ -115,25 +90,9 @@ export function ShareModal({
   if (open !== prevResetKey.open || defaultMode !== prevResetKey.defaultMode) {
     setPrevResetKey({ open, defaultMode })
     if (open) {
-      const rawText = vehicleText
       setActiveSelection('raw')
-      setText(rawText)
-      setImageMode(defaultMode as 'cotizacion' | 'fotos' | 'social')
-      setSocialMainIdx(0)
-      setArtType('collage-light')
-      setArtFormat(ART_FORMATS[0]!)
-      setImageFit('cover')
-      setSocialLightboxOpen(false)
-
-      // Presetear fecha de subasta desde DB: `auction_end_at` ya es el instante
-      // UTC; si no hay vehículo, la fecha de creación de la cotización.
-      const v = quote.vehicle
-      if (v?.auction_end_at) {
-        const d = new Date(v.auction_end_at)
-        setOverrideEndAt(isNaN(d.getTime()) ? null : d)
-      } else {
-        setOverrideEndAt(new Date(quote.created_at))
-      }
+      setText(vehicleText)
+      setImageMode(defaultMode)
     }
   }
   // Mutación del cache (no participa en el render) en un efecto aparte.
@@ -331,112 +290,8 @@ export function ShareModal({
     }
   }
 
-  async function handleCopySocial() {
-    const node = socialExportRef.current
-    if (!node || copyingSocial) {
-      return
-    }
-    setCopyingSocial(true)
-    try {
-      const dataUrl = await toPng(node, {
-        width: artFormat.width,
-        height: artFormat.height,
-        pixelRatio: 1,
-        cacheBust: true,
-      })
-      const blob = await fetch(dataUrl).then((r) => r.blob())
-      await navigator.clipboard.write([
-        new ClipboardItem({ [blob.type]: blob }),
-      ])
-      toast.success('Arte copiado al portapapeles')
-    } catch {
-      toast.error('No se pudo copiar el arte')
-    } finally {
-      setCopyingSocial(false)
-    }
-  }
-
-  async function handleDownloadSocial() {
-    const node = socialExportRef.current
-    if (!node || downloadingSocial) {
-      return
-    }
-    setDownloadingSocial(true)
-    try {
-      const dataUrl = await toPng(node, {
-        width: artFormat.width,
-        height: artFormat.height,
-        pixelRatio: 1,
-        cacheBust: true,
-      })
-      const link = document.createElement('a')
-      link.download = `${titleText ?? 'arte'}-social-${artType}.png`
-      link.href = dataUrl
-      link.click()
-    } catch {
-      toast.error('No se pudo descargar el arte')
-    } finally {
-      setDownloadingSocial(false)
-    }
-  }
-
   const isRaw = activeSelection === 'raw'
   const isAiNetwork = !isRaw
-
-  // Social art preview dimensions (formato seleccionado, escalado a un preview de hasta 480px)
-  const SOCIAL_W = artFormat.width
-  const SOCIAL_H = artFormat.height
-  const PREVIEW_MAX = 480
-  const socialScale = Math.min(PREVIEW_MAX / SOCIAL_W, PREVIEW_MAX / SOCIAL_H)
-  const socialPreviewW = Math.round(SOCIAL_W * socialScale)
-  const socialPreviewH = Math.round(SOCIAL_H * socialScale)
-  const yardTz = quote.vehicle?.yard_time_zone ?? 'America/Los_Angeles'
-  const displayTz = SHARE_ZONES.find((z) => z.key === zone)?.tz ?? yardTz
-
-  // Props de SocialArtCard — una sola fuente de verdad para el preview chico,
-  // el lightbox y el nodo off-screen usado para copiar/descargar en full-res.
-  const socialCardProps: SocialArtCardProps = useMemo(
-    () => ({
-      artType,
-      width: artFormat.width,
-      height: artFormat.height,
-      vehicleName: quote.vehicle?.name ?? quote.title ?? '',
-      year: quote.vehicle?.year ?? null,
-      price: socialTotalUsd,
-      auctionDate: quote.vehicle?.auction_date ?? null,
-      auctionEndAt: overrideEndAt
-        ? overrideEndAt.toISOString()
-        : (quote.vehicle?.auction_end_at ?? null),
-      images: vehicleImages,
-      mainImageIndex: socialMainIdx,
-      logoUrl: logoBase64 ?? null,
-      advisorName: advisor?.name ?? null,
-      advisorPhone: advisor?.phone ?? null,
-      imageFit,
-      displayTz,
-      yardTz,
-    }),
-    [
-      artType,
-      artFormat.width,
-      artFormat.height,
-      quote.vehicle?.name,
-      quote.title,
-      quote.vehicle?.year,
-      socialTotalUsd,
-      quote.vehicle?.auction_date,
-      overrideEndAt,
-      quote.vehicle?.auction_end_at,
-      vehicleImages,
-      socialMainIdx,
-      logoBase64,
-      advisor?.name,
-      advisor?.phone,
-      imageFit,
-      displayTz,
-      yardTz,
-    ],
-  )
 
   return (
     <>
@@ -513,36 +368,6 @@ export function ShareModal({
                     vehicleId={quote.vehicle?.id}
                     onClose={onClose}
                   />
-                ) : imageMode === 'social' ? (
-                  <ImageSocialTab
-                    copartUrl={copartUrl}
-                    lot={quote.vehicle?.lot}
-                    artType={artType}
-                    setArtType={setArtType}
-                    imageFit={imageFit}
-                    setImageFit={setImageFit}
-                    zone={zone}
-                    setZone={setZone}
-                    artFormat={artFormat}
-                    setArtFormat={setArtFormat}
-                    overrideEndAt={overrideEndAt}
-                    setOverrideEndAt={setOverrideEndAt}
-                    displayTz={displayTz}
-                    vehicleImages={vehicleImages}
-                    socialMainIdx={socialMainIdx}
-                    setSocialMainIdx={setSocialMainIdx}
-                    socialPreviewW={socialPreviewW}
-                    socialPreviewH={socialPreviewH}
-                    socialWidth={SOCIAL_W}
-                    socialHeight={SOCIAL_H}
-                    socialScale={socialScale}
-                    setSocialLightboxOpen={setSocialLightboxOpen}
-                    socialCardProps={socialCardProps}
-                    handleCopySocial={handleCopySocial}
-                    copyingSocial={copyingSocial}
-                    handleDownloadSocial={handleDownloadSocial}
-                    downloadingSocial={downloadingSocial}
-                  />
                 ) : (
                   <ImagePhotosTab
                     vehicleImages={vehicleImages}
@@ -551,6 +376,18 @@ export function ShareModal({
                     copyAllImages={copyAllImages}
                   />
                 )}
+
+                {/*
+                  El arte social ya no se hace aquí: se compone en el editor,
+                  que es una página propia. No se arrastra nada del estado del
+                  modal — el editor abre la misma cotización por su id.
+                */}
+                <Link
+                  href={`/compartir/${quote.id}`}
+                  className="btn btn-secondary btn-sm w-full gap-1.5"
+                >
+                  <Wand2 size={14} /> Abrir editor de imagen
+                </Link>
               </div>
             )}
           </div>
@@ -577,34 +414,6 @@ export function ShareModal({
           </div>,
           document.body,
         )}
-
-      {/* Off-screen social art for full-res export */}
-      {imageMode === 'social' &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            aria-hidden="true"
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: -10000,
-              pointerEvents: 'none',
-              zIndex: -1,
-            }}
-          >
-            <div ref={socialExportRef}>
-              <SocialArtCard {...socialCardProps} />
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {open && socialLightboxOpen && (
-        <SocialArtLightbox
-          onClose={() => setSocialLightboxOpen(false)}
-          cardProps={socialCardProps}
-        />
-      )}
     </>
   )
 }

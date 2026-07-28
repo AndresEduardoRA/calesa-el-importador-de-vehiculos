@@ -38,14 +38,21 @@ import { AddPanel, type AddRequest } from './add-panel'
 import { DocumentPanel } from './document-panel'
 import { InspectorPanel } from './inspector-panel'
 import { LayersPanel } from './layers-panel'
-import {
-  QuoteCardRasterizer,
-  type RasterizedCard,
-} from './quote-card-rasterizer'
+import type { RasterizedCard } from './quote-card-rasterizer'
+import { TextComposer } from './text-composer'
 import { UI_LAYER_NAME } from './editor-canvas'
 import type { ShareZoneKey } from '../../share'
 import type { QuoteExportData } from '../../quote-export'
+import type { ShareableQuote } from '../../quote-share'
 import type { EditorQuote } from '../types'
+
+// El rasterizador monta la tarjeta en un portal sobre `document.body`, que no
+// existe en servidor. Cargarlo con `ssr: false` es más limpio que un guard de
+// "ya monté" con estado, que además dispara el aviso de set-state-in-effect.
+const QuoteCardRasterizer = dynamic(
+  () => import('./quote-card-rasterizer').then((m) => m.QuoteCardRasterizer),
+  { ssr: false },
+)
 
 // Konva toca `window` al importarse: el lienzo nunca se renderiza en servidor.
 const EditorCanvas = dynamic(
@@ -66,14 +73,20 @@ const EditorCanvas = dynamic(
  */
 export function ShareEditor({
   quote,
+  shareQuote,
+  advisorName,
   exportData,
   exportTemplate,
 }: {
   quote: EditorQuote
+  /** La misma cotización en la forma que consume el redactor de texto. */
+  shareQuote: ShareableQuote
+  advisorName: string | null
   exportData: QuoteExportData
   /** La tarjeta concreta (USA o China), ya resuelta por `import_source`. */
   exportTemplate: React.ComponentType<{ data: QuoteExportData }>
 }) {
+  const [tab, setTab] = useState<'lienzo' | 'texto'>('lienzo')
   // Perezoso: el documento inicial se construye una vez, no en cada render.
   const [initialDoc] = useState(() => createBaseTemplate(quote))
   const {
@@ -95,11 +108,21 @@ export function ShareEditor({
   const [card, setCard] = useState<RasterizedCard | null>(null)
   const [cardFailed, setCardFailed] = useState(false)
   const stageRef = useRef<Konva.Stage | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
+  // El contenedor va en estado, no en un ref: ver `useStageSize`.
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
 
   const format = formatByKey(doc.format)
-  const stage = useStageSize(containerRef, doc.width, doc.height)
+  const stage = useStageSize(container, doc.width, doc.height)
   const selectedNode = doc.nodes.find((n) => n.id === selectedId) ?? null
+
+  // Mismo orden de preferencia que el ShareModal: la URL real del lote, luego
+  // la de referencia de la cotización, y como último recurso una armada del lote.
+  const copartUrl =
+    shareQuote.vehicle?.source_url ??
+    shareQuote.reference_url ??
+    (shareQuote.vehicle?.lot
+      ? `https://www.copart.com/lot/${shareQuote.vehicle.lot}`
+      : null)
 
   // Todas las imágenes que el lienzo va a pintar. Se vigilan para no dejar
   // exportar a medio cargar (el PNG saldría con "Cargando…" dentro).
@@ -310,138 +333,175 @@ export function ShareEditor({
             {quote.title}
           </p>
           <p className="text-xs text-(--color-ink-faint)">
-            {format.label} · {doc.width}×{doc.height} px
-            {images.failed.length > 0 && (
-              <span className="ml-2 text-(--color-rust)">
-                ·{' '}
-                {images.failed.length === 1
-                  ? 'No se pudo cargar una imagen'
-                  : `No se pudieron cargar ${images.failed.length} imágenes`}
-              </span>
+            {tab === 'lienzo' ? (
+              <>
+                {format.label} · {doc.width}×{doc.height} px
+                {images.failed.length > 0 && (
+                  <span className="ml-2 text-(--color-rust)">
+                    ·{' '}
+                    {images.failed.length === 1
+                      ? 'No se pudo cargar una imagen'
+                      : `No se pudieron cargar ${images.failed.length} imágenes`}
+                  </span>
+                )}
+              </>
+            ) : (
+              'Texto para compartir'
             )}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={undo}
-          disabled={!canUndo}
-          className="btn btn-icon"
-          title="Deshacer"
-        >
-          <Undo2 size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={redo}
-          disabled={!canRedo}
-          className="btn btn-icon"
-          title="Rehacer"
-        >
-          <Redo2 size={15} />
-        </button>
+        <div className="flex shrink-0 gap-1 rounded-lg bg-(--color-surface-2) p-1">
+          {(['lienzo', 'texto'] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`rounded-md px-3 py-1 text-sm font-medium capitalize transition-colors ${
+                tab === key
+                  ? 'bg-(--color-surface) text-(--color-ink) shadow-sm'
+                  : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
+              }`}
+            >
+              {key}
+            </button>
+          ))}
+        </div>
 
-        <button
-          type="button"
-          onClick={handleCopyDoc}
-          className="btn btn-icon"
-          title="Copiar el diseño como JSON"
-        >
-          <Copy size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={handlePasteDoc}
-          className="btn btn-icon"
-          title="Restaurar un diseño desde JSON"
-        >
-          <ClipboardPaste size={15} />
-        </button>
+        {tab === 'lienzo' && (
+          <>
+            <button
+              type="button"
+              onClick={undo}
+              disabled={!canUndo}
+              className="btn btn-icon"
+              title="Deshacer"
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              disabled={!canRedo}
+              className="btn btn-icon"
+              title="Rehacer"
+            >
+              <Redo2 size={15} />
+            </button>
 
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading || !canExport}
-          className="btn btn-copper btn-sm gap-1.5"
-        >
-          {downloading ? (
-            <Loader2 size={15} className="animate-spin" />
-          ) : (
-            <Download size={15} />
-          )}
-          Descargar
-        </button>
+            <button
+              type="button"
+              onClick={handleCopyDoc}
+              className="btn btn-icon"
+              title="Copiar el diseño como JSON"
+            >
+              <Copy size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={handlePasteDoc}
+              className="btn btn-icon"
+              title="Restaurar un diseño desde JSON"
+            >
+              <ClipboardPaste size={15} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={downloading || !canExport}
+              className="btn btn-copper btn-sm gap-1.5"
+            >
+              {downloading ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Download size={15} />
+              )}
+              Descargar
+            </button>
+          </>
+        )}
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className="shrink-0 overflow-y-auto border-b border-(--color-line) bg-(--color-surface) p-4 lg:w-64 lg:border-r lg:border-b-0">
-          <AddPanel quote={quote} onAdd={handleAdd} />
-        </aside>
-
-        <main className="min-h-0 flex-1 p-4">
-          <div
-            ref={containerRef}
-            className="flex h-full w-full items-center justify-center overflow-hidden"
-          >
-            <EditorCanvas
-              doc={doc}
-              scale={stage.scale}
-              width={stage.width}
-              height={stage.height}
-              selectedId={selectedId}
-              card={cardImage}
-              onSelect={setSelectedId}
-              onChangeNode={updateNode}
-              onStageReady={handleStageReady}
-            />
-          </div>
+      {tab === 'texto' ? (
+        <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <TextComposer
+            quote={shareQuote}
+            advisorName={advisorName}
+            copartUrl={copartUrl}
+          />
         </main>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <aside className="shrink-0 overflow-y-auto border-b border-(--color-line) bg-(--color-surface) p-4 lg:w-64 lg:border-r lg:border-b-0">
+            <AddPanel quote={quote} onAdd={handleAdd} />
+          </aside>
 
-        <aside className="shrink-0 space-y-5 overflow-y-auto border-t border-(--color-line) bg-(--color-surface) p-4 lg:w-72 lg:border-t-0 lg:border-l">
-          <InspectorPanel
-            node={selectedNode}
-            yardTz={quote.yardTz || DEFAULT_YARD_TZ}
-            quoteAuctionEndAt={quote.auctionEndAt}
-            onChange={(patch) => {
-              if (selectedId) {
-                updateNode(selectedId, patch)
-              }
-            }}
-            onAuctionChange={handleAuctionChange}
-            onRemove={() => {
-              if (selectedId) {
-                removeNode(selectedId)
-                setSelectedId(null)
-              }
-            }}
-          />
+          <main className="min-h-0 flex-1 p-4">
+            <div
+              ref={setContainer}
+              className="flex h-full w-full items-center justify-center overflow-hidden"
+            >
+              <EditorCanvas
+                doc={doc}
+                scale={stage.scale}
+                width={stage.width}
+                height={stage.height}
+                selectedId={selectedId}
+                card={cardImage}
+                onSelect={setSelectedId}
+                onChangeNode={updateNode}
+                onStageReady={handleStageReady}
+              />
+            </div>
+          </main>
 
-          <DocumentPanel
-            doc={doc}
-            onFormat={(format) => replaceDoc(reformatDoc(doc, format))}
-            onBackground={setBackground}
-            onEffect={handleEffect}
-            onResetTemplate={() => {
-              replaceDoc(createBaseTemplate(quote, format))
-              setSelectedId(null)
-            }}
-            onBlank={() => {
-              replaceDoc(createBlankDoc(quote, format))
-              setSelectedId(null)
-            }}
-          />
-
-          <div>
-            <p className="label mb-2">Capas</p>
-            <LayersPanel
-              nodes={doc.nodes}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onReorder={reorderNode}
+          <aside className="shrink-0 space-y-5 overflow-y-auto border-t border-(--color-line) bg-(--color-surface) p-4 lg:w-72 lg:border-t-0 lg:border-l">
+            <InspectorPanel
+              node={selectedNode}
+              yardTz={quote.yardTz || DEFAULT_YARD_TZ}
+              quoteAuctionEndAt={quote.auctionEndAt}
+              onChange={(patch) => {
+                if (selectedId) {
+                  updateNode(selectedId, patch)
+                }
+              }}
+              onAuctionChange={handleAuctionChange}
+              onRemove={() => {
+                if (selectedId) {
+                  removeNode(selectedId)
+                  setSelectedId(null)
+                }
+              }}
             />
-          </div>
-        </aside>
-      </div>
+
+            <DocumentPanel
+              doc={doc}
+              onFormat={(next) => replaceDoc(reformatDoc(doc, next))}
+              onBackground={setBackground}
+              onEffect={handleEffect}
+              onResetTemplate={() => {
+                replaceDoc(createBaseTemplate(quote, format))
+                setSelectedId(null)
+              }}
+              onBlank={() => {
+                replaceDoc(createBlankDoc(quote, format))
+                setSelectedId(null)
+              }}
+            />
+
+            <div>
+              <p className="label mb-2">Capas</p>
+              <LayersPanel
+                nodes={doc.nodes}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onReorder={reorderNode}
+              />
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   )
 }

@@ -6,6 +6,8 @@
  * Vive en `share/` para que la capa de compartir no dependa de `cotizaciones`.
  */
 export type ShareableQuote = {
+  /** Necesario para enlazar al editor (`/compartir/[quoteId]`). */
+  id: string
   title: string | null
   created_at: string
   reference_url: string | null

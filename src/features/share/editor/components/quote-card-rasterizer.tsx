@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { toPng } from 'html-to-image'
 import type { QuoteExportData } from '../../quote-export'
@@ -26,15 +26,9 @@ export function QuoteCardRasterizer({
   const nodeRef = useRef<HTMLDivElement>(null)
   const logo = useLogoDataUrl()
 
-  // Esperar a que el componente esté montado antes de renderizar el portal
-  const [mounted, setMounted] = useState(false)
-
   useEffect(() => {
-    setMounted(true)
-  }, [])
-
-  useEffect(() => {
-    if (!mounted || !logo.settled) {
+    // Se captura una sola vez, ya con el logo resuelto (o descartado).
+    if (!logo.settled) {
       return
     }
 
@@ -80,13 +74,13 @@ export function QuoteCardRasterizer({
       cancelAnimationFrame(raf1)
       cancelAnimationFrame(raf2)
     }
-  }, [mounted, data, Template, logo.settled, onReady, onError])
+    // `data` viene del servidor y `onReady`/`onError` van envueltos en
+    // `useCallback` en el padre: todas las deps son estables, así que el efecto
+    // corre una vez.
+  }, [data, Template, logo.settled, onReady, onError])
 
-  // Durante SSR y la hidratación inicial no renderizamos nada
-  if (!mounted) {
-    return null
-  }
-
+  // Nunca se renderiza en servidor: el padre lo carga con `ssr: false`, así que
+  // `document` existe siempre que se llegue hasta aquí.
   return createPortal(
     <div
       aria-hidden="true"

@@ -34,21 +34,6 @@ export function useCopyVehicle(quote: ShareableQuote) {
     setRenderForCopy(true)
   }, [copying])
 
-  const copyTxt = useCallback(async () => {
-    if (copying) {
-      return
-    }
-    setCopying(true)
-    try {
-      await navigator.clipboard.writeText(buildVehicleText(quote))
-      toast.success('Texto copiado')
-    } catch {
-      toast.error('No se pudo copiar el texto')
-    } finally {
-      setCopying(false)
-    }
-  }, [copying, quote])
-
   useEffect(() => {
     if (!renderForCopy) {
       return
@@ -177,7 +162,6 @@ export function useCopyVehicle(quote: ShareableQuote) {
     copying,
     renderForCopy,
     copyImg,
-    copyTxt,
     copyingImages,
     copyImageUrl,
     copyAllImages,

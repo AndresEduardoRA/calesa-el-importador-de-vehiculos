@@ -11,28 +11,32 @@ export interface StageSize {
 }
 
 /**
- * Ajusta un documento de `docWidth × docHeight` px lógicos al espacio que haya,
- * sin deformarlo. El Stage se dibuja escalado, pero el documento se mantiene
- * siempre en sus px lógicos — por eso el export puede pedir la resolución
- * completa con `pixelRatio: 1 / scale` aunque en pantalla se vea a 400px.
+ * Ajusta un documento de `docWidth × docHeight` px lógicos al espacio que ocupe
+ * `container`, sin deformarlo. El Stage se dibuja escalado, pero el documento se
+ * mantiene siempre en sus px lógicos — por eso el export puede pedir la
+ * resolución completa con `pixelRatio: 1 / scale` aunque en pantalla se vea a
+ * 400px.
  *
  * No se amplía por encima de 1: un lienzo de 1080px de ancho estirado a 2000
  * se vería borroso.
  *
- * El `ref` del contenedor lo pasa el llamador a propósito: si el hook lo
- * devolviera junto a los escalares, el React Compiler consideraría todo el
- * objeto "contaminado" por el ref y marcaría leer `scale`/`width` en el render.
+ * El contenedor entra como NODO, no como `ref`: el llamador lo guarda con un
+ * `useState` y lo pasa. Así el hook solo devuelve números — si devolviera algo
+ * llamado `ref`, el React Compiler daría por contaminado todo el objeto y
+ * marcaría leer `scale`/`width` durante el render. Además, al ser estado, si el
+ * contenedor se desmonta y se remonta (al cambiar de pestaña) el efecto se
+ * vuelve a disparar solo y el `ResizeObserver` no queda observando un nodo
+ * desconectado.
  */
 export function useStageSize(
-  containerRef: React.RefObject<HTMLElement | null>,
+  container: HTMLElement | null,
   docWidth: number,
   docHeight: number,
 ): StageSize {
   const [box, setBox] = useState({ width: 0, height: 0 })
 
   useEffect(() => {
-    const el = containerRef.current
-    if (!el) {
+    if (!container) {
       return
     }
     const observer = new ResizeObserver((entries) => {
@@ -41,9 +45,9 @@ export function useStageSize(
         setBox({ width: rect.width, height: rect.height })
       }
     })
-    observer.observe(el)
+    observer.observe(container)
     return () => observer.disconnect()
-  }, [containerRef])
+  }, [container])
 
   const scale =
     box.width > 0 && box.height > 0
