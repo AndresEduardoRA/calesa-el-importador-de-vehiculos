@@ -10,6 +10,7 @@ import {
   TextCanvasNode,
   MIN_NODE_SIZE,
 } from './canvas-nodes'
+import { QuoteCardCanvasNode } from './canvas-nodes/quote-card-canvas-node'
 import type { EditorDoc, NodePatch } from '../types'
 
 /**
@@ -33,6 +34,7 @@ export function EditorCanvas({
   width,
   height,
   selectedId,
+  card,
   onSelect,
   onChangeNode,
   onStageReady,
@@ -42,6 +44,8 @@ export function EditorCanvas({
   width: number
   height: number
   selectedId: string | null
+  /** La tarjeta de cotización ya rasterizada (la produce QuoteCardRasterizer). */
+  card: { image: HTMLImageElement | null; failed: boolean }
   onSelect: (id: string | null) => void
   onChangeNode: (id: string, patch: NodePatch) => void
   /**
@@ -111,9 +115,15 @@ export function EditorCanvas({
               return <LogoCanvasNode key={node.id} {...shared} node={node} />
             case 'shape':
               return <ShapeCanvasNode key={node.id} {...shared} node={node} />
-            default:
-              // 'quote-card' llega en F3.
-              return null
+            case 'quote-card':
+              return (
+                <QuoteCardCanvasNode
+                  key={node.id}
+                  {...shared}
+                  node={node}
+                  card={card}
+                />
+              )
           }
         })}
       </Layer>

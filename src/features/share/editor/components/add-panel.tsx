@@ -1,12 +1,21 @@
 'use client'
 
-import { Circle, Image as ImageIcon, Square, Type } from 'lucide-react'
+import {
+  CalendarClock,
+  Circle,
+  FileText,
+  Image as ImageIcon,
+  Square,
+  Type,
+} from 'lucide-react'
 import type { EditorQuote } from '../types'
 
 /** Qué se puede añadir al lienzo. `photo` viene con la URL elegida. */
 export type AddRequest =
   | { kind: 'text' }
+  | { kind: 'auction' }
   | { kind: 'logo' }
+  | { kind: 'quote-card' }
   | { kind: 'shape'; shape: 'rect' | 'ellipse' }
   | { kind: 'photo'; src: string }
 
@@ -31,10 +40,24 @@ export function AddPanel({
           </button>
           <button
             type="button"
+            onClick={() => onAdd({ kind: 'auction' })}
+            className="btn btn-secondary btn-sm justify-start gap-2"
+          >
+            <CalendarClock size={15} /> Subasta
+          </button>
+          <button
+            type="button"
             onClick={() => onAdd({ kind: 'logo' })}
             className="btn btn-secondary btn-sm justify-start gap-2"
           >
             <ImageIcon size={15} /> Logo
+          </button>
+          <button
+            type="button"
+            onClick={() => onAdd({ kind: 'quote-card' })}
+            className="btn btn-secondary btn-sm justify-start gap-2"
+          >
+            <FileText size={15} /> Tarjeta
           </button>
           <button
             type="button"

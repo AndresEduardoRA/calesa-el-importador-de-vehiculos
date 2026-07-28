@@ -1,7 +1,11 @@
 import { notFound } from 'next/navigation'
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getLiveMode } from '@/lib/layout/live'
 import { getQuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
+import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
 import { buildEditorQuote } from '@/features/cotizaciones/lib/build-editor-quote'
-import { ShareEditor } from '@/features/share/editor/components/share-editor'
+import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import { QuoteShareEditor } from '@/features/cotizaciones/components/quote-share-editor'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,10 +20,30 @@ export default async function CompartirPage({
 }) {
   const { quoteId } = await params
 
-  const quote = await getQuoteForShare(quoteId)
+  const profile = await requireProfile()
+  const [quote, { exchangeMode }, live] = await Promise.all([
+    getQuoteForShare(quoteId),
+    getQuoteDisplaySettings(),
+    getLiveMode(),
+  ])
+
   if (!quote) {
     notFound()
   }
 
-  return <ShareEditor quote={buildEditorQuote(quote)} />
+  // El asesor del compartir es quien está usando el editor, no quien creó la
+  // cotización — mismo criterio que las páginas de listado.
+  const exportData = buildAccordionExportData(quote, {
+    resolvedExchangeMode: quote.exchange_mode ?? exchangeMode,
+    advisorName: profile.full_name,
+    live,
+  })
+
+  return (
+    <QuoteShareEditor
+      quote={buildEditorQuote(quote)}
+      exportData={exportData}
+      importSource={quote.import_source}
+    />
+  )
 }

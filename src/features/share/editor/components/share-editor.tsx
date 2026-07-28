@@ -14,24 +14,37 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type Konva from 'konva'
-import { useCanvasImagesReady } from '../hooks/use-canvas-image'
+import { DEFAULT_YARD_TZ } from '@/lib/dates'
+import { useCanvasImage, useCanvasImagesReady } from '../hooks/use-canvas-image'
 import { useEditorDoc } from '../hooks/use-editor-doc'
 import { useStageSize } from '../hooks/use-stage-size'
+import { EFFECT_PRESETS } from '../lib/assets'
+import { buildAuctionText } from '../lib/auction-text'
+import { createBaseTemplate, createBlankDoc } from '../lib/base-template'
 import {
-  createDoc,
+  createAuctionTextNode,
   createLogoNode,
   createPhotoNode,
+  createQuoteCardNode,
   createShapeNode,
   createTextNode,
   formatByKey,
   LOGO_SRC,
   parseDoc,
+  reformatDoc,
   serializeDoc,
 } from '../lib/doc'
 import { AddPanel, type AddRequest } from './add-panel'
+import { DocumentPanel } from './document-panel'
 import { InspectorPanel } from './inspector-panel'
 import { LayersPanel } from './layers-panel'
+import {
+  QuoteCardRasterizer,
+  type RasterizedCard,
+} from './quote-card-rasterizer'
 import { UI_LAYER_NAME } from './editor-canvas'
+import type { ShareZoneKey } from '../../share'
+import type { QuoteExportData } from '../../quote-export'
 import type { EditorQuote } from '../types'
 
 // Konva toca `window` al importarse: el lienzo nunca se renderiza en servidor.
@@ -51,9 +64,18 @@ const EditorCanvas = dynamic(
  * Editor de imágenes de una cotización. Dueño de todo el estado; los hijos son
  * de presentación (mismo patrón que `ShareModal` + `share-modal/*`).
  */
-export function ShareEditor({ quote }: { quote: EditorQuote }) {
+export function ShareEditor({
+  quote,
+  exportData,
+  exportTemplate,
+}: {
+  quote: EditorQuote
+  exportData: QuoteExportData
+  /** La tarjeta concreta (USA o China), ya resuelta por `import_source`. */
+  exportTemplate: React.ComponentType<{ data: QuoteExportData }>
+}) {
   // Perezoso: el documento inicial se construye una vez, no en cada render.
-  const [initialDoc] = useState(() => createDoc(quote))
+  const [initialDoc] = useState(() => createBaseTemplate(quote))
   const {
     doc,
     canUndo,
@@ -62,6 +84,7 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
     updateNode,
     removeNode,
     reorderNode,
+    setBackground,
     replaceDoc,
     undo,
     redo,
@@ -69,6 +92,8 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
+  const [card, setCard] = useState<RasterizedCard | null>(null)
+  const [cardFailed, setCardFailed] = useState(false)
   const stageRef = useRef<Konva.Stage | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -87,9 +112,45 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
   }, [doc.nodes])
   const images = useCanvasImagesReady(imageSrcs)
 
+  // El PNG de la tarjeta pasa por el mismo camino que cualquier imagen del
+  // lienzo; `toCanvasSrc` deja pasar las `data:` sin proxear.
+  const rasterizedCard = useCanvasImage(card?.dataUrl ?? null)
+  const cardImage = {
+    image: rasterizedCard.image,
+    failed: cardFailed || rasterizedCard.failed,
+  }
+
   const handleStageReady = useCallback((instance: Konva.Stage | null) => {
     stageRef.current = instance
   }, [])
+
+  // Estables: el rasterizador los usa como dependencias del efecto que captura.
+  const handleCardReady = useCallback((next: RasterizedCard) => {
+    setCard(next)
+    setCardFailed(false)
+  }, [])
+  const handleCardError = useCallback(() => setCardFailed(true), [])
+
+  /** Regenera el texto de un nodo atado a la fecha de subasta. */
+  function handleAuctionChange(zone: string, endAtOverride: string | null) {
+    if (!selectedId) {
+      return
+    }
+    updateNode(selectedId, {
+      text: buildAuctionText(quote, zone as ShareZoneKey, endAtOverride),
+      auction: { zone, endAtOverride },
+    })
+  }
+
+  function handleEffect(key: string) {
+    const preset = EFFECT_PRESETS.find((p) => p.key === key)
+    if (!preset) {
+      return
+    }
+    const node = preset.build(doc)
+    addNode(node)
+    setSelectedId(node.id)
+  }
 
   // Suprimir el elemento seleccionado con el teclado, salvo mientras se escribe
   // en un campo del panel.
@@ -114,14 +175,31 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
   }, [selectedId, removeNode])
 
   function handleAdd(request: AddRequest) {
-    const node =
-      request.kind === 'text'
-        ? createTextNode(doc)
-        : request.kind === 'logo'
-          ? createLogoNode(doc)
-          : request.kind === 'shape'
-            ? createShapeNode(doc, request.shape)
-            : createPhotoNode(doc, request.src)
+    let node
+    switch (request.kind) {
+      case 'text':
+        node = createTextNode(doc)
+        break
+      case 'auction':
+        node = createAuctionTextNode(
+          doc,
+          buildAuctionText(quote, 'bolivia', null),
+          'bolivia',
+        )
+        break
+      case 'logo':
+        node = createLogoNode(doc)
+        break
+      case 'quote-card':
+        node = createQuoteCardNode(doc, card ? card.width / card.height : 1.6)
+        break
+      case 'shape':
+        node = createShapeNode(doc, request.shape)
+        break
+      case 'photo':
+        node = createPhotoNode(doc, request.src)
+        break
+    }
     addNode(node)
     setSelectedId(node.id)
   }
@@ -196,11 +274,28 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
     }
   }
 
-  // No se exporta a medio cargar: el PNG saldría con el placeholder dentro.
-  const canExport = stage.scale > 0 && doc.nodes.length > 0 && images.allReady
+  // No se exporta a medio cargar: el PNG saldría con un placeholder dentro
+  // ("Cargando…" o "Generando tarjeta…"), que además se confunde con un fallo.
+  const cardPending =
+    doc.nodes.some((n) => n.type === 'quote-card') &&
+    !cardImage.image &&
+    !cardImage.failed
+  const canExport =
+    stage.scale > 0 && doc.nodes.length > 0 && images.allReady && !cardPending
 
   return (
     <div className="flex h-dvh flex-col bg-(--color-paper)">
+      {/*
+        Rasteriza la tarjeta una sola vez al abrir, esté o no en el lienzo: así
+        añadirla es instantáneo y ya se conoce su proporción real.
+      */}
+      <QuoteCardRasterizer
+        data={exportData}
+        template={exportTemplate}
+        onReady={handleCardReady}
+        onError={handleCardError}
+      />
+
       <header className="flex shrink-0 items-center gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5">
         <Link
           href="/cotizaciones"
@@ -294,6 +389,7 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
               width={stage.width}
               height={stage.height}
               selectedId={selectedId}
+              card={cardImage}
               onSelect={setSelectedId}
               onChangeNode={updateNode}
               onStageReady={handleStageReady}
@@ -304,16 +400,34 @@ export function ShareEditor({ quote }: { quote: EditorQuote }) {
         <aside className="shrink-0 space-y-5 overflow-y-auto border-t border-(--color-line) bg-(--color-surface) p-4 lg:w-72 lg:border-t-0 lg:border-l">
           <InspectorPanel
             node={selectedNode}
+            yardTz={quote.yardTz || DEFAULT_YARD_TZ}
+            quoteAuctionEndAt={quote.auctionEndAt}
             onChange={(patch) => {
               if (selectedId) {
                 updateNode(selectedId, patch)
               }
             }}
+            onAuctionChange={handleAuctionChange}
             onRemove={() => {
               if (selectedId) {
                 removeNode(selectedId)
                 setSelectedId(null)
               }
+            }}
+          />
+
+          <DocumentPanel
+            doc={doc}
+            onFormat={(format) => replaceDoc(reformatDoc(doc, format))}
+            onBackground={setBackground}
+            onEffect={handleEffect}
+            onResetTemplate={() => {
+              replaceDoc(createBaseTemplate(quote, format))
+              setSelectedId(null)
+            }}
+            onBlank={() => {
+              replaceDoc(createBlankDoc(quote, format))
+              setSelectedId(null)
             }}
           />
 

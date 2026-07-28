@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { ShareModal } from '@/features/share/components/ShareModal'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -93,7 +93,7 @@ export function VehiclesListClient({
             ...buildExportDataForQuote(shareState.quote, exchangeMode),
             hideCurrency: live,
           }}
-          exportTemplate={QuoteExportCard}
+          exportTemplate={resolveExportTemplate(shareState.quote.import_source)}
           titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
           shareTitle={shareState.quote.vehicle?.name ?? ''}
           defaultMode={shareState.defaultMode}

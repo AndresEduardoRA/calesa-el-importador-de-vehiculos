@@ -11,7 +11,7 @@ import {
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { useLive } from '@/features/live/components/live-provider'
 import { ShareModal } from '@/features/share/components/ShareModal'
-import { QuoteExportCard } from '@/features/cotizaciones/usa/components/quote/client-quote-result-image'
+import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
 import {
   buildAppraisalData,
@@ -317,7 +317,7 @@ export function QuoteQuickDrawerBody({
           onClose={() => setShareOpen(false)}
           quote={quote}
           exportData={exportData}
-          exportTemplate={QuoteExportCard}
+          exportTemplate={resolveExportTemplate(quote.import_source)}
           shareTitle={titleText ?? 'Cotización'}
           titleText={titleText}
           advisor={advisor}

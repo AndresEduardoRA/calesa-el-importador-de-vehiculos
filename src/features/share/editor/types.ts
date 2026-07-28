@@ -84,6 +84,11 @@ interface BaseNode {
 
 export interface TextNode extends BaseNode {
   type: 'text'
+  /**
+   * Lo que se pinta, siempre. Es la única fuente de verdad del render: aunque
+   * el texto venga de la fecha de subasta, se guarda ya resuelto para que
+   * dibujar no dependa de recalcular nada.
+   */
   text: string
   width: number
   fontSize: number
@@ -92,6 +97,12 @@ export interface TextNode extends BaseNode {
   align: 'left' | 'center' | 'right'
   fontStyle: string
   lineHeight: number
+  /**
+   * Marca que `text` se generó desde la fecha de subasta. Guarda con qué zona y
+   * con qué fecha, para que el panel pueda regenerarlo al cambiarlas — no para
+   * recalcularlo en cada render.
+   */
+  auction?: { zone: string; endAtOverride: string | null } | undefined
 }
 
 export interface PhotoNode extends BaseNode {
@@ -127,5 +138,10 @@ export interface ShapeNode extends BaseNode {
   width: number
   height: number
   fill: string
+  /**
+   * Si está, sustituye a `fill`. Es lo que convierte una forma en un "efecto"
+   * (scrim, viñeta, tinte) sin necesidad de un tipo de nodo aparte.
+   */
+  gradient?: { from: string; to: string; angle: number } | undefined
   cornerRadius: number
 }

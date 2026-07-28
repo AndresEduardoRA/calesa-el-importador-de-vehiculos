@@ -2,8 +2,11 @@
 
 import { Trash2 } from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import type { EditorNode, NodePatch } from '../types'
+import { instantToZonedInput, zonedInputToInstant } from '@/lib/dates'
+import { SHARE_ZONES } from '../../share'
+import type { EditorNode, NodePatch, TextNode } from '../types'
 
 const NODE_LABEL: Record<EditorNode['type'], string> = {
   text: 'Texto',
@@ -18,10 +21,18 @@ export function InspectorPanel({
   node,
   onChange,
   onRemove,
+  onAuctionChange,
+  yardTz,
+  quoteAuctionEndAt,
 }: {
   node: EditorNode | null
   onChange: (patch: NodePatch) => void
   onRemove: () => void
+  /** Regenera el texto de subasta con la zona/fecha nuevas. */
+  onAuctionChange: (zone: string, endAtOverride: string | null) => void
+  yardTz: string
+  /** Fecha de la cotización, que es lo que se muestra si no hay override. */
+  quoteAuctionEndAt: string | null
 }) {
   if (!node) {
     return (
@@ -44,6 +55,15 @@ export function InspectorPanel({
           <Trash2 size={15} />
         </button>
       </div>
+
+      {node.type === 'text' && node.auction && (
+        <AuctionFields
+          node={node}
+          yardTz={yardTz}
+          quoteAuctionEndAt={quoteAuctionEndAt}
+          onAuctionChange={onAuctionChange}
+        />
+      )}
 
       {node.type === 'text' && (
         <>
@@ -132,14 +152,43 @@ export function InspectorPanel({
 
       {node.type === 'shape' && (
         <>
-          <div>
-            <span className="label">Color</span>
-            <ColorPicker
-              size="sm"
-              value={node.fill}
-              onChange={(fill) => onChange({ fill })}
-            />
-          </div>
+          {node.gradient ? (
+            // Con degradado el color plano no se ve, así que se editan los dos
+            // extremos en su lugar — es lo que hace tuneable un "efecto".
+            <div className="space-y-2">
+              <div>
+                <span className="label">Degradado · inicio</span>
+                <ColorPicker
+                  size="sm"
+                  value={node.gradient.from}
+                  onChange={(from) =>
+                    onChange({
+                      gradient: { ...node.gradient!, from },
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <span className="label">Degradado · fin</span>
+                <ColorPicker
+                  size="sm"
+                  value={node.gradient.to}
+                  onChange={(to) =>
+                    onChange({ gradient: { ...node.gradient!, to } })
+                  }
+                />
+              </div>
+            </div>
+          ) : (
+            <div>
+              <span className="label">Color</span>
+              <ColorPicker
+                size="sm"
+                value={node.fill}
+                onChange={(fill) => onChange({ fill })}
+              />
+            </div>
+          )}
           {node.shape === 'rect' && (
             <NumberField
               label="Esquinas redondeadas"
@@ -163,6 +212,80 @@ export function InspectorPanel({
           value={Math.round(node.opacity * 100)}
           onChange={(e) => onChange({ opacity: Number(e.target.value) / 100 })}
           className="w-full"
+        />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Controles de un texto atado a la fecha de subasta.
+ *
+ * La zona horaria y la fecha se guardan en el nodo, pero lo que se pinta es el
+ * `text` ya resuelto: cambiar aquí cualquiera de las dos lo regenera.
+ */
+function AuctionFields({
+  node,
+  yardTz,
+  quoteAuctionEndAt,
+  onAuctionChange,
+}: {
+  node: TextNode
+  yardTz: string
+  quoteAuctionEndAt: string | null
+  onAuctionChange: (zone: string, endAtOverride: string | null) => void
+}) {
+  const auction = node.auction
+  if (!auction) {
+    return null
+  }
+
+  // Sin override se muestra la fecha real de la cotización, no un campo vacío.
+  const instant = auction.endAtOverride ?? quoteAuctionEndAt
+
+  return (
+    <div className="space-y-3 rounded-md border border-(--color-line) bg-(--color-surface-2) p-2.5">
+      <p className="text-xs text-(--color-ink-faint)">
+        Este texto se genera desde la fecha de subasta.
+      </p>
+
+      <div>
+        <span className="label">Zona horaria</span>
+        <div className="flex flex-wrap gap-1">
+          {SHARE_ZONES.map((zone) => (
+            <button
+              key={zone.key}
+              type="button"
+              onClick={() => onAuctionChange(zone.key, auction.endAtOverride)}
+              className={`rounded px-2 py-1 text-xs transition-colors ${
+                auction.zone === zone.key
+                  ? 'bg-(--color-copper-soft) text-(--color-copper-dark)'
+                  : 'bg-(--color-surface-3) text-(--color-ink-faint) hover:text-(--color-ink)'
+              }`}
+            >
+              {zone.short}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <span className="label">Fecha y hora (hora del yard)</span>
+        {/*
+          El picker trabaja con componentes de fecha locales y no sabe de zonas:
+          se convierte el instante UTC a hora de pared del yard al entrar y de
+          vuelta al salir. Se usa el yard en AMBOS sentidos para que el ida y
+          vuelta no desplace la hora; la zona de arriba solo cambia cómo se
+          MUESTRA en el lienzo.
+        */}
+        <DateTimePicker
+          value={instant ? instantToZonedInput(instant, yardTz) : null}
+          onChange={(date) =>
+            onAuctionChange(
+              auction.zone,
+              date ? zonedInputToInstant(date, yardTz).toISOString() : null,
+            )
+          }
         />
       </div>
     </div>

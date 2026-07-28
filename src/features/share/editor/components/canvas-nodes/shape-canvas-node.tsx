@@ -9,12 +9,41 @@ import {
   type CanvasNodeProps,
 } from './node-shared'
 
-/** Rectángulo o elipse de color: fondos, franjas y realces del diseño. */
+/**
+ * Rectángulo o elipse: franjas, realces y los "efectos" (scrims y tintes), que
+ * no son más que una forma a sangre con degradado.
+ */
 export function ShapeCanvasNode(props: CanvasNodeProps<ShapeNode>) {
   const { node, onChange } = props
 
   const onTransformEnd = (e: Konva.KonvaEventObject<Event>) =>
     commitTransform(e.target, node, onChange)
+
+  // Konva expresa el degradado con dos puntos; se derivan del ángulo sobre la
+  // caja del nodo. Sin degradado se usa el color plano.
+  const paint = node.gradient
+    ? (() => {
+        const radians = ((node.gradient.angle - 90) * Math.PI) / 180
+        const dx = (Math.cos(radians) * node.width) / 2
+        const dy = (Math.sin(radians) * node.height) / 2
+        return {
+          fillLinearGradientStartPoint: {
+            x: node.width / 2 - dx,
+            y: node.height / 2 - dy,
+          },
+          fillLinearGradientEndPoint: {
+            x: node.width / 2 + dx,
+            y: node.height / 2 + dy,
+          },
+          fillLinearGradientColorStops: [
+            0,
+            node.gradient.from,
+            1,
+            node.gradient.to,
+          ],
+        }
+      })()
+    : { fill: node.fill }
 
   if (node.shape === 'ellipse') {
     return (
@@ -27,7 +56,7 @@ export function ShapeCanvasNode(props: CanvasNodeProps<ShapeNode>) {
         y={node.y + node.height / 2}
         radiusX={node.width / 2}
         radiusY={node.height / 2}
-        fill={node.fill}
+        {...paint}
         onDragEnd={(e) =>
           onChange({
             x: Math.round(e.target.x() - node.width / 2),
@@ -59,7 +88,7 @@ export function ShapeCanvasNode(props: CanvasNodeProps<ShapeNode>) {
       {...baseNodeProps(props)}
       width={node.width}
       height={node.height}
-      fill={node.fill}
+      {...paint}
       cornerRadius={node.cornerRadius}
       onTransformEnd={onTransformEnd}
     />

@@ -12,8 +12,14 @@
  */
 export function toCanvasSrc(url: string): string {
   // Rutas propias (`/img/logo-text.png`, texturas de `public/`) ya son
-  // same-origin: proxearlas sería un salto de red gratis.
-  if (url.startsWith('/')) {
+  // same-origin: proxearlas sería un salto de red gratis. Y una `data:`/`blob:`
+  // —como el PNG de la tarjeta de cotización ya rasterizada— no tiene origen
+  // remoto que proxear: pasarla por el proxy la rompería.
+  if (
+    url.startsWith('/') ||
+    url.startsWith('data:') ||
+    url.startsWith('blob:')
+  ) {
     return url
   }
   return `/api/share/image?url=${encodeURIComponent(url)}`

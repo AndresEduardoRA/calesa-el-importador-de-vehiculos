@@ -6,6 +6,7 @@ import {
   type EditorNode,
   type EditorQuote,
   type PhotoNode,
+  type QuoteCardNode,
   type ShapeNode,
   type TextNode,
 } from '../types'
@@ -72,6 +73,52 @@ export function createPhotoNode(doc: EditorDoc, src: string): PhotoNode {
     height,
     fit: 'cover',
     cornerRadius: 0,
+  }
+}
+
+/**
+ * Texto atado a la fecha de subasta. `text` se guarda ya resuelto; `auction`
+ * solo recuerda con qué zona/fecha se generó para poder regenerarlo.
+ */
+export function createAuctionTextNode(
+  doc: EditorDoc,
+  text: string,
+  zone: string,
+): TextNode {
+  const width = Math.round(doc.width * 0.8)
+  const fontSize = Math.round(doc.width * 0.035)
+  return {
+    id: nodeId(),
+    type: 'text',
+    ...centered(doc, width, fontSize * 1.4),
+    text,
+    width,
+    fontSize,
+    fontFamily: 'Arial',
+    fill: '#ffb020',
+    align: 'left',
+    fontStyle: 'bold',
+    lineHeight: 1.2,
+    auction: { zone, endAtOverride: null },
+  }
+}
+
+/**
+ * La tarjeta de cotización. `aspect` viene del PNG ya rasterizado para que el
+ * nodo nazca con la proporción real y no haya que reajustarlo a mano.
+ */
+export function createQuoteCardNode(
+  doc: EditorDoc,
+  aspect: number,
+): QuoteCardNode {
+  const width = Math.round(doc.width * 0.9)
+  const height = Math.round(width / (aspect > 0 ? aspect : 1.6))
+  return {
+    id: nodeId(),
+    type: 'quote-card',
+    ...centered(doc, width, height),
+    width,
+    height,
   }
 }
 
@@ -176,6 +223,58 @@ export function createDoc(
     height: format.height,
     background: { kind: 'solid', color: '#0d1117' },
     nodes,
+  }
+}
+
+/**
+ * Cambia el formato del lienzo reescalando todo proporcionalmente.
+ *
+ * Posiciones y tamaños escalan por eje, pero los valores que deben mantener la
+ * proporción visual (fuente, radio de esquina) usan el factor menor: si no, al
+ * pasar de story a horizontal el texto se estiraría de ancho.
+ */
+export function reformatDoc(doc: EditorDoc, format: ArtFormat): EditorDoc {
+  if (format.width === doc.width && format.height === doc.height) {
+    return doc
+  }
+  const sx = format.width / doc.width
+  const sy = format.height / doc.height
+  const uniform = Math.min(sx, sy)
+
+  return {
+    ...doc,
+    format: format.key,
+    width: format.width,
+    height: format.height,
+    nodes: doc.nodes.map((node): EditorNode => {
+      // La posición es común a todos; el resto depende del tipo porque el texto
+      // no guarda alto (Konva lo deriva del contenido).
+      const pos = {
+        x: Math.round(node.x * sx),
+        y: Math.round(node.y * sy),
+        width: Math.round(node.width * sx),
+      }
+
+      switch (node.type) {
+        case 'text':
+          return {
+            ...node,
+            ...pos,
+            fontSize: Math.max(8, Math.round(node.fontSize * uniform)),
+          }
+        case 'photo':
+        case 'shape':
+          return {
+            ...node,
+            ...pos,
+            height: Math.round(node.height * sy),
+            cornerRadius: Math.round(node.cornerRadius * uniform),
+          }
+        case 'logo':
+        case 'quote-card':
+          return { ...node, ...pos, height: Math.round(node.height * sy) }
+      }
+    }),
   }
 }
 
