@@ -4,104 +4,198 @@
 
 Todo lo necesario para "compartir" una cotización o un vehículo: texto para
 WhatsApp/redes (con reescritura por IA), imagen exportable de la cotización,
-arte social generado (collage/simple, varios formatos), y copiar/descargar
-fotos del vehículo. No tiene página propia — es una feature de soporte
-consumida por `cotizaciones` y `vehiculos`.
+copiar/descargar fotos del vehículo, y un **editor de lienzo tipo Canva**
+(Konva) para componer la imagen a mano.
+
+Dos puntos de entrada:
+
+- **`ShareModal`** — rápido, sin salir de donde estés. Tab texto + tab imagen
+  con 2 modos: cotización (rasteriza la tarjeta) y fotos.
+- **`editor/`** — la página `/compartir/[quoteId]`, a pantalla completa. Ahí se
+  edita de verdad: mover, escribir, recomponer y exportar. Sustituyó al viejo
+  "arte social", que era un PNG pre-hecho sin nada editable.
+
+El modal enlaza al editor, pero **no le pasa estado**: la página abre la misma
+cotización por su ID y se empieza limpio. Toda mejora de UI va al editor, nunca
+al modal.
 
 ## Estructura de carpetas
 
 ```
 share/
-├── types.ts                        # ArtType, ArtFormat, SocialArtCardProps, Dims, VProps
-├── constants.ts                     # ART_FORMATS, paleta de colores del arte social
-├── social.ts                        # Network, CopyMode, BRAND (iconos/colores por red), AI_CHIPS
-├── share.ts                         # SHARE_ZONES, buildVehicleText, formatForNetwork, buildShareUrl
-├── quote-share.ts                   # ShareableQuote (tipo de entrada que consume ShareModal)
-├── quote-export.ts                  # QuoteExportData/QuoteGroup/QuoteLineItem (tipo de export a imagen)
+├── types.ts                        # ArtFormat
+├── constants.ts                    # ART_FORMATS, MONTHS_LONG_ES
+├── utils.ts                        # formatAuctionDate
+├── social.ts                       # Network, CopyMode, BRAND (iconos/colores por red), AI_CHIPS
+├── share.ts                        # SHARE_ZONES, buildVehicleText, formatForNetwork, buildShareUrl
+├── quote-share.ts                  # ShareableQuote (tipo de entrada de ShareModal y del editor)
+├── quote-export.ts                 # QuoteExportData/QuoteGroup/QuoteLineItem (tipo de export a imagen)
 ├── lib/
-│   └── quote-appraisal.ts           # QuoteAppraisalData y tipos afines (ver Dependencias)
+│   └── quote-appraisal.ts          # QuoteAppraisalData y tipos afines (ver Dependencias)
 ├── hooks/
-│   └── useCopyVehicle.ts            # copiar imagen/fotos al portapapeles (html-to-image)
-└── components/
-    ├── ShareModal.tsx                # ShareModal: punto de entrada, dueño de TODO el estado
-    ├── share-modal/                  # tabs/modos de ShareModal, solo presentación
-    │   ├── text-tab.tsx              # tab "texto": raw/IA por red, editor, asistente
-    │   ├── image-mode-switcher.tsx   # selector cotización/social/fotos
-    │   ├── image-quote-tab.tsx       # modo "cotización": exportTemplate + copiar/descargar
-    │   ├── image-social-tab.tsx      # modo "social": SocialArtCard + controles + lightbox
-    │   └── image-photos-tab.tsx      # modo "fotos": grid + copiar todas
-    ├── social-art-card/               # el "lienzo" del arte social (layouts claro/collage/simple)
-    ├── social-art-lightbox.tsx        # preview a pantalla completa del arte social
-    ├── quote-appraisal-card.tsx       # tarjeta de tasación/desglose (detalle de cotización)
-    ├── quote-appraisal-modal.tsx      # QuoteAppraisalButton: botón que abre la tarjeta en modal
-    ├── quote-download-button.tsx      # descarga directa de la imagen de cotización (sin modal)
-    └── brand-glyph.tsx                # ícono SVG de red social (usado por text-tab)
+│   └── useCopyVehicle.ts           # copiar imagen/fotos al portapapeles (html-to-image)
+├── components/
+│   ├── ShareModal.tsx              # ShareModal: punto de entrada, dueño de TODO su estado
+│   ├── share-modal/                # tabs/modos de ShareModal, solo presentación
+│   │   ├── text-tab.tsx            # tab "texto": raw/IA por red, editor, asistente
+│   │   ├── image-mode-switcher.tsx # selector cotización/fotos
+│   │   ├── image-quote-tab.tsx     # modo "cotización": exportTemplate + copiar/descargar
+│   │   └── image-photos-tab.tsx    # modo "fotos": grid + copiar todas
+│   ├── quote-appraisal-card.tsx    # tarjeta de tasación/desglose (detalle de cotización)
+│   ├── quote-appraisal-modal.tsx   # QuoteAppraisalButton: botón que abre la tarjeta en modal
+│   └── brand-glyph.tsx             # ícono SVG de red social (text-tab y text-composer)
+└── editor/                         # el editor de lienzo (ver sección propia)
+    ├── types.ts                    # EditorDoc, EditorNode, BackgroundSpec, EditorQuote
+    ├── lib/                        # doc.ts, base-template.ts, assets.ts, canvas-src.ts,
+    │                               # fit-image.ts, auction-text.ts — puros, sin React ni I/O
+    ├── hooks/                      # use-editor-doc, use-stage-size, use-canvas-image,
+    │                               # use-media-query, use-logo-data-url, use-share-text
+    └── components/
+        ├── share-editor.tsx        # raíz 'use client': dueño de TODO el estado del editor
+        ├── editor-canvas.tsx       # Stage/Layer/Transformer (se carga con ssr:false)
+        ├── canvas-nodes/           # un componente de Konva por tipo de nodo + barrel
+        ├── add-panel.tsx           # añadir texto/subasta/logo/tarjeta/forma/foto
+        ├── inspector-panel.tsx     # editar el nodo seleccionado
+        ├── document-panel.tsx      # formato, fondo, efectos, plantilla, JSON
+        ├── layers-panel.tsx        # orden de capas
+        ├── editor-mobile-sheet.tsx # hoja inferior con los paneles, en pantallas estrechas
+        ├── quote-card-rasterizer.tsx # tarjeta de cotización → dataURL (portal off-screen)
+        └── text-composer.tsx       # redactor de texto de la página (re-skin del text-tab)
 ```
 
 ## Flujo de datos
 
-Sin `actions/`/`queries/` propios de servidor: todo corre client-side dentro
-de `ShareModal` (`'use client'`) más 3 rutas API delgadas que solo
-proxean a un LLM:
+`ShareModal` no tiene `actions/`/`queries/` propios: todo corre client-side más
+3 rutas API delgadas. El editor sí necesita datos de servidor, que vienen de
+`cotizaciones` (la capa de datos no vive aquí):
 
-- `src/app/api/share/generate/route.ts` — genera el texto por red social a
-  partir del texto base (`generateFor` en `ShareModal`).
-- `src/app/api/share/rewrite/route.ts` — reescribe el texto actual con una
-  instrucción libre (`runAi`).
-- `src/app/api/share/image/route.ts` — proxy de imagen (evita problemas de
-  CORS al copiar/descargar fotos), usado por `hooks/useCopyVehicle.ts`.
+- `src/app/(editor)/layout.tsx` — `requireProfile()`, sin sidebar ni topbar.
+- `src/app/(editor)/compartir/[quoteId]/page.tsx` — llama a
+  `getQuoteForShare(id)` (`cotizaciones/queries/`) y renderiza el puente
+  `QuoteShareEditor`.
+- `src/app/api/share/generate/route.ts` — genera el texto por red social.
+- `src/app/api/share/rewrite/route.ts` — reescribe el texto con una instrucción.
+- `src/app/api/share/image/route.ts` — proxy de imagen. **Es carga estructural
+  del editor**, no una comodidad: ver "Por qué el proxy" abajo. Las 3 rutas
+  exigen sesión (`getCurrentProfile()` → 401) y el proxy además filtra por
+  rangos de IP privados (anti-SSRF).
 
 `ShareModal` recibe `quote` (`ShareableQuote`), `exportData`
 (`QuoteExportData`) y `exportTemplate` (el componente de tarjeta concreto,
-inyectado por quien lo abre — `cotizaciones`/`vehiculos` — porque el diseño
-de la tarjeta vive en el dominio que la usa, no aquí). Todo el estado (tab
-activo, modo de imagen, texto por red con cache en `cacheRef`, formato de
-arte social, fecha de subasta override, etc.) vive en `ShareModal`; los 5
-archivos de `components/share-modal/` son de solo presentación — reciben los
-valores y los setters/handlers ya resueltos por props, sin estado propio
-(mismo patrón usado en `oportunidades/pipeline-config`).
+inyectado por quien lo abre — `cotizaciones`/`vehiculos` — porque el diseño de
+la tarjeta vive en el dominio que la usa, no aquí). Todo el estado vive en
+`ShareModal`; los 4 archivos de `components/share-modal/` son de solo
+presentación (mismo patrón que `oportunidades/pipeline-config`).
+
+## El editor
+
+### Por qué el proxy (`toCanvasSrc`)
+
+Un `Konva.Image` que carga `https://cs.copart.com/...` sin CORS **tiñe el
+stage** y `stage.toDataURL()` lanza: se cae el export entero, no solo esa foto.
+Por eso ninguna URL remota entra al lienzo directamente — `lib/canvas-src.ts`
+las manda a `/api/share/image`, que responde same-origin. Deliberadamente **no**
+se pone `crossOrigin` en la imagen: convertiría una petición same-origin en una
+CORS innecesaria que puede fallar. Las URLs que empiezan por `/`, `data:` o
+`blob:` pasan tal cual.
+
+### Por qué un `EditorDoc` propio y no `stage.toJSON()`
+
+Konva no sabe serializar un `HTMLImageElement`, así que un documento que pasara
+por `toJSON()` perdería todas las fotos; además hornearía nombres de clase de
+Konva en lo que se persista, y un major de Konva rompería las plantillas
+guardadas. El editor es dueño de un `EditorDoc` plano (JSON puro) que
+react-konva pinta de forma declarativa. Guardar plantilla en BD mañana =
+`JSON.stringify(doc)`; restaurar = `replaceDoc(JSON.parse(s))`. El botón
+Copiar/Pegar JSON del panel Diseño ya cierra ese círculo.
+
+Reglas duras del doc: coordenadas y tamaños **siempre en px lógicos del
+formato** (el Stage escala, el doc no); la `PhotoNode` guarda la URL **remota**
+original, no la proxeada; y `QuoteCardNode` **no guarda** qué tarjeta usar — se
+resuelve por `import_source` en runtime, que es donde murió el bug de que China
+exportaba con la tarjeta de USA.
+
+### Konva + React Compiler
+
+El compilador está activo y el repo exige 0 warnings, así que hay dos patrones
+que no se pueden tocar sin romperlo:
+
+- `use-stage-size.ts` recibe el contenedor como **nodo** (`useState`), no como
+  `ref`, y devuelve solo números. Si devolviera algo llamado `ref`, el
+  compilador daría por contaminado el objeto entero y marcaría leer
+  `scale`/`width` durante el render.
+- `editor-canvas.tsx` adjunta el `Transformer` buscando el nodo por id
+  (`stage.findOne('#'+id)`) desde un efecto, no leyendo refs en render.
+
+El `Transformer` vive en una capa propia y con nombre (`UI_LAYER_NAME`) para
+poder ocultarla justo antes de `toDataURL`: si no, las manijas de selección
+saldrían horneadas en el PNG.
+
+### Responsive
+
+El layout se elige en JS (`use-media-query.ts` con `useSyncExternalStore`), no
+con clases: en `lg` hay riel de añadir + lienzo + inspector; por debajo, el
+lienzo se queda con la pantalla y los paneles bajan a `editor-mobile-sheet.tsx`,
+que se pliega. Pintar los dos árboles y ocultar uno duplicaría inspectores y
+miniaturas, así que solo se monta el que toca.
 
 ## Componentes/hooks principales
 
-- **`ShareModal.tsx`** — punto de entrada único; dueño de todo el estado y
-  los handlers (`generateFor`/`runAi` contra las rutas API, `handleCopySocial`/
-  `handleDownloadSocial`/`handleDownloadImage` vía `html-to-image`). El split
-  en `share-modal/*` es puramente de presentación — antes de tocar este
-  archivo, releerlo completo (1100+ líneas, mucho estado interdependiente).
-- **`hooks/useCopyVehicle.ts`** — encapsula la lógica de copiar/descargar
-  la imagen de cotización y las fotos sueltas del vehículo al portapapeles.
-- **`social-art-card/`** — el componente de render del arte social en sí
-  (layouts light/collage/simple); `ShareModal` lo monta 3 veces (preview
-  chico, nodo off-screen full-res, lightbox) con las mismas `socialCardProps`.
-- **`quote-appraisal-card.tsx`** / **`quote-appraisal-modal.tsx`** — tarjeta
-  de desglose/tasación, independiente del flujo de `ShareModal` (se usa en el
-  detalle de cotización).
+- **`components/ShareModal.tsx`** — punto de entrada del flujo rápido; dueño de
+  todo su estado y sus handlers. Antes de tocarlo, releerlo completo (mucho
+  estado interdependiente).
+- **`editor/components/share-editor.tsx`** — raíz del editor y dueña de todo su
+  estado (documento + historial, selección, pestaña, hoja móvil). El resto de
+  `editor/components/` es presentación.
+- **`hooks/useCopyVehicle.ts`** — copiar/descargar la imagen de cotización y las
+  fotos sueltas del vehículo al portapapeles.
+- **`editor/hooks/use-editor-doc.ts`** — reducer del documento con historial
+  (`{past, present, future}`). La selección **no** vive en el documento: no es
+  contenido, y deshacer no debería moverla.
+- **`editor/hooks/use-share-text.ts`** — estado del redactor de texto (texto
+  base por zona, copy por red con IA, reescritura), cacheado por selección.
+- **`quote-appraisal-card.tsx`** / **`quote-appraisal-modal.tsx`** — tarjeta de
+  desglose/tasación, independiente de este flujo (se usa en el detalle de
+  cotización).
 
 ## Dependencias
 
-- Consumida por **`cotizaciones`** (9 archivos: `quote-attachments-section`,
+- Consumida por **`cotizaciones`** (`quote-attachments-section`,
   `quote-quick-drawer`, `client-quote-result-image` de USA y China,
-  `build-quote-*-export-data`, `lib/quote-appraisal.ts`) y por
-  **`vehiculos`** (`vehicle-list/vehicles-list-client.tsx`) — ambas relaciones
-  de solo lectura, no se tocaron.
+  `build-quote-*-export-data`, `lib/quote-appraisal.ts`, y el puente
+  `quote-share-editor.tsx`) y por **`vehiculos`**
+  (`vehicle-list/vehicles-list-client.tsx`).
+- La dirección es siempre **`cotizaciones` → `share`**, nunca al revés: las
+  tarjetas de export viven en `cotizaciones` y entran aquí **inyectadas por
+  props**. `cotizaciones/components/quote-export-template.ts`
+  (`resolveExportTemplate`) es el único punto que decide USA vs China, y lo usan
+  los 3 sitios que exportan.
 - **`share/lib/quote-appraisal.ts`** define el tipo `QuoteAppraisalData` (y
-  afines) que **`cotizaciones/lib/quote-appraisal.ts`** implementa: productor
-  en `cotizaciones` (`buildAppraisalData`/`buildChinaAppraisalData`),
-  definidor de tipo/consumidor de render aquí. Dos archivos con nombre
-  parecido en dos features distintas a propósito, no duplicación.
-- **`@/components/ui/modal`**, **`@/components/ui/date-time-picker`**.
-- `html-to-image`, `date-fns-tz` — únicas dependencias externas propias de
-  esta feature.
+  afines) que **`cotizaciones/lib/quote-appraisal.ts`** implementa: productor en
+  `cotizaciones`, definidor de tipo/consumidor de render aquí. Dos archivos con
+  nombre parecido en dos features distintas a propósito, no duplicación.
+- **`@/components/ui/`**: `modal`, `date-time-picker`, `color-picker`,
+  `segmented-control`.
+- `konva` + `react-konva`, `html-to-image`, `date-fns-tz` — únicas dependencias
+  externas propias de esta feature.
 
 ## Puntos de extensión
 
-- **Nuevo modo de imagen** (además de cotización/social/fotos): agregar el
-  valor al union de `imageMode` en `ShareModal.tsx`, un archivo nuevo en
-  `components/share-modal/`, y una entrada en `ImageModeSwitcher`.
+- **Nuevo tipo de elemento en el lienzo**: añadir la variante a `EditorNode`
+  (`editor/types.ts`), su `create*Node` en `editor/lib/doc.ts` (y su rama en
+  `reformatDoc`), un componente en `editor/components/canvas-nodes/`, y las
+  entradas de `AddPanel`/`InspectorPanel`/`LayersPanel`.
+- **Nuevo fondo o efecto**: `editor/lib/assets.ts` (`BACKGROUND_PRESETS`,
+  `EFFECT_PRESETS`) — los paneles ya iteran las listas.
+- **Nuevo formato**: `constants.ts` (`ART_FORMATS`) — se propaga solo;
+  `reformatDoc` reescala los nodos proporcionalmente.
+- **Guardar plantillas en BD**: el documento ya es JSON serializable. Falta la
+  tabla, una `action` y sustituir el Copiar/Pegar JSON del panel Diseño.
+- **Nuevo modo de imagen en el modal**: valor nuevo en el union de `imageMode`
+  (`ShareModal.tsx`), archivo en `components/share-modal/`, entrada en
+  `ImageModeSwitcher`.
 - **Nueva red social para compartir texto**: `social.ts` (`BRAND`,
-  `NETWORK_ORDER`), `share.ts` (`buildShareUrl`), se propaga solo a
-  `text-tab.tsx` (itera `NETWORK_ORDER`).
-- **Nuevo formato de arte social**: `constants.ts` (`ART_FORMATS`) — se
-  propaga solo (`image-social-tab.tsx` ya itera la lista).
+  `NETWORK_ORDER`), `share.ts` (`buildShareUrl`); se propaga a `text-tab.tsx` y
+  `text-composer.tsx`, que iteran `NETWORK_ORDER`.
 - **Cambiar qué genera la IA**: rutas API en `src/app/api/share/generate` y
-  `.../rewrite` (fuera de `src/features/`, no se tocaron en este refactor).
+  `.../rewrite`.

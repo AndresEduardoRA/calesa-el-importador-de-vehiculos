@@ -1,6 +1,6 @@
 'use client'
 
-import { LayoutTemplate, Square } from 'lucide-react'
+import { ClipboardPaste, Copy, LayoutTemplate, Square } from 'lucide-react'
 import { ART_FORMATS } from '../../constants'
 import type { ArtFormat } from '../../types'
 import { BACKGROUND_PRESETS, EFFECT_PRESETS } from '../lib/assets'
@@ -14,6 +14,8 @@ export function DocumentPanel({
   onEffect,
   onResetTemplate,
   onBlank,
+  onCopyDoc,
+  onPasteDoc,
 }: {
   doc: EditorDoc
   onFormat: (format: ArtFormat) => void
@@ -21,6 +23,10 @@ export function DocumentPanel({
   onEffect: (key: string) => void
   onResetTemplate: () => void
   onBlank: () => void
+  /** Vuelca el documento a JSON en el portapapeles. */
+  onCopyDoc: () => void
+  /** Reconstruye el documento desde un JSON pegado. */
+  onPasteDoc: () => void
 }) {
   return (
     <div className="space-y-4">
@@ -103,6 +109,30 @@ export function DocumentPanel({
             <Square size={14} /> En blanco
           </button>
         </div>
+      </div>
+
+      <div>
+        <p className="label mb-2">Diseño como JSON</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={onCopyDoc}
+            className="btn btn-secondary btn-sm justify-start gap-1.5 text-xs"
+          >
+            <Copy size={14} /> Copiar
+          </button>
+          <button
+            type="button"
+            onClick={onPasteDoc}
+            className="btn btn-secondary btn-sm justify-start gap-1.5 text-xs"
+          >
+            <ClipboardPaste size={14} /> Pegar
+          </button>
+        </div>
+        <p className="mt-1.5 text-xs text-(--color-ink-faint)">
+          El documento entero es JSON: copiarlo y pegarlo reconstruye el lienzo
+          idéntico. Es la base de guardar plantillas.
+        </p>
       </div>
     </div>
   )

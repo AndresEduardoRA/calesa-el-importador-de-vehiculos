@@ -129,18 +129,18 @@ interface` (para tipos-objeto simples), `consistent-type-imports`,
 Cada feature tiene su `README.md` con propósito, estructura, flujo de datos,
 componentes principales, dependencias y puntos de extensión.
 
-| Feature                                                   | Qué resuelve                                                  |
-| --------------------------------------------------------- | ------------------------------------------------------------- |
-| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador de importación USA/China + listado/detalle          |
-| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                   |
-| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos         |
-| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                |
-| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, arte social) |
-| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos   |
-| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                           |
-| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                     |
-| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                         |
-| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                         |
-| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                     |
-| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)          |
-| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                    |
+| Feature                                                   | Qué resuelve                                                   |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador de importación USA/China + listado/detalle           |
+| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                    |
+| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos          |
+| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                 |
+| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva) |
+| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos    |
+| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                            |
+| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                      |
+| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                          |
+| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                          |
+| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                      |
+| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)           |
+| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                     |

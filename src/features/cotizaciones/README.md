@@ -20,15 +20,19 @@ cotizaciones/
 ├── queries/                     # lecturas server-only + clientes realtime (.client.ts)
 │   ├── new-quote.ts             #   getNewQuoteData (settings + rutas + tax para el wizard)
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
+│   ├── quote-for-share.ts       #   getQuoteForShare (QuoteDetail + catálogo China) para /compartir/[id]
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
 ├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias)
+│   └── build-editor-quote.ts    #   aplana USA (columnas planas) y China (catálogo) al EditorQuote de share
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
 ├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell)
 │   ├── quotes-list-client.tsx · quote-card.tsx   #   listado clicable
 │   ├── quote-quick-drawer/           #   detalle en drawer: cascarón + body (tabs) + footer + una tab por archivo
+│   ├── quote-export-template.ts      #   resolveExportTemplate(import_source): USA vs China, único punto
+│   ├── quote-share-editor.tsx        #   puente 'use client' hacia el editor de share (le inyecta la tarjeta)
 │   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
@@ -101,8 +105,11 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
 
 ## Dependencias
 
-- **`@/features/share`** (solo lectura, 11 imports): `ShareModal`,
-  `QuoteAppraisalButton`, tipos `ShareableQuote`/`QuoteExportData`.
+- **`@/features/share`** (solo lectura): `ShareModal`, `ShareEditor`,
+  `QuoteAppraisalButton`, tipos `ShareableQuote`/`QuoteExportData`/`EditorQuote`.
+  La dirección es siempre `cotizaciones → share`: las tarjetas de export
+  (`QuoteExportCard`, `ChinaQuoteExportCard`) viven aquí y entran allá
+  **inyectadas por props**, resueltas por `resolveExportTemplate`.
   `cotizaciones/lib/quote-appraisal.ts` **implementa** el contrato de tipo
   `QuoteAppraisalData` **definido en** `share/lib/quote-appraisal.ts` (productor
   aquí, definidor de tipo/render en `share`) — dos archivos homónimos a

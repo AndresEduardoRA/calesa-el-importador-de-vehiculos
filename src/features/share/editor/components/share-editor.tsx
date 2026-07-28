@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
+  AlertTriangle,
   ArrowLeft,
-  ClipboardPaste,
   Copy,
   Download,
   Loader2,
@@ -17,6 +17,7 @@ import type Konva from 'konva'
 import { DEFAULT_YARD_TZ } from '@/lib/dates'
 import { useCanvasImage, useCanvasImagesReady } from '../hooks/use-canvas-image'
 import { useEditorDoc } from '../hooks/use-editor-doc'
+import { useMediaQuery } from '../hooks/use-media-query'
 import { useStageSize } from '../hooks/use-stage-size'
 import { EFFECT_PRESETS } from '../lib/assets'
 import { buildAuctionText } from '../lib/auction-text'
@@ -36,6 +37,7 @@ import {
 } from '../lib/doc'
 import { AddPanel, type AddRequest } from './add-panel'
 import { DocumentPanel } from './document-panel'
+import { EditorMobileSheet, type MobilePanel } from './editor-mobile-sheet'
 import { InspectorPanel } from './inspector-panel'
 import { LayersPanel } from './layers-panel'
 import type { RasterizedCard } from './quote-card-rasterizer'
@@ -105,11 +107,18 @@ export function ShareEditor({
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
+  const [copying, setCopying] = useState(false)
   const [card, setCard] = useState<RasterizedCard | null>(null)
   const [cardFailed, setCardFailed] = useState(false)
   const stageRef = useRef<Konva.Stage | null>(null)
   // El contenedor va en estado, no en un ref: ver `useStageSize`.
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
+
+  // A partir de `lg` caben los tres paneles a la vez (riel + lienzo +
+  // inspector); por debajo, los paneles bajan a una hoja plegable.
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>('anadir')
+  const [sheetOpen, setSheetOpen] = useState(true)
 
   const format = formatByKey(doc.format)
   const stage = useStageSize(container, doc.width, doc.height)
@@ -154,6 +163,18 @@ export function ShareEditor({
   }, [])
   const handleCardError = useCallback(() => setCardFailed(true), [])
 
+  /**
+   * Selecciona un elemento y, en móvil, lleva la hoja al inspector: ahí no hay
+   * un panel siempre visible que muestre lo que acabas de tocar.
+   */
+  function handleSelect(id: string | null) {
+    setSelectedId(id)
+    if (id && !isDesktop) {
+      setMobilePanel('editar')
+      setSheetOpen(true)
+    }
+  }
+
   /** Regenera el texto de un nodo atado a la fecha de subasta. */
   function handleAuctionChange(zone: string, endAtOverride: string | null) {
     if (!selectedId) {
@@ -172,7 +193,7 @@ export function ShareEditor({
     }
     const node = preset.build(doc)
     addNode(node)
-    setSelectedId(node.id)
+    handleSelect(node.id)
   }
 
   // Suprimir el elemento seleccionado con el teclado, salvo mientras se escribe
@@ -224,7 +245,7 @@ export function ShareEditor({
         break
     }
     addNode(node)
-    setSelectedId(node.id)
+    handleSelect(node.id)
   }
 
   /**
@@ -270,6 +291,35 @@ export function ShareEditor({
     }
   }
 
+  /**
+   * Copia el PNG al portapapeles, para pegarlo directo en WhatsApp sin pasar
+   * por la carpeta de descargas. Mismo patrón que `useCopyVehicle`: el dataURL
+   * se relee como blob porque el portapapeles quiere un `Blob`, no una cadena.
+   */
+  async function handleCopyImage() {
+    const instance = stageRef.current
+    if (!instance || copying) {
+      return
+    }
+    if (typeof ClipboardItem === 'undefined') {
+      toast.error('Tu navegador no soporta copiar imágenes')
+      return
+    }
+    setCopying(true)
+    try {
+      const dataUrl = renderPng(instance)
+      const blob = await (await fetch(dataUrl)).blob()
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob }),
+      ])
+      toast.success('Imagen copiada')
+    } catch {
+      toast.error('No se pudo copiar la imagen')
+    } finally {
+      setCopying(false)
+    }
+  }
+
   /** Copia el JSON del documento: la base de "guardar plantilla" (BD) en F3+. */
   async function handleCopyDoc() {
     try {
@@ -306,6 +356,82 @@ export function ShareEditor({
   const canExport =
     stage.scale > 0 && doc.nodes.length > 0 && images.allReady && !cardPending
 
+  // Los cuatro paneles se arman una vez y se colocan según el ancho: en
+  // escritorio repartidos entre los dos rieles, en móvil de uno en uno dentro de
+  // la hoja. Es la razón de elegir el layout en JS y no con clases: pintar los
+  // dos árboles y ocultar uno duplicaría inspectores y miniaturas.
+  const addPanel = <AddPanel quote={quote} onAdd={handleAdd} />
+
+  const inspectorPanel = (
+    <InspectorPanel
+      node={selectedNode}
+      yardTz={quote.yardTz || DEFAULT_YARD_TZ}
+      quoteAuctionEndAt={quote.auctionEndAt}
+      onChange={(patch) => {
+        if (selectedId) {
+          updateNode(selectedId, patch)
+        }
+      }}
+      onAuctionChange={handleAuctionChange}
+      onRemove={() => {
+        if (selectedId) {
+          removeNode(selectedId)
+          setSelectedId(null)
+        }
+      }}
+    />
+  )
+
+  const documentPanel = (
+    <DocumentPanel
+      doc={doc}
+      onFormat={(next) => replaceDoc(reformatDoc(doc, next))}
+      onBackground={setBackground}
+      onEffect={handleEffect}
+      onResetTemplate={() => {
+        replaceDoc(createBaseTemplate(quote, format))
+        setSelectedId(null)
+      }}
+      onBlank={() => {
+        replaceDoc(createBlankDoc(quote, format))
+        setSelectedId(null)
+      }}
+      onCopyDoc={handleCopyDoc}
+      onPasteDoc={handlePasteDoc}
+    />
+  )
+
+  const layersPanel = (
+    <div>
+      <p className="label mb-2">Capas</p>
+      <LayersPanel
+        nodes={doc.nodes}
+        selectedId={selectedId}
+        onSelect={handleSelect}
+        onReorder={reorderNode}
+      />
+    </div>
+  )
+
+  const canvas = (
+    <div
+      ref={setContainer}
+      className="flex h-full w-full items-center justify-center overflow-hidden"
+    >
+      <EditorCanvas
+        doc={doc}
+        scale={stage.scale}
+        width={stage.width}
+        height={stage.height}
+        selectedId={selectedId}
+        card={cardImage}
+        onSelect={handleSelect}
+        onChangeNode={updateNode}
+        onStageReady={handleStageReady}
+      />
+    </div>
+  )
+
   return (
     <div className="flex h-dvh flex-col bg-(--color-paper)">
       {/*
@@ -319,37 +445,46 @@ export function ShareEditor({
         onError={handleCardError}
       />
 
-      <header className="flex shrink-0 items-center gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5">
+      <header className="flex shrink-0 items-center gap-1.5 border-b border-(--color-line) bg-(--color-surface) px-3 py-2 sm:gap-2 sm:px-4 sm:py-2.5">
         <Link
           href="/cotizaciones"
-          className="btn btn-ghost btn-sm gap-1.5"
+          className="btn btn-ghost btn-sm shrink-0 gap-1.5"
           title="Volver a cotizaciones"
         >
-          <ArrowLeft size={15} /> Volver
+          <ArrowLeft size={15} />
+          <span className="hidden sm:inline">Volver</span>
         </Link>
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-(--color-ink)">
             {quote.title}
           </p>
-          <p className="text-xs text-(--color-ink-faint)">
-            {tab === 'lienzo' ? (
-              <>
-                {format.label} · {doc.width}×{doc.height} px
-                {images.failed.length > 0 && (
-                  <span className="ml-2 text-(--color-rust)">
-                    ·{' '}
-                    {images.failed.length === 1
-                      ? 'No se pudo cargar una imagen'
-                      : `No se pudieron cargar ${images.failed.length} imágenes`}
-                  </span>
-                )}
-              </>
-            ) : (
-              'Texto para compartir'
-            )}
+          {/* La segunda línea es contexto, no acción: en móvil cede el sitio. */}
+          <p className="hidden text-xs text-(--color-ink-faint) sm:block">
+            {tab === 'lienzo'
+              ? `${format.label} · ${doc.width}×${doc.height} px`
+              : 'Texto para compartir'}
           </p>
         </div>
+
+        {/*
+          El aviso de imágenes rotas sí sobrevive en móvil, y como pastilla
+          aparte: es lo único del encabezado que puede explicar un PNG con un
+          hueco dentro.
+        */}
+        {tab === 'lienzo' && images.failed.length > 0 && (
+          <span
+            title={
+              images.failed.length === 1
+                ? 'No se pudo cargar una imagen'
+                : `No se pudieron cargar ${images.failed.length} imágenes`
+            }
+            className="flex shrink-0 items-center gap-1 rounded-full bg-(--color-rust-soft) px-2 py-0.5 text-xs font-medium text-(--color-rust)"
+          >
+            <AlertTriangle size={12} />
+            {images.failed.length}
+          </span>
+        )}
 
         <div className="flex shrink-0 gap-1 rounded-lg bg-(--color-surface-2) p-1">
           {(['lienzo', 'texto'] as const).map((key) => (
@@ -357,7 +492,7 @@ export function ShareEditor({
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`rounded-md px-3 py-1 text-sm font-medium capitalize transition-colors ${
+              className={`rounded-md px-2.5 py-1 text-sm font-medium capitalize transition-colors sm:px-3 ${
                 tab === key
                   ? 'bg-(--color-surface) text-(--color-ink) shadow-sm'
                   : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
@@ -391,19 +526,16 @@ export function ShareEditor({
 
             <button
               type="button"
-              onClick={handleCopyDoc}
+              onClick={handleCopyImage}
+              disabled={copying || !canExport}
               className="btn btn-icon"
-              title="Copiar el diseño como JSON"
+              title="Copiar la imagen al portapapeles"
             >
-              <Copy size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={handlePasteDoc}
-              className="btn btn-icon"
-              title="Restaurar un diseño desde JSON"
-            >
-              <ClipboardPaste size={15} />
+              {copying ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Copy size={15} />
+              )}
             </button>
 
             <button
@@ -417,7 +549,7 @@ export function ShareEditor({
               ) : (
                 <Download size={15} />
               )}
-              Descargar
+              <span className="hidden sm:inline">Descargar</span>
             </button>
           </>
         )}
@@ -431,75 +563,35 @@ export function ShareEditor({
             copartUrl={copartUrl}
           />
         </main>
+      ) : isDesktop ? (
+        <div className="flex min-h-0 flex-1 flex-row">
+          <aside className="w-64 shrink-0 overflow-y-auto border-r border-(--color-line) bg-(--color-surface) p-4">
+            {addPanel}
+          </aside>
+
+          <main className="min-h-0 flex-1 p-4">{canvas}</main>
+
+          <aside className="w-72 shrink-0 space-y-5 overflow-y-auto border-l border-(--color-line) bg-(--color-surface) p-4">
+            {inspectorPanel}
+            {documentPanel}
+            {layersPanel}
+          </aside>
+        </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <aside className="shrink-0 overflow-y-auto border-b border-(--color-line) bg-(--color-surface) p-4 lg:w-64 lg:border-r lg:border-b-0">
-            <AddPanel quote={quote} onAdd={handleAdd} />
-          </aside>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <main className="min-h-0 flex-1 p-2">{canvas}</main>
 
-          <main className="min-h-0 flex-1 p-4">
-            <div
-              ref={setContainer}
-              className="flex h-full w-full items-center justify-center overflow-hidden"
-            >
-              <EditorCanvas
-                doc={doc}
-                scale={stage.scale}
-                width={stage.width}
-                height={stage.height}
-                selectedId={selectedId}
-                card={cardImage}
-                onSelect={setSelectedId}
-                onChangeNode={updateNode}
-                onStageReady={handleStageReady}
-              />
-            </div>
-          </main>
-
-          <aside className="shrink-0 space-y-5 overflow-y-auto border-t border-(--color-line) bg-(--color-surface) p-4 lg:w-72 lg:border-t-0 lg:border-l">
-            <InspectorPanel
-              node={selectedNode}
-              yardTz={quote.yardTz || DEFAULT_YARD_TZ}
-              quoteAuctionEndAt={quote.auctionEndAt}
-              onChange={(patch) => {
-                if (selectedId) {
-                  updateNode(selectedId, patch)
-                }
-              }}
-              onAuctionChange={handleAuctionChange}
-              onRemove={() => {
-                if (selectedId) {
-                  removeNode(selectedId)
-                  setSelectedId(null)
-                }
-              }}
-            />
-
-            <DocumentPanel
-              doc={doc}
-              onFormat={(next) => replaceDoc(reformatDoc(doc, next))}
-              onBackground={setBackground}
-              onEffect={handleEffect}
-              onResetTemplate={() => {
-                replaceDoc(createBaseTemplate(quote, format))
-                setSelectedId(null)
-              }}
-              onBlank={() => {
-                replaceDoc(createBlankDoc(quote, format))
-                setSelectedId(null)
-              }}
-            />
-
-            <div>
-              <p className="label mb-2">Capas</p>
-              <LayersPanel
-                nodes={doc.nodes}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onReorder={reorderNode}
-              />
-            </div>
-          </aside>
+          <EditorMobileSheet
+            panel={mobilePanel}
+            onPanel={setMobilePanel}
+            open={sheetOpen}
+            onToggle={() => setSheetOpen((v) => !v)}
+          >
+            {mobilePanel === 'anadir' && addPanel}
+            {mobilePanel === 'editar' && inspectorPanel}
+            {mobilePanel === 'diseno' && documentPanel}
+            {mobilePanel === 'capas' && layersPanel}
+          </EditorMobileSheet>
         </div>
       )}
     </div>
