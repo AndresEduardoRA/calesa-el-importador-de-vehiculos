@@ -39,7 +39,8 @@ export function ImageQuoteTab({
           type="button"
           onClick={copyImg}
           disabled={copying}
-          className="btn btn-primary btn-sm flex-1"
+          className="btn btn-primary flex-1"
+          title="Copiar al portapapeles"
         >
           {copying ? (
             <Loader2 size={13} className="animate-spin" />
@@ -52,25 +53,26 @@ export function ImageQuoteTab({
           type="button"
           onClick={handleDownloadImage}
           disabled={downloading}
-          className="btn btn-ghost btn-sm flex-1"
+          className="btn btn-ghost"
+          title="Descargar imagen"
         >
           {downloading ? (
             <Loader2 size={13} className="animate-spin" />
           ) : (
             <Download size={13} />
           )}
-          Descargar imagen
         </button>
+        {vehicleId && (
+          <a
+            href={`/cotizaciones/nuevo?vehicle_id=${vehicleId}`}
+            className="btn btn-ghost justify-center gap-1"
+            onClick={onClose}
+            title="Nueva cotización"
+          >
+            <Plus size={13} />
+          </a>
+        )}
       </div>
-      {vehicleId && (
-        <a
-          href={`/cotizaciones/nuevo?vehicle_id=${vehicleId}`}
-          className="btn btn-ghost btn-sm w-full justify-center gap-1"
-          onClick={onClose}
-        >
-          <Plus size={13} /> Nueva cotización
-        </a>
-      )}
     </>
   )
 }

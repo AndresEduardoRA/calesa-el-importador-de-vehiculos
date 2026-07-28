@@ -127,35 +127,6 @@ export function useCopyVehicle(quote: ShareableQuote) {
     }
   }, [])
 
-  const copyAllImages = useCallback(async (urls: string[]) => {
-    if (urls.length === 0) {
-      return
-    }
-    if (typeof ClipboardItem === 'undefined') {
-      toast.error('Tu navegador no soporta copiar imágenes')
-      return
-    }
-    setCopyingImages(true)
-    try {
-      const items = await Promise.all(urls.map(imageUrlToClipboardItem))
-      try {
-        // Intento óptimo: varias imágenes en una sola escritura.
-        await navigator.clipboard.write(items)
-        toast.success(`${items.length} imágenes copiadas`)
-      } catch {
-        // Fallback: la mayoría de navegadores sólo aceptan una imagen.
-        await navigator.clipboard.write([items[0]!])
-        toast.info(
-          'Tu navegador sólo permite copiar una imagen; copiamos la primera',
-        )
-      }
-    } catch {
-      toast.error('No se pudieron copiar las imágenes')
-    } finally {
-      setCopyingImages(false)
-    }
-  }, [])
-
   return {
     exportRef,
     logoBase64,
@@ -164,7 +135,6 @@ export function useCopyVehicle(quote: ShareableQuote) {
     copyImg,
     copyingImages,
     copyImageUrl,
-    copyAllImages,
   }
 }
 

@@ -294,7 +294,7 @@ export function QuoteQuickDrawerBody({
           />
         </div>
 
-        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-4 border-t border-(--color-line) bg-(--color-surface) px-4 py-3">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-4 border-t border-(--color-line) bg-(--color-surface) px-4 py-4">
           <QuoteQuickDrawerFooter
             quote={quote}
             appraisal={appraisal}

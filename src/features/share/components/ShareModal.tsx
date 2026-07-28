@@ -70,7 +70,6 @@ export function ShareModal({
     copyImg,
     copyingImages,
     copyImageUrl,
-    copyAllImages,
   } = useCopyVehicle(quote)
 
   const vehicleText = useMemo(
@@ -299,7 +298,7 @@ export function ShareModal({
         open={open}
         onClose={onClose}
         title="Compartir"
-        size="lg"
+        maxWidth="max-w-[996.5px]"
         noPadding
       >
         <div className="flex min-h-0 flex-1 flex-col">
@@ -373,7 +372,6 @@ export function ShareModal({
                     vehicleImages={vehicleImages}
                     copyImageUrl={copyImageUrl}
                     copyingImages={copyingImages}
-                    copyAllImages={copyAllImages}
                   />
                 )}
 
@@ -384,7 +382,7 @@ export function ShareModal({
                 */}
                 <Link
                   href={`/compartir/${quote.id}`}
-                  className="btn btn-secondary btn-sm w-full gap-1.5"
+                  className="btn btn-secondary w-full gap-1.5"
                 >
                   <Wand2 size={14} /> Abrir editor de imagen
                 </Link>

@@ -588,7 +588,7 @@ export function ChinaQuote({
         open={showPreview}
         onClose={() => setShowPreview(false)}
         title="Vista previa de la cotización"
-        maxWidth="max-w-[995px]"
+        maxWidth="max-w-[996.5px]"
       >
         <div className="overflow-x-auto">
           <ChinaQuoteExportCard data={{ ...exportData, logoUrl: logoBase64 }} />

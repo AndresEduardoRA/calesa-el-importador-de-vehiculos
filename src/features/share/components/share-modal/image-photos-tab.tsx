@@ -1,17 +1,15 @@
 'use client'
 
-import { Loader2, Image as ImageIcon, Copy } from 'lucide-react'
+import { Copy } from 'lucide-react'
 
 export function ImagePhotosTab({
   vehicleImages,
   copyImageUrl,
   copyingImages,
-  copyAllImages,
 }: {
   vehicleImages: string[]
   copyImageUrl: (url: string) => void
   copyingImages: boolean
-  copyAllImages: (urls: string[]) => void
 }) {
   if (vehicleImages.length === 0) {
     return (
@@ -47,19 +45,6 @@ export function ImagePhotosTab({
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={() => copyAllImages(vehicleImages)}
-        disabled={copyingImages}
-        className="btn btn-primary btn-sm w-full"
-      >
-        {copyingImages ? (
-          <Loader2 size={13} className="animate-spin" />
-        ) : (
-          <ImageIcon size={13} />
-        )}
-        Copiar todas ({vehicleImages.length})
-      </button>
     </>
   )
 }
