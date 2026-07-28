@@ -23,9 +23,8 @@ export default async function NotificacionesPage({
   const { notifications, total } = await getNotificationsList(from, to)
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
-        kicker="Bandeja"
         title="Notificaciones"
         subtitle="Subastas, cambios de estado, pagos y recordatorios."
       />

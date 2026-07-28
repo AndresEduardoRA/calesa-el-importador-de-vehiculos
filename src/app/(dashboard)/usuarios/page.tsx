@@ -27,9 +27,8 @@ export default async function UsuariosPage() {
   const allAdvisors = users.filter((u) => u.is_active && !u.is_blocked)
 
   return (
-    <div className="space-y-8">
+    <div className="section space-y-8">
       <PageHeader
-        kicker="Equipo"
         title="Usuarios"
         subtitle={
           canManage

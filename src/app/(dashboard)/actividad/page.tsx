@@ -133,9 +133,8 @@ export default async function ActividadPage({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
-        kicker="Administración"
         title="Actividad"
         subtitle="Registro de auditoría del sistema."
       />

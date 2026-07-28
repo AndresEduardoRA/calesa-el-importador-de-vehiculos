@@ -40,9 +40,8 @@ export default async function OportunidadesPage({
 
   if (!selectedPipelineId || allPipelines.length === 0) {
     return (
-      <div className="space-y-6">
+      <div className="section space-y-6">
         <PageHeader
-          kicker="Embudo"
           title="Oportunidades"
           subtitle="Crea tu primer embudo para empezar a gestionar oportunidades."
         />
@@ -77,9 +76,8 @@ export default async function OportunidadesPage({
     await getPipelineBoardData(selectedPipelineId)
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
-        kicker="Embudo"
         title="Oportunidades"
         subtitle="Vista de embudo. Arrastra las tarjetas o usa los botones para cambiar etapa."
       />

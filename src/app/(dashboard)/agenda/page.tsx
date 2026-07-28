@@ -31,9 +31,8 @@ export default async function AgendaPage({
   const events = tab === 'past' ? past : upcoming
 
   return (
-    <div className="space-y-6">
+    <div className="section space-y-6">
       <PageHeader
-        kicker="Calendario"
         title="Agenda"
         subtitle="Reuniones, visitas y compromisos del equipo."
       />

@@ -10,7 +10,6 @@ import {
   type LucideIcon,
   History,
   Target,
-  Building2,
 } from 'lucide-react'
 
 export interface NavItem {
@@ -46,12 +45,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         href: '/usuarios',
         label: 'Usuarios',
         icon: UserCog,
-        roles: ['admin', 'owner'],
-      },
-      {
-        href: '/contactos',
-        label: 'Contactos',
-        icon: Building2,
         roles: ['admin', 'owner'],
       },
     ],
