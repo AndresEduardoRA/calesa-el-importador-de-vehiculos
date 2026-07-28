@@ -4,6 +4,7 @@ import type {
   QuoteLineItem,
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import { formatAdvisorName } from '../../utils'
 
 export const QUOTE_CATEGORIES: Record<string, string> = {
   auto: 'COTIZACIÓN VEHÍCULOS A GASOLINA EEUU - BOLVIA',
@@ -215,7 +216,7 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
       ? (QUOTE_CATEGORIES[p.vehicleType] ?? 'COTIZACIÓN')
       : 'COTIZACIÓN',
     title: p.title,
-    asesor: p.asesor,
+    asesor: formatAdvisorName(p.asesor, 'first-two-initials'),
     groups,
     totalUsd: p.computed_total_usd_blue,
     totalUsdOfficial: p.computed_total_usd,

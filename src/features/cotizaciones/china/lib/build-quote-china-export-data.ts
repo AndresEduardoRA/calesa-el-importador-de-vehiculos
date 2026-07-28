@@ -5,6 +5,7 @@ import type {
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { snapNum } from '../../list/components/quote-item/utils'
+import { formatAdvisorName } from '../../utils'
 
 /**
  * Convierte un `china_snapshot` (jsonb) al formato de `QuoteExportCard`.
@@ -127,7 +128,7 @@ export function buildChinaExportData(params: {
     date: params.date,
     category: 'COTIZACIÓN ELECTRICOS CHINA',
     title: params.title,
-    asesor: params.asesor,
+    asesor: formatAdvisorName(params.asesor, 'first-two-initials'),
     groups,
     totalUsd,
     totalBob,
