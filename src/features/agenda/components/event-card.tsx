@@ -1,57 +1,33 @@
+import { CalendarClock } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
-import type { EventRow, EventVisibility } from '@/types/database'
 import { fmtDateTime } from '@/lib/utils'
-import { CalendarClock, MapPin } from 'lucide-react'
-import { EventActions } from './agenda-parts/event-actions'
-import { setEventStatus } from '@/features/agenda/actions'
+import type { EventRow } from '@/types/database'
 
-const statusLabel: Record<string, string> = {
-  pending: 'Pendiente',
-  completed: 'Completado',
-  cancelled: 'Cancelado',
-}
-
-const visibilityLabel: Record<EventVisibility, string> = {
-  private: 'Privado',
-  public: 'Todos',
-  selected: 'Seleccionados',
-}
-
-export function EventCard({ event, dim }: { event: EventRow; dim?: boolean }) {
+/**
+ * Item del listado: deliberadamente mínimo (nombre + fecha). Todo el resto
+ * —estado, visibilidad, lugar, descripción y las acciones— vive en
+ * `EventQuickDrawer`, que se abre al pulsar la tarjeta.
+ */
+export function EventCard({
+  event,
+  onOpen,
+  dim,
+}: {
+  event: EventRow
+  onOpen: () => void
+  dim?: boolean
+}) {
   return (
-    <Card
-      className={`flex items-start justify-between gap-4 p-4 ${dim ? 'opacity-70' : ''}`}
-    >
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <p className="font-semibold">{event.title}</p>
-          {event.status !== 'pending' && (
-            <span className="badge text-xs">{statusLabel[event.status]}</span>
-          )}
-          <span className="badge text-xs">
-            {visibilityLabel[event.visibility ?? 'private']}
-          </span>
-        </div>
-        <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)]">
-          <CalendarClock size={13} /> {fmtDateTime(event.starts_at)}
-          {event.ends_at && <> – {fmtDateTime(event.ends_at)}</>}
+    <button type="button" onClick={onOpen} className="w-full text-left">
+      <Card
+        className={`p-4 transition-colors hover:border-(--color-copper) ${dim ? 'opacity-70' : ''}`}
+      >
+        <p className="truncate font-semibold">{event.title}</p>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-(--color-ink-soft)">
+          <CalendarClock size={13} className="shrink-0" />
+          {fmtDateTime(event.starts_at)}
         </p>
-        {event.location && (
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--color-ink-faint)]">
-            <MapPin size={13} /> {event.location}
-          </p>
-        )}
-        {event.description && (
-          <p className="mt-2 text-sm text-[var(--color-ink-soft)]">
-            {event.description}
-          </p>
-        )}
-      </div>
-      <EventActions
-        id={event.id}
-        status={event.status}
-        onStatus={setEventStatus}
-      />
-    </Card>
+      </Card>
+    </button>
   )
 }

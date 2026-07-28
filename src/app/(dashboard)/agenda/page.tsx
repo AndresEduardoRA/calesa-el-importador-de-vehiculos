@@ -3,9 +3,11 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { PaginationBar } from '@/components/ui/pagination'
 import { NewEventForm } from '@/features/agenda/components/agenda-parts'
-import { createEvent } from '@/features/agenda/actions'
-import { EventCard } from '@/features/agenda/components/event-card'
+import { AgendaTabs } from '@/features/agenda/components/agenda-tabs'
+import { AgendaListClient } from '@/features/agenda/components/agenda-list-client'
+import { createEvent, setEventStatus } from '@/features/agenda/actions'
 import { getAgendaData } from '@/features/agenda/queries/agenda-list'
+import type { AgendaTab } from '@/features/agenda/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,9 +16,10 @@ const PAGE_SIZE = 20
 export default async function AgendaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>
+  searchParams: Promise<{ page?: string; tab?: string }>
 }) {
   const sp = await searchParams
+  const tab: AgendaTab = sp.tab === 'past' ? 'past' : 'upcoming'
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
   const from = (page - 1) * PAGE_SIZE
   const to = from + PAGE_SIZE - 1
@@ -24,6 +27,8 @@ export default async function AgendaPage({
   await requireProfile()
 
   const { advisors, upcoming, past, pastTotal } = await getAgendaData(from, to)
+
+  const events = tab === 'past' ? past : upcoming
 
   return (
     <div className="space-y-6">
@@ -35,33 +40,28 @@ export default async function AgendaPage({
 
       <NewEventForm action={createEvent} advisors={advisors} />
 
+      <AgendaTabs tab={tab} />
+
       <section className="space-y-3">
-        <h2 className="kicker">Próximos</h2>
-        {upcoming.length > 0 ? (
-          <div className="grid gap-3">
-            {upcoming.map((e) => (
-              <EventCard key={e.id} event={e} />
-            ))}
-          </div>
+        {events.length > 0 ? (
+          <AgendaListClient
+            events={events}
+            onStatus={setEventStatus}
+            {...(tab === 'past' ? { dim: true } : {})}
+          />
         ) : (
           <EmptyState
             icon={<CalendarClock size={32} />}
-            title="Nada agendado"
-            description="Crea un evento para organizarte con tu equipo."
+            title={tab === 'past' ? 'Nada por aquí' : 'Nada agendado'}
+            description={
+              tab === 'past'
+                ? 'Aún no hay eventos pasados ni cerrados.'
+                : 'Crea un evento para organizarte con tu equipo.'
+            }
           />
         )}
-      </section>
 
-      {(past.length > 0 || page > 1) && (
-        <section className="space-y-3">
-          <h2 className="kicker">Pasados / cerrados</h2>
-          {past.length > 0 && (
-            <div className="grid gap-3">
-              {past.map((e) => (
-                <EventCard key={e.id} event={e} dim />
-              ))}
-            </div>
-          )}
+        {tab === 'past' && (
           <PaginationBar
             page={page}
             pageSize={PAGE_SIZE}
@@ -69,8 +69,8 @@ export default async function AgendaPage({
             searchParams={sp}
             basePath="/agenda"
           />
-        </section>
-      )}
+        )}
+      </section>
     </div>
   )
 }
