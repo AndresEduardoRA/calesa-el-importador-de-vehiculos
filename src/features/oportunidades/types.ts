@@ -1,19 +1,12 @@
-import type { FollowUp, Opportunity } from '@/types/database'
-
-export type LastFollowUp = Pick<
-  FollowUp,
-  | 'id'
-  | 'lead_id'
-  | 'type'
-  | 'summary'
-  | 'happened_at'
-  | 'is_reminder'
-  | 'reminder_at'
->
+import type { Opportunity } from '@/types/database'
 
 export type OppForBoard = Opportunity & {
   leadName: string
   leadId: string
+  /** `creator_seq` del lead: el "número" que lo identifica para el asesor. */
+  leadSeq: number | null
+  /** Teléfono solo si `leads_safe` lo expone para este usuario; si no, `null`. */
+  leadPhone: string | null
   vehicleName: string | null
   vehicleId: string | null
 }

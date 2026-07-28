@@ -1,13 +1,9 @@
 import { Target } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { PipelineSelectorAndConfig } from '@/features/oportunidades/components/pipeline-shell'
-import {
-  changeOpportunityStage,
-  linkVehicleToOpportunity,
-  unlinkVehicleFromOpportunity,
-  addOpportunityFollowUp,
-} from '@/features/oportunidades/actions/actions'
+import { changeOpportunityStage } from '@/features/oportunidades/actions/actions'
 import {
   createPipeline,
   updatePipeline,
@@ -28,10 +24,12 @@ export const dynamic = 'force-dynamic'
 export default async function OportunidadesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ pipeline?: string; status?: string }>
+  searchParams: Promise<{ pipeline?: string }>
 }) {
   const sp = await searchParams
   const profile = await requireProfile()
+  const { role } = await getPerspective()
+  const isAdmin = role === 'admin' || role === 'owner'
 
   const allPipelines = await getPipelines(profile.id)
 
@@ -67,18 +65,16 @@ export default async function OportunidadesPage({
           onSetTransition={setTransition.bind(null, '')}
           onClearTransitions={clearTransitions.bind(null, '')}
           onChangeStage={changeOpportunityStage}
-          onLinkVehicle={linkVehicleToOpportunity}
-          onUnlinkVehicle={unlinkVehicleFromOpportunity}
-          onAddFollowUp={addOpportunityFollowUp}
           opportunities={[]}
-          lastFollowUpByLead={new Map()}
+          isAdmin={isAdmin}
+          currentProfileId={profile.id}
         />
       </div>
     )
   }
 
-  const { stages, transitions, opportunities, lastFollowUpByLead } =
-    await getPipelineBoardData(selectedPipelineId, sp.status ?? 'open')
+  const { stages, transitions, opportunities } =
+    await getPipelineBoardData(selectedPipelineId)
 
   return (
     <div className="space-y-6">
@@ -102,11 +98,9 @@ export default async function OportunidadesPage({
         onSetTransition={setTransition.bind(null, selectedPipelineId)}
         onClearTransitions={clearTransitions.bind(null, selectedPipelineId)}
         onChangeStage={changeOpportunityStage}
-        onLinkVehicle={linkVehicleToOpportunity}
-        onUnlinkVehicle={unlinkVehicleFromOpportunity}
-        onAddFollowUp={addOpportunityFollowUp}
         opportunities={opportunities}
-        lastFollowUpByLead={lastFollowUpByLead}
+        isAdmin={isAdmin}
+        currentProfileId={profile.id}
       />
     </div>
   )

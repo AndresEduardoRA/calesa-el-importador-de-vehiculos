@@ -10,7 +10,7 @@ import type {
   PipelineStage,
   PipelineTransition,
 } from '@/types/database'
-import type { OppForBoard, LastFollowUp } from '../types'
+import type { OppForBoard } from '../types'
 import type { StageInput } from '../actions/pipeline-actions'
 
 type ActionResult = { ok?: boolean; error?: string; id?: string }
@@ -29,11 +29,9 @@ export function PipelineSelectorAndConfig({
   onSetTransition,
   onClearTransitions,
   onChangeStage,
-  onLinkVehicle,
-  onUnlinkVehicle,
-  onAddFollowUp,
   opportunities,
-  lastFollowUpByLead,
+  isAdmin,
+  currentProfileId,
 }: {
   pipelines: Pipeline[]
   selectedPipelineId: string
@@ -62,11 +60,9 @@ export function PipelineSelectorAndConfig({
     toStageId: string,
     note: string | null,
   ) => Promise<ActionResult>
-  onLinkVehicle: (oppId: string, vehicleId: string) => Promise<ActionResult>
-  onUnlinkVehicle: (oppId: string) => Promise<ActionResult>
-  onAddFollowUp: (leadId: string, formData: FormData) => Promise<ActionResult>
   opportunities: OppForBoard[]
-  lastFollowUpByLead: Map<string, LastFollowUp>
+  isAdmin: boolean
+  currentProfileId: string
 }) {
   const router = useRouter()
   const [configOpen, setConfigOpen] = useState(false)
@@ -130,10 +126,8 @@ export function PipelineSelectorAndConfig({
           stages={stages}
           transitions={transitions}
           onChangeStage={onChangeStage}
-          onLinkVehicle={onLinkVehicle}
-          onUnlinkVehicle={onUnlinkVehicle}
-          onAddFollowUp={onAddFollowUp}
-          lastFollowUpByLead={lastFollowUpByLead}
+          isAdmin={isAdmin}
+          currentProfileId={currentProfileId}
         />
       )}
 

@@ -2,22 +2,19 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { Loader2, Phone, User2 } from 'lucide-react'
+import type {
+  LeadSafe,
+  LeadTag,
+  PipelineStage,
+  PipelineTransition,
+} from '@/types/database'
+import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import {
-  Loader2,
-  ChevronRight,
-  Car,
-  User2,
-  MessageSquare,
-  Plus,
-  X,
-  Clock,
-} from 'lucide-react'
-import Link from 'next/link'
-import type { PipelineStage, PipelineTransition } from '@/types/database'
-import { Modal } from '@/components/ui/modal'
-import type { OppForBoard, LastFollowUp } from '../types'
-import { FollowUpForm } from './opportunities-board/follow-up-form'
-import { VehicleLinker } from './opportunities-board/vehicle-linker'
+  fetchLeadFull,
+  fetchLeadTags,
+} from '@/features/leads/queries/lead-detail.client'
+import type { OppForBoard } from '../types'
 
 type ActionResult = { ok?: boolean; error?: string }
 
@@ -28,10 +25,8 @@ export function OpportunitiesBoard({
   stages,
   transitions,
   onChangeStage,
-  onLinkVehicle,
-  onUnlinkVehicle,
-  onAddFollowUp,
-  lastFollowUpByLead,
+  isAdmin,
+  currentProfileId,
 }: {
   opportunities: OppForBoard[]
   stages: PipelineStage[]
@@ -41,10 +36,8 @@ export function OpportunitiesBoard({
     toStageId: string,
     note: string | null,
   ) => Promise<ActionResult>
-  onLinkVehicle: (oppId: string, vehicleId: string) => Promise<ActionResult>
-  onUnlinkVehicle: (oppId: string) => Promise<ActionResult>
-  onAddFollowUp: (leadId: string, fd: FormData) => Promise<ActionResult>
-  lastFollowUpByLead: Map<string, LastFollowUp>
+  isAdmin: boolean
+  currentProfileId: string
 }) {
   const router = useRouter()
   // Optimistic mirror of the server-provided opportunities. `router.refresh()`
@@ -63,22 +56,13 @@ export function OpportunitiesBoard({
   const [dragging, setDragging] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [showFollowUp, setShowFollowUp] = useState<string | null>(null)
-  const [showVehicleLinker, setShowVehicleLinker] = useState<string | null>(
-    null,
-  )
+  // Detalle del lead: la tarjeta solo tiene el id, así que la fila completa y
+  // las etiquetas se cargan al abrir el drawer (no en la carga del board).
+  const [selectedLead, setSelectedLead] = useState<LeadSafe | null>(null)
+  const [leadTags, setLeadTags] = useState<LeadTag[]>([])
+  const [loadingLead, setLoadingLead] = useState<string | null>(null)
 
   const freeMovement = transitions.length === 0
-
-  function getTargets(opp: OppForBoard): PipelineStage[] {
-    if (freeMovement) {
-      return stages.filter((s) => s.id !== opp.stage_id)
-    }
-    const allowed = transitions
-      .filter((t) => t.from_stage_id === opp.stage_id)
-      .map((t) => t.to_stage_id)
-    return stages.filter((s) => allowed.includes(s.id))
-  }
 
   function isDropAllowed(opp: OppForBoard, toStageId: string): boolean {
     if (opp.stage_id === toStageId) {
@@ -108,6 +92,22 @@ export function OpportunitiesBoard({
       return
     }
     router.refresh()
+  }
+
+  async function openLead(leadId: string) {
+    setLoadingLead(leadId)
+    setError(null)
+    const [lead, tags] = await Promise.all([
+      fetchLeadFull(leadId),
+      fetchLeadTags(),
+    ])
+    setLoadingLead(null)
+    if (!lead) {
+      setError('No se pudo cargar el lead.')
+      return
+    }
+    setLeadTags(tags)
+    setSelectedLead(lead)
   }
 
   const byStage = new Map<string, OppForBoard[]>(stages.map((s) => [s.id, []]))
@@ -205,10 +205,9 @@ export function OpportunitiesBoard({
                   </p>
                 ) : (
                   cards.map((opp) => {
-                    const targets = getTargets(opp)
                     const isBusy = busy === opp.id
+                    const isLoading = loadingLead === opp.leadId
                     const isDragging = dragging === opp.id
-                    const lastFu = lastFollowUpByLead.get(opp.lead_id)
 
                     return (
                       <div
@@ -219,165 +218,49 @@ export function OpportunitiesBoard({
                           setDragging(opp.id)
                         }}
                         onDragEnd={() => setDragging(null)}
-                        className={`rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 transition-opacity ${isDragging ? 'opacity-40' : ''}`}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openLead(opp.leadId)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            openLead(opp.leadId)
+                          }
+                        }}
+                        className={`cursor-pointer rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 text-left transition-opacity hover:border-(--color-copper) ${isDragging ? 'opacity-40' : ''}`}
                       >
-                        {/* Lead */}
-                        <Link
-                          href={`/leads/${opp.leadId}`}
-                          className="flex items-center gap-1 text-sm font-medium hover:underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        {/* Lead: nombre + número */}
+                        <div className="flex items-center gap-1 text-sm font-medium">
                           <User2
                             size={12}
                             className="shrink-0 text-(--color-ink-faint)"
                           />
                           <span className="truncate">{opp.leadName}</span>
-                        </Link>
+                          {opp.leadSeq != null && (
+                            <span className="ml-auto shrink-0 font-mono text-xs text-(--color-ink-faint)">
+                              #{opp.leadSeq}
+                            </span>
+                          )}
+                          {(isBusy || isLoading) && (
+                            <Loader2
+                              size={12}
+                              className="shrink-0 animate-spin text-(--color-copper)"
+                            />
+                          )}
+                        </div>
 
-                        {/* Vehicle */}
-                        {opp.vehicleId ? (
-                          <Link
-                            href={`/vehiculos/${opp.vehicleId}`}
-                            className="mt-1 flex items-center gap-1 text-xs text-(--color-ink-soft) hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Car size={11} className="shrink-0" />
-                            <span className="truncate">{opp.vehicleName}</span>
-                          </Link>
-                        ) : null}
-
-                        {opp.title && (
-                          <p className="mt-1 text-xs text-(--color-ink-soft)">
-                            {opp.title}
+                        {opp.leadPhone && (
+                          <p className="mt-1 flex items-center gap-1 text-xs text-(--color-ink-soft)">
+                            <Phone size={11} className="shrink-0" />
+                            <span className="truncate">{opp.leadPhone}</span>
                           </p>
                         )}
 
-                        {/* Last follow-up */}
-                        {lastFu && (
-                          <div className="mt-2 rounded bg-(--color-surface-2) px-2 py-1 text-[11px] text-(--color-ink-soft)">
-                            <p className="truncate font-medium text-(--color-ink)">
-                              {lastFu.summary}
-                            </p>
-                            {lastFu.is_reminder && lastFu.reminder_at && (
-                              <p className="mt-0.5 flex items-center gap-1 text-(--color-copper)">
-                                <Clock size={9} />
-                                {new Date(
-                                  lastFu.reminder_at,
-                                ).toLocaleDateString('es-BO', {
-                                  timeZone: 'America/La_Paz',
-                                  day: 'numeric',
-                                  month: 'short',
-                                })}
-                              </p>
-                            )}
-                          </div>
+                        {opp.title && (
+                          <p className="mt-1 truncate text-xs text-(--color-ink-soft)">
+                            {opp.title}
+                          </p>
                         )}
-
-                        {/* Stage move buttons */}
-                        {targets.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {isBusy ? (
-                              <Loader2
-                                size={13}
-                                className="animate-spin text-(--color-copper)"
-                              />
-                            ) : (
-                              targets.map((tgt) => (
-                                <button
-                                  key={tgt.id}
-                                  type="button"
-                                  onClick={() => moveTo(opp.id, tgt.id)}
-                                  className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-white transition-opacity hover:opacity-80"
-                                  style={{
-                                    background: tgt.is_won
-                                      ? '#22c55e'
-                                      : tgt.is_lost
-                                        ? '#ef4444'
-                                        : (tgt.color ?? 'var(--color-copper)'),
-                                  }}
-                                  title={`Mover a: ${tgt.name}`}
-                                >
-                                  <ChevronRight size={10} />
-                                  {tgt.name}
-                                </button>
-                              ))
-                            )}
-                          </div>
-                        )}
-
-                        {/* Action buttons row */}
-                        <div className="mt-2 flex items-center gap-1 border-t border-(--color-line) pt-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFollowUp(
-                                showFollowUp === opp.id ? null : opp.id,
-                              )
-                              setShowVehicleLinker(null)
-                              // no-op
-                            }}
-                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${showFollowUp === opp.id ? 'bg-(--color-copper) text-white' : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'}`}
-                            title="Agregar seguimiento"
-                          >
-                            <MessageSquare size={10} />
-                            <Plus size={8} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowVehicleLinker(
-                                showVehicleLinker === opp.id ? null : opp.id,
-                              )
-                              setShowFollowUp(null)
-                              // no-op
-                            }}
-                            className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${showVehicleLinker === opp.id ? 'bg-(--color-copper) text-white' : opp.vehicleId ? 'text-(--color-copper)' : 'text-(--color-ink-soft) hover:bg-(--color-surface-2)'}`}
-                            title={
-                              opp.vehicleId
-                                ? 'Cambiar/quitar vehículo'
-                                : 'Vincular vehículo'
-                            }
-                          >
-                            <Car size={10} />
-                            {opp.vehicleId ? <X size={8} /> : <Plus size={8} />}
-                          </button>
-                        </div>
-
-                        <Modal
-                          open={showFollowUp === opp.id}
-                          onClose={() => setShowFollowUp(null)}
-                          title={`Agregar seguimiento para ${opp.leadName}`}
-                        >
-                          {/* Quick follow-up form */}
-                          {showFollowUp === opp.id && (
-                            <FollowUpForm
-                              leadId={opp.lead_id}
-                              onAdd={onAddFollowUp}
-                              onClose={() => setShowFollowUp(null)}
-                            />
-                          )}
-                        </Modal>
-
-                        <Modal
-                          open={showVehicleLinker === opp.id}
-                          onClose={() => setShowVehicleLinker(null)}
-                          size="full"
-                          title={
-                            opp.vehicleId
-                              ? `Cambiar/quitar vehículo para ${opp.leadName}`
-                              : `Vincular vehículo para ${opp.leadName}`
-                          }
-                        >
-                          {/* Vehicle linker */}
-                          {showVehicleLinker === opp.id && (
-                            <VehicleLinker
-                              opp={opp}
-                              onLink={onLinkVehicle}
-                              onUnlink={onUnlinkVehicle}
-                              onClose={() => setShowVehicleLinker(null)}
-                            />
-                          )}
-                        </Modal>
                       </div>
                     )
                   })
@@ -387,6 +270,15 @@ export function OpportunitiesBoard({
           )
         })}
       </div>
+
+      <LeadQuickDrawer
+        lead={selectedLead}
+        tags={leadTags}
+        creatorName={undefined}
+        isAdmin={isAdmin}
+        currentProfileId={currentProfileId}
+        onClose={() => setSelectedLead(null)}
+      />
     </div>
   )
 }

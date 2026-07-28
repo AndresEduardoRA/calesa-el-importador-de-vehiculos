@@ -19,7 +19,7 @@ import { QuotePickerListShell } from '@/features/cotizaciones/components/quote-p
 import {
   fetchLeadFull,
   fetchLeadTags,
-} from '@/features/cotizaciones/queries/quote-detail.client'
+} from '@/features/leads/queries/lead-detail.client'
 import {
   fetchQuoteLeads,
   QUOTE_LEADS_PAGE_SIZE,
