@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
+import { useNotificationsContext } from '@/features/notificaciones/components/notifications-provider'
 import { useSidebarCollapsed } from '@/lib/layout/sidebar-collapsed'
 import { cn, roleLabel } from '@/lib/utils'
 import type { LayoutShellProps } from '@/components/layout/types'
@@ -78,6 +79,9 @@ export function Sidebar({
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
   const collapsed = useSidebarCollapsed()
+  // Mismo estado que la campanita del topbar (ver NotificationsProvider), así
+  // que marcar como leído en una se refleja en el otro sin recargar.
+  const { unread } = useNotificationsContext()
 
   return (
     <aside
@@ -195,6 +199,7 @@ export function Sidebar({
               {section.items.map((item) => {
                 const active =
                   pathname === item.href || pathname.startsWith(`${item.href}/`)
+                const badge = item.href === '/notificaciones' ? unread : 0
                 const linkClassName = cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
                   collapsed && 'justify-center px-0',
@@ -205,14 +210,29 @@ export function Sidebar({
                 return (
                   <li key={item.href}>
                     {collapsed ? (
-                      <CollapsedTooltip label={item.label}>
+                      <CollapsedTooltip
+                        label={
+                          badge > 0
+                            ? `${item.label} (${badge} sin leer)`
+                            : item.label
+                        }
+                      >
                         {(handlers) => (
                           <Link
                             href={item.href}
                             className={linkClassName}
                             {...handlers}
                           >
-                            <item.icon size={20} className="shrink-0" />
+                            {/* Comprimido no cabe el contador: punto sobre el icono. */}
+                            <span className="relative shrink-0">
+                              <item.icon size={20} className="shrink-0" />
+                              {badge > 0 && (
+                                <span
+                                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-(--color-copper)"
+                                  aria-hidden
+                                />
+                              )}
+                            </span>
                           </Link>
                         )}
                       </CollapsedTooltip>
@@ -220,6 +240,11 @@ export function Sidebar({
                       <Link href={item.href} className={linkClassName}>
                         <item.icon size={20} className="shrink-0" />
                         {item.label}
+                        {badge > 0 && (
+                          <span className="ml-auto flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-(--color-copper) px-1 text-[0.6rem] font-bold text-white">
+                            {badge > 9 ? '9+' : badge}
+                          </span>
+                        )}
                       </Link>
                     )}
                   </li>

@@ -7,6 +7,7 @@ import { LiveCameraOverlay } from '@/features/live/components/live-camera-overla
 import { LiveParticles } from '@/features/live/components/live-particles'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopbarApp } from '@/components/layout/topbar-app'
+import { NotificationsProvider } from '@/features/notificaciones/components/notifications-provider'
 import { cn } from '@/lib/utils'
 
 export default async function AppLayout({
@@ -32,27 +33,29 @@ export default async function AppLayout({
 
   return (
     <LiveProvider initialLive={live}>
-      <div className={cn('flex min-h-screen', live && 'live-cursor')}>
-        <Sidebar
-          profile={profile}
-          perspective={perspective}
-          allowed={allowed}
-          live={live}
-        />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <TopbarApp
+      <NotificationsProvider userId={profile.id}>
+        <div className={cn('flex min-h-screen', live && 'live-cursor')}>
+          <Sidebar
             profile={profile}
             perspective={perspective}
             allowed={allowed}
             live={live}
-            helpLinks={helpLinks ?? []}
-            hiddenLinkIds={(hiddenRows ?? []).map((r) => r.link_id)}
           />
-          <main className="flex-1 px-4 py-6 sm:px-6">
-            <div className="mx-auto w-full space-y-6">{children}</div>
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopbarApp
+              profile={profile}
+              perspective={perspective}
+              allowed={allowed}
+              live={live}
+              helpLinks={helpLinks ?? []}
+              hiddenLinkIds={(hiddenRows ?? []).map((r) => r.link_id)}
+            />
+            <main className="flex-1 px-4 py-6 sm:px-6">
+              <div className="mx-auto w-full space-y-6">{children}</div>
+            </main>
+          </div>
         </div>
-      </div>
+      </NotificationsProvider>
       {live && <LiveParticles />}
       {live && <div className="live-frame" aria-hidden />}
       {live && (

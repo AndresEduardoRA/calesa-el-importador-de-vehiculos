@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { Check, CheckCheck, Bell } from 'lucide-react'
 import { relativeTime, notificationTypeLabel } from '@/lib/utils'
 import type { NotificationRow } from '@/types/database'
-import type { ActionResult } from '@/features/notificaciones/types'
+import { useNotificationsContext } from './notifications-provider'
 
 function refHref(n: NotificationRow): string | null {
   if (!n.ref_table || !n.ref_id) {
@@ -26,25 +26,26 @@ function refHref(n: NotificationRow): string | null {
 
 export function NotificationList({
   notifications,
-  onRead,
-  onReadAll,
 }: {
   notifications: NotificationRow[]
-  onRead: (id: string) => Promise<ActionResult>
-  onReadAll: () => Promise<ActionResult>
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
+  // Se marca a través del contexto (no llamando a las actions directamente):
+  // así el badge del sidebar y la campanita se actualizan al instante. El
+  // `router.refresh()` sigue haciendo falta para refrescar ESTA lista, que es
+  // server-side y paginada.
+  const { markOne, markAll } = useNotificationsContext()
 
   const unread = notifications.filter((n) => !n.is_read).length
 
   async function readOne(id: string) {
-    await onRead(id)
+    await markOne(id)
     router.refresh()
   }
   async function readAll() {
     setBusy(true)
-    await onReadAll()
+    await markAll()
     setBusy(false)
     router.refresh()
   }

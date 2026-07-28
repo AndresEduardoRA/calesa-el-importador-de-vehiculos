@@ -2,7 +2,6 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { PageHeader } from '@/components/ui/ui'
 import { PaginationBar } from '@/components/ui/pagination'
 import { NotificationList } from '@/features/notificaciones/components/notification-list'
-import { markRead, markAllRead } from '@/features/notificaciones/actions'
 import { getNotificationsList } from '@/features/notificaciones/queries/notifications-list'
 
 export const dynamic = 'force-dynamic'
@@ -30,11 +29,7 @@ export default async function NotificacionesPage({
         title="Notificaciones"
         subtitle="Subastas, cambios de estado, pagos y recordatorios."
       />
-      <NotificationList
-        notifications={notifications}
-        onRead={markRead}
-        onReadAll={markAllRead}
-      />
+      <NotificationList notifications={notifications} />
       <PaginationBar
         page={page}
         pageSize={PAGE_SIZE}

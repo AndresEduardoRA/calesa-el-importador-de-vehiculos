@@ -33,13 +33,21 @@ export function useNotificationsBell(userId: string) {
 
   const unread = items.filter((n) => !n.is_read).length
 
+  // Solo se actualiza el estado local si el RPC fue bien: antes se marcaba como
+  // leído aunque fallara, y el badge mentía hasta el siguiente reload.
   async function markAll() {
-    await markAllRead()
+    const res = await markAllRead()
+    if (res.error) {
+      return
+    }
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })))
   }
 
   async function markOne(id: string) {
-    await markRead(id)
+    const res = await markRead(id)
+    if (res.error) {
+      return
+    }
     setItems((prev) =>
       prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
     )

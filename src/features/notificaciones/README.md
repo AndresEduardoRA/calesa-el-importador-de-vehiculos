@@ -18,31 +18,37 @@ notificaciones/
 ├── hooks/
 │   └── use-notifications-bell.ts     # useNotificationsBell: estado + fetch + realtime + marcar leídas
 └── components/
+    ├── notifications-provider.tsx    # NotificationsProvider + useNotificationsContext (montado en el layout)
     ├── notification-list.tsx         # NotificationList: listado completo de la página
     └── notifications-bell.tsx        # NotificationsBell: campanita del topbar (presentación pura)
 ```
 
 ## Flujo de datos
 
-**Página** (`/notificaciones`): `getNotificationsList(from, to)`
-(`queries/notifications-list.ts`) trae la página actual + el total, y la
-página pasa `markRead`/`markAllRead` (`actions.ts`) directamente a
-`NotificationList`. Cada mutación hace `revalidatePath('/notificaciones')` en
-el servidor; el componente además llama `router.refresh()` tras cada acción.
+**Estado compartido**: `NotificationsProvider` se monta en
+`src/app/(dashboard)/layout.tsx`, envolviendo `Sidebar` y `TopbarApp`. Llama a
+`useNotificationsBell(userId)` **una sola vez** y expone `{ items, unread,
+markAll, markOne }` por contexto. Los tres consumidores —campanita del topbar,
+badge del sidebar y listado de la página— comparten un único fetch, un único
+canal de realtime y un único estado, así que marcar leído en cualquiera se
+refleja de inmediato en los demás.
 
-**Campanita** (`NotificationsBell`, montada en `src/components/layout/topbar-app.tsx`,
-fuera de esta feature): el hook `useNotificationsBell(userId)` hace el fetch
-inicial (`fetchRecentNotifications`) y se suscribe a inserts en tiempo real
-(`subscribeToNewNotifications`, canal Realtime de Supabase filtrado por
-`recipient_id`) — ambos en `queries/notifications.client.ts` (cliente
-browser, sin `'use server'`/`server-only`, mismo patrón que
-`cotizaciones/queries/quote-comments.client.ts`). `markAll`/`markOne` del hook
-llaman a las **mismas server actions** que usa la página
-(`markRead`/`markAllRead` de `actions.ts`) y actualizan el estado local de
-forma optimista — antes cada uno hacía su propia llamada RPC duplicada con el
-cliente de browser; ahora hay un solo punto de mutación. El componente
-`notifications-bell.tsx` solo retiene estado de presentación (`open` del
-dropdown, click-outside, toggle de push vía `usePushSubscription`).
+El hook hace el fetch inicial (`fetchRecentNotifications`) y se suscribe a
+inserts en tiempo real (`subscribeToNewNotifications`, canal Realtime filtrado
+por `recipient_id`) — ambos en `queries/notifications.client.ts` (cliente
+browser, mismo patrón que `cotizaciones/queries/quote-comments.client.ts`).
+`markAll`/`markOne` llaman a las server actions de `actions.ts` y solo
+actualizan el estado local si el RPC fue bien.
+
+**Página** (`/notificaciones`): `getNotificationsList(from, to)`
+(`queries/notifications-list.ts`) trae la página actual + el total.
+`NotificationList` marca leído **a través del contexto** (no llamando a las
+actions directamente) y luego hace `router.refresh()` para refrescar su propia
+lista, que es server-side y paginada.
+
+⚠️ `unread` se deriva de las últimas `BELL_LIMIT` (15) filas, no de un `count`
+de la BD: con más de 15 no leídas el badge se queda corto. Si hiciera falta un
+conteo exacto, el patrón está en `dashboard/queries/stats.ts:29`.
 
 ## Componentes/hooks principales
 
@@ -52,19 +58,38 @@ dropdown, click-outside, toggle de push vía `usePushSubscription`).
 - **`notifications-bell.tsx` (`NotificationsBell`)** — dropdown del topbar:
   últimas 15 notificaciones + contador de no leídas + toggle de
   notificaciones push.
-- **`hooks/use-notifications-bell.ts`** — toda la lógica de datos de la
-  campanita (fetch, realtime, marcar leídas), reutilizable independientemente
-  del componente.
+- **`hooks/use-notifications-bell.ts`** — toda la lógica de datos (fetch,
+  realtime, marcar leídas). Se consume **solo** desde `NotificationsProvider`;
+  ningún componente lo llama directamente, o habría fetches y canales
+  duplicados.
+- **`notifications-provider.tsx`** — el contexto compartido (ver arriba).
 
 ## Dependencias
 
 - **`@/hooks/use-push-subscription`** (`usePushSubscription`) — toggle de
   push notifications, usado solo en `notifications-bell.tsx`.
 - **`@/components/ui`** — `PageHeader`, `PaginationBar`.
-- Montada desde `src/components/layout/topbar-app.tsx` (fuera de
-  `src/features/`, con import relativo — no se tocó en este refactor por
-  quedar fuera de la carpeta de la feature).
-- No consume ni es consumida por otras features de `src/features/`.
+- Montada desde `src/app/(dashboard)/layout.tsx` (provider),
+  `src/components/layout/topbar-app.tsx` (campanita) y
+  `src/components/layout/sidebar.tsx` (badge) — los tres fuera de
+  `src/features/`.
+
+## Push notifications (infra fuera de la feature)
+
+El envío no lo dispara la app: un **Database Webhook** de Supabase sobre
+`INSERT` en `notifications` (trigger `my_notifications`) llama a
+`/api/push/webhook`, que usa `web-push` con el cliente admin y limpia las
+suscripciones muertas (410). El alta/baja de suscripción vive en
+`/api/push/subscribe` (tabla `push_subscriptions`), y el service worker
+—`public/sw.js` en desarrollo, `/api/sw` en producción vía rewrite— maneja
+`push` y `notificationclick`. **Ambos deben mantenerse equivalentes.**
+
+Requisitos de entorno: `NEXT_PUBLIC_ENABLE_SW=true` (sin él nadie registra el
+SW y el push es inalcanzable), `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (se inlinea en
+build → cambiarla exige redeploy), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+`PUSH_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, y la tabla `notifications`
+publicada en `supabase_realtime` (si no, el canal se suscribe pero nunca
+recibe).
 
 ## Puntos de extensión
 

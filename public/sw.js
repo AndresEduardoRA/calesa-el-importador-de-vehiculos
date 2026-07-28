@@ -80,3 +80,65 @@ self.addEventListener('fetch', (event) => {
     })(),
   )
 })
+
+// ── Notificaciones push ──────────────────────────────────────────────────────
+// Debe mantenerse equivalente a `src/app/api/sw/route.ts`: el rewrite
+// `/sw.js → /api/sw` de next.config.ts solo aplica en producción, así que en
+// desarrollo (y si el rewrite fallara) se sirve ESTE archivo. Sin estos
+// handlers el push es intestable en local.
+
+self.addEventListener('push', (event) => {
+  let data = {}
+
+  try {
+    data = event.data ? event.data.json() : {}
+  } catch {
+    data = {}
+  }
+
+  const title = data.title || 'Nueva notificación'
+  const options = {
+    body: data.body || undefined,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: data.ref_id || 'default',
+    data: { ref_table: data.ref_table, ref_id: data.ref_id },
+  }
+
+  event.waitUntil(self.registration.showNotification(title, options))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+
+  const { ref_table, ref_id } = event.notification.data || {}
+
+  let url = '/notificaciones'
+
+  if (ref_table === 'vehicles' && ref_id) {
+    url = `/vehiculos/${ref_id}`
+  } else if (ref_table === 'leads' && ref_id) {
+    url = `/leads/${ref_id}`
+  } else if (ref_table === 'events') {
+    url = '/agenda'
+  }
+
+  event.waitUntil(
+    (async () => {
+      const list = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      })
+
+      const existing = list.find((c) => c.url.includes(self.registration.scope))
+
+      if (existing) {
+        await existing.focus()
+        await existing.navigate(url)
+        return
+      }
+
+      await self.clients.openWindow(url)
+    })(),
+  )
+})

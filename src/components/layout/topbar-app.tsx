@@ -93,7 +93,7 @@ export function TopbarApp({
           <HelpButton links={helpLinks} hiddenIds={hiddenLinkIds} />
           <LiveToggle />
           <ThemeToggle />
-          <NotificationsBell userId={profile.id} />
+          <NotificationsBell />
 
           <div className="relative" ref={menuRef}>
             <button

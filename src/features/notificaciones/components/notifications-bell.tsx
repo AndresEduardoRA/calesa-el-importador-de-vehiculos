@@ -6,10 +6,12 @@ import { Bell, Check, BellOff, BellRing } from 'lucide-react'
 import { notificationTypeLabel, relativeTime } from '@/lib/utils'
 import { usePushSubscription } from '@/hooks/use-push-subscription'
 import { useClickOutside } from '@/hooks/use-click-outside'
-import { useNotificationsBell } from '../hooks/use-notifications-bell'
+import { useNotificationsContext } from './notifications-provider'
 
-export function NotificationsBell({ userId }: { userId: string }) {
-  const { items, unread, markAll, markOne } = useNotificationsBell(userId)
+export function NotificationsBell() {
+  // El estado vive en `NotificationsProvider` (layout) para compartirlo con el
+  // badge del sidebar: un solo fetch y un solo canal de realtime.
+  const { items, unread, markAll, markOne } = useNotificationsContext()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const push = usePushSubscription()
@@ -36,21 +38,29 @@ export function NotificationsBell({ userId }: { userId: string }) {
           <div className="flex items-center justify-between border-b border-(--color-line) px-4 py-2.5">
             <span className="text-sm font-semibold">Notificaciones</span>
             <div className="flex items-center gap-2">
-              {/* Push toggle */}
-              {push.state !== 'unsupported' && (
+              {/* Push toggle. Si el navegador no soporta push no se muestra,
+                  pero si falta el service worker sí: aparece deshabilitado con
+                  el motivo en el `title`, en vez de desaparecer sin más. */}
+              {(push.state !== 'unsupported' || push.error) && (
                 <button
                   onClick={
                     push.state === 'subscribed'
                       ? push.unsubscribe
                       : push.subscribe
                   }
-                  disabled={push.state === 'loading' || push.state === 'denied'}
+                  disabled={
+                    push.state === 'loading' ||
+                    push.state === 'denied' ||
+                    push.state === 'unsupported'
+                  }
                   title={
-                    push.state === 'subscribed'
-                      ? 'Desactivar notificaciones push'
-                      : push.state === 'denied'
-                        ? 'Permiso denegado en el navegador'
-                        : 'Activar notificaciones push'
+                    push.error
+                      ? push.error
+                      : push.state === 'subscribed'
+                        ? 'Desactivar notificaciones push'
+                        : push.state === 'denied'
+                          ? 'Permiso denegado en el navegador'
+                          : 'Activar notificaciones push'
                   }
                   className={`flex items-center gap-1 text-xs transition-colors ${
                     push.state === 'subscribed'
