@@ -350,7 +350,7 @@ export function VehicleQuickFind({
 
       {/* Error de scraping */}
       {lotState?.status === 'error' && lotState.errorMessage && (
-        <p className="flex items-center gap-1.5 text-xs text-(--color-rust)">
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-(--color-rust)">
           <AlertTriangle size={13} /> {lotState.errorMessage}
         </p>
       )}
@@ -360,7 +360,7 @@ export function VehicleQuickFind({
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-300/70 bg-green-50 p-2.5 text-xs text-green-700 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400">
           <Check size={14} className="shrink-0" />
           <span className="min-w-0 flex-1">
-            Datos importados de Copart. Revísalos y confirma.
+            Datos importados de Copart. Revísalos.
           </span>
           <button
             type="button"

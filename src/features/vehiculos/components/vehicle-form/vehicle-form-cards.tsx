@@ -205,13 +205,6 @@ export function VehicleFormCards({
                   onClear={clearOn}
                 />
               ))}
-            </div>
-          </Card>
-
-          {/* ── Daños ── */}
-          <Card className="p-6">
-            <h2 className="mb-4 font-semibold">Daños</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
               {DAMAGE_FIELDS.map((f) => (
                 <FormField
                   key={f.name}
