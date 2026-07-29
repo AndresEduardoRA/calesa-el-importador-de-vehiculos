@@ -64,16 +64,18 @@ export function VehicleForm({
   }
 
   return (
-    <form action={onSubmit} className="space-y-6">
-      <VehicleFormCards defaults={toDefaults(defaults)} />
+    <form action={onSubmit}>
+      <div className="space-y-4">
+        <VehicleFormCards defaults={toDefaults(defaults)} />
 
-      {error && (
-        <p className="rounded border border-(--color-rust) bg-(--color-rust-soft) px-3 py-2 text-sm text-(--color-rust)">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p className="rounded border border-(--color-rust) bg-(--color-rust-soft) px-3 py-2 text-sm text-(--color-rust)">
+            {error}
+          </p>
+        )}
+      </div>
 
-      <div className="flex justify-end gap-2">
+      <div className="mt-2 -mx-4 flex justify-end gap-2 border-t border-(--color-line) px-4 pt-3">
         <button
           type="button"
           onClick={() => router.back()}

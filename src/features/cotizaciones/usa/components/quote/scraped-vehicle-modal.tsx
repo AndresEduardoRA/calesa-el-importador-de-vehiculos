@@ -90,7 +90,6 @@ export function ScrapedVehicleModal({
   const isEdit = !!vehicleId
   // Alta manual: sin scrape (data) ni edición. El importador de Copart vive
   // ahora en el modal de vehículo; aquí solo se confirma/crea/edita.
-  const isManual = !isEdit && !data
 
   const defaults: VehicleFormDefaults =
     editDefaults ?? scrapedToDefaults(lot, data)
@@ -171,7 +170,6 @@ export function ScrapedVehicleModal({
         <div className="max-h-[65vh] space-y-4 overflow-y-auto pb-2">
           <VehicleFormCards
             defaults={defaults}
-            mode={isManual ? 'manual' : 'full'}
             fieldErrors={fieldErrors}
             onClearError={(k) =>
               setFieldErrors((prev) => {

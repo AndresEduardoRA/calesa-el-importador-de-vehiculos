@@ -28,7 +28,6 @@ interface VehicleFormCardsProps {
    * "manual": alta manual — solo lo esencial (nombre, enlace, subasta, lote);
    * el resto va dentro de "Datos avanzados". "full" (por defecto): todo visible.
    */
-  mode?: 'full' | 'manual'
 }
 
 export function VehicleFormCards({
@@ -37,9 +36,7 @@ export function VehicleFormCards({
   onClearError,
   onIgnoreIncomplete,
   warnEmpty = false,
-  mode = 'full',
 }: VehicleFormCardsProps) {
-  const isManual = mode === 'manual'
   const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
     if (!warnEmpty) {
       return new Set<string>()
@@ -135,7 +132,7 @@ export function VehicleFormCards({
   )
 
   return (
-    <>
+    <div className="space-y-4">
       {showIncompleteBanner && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-sm dark:border-orange-700 dark:bg-orange-950/20">
           <span className="text-orange-700 dark:text-orange-400">
@@ -151,7 +148,7 @@ export function VehicleFormCards({
         </div>
       )}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-4">
           {/* ── Información del vehículo ── */}
           <Card className="p-6">
@@ -191,12 +188,6 @@ export function VehicleFormCards({
                   className="input"
                 />
               </Field>
-
-              {!isManual && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {identityFields}
-                </div>
-              )}
             </div>
           </Card>
 
@@ -218,23 +209,40 @@ export function VehicleFormCards({
           </Card>
 
           {/* ── Daños ── */}
-          <div className={isManual ? 'sm:col-span-2' : undefined}>
-            <Card className="p-6">
-              <h2 className="mb-4 font-semibold">Daños</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {DAMAGE_FIELDS.map((f) => (
-                  <FormField
-                    key={f.name}
-                    descriptor={f}
-                    defaults={defaults}
-                    fieldErrors={fieldErrors}
-                    warnedFields={warnedFields}
-                    onClear={clearOn}
-                  />
-                ))}
-              </div>
-            </Card>
-          </div>
+          <Card className="p-6">
+            <h2 className="mb-4 font-semibold">Daños</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {DAMAGE_FIELDS.map((f) => (
+                <FormField
+                  key={f.name}
+                  descriptor={f}
+                  defaults={defaults}
+                  fieldErrors={fieldErrors}
+                  warnedFields={warnedFields}
+                  onClear={clearOn}
+                />
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          {/* ── Subasta ── */}
+          <VehicleAuctionCard
+            defaults={defaults}
+            fieldErrors={fieldErrors}
+            onClearError={onClearError}
+            warnedFields={warnedFields}
+            onClearWarn={clearWarn}
+            lotNumber={defaults.lot}
+            yardTimeZone={defaults.yard_time_zone}
+          />
+
+          {/* ── Datos del vehículo ── */}
+          <Card className="p-6">
+            <h2 className="mb-4 font-semibold">Datos del vehículo</h2>
+            <div className="grid gap-4 sm:grid-cols-2">{identityFields}</div>
+          </Card>
 
           {/* ── Condición y título ── */}
           <Card className="p-6">
@@ -253,26 +261,6 @@ export function VehicleFormCards({
             </div>
           </Card>
         </div>
-
-        <div className="flex flex-col gap-4">
-          {isManual && (
-            <Card className="p-6">
-              <h2 className="mb-4 font-semibold">Datos del vehículo</h2>
-              <div className="grid gap-4 sm:grid-cols-2">{identityFields}</div>
-            </Card>
-          )}
-
-          {/* ── Subasta ── */}
-          <VehicleAuctionCard
-            defaults={defaults}
-            fieldErrors={fieldErrors}
-            onClearError={onClearError}
-            warnedFields={warnedFields}
-            onClearWarn={clearWarn}
-            lotNumber={defaults.lot}
-            yardTimeZone={defaults.yard_time_zone}
-          />
-        </div>
       </div>
 
       <Card className="p-6">
@@ -288,6 +276,6 @@ export function VehicleFormCards({
           allImages={defaults.all_images}
         />
       </Card>
-    </>
+    </div>
   )
 }

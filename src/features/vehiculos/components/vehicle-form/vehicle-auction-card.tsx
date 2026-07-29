@@ -1,12 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  ExternalLink,
-  AlertTriangle,
-  CalendarClock,
-  Settings2,
-} from 'lucide-react'
+import { ExternalLink, AlertTriangle, Settings2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Card, Field } from '@/components/ui/ui'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -136,7 +131,22 @@ export function VehicleAuctionCard({
 
   return (
     <Card className="p-6">
-      <h2 className="mb-4 font-semibold">Subasta</h2>
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="font-semibold">Subasta</h2>
+
+        <button
+          type="button"
+          onClick={() => setDetailsOpen(true)}
+          className="btn btn-ghost btn-sm ml-auto gap-1.5"
+          aria-label="Detalles de la subasta"
+          title="Estado, modalidades y nota de subasta"
+        >
+          <Settings2 size={15} />
+          {detailsCount > 0 && (
+            <span className="text-xs tabular-nums">{detailsCount}</span>
+          )}
+        </button>
+      </div>
 
       {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
       <input
@@ -178,14 +188,14 @@ export function VehicleAuctionCard({
 
       {/* ── Aviso Copart ── */}
       {copartUrl && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm dark:border-amber-700 dark:bg-amber-950/20">
+        <div className="mb-4 flex items-start justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm dark:border-amber-700 dark:bg-amber-950/20">
           <AlertTriangle
             size={16}
             className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
           />
           <div className="text-amber-800 dark:text-amber-300">
-            <span className="font-semibold">Importante:</span> revisa la página
-            oficial del lote en Copart antes de confirmar fechas y estado.{' '}
+            <span className="font-semibold">Importante:</span> verifica el lote
+            en Copart.{' '}
             <a
               href={copartUrl}
               target="_blank"
@@ -200,47 +210,28 @@ export function VehicleAuctionCard({
       )}
 
       {/* ── Programación de la subasta (fecha + hora) ── */}
-      <section className="rounded-xl border border-(--color-line) bg-(--color-surface-2)/40 p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <CalendarClock size={16} className="text-(--color-copper)" />
-          <h3 className="text-sm font-semibold">Programación de la subasta</h3>
-          <button
-            type="button"
-            onClick={() => setDetailsOpen(true)}
-            className="btn btn-ghost btn-sm ml-auto gap-1.5"
-            aria-label="Detalles de la subasta"
-            title="Estado, modalidades y nota de subasta"
-          >
-            <Settings2 size={15} />
-            {detailsCount > 0 && (
-              <span className="text-xs tabular-nums">{detailsCount}</span>
-            )}
-          </button>
-        </div>
+      <Field label="Fecha y hora de fin de subasta">
+        <DateTimePicker
+          mode="datetime"
+          value={endDisplay}
+          onChange={handleEndChange}
+          className={`${pickerCls('auction_end_at')}w-full`}
+        />
+        <p className="mt-1.5 text-xs text-(--color-ink-faint)">
+          Editando en{' '}
+          <span className="font-medium text-(--color-ink)">
+            hora de Bolivia
+          </span>{' '}
+          (UTC-4).
+        </p>
 
-        <Field label="Fecha y hora de fin de subasta">
-          <DateTimePicker
-            inline
-            mode="datetime"
-            value={endDisplay}
-            onChange={handleEndChange}
-            className={`${pickerCls('auction_end_at')}w-full`}
-          />
-          <p className="mt-1.5 text-xs text-(--color-ink-faint)">
-            Editando en{' '}
-            <span className="font-medium text-(--color-ink)">
-              hora de Bolivia
-            </span>{' '}
-            (UTC-4).
+        {auctionEnd && (
+          <p className="text-xs text-(--color-ink-faint)">
+            ≈ {formatAuctionInstant(auctionEnd.toISOString(), yardTz)} hora yard
+            ({yardTz})
           </p>
-          {auctionEnd && (
-            <p className="text-xs text-(--color-ink-faint)">
-              ≈ {formatAuctionInstant(auctionEnd.toISOString(), yardTz)} hora
-              yard ({yardTz})
-            </p>
-          )}
-        </Field>
-      </section>
+        )}
+      </Field>
 
       <AuctionDetailsModal
         open={detailsOpen}
