@@ -13,6 +13,7 @@ import {
   IDENTITY_EXTRA_FIELDS,
   TECHNICAL_FIELDS,
   DAMAGE_FIELDS,
+  CONDITION_FIELDS,
 } from '@/features/vehiculos/lib/form-fields'
 
 const MIN_YEAR = 2025
@@ -150,20 +151,6 @@ export function VehicleFormCards({
         </div>
       )}
 
-      <Card className="p-6">
-        <h2 className="mb-1 font-semibold">Imágenes</h2>
-        <p className="mb-4 text-xs text-(--color-text-muted)">
-          Arrastra para reordenar · ★ para cambiar la principal · máximo 5
-          imágenes
-        </p>
-        <ImageGallery
-          defaults={defaults}
-          fieldErrors={fieldErrors}
-          onClearError={onClearError}
-          allImages={defaults.all_images}
-        />
-      </Card>
-
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-4">
           {/* ── Información del vehículo ── */}
@@ -229,15 +216,6 @@ export function VehicleFormCards({
               ))}
             </div>
           </Card>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          {isManual && (
-            <Card className="p-6">
-              <h2 className="mb-4 font-semibold">Datos del vehículo</h2>
-              <div className="grid gap-4 sm:grid-cols-2">{identityFields}</div>
-            </Card>
-          )}
 
           {/* ── Daños ── */}
           <div className={isManual ? 'sm:col-span-2' : undefined}>
@@ -258,6 +236,32 @@ export function VehicleFormCards({
             </Card>
           </div>
 
+          {/* ── Condición y título ── */}
+          <Card className="p-6">
+            <h2 className="mb-4 font-semibold">Condición y título</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {CONDITION_FIELDS.map((f) => (
+                <FormField
+                  key={f.name}
+                  descriptor={f}
+                  defaults={defaults}
+                  fieldErrors={fieldErrors}
+                  warnedFields={warnedFields}
+                  onClear={clearOn}
+                />
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          {isManual && (
+            <Card className="p-6">
+              <h2 className="mb-4 font-semibold">Datos del vehículo</h2>
+              <div className="grid gap-4 sm:grid-cols-2">{identityFields}</div>
+            </Card>
+          )}
+
           {/* ── Subasta ── */}
           <VehicleAuctionCard
             defaults={defaults}
@@ -270,6 +274,20 @@ export function VehicleFormCards({
           />
         </div>
       </div>
+
+      <Card className="p-6">
+        <h2 className="mb-1 font-semibold">Imágenes</h2>
+        <p className="mb-4 text-xs text-(--color-text-muted)">
+          Arrastra para reordenar · ★ para cambiar la principal · máximo 5
+          imágenes
+        </p>
+        <ImageGallery
+          defaults={defaults}
+          fieldErrors={fieldErrors}
+          onClearError={onClearError}
+          allImages={defaults.all_images}
+        />
+      </Card>
     </>
   )
 }

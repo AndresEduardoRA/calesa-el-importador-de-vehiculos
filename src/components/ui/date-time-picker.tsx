@@ -20,6 +20,11 @@ export interface DateTimePickerProps {
   className?: string
   placeholder?: string
   disabled?: boolean
+  /**
+   * `true` = calendario siempre visible (sin trigger ni popover), listo para
+   * seleccionar. Por defecto es un popover que abre al hacer click.
+   */
+  inline?: boolean
 }
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
@@ -30,6 +35,9 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
  * Selector de fecha (+ hora) reutilizable: trigger tipo `.input` con icono,
  * popover con calendario (react-day-picker) y selectores de hora/minuto.
  * Controlado por `value` / `onChange`. Estilo del proyecto (tokens + tema oscuro).
+ *
+ * Con `inline` el calendario se renderiza siempre visible (sin trigger ni
+ * popover), compartiendo la misma lógica de selección de día/hora.
  */
 export function DateTimePicker({
   value,
@@ -38,6 +46,7 @@ export function DateTimePicker({
   className,
   placeholder = 'Selecciona una fecha',
   disabled = false,
+  inline = false,
 }: DateTimePickerProps) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -90,6 +99,93 @@ export function DateTimePicker({
 
   const Icon = withTime ? CalendarClock : CalendarIcon
 
+  // Contenido del calendario: idéntico en modo popover e inline (sólo cambia el
+  // contenedor y el botón "Listo", que sólo tiene sentido si hay algo que cerrar).
+  const panel = (
+    <>
+      <DayPicker
+        mode="single"
+        locale={es}
+        selected={value ?? undefined}
+        {...(value ? { defaultMonth: value } : {})}
+        onSelect={handleDaySelect}
+        showOutsideDays
+      />
+
+      {withTime && (
+        <div className="mt-2 flex items-center gap-2 border-t border-(--color-line) pt-3">
+          <span
+            id={labelId}
+            className="text-xs font-medium text-(--color-ink-faint)"
+          >
+            Hora
+          </span>
+          <select
+            aria-label="Hora"
+            className="select w-auto"
+            value={value ? value.getHours() : 0}
+            onChange={(e) => handleTimeChange('h', e.target.value)}
+          >
+            {HOURS.map((h) => (
+              <option key={h} value={h}>
+                {pad2(h)}
+              </option>
+            ))}
+          </select>
+          <span className="text-(--color-ink-faint)">:</span>
+          <select
+            aria-label="Minutos"
+            className="select w-auto"
+            value={value ? value.getMinutes() : 0}
+            onChange={(e) => handleTimeChange('m', e.target.value)}
+          >
+            {MINUTES.map((m) => (
+              <option key={m} value={m}>
+                {pad2(m)}
+              </option>
+            ))}
+          </select>
+          {!inline && (
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="btn btn-sm btn-secondary ml-auto"
+            >
+              Listo
+            </button>
+          )}
+        </div>
+      )}
+
+      {value && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange(null)
+            setOpen(false)
+          }}
+          className="mt-2 w-full text-center text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
+        >
+          Limpiar
+        </button>
+      )}
+    </>
+  )
+
+  if (inline) {
+    return (
+      <div
+        className={cn(
+          'w-max rounded-xl border border-(--color-line) bg-(--color-paper) p-3',
+          disabled && 'pointer-events-none opacity-60',
+          className,
+        )}
+      >
+        {panel}
+      </div>
+    )
+  }
+
   return (
     <div ref={rootRef} className="relative">
       <button
@@ -129,70 +225,7 @@ export function DateTimePicker({
           aria-labelledby={labelId}
           className="absolute left-0 z-50 mt-1 w-max rounded-xl border border-(--color-line) bg-(--color-paper) p-3 shadow-lg"
         >
-          <DayPicker
-            mode="single"
-            locale={es}
-            selected={value ?? undefined}
-            {...(value ? { defaultMonth: value } : {})}
-            onSelect={handleDaySelect}
-            showOutsideDays
-          />
-
-          {withTime && (
-            <div className="mt-2 flex items-center gap-2 border-t border-(--color-line) pt-3">
-              <span
-                id={labelId}
-                className="text-xs font-medium text-(--color-ink-faint)"
-              >
-                Hora
-              </span>
-              <select
-                aria-label="Hora"
-                className="select w-auto"
-                value={value ? value.getHours() : 0}
-                onChange={(e) => handleTimeChange('h', e.target.value)}
-              >
-                {HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {pad2(h)}
-                  </option>
-                ))}
-              </select>
-              <span className="text-(--color-ink-faint)">:</span>
-              <select
-                aria-label="Minutos"
-                className="select w-auto"
-                value={value ? value.getMinutes() : 0}
-                onChange={(e) => handleTimeChange('m', e.target.value)}
-              >
-                {MINUTES.map((m) => (
-                  <option key={m} value={m}>
-                    {pad2(m)}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="btn btn-sm btn-secondary ml-auto"
-              >
-                Listo
-              </button>
-            </div>
-          )}
-
-          {value && (
-            <button
-              type="button"
-              onClick={() => {
-                onChange(null)
-                setOpen(false)
-              }}
-              className="mt-2 w-full text-center text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-rust)"
-            >
-              Limpiar
-            </button>
-          )}
+          {panel}
         </div>
       )}
     </div>

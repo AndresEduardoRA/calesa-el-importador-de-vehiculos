@@ -23,6 +23,8 @@ export type VehicleFieldName =
   | 'location'
   | 'primary_damage'
   | 'secondary_damage'
+  | 'title_code'
+  | 'run_and_drive'
 
 export interface VehicleFieldDescriptor {
   name: VehicleFieldName
@@ -68,6 +70,12 @@ export const TRANSMISSION_OPTIONS = [
 ] as const
 
 export const HAS_KEY_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'true', label: 'Sí' },
+  { value: 'false', label: 'No' },
+] as const
+
+export const RUN_AND_DRIVE_OPTIONS = [
   { value: '', label: '—' },
   { value: 'true', label: 'Sí' },
   { value: 'false', label: 'No' },
@@ -171,6 +179,31 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
     label: 'Ubicación (Location)',
     kind: 'text',
     placeholder: 'Patio / Aduana / EE.UU.',
+  },
+]
+
+/**
+ * Card "Condición y título": estado legal del título + condición mecánica.
+ * Vivían en la card "Subasta"; se separan porque describen al vehículo, no al
+ * evento de subasta.
+ */
+export const CONDITION_FIELDS: readonly VehicleFieldDescriptor[] = [
+  {
+    name: 'title_code',
+    label: 'Código de título',
+    kind: 'text',
+    placeholder: 'SC, CERT OF TITLE…',
+    warn: true,
+    clear: true,
+  },
+  {
+    name: 'run_and_drive',
+    label: 'Run & Drive',
+    kind: 'segmented',
+    options: RUN_AND_DRIVE_OPTIONS,
+    warn: true,
+    clear: true,
+    emptyDefault: true,
   },
 ]
 
