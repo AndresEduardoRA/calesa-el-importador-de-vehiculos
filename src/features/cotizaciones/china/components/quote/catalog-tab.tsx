@@ -9,6 +9,15 @@ import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { CatalogPickerList } from './catalog-picker-list'
 import { CatalogDetailBody } from './catalog-detail-body'
 
+/** Encabezado de sección dentro del modal de vehículo. */
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-faint)">
+      {children}
+    </p>
+  )
+}
+
 /**
  * Tab Catálogo (China) = título + lista navegable inline + detalle
  * maestro-detalle. Reemplaza al antiguo modal "examinar catálogo".
@@ -46,17 +55,18 @@ export function CatalogTab({
   )
 
   const list = (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="shrink-0">
+    <div className="flex h-full min-h-0 flex-col gap-5">
+      <section className="shrink-0">
+        <SectionLabel>Título de la cotización</SectionLabel>
         <QuoteTitleField
           title={title}
           onTitleChange={onTitleChange}
-          label="Título / vehículo"
+          label="Título"
           {...(canManageCatalog
             ? { onCreate, createTitle: 'Crear en catálogo' }
             : {})}
         />
-      </div>
+      </section>
 
       {selectedVehicle && (
         <div className="flex shrink-0 items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
