@@ -66,7 +66,6 @@ export function VehiclesListClient({
               latestQuote={latestQuote}
               exchangeMode={exchangeMode}
               onOpenDetail={() => setSelected(v)}
-              onOpenPhotos={(images) => setPhotoSwipe({ images, index: 0 })}
             />
           )
         })}

@@ -10,7 +10,6 @@ import type {
 } from '@/features/cotizaciones/types'
 import type { Vehicle, VehicleState } from '@/types/database'
 import type { ResSummary } from '@/features/vehiculos/types'
-import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
 
 /**
  * Tarjeta de un vehículo en la grilla del inventario. Altura fija: solo
@@ -24,7 +23,6 @@ export function VehicleCard({
   latestQuote,
   exchangeMode,
   onOpenDetail,
-  onOpenPhotos,
 }: {
   vehicle: Vehicle
   state: VehicleState | null | undefined
@@ -32,7 +30,6 @@ export function VehicleCard({
   latestQuote: QuoteWithLinks | undefined
   exchangeMode: ExchangeMode
   onOpenDetail: () => void
-  onOpenPhotos: (images: string[]) => void
 }) {
   const auctionLive =
     v.auction_end_at != null && new Date(v.auction_end_at) > new Date()
@@ -65,14 +62,7 @@ export function VehicleCard({
     >
       <div className="card flex h-full flex-col overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md">
         <div
-          className={`relative aspect-16/10 shrink-0 bg-(--color-surface-2)${v.image_url ? ' cursor-zoom-in' : ''}`}
-          onClick={(e) => {
-            const imgs = vehicleImageUrls(v)
-            if (imgs.length > 0) {
-              e.stopPropagation()
-              onOpenPhotos(imgs)
-            }
-          }}
+          className={`relative aspect-16/10 shrink-0 bg-(--color-surface-2)`}
         >
           {v.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
