@@ -7,6 +7,8 @@ interface ConfirmOptions {
   title?: string
   confirmLabel?: string
   cancelLabel?: string
+  /** Para pedir confirmación desde un modal anidado: debe superar su z-index. */
+  zIndex?: number
 }
 
 export function useConfirm() {
@@ -34,6 +36,9 @@ export function useConfirm() {
       onClose={() => settle(false)}
       title={request.options?.title ?? 'Confirmar'}
       size="sm"
+      {...(request.options?.zIndex != null
+        ? { zIndex: request.options.zIndex }
+        : {})}
     >
       <p className="text-sm">{request.message}</p>
       <div className="mt-4 flex justify-end gap-2">
