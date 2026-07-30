@@ -2,50 +2,15 @@
 
 import { cn } from '@/lib/utils'
 import { Moon, Sun } from 'lucide-react'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useTheme } from '@/components/layout/theme-provider'
 
-const listeners = new Set<() => void>()
-
-function notify() {
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function getSnapshot() {
-  return document.documentElement.classList.contains('dark')
-}
-
-function getServerSnapshot() {
-  return false
-}
-
-function applyTheme(dark: boolean) {
-  document.documentElement.classList.toggle('dark', dark)
-  localStorage.setItem('theme', dark ? 'dark' : 'light')
-  notify()
-}
-
+/**
+ * Botón redondo de tema (login, landing, not-found, editor de share). Es sólo un
+ * control: lee y escribe el estado del ThemeProvider, no lo posee. En el topbar
+ * el tema se opera desde el menú de perfil.
+ */
 export function ThemeToggle() {
-  const dark = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
-
-  // Aplica el tema inicial (localStorage o preferencia del SO) una vez montado
-  // en cliente: evita leer localStorage/matchMedia durante el render del server.
-  useEffect(() => {
-    const stored = localStorage.getItem('theme')
-    const prefersDark = window.matchMedia(
-      '(prefers-color-scheme: dark)',
-    ).matches
-    const isDark = stored ? stored === 'dark' : prefersDark
-    applyTheme(isDark)
-  }, [])
-
-  function toggle() {
-    applyTheme(!dark)
-  }
+  const { dark, toggle } = useTheme()
 
   return (
     <button

@@ -3,6 +3,13 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { Toaster } from 'sonner'
 import UpdateBanner from '@/components/layout/UpdateBanner'
+import { ThemeProvider } from '@/components/layout/theme-provider'
+
+// Aplica la clase `dark` ANTES del primer paint, para que recargar no muestre un
+// flash del tema equivocado. Es la única inicialización del tema: el resto
+// (leer/escribir) vive en ThemeProvider, así que no depende de que el toggle
+// esté montado.
+const THEME_SCRIPT = `(function(){try{var s=localStorage.getItem('theme');var d=s?s==='dark':window.matchMedia('(prefers-color-scheme:dark)').matches;document.documentElement.classList.toggle('dark',d)}catch(e){}})()`
 
 const geistSans = Geist({
   subsets: ['latin'],
@@ -37,11 +44,20 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="es" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html
+      lang="es"
+      className={`${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
-        {process.env.NEXT_PUBLIC_ENABLE_SW === 'true' && <UpdateBanner />}
-        {children}
-        <Toaster richColors position="bottom-right" />
+        <ThemeProvider>
+          {process.env.NEXT_PUBLIC_ENABLE_SW === 'true' && <UpdateBanner />}
+          {children}
+          <Toaster richColors position="bottom-right" />
+        </ThemeProvider>
       </body>
     </html>
   )

@@ -1,1 +1,1 @@
-export { HelpButton } from '@/components/layout/help-drawer/help-button'
+export { HelpDrawer } from '@/components/layout/help-drawer/help-drawer'

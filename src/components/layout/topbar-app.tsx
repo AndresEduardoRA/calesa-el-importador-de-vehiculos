@@ -3,7 +3,16 @@
 import { useState, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Menu, LogOut, Plus, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import {
+  Menu,
+  LogOut,
+  Plus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  HelpCircle,
+  Moon,
+  Sun,
+} from 'lucide-react'
 import { NotificationsBell } from '@/features/notificaciones/components/notifications-bell'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
@@ -13,13 +22,17 @@ import {
   toggleSidebarCollapsed,
 } from '@/lib/layout/sidebar-collapsed'
 import { LiveToggle } from '@/features/live/components/live-toggle'
-import { HelpButton } from '@/components/layout/help-drawer'
+import { HelpDrawer } from '@/components/layout/help-drawer'
+import { useTheme } from '@/components/layout/theme-provider'
 import { cn, roleLabel } from '@/lib/utils'
 import type { HelpLink } from '@/types/database'
 import type { LayoutShellProps } from '@/components/layout/types'
 import Image from 'next/image'
-import { ThemeToggle } from './theme-toggle'
 import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
+
+/** Fila de acción del menú de perfil: ícono + label + estado a la derecha. */
+const menuRow =
+  'flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-(--color-surface-2)'
 
 export function TopbarApp({
   profile,
@@ -35,10 +48,14 @@ export function TopbarApp({
   const [mobileOpen, setMobileOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [signoutOpen, setSignoutOpen] = useState(false)
+  // El drawer de ayuda se dispara desde el menú de perfil, pero su estado vive
+  // acá: el menú se desmonta al cerrarse y se llevaría el drawer con él.
+  const [helpOpen, setHelpOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
   const sidebarCollapsed = useSidebarCollapsed()
+  const { dark, toggle: toggleTheme } = useTheme()
 
   // Cierra el menú móvil al navegar, ajustando el estado durante el render
   // (evita el set-state dentro de un efecto para un cambio derivado de props).
@@ -54,7 +71,7 @@ export function TopbarApp({
     <>
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
         <button
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) lg:hidden"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:hidden"
           onClick={() => setMobileOpen(true)}
           aria-label="Menú"
         >
@@ -70,7 +87,7 @@ export function TopbarApp({
               ? 'Expandir menú lateral'
               : 'Comprimir menú lateral'
           }
-          className="hidden h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2) lg:flex"
+          className="hidden h-9 w-9 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:flex"
         >
           {sidebarCollapsed ? (
             <PanelLeftOpen size={18} />
@@ -80,10 +97,6 @@ export function TopbarApp({
         </button>
 
         <div className="flex items-center gap-2">
-          {/* Ayuda: disponible en todas las perspectivas y modos (live o no). */}
-          <HelpButton links={helpLinks} hiddenIds={hiddenLinkIds} />
-          <LiveToggle />
-          <ThemeToggle />
           <NotificationsBell />
 
           <div className="relative" ref={menuRef}>
@@ -111,6 +124,41 @@ export function TopbarApp({
                     {roleLabel[profile.role]}
                   </p>
                 </div>
+
+                {/* Controles antes sueltos en el topbar. El tema deja el menú
+                    abierto para que el cambio se vea; live y ayuda lo cierran. */}
+                <div className="border-b border-(--color-line)">
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className={menuRow}
+                  >
+                    {dark ? (
+                      <Sun size={15} className="shrink-0" />
+                    ) : (
+                      <Moon size={15} className="shrink-0" />
+                    )}
+                    <span className="flex-1">Tema</span>
+                    <span className="shrink-0 text-xs text-(--color-ink-faint)">
+                      {dark ? 'Oscuro' : 'Claro'}
+                    </span>
+                  </button>
+
+                  <LiveToggle onToggled={() => setMenuOpen(false)} />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      setHelpOpen(true)
+                    }}
+                    className={menuRow}
+                  >
+                    <HelpCircle size={15} className="shrink-0" />
+                    <span className="flex-1">Ayuda</span>
+                  </button>
+                </div>
+
                 <Link
                   href="/perfil"
                   onClick={() => setMenuOpen(false)}
@@ -133,6 +181,15 @@ export function TopbarApp({
           </div>
         </div>
       </header>
+
+      {/* Fuera del menú a propósito: debe seguir montado cuando el menú cierra.
+          Ayuda está disponible en todas las perspectivas y modos (live o no). */}
+      <HelpDrawer
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        links={helpLinks}
+        hiddenIds={hiddenLinkIds}
+      />
 
       {/* Signout confirmation modal */}
       {signoutOpen && (
