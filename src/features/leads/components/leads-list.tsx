@@ -39,7 +39,7 @@ export function LeadsListClient({
               onClick={() => setSelected(lead)}
               className="w-full text-left"
             >
-              <Card className="flex flex-wrap items-center justify-between gap-4 p-4 transition-colors hover:border-(--color-copper)">
+              <Card className="flex flex-col gap-3 p-4 transition-colors hover:border-(--color-copper) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate font-semibold">{lead.full_name}</p>
@@ -64,18 +64,20 @@ export function LeadsListClient({
                       {lead.id.slice(0, 8)}
                     </span>
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-(--color-ink-soft)">
+                  <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-(--color-ink-soft)">
                     {lead.phone_visible ? (
                       <>
-                        <Phone size={13} /> {lead.primary_phone}
+                        <Phone size={13} className="shrink-0" />{' '}
+                        {lead.primary_phone}
                       </>
                     ) : (
                       <>
-                        <PhoneOff size={13} /> {lead.primary_phone ?? 'Oculto'}
+                        <PhoneOff size={13} className="shrink-0" />{' '}
+                        {lead.primary_phone ?? 'Oculto'}
                       </>
                     )}
                     {(lead.city || lead.country) && (
-                      <span className="text-(--color-ink-faint)">
+                      <span className="truncate text-(--color-ink-faint)">
                         · {[lead.city, lead.country].filter(Boolean).join(', ')}
                       </span>
                     )}

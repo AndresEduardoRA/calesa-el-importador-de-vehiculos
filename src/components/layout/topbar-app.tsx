@@ -13,7 +13,7 @@ import {
   toggleSidebarCollapsed,
 } from '@/lib/layout/sidebar-collapsed'
 import { LiveToggle } from '@/features/live/components/live-toggle'
-import { HelpButton } from '@/components/layout/help-modal'
+import { HelpButton } from '@/components/layout/help-drawer'
 import { cn, roleLabel } from '@/lib/utils'
 import type { HelpLink } from '@/types/database'
 import type { LayoutShellProps } from '@/components/layout/types'
@@ -80,15 +80,6 @@ export function TopbarApp({
         </button>
 
         <div className="flex items-center gap-2">
-          {/* Acción rápida GLOBAL: nueva cotización, en todos los roles y modos
-              (live o no). El header se monta siempre, así que está siempre visible. */}
-          {/* <Link
-            href="/cotizaciones/nuevo"
-            aria-label="Nueva cotización"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2)"
-          >
-            <Plus size={18} />
-          </Link> */}
           {/* Ayuda: disponible en todas las perspectivas y modos (live o no). */}
           <HelpButton links={helpLinks} hiddenIds={hiddenLinkIds} />
           <LiveToggle />

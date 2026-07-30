@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { fmtUsd } from '@/lib/utils'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import {
@@ -50,7 +51,7 @@ function toPrice(v: string): number | null {
 
 /**
  * Tabla de tarifas de una ruta de transporte, compartida por los modales de
- * ayuda de USA y de China. Siempre muestra ambas columnas (oficina/cliente) y
+ * ayuda de USA y de China. Un tab alterna entre la columna oficina/cliente;
  * aplicar un precio es un clic sobre esa celda; para admin/owner además
  * permite editarlas ahí mismo (son la fuente de verdad de esta ayuda, antes en
  * el panel de configuración).
@@ -78,6 +79,9 @@ export function TransportRatesTable({
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState<RateDraft>(EMPTY)
   const [busy, setBusy] = useState(false)
+  const [activeTab, setActiveTab] = useState<'office' | 'client'>('office')
+  const activeLabel = activeTab === 'office' ? officeLabel : clientLabel
+  const columnCount = canEdit ? 3 : 2
 
   // Los inactivos sólo se muestran a quien puede reactivarlos.
   const rows = (route?.rates ?? []).filter((r) => canEdit || r.is_active)
@@ -142,24 +146,29 @@ export function TransportRatesTable({
         />
       </td>
       <td className="px-2 py-2">
-        <input
-          className={`${editInput} text-right`}
-          type="number"
-          step="0.01"
-          placeholder="—"
-          value={draft.office_price}
-          onChange={(e) => setDraft({ ...draft, office_price: e.target.value })}
-        />
-      </td>
-      <td className="px-2 py-2">
-        <input
-          className={`${editInput} text-right`}
-          type="number"
-          step="0.01"
-          placeholder="—"
-          value={draft.client_price}
-          onChange={(e) => setDraft({ ...draft, client_price: e.target.value })}
-        />
+        {activeTab === 'office' ? (
+          <input
+            className={`${editInput} text-right`}
+            type="number"
+            step="0.01"
+            placeholder="—"
+            value={draft.office_price}
+            onChange={(e) =>
+              setDraft({ ...draft, office_price: e.target.value })
+            }
+          />
+        ) : (
+          <input
+            className={`${editInput} text-right`}
+            type="number"
+            step="0.01"
+            placeholder="—"
+            value={draft.client_price}
+            onChange={(e) =>
+              setDraft({ ...draft, client_price: e.target.value })
+            }
+          />
+        )}
       </td>
       <td className="px-2 py-2">
         <div className="flex items-center justify-end gap-1">
@@ -194,13 +203,23 @@ export function TransportRatesTable({
 
   return (
     <>
+      <SegmentedControl
+        className="mb-2"
+        size="sm"
+        value={activeTab}
+        onChange={(v) => setActiveTab(v as 'office' | 'client')}
+        options={[
+          { value: 'office', label: officeLabel },
+          { value: 'client', label: clientLabel },
+        ]}
+        ariaLabel="Tipo de precio"
+      />
       <div className="overflow-x-auto rounded-lg border border-(--color-line)">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-(--color-line) bg-(--color-surface-2)">
               <th className={`${thCls} text-left`}>Tipo de vehículo</th>
-              <th className={`${thCls} text-right`}>{officeLabel}</th>
-              <th className={`${thCls} text-right`}>{clientLabel}</th>
+              <th className={`${thCls} text-right`}>{activeLabel}</th>
               {canEdit && <th className={`${thCls} w-20`} />}
             </tr>
           </thead>
@@ -236,29 +255,26 @@ export function TransportRatesTable({
                       </span>
                     )}
                   </td>
-                  {(['office', 'client'] as const).map((kind) => {
-                    const p =
-                      kind === 'office' ? row.office_price : row.client_price
-                    return (
-                      <td
-                        key={kind}
-                        className="px-3 py-2.5 text-right font-mono font-semibold"
-                      >
-                        {p !== null ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelect(p)}
-                            title="Aplicar este precio"
-                            className="rounded px-1.5 py-0.5 transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
-                          >
-                            {fmtUsd(p)}
-                          </button>
-                        ) : (
-                          <span className="text-(--color-ink-faint)">X</span>
-                        )}
-                      </td>
-                    )
-                  })}
+                  <td className="px-3 py-2.5 text-right font-mono font-semibold">
+                    {(() => {
+                      const p =
+                        activeTab === 'office'
+                          ? row.office_price
+                          : row.client_price
+                      return p !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelect(p)}
+                          title="Aplicar este precio"
+                          className="rounded px-1.5 py-0.5 transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper)"
+                        >
+                          {fmtUsd(p)}
+                        </button>
+                      ) : (
+                        <span className="text-(--color-ink-faint)">X</span>
+                      )
+                    })()}
+                  </td>
                   {canEdit && (
                     <td className="px-2 py-2.5">
                       <div className="flex items-center justify-end gap-1">
@@ -309,7 +325,7 @@ export function TransportRatesTable({
 
             {canEdit && !adding && route && (
               <tr className="border-t border-(--color-line)">
-                <td colSpan={4} className="px-3 py-1.5">
+                <td colSpan={columnCount} className="px-3 py-1.5">
                   <button
                     type="button"
                     className="flex items-center gap-1 text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-copper)"

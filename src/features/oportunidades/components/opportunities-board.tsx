@@ -230,7 +230,7 @@ export function OpportunitiesBoard({
                         className={`cursor-pointer rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 text-left transition-opacity hover:border-(--color-copper) ${isDragging ? 'opacity-40' : ''}`}
                       >
                         {/* Lead: nombre + número */}
-                        <div className="flex items-center gap-1 text-sm font-medium">
+                        <div className="flex min-w-0 items-center gap-1 text-sm font-medium">
                           <User2
                             size={12}
                             className="shrink-0 text-(--color-ink-faint)"
@@ -250,7 +250,7 @@ export function OpportunitiesBoard({
                         </div>
 
                         {opp.leadPhone && (
-                          <p className="mt-1 flex items-center gap-1 text-xs text-(--color-ink-soft)">
+                          <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-(--color-ink-soft)">
                             <Phone size={11} className="shrink-0" />
                             <span className="truncate">{opp.leadPhone}</span>
                           </p>

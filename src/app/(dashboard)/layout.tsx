@@ -1,7 +1,7 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { getLiveMode } from '@/lib/layout/live'
-import { createClient } from '@/lib/supabase/server'
+import { getHelpLinks } from '@/lib/layout/help-links'
 import { LiveProvider } from '@/features/live/components/live-provider'
 import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
 import { LiveParticles } from '@/features/live/components/live-particles'
@@ -19,17 +19,7 @@ export default async function AppLayout({
   const { role: perspective, allowed } = await getPerspective()
   const live = await getLiveMode()
 
-  // Links de ayuda: la RLS ya mezcla globales + personales del usuario, y
-  // help_link_hidden devuelve solo sus ocultamientos. Tablas chicas.
-  const supabase = await createClient()
-  const [{ data: helpLinks }, { data: hiddenRows }] = await Promise.all([
-    supabase
-      .from('help_links')
-      .select('*')
-      .order('sort_order')
-      .order('created_at'),
-    supabase.from('help_link_hidden').select('link_id'),
-  ])
+  const { links: helpLinks, hiddenIds: hiddenLinkIds } = await getHelpLinks()
 
   return (
     <LiveProvider initialLive={live}>
@@ -47,8 +37,8 @@ export default async function AppLayout({
               perspective={perspective}
               allowed={allowed}
               live={live}
-              helpLinks={helpLinks ?? []}
-              hiddenLinkIds={(hiddenRows ?? []).map((r) => r.link_id)}
+              helpLinks={helpLinks}
+              hiddenLinkIds={hiddenLinkIds}
             />
             <main className="flex-1 px-4 py-6 sm:px-6">
               <div className="mx-auto w-full space-y-6">{children}</div>
