@@ -171,9 +171,9 @@ export function TransportRouteMeta({
         )}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {(route?.origins ?? []).map((loc) => (
+        {(route?.origins ?? []).map((loc, i) => (
           <span
-            key={loc}
+            key={i}
             className="rounded-full border border-(--color-line) bg-(--color-surface-2) px-2.5 py-0.5 text-xs text-(--color-ink-soft)"
           >
             {loc}

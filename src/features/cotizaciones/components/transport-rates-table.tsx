@@ -79,7 +79,7 @@ export function TransportRatesTable({
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState<RateDraft>(EMPTY)
   const [busy, setBusy] = useState(false)
-  const [activeTab, setActiveTab] = useState<'office' | 'client'>('office')
+  const [activeTab, setActiveTab] = useState<'office' | 'client'>('client')
   const activeLabel = activeTab === 'office' ? officeLabel : clientLabel
   const columnCount = canEdit ? 3 : 2
 
