@@ -12,11 +12,14 @@ import { CatalogDetailBody } from './catalog-detail-body'
 /**
  * Tab Catálogo (China) = título + lista navegable inline + detalle
  * maestro-detalle. Reemplaza al antiguo modal "examinar catálogo".
+ *
+ * La lista pagina server-side (ver `CatalogPickerList`): esta tab ya no recibe
+ * el catálogo completo por props. El vehículo vinculado vive fuera de la lista,
+ * así que sigue visible en cualquier página/filtro.
  */
 export function CatalogTab({
   title,
   onTitleChange,
-  vehicles,
   categories,
   selectedVehicle,
   onSelect,
@@ -24,10 +27,10 @@ export function CatalogTab({
   canManageCatalog,
   onCreate,
   onEditSelected,
+  refreshToken,
 }: {
   title: string
   onTitleChange: (t: string) => void
-  vehicles: CatalogVehicleCard[]
   categories: CatalogCategory[]
   selectedVehicle: CatalogVehicle | null
   onSelect: (v: CatalogVehicleCard) => void
@@ -35,24 +38,28 @@ export function CatalogTab({
   canManageCatalog: boolean
   onCreate: () => void
   onEditSelected: () => void
+  /** Se incrementa tras crear/editar un ítem para refrescar la página actual. */
+  refreshToken?: number | undefined
 }) {
   const [detailVehicle, setDetailVehicle] = useState<CatalogVehicleCard | null>(
     null,
   )
 
   const list = (
-    <div className="space-y-3">
-      <QuoteTitleField
-        title={title}
-        onTitleChange={onTitleChange}
-        label="Título / vehículo"
-        {...(canManageCatalog
-          ? { onCreate, createTitle: 'Crear en catálogo' }
-          : {})}
-      />
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="shrink-0">
+        <QuoteTitleField
+          title={title}
+          onTitleChange={onTitleChange}
+          label="Título / vehículo"
+          {...(canManageCatalog
+            ? { onCreate, createTitle: 'Crear en catálogo' }
+            : {})}
+        />
+      </div>
 
       {selectedVehicle && (
-        <div className="flex items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
+        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {selectedVehicle.description}
@@ -82,13 +89,15 @@ export function CatalogTab({
         </div>
       )}
 
-      <CatalogPickerList
-        vehicles={vehicles}
-        categories={categories}
-        selectedId={selectedVehicle?.id}
-        onSelect={onSelect}
-        onOpenDetail={setDetailVehicle}
-      />
+      <div className="min-h-0 flex-1">
+        <CatalogPickerList
+          categories={categories}
+          selectedId={selectedVehicle?.id}
+          onSelect={onSelect}
+          onOpenDetail={setDetailVehicle}
+          {...(refreshToken != null ? { refreshToken } : {})}
+        />
+      </div>
     </div>
   )
 

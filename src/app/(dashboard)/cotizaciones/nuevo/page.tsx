@@ -23,8 +23,7 @@ export default async function NuevoPage({
   const profile = await requireProfile()
   const sp = await searchParams
 
-  const { settings, vehicles, categories, catalogVehicles } =
-    await getNewQuoteData()
+  const { settings, vehicles, categories } = await getNewQuoteData()
 
   const prefill = buildWizardPrefillFromParams(sp)
 
@@ -66,7 +65,6 @@ export default async function NuevoPage({
           asesor={profile.full_name || profile.handle || '—'}
           usaPrefill={prefill}
           categories={categories}
-          catalogVehicles={catalogVehicles}
           chinaPrefill={chinaPrefill}
           canManageCatalog={
             profile.role === 'admin' || profile.role === 'owner'

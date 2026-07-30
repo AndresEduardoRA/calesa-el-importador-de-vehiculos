@@ -8,7 +8,8 @@ import {
   defaultChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { saveChinaQuote } from '@/features/cotizaciones/china/actions'
-import type { AppSettings, CatalogVehicle } from '@/types/database'
+import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
+import type { AppSettings } from '@/types/database'
 import type {
   CatalogVehicleCard,
   ExchangeMode,
@@ -28,14 +29,12 @@ import { buildChinaExportData } from '../lib/build-quote-china-export-data'
  */
 export function useChinaQuote({
   settings,
-  vehicles,
   prefill,
   asesor,
   exchangeMode,
   showBob,
 }: {
   settings: AppSettings
-  vehicles: CatalogVehicleCard[]
   prefill?: ChinaPrefill | undefined
   asesor: string
   exchangeMode: ExchangeMode
@@ -111,17 +110,34 @@ export function useChinaQuote({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
-  const activeVehicles = useMemo(
-    () => vehicles.filter((v) => v.is_active),
-    [vehicles],
-  )
-  const selectedVehicle = state.catalog_vehicle_id
-    ? (activeVehicles.find((v) => v.id === state.catalog_vehicle_id) ?? null)
-    : null
+  // El vinculado es estado propio, no un `find` sobre la lista: la lista pagina
+  // server-side (10 por página), así que el vehículo puede no estar en la página
+  // visible — o venir de `?catalog_vehicle_id=` sin haberse listado nunca.
+  const [selectedVehicle, setSelectedVehicle] =
+    useState<CatalogVehicleCard | null>(null)
+
+  const prefillVehicleId = prefill?.catalog_vehicle_id ?? null
+  useEffect(() => {
+    if (!prefillVehicleId) {
+      return
+    }
+    let active = true
+    fetchCatalogVehicleById(prefillVehicleId)
+      .then((v) => {
+        if (active && v) {
+          setSelectedVehicle(v)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [prefillVehicleId])
 
   // Al elegir un vehículo del catálogo: prellena título + compra + id (editable).
   const selectCatalogVehicle = useCallback(
-    (v: CatalogVehicle) => {
+    (v: CatalogVehicleCard) => {
+      setSelectedVehicle(v)
       update({
         catalog_vehicle_id: v.id,
         title: v.description,
@@ -132,6 +148,11 @@ export function useChinaQuote({
     },
     [update],
   )
+
+  const unlinkCatalogVehicle = useCallback(() => {
+    setSelectedVehicle(null)
+    update({ catalog_vehicle_id: null })
+  }, [update])
 
   // ── Logo para la vista previa ───────────────────────────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
@@ -254,9 +275,9 @@ export function useChinaQuote({
     taxBaseAfterGa,
     selectedLead,
     setSelectedLead,
-    activeVehicles,
     selectedVehicle,
     selectCatalogVehicle,
+    unlinkCatalogVehicle,
     saving,
     saveError,
     handleSave,

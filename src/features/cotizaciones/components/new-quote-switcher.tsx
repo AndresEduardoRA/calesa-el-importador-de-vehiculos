@@ -10,10 +10,7 @@ import {
 import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
-import type {
-  CatalogVehicleCard,
-  ExchangeMode,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export function NewQuoteSwitcher({
@@ -22,7 +19,6 @@ export function NewQuoteSwitcher({
   asesor,
   usaPrefill,
   categories,
-  catalogVehicles,
   chinaPrefill,
   canManageCatalog = false,
   initialSource = 'usa',
@@ -36,7 +32,6 @@ export function NewQuoteSwitcher({
   asesor: string
   usaPrefill?: WizardPrefill | undefined
   categories: CatalogCategory[]
-  catalogVehicles: CatalogVehicleCard[]
   chinaPrefill?: ChinaPrefill | undefined
   canManageCatalog?: boolean
   initialSource?: ImportSource
@@ -93,7 +88,6 @@ export function NewQuoteSwitcher({
         <ChinaQuote
           settings={settings}
           categories={categories}
-          vehicles={catalogVehicles}
           prefill={chinaPrefill}
           asesor={asesor}
           canManageCatalog={canManageCatalog}

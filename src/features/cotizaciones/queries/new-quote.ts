@@ -1,62 +1,49 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export interface NewQuoteData {
   settings: AppSettings | null
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   categories: CatalogCategory[]
-  catalogVehicles: CatalogVehicleCard[]
 }
 
 /**
  * Todo lo que necesita el cotizador nuevo (settings + catálogos), en
- * paralelo. Los leads NO viajan por acá: el tab Cliente (`QuoteClientTab`)
- * los pide server-side por lotes vía `fetchQuoteLeads` (mismo patrón que los
- * vehículos del selector), en vez de traer la tabla completa en esta carga.
+ * paralelo. Ni los leads ni el catálogo China viajan por acá: el tab Cliente
+ * (`QuoteClientTab`) los pide por lotes vía `fetchQuoteLeads` y el tab Catálogo
+ * vía `fetchCatalogVehicles` (10 por página), en vez de traer las tablas
+ * completas en esta carga. Las categorías sí: es una tabla chica que alimenta
+ * las pills y el select del alta.
  */
 export async function getNewQuoteData(): Promise<NewQuoteData> {
   const supabase = await createClient()
 
-  const [
-    { data: settings },
-    { data: vehicles },
-    { data: categories },
-    { data: catalogVehicles },
-  ] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle<AppSettings>(),
-    supabase
-      .from('vehicles')
-      .select('id, name, lot')
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .returns<Pick<Vehicle, 'id' | 'name' | 'lot'>[]>(),
-    supabase
-      .from('catalog_categories')
-      .select('*')
-      .order('sort_order')
-      .order('name')
-      .returns<CatalogCategory[]>(),
-    // Portada: solo la imagen de menor sort_order por vehículo (1 query, sin N+1).
-    supabase
-      .from('catalog_vehicles')
-      .select('*, images:catalog_vehicle_images(url)')
-      .order('sort_order')
-      .order('sort_order', { referencedTable: 'catalog_vehicle_images' })
-      .limit(1, { referencedTable: 'catalog_vehicle_images' })
-      .returns<CatalogVehicleCard[]>(),
-  ])
+  const [{ data: settings }, { data: vehicles }, { data: categories }] =
+    await Promise.all([
+      supabase
+        .from('app_settings')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<AppSettings>(),
+      supabase
+        .from('vehicles')
+        .select('id, name, lot')
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .returns<Pick<Vehicle, 'id' | 'name' | 'lot'>[]>(),
+      supabase
+        .from('catalog_categories')
+        .select('*')
+        .order('sort_order')
+        .order('name')
+        .returns<CatalogCategory[]>(),
+    ])
 
   return {
     settings: settings ?? null,
     vehicles: vehicles ?? [],
     categories: categories ?? [],
-    catalogVehicles: catalogVehicles ?? [],
   }
 }

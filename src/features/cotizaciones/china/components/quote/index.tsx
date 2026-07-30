@@ -29,10 +29,7 @@ import type {
   CatalogCategory,
   CatalogVehicle,
 } from '@/types/database'
-import type {
-  CatalogVehicleCard,
-  ExchangeMode,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
 import { Drawer } from '@/components/ui/drawer'
 
@@ -43,7 +40,6 @@ export type { ChinaPrefill }
 export function ChinaQuote({
   settings,
   categories,
-  vehicles,
   prefill,
   asesor = '—',
   canManageCatalog = false,
@@ -58,7 +54,6 @@ export function ChinaQuote({
 }: {
   settings: AppSettings
   categories: CatalogCategory[]
-  vehicles: CatalogVehicleCard[]
   prefill?: ChinaPrefill | undefined
   asesor?: string
   canManageCatalog?: boolean
@@ -86,9 +81,9 @@ export function ChinaQuote({
     taxBaseAfterGa,
     selectedLead,
     setSelectedLead,
-    activeVehicles,
     selectedVehicle,
     selectCatalogVehicle,
+    unlinkCatalogVehicle,
     saving,
     saveError,
     handleSave,
@@ -98,7 +93,6 @@ export function ChinaQuote({
     logoBase64,
   } = useChinaQuote({
     settings,
-    vehicles,
     prefill,
     asesor,
     exchangeMode: effExchangeMode,
@@ -117,6 +111,9 @@ export function ChinaQuote({
   // ── Modales de datos (catálogo / cliente) ───────────────────────────────
   const [catalogModalOpen, setCatalogModalOpen] = useState(false)
   const [clientModalOpen, setClientModalOpen] = useState(false)
+  // La lista del catálogo pagina server-side: `router.refresh()` ya no la
+  // actualiza, así que tras crear/editar se le pide de nuevo su página.
+  const [catalogRefreshToken, setCatalogRefreshToken] = useState(0)
 
   // ── Impuestos GA/IVA/ICE ──────────────────────────────────────────────────
   const taxCells = (
@@ -542,12 +539,12 @@ export function ChinaQuote({
         <CatalogTab
           title={state.title}
           onTitleChange={(t) => update({ title: t })}
-          vehicles={activeVehicles}
           categories={categories.filter((c) => c.is_active)}
           selectedVehicle={selectedVehicle}
           onSelect={selectCatalogVehicle}
-          onUnlink={() => update({ catalog_vehicle_id: null })}
+          onUnlink={unlinkCatalogVehicle}
           canManageCatalog={canManageCatalog}
+          refreshToken={catalogRefreshToken}
           onCreate={() => setVehicleModal({ open: true, vehicle: null })}
           onEditSelected={() => {
             if (selectedVehicle) {
@@ -580,6 +577,7 @@ export function ChinaQuote({
           categories={categories}
           defaultCategoryId={selectedVehicle?.category_id}
           vehicle={vehicleModal.vehicle}
+          onSaved={() => setCatalogRefreshToken((t) => t + 1)}
         />
       )}
 
