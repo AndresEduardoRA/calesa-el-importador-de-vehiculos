@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Pencil, X } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import { ListSearch } from '@/components/ui/list-search'
 import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
 import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
-import type { CatalogCategory, CatalogVehicle } from '@/types/database'
+import type { CatalogCategory } from '@/types/database'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { CatalogPickerList } from './catalog-picker-list'
 import { CatalogDetailBody } from './catalog-detail-body'
@@ -41,7 +42,7 @@ export function CatalogTab({
   title: string
   onTitleChange: (t: string) => void
   categories: CatalogCategory[]
-  selectedVehicle: CatalogVehicle | null
+  selectedVehicle: CatalogVehicleCard | null
   onSelect: (v: CatalogVehicleCard) => void
   onUnlink: () => void
   canManageCatalog: boolean
@@ -53,6 +54,7 @@ export function CatalogTab({
   const [detailVehicle, setDetailVehicle] = useState<CatalogVehicleCard | null>(
     null,
   )
+  const [q, setQ] = useState('')
 
   const list = (
     <div className="flex h-full min-h-0 flex-col gap-5">
@@ -62,52 +64,45 @@ export function CatalogTab({
           title={title}
           onTitleChange={onTitleChange}
           label="Título"
-          {...(canManageCatalog
-            ? { onCreate, createTitle: 'Crear en catálogo' }
-            : {})}
         />
       </section>
 
-      {selectedVehicle && (
-        <div className="flex shrink-0 items-center gap-2 rounded-lg border border-(--color-line) p-2.5">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">
-              {selectedVehicle.description}
-            </p>
-            <p className="truncate text-xs text-(--color-ink-faint)">
-              Vinculado al catálogo · el título y la compra son editables.
-            </p>
+      <section className="flex min-h-0 flex-1 flex-col">
+        <SectionLabel>Busca en el catálogo</SectionLabel>
+        <div className="flex shrink-0 gap-2">
+          <div className="flex-1">
+            <ListSearch
+              value={q}
+              onChange={setQ}
+              placeholder="Buscar en el catálogo…"
+            />
           </div>
           {canManageCatalog && (
             <button
               type="button"
-              onClick={onEditSelected}
-              className="btn btn-ghost btn-sm"
-              title="Editar ítem del catálogo"
+              onClick={onCreate}
+              title="Crear en catálogo"
+              aria-label="Crear en catálogo"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-(--color-line) bg-(--color-surface) text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
             >
-              <Pencil size={14} />
+              <Plus size={16} />
             </button>
           )}
-          <button
-            type="button"
-            onClick={onUnlink}
-            className="btn btn-ghost btn-sm"
-            title="Desvincular del catálogo"
-          >
-            <X size={14} />
-          </button>
         </div>
-      )}
 
-      <div className="min-h-0 flex-1">
-        <CatalogPickerList
-          categories={categories}
-          selectedId={selectedVehicle?.id}
-          onSelect={onSelect}
-          onOpenDetail={setDetailVehicle}
-          {...(refreshToken != null ? { refreshToken } : {})}
-        />
-      </div>
+        <div className="mt-3 min-h-0 flex-1">
+          <CatalogPickerList
+            categories={categories}
+            q={q}
+            selectedVehicle={selectedVehicle}
+            onSelect={onSelect}
+            onOpenDetail={setDetailVehicle}
+            onUnlink={onUnlink}
+            {...(canManageCatalog ? { onEditSelected } : {})}
+            {...(refreshToken != null ? { refreshToken } : {})}
+          />
+        </div>
+      </section>
     </div>
   )
 

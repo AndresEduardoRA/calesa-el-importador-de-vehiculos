@@ -1,38 +1,38 @@
 'use client'
 
-import { Check, ImageOff } from 'lucide-react'
-import { cn, fmtUsd } from '@/lib/utils'
+import { ImageOff, Pencil, X } from 'lucide-react'
+import { fmtUsd } from '@/lib/utils'
+import { QuotePickerRow } from '@/features/cotizaciones/components/quote-picker-row'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 /**
- * Card de un ítem del catálogo China dentro del selector del cotizador. Estilo
- * consistente con la card de vehículos USA: el cuerpo abre el detalle y el botón
- * "Seleccionar" lo vincula a la cotización.
+ * Card de un ítem del catálogo China dentro del selector del cotizador, sobre
+ * la fila genérica `QuotePickerRow` — mismo patrón que `QuoteVehicleCard`
+ * (tab Vehículos, USA): click en la fila selecciona, la flecha abre el
+ * detalle y editar/desvincular solo aparecen en el ítem ya seleccionado.
  */
 export function QuoteCatalogCard({
   vehicle: v,
-  isSelected,
+  selected = false,
   onSelect,
   onOpenDetail,
+  onEditVehicle,
+  onUnlinkVehicle,
 }: {
   vehicle: CatalogVehicleCard
-  isSelected: boolean
+  selected?: boolean
   onSelect: () => void
-  onOpenDetail: () => void
+  onOpenDetail?: (() => void) | undefined
+  onEditVehicle?: (() => void) | undefined
+  onUnlinkVehicle?: (() => void) | undefined
 }) {
   return (
-    <div
-      className={cn(
-        'card overflow-hidden transition-colors',
-        isSelected && 'border-(--color-copper) ring-1 ring-(--color-copper)',
-      )}
-    >
-      <button
-        type="button"
-        onClick={onOpenDetail}
-        className="flex w-full items-stretch gap-3 p-3 text-left transition-colors hover:bg-(--color-surface-2)"
-      >
-        {v.images[0]?.url ? (
+    <QuotePickerRow
+      selected={selected}
+      onSelect={onSelect}
+      onOpenDetail={onOpenDetail}
+      leading={
+        v.images[0]?.url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={v.images[0].url}
@@ -43,50 +43,48 @@ export function QuoteCatalogCard({
           <div className="flex h-16 w-20 shrink-0 items-center justify-center rounded-md bg-(--color-surface-2) text-(--color-ink-faint)">
             <ImageOff size={20} />
           </div>
-        )}
-
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h4 className="line-clamp-2 text-sm leading-tight font-medium">
-            {v.description}
-          </h4>
-          {v.model && (
-            <p className="truncate text-xs text-(--color-ink-faint)">
-              {v.model}
-            </p>
+        )
+      }
+      title={<h4 className="truncate text-sm font-medium">{v.description}</h4>}
+      meta={
+        <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-xs text-(--color-ink-faint)">
+          {v.purchase_price_china != null && (
+            <span className="shrink-0 tabular font-medium text-(--color-copper)">
+              {fmtUsd(v.purchase_price_china)}
+            </span>
           )}
-          <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1">
-            {v.purchase_price_china != null && (
-              <span className="tabular text-sm font-semibold text-(--color-copper)">
-                {fmtUsd(v.purchase_price_china)}
-              </span>
-            )}
-            {v.condition && (
-              <span className="rounded-full bg-(--color-surface-3) px-1.5 py-0.5 text-[0.65rem] text-(--color-ink-soft)">
-                {v.condition === 'new' ? 'Nuevo' : 'Usado'}
-              </span>
-            )}
-          </div>
+          {v.condition && (
+            <span className="shrink-0">
+              {v.condition === 'new' ? 'Nuevo' : 'Usado'}
+            </span>
+          )}
+          {v.model && <span className="truncate">{v.model}</span>}
         </div>
-      </button>
-
-      <div className="flex items-center justify-end border-t border-(--color-line) px-3 py-2">
-        <button
-          type="button"
-          onClick={onSelect}
-          className={cn(
-            'btn btn-sm gap-1',
-            isSelected ? 'btn-copper' : 'btn-secondary',
+      }
+      actions={
+        <>
+          {selected && onEditVehicle && (
+            <button
+              type="button"
+              onClick={onEditVehicle}
+              className="btn btn-ghost btn-sm"
+              title="Editar ítem del catálogo"
+            >
+              <Pencil size={14} />
+            </button>
           )}
-        >
-          {isSelected ? (
-            <>
-              <Check size={13} /> Seleccionado
-            </>
-          ) : (
-            'Seleccionar'
+          {selected && onUnlinkVehicle && (
+            <button
+              type="button"
+              onClick={onUnlinkVehicle}
+              className="btn btn-ghost btn-sm"
+              title="Desvincular del catálogo"
+            >
+              <X size={14} />
+            </button>
           )}
-        </button>
-      </div>
-    </div>
+        </>
+      }
+    />
   )
 }

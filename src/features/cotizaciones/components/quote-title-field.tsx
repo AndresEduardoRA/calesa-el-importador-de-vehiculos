@@ -1,6 +1,5 @@
 'use client'
 
-import { Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /**
@@ -14,16 +13,12 @@ import { cn } from '@/lib/utils'
 export function QuoteTitleField({
   title,
   onTitleChange,
-  onCreate,
-  createTitle,
   label = 'Título',
   placeholder = 'Nombre del vehículo…',
 }: {
   title: string
   onTitleChange: (value: string) => void
   /** Si se omite, no se muestra el botón de crear (ej. China sin permisos). */
-  onCreate?: (() => void) | undefined
-  createTitle?: string
   label?: string
   placeholder?: string
 }) {
@@ -64,18 +59,6 @@ export function QuoteTitleField({
           />
         </div>
       </div>
-
-      {onCreate && (
-        <button
-          type="button"
-          onClick={onCreate}
-          title={createTitle}
-          aria-label={createTitle}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-(--color-line) bg-(--color-surface-2) text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
-        >
-          <Plus size={18} />
-        </button>
-      )}
     </div>
   )
 }
