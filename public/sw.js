@@ -1,12 +1,13 @@
-// Incrementa la versión cuando cambies la estrategia de caché.
-const CACHE = 'importadora-crm-v2'
+// Service Worker sin caché.
+// Mantiene únicamente:
+// - Instalación de la PWA.
+// - Notificaciones push.
+// - Click en notificaciones.
+//
+// Al activarse elimina cualquier Cache Storage existente de versiones anteriores.
 
-const PRECACHE = ['/manifest.json', '/icon-192.png', '/icon-512.png']
-
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting()
-
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)))
 })
 
 self.addEventListener('message', (event) => {
@@ -18,74 +19,17 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // Elimina todas las versiones anteriores
-      const keys = await caches.keys()
+      // Elimina todas las cachés creadas por versiones anteriores.
+      const cacheNames = await caches.keys()
 
-      await Promise.all(
-        keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)),
-      )
+      await Promise.all(cacheNames.map((cacheName) => caches.delete(cacheName)))
 
       await self.clients.claim()
     })(),
   )
 })
 
-self.addEventListener('fetch', (event) => {
-  const request = event.request
-
-  if (request.method !== 'GET') {
-    return
-  }
-
-  // Nunca cachear páginas HTML
-  if (request.mode === 'navigate') {
-    return
-  }
-
-  const url = new URL(request.url)
-
-  // No interferir con rutas internas de Next.js
-  if (url.pathname.startsWith('/_next/')) {
-    return
-  }
-
-  // Solo cachear recursos estáticos
-  const shouldCache =
-    request.destination === 'image' ||
-    request.destination === 'font' ||
-    request.destination === 'style' ||
-    request.destination === 'script' ||
-    url.pathname === '/manifest.json'
-
-  if (!shouldCache) {
-    return
-  }
-
-  event.respondWith(
-    (async () => {
-      const cached = await caches.match(request)
-
-      if (cached) {
-        return cached
-      }
-
-      const response = await fetch(request)
-
-      if (response.ok) {
-        const cache = await caches.open(CACHE)
-        cache.put(request, response.clone())
-      }
-
-      return response
-    })(),
-  )
-})
-
 // ── Notificaciones push ──────────────────────────────────────────────────────
-// Debe mantenerse equivalente a `src/app/api/sw/route.ts`: el rewrite
-// `/sw.js → /api/sw` de next.config.ts solo aplica en producción, así que en
-// desarrollo (y si el rewrite fallara) se sirve ESTE archivo. Sin estos
-// handlers el push es intestable en local.
 
 self.addEventListener('push', (event) => {
   let data = {}
@@ -97,12 +41,16 @@ self.addEventListener('push', (event) => {
   }
 
   const title = data.title || 'Nueva notificación'
+
   const options = {
     body: data.body || undefined,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     tag: data.ref_id || 'default',
-    data: { ref_table: data.ref_table, ref_id: data.ref_id },
+    data: {
+      ref_table: data.ref_table,
+      ref_id: data.ref_id,
+    },
   }
 
   event.waitUntil(self.registration.showNotification(title, options))
@@ -125,12 +73,14 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     (async () => {
-      const list = await self.clients.matchAll({
+      const clients = await self.clients.matchAll({
         type: 'window',
         includeUncontrolled: true,
       })
 
-      const existing = list.find((c) => c.url.includes(self.registration.scope))
+      const existing = clients.find((client) =>
+        client.url.startsWith(self.registration.scope),
+      )
 
       if (existing) {
         await existing.focus()

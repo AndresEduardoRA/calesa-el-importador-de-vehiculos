@@ -4,18 +4,15 @@ export const dynamic = 'force-dynamic'
 
 export function GET() {
   const buildId = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev'
-  const cacheName = `importadora-crm-${buildId}`
 
-  // Embedding the buildId in the cache name means every deploy produces a
-  // byte-different sw.js, so the browser's update check triggers automatically.
-  const script = `const CACHE = ${JSON.stringify(cacheName)};
-const PRECACHE = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
+  // No caching whatsoever: no precache, no fetch handler. The buildId is only
+  // embedded as a comment so every deploy produces a byte-different sw.js,
+  // which is what makes the browser's update check trigger automatically.
+  const script = `// build: ${buildId}
+// Service worker sin caché: únicamente instalación de la PWA y push.
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(PRECACHE))
-  );
-  // No skipWaiting — client signals when the user is ready.
+self.addEventListener("install", () => {
+  // No skipWaiting — client signals when the user is ready (ver UpdateBanner).
 });
 
 self.addEventListener("message", (e) => {
@@ -23,27 +20,11 @@ self.addEventListener("message", (e) => {
 });
 
 self.addEventListener("activate", (e) => {
+  // Elimina cualquier Cache Storage creado por versiones anteriores de este SW.
   e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
-});
-
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const network = fetch(e.request).then((res) => {
-        if (res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, clone));
-        }
-        return res;
-      });
-      return cached || network;
-    })
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
