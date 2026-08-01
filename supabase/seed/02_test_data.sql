@@ -216,7 +216,7 @@ INSERT INTO public.vehicles (
     'Daño frontal leve. Motor y caja en perfectas condiciones.',
     'https://placehold.co/800x500?text=F150+2023',
     '2024-04-01', NULL, NULL, NULL,
-    'b0000000-0000-0000-0000-000000000005',
+    'b0000000-0000-0000-0000-000000000018',  -- Embarcado (naviera): reemplaza al jubilado "En tránsito"
     NULL,
     '00000000-0000-0000-0000-000000000003',
     now() - interval '40 days', now() - interval '15 days'
@@ -270,7 +270,7 @@ INSERT INTO public.vehicles (
     'Volcamiento lateral. Estructura del chasis OK según inspección.',
     'https://placehold.co/800x500?text=Hilux+2024',
     '2024-03-25', NULL, NULL, NULL,
-    'b0000000-0000-0000-0000-000000000006',
+    'b0000000-0000-0000-0000-000000000023',  -- En nacionalización (aduana Bolivia): reemplaza al jubilado "En aduana"
     NULL,
     '00000000-0000-0000-0000-000000000002',
     now() - interval '45 days', now() - interval '8 days'

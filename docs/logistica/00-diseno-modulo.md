@@ -472,6 +472,23 @@ puntuales:
    repara _antes_ de cruzar la frontera boliviana. Si se usa el seed tal cual,
    el timeline mentiría sobre cuándo se reparó el vehículo.
 
+   > **Corrección aplicada (migración `20260731100001`).** La primera versión de
+   > este diseño concluyó que …008 quedaba reemplazado por la chapería de Chile
+   > y lo jubiló. Estaba mal: son dos etapas distintas y ambas hacen falta.
+   >
+   > - **Chapería en Chile** (estados nuevos 5 y 6): reparación _estructural_
+   >   antes de cruzar, para que el vehículo entre a Bolivia sin daño.
+   > - **Alistamiento en Bolivia** (el viejo …008): detailing, ajustes, taller
+   >   por algo detectado al llegar, preparación previa a la entrega. **La
+   >   cadena granular no lo reemplaza** — sin él, un vehículo que ya está en el
+   >   patio de Santa Cruz y necesita taller no tiene a dónde ir.
+   >
+   > …008 vuelve a `is_active = true`, renombrado a **"Alistamiento /
+   > preparación final"** (el nombre viejo era justamente lo que lo hacía
+   > confundible con la chapería) y reubicado a `sort_order` 85, después de "En
+   > patio" (80). Las transiciones `…009 → …008` y `…008 → …009` siguen vivas.
+   > Solo quedan jubilados …005, …006 y …007.
+
 ### 5.2 Decisión: extender, no reescribir
 
 No se eliminan ni se renombran los 15 estados existentes (`vehicle_states`
@@ -510,6 +527,11 @@ Transiciones nuevas: `003 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 
 (lineal). "En patio" (…009) sigue siendo el estado donde hoy conecta con
 "Reservado"/"Pago parcial"/"Pago completo"/"En proceso de entrega"/"Entregado"
 — esos 6 estados finales **no cambian**, siguen sirviendo tal cual.
+
+El camino completo queda entonces: **chapería en Chile → tránsito terrestre →
+nacionalización → RUAT → En patio → (opcional) Alistamiento / preparación final
+→ estados de venta**. El alistamiento es un desvío opcional desde "En patio" y
+vuelve a él (`…009 ⇄ …008`), no un eslabón de la cadena lineal.
 
 **Justificación de la granularidad**: 9 estados nuevos, uno por
 hito-con-costo-o-documento-propio (grúa, patio, naviera, arribo, chapería×2,
@@ -693,12 +715,15 @@ opcional degrada la señal de las alertas que sí importan.
   se mantiene bajo el mismo dueño que la máquina misma. Inconsistencia
   evitada: que un `admin` pueda bloquear una transición que no puede
   configurar directamente sería confuso.
-- **No se eliminan ni renombran los 15 estados sembrados hoy**, aun sabiendo
-  que 4 de ellos (`…005`–`…008`) quedan efectivamente huérfanos tras el
-  seed granular nuevo. Se sacrifica un catálogo "limpio" a cambio de no
-  arriesgar una migración de datos sobre vehículos que ya podrían estar en
-  esos estados (dato de prueba u operación real, no lo sé desde este
-  diseño). Ver pregunta abierta #2.
+- **No se elimina ninguno de los 15 estados sembrados hoy.** Tres de ellos
+  (`…005` En tránsito, `…006` En aduana, `…007` Liberado de aduana) quedan
+  reemplazados por la cadena granular; en vez de borrarlos (imposible:
+  `vehicle_state_history` los referencia sin `ON DELETE` y
+  `vehicles.auction_auto_state_id` es `ON DELETE RESTRICT`) se agregó
+  `vehicle_states.is_active` y se marcan como inactivos: dejan de ofrecerse
+  como destino, pero siguen siendo legibles y válidos como estado actual de
+  vehículos históricos. **`…008` no entra en ese grupo** — es el alistamiento
+  en Bolivia, que la cadena granular no reemplaza (ver la corrección en §5.1).
 - **`vehicle_expenses.amount_usd` es columna generada, no calculada en la
   query.** Mismo criterio que columnas `computed_*` de `quotes`: el proyecto
   ya prefiere snapshot/precálculo en escritura sobre recálculo en lectura
@@ -731,13 +756,14 @@ opcional degrada la señal de las alertas que sí importan.
    columna en `vehicles` o una regla en la validación de captura manual, no
    en logística. Pendiente de confirmar con el despachante, como ya señala
    el prompt.
-2. **¿Qué se hace con los 4 estados que el seed granular deja huérfanos**
-   (`…005` En tránsito, `…006` En aduana, `…007` Liberado de aduana, `…008`
-   En reparación/preparación)? Si hay vehículos reales ya en esos estados,
-   hace falta una migración de datos (reasignarlos al estado granular
-   equivalente) antes de poder decir que el timeline es confiable. Si son
-   solo datos de seed/prueba, se pueden dejar morir sin más. Esto lo decide
-   quien conozca el estado real de la BD de producción, no este diseño.
+2. ~~**¿Qué se hace con los 4 estados que el seed granular deja huérfanos?**~~
+   **RESUELTA.** El negocio confirmó que no hay vehículos en esos estados en
+   producción. `…008` resultó no ser huérfano y se reinstaló como
+   "Alistamiento / preparación final" (§5.1). Los otros tres quedan con
+   `is_active = false` (migración `20260731090007`), sin borrarse. Los dos
+   vehículos del seed de prueba que sí estaban en `…005`/`…006` se reapuntaron
+   a `…018` Embarcado (naviera) y `…023` En nacionalización, respectivamente
+   (migración `20260731100002` + `02_test_data.sql`).
 3. **¿Un vehículo puede tener más de un documento `approved` vigente por
    tipo, o el nuevo reemplaza al viejo?** El modelo actual (§3.3) permite
    historial de reintentos sin marcar cuál es "el vigente" más allá de "el

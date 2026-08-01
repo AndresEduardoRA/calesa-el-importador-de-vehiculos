@@ -1,3 +1,8 @@
 [db.seed]
 enabled = true
-sql_paths = ["./seed/01_base.sql", "./seed/02_test_data.sql", "./seed/03_logistica.sql"]
+# OJO: el orden NO sigue la numeración de los archivos. 03_logistica.sql corre
+# ANTES que 02_test_data.sql porque siembra los estados logísticos granulares
+# (b0000000-...-016 a -024) y los datos de prueba ya apuntan a dos de ellos:
+# vehicles.current_state_id tiene FK a vehicle_states, así que al revés falla.
+# 03_logistica.sql no depende de 02_test_data.sql (solo de 01_base.sql).
+sql_paths = ["./seed/01_base.sql", "./seed/03_logistica.sql", "./seed/02_test_data.sql"]

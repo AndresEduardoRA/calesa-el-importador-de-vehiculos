@@ -2,8 +2,10 @@
 -- SEED 3 — LOGÍSTICA (catálogos + estados logísticos)
 -- App de Importación de Vehículos · Supabase
 -- -----------------------------------------------------------------------------
--- ESPEJO de la migración supabase/migrations/20260731090007_logistics_seed.sql.
--- MANTENER AMBOS ARCHIVOS SINCRONIZADOS.
+-- ESPEJO de las migraciones supabase/migrations/20260731090007_logistics_seed.sql
+-- y 20260731100001_logistics_reinstate_prep_state.sql (el bloque 5, que
+-- reinstala el estado de alistamiento en Bolivia).
+-- MANTENER LOS ARCHIVOS SINCRONIZADOS.
 --
 -- Por qué existe la duplicación: `supabase db reset` aplica primero las
 -- migraciones y DESPUÉS los seeds. 01_base.sql arranca con
@@ -14,7 +16,10 @@
 -- Este archivo los repone. En producción no corre ningún seed: allá el trabajo
 -- lo hace la migración.
 --
--- Ejecutar DESPUÉS de 01_base.sql y 02_test_data.sql.
+-- Ejecutar DESPUÉS de 01_base.sql y ANTES de 02_test_data.sql (así lo ordena
+-- supabase/config.toml, a pesar de la numeración): los datos de prueba apuntan
+-- a estados granulares que se siembran acá, y vehicles.current_state_id tiene
+-- FK a vehicle_states. Este archivo no depende de 02_test_data.sql.
 -- =============================================================================
 
 BEGIN;
@@ -124,7 +129,7 @@ BEGIN
     ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000006', true, 'DUI para la nacionalización.', v_creator)
   ON CONFLICT (state_id, document_type_id) DO NOTHING;
 
-  -- 4. Jubilar los 4 estados que el ciclo granular reemplaza. No se borran:
+  -- 4. Jubilar los 3 estados que el ciclo granular reemplaza. No se borran:
   -- vehicle_state_history los referencia y auction_auto_state_id es RESTRICT.
   -- Siguen siendo legibles y válidos como estado ACTUAL de vehículos históricos;
   -- solo dejan de poder elegirse como DESTINO.
@@ -133,10 +138,22 @@ BEGIN
    WHERE id IN (
      'b0000000-0000-0000-0000-000000000005',  -- En tránsito
      'b0000000-0000-0000-0000-000000000006',  -- En aduana
-     'b0000000-0000-0000-0000-000000000007',  -- Liberado de aduana
-     'b0000000-0000-0000-0000-000000000008'   -- En reparación / preparación
+     'b0000000-0000-0000-0000-000000000007'   -- Liberado de aduana
    )
      AND is_active;
+
+  -- 5. El estado ...008 NO se jubila: es el alistamiento en Bolivia (taller y
+  -- detailing previos a la entrega), que la cadena granular no reemplaza — la
+  -- chapería de Chile (...020/...021) es reparación estructural antes de cruzar
+  -- la frontera, otra cosa. Se renombra porque el nombre viejo se confundía con
+  -- ella. Espejo de la migración 20260731100001.
+  UPDATE public.vehicle_states
+     SET is_active   = true,
+         name        = 'Alistamiento / preparación final',
+         description = 'El vehículo ya está en Bolivia y pasa por taller/detailing antes de entregarse: ajustes, limpieza o algo detectado al llegar. NO es la chapería de Chile (esa es reparación estructural previa al cruce de frontera, estados "En chapería (Chile)" y "Chapería finalizada / control de calidad").',
+         sort_order  = 85,
+         updated_by  = v_creator
+   WHERE id = 'b0000000-0000-0000-0000-000000000008';
 END $$;
 
 COMMIT;

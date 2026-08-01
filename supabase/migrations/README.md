@@ -54,13 +54,19 @@ supabase migration up          # aplica supabase/migrations/ en orden
 
 ## Seeds
 
-`supabase/seed/` (orden en `supabase/config.toml`):
+`supabase/seed/` — **el orden de ejecución (`supabase/config.toml`) no sigue la
+numeración de los archivos**:
 
-| Archivo            | Contenido                                                              |
-| ------------------ | ---------------------------------------------------------------------- |
-| `01_base.sql`      | Catálogo base + usuarios. **Trunca** buena parte del schema al inicio. |
-| `02_test_data.sql` | Datos de prueba (leads, vehículos, cotizaciones).                      |
-| `03_logistica.sql` | Espejo de `20260731090007_logistics_seed.sql`.                         |
+| Orden | Archivo            | Contenido                                                                                            |
+| ----- | ------------------ | ---------------------------------------------------------------------------------------------------- |
+| 1     | `01_base.sql`      | Catálogo base + usuarios. **Trunca** buena parte del schema al inicio.                               |
+| 2     | `03_logistica.sql` | Espejo de `20260731090007_logistics_seed.sql` + `20260731100001_logistics_reinstate_prep_state.sql`. |
+| 3     | `02_test_data.sql` | Datos de prueba (leads, vehículos, cotizaciones).                                                    |
+
+`03_logistica.sql` va segundo porque siembra los estados logísticos granulares y
+los datos de prueba ya apuntan a dos de ellos (`vehicles.current_state_id` tiene
+FK a `vehicle_states`). No depende de `02_test_data.sql`, así que adelantarlo es
+seguro.
 
 `03_logistica.sql` duplica a propósito el contenido de la migración de seed:
 `supabase db reset` aplica migraciones **antes** que seeds, y el
