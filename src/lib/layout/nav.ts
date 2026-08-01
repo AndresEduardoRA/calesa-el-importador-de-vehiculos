@@ -10,6 +10,7 @@ import {
   type LucideIcon,
   History,
   Target,
+  Truck,
 } from 'lucide-react'
 
 export interface NavItem {
@@ -25,6 +26,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: '/dashboard', label: 'Inicio', icon: LayoutDashboard },
       { href: '/vehiculos', label: 'Vehículos', icon: Car },
+      { href: '/logistica', label: 'Logística', icon: Truck },
       { href: '/leads', label: 'Leads', icon: Users },
       { href: '/oportunidades', label: 'Oportunidades', icon: Target },
       { href: '/cotizaciones', label: 'Cotizaciones', icon: Calculator },

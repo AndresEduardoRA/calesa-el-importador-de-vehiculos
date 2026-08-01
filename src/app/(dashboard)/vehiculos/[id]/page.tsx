@@ -55,7 +55,7 @@ import {
 } from '@/features/vehiculos/actions/logistics-actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
-import { getLogisticsPermissions } from '@/features/vehiculos/queries/logistics-permissions'
+import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -90,8 +90,9 @@ export default async function VehicleDetailPage({
     canCreateReservation,
   } = data
 
-  // Independiente de la "perspectiva" simulada de arriba: has_permission()
-  // resuelve siempre contra el rol real del caller, sin concepto de simulación.
+  // getLogisticsPermissions() ya intersecta el rol real con la perspectiva
+  // simulada de arriba (permisos_efectivos = permisos(rol_real) ∩
+  // permisos(perspectiva)) — no hace falta repetir esa lógica acá.
   const [logistics, permissions] = await Promise.all([
     getVehicleLogisticsData(id),
     getLogisticsPermissions(),

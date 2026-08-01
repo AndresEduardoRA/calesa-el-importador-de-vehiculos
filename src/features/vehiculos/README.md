@@ -6,10 +6,11 @@ Inventario de vehículos: alta/edición (manual o **scrapeada desde Copart**),
 listado con filtros, detalle con estado de venta, pagos, reservas, seguimientos,
 vehículos de interés y vinculación a leads. Incluye además la **ficha
 logística** (documentos, gastos reales, timeline de estados) del módulo de
-logística — el resto del módulo (tablero por fase, embarques, nacionalización,
-márgenes) vive en features/páginas aparte, todavía no construidas. Provee
-además la búsqueda de vehículos (`VehicleCombobox`) y el scraper de Copart que
-consume `cotizaciones`.
+logística — el resto del módulo, transversal a varios vehículos (tablero de
+operaciones por fase, embarques, nacionalización, márgenes) vive en
+`@/features/logistica` (el tablero ya construido; el resto, todavía no).
+Provee además la búsqueda de vehículos (`VehicleCombobox`) y el scraper de
+Copart que consume `cotizaciones`.
 
 ## Estructura de carpetas
 
@@ -28,7 +29,6 @@ vehiculos/
 │   ├── vehicle-edit.ts              #   getVehicleForEdit
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
-│   ├── logistics-permissions.ts     #   getLogisticsPermissions (has_permission() → booleanos, único punto de permisos de logística)
 │   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos bloqueantes) — tab "Logística"
 │   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
 │   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
@@ -159,12 +159,18 @@ esos destinos con candado + tooltip — mismo patrón `disabledReason` de `XCell
 en `cotizaciones`. El rechazo de `change_vehicle_state()` sigue siendo la
 fuente de verdad si de todos modos se intenta.
 
-**Permisos**: `getLogisticsPermissions()` (`queries/logistics-permissions.ts`)
-resuelve 6 booleanos contra `has_permission()` en el servidor — ningún
-componente compara `role`. Es deliberadamente independiente del sistema de
-"perspectiva" (`getPerspective()`) que ya usa esta página para otras
-secciones: la fachada de permisos no tiene concepto de perspectiva simulada,
-siempre refleja el rol real.
+**Permisos**: `getLogisticsPermissions()` (movida a
+`@/features/logistica/queries/logistics-permissions` — es la pieza
+compartida entre esta ficha y el tablero de operaciones, ver README de
+`logistica`) resuelve 6 booleanos contra `has_permission()` en el
+servidor — ningún componente compara `role`. Intersecta el rol real con la
+perspectiva simulada (`getPerspective()`) que ya usa esta página para otras
+secciones: `permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva)`
+— la perspectiva solo puede restringir, nunca ampliar. Antes intersectaba
+nada (reflejaba siempre el rol real sin más), lo que dejaba los controles de
+logística habilitados para un owner en perspectiva "asesor" aunque el resto
+de la página se viera restringido; corregido en la sesión que agregó el
+tablero de operaciones.
 
 **Alcance por vehículo**: lo resuelve RLS (`can_access_vehicle_logistics()`)
 en cada tabla. `getVehicleLogisticsData`/`fetchVehicleLogisticsSummary` llaman
@@ -225,15 +231,18 @@ normal) — sin eso, ambos casos se ven idénticos.
 - Consumida por **`leads`** y **`oportunidades`** (`VehicleCombobox`) y por
   **`cotizaciones`** (`vehicle-crud`, `search`, `actions-copart`,
   `subs/vehicle-form-cards`) — dependencias de solo lectura desde ellas.
-- **Módulo de logística** (SQL en `supabase/migrations/*_logistics_*` +
-  `20260731100001-3`, diseño en `docs/logistica/00-diseno-modulo.md`):
-  `has_permission()`/`can_access_vehicle_logistics()` RPC, tablas
-  `vehicle_documents`/`vehicle_expenses`/`document_types`/
-  `expense_categories`/`vehicle_state_requirements`, bucket privado de Storage
-  `vehicle-files`. Por ahora vive dentro de `vehiculos` (solo la ficha del
-  vehículo); si el módulo crece (tablero por fase, embarques, nacionalización)
-  probablemente se separe a una feature `logistica` propia — no se anticipó
-  esa separación todavía.
+- **`@/features/logistica`**: `getLogisticsPermissions()` — se movió ahí
+  porque es la pieza compartida entre esta ficha y el tablero de
+  operaciones por fase. `vehiculos` sigue dueña de todo lo que es _por
+  vehículo_ (documentos, gastos, timeline); lo _transversal a muchos
+  vehículos_ (tablero, embarques, nacionalización, márgenes) vive en
+  `logistica` — ver su README para el criterio de corte completo. El SQL
+  del módulo (`supabase/migrations/*_logistics_*` + `20260731100001-3`,
+  diseño en `docs/logistica/00-diseno-modulo.md`) — `has_permission()`/
+  `can_access_vehicle_logistics()` RPC, tablas `vehicle_documents`/
+  `vehicle_expenses`/`document_types`/`expense_categories`/
+  `vehicle_state_requirements`, bucket privado de Storage `vehicle-files` —
+  no tiene dueño de feature: ambas lo consumen por igual.
 
 ## Puntos de extensión
 
@@ -255,9 +264,10 @@ normal) — sin eso, ambos casos se ven idénticos.
   `*.client.ts` de `queries/` (patrón `vehicle-quotes.client.ts` /
   `vehicle-follow-ups.client.ts`), no cambiar la query de la lista.
 - **Nuevo permiso de logística**: agregar la clave al `CASE` de
-  `has_permission()` (SQL, fase aparte) → agregarla a `LogisticsPermissions` en
-  `queries/logistics-permissions.ts` → usar el booleano nuevo en el componente,
-  nunca comparar `role`.
+  `has_permission()` (SQL, fase aparte) → agregarla a `ROLE_GATE` y
+  `LogisticsPermissions` en
+  `@/features/logistica/queries/logistics-permissions.ts` → usar el booleano
+  nuevo en el componente, nunca comparar `role`.
 - **Nuevo requisito documental bloqueante de un estado**: fila en
   `vehicle_state_requirements` (solo `owner`, vía Studio o una futura pantalla
   de configuración — no hay CRUD de catálogos en la UI todavía). Se refleja
