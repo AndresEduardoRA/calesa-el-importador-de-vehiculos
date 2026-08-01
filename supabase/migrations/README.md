@@ -47,6 +47,33 @@ que solo tienen sentido si algo las llama periódicamente
 frecuencia/horario es una decisión de negocio que no se puede derivar del
 código. Pendiente de decisión antes de versionar un `cron.schedule(...)`.
 
+## Deuda SQL del módulo de logística (`20260801120001`–`20260801120003`)
+
+| Migración        | Qué cambia                                                                                                                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20260801120001` | Soft-delete de `vehicle_documents` (`deleted_at`/`deleted_by`) + `change_vehicle_state()` deja de aceptar documentos borrados como evidencia de un requisito bloqueante. **El objeto de Storage ya nunca se borra.** |
+| `20260801120002` | `vehicle_states.is_logistics_phase` + backfill. Reemplaza la heurística `sort_order BETWEEN 30 AND 85` que derivaba las columnas del tablero de operaciones.                                                         |
+| `20260801120003` | Nacionalización: `customs_declarations` + `customs_declaration_vehicles` (N:M) y la clave `logistics.customs.write` en `has_permission()`.                                                                           |
+
+Tres cosas que estas migraciones dejaron aprendidas y conviene no repetir:
+
+1. **Una función `SECURITY DEFINER` no ve la RLS.** Agregar `deleted_at` a una
+   tabla y filtrarlo en la política de lectura **no** alcanza si alguna función
+   `SECURITY DEFINER` consulta esa tabla: adentro la RLS no se aplica.
+   `change_vehicle_state()` habría seguido aceptando documentos borrados como
+   evidencia, sin error visible y con la UI ya sin mostrarlos.
+2. **Un backfill en una migración se pierde si el seed trunca la tabla.**
+   `01_base.sql` hace `TRUNCATE` de `vehicle_states` y las reinserta, así que el
+   backfill de `20260801120002` —que corre antes— quedaba en el default. Todo
+   backfill sobre una tabla que algún seed trunca necesita su espejo en
+   `supabase/seed/` (acá, el bloque 6 de `03_logistica.sql`).
+3. **`has_permission()` niega en silencio las claves que no están en su `CASE`.**
+   Una política nueva que use una clave inexistente deniega a todos, incluido
+   `owner`, sin error. Al agregar una superficie con permiso propio hay que
+   agregar la clave al `CASE` (`20260801120003`) **y** a `ROLE_GATE` en
+   `src/features/logistica/queries/logistics-permissions.ts`, que espeja ese
+   `CASE` para poder intersectarlo con la perspectiva.
+
 ## Reglas
 
 1. **Nombre**: `<YYYYMMDDHHmmss>_<nombre_en_snake_case>.sql`, formato del
@@ -81,11 +108,11 @@ código. Pendiente de decisión antes de versionar un `cron.schedule(...)`.
 `supabase/seed/` — **el orden de ejecución (`supabase/config.toml`) no sigue la
 numeración de los archivos**:
 
-| Orden | Archivo            | Contenido                                                                                            |
-| ----- | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| 1     | `01_base.sql`      | Catálogo base + usuarios. **Trunca** buena parte del schema al inicio.                               |
-| 2     | `03_logistica.sql` | Espejo de `20260731090007_logistics_seed.sql` + `20260731100001_logistics_reinstate_prep_state.sql`. |
-| 3     | `02_test_data.sql` | Datos de prueba (leads, vehículos, cotizaciones).                                                    |
+| Orden | Archivo            | Contenido                                                                                                                                                                 |
+| ----- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | `01_base.sql`      | Catálogo base + usuarios. **Trunca** buena parte del schema al inicio.                                                                                                    |
+| 2     | `03_logistica.sql` | Espejo de `20260731090007_logistics_seed.sql` + `20260731100001_logistics_reinstate_prep_state.sql` + el backfill de `is_logistics_phase` de `20260801120002` (bloque 6). |
+| 3     | `02_test_data.sql` | Datos de prueba (leads, vehículos, cotizaciones).                                                                                                                         |
 
 `03_logistica.sql` va segundo porque siembra los estados logísticos granulares y
 los datos de prueba ya apuntan a dos de ellos (`vehicles.current_state_id` tiene

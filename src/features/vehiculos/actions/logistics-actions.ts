@@ -146,8 +146,8 @@ export async function deleteVehicleExpense(
     return { error: 'No autenticado' }
   }
 
-  // Soft delete, mismo patrón que vehicle_payments: vehicle_expenses tiene
-  // deleted_at (a diferencia de vehicle_documents, que no).
+  // Soft delete, mismo patrón que vehicle_payments (y que vehicle_documents
+  // desde 20260801120001, que antes era hard delete).
   const { error } = await supabase
     .from('vehicle_expenses')
     .update({ deleted_at: new Date().toISOString(), updated_by: user.id })

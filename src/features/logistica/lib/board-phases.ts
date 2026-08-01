@@ -1,50 +1,32 @@
 import type { VehicleState } from '@/types/database'
 
 /**
- * Rango de `sort_order` que define las columnas del tablero de operaciones:
- * la cadena logística propiamente dicha, sin los estados de venta.
+ * ¿Este estado es una columna del tablero de operaciones?
  *
- * No existe hoy una columna en `vehicle_states` que distinga "estado
- * logístico" de "estado de venta" — se propuso agregar algo como
- * `vehicle_states.is_logistics_phase boolean`, pero esa es una decisión de
- * negocio (qué estados entran, qué pasa cuando se crea uno nuevo) que no
- * corresponde tomar sin más: PENDIENTE DE APROBACIÓN. Mientras tanto se
- * deriva de `sort_order`, que ya es la fuente de verdad del orden del
- * negocio (ver 20260731090007_logistics_seed.sql y
- * 20260731100001_logistics_reinstate_prep_state.sql):
+ * Combina tres preguntas ortogonales, todas datos del negocio:
  *
- *   30  Subasta ganada                    (entrada al flujo, tras el remate)
- *   32–54  los 9 estados granulares nuevos (grúa, patio USA, embarque,
- *          arribo, chapería, tránsito terrestre, nacionalización, RUAT)
- *   80  En patio
- *   85  Alistamiento / preparación final  (última parada antes de venta)
+ *  · `is_logistics_phase` — ¿es una fase del proceso de importación? Columna
+ *    agregada en `20260801120002`, con backfill que reprodujo exactamente el
+ *    conjunto que el tablero mostraba con la heurística vieja.
+ *  · `is_active` — ¿sigue vigente? Un estado jubilado no puede ser destino de
+ *    ninguna transición (lo valida `change_vehicle_state()`), así que tampoco
+ *    tiene sentido como columna arrastrable. Los tres estados jubilados que
+ *    SÍ son logística (En tránsito, En aduana, Liberado de aduana) están
+ *    marcados `is_logistics_phase = true` a propósito: los filtra esta
+ *    condición, no aquella — si algún día se reactivan, vuelven al tablero
+ *    solos.
+ *  · `!is_final` — ¿queda algo por destrabar? Un estado final está cerrado,
+ *    no trabado.
  *
- * En 90 arranca la etapa comercial (Reservado, Pago parcial...), así que 85
- * es el límite superior natural. El límite inferior es 30: 10/20 son
- * pre-remate (En subasta, Pendiente de resultado), fuera del alcance de este
- * tablero.
- *
- * `is_final` se excluye aparte porque "Subasta perdida" (sort_order 35, un
- * callejón sin salida) cae dentro del rango numérico pero no es una fase
- * operativa con algo que destrabar — un vehículo en un estado final está
- * cerrado, no "trabado". `is_active` se excluye porque un estado jubilado no
- * puede ser destino de ninguna transición (ver
- * 20260731090005_logistics_state_requirements.sql) y por lo tanto tampoco
- * tiene sentido como columna arrastrable.
- *
- * PUNTO DE EXTENSIÓN: si se agrega la columna `is_logistics_phase`,
- * reemplazar `isBoardPhaseState` por un filtro directo sobre ella y borrar
- * este rango.
+ * ANTES (hasta 20260801120002) esto derivaba el conjunto de un rango de
+ * `sort_order` entre 30 y 85. Era un stand-in explícitamente provisorio:
+ * `vehicle_states` es un catálogo editable, así que el rango se rompía en
+ * silencio apenas alguien reordenara o agregara un estado desde
+ * configuración. Ya no hay heurística: agregar una fase al tablero es marcar
+ * un booleano.
  */
-export const LOGISTICS_PHASE_SORT_ORDER = { min: 30, max: 85 } as const
-
 export function isBoardPhaseState(
-  state: Pick<VehicleState, 'sort_order' | 'is_active' | 'is_final'>,
+  state: Pick<VehicleState, 'is_logistics_phase' | 'is_active' | 'is_final'>,
 ): boolean {
-  return (
-    state.is_active &&
-    !state.is_final &&
-    state.sort_order >= LOGISTICS_PHASE_SORT_ORDER.min &&
-    state.sort_order <= LOGISTICS_PHASE_SORT_ORDER.max
-  )
+  return state.is_logistics_phase && state.is_active && !state.is_final
 }

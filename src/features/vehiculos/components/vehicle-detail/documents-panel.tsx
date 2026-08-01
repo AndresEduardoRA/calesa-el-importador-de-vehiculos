@@ -141,7 +141,7 @@ export function DocumentsPanel({
                         )}
                         <button
                           type="button"
-                          onClick={() => handleDelete(d.id, d.storage_path)}
+                          onClick={() => handleDelete(d.id)}
                           disabled={deletingId === d.id}
                           className="btn btn-icon btn-icon-danger"
                           title="Eliminar"

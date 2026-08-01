@@ -16,6 +16,7 @@ const ROLE_GATE: Record<keyof LogisticsPermissions, UserRole[]> = {
   canWriteDocuments: ['admin', 'owner'],
   canWriteExpenses: ['admin', 'owner'],
   canWriteShipments: ['admin', 'owner'],
+  canWriteCustoms: ['admin', 'owner'],
   canWriteCatalog: ['admin', 'owner'],
   canReadMargin: ['admin', 'owner'],
   canConfigStates: ['owner'],
@@ -42,11 +43,12 @@ const ROLE_GATE: Record<keyof LogisticsPermissions, UserRole[]> = {
  */
 export async function getLogisticsPermissions(): Promise<LogisticsPermissions> {
   const supabase = await createClient()
-  const [document, expense, shipment, catalog, margin, stateConfig] =
+  const [document, expense, shipment, customs, catalog, margin, stateConfig] =
     await Promise.all([
       supabase.rpc('has_permission', { p_key: 'logistics.document.write' }),
       supabase.rpc('has_permission', { p_key: 'logistics.expense.write' }),
       supabase.rpc('has_permission', { p_key: 'logistics.shipment.write' }),
+      supabase.rpc('has_permission', { p_key: 'logistics.customs.write' }),
       supabase.rpc('has_permission', { p_key: 'logistics.catalog.write' }),
       supabase.rpc('has_permission', { p_key: 'logistics.margin.read' }),
       supabase.rpc('has_permission', {
@@ -58,6 +60,7 @@ export async function getLogisticsPermissions(): Promise<LogisticsPermissions> {
     canWriteDocuments: document.data === true,
     canWriteExpenses: expense.data === true,
     canWriteShipments: shipment.data === true,
+    canWriteCustoms: customs.data === true,
     canWriteCatalog: catalog.data === true,
     canReadMargin: margin.data === true,
     canConfigStates: stateConfig.data === true,

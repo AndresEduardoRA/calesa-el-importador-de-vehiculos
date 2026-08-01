@@ -345,7 +345,8 @@ export async function previewShipmentTransition(
       .from('vehicle_documents')
       .select('vehicle_id, document_type_id')
       .in('vehicle_id', vehicleIds)
-      .eq('status', 'approved'),
+      .eq('status', 'approved')
+      .is('deleted_at', null),
   ])
 
   const transitionsFrom = new Map<string, Set<string>>()

@@ -622,6 +622,129 @@ export type Database = {
           },
         ]
       }
+      customs_declaration_vehicles: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          declaration_id: string
+          id: string
+          removed_at: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          declaration_id: string
+          id?: string
+          removed_at?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          declaration_id?: string
+          id?: string
+          removed_at?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'customs_declaration_vehicles_added_by_fkey'
+            columns: ['added_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customs_declaration_vehicles_declaration_id_fkey'
+            columns: ['declaration_id']
+            isOneToOne: false
+            referencedRelation: 'customs_declarations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customs_declaration_vehicles_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customs_declaration_vehicles_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      customs_declarations: {
+        Row: {
+          accepted_at: string | null
+          aforo_channel: string | null
+          broker_company_id: string | null
+          created_at: string
+          created_by: string | null
+          customs_warehouse: string | null
+          dui_number: string | null
+          id: string
+          notes: string | null
+          tax_due_date: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          accepted_at?: string | null
+          aforo_channel?: string | null
+          broker_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          customs_warehouse?: string | null
+          dui_number?: string | null
+          id?: string
+          notes?: string | null
+          tax_due_date?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          accepted_at?: string | null
+          aforo_channel?: string | null
+          broker_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          customs_warehouse?: string | null
+          dui_number?: string | null
+          id?: string
+          notes?: string | null
+          tax_due_date?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'customs_declarations_broker_company_id_fkey'
+            columns: ['broker_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customs_declarations_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customs_declarations_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       document_types: {
         Row: {
           created_at: string
@@ -2667,6 +2790,8 @@ export type Database = {
       vehicle_documents: {
         Row: {
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           document_type_id: string
           filename: string | null
           id: string
@@ -2686,6 +2811,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           document_type_id: string
           filename?: string | null
           id?: string
@@ -2705,6 +2832,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           document_type_id?: string
           filename?: string | null
           id?: string
@@ -2723,6 +2852,13 @@ export type Database = {
           vehicle_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: 'vehicle_documents_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
           {
             foreignKeyName: 'vehicle_documents_document_type_id_fkey'
             columns: ['document_type_id']
@@ -3546,6 +3682,7 @@ export type Database = {
           is_active: boolean
           is_final: boolean
           is_initial: boolean
+          is_logistics_phase: boolean
           name: string
           sort_order: number
           updated_at: string
@@ -3562,6 +3699,7 @@ export type Database = {
           is_active?: boolean
           is_final?: boolean
           is_initial?: boolean
+          is_logistics_phase?: boolean
           name: string
           sort_order?: number
           updated_at?: string
@@ -3578,6 +3716,7 @@ export type Database = {
           is_active?: boolean
           is_final?: boolean
           is_initial?: boolean
+          is_logistics_phase?: boolean
           name?: string
           sort_order?: number
           updated_at?: string

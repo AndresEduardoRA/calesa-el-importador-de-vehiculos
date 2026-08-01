@@ -85,23 +85,35 @@ ni los estados de venta. Un tablero de 21+ columnas es inusable, y mezclar
 qué está trabado en el _proceso de importación_, que es lo que este tablero
 resuelve.
 
-No existe hoy una columna en `vehicle_states` que distinga estado logístico
-de estado de venta, así que el conjunto se **deriva de `sort_order`**
-(`lib/board-phases.ts`, `isBoardPhaseState`): rango `[30, 85]` — desde
-"Subasta ganada" (entrada al flujo tras el remate) hasta "Alistamiento /
-preparación final" (última parada antes de la etapa comercial, que arranca
-en 90 con "Reservado") — excluyendo además `is_final` (para no incluir
-"Subasta perdida", que cae en el rango numérico pero es un callejón sin
-salida, no una fase con algo que destrabar) e `is_active = false` (estados
-jubilados, que tampoco pueden ser destino de ninguna transición).
+El conjunto sale de **`vehicle_states.is_logistics_phase`** (columna agregada
+en `20260801120002`), combinada en `lib/board-phases.ts` con otras dos
+banderas **ortogonales**:
 
-**Esto es un punto de extensión pendiente de aprobación, no una decisión
-cerrada**: se propuso agregar `vehicle_states.is_logistics_phase boolean` (o
-similar) para reemplazar el rango numérico por un flag explícito y
-configurable por el negocio — no se agregó sin más porque es una decisión de
-negocio (qué entra, qué pasa con un estado nuevo) y no correspondía tomarla
-sola. Si se agrega esa columna, `isBoardPhaseState` es el único lugar a
-tocar.
+| Bandera              | Pregunta que responde                                     |
+| -------------------- | --------------------------------------------------------- |
+| `is_logistics_phase` | ¿es una fase del proceso de importación?                  |
+| `is_active`          | ¿sigue vigente? (un estado jubilado no puede ser destino) |
+| `!is_final`          | ¿queda algo por destrabar? (un estado final está cerrado) |
+
+Que sean ortogonales importa: los tres estados jubilados que **sí** son
+logística (`En tránsito`, `En aduana`, `Liberado de aduana`) están marcados
+`is_logistics_phase = true` a propósito. Los filtra `is_active`, no la
+bandera nueva — si algún día se reactivan, vuelven al tablero solos.
+Conflatir ambas cosas en un único booleano haría que reactivar un estado lo
+dejara fuera del tablero sin motivo aparente.
+
+**ANTES** (hasta `20260801120002`) el conjunto se derivaba de un rango de
+`sort_order` entre 30 y 85. Era un stand-in explícitamente provisorio y se
+rompía en silencio apenas alguien reordenara o agregara un estado desde
+configuración — que es justo lo que un catálogo editable invita a hacer. El
+backfill de la migración reprodujo exactamente las 12 columnas que la
+heurística mostraba, así que el cambio fue invisible para el usuario.
+
+**Ojo con el seed**: `01_base.sql` hace `TRUNCATE` de `vehicle_states` y las
+reinserta sin esta columna, y los seeds corren **después** de las
+migraciones. El backfill tiene su espejo obligatorio en el bloque 6 de
+`supabase/seed/03_logistica.sql`; sin él, un `supabase db reset` deja el
+tablero sin ninguna columna.
 
 ### La tarjeta
 
@@ -229,22 +241,33 @@ la RLS de `storage.objects` para `vehicle-files` no depende de la carpeta
 (solo de `bucket_id` + `has_permission('logistics.document.write')`), así
 que no hace falta fingir que el archivo es de un vehículo en particular.
 
-**⚠️ Riesgo real, no resuelto — reportado en vez de improvisado**: borrar
-cualquiera de esas N filas hoy usa `deleteVehicleDocument`
-(`vehiculos/queries/vehicle-documents.client.ts`), que es **hard delete** y
-borra también el objeto de Storage. Si dos vehículos comparten
-`storage_path` y alguien borra el documento desde CUALQUIERA de sus dos
-fichas (el botón "Eliminar" de `DocumentsPanel` ya existe y no distingue
-este caso), el archivo desaparece para el otro vehículo también. No se
-agregó ningún fix (ni un conteo de referencias antes de borrar, ni cambiar a
-soft-delete, ni subir N copias independientes en vez de compartir un
-objeto) porque implica una decisión de producto/alcance que no correspondía
-tomar sola. Opciones para una próxima sesión: (a) `vehicle_documents.deleted_at`
+**✅ RESUELTO en `20260801120001`** (era el riesgo de referencias compartidas
+que esta sección reportaba sin arreglar). El borrado de documentos pasó a ser
+**suave** y **el objeto de Storage ya nunca se borra**:
 
-- borrar el objeto de Storage solo cuando no queden filas activas
-  apuntándolo; (b) subir N copias físicas en vez de compartir una — más
-  storage, cero riesgo; (c) dejarlo como está y confiar en que nadie borra un
-  documento de embarque desde la ficha individual (frágil).
+- `vehicle_documents` tiene `deleted_at`/`deleted_by`; la política de lectura
+  filtra los borrados, igual que `vehicle_expenses`.
+- `deleteVehicleDocument` hace `UPDATE ... SET deleted_at`, no `DELETE`, y no
+  llama a `storage.remove()`.
+- `change_vehicle_state()` dejó de aceptar un documento borrado como evidencia
+  de un requisito bloqueante. Esto **no** salía gratis de la RLS: la función es
+  `SECURITY DEFINER` y adentro la RLS no se aplica, así que sin el filtro
+  explícito en su `NOT EXISTS` un documento borrado habría seguido habilitando
+  transiciones, invisible en la UI y sin error.
+
+De las tres opciones que esta sección planteaba se tomó la (a) sin su segunda
+mitad: se soft-deletea la fila **pero no se borra el objeto ni siquiera cuando
+no queda ninguna fila viva apuntándolo**. Contar referencias antes de borrar
+resolvería el bug pero deja el sistema a una condición de carrera de destruir
+un archivo compartido; no borrar nunca lo elimina como clase entera de
+problema, y Storage es barato. Limpiar huérfanos queda como tarea de
+**mantenimiento** (un job que cruce `storage.objects` contra
+`vehicle_documents`), nunca como parte del flujo de borrado del usuario.
+
+Sigue valiendo la advertencia inversa: el botón "Eliminar" de `DocumentsPanel`
+borra la fila **de ese vehículo**, no el documento del embarque. Para sacar un
+documento común de todos los vehículos hay que borrarlo en cada ficha — no hay
+acción masiva de borrado (a diferencia de la de subida).
 
 ### Cambio de fase en lote
 
@@ -284,6 +307,44 @@ el resumen de un embarque con naviera asignada ve el campo en blanco (`—`),
 mismo comportamiento ya documentado para `vehicle_expenses.contact_company_name`
 en la ficha del vehículo.
 
+## Nacionalización (solo modelo de datos, sin UI todavía)
+
+`20260801120003` agregó `customs_declarations` + `customs_declaration_vehicles`.
+**No hay queries, actions ni pantallas todavía** — eso es una fase aparte.
+
+**Qué NO vive en esas tablas, y por qué son delgadas.** Casi toda la
+nacionalización ya tenía dónde vivir: el archivo de la DUI y del MIC/DTA son
+`vehicle_documents` (ambos tipos ya sembrados, y requisitos bloqueantes del
+estado "En nacionalización"), los tributos / honorarios del despachante /
+almacenaje en recinto son `vehicle_expenses` (las tres categorías ya
+sembradas), y el avance del trámite son estados. Lo único sin hogar eran los
+datos **estructurados** de la declaración: número de DUI, canal de aforo
+(`green`/`yellow`/`red`), fecha de aceptación, **fecha límite de pago de
+tributos**, despachante y recinto aduanero. Eso —y nada más— es la tabla. En
+particular **no** se guarda ahí el monto de los tributos: sería el costo más
+grande de la etapa viviendo fuera de `vehicle_expenses`, y
+`get_vehicle_margin()` dejaría de verlo.
+
+**Cardinalidad: N:M.** Una DUI puede amparar varios vehículos (confirmado con
+el negocio). Rige el mismo principio que embarques — _la declaración es una
+superficie de operación masiva, no dueña de datos_ — así que cuando se
+construya la UI debe **reusar lo de embarques**, no duplicarlo: tributos como
+N filas de `vehicle_expenses` (prorrateadas con el mismo modal), la DUI como N
+filas de `vehicle_documents` apuntando al mismo objeto de Storage, y el avance
+como N llamadas a `change_vehicle_state()`. Un vehículo se nacionaliza una vez
+sola, así que hay un índice único parcial sobre `vehicle_id WHERE removed_at
+IS NULL`, igual que en `shipment_vehicles`.
+
+`customs_declarations.tax_due_date` es el insumo de la alerta de mayor valor
+del módulo (3 días hábiles desde la aceptación; vencerla cuesta multas y
+almacenaje) y ya tiene índice para eso. Se guarda como fecha, no se deriva de
+`accepted_at`, porque los días hábiles dependen de feriados que el sistema no
+modela.
+
+Permiso propio: **`logistics.customs.write`** (`canWriteCustoms`), no se reusa
+`logistics.shipment.write` — hoy coinciden en rol por casualidad, no por
+definición.
+
 ## Dependencias
 
 - **`@/features/vehiculos`**: `changeVehicleStatePhase` llama al mismo RPC
@@ -314,13 +375,19 @@ en la ficha del vehículo.
 
 ## Puntos de extensión
 
-- **Columnas del tablero**: ver "Qué columnas se muestran" arriba —
-  `lib/board-phases.ts` es el único lugar a tocar, hoy o cuando exista
-  `vehicle_states.is_logistics_phase`.
-- **Nuevo permiso de logística**: `CASE` de `has_permission()` (SQL, fase
-  aparte) → `ROLE_GATE` en `queries/logistics-permissions.ts` (para que la
-  intersección con perspectiva lo cubra) → `LogisticsPermissions` en
-  `types.ts` → usar el booleano nuevo, nunca comparar `role`.
+- **Agregar/quitar una fase del tablero**: marcar
+  `vehicle_states.is_logistics_phase`. Nada de código. Si el estado es nuevo,
+  acordarse del espejo en `supabase/seed/03_logistica.sql` para que sobreviva
+  a un `db reset` (ver "Ojo con el seed" arriba).
+- **Nuevo permiso de logística**: `CASE` de `has_permission()` (migración) →
+  `ROLE_GATE` en `queries/logistics-permissions.ts` (para que la intersección
+  con perspectiva lo cubra) → `LogisticsPermissions` en `types.ts` → usar el
+  booleano nuevo, nunca comparar `role`. **Los tres pasos o ninguno**: una
+  política que use una clave ausente del `CASE` deniega a todos —incluido
+  `owner`— sin ningún error visible.
+- **UI de nacionalización**: el modelo ya está (`20260801120003`); falta
+  `queries/`/`actions/`/pantalla. Reusar las piezas de embarques, no
+  duplicarlas (ver la sección de Nacionalización).
 - **Filtro nuevo del tablero** (ej. por asesor): `OperationsBoardFilters` en
   `queries/operations-board.ts` → `FilterBar` en la página.
 - **Borrado seguro de documento común de embarque**: ver el aviso de riesgo

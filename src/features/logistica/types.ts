@@ -2,6 +2,9 @@ export interface LogisticsPermissions {
   canWriteDocuments: boolean
   canWriteExpenses: boolean
   canWriteShipments: boolean
+  /** Declaraciones aduaneras (DUI). Todavía sin UI — el modelo de datos se
+   *  creó en 20260801120003 y la pantalla es una fase aparte. */
+  canWriteCustoms: boolean
   canWriteCatalog: boolean
   canReadMargin: boolean
   canConfigStates: boolean

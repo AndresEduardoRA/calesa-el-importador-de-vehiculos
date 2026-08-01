@@ -142,8 +142,13 @@ criterio que el resto de `getVehicleDetailData`.
   `cotizaciones/queries/quote-attachments.client.ts` — **no** son server
   actions: un archivo `'use server'` solo puede exportar funciones async, y
   subir a Storage vía server action duplicaría el viaje del archivo).
-  Borrado es **hard delete** (`vehicle_documents` no tiene `deleted_at`, a
-  diferencia de gastos).
+  Borrado es **suave** desde `20260801120001` (`deleted_at`/`deleted_by`,
+  igual que gastos) y **el objeto de Storage nunca se borra**: un documento
+  común de embarque tiene N filas apuntando al mismo archivo, así que
+  borrarlo lo rompería para los otros vehículos. Además, un documento
+  borrado deja de satisfacer requisitos bloqueantes en
+  `change_vehicle_state()` — la función es `SECURITY DEFINER`, así que eso
+  hubo que filtrarlo explícitamente adentro, la RLS no llega ahí.
 - **Gastos** (`vehicle-detail/expenses-panel.tsx` + `expense-form-modal.tsx`)
   — categoría, externo/interno, proveedor (solo externo), moneda, tipo de
   cambio aplicado (obligatorio si la moneda no es USD), monto en USD

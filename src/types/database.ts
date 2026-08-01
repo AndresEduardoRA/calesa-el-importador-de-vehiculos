@@ -77,6 +77,8 @@ export type ExpenseCategory = Tables<'expense_categories'>
 export type VehicleDocument = Tables<'vehicle_documents'>
 export type VehicleExpense = Tables<'vehicle_expenses'>
 export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
+export type CustomsDeclaration = Tables<'customs_declarations'>
+export type CustomsDeclarationVehicle = Tables<'customs_declaration_vehicles'>
 
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código
 export type Quote = Omit<

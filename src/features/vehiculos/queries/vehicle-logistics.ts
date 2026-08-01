@@ -106,6 +106,7 @@ export async function getVehicleLogisticsData(
         'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, created_at, document_type:document_types(name)',
       )
       .eq('vehicle_id', vehicleId)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false }),
     supabase
       .from('vehicle_expenses')

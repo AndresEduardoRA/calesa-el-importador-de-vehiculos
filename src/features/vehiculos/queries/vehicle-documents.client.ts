@@ -94,18 +94,33 @@ export async function setVehicleDocumentStatus(
   return error ? { error: error.message } : {}
 }
 
-/** Borra el objeto del bucket y su fila (hard delete: vehicle_documents no tiene deleted_at). */
+/**
+ * Borrado **suave** del documento. El objeto de Storage NO se toca, a
+ * propósito (ver 20260801120001_logistics_documents_soft_delete.sql):
+ *
+ *  · Un "documento común" de embarque se sube una vez y genera N filas
+ *    apuntando al MISMO `storage_path`. Borrar el objeto desde la ficha de un
+ *    vehículo destruiría el archivo para los otros N-1.
+ *  · Un documento aprobado que habilitó una transición es la evidencia de esa
+ *    transición; `vehicle_state_history` la sigue afirmando aunque la fila se
+ *    borre.
+ *
+ * Limpiar objetos huérfanos (los que ya no referencia ninguna fila viva) es
+ * una tarea de mantenimiento aparte, no del flujo de borrado del usuario.
+ */
 export async function deleteVehicleDocument(
   id: string,
-  storagePath: string | null,
 ): Promise<{ error?: string }> {
   const supabase = createClient()
-  if (storagePath) {
-    await supabase.storage.from(BUCKET).remove([storagePath])
-  }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   const { error } = await supabase
     .from('vehicle_documents')
-    .delete()
+    .update({
+      deleted_at: new Date().toISOString(),
+      deleted_by: user?.id ?? null,
+    })
     .eq('id', id)
   return error ? { error: error.message } : {}
 }

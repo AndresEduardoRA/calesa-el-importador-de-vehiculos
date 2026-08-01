@@ -64,12 +64,12 @@ export function useVehicleDocuments(
     afterChange()
   }
 
-  async function handleDelete(id: string, storagePath: string | null) {
+  async function handleDelete(id: string) {
     if (!(await confirm('¿Eliminar este documento?'))) {
       return
     }
     setDeletingId(id)
-    const res = await deleteVehicleDocument(id, storagePath)
+    const res = await deleteVehicleDocument(id)
     setDeletingId(null)
     if (res.error) {
       toast.error(res.error)

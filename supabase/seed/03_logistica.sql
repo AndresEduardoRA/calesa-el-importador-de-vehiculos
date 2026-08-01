@@ -154,6 +154,33 @@ BEGIN
          sort_order  = 85,
          updated_by  = v_creator
    WHERE id = 'b0000000-0000-0000-0000-000000000008';
+
+  -- 6. Marca las fases logísticas del tablero de operaciones. Espejo de la
+  -- migración 20260801120002, y OBLIGATORIO acá: `01_base.sql` hace
+  -- TRUNCATE de vehicle_states y las reinserta sin esta columna (queda en su
+  -- default, false), así que el backfill de la migración —que corre ANTES que
+  -- los seeds— se pierde en cada `supabase db reset`. Sin este bloque el
+  -- tablero arranca sin ninguna columna.
+  --
+  -- El criterio es el mismo de la migración: el rango 30-85 reproduce lo que
+  -- mostraba la heurística vieja, y los tres estados jubilados se marcan
+  -- aparte porque son logística conceptualmente aunque is_active los excluya
+  -- del tablero (ver ORTOGONALIDAD en la cabecera de 20260801120002).
+  UPDATE public.vehicle_states
+     SET is_logistics_phase = true
+   WHERE sort_order BETWEEN 30 AND 85
+     AND is_active
+     AND NOT is_final
+     AND NOT is_logistics_phase;
+
+  UPDATE public.vehicle_states
+     SET is_logistics_phase = true
+   WHERE id IN (
+     'b0000000-0000-0000-0000-000000000005',  -- En tránsito (jubilado)
+     'b0000000-0000-0000-0000-000000000006',  -- En aduana (jubilado)
+     'b0000000-0000-0000-0000-000000000007'   -- Liberado de aduana (jubilado)
+   )
+     AND NOT is_logistics_phase;
 END $$;
 
 COMMIT;

@@ -51,7 +51,8 @@ export async function fetchVehicleLogisticsSummary(
       supabase
         .from('vehicle_documents')
         .select('status')
-        .eq('vehicle_id', vehicleId),
+        .eq('vehicle_id', vehicleId)
+        .is('deleted_at', null),
     ])
 
   return {

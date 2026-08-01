@@ -40,12 +40,11 @@ function validateFile(file: File): string | null {
  * README), así que no hay que fingir que el archivo es "de" un vehículo en
  * particular — es del embarque, y varios vehículos apuntan a él.
  *
- * ⚠️ Riesgo conocido, no resuelto acá (ver README): borrar cualquiera de las
- * N filas generadas usa hoy `deleteVehicleDocument` (hard delete), que
- * también borra el objeto de Storage — rompiendo el documento para los
- * demás vehículos que lo comparten. No se expone un botón de borrado para
- * estos documentos desde la UI de embarques; el botón "Eliminar" que ya
- * existe en la ficha de cada vehículo sigue pudiendo hacerlo igual.
+ * Compartir el objeto entre N filas es seguro desde `20260801120001`:
+ * `deleteVehicleDocument` pasó a ser borrado SUAVE y ya no toca Storage, así
+ * que borrar el documento desde la ficha de un vehículo no afecta a los que
+ * comparten el archivo. Sigue sin haber borrado masivo desde acá: sacar el
+ * documento de todos los vehículos es borrarlo en cada ficha.
  */
 export async function uploadShipmentDocument({
   shipmentId,

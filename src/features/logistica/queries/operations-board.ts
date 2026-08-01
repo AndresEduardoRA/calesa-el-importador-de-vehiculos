@@ -155,12 +155,14 @@ export async function getOperationsBoardData(
       .from('vehicle_documents')
       .select('vehicle_id')
       .in('vehicle_id', vehicleIds)
-      .eq('status', 'uploaded'),
+      .eq('status', 'uploaded')
+      .is('deleted_at', null),
     supabase
       .from('vehicle_documents')
       .select('vehicle_id, document_type_id')
       .in('vehicle_id', vehicleIds)
-      .eq('status', 'approved'),
+      .eq('status', 'approved')
+      .is('deleted_at', null),
     supabase
       .from('vehicle_state_requirements')
       .select(
