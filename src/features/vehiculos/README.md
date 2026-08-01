@@ -29,7 +29,7 @@ vehiculos/
 │   ├── vehicle-edit.ts              #   getVehicleForEdit
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
-│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos bloqueantes) — tab "Logística"
+│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos+embarque activo) — tab "Logística"
 │   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
 │   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
 ├── hooks/
@@ -151,6 +151,16 @@ criterio que el resto de `getVehicleDetailData`.
   delete) solo si `canWriteExpenses`, vía `actions/logistics-actions.ts`
   (server actions normales, sin Storage de por medio). **No** muestra margen
   ni comparación contra la cotización — eso es `canReadMargin`, prompt aparte.
+  Un gasto puede venir de un prorrateo de flete de embarque (`logistica`): se
+  nota por el texto de la nota ("Prorrateo de flete del embarque..."), no hay
+  una columna que lo marque — `vehicle_expenses` no tiene forma de asociarse
+  a un embarque, a propósito (ver README de `logistica`, "Embarques").
+- **Embarque activo** — si el vehículo está consolidado en un embarque,
+  arriba del timeline aparece un link a `/logistica/embarques?open={id}`
+  (`getVehicleActiveShipment`, importada de `@/features/logistica/queries/shipments`
+  — mismo sentido de dependencia que `getLogisticsPermissions`). El query
+  param `open` hace que la página de embarques abra el drawer directo, sin
+  que haya que buscarlo en la lista.
 
 **Transiciones bloqueadas, mostradas antes del clic**: `StateChanger` recibe
 `blockedReasons` (`stateId -> "Falta: <documentos>"`, calculado en la página a
@@ -210,7 +220,10 @@ normal) — sin eso, ambos casos se ven idénticos.
 - **`lib/copart/`** — scraper aislado; `parse.ts` es el único punto a tocar si
   Copart cambia su formato.
 - **`subs/vehicle-combobox.tsx` (`VehicleCombobox`)** — buscador de vehículos
-  reutilizado por `leads` y `oportunidades` (API pública deliberada).
+  reutilizado por `leads`, `oportunidades` y ahora `logistica` (asignar
+  vehículos a un embarque, API pública deliberada). Tiene un prop opcional
+  `excludeIds` (agregado por `logistica`, aditivo) para no ofrecer vehículos
+  ya asignados a otro embarque activo.
 - **`subs/vehicle-form-cards.tsx`** — shim que re-exporta `VehicleFormCards`
   para `cotizaciones` (no mover; es contrato estable).
 
@@ -228,12 +241,16 @@ normal) — sin eso, ambos casos se ven idénticos.
   son las versiones sin URL de `FilterBar`/`PaginationBar`, para listas
   paginadas con estado local dentro de un drawer/tab).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
-- Consumida por **`leads`** y **`oportunidades`** (`VehicleCombobox`) y por
+- Consumida por **`leads`**, **`oportunidades`** y **`logistica`**
+  (`VehicleCombobox`, esta última para asignar vehículos a un embarque) y por
   **`cotizaciones`** (`vehicle-crud`, `search`, `actions-copart`,
-  `subs/vehicle-form-cards`) — dependencias de solo lectura desde ellas.
-- **`@/features/logistica`**: `getLogisticsPermissions()` — se movió ahí
-  porque es la pieza compartida entre esta ficha y el tablero de
-  operaciones por fase. `vehiculos` sigue dueña de todo lo que es _por
+  `subs/vehicle-form-cards`) — dependencias de solo lectura desde ellas
+  (salvo el prop `excludeIds` que `logistica` le agregó a `VehicleCombobox`,
+  aditivo).
+- **`@/features/logistica`**: `getLogisticsPermissions()` y
+  `getVehicleActiveShipment()` — se movió/agregó ahí porque son piezas
+  compartidas entre esta ficha, el tablero de operaciones por fase y la
+  gestión de embarques. `vehiculos` sigue dueña de todo lo que es _por
   vehículo_ (documentos, gastos, timeline); lo _transversal a muchos
   vehículos_ (tablero, embarques, nacionalización, márgenes) vive en
   `logistica` — ver su README para el criterio de corte completo. El SQL

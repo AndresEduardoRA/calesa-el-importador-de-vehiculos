@@ -1,7 +1,10 @@
 import { Lock, Truck } from 'lucide-react'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
-import { OperationsBoard } from '@/features/logistica/components'
+import {
+  LogisticaSubNav,
+  OperationsBoard,
+} from '@/features/logistica/components'
 import { getOperationsBoardData } from '@/features/logistica/queries/operations-board'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
 
@@ -26,6 +29,8 @@ export default async function LogisticaPage({
         title="Logística"
         subtitle="Vehículos agrupados por fase de importación: detectá qué está trabado."
       />
+
+      <LogisticaSubNav active="tablero" />
 
       <FilterBar
         placeholder="Buscar por lote, nombre o VIN…"

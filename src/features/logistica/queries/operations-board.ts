@@ -4,7 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { normalizeSearch } from '@/lib/utils'
 import type { VehicleState } from '@/types/database'
-import { isBoardPhaseState } from '../lib/board-phases'
+import { computeTransitionBlock } from '../lib/state-transition'
+import { getBoardPhaseStates } from './board-states'
 import type { BoardVehicle } from '../types'
 
 export interface OperationsBoardFilters {
@@ -57,13 +58,7 @@ export async function getOperationsBoardData(
   const profile = await requireProfile()
   const canDrag = profile.role === 'admin' || profile.role === 'owner'
 
-  const { data: allStates } = await supabase
-    .from('vehicle_states')
-    .select('*')
-    .order('sort_order')
-    .returns<VehicleState[]>()
-
-  const states = (allStates ?? []).filter(isBoardPhaseState)
+  const states = await getBoardPhaseStates()
   const stateIds = states.map((s) => s.id)
 
   const empty: OperationsBoardData = {
@@ -246,11 +241,11 @@ export async function getOperationsBoardData(
     requirementsByState.set(req.state_id, list)
   }
 
-  const transitionsFrom = new Map<string, string[]>()
+  const transitionsFrom = new Map<string, Set<string>>()
   for (const t of transitions) {
-    const list = transitionsFrom.get(t.from_state_id) ?? []
-    list.push(t.to_state_id)
-    transitionsFrom.set(t.from_state_id, list)
+    const set = transitionsFrom.get(t.from_state_id) ?? new Set<string>()
+    set.add(t.to_state_id)
+    transitionsFrom.set(t.from_state_id, set)
   }
 
   const vehiclesByState: Record<string, BoardVehicle[]> = {}
@@ -286,12 +281,15 @@ export async function getOperationsBoardData(
     const approvedTypes = approvedTypesByVehicle.get(v.id) ?? new Set<string>()
     const reasonsForVehicle: Record<string, string> = {}
     for (const toStateId of transitionsFrom.get(v.current_state_id) ?? []) {
-      const missing = (requirementsByState.get(toStateId) ?? []).filter(
-        (r) => !approvedTypes.has(r.document_type_id),
-      )
-      if (missing.length > 0) {
-        reasonsForVehicle[toStateId] =
-          `Falta: ${missing.map((r) => r.name).join(', ')}`
+      const reason = computeTransitionBlock({
+        fromStateId: v.current_state_id,
+        toStateId,
+        transitionsFrom,
+        requirementsByState,
+        approvedTypeIds: approvedTypes,
+      })
+      if (reason) {
+        reasonsForVehicle[toStateId] = reason
       }
     }
     if (Object.keys(reasonsForVehicle).length > 0) {

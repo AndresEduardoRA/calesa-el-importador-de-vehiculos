@@ -1,4 +1,5 @@
-import { Lock } from 'lucide-react'
+import Link from 'next/link'
+import { Lock, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import type { ActionResult } from '@/features/vehiculos/types'
 import type {
@@ -36,6 +37,7 @@ export function LogisticaTab({
   contactCompanies,
   canWriteDocuments,
   canWriteExpenses,
+  activeShipment,
   onAddExpense,
   onUpdateExpense,
   onDeleteExpense,
@@ -51,6 +53,7 @@ export function LogisticaTab({
   contactCompanies: { id: string; name: string }[]
   canWriteDocuments: boolean
   canWriteExpenses: boolean
+  activeShipment: { id: string; reference: string | null } | null
   onAddExpense: (fd: FormData) => Promise<ActionResult>
   onUpdateExpense: (expenseId: string, fd: FormData) => Promise<ActionResult>
   onDeleteExpense: (expenseId: string) => Promise<ActionResult>
@@ -67,6 +70,20 @@ export function LogisticaTab({
 
   return (
     <div className="space-y-4">
+      {activeShipment && (
+        <Link
+          href={`/logistica/embarques?open=${activeShipment.id}`}
+          className="card flex items-center gap-2 p-3 text-sm hover:border-(--color-copper)"
+        >
+          <Ship size={15} className="shrink-0 text-(--color-copper)" />
+          <span>
+            Consolidado en el embarque{' '}
+            <span className="font-medium">
+              {activeShipment.reference ?? 'sin referencia'}
+            </span>
+          </span>
+        </Link>
+      )}
       <VehicleStateHistoryCard history={history} allStates={allStates} />
       <div className="card p-5">
         <DocumentsPanel

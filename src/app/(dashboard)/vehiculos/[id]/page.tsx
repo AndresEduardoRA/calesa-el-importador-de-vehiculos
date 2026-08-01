@@ -181,6 +181,7 @@ export default async function VehicleDetailPage({
           contactCompanies={logistics.contactCompanies}
           canWriteDocuments={permissions.canWriteDocuments}
           canWriteExpenses={permissions.canWriteExpenses}
+          activeShipment={logistics.activeShipment}
           onAddExpense={addVehicleExpense.bind(null, id)}
           onUpdateExpense={updateVehicleExpense.bind(null, id)}
           onDeleteExpense={deleteVehicleExpense.bind(null, id)}

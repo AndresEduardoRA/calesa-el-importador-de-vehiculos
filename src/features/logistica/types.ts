@@ -26,3 +26,65 @@ export interface BoardVehicle {
 }
 
 export type ActionResult = { ok?: boolean; error?: string }
+
+export type ShipmentStatus = 'planned' | 'in_transit' | 'arrived' | 'closed'
+
+/** Vehículo activo consolidado en un embarque. */
+export interface ShipmentVehicleRow {
+  /** id de la fila `shipment_vehicles` (para quitarlo). */
+  shipmentVehicleId: string
+  vehicleId: string
+  lot: string
+  name: string
+  currentStateId: string | null
+  currentStateName: string | null
+}
+
+export interface ShipmentListItem {
+  id: string
+  reference: string | null
+  status: ShipmentStatus
+  carrierName: string | null
+  originPortName: string | null
+  destinationPortName: string | null
+  eta: string | null
+  vehicleCount: number
+}
+
+export interface ShipmentDetail {
+  id: string
+  reference: string | null
+  carrierCompanyId: string | null
+  originPortId: string | null
+  destinationPortId: string | null
+  status: ShipmentStatus
+  departureAt: string | null
+  eta: string | null
+  arrivedAt: string | null
+  notes: string | null
+  vehicles: ShipmentVehicleRow[]
+}
+
+/** Puertos para el form de alta/edición (solo se cargan si canWriteShipments). */
+export interface ShipmentFormCatalogs {
+  ports: { id: string; name: string }[]
+}
+
+/** Resultado del preview de un cambio de estado en lote, por vehículo. */
+export interface ShipmentTransitionPreviewRow {
+  vehicleId: string
+  lot: string
+  name: string
+  currentStateName: string | null
+  blocked: boolean
+  reason: string | null
+}
+
+/** Resultado real de aplicar el cambio de estado en lote, por vehículo. */
+export interface ShipmentTransitionResultRow {
+  vehicleId: string
+  lot: string
+  name: string
+  ok: boolean
+  error: string | null
+}

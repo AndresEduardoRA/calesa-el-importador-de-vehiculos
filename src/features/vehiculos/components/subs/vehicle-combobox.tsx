@@ -13,10 +13,15 @@ export function VehicleCombobox({
   value,
   onChange,
   placeholder = 'Sin vehículo',
+  excludeIds,
 }: {
   value: VehiclePick
   onChange: (v: VehiclePick) => void
   placeholder?: string
+  /** Ids a excluir de los resultados (ej. vehículos ya asignados a otro
+   *  embarque activo, en `logistica`). Filtro solo de UI — no reemplaza la
+   *  validación real del lado del servidor. */
+  excludeIds?: Set<string>
 }) {
   return (
     <SearchCombobox<VehicleResult, NonNullable<VehiclePick>>
@@ -25,7 +30,10 @@ export function VehicleCombobox({
       minChars={2}
       onSearch={async (query) => {
         const res = await searchVehicles(query)
-        return { items: res.vehicles, hasMore: false }
+        const items = excludeIds
+          ? res.vehicles.filter((v) => !excludeIds.has(v.id))
+          : res.vehicles
+        return { items, hasMore: false }
       }}
       toValue={(v) => ({ id: v.id, name: v.name, lot: v.lot })}
       renderItem={(v) => (

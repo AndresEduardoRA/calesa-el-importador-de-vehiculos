@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getVehicleActiveShipment } from '@/features/logistica/queries/shipments'
 import type { DocumentType, ExpenseCategory } from '@/types/database'
 
 const BUCKET = 'vehicle-files'
@@ -49,6 +50,8 @@ export interface VehicleLogisticsData {
   missingRequirementsByState: Record<string, string[]>
   /** Documentos con status = 'uploaded', esperando aprobar o rechazar. */
   pendingReviewCount: number
+  /** Embarque activo al que consolida este vehículo, si hay (ver `logistica`). */
+  activeShipment: { id: string; reference: string | null } | null
 }
 
 const EMPTY: VehicleLogisticsData = {
@@ -60,6 +63,7 @@ const EMPTY: VehicleLogisticsData = {
   contactCompanies: [],
   missingRequirementsByState: {},
   pendingReviewCount: 0,
+  activeShipment: null,
 }
 
 /**
@@ -94,6 +98,7 @@ export async function getVehicleLogisticsData(
     { data: expenseCategories },
     { data: contactCompanies },
     { data: requirements },
+    activeShipment,
   ] = await Promise.all([
     supabase
       .from('vehicle_documents')
@@ -127,6 +132,7 @@ export async function getVehicleLogisticsData(
       .from('vehicle_state_requirements')
       .select('state_id, document_type_id, document_type:document_types(name)')
       .eq('is_blocking', true),
+    getVehicleActiveShipment(vehicleId),
   ])
 
   const docsRaw = documents ?? []
@@ -213,5 +219,6 @@ export async function getVehicleLogisticsData(
     contactCompanies: contactCompanies ?? [],
     missingRequirementsByState,
     pendingReviewCount: docsRaw.filter((d) => d.status === 'uploaded').length,
+    activeShipment,
   }
 }

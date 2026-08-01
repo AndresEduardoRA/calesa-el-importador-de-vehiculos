@@ -1,1 +1,5 @@
 export { OperationsBoard } from './operations-board'
+export { ShipmentsListClient } from './shipments-list-client'
+export { ShipmentFormModal } from './shipment-form-modal'
+export { NewShipmentButton } from './new-shipment-button'
+export { LogisticaSubNav } from './sub-nav'
