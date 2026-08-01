@@ -4,8 +4,12 @@
 
 Inventario de vehículos: alta/edición (manual o **scrapeada desde Copart**),
 listado con filtros, detalle con estado de venta, pagos, reservas, seguimientos,
-vehículos de interés y vinculación a leads. Provee además la búsqueda de
-vehículos (`VehicleCombobox`) y el scraper de Copart que consume `cotizaciones`.
+vehículos de interés y vinculación a leads. Incluye además la **ficha
+logística** (documentos, gastos reales, timeline de estados) del módulo de
+logística — el resto del módulo (tablero por fase, embarques, nacionalización,
+márgenes) vive en features/páginas aparte, todavía no construidas. Provee
+además la búsqueda de vehículos (`VehicleCombobox`) y el scraper de Copart que
+consume `cotizaciones`.
 
 ## Estructura de carpetas
 
@@ -16,21 +20,28 @@ vehiculos/
 │   ├── actions.ts                   #   updateVehicle, changeVehicleState, link/unlink a lead, pagos, reservas, follow-ups (add/update), interés
 │   ├── vehicle-crud.ts              #   create/updateVehicleFromForm, fetchVehicleById, lookupVehicleByLot
 │   ├── search.ts                    #   searchVehicles (para VehicleCombobox)
-│   └── actions-copart.ts            #   scrapeVehicle/scrapeCopart*, checkLotExists; re-exporta CopartScrapedData
+│   ├── actions-copart.ts            #   scrapeVehicle/scrapeCopart*, checkLotExists; re-exporta CopartScrapedData
+│   └── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
 │   ├── vehicle-edit.ts              #   getVehicleForEdit
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
-│   └── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
+│   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
+│   ├── logistics-permissions.ts     #   getLogisticsPermissions (has_permission() → booleanos, único punto de permisos de logística)
+│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos bloqueantes) — tab "Logística"
+│   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
+│   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
+├── hooks/
+│   └── use-vehicle-documents.ts     #   subir/revisar/borrar con toast + refresh, envuelve vehicle-documents.client.ts
 ├── lib/
 │   ├── copart/                      #   scraper aislado: fetch.ts (transporte+extracción), parse.ts (JSON→schema puro), types.ts
 │   ├── vehicle-images.ts            #   fuente única de image_url..image_url_5 (IMAGE_URL_COLUMNS, vehicleImageUrls…)
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
 └── components/
     ├── vehicle-form.tsx + vehicle-form/     # form-cards, image-gallery, form-field, auction-card, advanced-section, inline-error, types
-    ├── vehicle-detail/              # 8 componentes interactivos + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete)
-    ├── vehicle-detail-sections/     # 4 cards server de solo lectura + index.ts (overview, follow-ups, quote-history, state-history) — página completa
+    ├── vehicle-detail/              # 11 componentes interactivos + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal)
+    ├── vehicle-detail-sections/     # 5 piezas server + index.ts (overview, follow-ups, quote-history, state-history, logistica-tab) — página completa
     ├── vehicle-list/                # vehicles-list-client + vehicle-card (altura fija, solo prioridad 1) + vehicle-quick-drawer/ (drawer con tabs) + lib/list-helpers + index.ts
     ├── state-changer.tsx · vehicle-image-gallery.tsx · VehicleImagesModal.tsx
     └── subs/                        # SHIMS estables (API pública): vehicle-form-cards, vehicle-combobox
@@ -44,10 +55,12 @@ en `queries/` (las 3 páginas quedaron sin ninguna query directa):
 - **`page.tsx`**: `getVehiclesListData({...})` → `vehicles-list-client.tsx`.
 - **`[id]/page.tsx` (detalle, página completa)**: `getVehicleDetailData(id)`
   (vehículo + pagos + reservas + follow-ups + interés + historial de
-  cotizaciones) → reparte a `vehicle-detail-sections/` (server, solo lectura) y
+  cotizaciones) + `getVehicleLogisticsData(id)` + `getLogisticsPermissions()`
+  en paralelo → reparte a `vehicle-detail-sections/` (server, solo lectura) y
   `vehicle-detail/` (interactivos). Sigue existiendo tal cual — no la reemplaza
   el drawer del listado (ver abajo) — y cubre secciones que el drawer no
-  duplica: reservas, pagos, vinculación a lead, historial de estado.
+  duplica: reservas, pagos, vinculación a lead, historial de estado, la ficha
+  logística completa (documentos/gastos editables).
 - **`[id]/editar/page.tsx`**: `getVehicleForEdit(id)` → `vehicle-form.tsx`.
 
 Alta/scraping: `vehicle-form.tsx` puede prellenarse scrapeando Copart
@@ -68,7 +81,7 @@ cotización, badges de reserva/estado, hora de subasta yard+Bolivia). Sin
 botones sueltos de acción — la card entera es clicable y abre
 `vehicle-quick-drawer/`.
 
-El drawer reagrupa todo lo demás en 4 tabs (`@/components/ui/detail-tabs`,
+El drawer reagrupa todo lo demás en 5 tabs (`@/components/ui/detail-tabs`,
 `DetailTabs`, genérico y compartido con `leads`):
 
 - **Resumen** (`resumen-tab.tsx`) — imagen principal, botón "Editar vehículo"
@@ -90,6 +103,14 @@ El drawer reagrupa todo lo demás en 4 tabs (`@/components/ui/detail-tabs`,
   `AddVehicleFollowUp` y el nuevo `EditVehicleFollowUpButton` (`vehicle-detail/`,
   análogo a `leads/edit-follow-up-button.tsx`; antes solo existía alta, no
   edición).
+- **Logística** (`vehicle-quick-drawer/logistica-tab.tsx`, exporta
+  `LogisticaResumenTab`) — versión **resumida y de solo lectura**:
+  `fetchVehicleLogisticsSummary` (fetch on-demand, mismo patrón que
+  Cotizaciones/Seguimientos) trae timeline (reusa `VehicleStateHistoryCard`
+  tal cual) + conteo de documentos por revisar. Sin acciones — para
+  editar documentos/gastos hay que ir a la página completa (footer). Si
+  `can_access_vehicle_logistics()` da `false` (vehículo ajeno), muestra un
+  `EmptyState` de "sin acceso" en vez de listas vacías engañosas.
 - **Fotos** (`fotos-tab.tsx`) — grilla de solo lectura + botón que abre
   `VehicleImagesModal` (reutilizado tal cual: agregar/quitar/reordenar y
   marcar principal), ahora manejado localmente en `vehicle-quick-drawer.tsx`.
@@ -97,6 +118,59 @@ El drawer reagrupa todo lo demás en 4 tabs (`@/components/ui/detail-tabs`,
 Footer del drawer: link "Ver página completa" a `/vehiculos/{id}` (la página
 con reservas/pagos/vinculación a lead/historial de estado que el drawer no
 duplica).
+
+### Tab Logística (ficha completa, `/vehiculos/{id}`)
+
+Cuarta tab de `[id]/page.tsx` (Resumen/Cotizaciones/Seguimientos/**Logística**
+— la página completa no tiene tab de Fotos, esa es solo del drawer), vía
+`logistica-tab.tsx` (`vehicle-detail-sections/`, exporta `LogisticaTab`). A
+diferencia de
+Cotizaciones/Seguimientos, **no** fetch-on-demand: documentos y gastos son
+listas acotadas por vehículo (no paginan), así que cargan en el mismo bundle
+server-side que pagos/reservas/interés (`getVehicleLogisticsData`), igual
+criterio que el resto de `getVehicleDetailData`.
+
+- **Timeline** — reusa `VehicleStateHistoryCard` **tal cual** (antes vivía fijo
+  en el sidebar; se movió acá porque su lugar natural es junto a
+  documentos/gastos, no porque cambiara su lógica).
+- **Documentos** (`vehicle-detail/documents-panel.tsx`) — tipo, estado
+  (pendiente/por revisar/aprobado/rechazado — badges con color inline, no hay
+  clases `badge-*` en `globals.css`), archivo (signed URL generada
+  server-side), fecha. Subir/aprobar/rechazar/eliminar solo si
+  `canWriteDocuments`. Mutaciones en `queries/vehicle-documents.client.ts`
+  (Storage + tabla desde el browser — mismo patrón que
+  `cotizaciones/queries/quote-attachments.client.ts` — **no** son server
+  actions: un archivo `'use server'` solo puede exportar funciones async, y
+  subir a Storage vía server action duplicaría el viaje del archivo).
+  Borrado es **hard delete** (`vehicle_documents` no tiene `deleted_at`, a
+  diferencia de gastos).
+- **Gastos** (`vehicle-detail/expenses-panel.tsx` + `expense-form-modal.tsx`)
+  — categoría, externo/interno, proveedor (solo externo), moneda, tipo de
+  cambio aplicado (obligatorio si la moneda no es USD), monto en USD
+  (`amount_usd`, columna generada en la BD). Crear/editar/eliminar (soft
+  delete) solo si `canWriteExpenses`, vía `actions/logistics-actions.ts`
+  (server actions normales, sin Storage de por medio). **No** muestra margen
+  ni comparación contra la cotización — eso es `canReadMargin`, prompt aparte.
+
+**Transiciones bloqueadas, mostradas antes del clic**: `StateChanger` recibe
+`blockedReasons` (`stateId -> "Falta: <documentos>"`, calculado en la página a
+partir de `missingRequirementsByState` de `getVehicleLogisticsData`) y atenúa
+esos destinos con candado + tooltip — mismo patrón `disabledReason` de `XCell`
+en `cotizaciones`. El rechazo de `change_vehicle_state()` sigue siendo la
+fuente de verdad si de todos modos se intenta.
+
+**Permisos**: `getLogisticsPermissions()` (`queries/logistics-permissions.ts`)
+resuelve 6 booleanos contra `has_permission()` en el servidor — ningún
+componente compara `role`. Es deliberadamente independiente del sistema de
+"perspectiva" (`getPerspective()`) que ya usa esta página para otras
+secciones: la fachada de permisos no tiene concepto de perspectiva simulada,
+siempre refleja el rol real.
+
+**Alcance por vehículo**: lo resuelve RLS (`can_access_vehicle_logistics()`)
+en cada tabla. `getVehicleLogisticsData`/`fetchVehicleLogisticsSummary` llaman
+esa función explícitamente primero para poder distinguir "sin acceso"
+(`EmptyState` con candado) de "sin documentos/gastos todavía" (lista vacía
+normal) — sin eso, ambos casos se ven idénticos.
 
 ## Componentes/hooks principales
 
@@ -120,10 +194,13 @@ duplica).
   del estado: modal de edición, modal de fotos) + un archivo por tab
   (`resumen-tab`, `cotizaciones-tab`, `seguimientos-tab`, `fotos-tab`,
   `edit-vehicle-modal`) + `index.ts` (barrel).
-- **`vehicle-detail/`** — 8 paneles interactivos (pagos, reservas, interés,
-  alta/edición de follow-up, vinculación a lead, cambio de estado, borrado).
-- **`vehicle-detail-sections/`** — 4 cards server de solo lectura, de la
-  página completa `/vehiculos/{id}`.
+- **`vehicle-detail/`** — 11 paneles interactivos (pagos, reservas, interés,
+  alta/edición de follow-up, vinculación a lead, cambio de estado, borrado,
+  documentos, gastos).
+- **`vehicle-detail-sections/`** — 5 piezas de la página completa
+  `/vehiculos/{id}` (overview/follow-ups/quote-history/state-history son
+  cards server de solo lectura; `logistica-tab.tsx` combina timeline +
+  paneles interactivos, como Cotizaciones/Seguimientos).
 - **`lib/copart/`** — scraper aislado; `parse.ts` es el único punto a tocar si
   Copart cambia su formato.
 - **`subs/vehicle-combobox.tsx` (`VehicleCombobox`)** — buscador de vehículos
@@ -148,6 +225,15 @@ duplica).
 - Consumida por **`leads`** y **`oportunidades`** (`VehicleCombobox`) y por
   **`cotizaciones`** (`vehicle-crud`, `search`, `actions-copart`,
   `subs/vehicle-form-cards`) — dependencias de solo lectura desde ellas.
+- **Módulo de logística** (SQL en `supabase/migrations/*_logistics_*` +
+  `20260731100001-3`, diseño en `docs/logistica/00-diseno-modulo.md`):
+  `has_permission()`/`can_access_vehicle_logistics()` RPC, tablas
+  `vehicle_documents`/`vehicle_expenses`/`document_types`/
+  `expense_categories`/`vehicle_state_requirements`, bucket privado de Storage
+  `vehicle-files`. Por ahora vive dentro de `vehiculos` (solo la ficha del
+  vehículo); si el módulo crece (tablero por fase, embarques, nacionalización)
+  probablemente se separe a una feature `logistica` propia — no se anticipó
+  esa separación todavía.
 
 ## Puntos de extensión
 
@@ -168,3 +254,16 @@ duplica).
   `getVehiclesListData` (tope 3 por vehículo), fetch on-demand en un
   `*.client.ts` de `queries/` (patrón `vehicle-quotes.client.ts` /
   `vehicle-follow-ups.client.ts`), no cambiar la query de la lista.
+- **Nuevo permiso de logística**: agregar la clave al `CASE` de
+  `has_permission()` (SQL, fase aparte) → agregarla a `LogisticsPermissions` en
+  `queries/logistics-permissions.ts` → usar el booleano nuevo en el componente,
+  nunca comparar `role`.
+- **Nuevo requisito documental bloqueante de un estado**: fila en
+  `vehicle_state_requirements` (solo `owner`, vía Studio o una futura pantalla
+  de configuración — no hay CRUD de catálogos en la UI todavía). Se refleja
+  solo con eso: `getVehicleLogisticsData` y `change_vehicle_state()` ya lo
+  leen dinámicamente.
+- **Nuevo tipo de documento / categoría de gasto**: fila en `document_types` /
+  `expense_categories` (mismo caso, sin UI de catálogo todavía — administrar
+  por seed o Studio). Aparece solo en los selects de `DocumentsPanel`/
+  `ExpenseFormModal`, que ya leen el catálogo activo completo.

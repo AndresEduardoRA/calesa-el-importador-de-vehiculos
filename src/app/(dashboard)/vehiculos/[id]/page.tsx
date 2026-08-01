@@ -8,6 +8,7 @@ import {
   CalendarCheck,
   Wallet,
   Settings2,
+  Truck,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
@@ -31,7 +32,7 @@ import {
   VehicleAuctionSummaryCard,
   CotizacionesTab,
   SeguimientosTab,
-  VehicleStateHistoryCard,
+  LogisticaTab,
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import {
   changeVehicleState,
@@ -47,7 +48,14 @@ import {
   notifyReservationWin,
   setPaymentRefund,
 } from '@/features/vehiculos/actions/actions'
+import {
+  addVehicleExpense,
+  updateVehicleExpense,
+  deleteVehicleExpense,
+} from '@/features/vehiculos/actions/logistics-actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
+import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
+import { getLogisticsPermissions } from '@/features/vehiculos/queries/logistics-permissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,6 +89,21 @@ export default async function VehicleDetailPage({
     exchangeMode,
     canCreateReservation,
   } = data
+
+  // Independiente de la "perspectiva" simulada de arriba: has_permission()
+  // resuelve siempre contra el rol real del caller, sin concepto de simulación.
+  const [logistics, permissions] = await Promise.all([
+    getVehicleLogisticsData(id),
+    getLogisticsPermissions(),
+  ])
+
+  const blockedReasons: Record<string, string> = {}
+  for (const t of targets) {
+    const missing = logistics.missingRequirementsByState[t.id]
+    if (missing?.length) {
+      blockedReasons[t.id] = `Falta: ${missing.join(', ')}`
+    }
+  }
 
   const canManageDelete =
     isOwner || role === 'admin' || profile.id === vehicle.created_by
@@ -137,6 +160,32 @@ export default async function VehicleDetailPage({
       icon: <MessageSquare size={15} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
+    {
+      key: 'logistica',
+      label: 'Logística',
+      icon: <Truck size={15} />,
+      ...(logistics.pendingReviewCount > 0
+        ? { count: logistics.pendingReviewCount }
+        : {}),
+      content: (
+        <LogisticaTab
+          vehicleId={vehicle.id}
+          hasAccess={logistics.hasAccess}
+          history={history}
+          allStates={allStates}
+          documents={logistics.documents}
+          documentTypes={logistics.documentTypes}
+          expenses={logistics.expenses}
+          expenseCategories={logistics.expenseCategories}
+          contactCompanies={logistics.contactCompanies}
+          canWriteDocuments={permissions.canWriteDocuments}
+          canWriteExpenses={permissions.canWriteExpenses}
+          onAddExpense={addVehicleExpense.bind(null, id)}
+          onUpdateExpense={updateVehicleExpense.bind(null, id)}
+          onDeleteExpense={deleteVehicleExpense.bind(null, id)}
+        />
+      ),
+    },
   ]
 
   return (
@@ -159,6 +208,7 @@ export default async function VehicleDetailPage({
             <StateChanger
               current={currentState}
               targets={targets}
+              blockedReasons={blockedReasons}
               onChange={changeVehicleState.bind(null, id)}
             />
             <EditVehicleButton vehicle={vehicle} />
@@ -249,8 +299,6 @@ export default async function VehicleDetailPage({
               <DeleteVehicleButton onDelete={deleteVehicle.bind(null, id)} />
             </AccordionSection>
           )}
-
-          <VehicleStateHistoryCard history={history} allStates={allStates} />
         </div>
       </div>
     </div>

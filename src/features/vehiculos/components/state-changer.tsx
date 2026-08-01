@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, ArrowRightLeft } from 'lucide-react'
+import { Loader2, ArrowRightLeft, Lock } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { contrastText } from '@/lib/utils'
@@ -12,10 +12,21 @@ import type { VehicleState } from '@/types/database'
 export function StateChanger({
   current,
   targets,
+  blockedReasons,
   onChange,
 }: {
   current: VehicleState | null
   targets: VehicleState[]
+  /**
+   * stateId -> motivo por el que esa transición se rechazaría en el servidor
+   * (documentos obligatorios faltantes). Con esto presente, el estado se
+   * muestra atenuado con candado y tooltip en vez de dejar que el usuario lo
+   * descubra recién al hacer clic — mismo patrón `disabledReason` de `XCell`
+   * en el cotizador. El rechazo del servidor sigue siendo la fuente de verdad:
+   * si de todos modos se intenta (o el motivo quedó desactualizado), el error
+   * de `change_vehicle_state()` se muestra igual.
+   */
+  blockedReasons?: Record<string, string>
   onChange: (
     toStateId: string,
     note: string | null,
@@ -68,31 +79,46 @@ export function StateChanger({
           <p className="px-2 py-1 text-xs text-(--color-ink-faint)">
             Transiciones disponibles:
           </p>
-          {targets.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => pick(t)}
-              disabled={pending !== null}
-              className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-(--color-surface-2)"
-            >
-              <span className="flex items-center gap-2">
-                <span
-                  className="badge border-transparent"
-                  style={{ background: t.color, color: contrastText(t.color) }}
-                >
-                  {t.name}
-                </span>
-                {t.is_final && (
-                  <span className="text-xs text-(--color-ink-faint)">
-                    final
+          {targets.map((t) => {
+            const reason = blockedReasons?.[t.id]
+            const blocked = reason != null
+            return (
+              <button
+                key={t.id}
+                onClick={() => !blocked && pick(t)}
+                disabled={pending !== null || blocked}
+                title={blocked ? reason : undefined}
+                className={`flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm ${
+                  blocked
+                    ? 'cursor-not-allowed opacity-45 grayscale-[0.4]'
+                    : 'hover:bg-(--color-surface-2)'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    className="badge border-transparent"
+                    style={{
+                      background: t.color,
+                      color: contrastText(t.color),
+                    }}
+                  >
+                    {t.name}
                   </span>
+                  {t.is_final && (
+                    <span className="text-xs text-(--color-ink-faint)">
+                      final
+                    </span>
+                  )}
+                  {blocked && (
+                    <Lock size={11} className="text-(--color-ink-faint)" />
+                  )}
+                </span>
+                {pending === t.id && (
+                  <Loader2 size={14} className="animate-spin" />
                 )}
-              </span>
-              {pending === t.id && (
-                <Loader2 size={14} className="animate-spin" />
-              )}
-            </button>
-          ))}
+              </button>
+            )
+          })}
           {error && <p className="px-2 text-xs text-(--color-rust)">{error}</p>}
         </div>
       </Modal>

@@ -71,6 +71,13 @@ export type TaxIceBracket = Tables<'tax_ice_brackets'>
 export type TransportRoute = Tables<'transport_routes'>
 export type TransportRate = Tables<'transport_rates'>
 
+// ── Logística ───────────────────────────────────────────────────────────────
+export type DocumentType = Tables<'document_types'>
+export type ExpenseCategory = Tables<'expense_categories'>
+export type VehicleDocument = Tables<'vehicle_documents'>
+export type VehicleExpense = Tables<'vehicle_expenses'>
+export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
+
 // Quote: constants_snapshot y china_snapshot se usan como Record en el código
 export type Quote = Omit<
   Tables<'quotes'>,

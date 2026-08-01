@@ -88,9 +88,13 @@ export async function getVehicleDetailData(
   } else {
     targets = allStates.filter((st) => st.is_initial)
   }
-  // Only show states this role may move to.
+  // Solo estados activos (los jubilados por la granularidad logística siguen
+  // referenciados por transiciones viejas que no se borraron, pero
+  // change_vehicle_state() ya los rechaza como destino) y este rol puede mover.
   targets = targets.filter(
-    (st) => st.allowed_roles.length === 0 || st.allowed_roles.includes(role),
+    (st) =>
+      st.is_active &&
+      (st.allowed_roles.length === 0 || st.allowed_roles.includes(role)),
   )
 
   // Accessible leads (for linking).

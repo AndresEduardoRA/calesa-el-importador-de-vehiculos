@@ -255,6 +255,14 @@
     background: var(--color-rust-soft);
   }
 
+  .btn-icon-success {
+    color: var(--color-pine);
+  }
+
+  .btn-icon-success:hover {
+    background: var(--color-pine-soft);
+  }
+
   .input,
   .select,
   .textarea {

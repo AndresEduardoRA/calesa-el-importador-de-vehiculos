@@ -1,0 +1,209 @@
+'use client'
+
+import { useRef, useState } from 'react'
+import { Loader2, FileText, Upload, Check, X, Trash2 } from 'lucide-react'
+import { Field } from '@/components/ui/ui'
+import { fmtDate } from '@/lib/utils'
+import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
+import type { VehicleDocumentRow } from '@/features/vehiculos/queries/vehicle-logistics'
+import type { DocumentType } from '@/types/database'
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendiente',
+  uploaded: 'Por revisar',
+  approved: 'Aprobado',
+  rejected: 'Rechazado',
+}
+// No hay clases badge-* de color en globals.css (solo .badge, gris neutro):
+// mismo criterio que StatePill, color inline sobre las custom properties.
+const STATUS_STYLE: Record<string, React.CSSProperties> = {
+  uploaded: {
+    color: 'var(--color-copper-dark)',
+    background: 'var(--color-copper-soft)',
+    borderColor: 'transparent',
+  },
+  approved: {
+    color: 'var(--color-pine)',
+    background: 'var(--color-pine-soft)',
+    borderColor: 'transparent',
+  },
+  rejected: {
+    color: 'var(--color-rust)',
+    background: 'var(--color-rust-soft)',
+    borderColor: 'transparent',
+  },
+}
+
+export function DocumentsPanel({
+  vehicleId,
+  documents,
+  documentTypes,
+  canWrite,
+}: {
+  vehicleId: string
+  documents: VehicleDocumentRow[]
+  documentTypes: DocumentType[]
+  canWrite: boolean
+}) {
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [documentTypeId, setDocumentTypeId] = useState(
+    documentTypes[0]?.id ?? '',
+  )
+  const {
+    uploading,
+    reviewingId,
+    deletingId,
+    handleUpload,
+    handleReview,
+    handleDelete,
+    dialog,
+  } = useVehicleDocuments(vehicleId)
+
+  return (
+    <div className="space-y-4">
+      {dialog}
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <FileText size={16} className="text-(--color-copper)" /> Documentos
+        </h2>
+      </div>
+
+      {documents.length === 0 ? (
+        <p className="text-sm text-(--color-ink-faint)">
+          Sin documentos cargados.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-(--color-line) text-left text-xs text-(--color-ink-faint)">
+                <th className="py-2 pr-3 font-medium">Tipo</th>
+                <th className="py-2 pr-3 font-medium">Estado</th>
+                <th className="py-2 pr-3 font-medium">Archivo</th>
+                <th className="py-2 pr-3 font-medium">Cargado</th>
+                {canWrite && <th className="py-2 text-right font-medium" />}
+              </tr>
+            </thead>
+            <tbody>
+              {documents.map((d) => (
+                <tr key={d.id} className="border-b border-(--color-line)/60">
+                  <td className="py-2 pr-3">{d.document_type_name}</td>
+                  <td className="py-2 pr-3">
+                    <span className="badge" style={STATUS_STYLE[d.status]}>
+                      {STATUS_LABEL[d.status] ?? d.status}
+                    </span>
+                  </td>
+                  <td className="py-2 pr-3">
+                    {d.signedUrl ? (
+                      <a
+                        href={d.signedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="truncate text-(--color-copper) hover:underline"
+                      >
+                        {d.filename ?? 'Ver archivo'}
+                      </a>
+                    ) : (
+                      <span className="text-(--color-ink-faint)">—</span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3 text-(--color-ink-soft)">
+                    {fmtDate(d.created_at)}
+                  </td>
+                  {canWrite && (
+                    <td className="py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        {d.status === 'uploaded' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleReview(d.id, 'approved')}
+                              disabled={reviewingId === d.id}
+                              className="btn btn-icon btn-icon-success"
+                              title="Aprobar"
+                            >
+                              {reviewingId === d.id ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Check size={13} />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReview(d.id, 'rejected')}
+                              disabled={reviewingId === d.id}
+                              className="btn btn-icon btn-icon-danger"
+                              title="Rechazar"
+                            >
+                              <X size={13} />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(d.id, d.storage_path)}
+                          disabled={deletingId === d.id}
+                          className="btn btn-icon btn-icon-danger"
+                          title="Eliminar"
+                        >
+                          {deletingId === d.id ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={13} />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {canWrite && documentTypes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-(--color-line) pt-3">
+          <Field label="Tipo de documento">
+            <select
+              value={documentTypeId}
+              onChange={(e) => setDocumentTypeId(e.target.value)}
+              className="select w-auto text-sm"
+            >
+              {documentTypes.map((dt) => (
+                <option key={dt.id} value={dt.id}>
+                  {dt.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file && documentTypeId) {
+                void handleUpload(documentTypeId, file).then(() => {
+                  if (fileRef.current) {
+                    fileRef.current.value = ''
+                  }
+                })
+              }
+            }}
+            disabled={uploading}
+            className="text-sm"
+          />
+          {uploading ? (
+            <Loader2
+              size={14}
+              className="animate-spin text-(--color-ink-faint)"
+            />
+          ) : (
+            <Upload size={14} className="text-(--color-ink-faint)" />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

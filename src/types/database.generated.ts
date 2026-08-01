@@ -622,6 +622,57 @@ export type Database = {
           },
         ]
       }
+      document_types: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'document_types_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'document_types_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       event_recipients: {
         Row: {
           advisor_id: string
@@ -714,6 +765,57 @@ export type Database = {
           },
           {
             foreignKeyName: 'events_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      expense_categories: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'expense_categories_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'expense_categories_updated_by_fkey'
             columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
@@ -2207,6 +2309,149 @@ export type Database = {
           },
         ]
       }
+      shipment_vehicles: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          id: string
+          removed_at: string | null
+          shipment_id: string
+          vehicle_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          id?: string
+          removed_at?: string | null
+          shipment_id: string
+          vehicle_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          id?: string
+          removed_at?: string | null
+          shipment_id?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'shipment_vehicles_added_by_fkey'
+            columns: ['added_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipment_vehicles_shipment_id_fkey'
+            columns: ['shipment_id']
+            isOneToOne: false
+            referencedRelation: 'shipments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipment_vehicles_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipment_vehicles_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      shipments: {
+        Row: {
+          arrived_at: string | null
+          carrier_company_id: string | null
+          created_at: string
+          created_by: string | null
+          departure_at: string | null
+          destination_port_id: string | null
+          eta: string | null
+          id: string
+          notes: string | null
+          origin_port_id: string | null
+          reference: string | null
+          status: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          arrived_at?: string | null
+          carrier_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          departure_at?: string | null
+          destination_port_id?: string | null
+          eta?: string | null
+          id?: string
+          notes?: string | null
+          origin_port_id?: string | null
+          reference?: string | null
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          arrived_at?: string | null
+          carrier_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          departure_at?: string | null
+          destination_port_id?: string | null
+          eta?: string | null
+          id?: string
+          notes?: string | null
+          origin_port_id?: string | null
+          reference?: string | null
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'shipments_carrier_company_id_fkey'
+            columns: ['carrier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipments_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipments_destination_port_id_fkey'
+            columns: ['destination_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipments_origin_port_id_fkey'
+            columns: ['origin_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipments_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       tax_ice_brackets: {
         Row: {
           created_at: string
@@ -2415,6 +2660,208 @@ export type Database = {
             columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      vehicle_documents: {
+        Row: {
+          created_at: string
+          document_type_id: string
+          filename: string | null
+          id: string
+          issued_at: string | null
+          mime_type: string | null
+          notes: string | null
+          received_at: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          size_bytes: number | null
+          status: string
+          storage_path: string | null
+          updated_at: string
+          uploaded_by: string | null
+          url: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          created_at?: string
+          document_type_id: string
+          filename?: string | null
+          id?: string
+          issued_at?: string | null
+          mime_type?: string | null
+          notes?: string | null
+          received_at?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+          url?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          created_at?: string
+          document_type_id?: string
+          filename?: string | null
+          id?: string
+          issued_at?: string | null
+          mime_type?: string | null
+          notes?: string | null
+          received_at?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size_bytes?: number | null
+          status?: string
+          storage_path?: string | null
+          updated_at?: string
+          uploaded_by?: string | null
+          url?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_documents_document_type_id_fkey'
+            columns: ['document_type_id']
+            isOneToOne: false
+            referencedRelation: 'document_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_documents_reviewed_by_fkey'
+            columns: ['reviewed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_documents_uploaded_by_fkey'
+            columns: ['uploaded_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_documents_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_documents_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      vehicle_expenses: {
+        Row: {
+          amount: number
+          amount_usd: number | null
+          contact_company_id: string | null
+          created_at: string
+          created_by: string | null
+          currency: string
+          deleted_at: string | null
+          exchange_rate_applied: number | null
+          expense_category_id: string
+          expense_date: string
+          id: string
+          kind: string
+          notes: string | null
+          receipt_storage_path: string | null
+          receipt_url: string | null
+          updated_at: string
+          updated_by: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          amount: number
+          amount_usd?: number | null
+          contact_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          currency: string
+          deleted_at?: string | null
+          exchange_rate_applied?: number | null
+          expense_category_id: string
+          expense_date?: string
+          id?: string
+          kind: string
+          notes?: string | null
+          receipt_storage_path?: string | null
+          receipt_url?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          amount?: number
+          amount_usd?: number | null
+          contact_company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          deleted_at?: string | null
+          exchange_rate_applied?: number | null
+          expense_category_id?: string
+          expense_date?: string
+          id?: string
+          kind?: string
+          notes?: string | null
+          receipt_storage_path?: string | null
+          receipt_url?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_expenses_contact_company_id_fkey'
+            columns: ['contact_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_expenses_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_expenses_expense_category_id_fkey'
+            columns: ['expense_category_id']
+            isOneToOne: false
+            referencedRelation: 'expense_categories'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_expenses_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_expenses_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_expenses_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
         ]
@@ -2986,6 +3433,58 @@ export type Database = {
           },
         ]
       }
+      vehicle_state_requirements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          document_type_id: string
+          id: string
+          is_blocking: boolean
+          notes: string | null
+          state_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          document_type_id: string
+          id?: string
+          is_blocking?: boolean
+          notes?: string | null
+          state_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          document_type_id?: string
+          id?: string
+          is_blocking?: boolean
+          notes?: string | null
+          state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_state_requirements_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_requirements_document_type_id_fkey'
+            columns: ['document_type_id']
+            isOneToOne: false
+            referencedRelation: 'document_types'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_requirements_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       vehicle_state_transitions: {
         Row: {
           allowed_roles: Database['public']['Enums']['user_role'][] | null
@@ -3044,6 +3543,7 @@ export type Database = {
           description: string | null
           icon: string | null
           id: string
+          is_active: boolean
           is_final: boolean
           is_initial: boolean
           name: string
@@ -3059,6 +3559,7 @@ export type Database = {
           description?: string | null
           icon?: string | null
           id?: string
+          is_active?: boolean
           is_final?: boolean
           is_initial?: boolean
           name: string
@@ -3074,6 +3575,7 @@ export type Database = {
           description?: string | null
           icon?: string | null
           id?: string
+          is_active?: boolean
           is_final?: boolean
           is_initial?: boolean
           name?: string
@@ -3455,6 +3957,10 @@ export type Database = {
         Returns: boolean
       }
       can_access_lead: { Args: { p_lead_id: string }; Returns: boolean }
+      can_access_vehicle_logistics: {
+        Args: { p_vehicle_id: string }
+        Returns: boolean
+      }
       change_opportunity_stage: {
         Args: {
           p_note?: string
@@ -3526,6 +4032,8 @@ export type Database = {
       get_owner_id: { Args: never; Returns: string }
       get_registration_open: { Args: never; Returns: boolean }
       get_vehicle_estimate: { Args: { p_vehicle_id: string }; Returns: Json }
+      get_vehicle_margin: { Args: { p_vehicle_id: string }; Returns: Json }
+      has_permission: { Args: { p_key: string }; Returns: boolean }
       is_event_creator: { Args: { p_event_id: string }; Returns: boolean }
       is_event_recipient: { Args: { p_event_id: string }; Returns: boolean }
       is_lead_owner: { Args: { p_lead_id: string }; Returns: boolean }
