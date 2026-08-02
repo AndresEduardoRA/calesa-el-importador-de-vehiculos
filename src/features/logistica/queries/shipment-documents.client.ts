@@ -1,50 +1,12 @@
-import { createClient } from '@/lib/supabase/client'
-
-const BUCKET = 'vehicle-files'
-
-// Mismos límites que el bucket (supabase/migrations/20260731100003_logistics_storage_bucket.sql).
-// Duplicado de vehiculos/queries/vehicle-documents.client.ts a propósito: son
-// dos features distintas y logistica ya depende de vehiculos en cero cosas —
-// crear esa dependencia solo por esta constante invertiría el sentido de la
-// dependencia real (vehiculos → logistica, para los permisos).
-const MAX_FILE_BYTES = 20 * 1024 * 1024
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-])
-
-function validateFile(file: File): string | null {
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
-    return 'Formato no admitido. Usa PDF, JPG, PNG, WEBP o HEIC.'
-  }
-  if (file.size > MAX_FILE_BYTES) {
-    return 'El archivo supera los 20MB.'
-  }
-  return null
-}
+import { uploadCommonDocument } from './common-document-upload.client'
 
 /**
- * Sube un documento UNA VEZ y registra una fila de `vehicle_documents` por
- * cada vehículo del embarque, todas apuntando al mismo objeto de Storage
- * (ej. el Bill of Lading, común a todo el contenedor). Mismo flujo que
- * `vehicle-documents.client.ts` (Storage + tabla desde el browser), pero con
- * un insert de N filas en vez de una.
- *
- * Ruta propia `shipments/{shipmentId}/...` en vez de `{vehicleId}/...`: la
- * RLS de `storage.objects` para este bucket no depende de la carpeta (solo
- * de `bucket_id` + `has_permission('logistics.document.write')`, ver
- * README), así que no hay que fingir que el archivo es "de" un vehículo en
- * particular — es del embarque, y varios vehículos apuntan a él.
- *
- * Compartir el objeto entre N filas es seguro desde `20260801120001`:
- * `deleteVehicleDocument` pasó a ser borrado SUAVE y ya no toca Storage, así
- * que borrar el documento desde la ficha de un vehículo no afecta a los que
- * comparten el archivo. Sigue sin haber borrado masivo desde acá: sacar el
- * documento de todos los vehículos es borrarlo en cada ficha.
+ * Sube un documento común (ej. el Bill of Lading) una sola vez y crea una
+ * fila de `vehicle_documents` por cada vehículo activo del embarque, todas
+ * apuntando al mismo objeto de Storage. Envoltorio delgado de
+ * `uploadCommonDocument` (compartida con `customs-documents.client.ts`): acá
+ * solo vive el prefijo de ruta propio de embarques y el mensaje de error
+ * cuando no hay vehículos.
  */
 export async function uploadShipmentDocument({
   shipmentId,
@@ -57,45 +19,13 @@ export async function uploadShipmentDocument({
   documentTypeId: string
   file: File
 }): Promise<{ error?: string }> {
-  const invalid = validateFile(file)
-  if (invalid) {
-    return { error: invalid }
-  }
   if (vehicleIds.length === 0) {
     return { error: 'El embarque no tiene vehículos activos.' }
   }
-
-  const supabase = createClient()
-  const path = `shipments/${shipmentId}/${Date.now()}-${file.name}`
-  const { error: upErr } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, file, {
-      upsert: false,
-      ...(file.type ? { contentType: file.type } : {}),
-    })
-  if (upErr) {
-    return { error: upErr.message }
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  const { error: insErr } = await supabase.from('vehicle_documents').insert(
-    vehicleIds.map((vehicleId) => ({
-      vehicle_id: vehicleId,
-      document_type_id: documentTypeId,
-      status: 'uploaded' as const,
-      storage_path: path,
-      filename: file.name,
-      mime_type: file.type || null,
-      size_bytes: file.size,
-      uploaded_by: user?.id ?? null,
-    })),
-  )
-  if (insErr) {
-    // El archivo ya subió pero ninguna fila se creó (p. ej. RLS) — no dejarlo huérfano.
-    await supabase.storage.from(BUCKET).remove([path])
-    return { error: insErr.message }
-  }
-  return {}
+  return uploadCommonDocument({
+    pathPrefix: `shipments/${shipmentId}`,
+    vehicleIds,
+    documentTypeId,
+    file,
+  })
 }

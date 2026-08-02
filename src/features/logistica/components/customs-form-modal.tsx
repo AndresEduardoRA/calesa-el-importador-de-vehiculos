@@ -1,0 +1,154 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Field } from '@/components/ui/ui'
+import { Modal } from '@/components/ui/modal'
+import type { ActionResult, CustomsDeclarationDetail } from '../types'
+
+const AFORO_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: 'Todavía sin asignar' },
+  { value: 'green', label: 'Verde — levante directo' },
+  { value: 'yellow', label: 'Amarillo — revisión documental' },
+  { value: 'red', label: 'Rojo — reconocimiento físico' },
+]
+
+/** Alta/edición de una declaración aduanera. Mismo patrón que ShipmentFormModal. */
+export function CustomsDeclarationFormModal({
+  open,
+  onClose,
+  declaration,
+  brokers,
+  action,
+}: {
+  open: boolean
+  onClose: () => void
+  /** Si viene, el modal edita esta declaración; si no, crea una nueva. */
+  declaration?: CustomsDeclarationDetail | null
+  brokers: { id: string; name: string }[]
+  action: (fd: FormData) => Promise<ActionResult>
+}) {
+  const router = useRouter()
+  const [saving, setSaving] = useState(false)
+
+  async function submit(fd: FormData) {
+    setSaving(true)
+    const res = await action(fd)
+    setSaving(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success(
+      declaration ? 'Declaración actualizada' : 'Declaración creada',
+    )
+    router.refresh()
+    onClose()
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={declaration ? 'Editar declaración' : 'Nueva declaración'}
+    >
+      <form action={submit} className="space-y-3">
+        <Field label="Número de DUI">
+          <input
+            name="dui_number"
+            type="text"
+            defaultValue={declaration?.duiNumber ?? ''}
+            className="input"
+            placeholder="Se puede dejar vacío mientras el trámite está en curso"
+          />
+        </Field>
+
+        <Field label="Despachante de aduana">
+          <select
+            name="broker_company_id"
+            defaultValue={declaration?.brokerCompanyId ?? ''}
+            className="select"
+          >
+            <option value="">Sin especificar</option>
+            {brokers.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Canal de aforo">
+          <select
+            name="aforo_channel"
+            defaultValue={declaration?.aforoChannel ?? ''}
+            className="select"
+          >
+            {AFORO_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Fecha de aceptación">
+            <input
+              name="accepted_at"
+              type="date"
+              defaultValue={declaration?.acceptedAt?.slice(0, 10) ?? ''}
+              className="input"
+            />
+          </Field>
+          <Field label="Plazo de pago de tributos">
+            <input
+              name="tax_due_date"
+              type="date"
+              defaultValue={declaration?.taxDueDate?.slice(0, 10) ?? ''}
+              className="input"
+            />
+          </Field>
+        </div>
+
+        <Field label="Recinto aduanero">
+          <input
+            name="customs_warehouse"
+            type="text"
+            defaultValue={declaration?.customsWarehouse ?? ''}
+            className="input"
+          />
+        </Field>
+
+        <Field label="Notas">
+          <textarea
+            name="notes"
+            rows={2}
+            defaultValue={declaration?.notes ?? ''}
+            className="input"
+          />
+        </Field>
+
+        <div className="flex gap-2 border-t border-(--color-line) pt-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn btn-copper btn-sm"
+          >
+            {saving && <Loader2 size={14} className="animate-spin" />} Guardar
+            declaración
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-ghost btn-sm"
+          >
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

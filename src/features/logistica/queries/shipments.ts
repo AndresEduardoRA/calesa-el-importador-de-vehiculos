@@ -3,11 +3,11 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
 import type {
+  EntityVehicleRow,
   ShipmentDetail,
   ShipmentFormCatalogs,
   ShipmentListItem,
   ShipmentStatus,
-  ShipmentVehicleRow,
 } from '../types'
 
 export interface ShipmentsListFilters {
@@ -110,7 +110,7 @@ export async function getShipmentDetail(
     .is('removed_at', null)
     .order('added_at', { ascending: true })
 
-  const vehicles: ShipmentVehicleRow[] = (vehiclesRaw ?? []).flatMap((row) => {
+  const vehicles: EntityVehicleRow[] = (vehiclesRaw ?? []).flatMap((row) => {
     const vehicle = Array.isArray(row.vehicle) ? row.vehicle[0] : row.vehicle
     if (!vehicle) {
       return []
@@ -120,7 +120,7 @@ export async function getShipmentDetail(
       : vehicle.current_state
     return [
       {
-        shipmentVehicleId: row.id,
+        entityVehicleId: row.id,
         vehicleId: vehicle.id,
         lot: vehicle.lot,
         name: vehicle.name,

@@ -29,7 +29,8 @@ vehiculos/
 │   ├── vehicle-edit.ts              #   getVehicleForEdit
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
-│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos+embarque activo) — tab "Logística"
+│   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos+embarque/declaración activos) — tab "Logística"
+│   ├── vehicle-margin.ts            #   getVehicleMargin (get_vehicle_margin(), gateado por canReadMargin) — bloque "Margen real"
 │   ├── vehicle-documents.client.ts  #   upload/setStatus/deleteVehicleDocument (Storage bucket vehicle-files, vía browser)
 │   └── vehicle-logistics-summary.client.ts  # fetchVehicleLogisticsSummary (timeline + conteo) — tab "Logística" del drawer
 ├── hooks/
@@ -40,7 +41,7 @@ vehiculos/
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
 └── components/
     ├── vehicle-form.tsx + vehicle-form/     # form-cards, image-gallery, form-field, auction-card, advanced-section, inline-error, types
-    ├── vehicle-detail/              # 11 componentes interactivos + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal)
+    ├── vehicle-detail/              # 12 componentes + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal, margin-card)
     ├── vehicle-detail-sections/     # 5 piezas server + index.ts (overview, follow-ups, quote-history, state-history, logistica-tab) — página completa
     ├── vehicle-list/                # vehicles-list-client + vehicle-card (altura fija, solo prioridad 1) + vehicle-quick-drawer/ (drawer con tabs) + lib/list-helpers + index.ts
     ├── state-changer.tsx · vehicle-image-gallery.tsx · VehicleImagesModal.tsx
@@ -155,17 +156,61 @@ criterio que el resto de `getVehicleDetailData`.
   (`amount_usd`, columna generada en la BD). Crear/editar/eliminar (soft
   delete) solo si `canWriteExpenses`, vía `actions/logistics-actions.ts`
   (server actions normales, sin Storage de por medio). **No** muestra margen
-  ni comparación contra la cotización — eso es `canReadMargin`, prompt aparte.
-  Un gasto puede venir de un prorrateo de flete de embarque (`logistica`): se
-  nota por el texto de la nota ("Prorrateo de flete del embarque..."), no hay
-  una columna que lo marque — `vehicle_expenses` no tiene forma de asociarse
-  a un embarque, a propósito (ver README de `logistica`, "Embarques").
+  ni comparación contra la cotización — eso es el bloque de Margen real, ver
+  abajo. Un gasto puede venir de un prorrateo de flete de embarque o de una
+  carga de tributos de nacionalización (`logistica`): se nota por el texto
+  de la nota ("Prorrateo de flete del embarque..."/"Nacionalización:
+  declaración..."), no hay una columna que lo marque —
+  `vehicle_expenses` no tiene forma de asociarse a un embarque/declaración,
+  a propósito (ver README de `logistica`).
 - **Embarque activo** — si el vehículo está consolidado en un embarque,
   arriba del timeline aparece un link a `/logistica/embarques?open={id}`
   (`getVehicleActiveShipment`, importada de `@/features/logistica/queries/shipments`
   — mismo sentido de dependencia que `getLogisticsPermissions`). El query
   param `open` hace que la página de embarques abra el drawer directo, sin
   que haya que buscarlo en la lista.
+- **Declaración aduanera activa** — mismo patrón, mismo lugar: si el
+  vehículo está amparado por una declaración, un segundo link (debajo del de
+  embarque, si hay ambos — no son mutuamente excluyentes, un vehículo puede
+  estar en tránsito en un embarque y a la vez ya tener DUI abierta) apunta a
+  `/logistica/nacionalizacion?open={id}` (`getVehicleActiveCustomsDeclaration`,
+  importada de `@/features/logistica/queries/customs`).
+
+### Margen real
+
+Último bloque de la tab Logística, **visible solo si `canReadMargin`**
+(`vehicle-detail/margin-card.tsx`, exporta `MarginCard`). Consume
+`get_vehicle_margin()` vía `queries/vehicle-margin.ts` → `getVehicleMargin`,
+llamada aparte en la página (no puede ir en el mismo `Promise.all` que
+`getLogisticsPermissions()` porque depende de su resultado —
+`canReadMargin` corta la llamada de entrada para un asesor, así que no le
+agrega una consulta de más).
+
+**Dos preguntas distintas, con etiquetas que no se pueden confundir** (es la
+parte que un asesor u owner puede leer mal si se etiquetan igual):
+
+- **"Desviación presupuestaria"** (`cost_variance_usd` = cotizado - real):
+  ¿nos pasamos del presupuesto que se le cotizó al cliente?
+- **"Margen real"** (`margin_usd` = venta - real): ¿ganamos? Es `null` si el
+  vehículo no tiene venta registrada (`sales`, con soft delete respetado) —
+  se muestra explícito como **"Sin venta registrada"**, nunca `$0`: un cero
+  se lee como "no ganamos nada", que es una afirmación distinta (y falsa) de
+  "todavía no hay con qué calcularlo".
+
+No hay una etiqueta genérica "margen" para ninguna de las dos a propósito.
+
+Debajo, el desglose de **gasto externo** vs. **interno (chapería propia)** +
+el total — es lo que hace visible el peso de la chapería propia en el costo
+real, sin el cual el margen de un vehículo reparado saldría artificialmente
+alto.
+
+`get_vehicle_margin()` es `SECURITY DEFINER` con el chequeo de permiso
+**adentro** (`has_permission('logistics.margin.read')`, levanta `'Sin
+permisos'` si no corresponde — necesario porque PostgREST expone la función
+vía RPC directo al navegador, un chequeo solo en `queries/` no alcanza).
+`getVehicleMargin` atrapa ese error (y cualquier otro) y devuelve `null` en
+vez de propagarlo — la página nunca se rompe por esto, simplemente no
+muestra el bloque.
 
 **Transiciones bloqueadas, mostradas antes del clic**: `StateChanger` recibe
 `blockedReasons` (`stateId -> "Falta: <documentos>"`, calculado en la página a
@@ -177,7 +222,7 @@ fuente de verdad si de todos modos se intenta.
 **Permisos**: `getLogisticsPermissions()` (movida a
 `@/features/logistica/queries/logistics-permissions` — es la pieza
 compartida entre esta ficha y el tablero de operaciones, ver README de
-`logistica`) resuelve 6 booleanos contra `has_permission()` en el
+`logistica`) resuelve 7 booleanos contra `has_permission()` en el
 servidor — ningún componente compara `role`. Intersecta el rol real con la
 perspectiva simulada (`getPerspective()`) que ya usa esta página para otras
 secciones: `permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva)`
@@ -247,24 +292,29 @@ normal) — sin eso, ambos casos se ven idénticos.
   paginadas con estado local dentro de un drawer/tab).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
 - Consumida por **`leads`**, **`oportunidades`** y **`logistica`**
-  (`VehicleCombobox`, esta última para asignar vehículos a un embarque) y por
-  **`cotizaciones`** (`vehicle-crud`, `search`, `actions-copart`,
-  `subs/vehicle-form-cards`) — dependencias de solo lectura desde ellas
-  (salvo el prop `excludeIds` que `logistica` le agregó a `VehicleCombobox`,
-  aditivo).
-- **`@/features/logistica`**: `getLogisticsPermissions()` y
-  `getVehicleActiveShipment()` — se movió/agregó ahí porque son piezas
-  compartidas entre esta ficha, el tablero de operaciones por fase y la
-  gestión de embarques. `vehiculos` sigue dueña de todo lo que es _por
-  vehículo_ (documentos, gastos, timeline); lo _transversal a muchos
-  vehículos_ (tablero, embarques, nacionalización, márgenes) vive en
-  `logistica` — ver su README para el criterio de corte completo. El SQL
-  del módulo (`supabase/migrations/*_logistics_*` + `20260731100001-3`,
-  diseño en `docs/logistica/00-diseno-modulo.md`) — `has_permission()`/
-  `can_access_vehicle_logistics()` RPC, tablas `vehicle_documents`/
-  `vehicle_expenses`/`document_types`/`expense_categories`/
-  `vehicle_state_requirements`, bucket privado de Storage `vehicle-files` —
-  no tiene dueño de feature: ambas lo consumen por igual.
+  (`VehicleCombobox`, esta última para asignar vehículos a un embarque o una
+  declaración aduanera) y por **`cotizaciones`** (`vehicle-crud`, `search`,
+  `actions-copart`, `subs/vehicle-form-cards`) — dependencias de solo lectura
+  desde ellas (salvo el prop `excludeIds` que `logistica` le agregó a
+  `VehicleCombobox`, aditivo).
+- **`@/features/logistica`**: `getLogisticsPermissions()`,
+  `getVehicleActiveShipment()` y `getVehicleActiveCustomsDeclaration()` — se
+  movieron/agregaron ahí porque son piezas compartidas entre esta ficha, el
+  tablero de operaciones por fase, la gestión de embarques y la gestión de
+  nacionalización. `vehiculos` sigue dueña de todo lo que es _por vehículo_
+  (documentos, gastos, timeline, **margen real** —
+  `get_vehicle_margin()` se consume desde acá, `queries/vehicle-margin.ts`,
+  porque es un dato del vehículo, no de ninguna entidad de agrupación); lo
+  _transversal a muchos vehículos_ (tablero, embarques, nacionalización)
+  vive en `logistica` — ver su README para el criterio de corte completo. El
+  SQL del módulo (`supabase/migrations/*_logistics_*` +
+  `20260731100001-3` + `20260801120001-3`, diseño en
+  `docs/logistica/00-diseno-modulo.md`) — `has_permission()`/
+  `can_access_vehicle_logistics()`/`get_vehicle_margin()` RPC, tablas
+  `vehicle_documents`/`vehicle_expenses`/`document_types`/
+  `expense_categories`/`vehicle_state_requirements`/`customs_declarations`/
+  `customs_declaration_vehicles`, bucket privado de Storage `vehicle-files`
+  — no tiene dueño de feature: ambas lo consumen por igual.
 
 ## Puntos de extensión
 

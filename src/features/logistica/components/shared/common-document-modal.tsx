@@ -6,28 +6,28 @@ import { Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-import { uploadShipmentDocument } from '../../queries/shipment-documents.client'
-import type { ShipmentVehicleRow } from '../../types'
 import type { DocumentType } from '@/types/database'
 
 /**
- * Sube un documento común (ej. el Bill of Lading) una sola vez y crea una
- * fila de `vehicle_documents` por cada vehículo activo del embarque, todas
- * apuntando al mismo objeto de Storage. Ver el aviso de riesgo de borrado en
- * `shipment-documents.client.ts` y el README de `logistica`.
+ * Sube un documento común (ej. el Bill of Lading de un embarque, o la DUI de
+ * una declaración aduanera) una sola vez y lo aplica a los N vehículos
+ * activos de la entidad — mecánica idéntica en ambos casos (1 objeto de
+ * Storage, N filas de `vehicle_documents`); lo único que cambia es quién
+ * sube (`onUpload`, ya resuelve el prefijo de ruta y el `revalidatePath` de
+ * cada feature). Este componente no sabe de qué entidad viene.
  */
 export function CommonDocumentModal({
   open,
   onClose,
-  shipmentId,
-  vehicles,
+  vehicleCount,
   documentTypes,
+  onUpload,
 }: {
   open: boolean
   onClose: () => void
-  shipmentId: string
-  vehicles: ShipmentVehicleRow[]
+  vehicleCount: number
   documentTypes: DocumentType[]
+  onUpload: (file: File, documentTypeId: string) => Promise<{ error?: string }>
 }) {
   const router = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -49,18 +49,13 @@ export function CommonDocumentModal({
     }
     setError(null)
     setUploading(true)
-    const res = await uploadShipmentDocument({
-      shipmentId,
-      vehicleIds: vehicles.map((v) => v.vehicleId),
-      documentTypeId,
-      file,
-    })
+    const res = await onUpload(file, documentTypeId)
     setUploading(false)
     if (res.error) {
       setError(res.error)
       return
     }
-    toast.success(`Documento cargado en ${vehicles.length} vehículo(s)`)
+    toast.success(`Documento cargado en ${vehicleCount} vehículo(s)`)
     router.refresh()
     onClose()
   }
@@ -69,8 +64,8 @@ export function CommonDocumentModal({
     <Modal open={open} onClose={onClose} title="Documento común" size="sm">
       <div className="space-y-3">
         <p className="text-sm text-(--color-ink-soft)">
-          Se sube una sola vez y queda registrado en los {vehicles.length}{' '}
-          vehículo(s) activos del embarque (ej. el Bill of Lading).
+          Se sube una sola vez y queda registrado en los {vehicleCount}{' '}
+          vehículo(s) activos.
         </p>
 
         <Field label="Tipo de documento *">
@@ -106,7 +101,7 @@ export function CommonDocumentModal({
           <button
             type="button"
             onClick={handleUpload}
-            disabled={uploading || vehicles.length === 0}
+            disabled={uploading || vehicleCount === 0}
             className="btn btn-copper btn-sm"
           >
             {uploading ? (

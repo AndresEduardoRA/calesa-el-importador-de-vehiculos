@@ -2,8 +2,8 @@ export interface LogisticsPermissions {
   canWriteDocuments: boolean
   canWriteExpenses: boolean
   canWriteShipments: boolean
-  /** Declaraciones aduaneras (DUI). Todavía sin UI — el modelo de datos se
-   *  creó en 20260801120003 y la pantalla es una fase aparte. */
+  /** Declaraciones aduaneras (DUI): alta/edición, asignar/quitar vehículos,
+   *  operaciones masivas. */
   canWriteCustoms: boolean
   canWriteCatalog: boolean
   canReadMargin: boolean
@@ -30,18 +30,67 @@ export interface BoardVehicle {
 
 export type ActionResult = { ok?: boolean; error?: string }
 
-export type ShipmentStatus = 'planned' | 'in_transit' | 'arrived' | 'closed'
+// ── Compartido por embarques y nacionalización ──────────────────────────────
+//
+// Ambas son "superficies de operación masiva, no dueñas de datos" (mismo
+// principio, ver README): un grupo N:M de vehículos con soft-removal sobre el
+// que se hacen las mismas tres operaciones (prorratear/asignar un gasto,
+// subir un documento común, cambiar de fase en lote). Estos tipos y los
+// componentes de `components/shared/` son la parte genuinamente idéntica; lo
+// que difiere entre las dos (campos propios, moneda del prorrateo, reglas de
+// cuándo se puede tocar la composición) se queda en cada feature.
 
-/** Vehículo activo consolidado en un embarque. */
-export interface ShipmentVehicleRow {
-  /** id de la fila `shipment_vehicles` (para quitarlo). */
-  shipmentVehicleId: string
+/** Vehículo activo consolidado en una entidad de operación masiva (embarque o
+ *  declaración aduanera). Forma común consumida por `components/shared/`
+ *  (`EntityVehiclesPanel`, `BulkStateChangeModal`, `CommonDocumentModal`). */
+export interface EntityVehicleRow {
+  /** id de la fila puente (`shipment_vehicles.id` / `customs_declaration_vehicles.id`). */
+  entityVehicleId: string
   vehicleId: string
   lot: string
   name: string
   currentStateId: string | null
   currentStateName: string | null
 }
+
+/** Insumo mínimo para previsualizar un cambio de estado en lote. */
+export interface BulkTransitionVehicleInput {
+  id: string
+  lot: string
+  name: string
+  currentStateId: string | null
+  currentStateName: string | null
+}
+
+/** Insumo para aplicar el cambio de estado en lote (solo los ya elegibles). */
+export interface BulkTransitionApplyInput {
+  id: string
+  lot: string
+  name: string
+}
+
+/** Resultado del preview de un cambio de estado en lote, por vehículo. */
+export interface BulkTransitionPreviewRow {
+  vehicleId: string
+  lot: string
+  name: string
+  currentStateName: string | null
+  blocked: boolean
+  reason: string | null
+}
+
+/** Resultado real de aplicar el cambio de estado en lote, por vehículo. */
+export interface BulkTransitionResultRow {
+  vehicleId: string
+  lot: string
+  name: string
+  ok: boolean
+  error: string | null
+}
+
+// ── Embarques ────────────────────────────────────────────────────────────
+
+export type ShipmentStatus = 'planned' | 'in_transit' | 'arrived' | 'closed'
 
 export interface ShipmentListItem {
   id: string
@@ -65,7 +114,7 @@ export interface ShipmentDetail {
   eta: string | null
   arrivedAt: string | null
   notes: string | null
-  vehicles: ShipmentVehicleRow[]
+  vehicles: EntityVehicleRow[]
 }
 
 /** Puertos para el form de alta/edición (solo se cargan si canWriteShipments). */
@@ -73,21 +122,29 @@ export interface ShipmentFormCatalogs {
   ports: { id: string; name: string }[]
 }
 
-/** Resultado del preview de un cambio de estado en lote, por vehículo. */
-export interface ShipmentTransitionPreviewRow {
-  vehicleId: string
-  lot: string
-  name: string
-  currentStateName: string | null
-  blocked: boolean
-  reason: string | null
+// ── Nacionalización (declaraciones aduaneras) ───────────────────────────────
+
+export type AforoChannel = 'green' | 'yellow' | 'red'
+
+export interface CustomsDeclarationListItem {
+  id: string
+  duiNumber: string | null
+  aforoChannel: AforoChannel | null
+  acceptedAt: string | null
+  taxDueDate: string | null
+  brokerName: string | null
+  customsWarehouse: string | null
+  vehicleCount: number
 }
 
-/** Resultado real de aplicar el cambio de estado en lote, por vehículo. */
-export interface ShipmentTransitionResultRow {
-  vehicleId: string
-  lot: string
-  name: string
-  ok: boolean
-  error: string | null
+export interface CustomsDeclarationDetail {
+  id: string
+  duiNumber: string | null
+  aforoChannel: AforoChannel | null
+  acceptedAt: string | null
+  taxDueDate: string | null
+  brokerCompanyId: string | null
+  customsWarehouse: string | null
+  notes: string | null
+  vehicles: EntityVehicleRow[]
 }

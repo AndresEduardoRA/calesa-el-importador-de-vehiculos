@@ -1,0 +1,131 @@
+import { AlertTriangle, FileStack, UserRound } from 'lucide-react'
+import { boliviaToday, fmtDate } from '@/lib/dates'
+import type { CustomsDeclarationListItem } from '../types'
+
+const AFORO_LABEL: Record<string, string> = {
+  green: 'Verde',
+  yellow: 'Amarillo',
+  red: 'Rojo',
+}
+
+const AFORO_STYLE: Record<string, React.CSSProperties> = {
+  green: {
+    color: 'var(--color-pine)',
+    background: 'var(--color-pine-soft)',
+    borderColor: 'transparent',
+  },
+  yellow: {
+    color: 'var(--color-copper-dark)',
+    background: 'var(--color-copper-soft)',
+    borderColor: 'transparent',
+  },
+  red: {
+    color: 'var(--color-rust)',
+    background: 'var(--color-rust-soft)',
+    borderColor: 'transparent',
+  },
+}
+
+/** Días hasta `dueDate` (negativo si ya venció). */
+function daysUntil(dueDate: string): number {
+  const today = new Date(`${boliviaToday()}T00:00:00`)
+  const due = new Date(`${dueDate}T00:00:00`)
+  return Math.round((due.getTime() - today.getTime()) / 86_400_000)
+}
+
+/**
+ * Urgencia del plazo de pago de tributos: es la alerta de mayor valor del
+ * módulo (3 días hábiles desde la aceptación; vencerla cuesta multas y
+ * almacenaje — ver README), así que se muestra siempre que hay
+ * `tax_due_date`, no solo cuando ya está vencido. No hay columna de "pagado"
+ * en `customs_declarations` (el pago en sí es un `vehicle_expense`, fuera de
+ * esta tabla): la urgencia se calcula sobre la fecha nomás.
+ */
+function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
+  const days = daysUntil(taxDueDate)
+  const style: React.CSSProperties =
+    days < 0 || days <= 1
+      ? {
+          color: 'var(--color-rust)',
+          background: 'var(--color-rust-soft)',
+          borderColor: 'transparent',
+        }
+      : days <= 3
+        ? {
+            color: 'var(--color-copper-dark)',
+            background: 'var(--color-copper-soft)',
+            borderColor: 'transparent',
+          }
+        : {
+            color: 'var(--color-ink-soft)',
+            background: 'var(--color-surface-2)',
+            borderColor: 'transparent',
+          }
+  const label =
+    days < 0
+      ? `Vencido hace ${Math.abs(days)}d`
+      : days === 0
+        ? 'Vence hoy'
+        : `Vence en ${days}d`
+  return (
+    <span
+      className="badge flex items-center gap-1 shrink-0"
+      style={style}
+      title={`Plazo de pago de tributos: ${fmtDate(taxDueDate)}`}
+    >
+      {(days < 0 || days <= 3) && <AlertTriangle size={11} />}
+      {label}
+    </span>
+  )
+}
+
+/** Card mínima de una declaración: DUI, canal de aforo, vehículos, despachante, plazo de pago. */
+export function CustomsCard({
+  declaration,
+  onOpen,
+}: {
+  declaration: CustomsDeclarationListItem
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper)"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold">
+          <FileStack size={15} className="shrink-0 text-(--color-copper)" />
+          <span className="truncate">
+            {declaration.duiNumber ?? 'Sin número de DUI'}
+          </span>
+        </div>
+        {declaration.aforoChannel && (
+          <span
+            className="badge shrink-0"
+            style={AFORO_STYLE[declaration.aforoChannel]}
+          >
+            {AFORO_LABEL[declaration.aforoChannel] ?? declaration.aforoChannel}
+          </span>
+        )}
+      </div>
+
+      {declaration.brokerName && (
+        <p className="flex items-center gap-1.5 truncate text-sm text-(--color-ink-soft)">
+          <UserRound size={12} className="shrink-0 text-(--color-ink-faint)" />
+          {declaration.brokerName}
+        </p>
+      )}
+
+      <div className="mt-1 flex items-center justify-between gap-2 text-xs text-(--color-ink-faint)">
+        <span>
+          {declaration.vehicleCount}{' '}
+          {declaration.vehicleCount === 1 ? 'vehículo' : 'vehículos'}
+        </span>
+        {declaration.taxDueDate && (
+          <TaxDueBadge taxDueDate={declaration.taxDueDate} />
+        )}
+      </div>
+    </button>
+  )
+}

@@ -1,9 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
-import type {
-  ShipmentDetail,
-  ShipmentStatus,
-  ShipmentVehicleRow,
-} from '../types'
+import type { EntityVehicleRow, ShipmentDetail, ShipmentStatus } from '../types'
 
 /**
  * Detalle completo de un embarque, para cuando se abre el drawer (fetch on
@@ -37,7 +33,7 @@ export async function fetchShipmentDetail(
     .is('removed_at', null)
     .order('added_at', { ascending: true })
 
-  const vehicles: ShipmentVehicleRow[] = (vehiclesRaw ?? []).flatMap((row) => {
+  const vehicles: EntityVehicleRow[] = (vehiclesRaw ?? []).flatMap((row) => {
     const vehicle = Array.isArray(row.vehicle) ? row.vehicle[0] : row.vehicle
     if (!vehicle) {
       return []
@@ -47,7 +43,7 @@ export async function fetchShipmentDetail(
       : vehicle.current_state
     return [
       {
-        shipmentVehicleId: row.id,
+        entityVehicleId: row.id,
         vehicleId: vehicle.id,
         lot: vehicle.lot,
         name: vehicle.name,

@@ -55,6 +55,7 @@ import {
 } from '@/features/vehiculos/actions/logistics-actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
+import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 
 export const dynamic = 'force-dynamic'
@@ -97,6 +98,10 @@ export default async function VehicleDetailPage({
     getVehicleLogisticsData(id),
     getLogisticsPermissions(),
   ])
+  // Depende de permissions.canReadMargin, así que no puede ir en el mismo
+  // Promise.all — getVehicleMargin ya corta antes de llamar al RPC cuando es
+  // falso, así que esto no le agrega una llamada de red a un asesor.
+  const margin = await getVehicleMargin(id, permissions.canReadMargin)
 
   const blockedReasons: Record<string, string> = {}
   for (const t of targets) {
@@ -182,6 +187,8 @@ export default async function VehicleDetailPage({
           canWriteDocuments={permissions.canWriteDocuments}
           canWriteExpenses={permissions.canWriteExpenses}
           activeShipment={logistics.activeShipment}
+          activeCustomsDeclaration={logistics.activeCustomsDeclaration}
+          margin={margin}
           onAddExpense={addVehicleExpense.bind(null, id)}
           onUpdateExpense={updateVehicleExpense.bind(null, id)}
           onDeleteExpense={deleteVehicleExpense.bind(null, id)}

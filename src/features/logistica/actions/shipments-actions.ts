@@ -5,8 +5,10 @@ import { createClient } from '@/lib/supabase/server'
 import { computeTransitionBlock } from '../lib/state-transition'
 import type {
   ActionResult,
-  ShipmentTransitionPreviewRow,
-  ShipmentTransitionResultRow,
+  BulkTransitionApplyInput,
+  BulkTransitionPreviewRow,
+  BulkTransitionResultRow,
+  BulkTransitionVehicleInput,
 } from '../types'
 
 // Duplicados deliberadamente de vehiculos/actions/*.ts: un archivo 'use server'
@@ -290,14 +292,6 @@ export async function prorateShipmentFreight(
   return { ok: true }
 }
 
-interface VehicleForPreview {
-  id: string
-  lot: string
-  name: string
-  currentStateId: string | null
-  currentStateName: string | null
-}
-
 /**
  * Previsualiza un cambio de estado en lote SIN ejecutar nada: para cada
  * vehículo activo del embarque, determina si la transición a `toStateId`
@@ -308,9 +302,9 @@ interface VehicleForPreview {
  * `canWriteShipments` en la UI.
  */
 export async function previewShipmentTransition(
-  vehicles: VehicleForPreview[],
+  vehicles: BulkTransitionVehicleInput[],
   toStateId: string,
-): Promise<ShipmentTransitionPreviewRow[]> {
+): Promise<BulkTransitionPreviewRow[]> {
   if (vehicles.length === 0) {
     return []
   }
@@ -409,12 +403,6 @@ export async function previewShipmentTransition(
   })
 }
 
-interface VehicleForApply {
-  id: string
-  lot: string
-  name: string
-}
-
 /**
  * Ejecuta el cambio de estado SOLO para los vehículos que el usuario decidió
  * avanzar (ya filtrados fuera de esta función, tras ver el preview). Una
@@ -424,12 +412,12 @@ interface VehicleForApply {
  * cambiar algo entre medio).
  */
 export async function applyShipmentTransition(
-  vehicles: VehicleForApply[],
+  vehicles: BulkTransitionApplyInput[],
   toStateId: string,
   note: string | null,
-): Promise<ShipmentTransitionResultRow[]> {
+): Promise<BulkTransitionResultRow[]> {
   const supabase = await createClient()
-  const results: ShipmentTransitionResultRow[] = []
+  const results: BulkTransitionResultRow[] = []
   for (const v of vehicles) {
     const { error } = await supabase.rpc('change_vehicle_state', {
       p_vehicle_id: v.id,

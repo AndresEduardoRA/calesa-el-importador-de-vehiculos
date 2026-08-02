@@ -8,7 +8,7 @@ import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { boliviaToday } from '@/lib/dates'
 import { prorateShipmentFreight } from '../../actions/shipments-actions'
-import type { ShipmentVehicleRow } from '../../types'
+import type { EntityVehicleRow } from '../../types'
 import type { ExpenseCategory } from '@/types/database'
 
 /** Reparte `totalCents` en `n` partes iguales (en centavos), la última
@@ -34,7 +34,7 @@ export function ProrateFreightModal({
   onClose: () => void
   shipmentId: string
   shipmentReference: string | null
-  vehicles: ShipmentVehicleRow[]
+  vehicles: EntityVehicleRow[]
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
 }) {

@@ -6,42 +6,55 @@ import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { usePrompt } from '@/components/ui/use-confirm'
-import {
-  applyShipmentTransition,
-  previewShipmentTransition,
-} from '../../actions/shipments-actions'
-import type { ShipmentVehicleRow } from '../../types'
+import type {
+  BulkTransitionApplyInput,
+  BulkTransitionPreviewRow,
+  BulkTransitionResultRow,
+  BulkTransitionVehicleInput,
+  EntityVehicleRow,
+} from '../../types'
 import type { VehicleState } from '@/types/database'
 
 type Step = 'select' | 'preview' | 'result'
 
 /**
- * Cambio de estado en lote: primero valida contra las transiciones y
- * requisitos documentales SIN ejecutar nada (preview), deja elegir avanzar
- * solo con los vehículos elegibles o cancelar, y al final reporta el
- * resultado vehículo por vehículo — nunca ejecuta parcialmente sin avisar.
+ * Cambio de estado en lote, compartido por embarques y nacionalización: las
+ * dos entidades agrupan vehículos y necesitan exactamente la misma mecánica
+ * de 3 pasos — preview sin mutar nada, elegir avanzar solo con los vehículos
+ * elegibles o cancelar, aplicar y reportar el resultado vehículo por
+ * vehículo (nunca ejecuta parcialmente sin avisar). Qué RPC llamar y qué
+ * `revalidatePath` disparar es responsabilidad de cada feature — este
+ * componente no sabe de qué entidad viene `vehicles`, solo recibe
+ * `onPreview`/`onApply` ya resueltos.
  */
 export function BulkStateChangeModal({
   open,
   onClose,
   vehicles,
   states,
+  onPreview,
+  onApply,
 }: {
   open: boolean
   onClose: () => void
-  vehicles: ShipmentVehicleRow[]
+  vehicles: EntityVehicleRow[]
   states: VehicleState[]
+  onPreview: (
+    vehicles: BulkTransitionVehicleInput[],
+    toStateId: string,
+  ) => Promise<BulkTransitionPreviewRow[]>
+  onApply: (
+    vehicles: BulkTransitionApplyInput[],
+    toStateId: string,
+    note: string | null,
+  ) => Promise<BulkTransitionResultRow[]>
 }) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('select')
   const [toStateId, setToStateId] = useState('')
   const [loading, setLoading] = useState(false)
-  const [preview, setPreview] = useState<
-    Awaited<ReturnType<typeof previewShipmentTransition>>
-  >([])
-  const [results, setResults] = useState<
-    Awaited<ReturnType<typeof applyShipmentTransition>>
-  >([])
+  const [preview, setPreview] = useState<BulkTransitionPreviewRow[]>([])
+  const [results, setResults] = useState<BulkTransitionResultRow[]>([])
   const { promptText, dialog } = usePrompt()
 
   function reset() {
@@ -61,7 +74,7 @@ export function BulkStateChangeModal({
 
   async function handlePreview() {
     setLoading(true)
-    const rows = await previewShipmentTransition(
+    const rows = await onPreview(
       vehicles.map((v) => ({
         id: v.vehicleId,
         lot: v.lot,
@@ -85,7 +98,7 @@ export function BulkStateChangeModal({
       `Nota para el cambio de estado de estos ${eligible.length} vehículo(s) (opcional):`,
     )
     setLoading(true)
-    const rows = await applyShipmentTransition(
+    const rows = await onApply(
       eligible.map((r) => ({ id: r.vehicleId, lot: r.lot, name: r.name })),
       toStateId,
       note,
@@ -106,7 +119,7 @@ export function BulkStateChangeModal({
           <>
             <p className="text-sm text-(--color-ink-soft)">
               Se valida primero, sin mover nada, contra los {vehicles.length}{' '}
-              vehículo(s) activos del embarque.
+              vehículo(s) activos.
             </p>
             <Field label="Fase destino *">
               <select

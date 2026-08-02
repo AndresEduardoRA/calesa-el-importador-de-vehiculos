@@ -7,10 +7,13 @@ import { Drawer } from '@/components/ui/drawer'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import {
   addVehicleToShipment,
+  applyShipmentTransition,
+  previewShipmentTransition,
   removeVehicleFromShipment,
   updateShipment,
 } from '../../actions/shipments-actions'
 import { fetchShipmentDetail } from '../../queries/shipment-detail.client'
+import { uploadShipmentDocument } from '../../queries/shipment-documents.client'
 import type { ShipmentDetail, ShipmentListItem } from '../../types'
 import type {
   DocumentType,
@@ -18,11 +21,10 @@ import type {
   VehicleState,
 } from '@/types/database'
 import { ShipmentFormModal } from '../shipment-form-modal'
+import { BulkStateChangeModal, CommonDocumentModal } from '../shared'
 import { ResumenTab } from './resumen-tab'
 import { VehiculosTab } from './vehiculos-tab'
 import { ProrateFreightModal } from './prorate-freight-modal'
-import { CommonDocumentModal } from './common-document-modal'
-import { BulkStateChangeModal } from './bulk-state-change-modal'
 
 export function ShipmentDrawer({
   shipment,
@@ -184,15 +186,24 @@ export function ShipmentDrawer({
           <CommonDocumentModal
             open={commonDocOpen}
             onClose={() => setCommonDocOpen(false)}
-            shipmentId={detail.id}
-            vehicles={detail.vehicles}
+            vehicleCount={detail.vehicles.length}
             documentTypes={documentTypes}
+            onUpload={(file, documentTypeId) =>
+              uploadShipmentDocument({
+                shipmentId: detail.id,
+                vehicleIds: detail.vehicles.map((v) => v.vehicleId),
+                documentTypeId,
+                file,
+              })
+            }
           />
           <BulkStateChangeModal
             open={bulkStateOpen}
             onClose={() => setBulkStateOpen(false)}
             vehicles={detail.vehicles}
             states={boardStates}
+            onPreview={previewShipmentTransition}
+            onApply={applyShipmentTransition}
           />
         </>
       )}

@@ -1,0 +1,59 @@
+'use client'
+
+import { useState } from 'react'
+import type { CustomsDeclarationListItem } from '../types'
+import type {
+  DocumentType,
+  ExpenseCategory,
+  VehicleState,
+} from '@/types/database'
+import { CustomsCard } from './customs-card'
+import { CustomsDrawer } from './customs-drawer'
+
+export function CustomsListClient({
+  list,
+  canWriteCustoms,
+  brokers,
+  documentTypes,
+  expenseCategories,
+  boardStates,
+  initialSelectedId,
+}: {
+  list: CustomsDeclarationListItem[]
+  canWriteCustoms: boolean
+  brokers: { id: string; name: string }[]
+  documentTypes: DocumentType[]
+  expenseCategories: ExpenseCategory[]
+  boardStates: VehicleState[]
+  /** Deep link desde la ficha del vehículo (`?open=<declarationId>`). */
+  initialSelectedId?: string | undefined
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelectedId ?? null,
+  )
+  const selected = list.find((d) => d.id === selectedId) ?? null
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((declaration) => (
+          <CustomsCard
+            key={declaration.id}
+            declaration={declaration}
+            onOpen={() => setSelectedId(declaration.id)}
+          />
+        ))}
+      </div>
+
+      <CustomsDrawer
+        declaration={selected}
+        onClose={() => setSelectedId(null)}
+        canWriteCustoms={canWriteCustoms}
+        brokers={brokers}
+        documentTypes={documentTypes}
+        expenseCategories={expenseCategories}
+        boardStates={boardStates}
+      />
+    </>
+  )
+}

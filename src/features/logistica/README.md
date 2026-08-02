@@ -6,40 +6,54 @@ Parte transversal del módulo de logística (documentos, gastos, estados
 granulares de importación creado en sesiones anteriores, ver
 `docs/logistica/00-diseno-modulo.md`): la fachada de permisos compartida, el
 **tablero de operaciones por fase** (vehículos agrupados por estado
-logístico, para detectar qué está trabado) y la **gestión de embarques**
-(agrupar vehículos en un contenedor/booking y operar sobre todos a la vez:
-prorratear flete, subir un documento común, cambiar de fase en lote). Lo que
-es _por vehículo_ (documentos, gastos, timeline) sigue viviendo en
-`features/vehiculos` — ver su README, sección "Tab Logística". Nacionalización
-y reporte de márgenes son fases futuras, todavía no construidas.
+logístico, para detectar qué está trabado), la **gestión de embarques** y la
+**gestión de nacionalización** (agrupar vehículos en un embarque o una
+declaración aduanera y operar sobre todos a la vez: prorratear/asignar un
+gasto, subir un documento común, cambiar de fase en lote — las tres
+operaciones masivas están extraídas a `components/shared/`, ver más abajo).
+Lo que es _por vehículo_ (documentos, gastos, timeline, margen real) sigue
+viviendo en `features/vehiculos` — ver su README, secciones "Tab Logística" y
+"Margen real". Reporte consolidado de márgenes entre vehículos y alertas son
+fases futuras, todavía no construidas.
 
 ## Estructura de carpetas
 
 ```
 logistica/
-├── types.ts                     # LogisticsPermissions, BoardVehicle, Shipment*, ActionResult
+├── types.ts                     # LogisticsPermissions, BoardVehicle, EntityVehicleRow,
+│                                 #   BulkTransition*, Shipment*, CustomsDeclaration*, ActionResult
 ├── queries/
 │   ├── logistics-permissions.ts #   getLogisticsPermissions (has_permission() ∩ perspectiva)
 │   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
 │   ├── board-states.ts          #   getBoardPhaseStates — compartida por tablero y cambio de fase en lote
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
+│   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
 │   ├── shipments.ts             #   getShipmentsListData/getShipmentDetail/getShipmentFormCatalogs/getVehicleActiveShipment
 │   ├── shipment-detail.client.ts    #  fetchShipmentDetail (fetch on demand, al abrir el drawer)
 │   ├── shipment-vehicles.client.ts  #  fetchActiveShipmentVehicleIds (exclusión del buscador al asignar)
-│   └── shipment-documents.client.ts #  uploadShipmentDocument (documento común: 1 objeto Storage, N filas)
+│   ├── shipment-documents.client.ts #  uploadShipmentDocument (envoltorio delgado de uploadCommonDocument)
+│   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
+│   ├── customs-detail.client.ts     #  fetchCustomsDeclarationDetail (fetch on demand)
+│   ├── customs-vehicles.client.ts   #  fetchActiveCustomsVehicleIds (exclusión del buscador al asignar)
+│   └── customs-documents.client.ts  #  uploadCustomsDocument (envoltorio delgado de uploadCommonDocument)
 ├── actions/
 │   ├── actions.ts               #   changeVehicleStatePhase (drag&drop del tablero)
-│   └── shipments-actions.ts     #   create/updateShipment, add/removeVehicleFromShipment,
-│                                 #   prorateShipmentFreight, preview/applyShipmentTransition
+│   ├── shipments-actions.ts     #   create/updateShipment, add/removeVehicleFromShipment,
+│   │                             #   prorateShipmentFreight, preview/applyShipmentTransition
+│   └── customs-actions.ts       #   create/updateCustomsDeclaration, add/removeVehicleFromCustomsDeclaration,
+│                                 #   allocateCustomsExpense, preview/applyCustomsTransition
 ├── lib/
 │   ├── board-phases.ts          #   isBoardPhaseState — qué estados son columnas del tablero
-│   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero y embarques
+│   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
 └── components/
     ├── operations-board.tsx     #   OperationsBoard: kanban drag&drop
-    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques
+    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
-    ├── shipment-drawer/          #   resumen-tab, vehiculos-tab, prorate-freight-modal,
-    │                             #   common-document-modal, bulk-state-change-modal
+    ├── shipment-drawer/          #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), prorate-freight-modal
+    ├── customs-card.tsx · customs-list-client.tsx · customs-form-modal.tsx · new-customs-button.tsx
+    ├── customs-drawer/           #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), allocate-expense-modal
+    ├── shared/                   #   BulkStateChangeModal, CommonDocumentModal, EntityVehiclesPanel —
+    │                             #   usados por shipment-drawer/ Y customs-drawer/, ver sección de abajo
     └── index.ts
 ```
 
@@ -177,6 +191,69 @@ opcional/derivado sumaba complejidad por un beneficio incierto en esta
 primera versión del tablero — puede agregarse más adelante si el negocio lo
 pide.
 
+## Componentes compartidos entre embarques y nacionalización
+
+Una declaración aduanera (`customs_declarations`) y un embarque
+(`shipments`) son estructuralmente casi idénticos: un grupo N:M de vehículos
+con soft-removal (`shipment_vehicles`/`customs_declaration_vehicles`, mismo
+índice único parcial "activo en una sola entidad a la vez"), sobre el que se
+hacen las mismas tres operaciones masivas. Al construir la UI de
+nacionalización se evaluó honestamente el solapamiento contra copiar
+`shipment-drawer/` y renombrar, y se decidió **extraer lo genuinamente
+idéntico, no todo**:
+
+**Extraído a `components/shared/` (mecánica 100% idéntica, cero diferencia de
+comportamiento):**
+
+- **`EntityVehiclesPanel`** — lista de vehículos consolidados + asignar/quitar
+  vía `VehicleCombobox`. Recibe `EntityVehicleRow[]` (forma común, con
+  `entityVehicleId` en vez de `shipmentVehicleId`/`declarationVehicleId`
+  hardcodeado) y le entrega a cada feature los puntos donde sí difieren:
+  textos de confirmación/toast (género y sustantivo — "del embarque" vs. "de
+  la declaración"), el fetcher de ids excluidos propio de cada entidad, y la
+  barra de operaciones masivas (`toolbar`, contenido de cada feature).
+- **`BulkStateChangeModal`** — cambio de fase en lote de 3 pasos
+  (preview → elegir elegibles → aplicar y reportar). Recibe `onPreview`/
+  `onApply` ya resueltos por la feature (`previewShipmentTransition`/
+  `previewCustomsTransition`, que a su vez comparten
+  `lib/state-transition.ts` → `computeTransitionBlock`). El componente no
+  sabe de qué entidad viene `vehicles`.
+- **`CommonDocumentModal`** + `queries/common-document-upload.client.ts`
+  (`uploadCommonDocument`) — sube un archivo una vez y crea N filas de
+  `vehicle_documents`. Lo único que cambia entre features es el prefijo de
+  ruta de Storage (`shipments/{id}/...` vs. `customs/{id}/...`, ninguno de
+  los dos con significado para la RLS — ver "Documento común" más abajo);
+  `shipment-documents.client.ts`/`customs-documents.client.ts` quedaron como
+  envoltorios delgados de una línea sobre la función compartida.
+
+`shipment-drawer/` se refactorizó para usar los tres — **no quedó con la
+copia vieja**: `vehiculos-tab.tsx` ahora es un `EntityVehiclesPanel` con la
+barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
+`common-document-modal.tsx` propios se borraron.
+
+**Deliberadamente NO extraído (duplicado con justificación):**
+
+- **Prorratear flete (`shipment-drawer/prorate-freight-modal.tsx`) vs.
+  cargar tributos (`customs-drawer/allocate-expense-modal.tsx`)**. Mismo
+  esqueleto visual (lista de vehículos + monto editable + suma vs. total),
+  pero el **default de reparto difiere a propósito** y es la parte que
+  importa: un flete se reparte razonablemente en partes iguales
+  (`splitEqually` + botón "Repartir equitativamente"), pero GA/IVA/ICE se
+  calculan por vehículo según CIF, cilindrada y antigüedad — repartir en
+  partes iguales ahí es el default **incorrecto**. `AllocateExpenseModal` no
+  tiene ese botón; carga individual por vehículo es el único modo. Fusionar
+  ambos modales en uno parametrizado (`showEqualSplitButton?: boolean`)
+  técnicamente funciona, pero esconde justo la decisión de negocio que este
+  prompt pide dejar visible — dos componentes de 200 líneas con un `if`
+  jamás compartido es más honesto que un flag.
+- **Resumen (`resumen-tab.tsx` de cada drawer) y alta/edición
+  (`shipment-form-modal.tsx`/`customs-form-modal.tsx`)**. Campos totalmente
+  distintos (referencia/naviera/puertos/ETD/ETA vs.
+  DUI/aforo/aceptación/plazo de pago/despachante/recinto): no hay mecánica
+  compartida más allá del patrón visual `Row`+badge+botón "Editar", que ya
+  es lo bastante chico (~30 líneas) como para que extraerlo sea más
+  indirección que ahorro.
+
 ## Embarques
 
 `src/app/(dashboard)/logistica/embarques/page.tsx` → `getShipmentsListData` →
@@ -307,10 +384,101 @@ el resumen de un embarque con naviera asignada ve el campo en blanco (`—`),
 mismo comportamiento ya documentado para `vehicle_expenses.contact_company_name`
 en la ficha del vehículo.
 
-## Nacionalización (solo modelo de datos, sin UI todavía)
+## Nacionalización
 
-`20260801120003` agregó `customs_declarations` + `customs_declaration_vehicles`.
-**No hay queries, actions ni pantallas todavía** — eso es una fase aparte.
+`src/app/(dashboard)/logistica/nacionalizacion/page.tsx` →
+`getCustomsDeclarationsListData` → `CustomsListClient` (grid de
+`CustomsCard` + un único `CustomsDrawer` fuera del `.map()`, con `selected`
+— mismo esqueleto que embarques, sobre `components/shared/`, ver sección de
+arriba). Entrada propia en `LogisticaSubNav` (`/logistica/nacionalizacion`).
+
+**Por qué es una pantalla propia y no el tablero filtrado.** El diseño
+original (`docs/logistica/00-diseno-modulo.md`, §7) describía el "panel de
+nacionalización" como una vista filtrada del tablero de operaciones (fases
+"En nacionalización"/"RUAT en trámite"). Esa idea seguía siendo válida para
+el _tablero_, pero este prompt pide otra cosa: gestionar `customs_declarations`
+como entidad propia (número de DUI, canal de aforo, plazo de pago,
+despachante), que **no es un estado de `vehicle_states`** — es un dato
+estructurado sobre un grupo de vehículos, igual que un embarque. El tablero
+(`/logistica`) sigue existiendo tal cual y sigue siendo el lugar para ver
+_en qué fase_ está un vehículo; `/logistica/nacionalizacion` es donde se
+opera la DUI en sí. No se construyó un tablero nuevo — se reusó el patrón
+card+drawer+componentes compartidos, que es la parte del diseño original que
+sí seguía aplicando ("no otro tablero").
+
+### La card
+
+Mínima: número de DUI, **canal de aforo con color** (verde=`pine`,
+amarillo=`copper`, rojo=`rust` — es el dato que primero se mira, según el
+prompt), despachante, cantidad de vehículos, y el **plazo de pago de
+tributos con urgencia visible** (`TaxDueBadge` en `customs-card.tsx`): rojo
+si vencido o vence en ≤1 día, ámbar si vence en ≤3 días, neutro si falta
+más. No hay columna "pagado" en `customs_declarations` (el pago en sí es un
+`vehicle_expense`, fuera de esta tabla) — la urgencia se calcula sobre
+`tax_due_date` nomás, siempre que esté cargada, no solo cuando ya venció.
+
+### Alta, edición y asignación
+
+`CustomsDeclarationFormModal` con los campos reales de la tabla (DUI, canal
+de aforo, fecha de aceptación, plazo de pago, despachante vía combobox sobre
+`contact_companies` — mismo catálogo que navieras en embarques, sin filtrar
+por categoría —, recinto como texto libre porque no hay catálogo de
+recintos). Asignar vehículos vía `EntityVehiclesPanel` (compartido) +
+`VehicleCombobox` con `excludeIds` (`fetchActiveCustomsVehicleIds`).
+
+**Hasta qué punto se puede tocar la composición de vehículos — decisión de
+esta sesión, no estaba en el modelo de datos**: solo mientras
+`aforo_channel IS NULL`. Una vez que la Aduana asignó canal, la DUI ya quedó
+presentada ante la Aduana con una composición de vehículos específica;
+cambiarla después es un trámite de rectificación real, no una edición
+dentro de la app. Es el mismo criterio de fondo que embarques (atado a un
+hito real del proceso), pero `customs_declarations` no tiene columna
+`status` como `shipments` — el hito disponible es el aforo, así que la regla
+vive en `addVehicleToCustomsDeclaration`/`removeVehicleFromCustomsDeclaration`
+(`actions/customs-actions.ts`) y se refleja en la UI vía
+`VehiculosTab.canManageVehicles` (`customs-drawer/vehiculos-tab.tsx`).
+
+### Operaciones masivas
+
+**Cargar tributos/gastos (`allocate-expense-modal.tsx`)**: genera N filas de
+`vehicle_expenses` (`kind='external'`), monto **individual por vehículo**,
+sin reparto equitativo por defecto — ver la justificación completa en
+"Componentes compartidos", arriba. Precarga el proveedor con el despachante
+de la declaración si tiene uno asignado (sigue editable: el pago de
+tributos en sí a veces va directo a la Aduana). Valida que la suma cuadre
+con el total antes de permitir confirmar, cliente y servidor.
+
+**Documento común (la DUI o el MIC/DTA)**: igual que embarques —
+`CommonDocumentModal` compartido, sube una vez, genera N filas de
+`vehicle_documents` con el mismo `storage_path` (prefijo
+`customs/{declarationId}/...`). El borrado es suave desde `20260801120001`,
+así que no hay riesgo de romper referencias compartidas.
+
+**Cambio de fase en lote**: idéntico a embarques (`BulkStateChangeModal`
+compartido) — preview sin mutar, elegir elegibles, aplicar y reportar
+vehículo por vehículo, una sola nota para el lote. Las fases ofrecidas son
+las mismas `getBoardPhaseStates()` del tablero.
+
+### Permisos
+
+Todo lo de escritura detrás de `canWriteCustoms`
+(`has_permission('logistics.customs.write')`, agregada en `20260801120003`,
+ya estaba en `ROLE_GATE` y `LogisticsPermissions` desde esa migración —
+esta sesión solo la consumió). Ningún componente compara `role`. Un asesor
+ve en solo lectura las declaraciones que amparan vehículos a los que tiene
+acceso — la RLS de `customs_declarations` (idéntica en forma a la de
+`shipments`) lo resuelve; `getCustomsDeclarationsListData` no repite ningún
+filtro de alcance, mismo criterio que `getShipmentsListData`.
+
+**Límite heredado, no nuevo**: `contact_companies` (despachante) está
+gateada a admin/owner por su propia RLS — un asesor viendo el resumen de una
+declaración con despachante asignado ve el campo en blanco (`—`), mismo
+comportamiento ya documentado para navieras en embarques.
+
+### Modelo de datos (sin cambios en esta sesión)
+
+`20260801120003` agregó `customs_declarations` + `customs_declaration_vehicles`
+— **no se tocó SQL en esta sesión**, la tabla ya traía todo lo necesario.
 
 **Qué NO vive en esas tablas, y por qué son delgadas.** Casi toda la
 nacionalización ya tenía dónde vivir: el archivo de la DUI y del MIC/DTA son
@@ -327,23 +495,20 @@ grande de la etapa viviendo fuera de `vehicle_expenses`, y
 
 **Cardinalidad: N:M.** Una DUI puede amparar varios vehículos (confirmado con
 el negocio). Rige el mismo principio que embarques — _la declaración es una
-superficie de operación masiva, no dueña de datos_ — así que cuando se
-construya la UI debe **reusar lo de embarques**, no duplicarlo: tributos como
-N filas de `vehicle_expenses` (prorrateadas con el mismo modal), la DUI como N
-filas de `vehicle_documents` apuntando al mismo objeto de Storage, y el avance
-como N llamadas a `change_vehicle_state()`. Un vehículo se nacionaliza una vez
-sola, así que hay un índice único parcial sobre `vehicle_id WHERE removed_at
+superficie de operación masiva, no dueña de datos_ — y así quedó construida
+la UI (sección de arriba): tributos como N filas de `vehicle_expenses`
+(monto individual por vehículo, sin el default de reparto equitativo de
+embarques), la DUI como N filas de `vehicle_documents` apuntando al mismo
+objeto de Storage, y el avance como N llamadas a `change_vehicle_state()`.
+Un vehículo se nacionaliza una vez sola, así que hay un índice único parcial
+sobre `vehicle_id WHERE removed_at
 IS NULL`, igual que en `shipment_vehicles`.
 
 `customs_declarations.tax_due_date` es el insumo de la alerta de mayor valor
 del módulo (3 días hábiles desde la aceptación; vencerla cuesta multas y
-almacenaje) y ya tiene índice para eso. Se guarda como fecha, no se deriva de
-`accepted_at`, porque los días hábiles dependen de feriados que el sistema no
-modela.
-
-Permiso propio: **`logistics.customs.write`** (`canWriteCustoms`), no se reusa
-`logistics.shipment.write` — hoy coinciden en rol por casualidad, no por
-definición.
+almacenaje) y ya tiene índice para eso — es lo que pinta `TaxDueBadge` en la
+card. Se guarda como fecha, no se deriva de `accepted_at`, porque los días
+hábiles dependen de feriados que el sistema no modela.
 
 ## Dependencias
 
@@ -354,12 +519,13 @@ definición.
   `changeOpportunityStage`/`changeOpportunityState` entre `oportunidades` y
   `leads` (ver README de `oportunidades`).
 - **`@/features/vehiculos/components/subs/vehicle-combobox`** (`VehicleCombobox`)
-  — usado para asignar vehículos a un embarque. Se le agregó un prop opcional
-  `excludeIds` (aditivo, no rompe a `leads`/`oportunidades`, sus otros
-  consumidores) para no ofrecer vehículos ya asignados a otro embarque activo.
+  — usado por `EntityVehiclesPanel` para asignar vehículos a un embarque o
+  una declaración. Se le agregó un prop opcional `excludeIds` (aditivo, no
+  rompe a `leads`/`oportunidades`, sus otros consumidores) para no ofrecer
+  vehículos ya asignados a otra entidad activa.
 - **`vehiculos/queries/vehicle-documents.client.ts`**: `MAX_FILE_BYTES`/
   `ALLOWED_MIME_TYPES`/la validación de archivo están **duplicadas** en
-  `shipment-documents.client.ts` a propósito — importarlas invertiría el
+  `common-document-upload.client.ts` a propósito — importarlas invertiría el
   sentido real de la dependencia entre features (`vehiculos` depende de
   `logistica` para permisos, no al revés).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, layout/
@@ -369,9 +535,13 @@ definición.
 - Consumida por `vehiculos`: `getLogisticsPermissions` se movió acá porque es
   la pieza compartida entre la ficha de vehículo y el tablero — `vehiculos`
   la importa desde `@/features/logistica/queries/logistics-permissions`.
-  `vehicle-logistics.ts` también importa `getVehicleActiveShipment` de acá
-  para mostrar, con link, el embarque activo de un vehículo en su tab
-  Logística — mismo sentido de dependencia (`vehiculos` → `logistica`).
+  `vehicle-logistics.ts` también importa `getVehicleActiveShipment` y
+  `getVehicleActiveCustomsDeclaration` de acá para mostrar, con link, el
+  embarque/declaración activos de un vehículo en su tab Logística — mismo
+  sentido de dependencia (`vehiculos` → `logistica`). El margen real
+  (`get_vehicle_margin()`) vive del lado de `vehiculos`
+  (`queries/vehicle-margin.ts`), no acá: es un dato _del vehículo_, no de
+  ninguna entidad de agrupación — ver README de `vehiculos`.
 
 ## Puntos de extensión
 
@@ -385,20 +555,28 @@ definición.
   booleano nuevo, nunca comparar `role`. **Los tres pasos o ninguno**: una
   política que use una clave ausente del `CASE` deniega a todos —incluido
   `owner`— sin ningún error visible.
-- **UI de nacionalización**: el modelo ya está (`20260801120003`); falta
-  `queries/`/`actions/`/pantalla. Reusar las piezas de embarques, no
-  duplicarlas (ver la sección de Nacionalización).
 - **Filtro nuevo del tablero** (ej. por asesor): `OperationsBoardFilters` en
   `queries/operations-board.ts` → `FilterBar` en la página.
-- **Borrado seguro de documento común de embarque**: ver el aviso de riesgo
-  en "Documento común" arriba — pendiente de decisión, no de implementación
-  (las tres opciones ya están descritas).
-- **Nuevo campo de `shipments`** (ej. costo de flete propio, si el negocio
-  decide que sí quiere guardarlo ahí): columna en BD → `pnpm gen:types` →
-  `ShipmentDetail`/`ShipmentListItem` en `types.ts` → `queries/shipments.ts` +
-  `shipment-detail.client.ts` (mismos campos en ambos) →
-  `ShipmentFormModal`/`ResumenTab`. Pensarlo dos veces primero: es exactamente
-  el tipo de campo que el principio "el embarque no es dueño de datos" de
-  esta sesión desaconseja.
-- **Nacionalización / reporte de márgenes**: próximas secciones de esta
-  misma feature — no anticipadas todavía.
+- **Borrado seguro de documento común de embarque/declaración**: ver el
+  aviso de riesgo en "Documento común" (sección Embarques) — pendiente de
+  decisión, no de implementación (las tres opciones ya están descritas).
+- **Nuevo campo de `shipments`/`customs_declarations`** (ej. costo de flete
+  propio, si el negocio decide que sí quiere guardarlo ahí): columna en BD →
+  `pnpm gen:types` → `ShipmentDetail`/`CustomsDeclarationDetail` en
+  `types.ts` → `queries/shipments.ts`/`queries/customs.ts` +
+  su `*-detail.client.ts` (mismos campos en ambos) →
+  `ShipmentFormModal`/`CustomsDeclarationFormModal` + `ResumenTab` de cada
+  drawer. Pensarlo dos veces primero: es exactamente el tipo de campo que el
+  principio "la entidad no es dueña de datos" de esta sesión desaconseja.
+- **Tercera entidad de operación masiva** (si aparece una): candidata
+  directa a `components/shared/` desde el día uno — ya hay dos consumidores
+  probando que la mecánica generaliza (`EntityVehicleRow`,
+  `BulkTransition*` en `types.ts`).
+- **Reporte consolidado de márgenes entre vehículos**: próxima fase de esta
+  misma feature — no anticipada todavía. El dato ya está expuesto por
+  vehículo (`get_vehicle_margin()`, ver README de `vehiculos`); lo que falta
+  es la vista agregada.
+- **Alertas** (documento bloqueante, gasto que cruza a margen negativo,
+  vehículo estancado, embarque/declaración con plazo vencido — `tax_due_date`
+  ya tiene índice para esto): diseñadas en
+  `docs/logistica/00-diseno-modulo.md` §8, no implementadas.
