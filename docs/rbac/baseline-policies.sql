@@ -1,0 +1,1447 @@
+-- Baseline de políticas RLS — generado por scripts/rbac-smoke.sh
+-- NO editar a mano. Es el texto exacto que Postgres tiene compilado,
+-- y la fuente para revertir cualquier fase de docs/rbac/00-diseno-rbac.md.
+-- Orden: schemaname, tablename, policyname (determinístico).
+
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.catalog_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.catalog_vehicle_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.catalog_vehicles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_companies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_company_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_people ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.contact_person_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customs_declaration_vehicles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customs_declarations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.document_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.event_recipients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expense_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.follow_ups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.help_link_hidden ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.help_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lead_advisors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lead_phones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lead_tag_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lead_tags ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pipeline_stages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pipeline_transitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pipelines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quote_attachments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quote_comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quote_favorites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quote_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quotes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sales ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.shipment_vehicles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.shipments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tax_ice_brackets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tax_vehicle_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transport_rates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transport_routes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_follow_ups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_interests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_reservations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_state_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_state_requirements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_state_transitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.buckets_analytics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.buckets_vectors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.iceberg_namespaces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.iceberg_tables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.migrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.s3_multipart_uploads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.s3_multipart_uploads_parts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.vector_indexes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "app_settings: leer autenticado"
+  ON public.app_settings
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "app_settings: owner editar"
+  ON public.app_settings
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role))
+  WITH CHECK ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "audit_logs: admin lee no-owner"
+  ON public.audit_logs
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((get_my_role() = 'admin'::user_role) AND ((actor_id IS NULL) OR (NOT (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.id = audit_logs.actor_id) AND (p.role = 'owner'::user_role))))))));
+
+CREATE POLICY "audit_logs: nadie inserta directo"
+  ON public.audit_logs
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (false);
+
+CREATE POLICY "audit_logs: solo owner lee"
+  ON public.audit_logs
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "catalog_categories: admin/owner gestionar"
+  ON public.catalog_categories
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "catalog_categories: leer autenticado"
+  ON public.catalog_categories
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "catalog_vehicle_images: admin/owner gestionar"
+  ON public.catalog_vehicle_images
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "catalog_vehicle_images: leer autenticado"
+  ON public.catalog_vehicle_images
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "catalog_vehicles: admin/owner gestionar"
+  ON public.catalog_vehicles
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "catalog_vehicles: leer autenticado"
+  ON public.catalog_vehicles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "contact_categories: admin/owner"
+  ON public.contact_categories
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "contact_companies: editar"
+  ON public.contact_companies
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
+
+CREATE POLICY "contact_companies: eliminar"
+  ON public.contact_companies
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
+
+CREATE POLICY "contact_companies: insertar"
+  ON public.contact_companies
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (owner_id = auth.uid()) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+CREATE POLICY "contact_companies: leer"
+  ON public.contact_companies
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
+
+CREATE POLICY "ccc: acceso"
+  ON public.contact_company_categories
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (can_access_contact_company(company_id))
+  WITH CHECK (can_access_contact_company(company_id));
+
+CREATE POLICY "contact_people: acceso"
+  ON public.contact_people
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (can_access_contact_company(company_id))
+  WITH CHECK (can_access_contact_company(company_id));
+
+CREATE POLICY "cpc: acceso"
+  ON public.contact_person_categories
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (can_access_contact_person(person_id))
+  WITH CHECK (can_access_contact_person(person_id));
+
+CREATE POLICY "customs_declaration_vehicles: editar"
+  ON public.customs_declaration_vehicles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+
+CREATE POLICY "customs_declaration_vehicles: eliminar"
+  ON public.customs_declaration_vehicles
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+
+CREATE POLICY "customs_declaration_vehicles: insertar"
+  ON public.customs_declaration_vehicles
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+
+CREATE POLICY "customs_declaration_vehicles: leer"
+  ON public.customs_declaration_vehicles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (can_access_vehicle_logistics(vehicle_id));
+
+CREATE POLICY "customs_declarations: editar"
+  ON public.customs_declarations
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+
+CREATE POLICY "customs_declarations: eliminar"
+  ON public.customs_declarations
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+
+CREATE POLICY "customs_declarations: insertar"
+  ON public.customs_declarations
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+
+CREATE POLICY "customs_declarations: leer"
+  ON public.customs_declarations
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (EXISTS ( SELECT 1
+   FROM customs_declaration_vehicles cdv
+  WHERE ((cdv.declaration_id = customs_declarations.id) AND (cdv.removed_at IS NULL) AND can_access_vehicle_logistics(cdv.vehicle_id))))));
+
+CREATE POLICY "document_types: gestionar"
+  ON public.document_types
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (( SELECT has_permission('logistics.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "document_types: leer"
+  ON public.document_types
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "event_recipients: eliminar"
+  ON public.event_recipients
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR is_event_creator(event_id)));
+
+CREATE POLICY "event_recipients: insertar"
+  ON public.event_recipients
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR is_event_creator(event_id)));
+
+CREATE POLICY "event_recipients: leer"
+  ON public.event_recipients
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR is_event_creator(event_id)));
+
+CREATE POLICY "events: editar"
+  ON public.events
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "events: eliminar"
+  ON public.events
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "events: insertar"
+  ON public.events
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (created_by = auth.uid()) AND (NOT ( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid())))));
+
+CREATE POLICY "events: leer"
+  ON public.events
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (visibility = 'public'::event_visibility) OR ((visibility = 'selected'::event_visibility) AND is_event_recipient(id)))));
+
+CREATE POLICY "expense_categories: gestionar"
+  ON public.expense_categories
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (( SELECT has_permission('logistics.catalog.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.catalog.write'::text) AS has_permission));
+
+CREATE POLICY "expense_categories: leer"
+  ON public.expense_categories
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "follow_ups: editar"
+  ON public.follow_ups
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((advisor_id = auth.uid()) OR is_lead_owner(lead_id) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))))
+  WITH CHECK (((advisor_id = auth.uid()) OR is_lead_owner(lead_id) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "follow_ups: eliminar"
+  ON public.follow_ups
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((advisor_id = auth.uid()) OR is_lead_owner(lead_id) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "follow_ups: insertar"
+  ON public.follow_ups
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((can_access_lead(lead_id) AND (advisor_id = auth.uid())));
+
+CREATE POLICY "follow_ups: leer"
+  ON public.follow_ups
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND can_access_lead(lead_id) AND ((advisor_id = auth.uid()) OR (visibility = 'public'::follow_up_visibility) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))));
+
+CREATE POLICY "help_link_hidden: gestionar propios"
+  ON public.help_link_hidden
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((user_id = auth.uid()))
+  WITH CHECK ((user_id = auth.uid()));
+
+CREATE POLICY "help_links: editar"
+  ON public.help_links
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((((owner_id IS NULL) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))) OR (owner_id = auth.uid())))
+  WITH CHECK ((((owner_id IS NULL) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))) OR (owner_id = auth.uid())));
+
+CREATE POLICY "help_links: eliminar"
+  ON public.help_links
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((((owner_id IS NULL) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))) OR (owner_id = auth.uid())));
+
+CREATE POLICY "help_links: insertar"
+  ON public.help_links
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((((owner_id IS NULL) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))) OR (owner_id = auth.uid())));
+
+CREATE POLICY "help_links: leer"
+  ON public.help_links
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((owner_id IS NULL) OR (owner_id = auth.uid())));
+
+CREATE POLICY "lead_advisors: admin/owner gestionar"
+  ON public.lead_advisors
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "lead_advisors: leer"
+  ON public.lead_advisors
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR is_lead_owner(lead_id)));
+
+CREATE POLICY "lead_phones: editar con acceso"
+  ON public.lead_phones
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (EXISTS ( SELECT 1
+   FROM lead_advisors la
+  WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL))))));
+
+CREATE POLICY "lead_phones: eliminar admin/owner"
+  ON public.lead_phones
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "lead_phones: insertar con acceso"
+  ON public.lead_phones
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (EXISTS ( SELECT 1
+   FROM lead_advisors la
+  WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL))))));
+
+CREATE POLICY "lead_phones: leer con acceso activo"
+  ON public.lead_phones
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((EXISTS ( SELECT 1
+   FROM lead_advisors la
+  WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL)))));
+
+CREATE POLICY "lead_tag_assignments: eliminar"
+  ON public.lead_tag_assignments
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((EXISTS ( SELECT 1
+   FROM lead_tags t
+  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))));
+
+CREATE POLICY "lead_tag_assignments: insertar"
+  ON public.lead_tag_assignments
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((EXISTS ( SELECT 1
+   FROM lead_tags t
+  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))) AND can_access_lead(lead_id)));
+
+CREATE POLICY "lead_tag_assignments: leer"
+  ON public.lead_tag_assignments
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((EXISTS ( SELECT 1
+   FROM lead_tags t
+  WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))));
+
+CREATE POLICY "lead_tags: editar propias"
+  ON public.lead_tags
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((owner_id = auth.uid()))
+  WITH CHECK ((owner_id = auth.uid()));
+
+CREATE POLICY "lead_tags: eliminar propias"
+  ON public.lead_tags
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((owner_id = auth.uid()));
+
+CREATE POLICY "lead_tags: insertar propias"
+  ON public.lead_tags
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((owner_id = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+CREATE POLICY "lead_tags: leer propias"
+  ON public.lead_tags
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((owner_id = auth.uid()));
+
+CREATE POLICY "leads: admin/owner eliminar"
+  ON public.leads
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "leads: editar"
+  ON public.leads
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (created_by = auth.uid()) OR can_access_lead(id))));
+
+CREATE POLICY "leads: insertar"
+  ON public.leads
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((created_by = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+CREATE POLICY "leads: leer"
+  ON public.leads
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (created_by = auth.uid()) OR can_access_lead(id))));
+
+CREATE POLICY "notifications: leer propias"
+  ON public.notifications
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((recipient_id = auth.uid()));
+
+CREATE POLICY "notifications: no insert directo"
+  ON public.notifications
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (false);
+
+CREATE POLICY "notifications: no update directo"
+  ON public.notifications
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  WITH CHECK (false);
+
+CREATE POLICY "opportunities: editar"
+  ON public.opportunities
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid())));
+
+CREATE POLICY "opportunities: eliminar"
+  ON public.opportunities
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid())));
+
+CREATE POLICY "opportunities: insertar"
+  ON public.opportunities
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((advisor_id = auth.uid()) AND can_access_lead(lead_id)));
+
+CREATE POLICY "opportunities: leer"
+  ON public.opportunities
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id))));
+
+CREATE POLICY "osh: leer"
+  ON public.opportunity_state_history
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((EXISTS ( SELECT 1
+   FROM opportunities o
+  WHERE ((o.id = opportunity_state_history.opportunity_id) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(o.lead_id))))));
+
+CREATE POLICY "osh: no insert directo"
+  ON public.opportunity_state_history
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (false);
+
+CREATE POLICY "pipeline_stages: dueño gestionar"
+  ON public.pipeline_stages
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (owns_pipeline(pipeline_id))
+  WITH CHECK (owns_pipeline(pipeline_id));
+
+CREATE POLICY "pipeline_stages: leer autenticado"
+  ON public.pipeline_stages
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "pipeline_transitions: dueño gestionar"
+  ON public.pipeline_transitions
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (owns_pipeline(pipeline_id))
+  WITH CHECK (owns_pipeline(pipeline_id));
+
+CREATE POLICY "pipeline_transitions: leer autenticado"
+  ON public.pipeline_transitions
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "pipelines: dueño editar"
+  ON public.pipelines
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((owner_id = auth.uid()))
+  WITH CHECK ((owner_id = auth.uid()));
+
+CREATE POLICY "pipelines: dueño eliminar"
+  ON public.pipelines
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((owner_id = auth.uid()));
+
+CREATE POLICY "pipelines: dueño insertar"
+  ON public.pipelines
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((owner_id = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+CREATE POLICY "pipelines: leer autenticado"
+  ON public.pipelines
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "ports: admin/owner gestionar"
+  ON public.ports
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "ports: leer autenticado"
+  ON public.ports
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "profiles: admin editar"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((get_my_role() = 'admin'::user_role) AND (id <> auth.uid()) AND (role <> 'owner'::user_role)))
+  WITH CHECK ((role <> 'owner'::user_role));
+
+CREATE POLICY "profiles: anon leer (página /asesores)"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR SELECT
+  TO public
+  USING (true);
+
+CREATE POLICY "profiles: editar propio"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((id = auth.uid()))
+  WITH CHECK (((id = auth.uid()) AND (role = ( SELECT profiles_1.role
+   FROM profiles profiles_1
+  WHERE (profiles_1.id = auth.uid()))) AND (is_blocked = ( SELECT profiles_1.is_blocked
+   FROM profiles profiles_1
+  WHERE (profiles_1.id = auth.uid())))));
+
+CREATE POLICY "profiles: insert trigger"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR INSERT
+  TO public
+  WITH CHECK (true);
+
+CREATE POLICY "profiles: leer todos autenticado"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "profiles: owner editar"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "profiles: owner eliminar"
+  ON public.profiles
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "push_subscriptions: gestionar propias"
+  ON public.push_subscriptions
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((user_id = auth.uid()))
+  WITH CHECK ((user_id = auth.uid()));
+
+CREATE POLICY "push_subscriptions: service role lee todas"
+  ON public.push_subscriptions
+  AS PERMISSIVE
+  FOR SELECT
+  TO service_role
+  USING (true);
+
+CREATE POLICY "quote_attachments: editar admin/owner"
+  ON public.quote_attachments
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "quote_attachments: eliminar admin/owner"
+  ON public.quote_attachments
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "quote_attachments: leer"
+  ON public.quote_attachments
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "quote_attachments: subir autenticado"
+  ON public.quote_attachments
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((uploaded_by = auth.uid()) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+CREATE POLICY "quote_comments: editar"
+  ON public.quote_comments
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((author_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
+  WITH CHECK (((author_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "quote_comments: eliminar"
+  ON public.quote_comments
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((author_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "quote_comments: insertar"
+  ON public.quote_comments
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((author_id = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.id = auth.uid()) AND (p.role = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (COALESCE(p.is_blocked, false) = false))))));
+
+CREATE POLICY "quote_comments: leer"
+  ON public.quote_comments
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "quote_favorites: eliminar propias"
+  ON public.quote_favorites
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((user_id = auth.uid()));
+
+CREATE POLICY "quote_favorites: insertar propias"
+  ON public.quote_favorites
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((user_id = auth.uid()));
+
+CREATE POLICY "quote_favorites: leer propias"
+  ON public.quote_favorites
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((user_id = auth.uid()));
+
+CREATE POLICY "quote_reports: eliminar admin/owner"
+  ON public.quote_reports
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "quote_reports: insertar propio"
+  ON public.quote_reports
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((reporter_id = auth.uid()) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+CREATE POLICY "quote_reports: leer"
+  ON public.quote_reports
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (reporter_id = auth.uid())));
+
+CREATE POLICY "quotes: editar"
+  ON public.quotes
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "quotes: insertar"
+  ON public.quotes
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (created_by = auth.uid())));
+
+CREATE POLICY "quotes: leer"
+  ON public.quotes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "sales: editar"
+  ON public.sales
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "sales: eliminar"
+  ON public.sales
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "sales: insertar"
+  ON public.sales
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (created_by = auth.uid())));
+
+CREATE POLICY "sales: leer"
+  ON public.sales
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id))));
+
+CREATE POLICY "shipment_vehicles: editar"
+  ON public.shipment_vehicles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
+
+CREATE POLICY "shipment_vehicles: eliminar"
+  ON public.shipment_vehicles
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
+
+CREATE POLICY "shipment_vehicles: insertar"
+  ON public.shipment_vehicles
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
+
+CREATE POLICY "shipment_vehicles: leer"
+  ON public.shipment_vehicles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (can_access_vehicle_logistics(vehicle_id));
+
+CREATE POLICY "shipments: editar"
+  ON public.shipments
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
+
+CREATE POLICY "shipments: eliminar"
+  ON public.shipments
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
+
+CREATE POLICY "shipments: insertar"
+  ON public.shipments
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
+
+CREATE POLICY "shipments: leer"
+  ON public.shipments
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (EXISTS ( SELECT 1
+   FROM shipment_vehicles sv
+  WHERE ((sv.shipment_id = shipments.id) AND (sv.removed_at IS NULL) AND can_access_vehicle_logistics(sv.vehicle_id))))));
+
+CREATE POLICY "tax_ice_brackets: gestionar"
+  ON public.tax_ice_brackets
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "tax_ice_brackets: leer"
+  ON public.tax_ice_brackets
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "tax_vehicle_types: gestionar"
+  ON public.tax_vehicle_types
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "tax_vehicle_types: leer"
+  ON public.tax_vehicle_types
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "transport_rates: gestionar"
+  ON public.transport_rates
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "transport_rates: leer"
+  ON public.transport_rates
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "transport_routes: gestionar"
+  ON public.transport_routes
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "transport_routes: leer"
+  ON public.transport_routes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "vehicle_documents: editar"
+  ON public.vehicle_documents
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.document.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.document.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_documents: eliminar"
+  ON public.vehicle_documents
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.document.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_documents: insertar"
+  ON public.vehicle_documents
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.document.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_documents: leer"
+  ON public.vehicle_documents
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_expenses: editar"
+  ON public.vehicle_expenses
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.expense.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.expense.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_expenses: eliminar"
+  ON public.vehicle_expenses
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('logistics.expense.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_expenses: insertar"
+  ON public.vehicle_expenses
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('logistics.expense.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_expenses: leer"
+  ON public.vehicle_expenses
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_follow_ups: editar"
+  ON public.vehicle_follow_ups
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))));
+
+CREATE POLICY "vehicle_follow_ups: eliminar"
+  ON public.vehicle_follow_ups
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "vehicle_follow_ups: insertar"
+  ON public.vehicle_follow_ups
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (created_by = auth.uid())));
+
+CREATE POLICY "vehicle_follow_ups: leer"
+  ON public.vehicle_follow_ups
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (visibility = 'public'::follow_up_visibility) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))));
+
+CREATE POLICY "vehicle_interests: editar"
+  ON public.vehicle_interests
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "vehicle_interests: eliminar"
+  ON public.vehicle_interests
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "vehicle_interests: insertar"
+  ON public.vehicle_interests
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((advisor_id = auth.uid()) AND can_access_lead(lead_id)));
+
+CREATE POLICY "vehicle_interests: leer"
+  ON public.vehicle_interests
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id)));
+
+CREATE POLICY "vehicle_leads: admin/owner gestionar"
+  ON public.vehicle_leads
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
+  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "vehicle_leads: leer"
+  ON public.vehicle_leads
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(lead_id)));
+
+CREATE POLICY "vehicle_payments: editar solo owner"
+  ON public.vehicle_payments
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((deleted_at IS NULL) AND (get_my_role() = 'owner'::user_role)))
+  WITH CHECK ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "vehicle_payments: eliminar solo owner"
+  ON public.vehicle_payments
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "vehicle_payments: insertar solo owner"
+  ON public.vehicle_payments
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = 'owner'::user_role) AND (created_by = auth.uid())));
+
+CREATE POLICY "vehicle_payments: leer"
+  ON public.vehicle_payments
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(lead_id))));
+
+CREATE POLICY "vr: editar"
+  ON public.vehicle_reservations
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid())));
+
+CREATE POLICY "vr: eliminar"
+  ON public.vehicle_reservations
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid())));
+
+CREATE POLICY "vr: insertar"
+  ON public.vehicle_reservations
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((advisor_id = auth.uid()) AND can_access_lead(lead_id)));
+
+CREATE POLICY "vr: leer"
+  ON public.vehicle_reservations
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id)));
+
+CREATE POLICY "vehicle_state_history: leer autenticado"
+  ON public.vehicle_state_history
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "vehicle_state_history: no insert directo"
+  ON public.vehicle_state_history
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (false);
+
+CREATE POLICY "vehicle_state_requirements: gestionar"
+  ON public.vehicle_state_requirements
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING (( SELECT has_permission('logistics.state_config.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('logistics.state_config.write'::text) AS has_permission));
+
+CREATE POLICY "vehicle_state_requirements: leer"
+  ON public.vehicle_state_requirements
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "vehicle_state_transitions: leer todos"
+  ON public.vehicle_state_transitions
+  AS PERMISSIVE
+  FOR SELECT
+  TO public
+  USING (true);
+
+CREATE POLICY "vehicle_state_transitions: owner CRUD"
+  ON public.vehicle_state_transitions
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role))
+  WITH CHECK ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "vehicle_states: leer todos"
+  ON public.vehicle_states
+  AS PERMISSIVE
+  FOR SELECT
+  TO public
+  USING (true);
+
+CREATE POLICY "vehicle_states: owner CRUD"
+  ON public.vehicle_states
+  AS PERMISSIVE
+  FOR ALL
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role))
+  WITH CHECK ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY "vehicles: editar"
+  ON public.vehicles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((deleted_at IS NULL) AND (NOT ( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid()))) AND ((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))))
+  WITH CHECK (((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "vehicles: insertar"
+  ON public.vehicles
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((get_my_role() = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (NOT ( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid()))) AND (created_by = auth.uid())));
+
+CREATE POLICY "vehicles: lectura pública"
+  ON public.vehicles
+  AS PERMISSIVE
+  FOR SELECT
+  TO public
+  USING ((deleted_at IS NULL));
+
+CREATE POLICY "vehicles: owner eliminar"
+  ON public.vehicles
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING ((get_my_role() = 'owner'::user_role));
+
+CREATE POLICY avatars_delete_own
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+
+CREATE POLICY avatars_insert_own
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+
+CREATE POLICY avatars_select_public
+  ON storage.objects
+  AS PERMISSIVE
+  FOR SELECT
+  TO public
+  USING ((bucket_id = 'avatars'::text));
+
+CREATE POLICY avatars_update_own
+  ON storage.objects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)))
+  WITH CHECK (((bucket_id = 'avatars'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)));
+
+CREATE POLICY catalog_delete_admin_owner
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY catalog_insert_admin_owner
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY catalog_select_public
+  ON storage.objects
+  AS PERMISSIVE
+  FOR SELECT
+  TO public
+  USING ((bucket_id = 'catalog'::text));
+
+CREATE POLICY catalog_update_admin_owner
+  ON storage.objects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
+  WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY quote_files_delete_admin_owner
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'quote-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY quote_files_insert_auth
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'quote-files'::text) AND (NOT COALESCE(( SELECT profiles.is_blocked
+   FROM profiles
+  WHERE (profiles.id = auth.uid())), false))));
+
+CREATE POLICY quote_files_select_auth
+  ON storage.objects
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((bucket_id = 'quote-files'::text));
+
+CREATE POLICY quote_files_update_admin_owner
+  ON storage.objects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((bucket_id = 'quote-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
+  WITH CHECK (((bucket_id = 'quote-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY vehicle_files_delete_logistics
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+
+CREATE POLICY vehicle_files_insert_logistics
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+
+CREATE POLICY vehicle_files_select_auth
+  ON storage.objects
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((bucket_id = 'vehicle-files'::text));
+
+CREATE POLICY vehicle_files_update_logistics
+  ON storage.objects
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)))
+  WITH CHECK (((bucket_id = 'vehicle-files'::text) AND ( SELECT has_permission('logistics.document.write'::text) AS has_permission)));
+

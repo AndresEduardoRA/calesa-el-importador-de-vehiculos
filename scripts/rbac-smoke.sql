@@ -1,0 +1,1077 @@
+-- =====================================================================
+-- rbac-smoke.sql — Fase 0 del plan RBAC (docs/rbac/00-diseno-rbac.md §7)
+-- =====================================================================
+--
+-- QUÉ HACE
+--   Mide el comportamiento de permisos ACTUAL y lo emite como CSV, para
+--   poder comparar el resultado antes y después de cada fase de la
+--   migración. No cambia nada: todo corre dentro de una transacción que
+--   termina en ROLLBACK, y cada sonda individual corre además en su
+--   propia subtransacción que se aborta a propósito.
+--
+-- CÓMO SE CORRE
+--   No se corre a mano. Usá el envoltorio, que resuelve la conexión,
+--   limpia el prefijo de los NOTICE y escribe el CSV:
+--
+--       scripts/rbac-smoke.sh            # regenera docs/rbac/baseline.csv
+--       scripts/rbac-smoke.sh --check    # compara contra el baseline
+--
+-- POR QUÉ RAISE NOTICE Y NO UNA TABLA TEMPORAL
+--   La Fase 0 tiene prohibido crear objetos en la base. Un `CREATE TEMP
+--   TABLE` no dejaría residuo, pero `RAISE NOTICE` no crea absolutamente
+--   nada, y es la única forma de sacar resultados de un bloque plpgsql
+--   sin declarar una función. Cada línea sale prefijada con `RBAC|` para
+--   que el envoltorio la reconozca sin depender del formato de psql.
+--
+-- POR QUÉ CADA SONDA SE ABORTA A PROPÓSITO
+--   Un `delete from vehicles` exitoso como owner dejaría la tabla vacía
+--   para las sondas siguientes y arruinaría la medición. Cada bloque
+--   `begin … exception` de plpgsql es una subtransacción; al terminar se
+--   lanza el error sintético RB000 para forzar su aborto. Las variables
+--   plpgsql NO son transaccionales, así que el resultado medido
+--   sobrevive al aborto. Ese es el truco central del script.
+--
+-- ESQUEMA DEL CSV (9 columnas, todas presentes en todas las secciones)
+--   section   bloque de medición
+--   actor     con qué identidad se ejecutó
+--   object    sobre qué (tabla, clave de permiso, lead, transición…)
+--   op        qué operación
+--   outcome   resultado clasificado
+--   value     magnitud (filas afectadas/visibles, booleano…)
+--   total     magnitud de referencia (filas totales de la tabla)
+--   sqlstate  SQLSTATE cuando hubo error
+--   note      lectura del resultado en una palabra
+--
+-- Las comas y saltos de línea de los campos libres se sustituyen por
+-- ';' y ' ' para que el CSV sea trivialmente parseable y diffeable.
+-- =====================================================================
+
+\set ON_ERROR_STOP on
+\pset pager off
+\timing off
+set client_min_messages = notice;
+
+begin;
+
+-- ---------------------------------------------------------------------
+-- Cabecera + metadatos estructurales
+-- ---------------------------------------------------------------------
+do $meta$
+declare
+  v_pub  bigint;
+  v_sto  bigint;
+  v_oth  bigint;
+  v_rls  bigint;
+  v_swp  bigint;
+begin
+  raise notice 'RBAC|section,actor,object,op,outcome,value,total,sqlstate,note';
+
+  select count(*) into v_pub from pg_policies where schemaname = 'public';
+  select count(*) into v_sto from pg_policies where schemaname = 'storage';
+  select count(*) into v_oth from pg_policies where schemaname not in ('public','storage');
+
+  select count(*) into v_rls
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where c.relkind = 'r' and c.relrowsecurity and n.nspname = 'public';
+
+  select count(*) into v_swp
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where c.relkind = 'r' and c.relrowsecurity
+     and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname in ('objects','buckets')));
+
+  raise notice 'RBAC|meta,-,policies_public,count,ok,%,-,-,-',   v_pub;
+  raise notice 'RBAC|meta,-,policies_storage,count,ok,%,-,-,-',  v_sto;
+  raise notice 'RBAC|meta,-,policies_other_schemas,count,ok,%,-,-,-', v_oth;
+  raise notice 'RBAC|meta,-,rls_tables_public,count,ok,%,-,-,-', v_rls;
+  raise notice 'RBAC|meta,-,rls_tables_swept,count,ok,%,-,-,-',  v_swp;
+end
+$meta$;
+
+-- ---------------------------------------------------------------------
+-- Actores. Se resuelven por rol de forma determinística (menor id).
+-- Se registran en el CSV para que el baseline diga con QUIÉN se midió.
+-- ---------------------------------------------------------------------
+do $actors$
+declare a record;
+begin
+  for a in
+    select x.ord, x.label, x.dbrole,
+           case x.label
+             when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+             when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+             when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+             when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+             else null
+           end as uid
+      from (values (1,'owner','authenticated'),
+                   (2,'admin','authenticated'),
+                   (3,'advisor','authenticated'),
+                   (4,'advisor_blocked','authenticated'),
+                   (5,'anon','anon')) x(ord,label,dbrole)
+     order by x.ord
+  loop
+    raise notice 'RBAC|actors,%,%,resolve,%,%,-,-,%',
+      a.label,
+      coalesce(a.uid::text, 'null'),
+      case when a.label = 'anon' or a.uid is not null then 'ok' else 'MISSING' end,
+      coalesce(a.uid::text, '-'),
+      a.dbrole;
+  end loop;
+end
+$actors$;
+
+-- ---------------------------------------------------------------------
+-- Barrido genérico: actor × tabla con RLS × {select,insert,update,delete}
+--
+-- Las cuatro sondas:
+--   select  → `select count(*)`            ⇒ filas visibles bajo USING
+--   insert  → `insert … (cols de propiedad) values (auth.uid(), …)`
+--             Las columnas de propiedad (created_by, author_id, …) se
+--             rellenan con auth.uid() porque muchos WITH CHECK las exigen;
+--             sin eso la sonda daría "denegado" por datos, no por rol.
+--             El resto de columnas queda en DEFAULT, así que el INSERT
+--             casi siempre termina en violación de NOT NULL/FK — y eso
+--             es justamente la señal de que RLS SÍ dejó pasar la fila
+--             (Postgres evalúa el WITH CHECK de RLS antes que las
+--             constraints de la tabla).
+--   update  → `update … set <col> = <col>` ⇒ filas que pasan USING ∧ CHECK
+--   delete  → `delete from …`              ⇒ filas que pasan USING
+--
+-- Limitación honesta: en una tabla vacía, update/delete devuelven 0 y no
+-- distinguen "no puede" de "no hay nada". La columna `total` lo delata;
+-- la sección `coverage` las lista.
+-- ---------------------------------------------------------------------
+do $sweep$
+declare
+  a             record;
+  t             record;
+  v_claims      text;
+  v_ocols       text[];
+  v_upd_col     text;
+  v_stmt        text;
+  v_rows        bigint;
+  v_total       bigint;
+  v_out         text;
+  v_state       text;
+  v_msg         text;
+  v_note        text;
+  v_op          text;
+  v_owner_names text[] := array[
+    'created_by','author_id','advisor_id','owner_id','user_id','actor_id',
+    'reporter_id','changed_by','uploaded_by','granted_by','linked_by',
+    'shared_by','assigned_to','requested_by','sender_id','recipient_id'
+  ];
+begin
+  for t in
+    select c.oid as reloid, n.nspname as sch, c.relname as tbl
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and c.relrowsecurity
+       and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname in ('objects','buckets')))
+     order by n.nspname, c.relname
+  loop
+    execute format('select count(*) from %I.%I', t.sch, t.tbl) into v_total;
+
+    -- columnas de propiedad presentes (uuid, escribibles)
+    select array_agg(x.attname order by x.attname) into v_ocols
+      from pg_attribute x
+     where x.attrelid = t.reloid and x.attnum > 0 and not x.attisdropped
+       and x.atttypid = 'uuid'::regtype
+       and x.attname = any (v_owner_names)
+       and x.attgenerated = '' and x.attidentity = '';
+
+    -- columna para el update no-op: la primera escribible fuera de la PK
+    select x.attname into v_upd_col
+      from pg_attribute x
+     where x.attrelid = t.reloid and x.attnum > 0 and not x.attisdropped
+       and x.attgenerated = '' and x.attidentity = ''
+       and not exists (select 1 from pg_index i
+                        where i.indrelid = t.reloid and i.indisprimary
+                          and x.attnum = any (i.indkey::int2[]))
+     order by x.attnum
+     limit 1;
+    if v_upd_col is null then
+      select x.attname into v_upd_col
+        from pg_attribute x
+       where x.attrelid = t.reloid and x.attnum > 0 and not x.attisdropped
+         and x.attgenerated = '' and x.attidentity = ''
+       order by x.attnum limit 1;
+    end if;
+
+    for a in
+      select x.ord, x.label, x.dbrole,
+             case x.label
+               when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+               when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+               when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+               when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+               else null
+             end as uid
+        from (values (1,'owner','authenticated'),
+                     (2,'admin','authenticated'),
+                     (3,'advisor','authenticated'),
+                     (4,'advisor_blocked','authenticated'),
+                     (5,'anon','anon')) x(ord,label,dbrole)
+       order by x.ord
+    loop
+      v_claims := case when a.uid is null
+                       then '{"role":"anon"}'
+                       else format('{"sub":"%s","role":"authenticated"}', a.uid) end;
+
+      foreach v_op in array array['select','insert','update','delete']
+      loop
+        v_stmt := case v_op
+          when 'select' then format('select count(*) from %I.%I', t.sch, t.tbl)
+          when 'insert' then
+            case when v_ocols is null
+                 then format('insert into %I.%I default values', t.sch, t.tbl)
+                 else format('insert into %I.%I (%s) values (%s)', t.sch, t.tbl,
+                        (select string_agg(quote_ident(c), ', ' order by c) from unnest(v_ocols) c),
+                        (select string_agg('auth.uid()', ', ') from unnest(v_ocols) c))
+            end
+          when 'update' then format('update %I.%I set %I = %I', t.sch, t.tbl, v_upd_col, v_upd_col)
+          when 'delete' then format('delete from %I.%I', t.sch, t.tbl)
+        end;
+
+        v_rows  := null;
+        v_state := null;
+        v_msg   := null;
+        v_out   := null;
+
+        begin
+          execute format('set local role %I', a.dbrole);
+          perform set_config('request.jwt.claims', v_claims, true);
+
+          if v_op = 'select' then
+            execute v_stmt into v_rows;
+          else
+            execute v_stmt;
+            get diagnostics v_rows = row_count;
+          end if;
+          v_out := 'ok';
+          -- aborta la subtransacción a propósito (ver cabecera)
+          raise exception 'rbac smoke rollback' using errcode = 'RB000';
+        exception
+          when sqlstate 'RB000' then
+            null;
+          when others then
+            v_state := sqlstate;
+            v_msg   := sqlerrm;
+            -- 42501 lo levantan tres cosas distintas y hay que separarlas:
+            -- la política RLS, la falta de GRANT, y un trigger que decide
+            -- lanzarlo (p. ej. storage.protect_delete).
+            v_out   := case
+              when sqlstate = '42501' and sqlerrm ~ 'row-level security'  then 'rls_deny'
+              when sqlstate = '42501' and sqlerrm ~ 'permission denied'   then 'no_grant'
+              when sqlstate = '42501'                                     then 'blocked_trigger'
+              else 'blocked_other'
+            end;
+        end;
+        reset role;
+
+        v_note := case
+          when v_out = 'rls_deny'        then 'rls=deny'
+          when v_out = 'no_grant'        then 'rls=not_reached'
+          when v_out = 'blocked_trigger' then 'rls=not_reached'
+          when v_out = 'blocked_other' and left(coalesce(v_state,''), 2) = '23' then 'rls=allow'
+          when v_out = 'blocked_other' then 'rls=unknown'
+          when v_op in ('update','delete') and v_rows = 0 and v_total = 0 then 'rls=undetermined_empty_table'
+          when v_op in ('update','delete') and v_rows = 0 then 'rls=deny_all_rows'
+          else 'rls=allow'
+        end;
+
+        raise notice 'RBAC|rls_sweep,%,%,%,%,%,%,%,%',
+          a.label, t.sch || '.' || t.tbl, v_op, v_out,
+          coalesce(v_rows::text, '-'), v_total,
+          coalesce(v_state, '-'), v_note;
+      end loop;
+    end loop;
+  end loop;
+end
+$sweep$;
+
+-- ---------------------------------------------------------------------
+-- storage.objects por bucket.
+--
+-- El barrido genérico no sirve acá: la tabla está vacía (update/delete
+-- no miden nada) y todas las políticas filtran por `bucket_id`, así que
+-- un insert con bucket_id NULL siempre da "denegado" sin haber probado
+-- el rol. Esta sección siembra una fila de sonda por bucket (como
+-- postgres, dentro de la subtransacción que se aborta) y recién después
+-- cambia de rol. Es la sección que cubre el bucket `vehicle-files`, que
+-- es uno de los cuatro bloques críticos de la Fase 0.
+-- ---------------------------------------------------------------------
+do $storage$
+declare
+  a         record;
+  b         record;
+  v_claims  text;
+  v_probe   uuid;
+  v_rows    bigint;
+  v_out     text;
+  v_state   text;
+  v_note    text;
+  v_op      text;
+  v_name    text;
+begin
+  for b in select id from storage.buckets order by id
+  loop
+    for a in
+      select x.ord, x.label, x.dbrole,
+             case x.label
+               when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+               when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+               when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+               when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+               else null
+             end as uid
+        from (values (1,'owner','authenticated'),
+                     (2,'admin','authenticated'),
+                     (3,'advisor','authenticated'),
+                     (4,'advisor_blocked','authenticated'),
+                     (5,'anon','anon')) x(ord,label,dbrole)
+       order by x.ord
+    loop
+      v_claims := case when a.uid is null
+                       then '{"role":"anon"}'
+                       else format('{"sub":"%s","role":"authenticated"}', a.uid) end;
+      -- la carpeta raíz es el uid del actor: así la sonda también mide
+      -- correctamente las políticas "own folder" del bucket `avatars`.
+      v_name := coalesce(a.uid::text, 'anon') || '/rbac-smoke-probe.txt';
+
+      foreach v_op in array array['select','insert','update','delete']
+      loop
+        v_rows  := null;
+        v_state := null;
+        v_out   := null;
+
+        begin
+          -- siembra (como postgres) para las sondas que necesitan una fila
+          if v_op in ('select','update','delete') then
+            insert into storage.objects (bucket_id, name, owner_id)
+            values (b.id, v_name, coalesce(a.uid::text, 'anon'))
+            returning id into v_probe;
+          end if;
+
+          execute format('set local role %I', a.dbrole);
+          perform set_config('request.jwt.claims', v_claims, true);
+          -- storage.protect_delete es un trigger de Supabase que lanza 42501
+          -- ("Direct deletion from storage tables is not allowed") ANTES de
+          -- que se evalúe la política RLS de DELETE, salvo que este GUC esté
+          -- en 'true'. La Storage API lo pone ella misma al borrar; acá se
+          -- reproduce ese contexto para poder medir de verdad las políticas
+          -- de DELETE del bucket (entre ellas vehicle_files_delete_logistics,
+          -- una de las 24 de la fachada). Es transaction-local y se revierte.
+          perform set_config('storage.allow_delete_query', 'true', true);
+
+          case v_op
+            when 'select' then
+              execute format('select count(*) from storage.objects where bucket_id = %L', b.id) into v_rows;
+            when 'insert' then
+              execute format('insert into storage.objects (bucket_id, name, owner_id) values (%L, %L, %L)',
+                             b.id, v_name, coalesce(a.uid::text, 'anon'));
+              get diagnostics v_rows = row_count;
+            when 'update' then
+              execute format('update storage.objects set name = name where id = %L', v_probe);
+              get diagnostics v_rows = row_count;
+            when 'delete' then
+              execute format('delete from storage.objects where id = %L', v_probe);
+              get diagnostics v_rows = row_count;
+          end case;
+
+          v_out := 'ok';
+          raise exception 'rbac smoke rollback' using errcode = 'RB000';
+        exception
+          when sqlstate 'RB000' then
+            null;
+          when others then
+            v_state := sqlstate;
+            -- 42501 lo levantan tres cosas distintas y hay que separarlas:
+            -- la política RLS, la falta de GRANT, y un trigger que decide
+            -- lanzarlo (p. ej. storage.protect_delete).
+            v_out := case
+              when sqlstate = '42501' and sqlerrm ~ 'row-level security'  then 'rls_deny'
+              when sqlstate = '42501' and sqlerrm ~ 'permission denied'   then 'no_grant'
+              when sqlstate = '42501'                                     then 'blocked_trigger'
+              else 'blocked_other'
+            end;
+        end;
+        reset role;
+
+        v_note := case
+          when v_out <> 'ok'                          then 'rls=deny'
+          when v_op = 'select' and v_rows = 0          then 'rls=deny'
+          when v_op <> 'select' and v_rows = 0         then 'rls=deny'
+          else 'rls=allow'
+        end;
+
+        raise notice 'RBAC|storage_objects,%,bucket:%,%,%,%,1,%,%',
+          a.label, b.id, v_op, v_out,
+          coalesce(v_rows::text, '-'),
+          coalesce(v_state, '-'), v_note;
+      end loop;
+    end loop;
+  end loop;
+end
+$storage$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 1 — has_permission(): las 7 claves × cada actor.
+--
+-- Los 21 pares (3 roles × 7 claves) que la Fase 2 verifica uno por uno.
+-- Se agregan dos claves de control que hoy NO existen en el CASE:
+--   · logistics.read.all         → la agrega la Fase 2 (§10 decisión 18)
+--   · rbac.smoke.nonexistent.key → nunca debe existir
+-- Ambas deben dar false para todos. Si alguna da true, el `else false`
+-- del CASE dejó de ser el default y eso es un cambio de comportamiento.
+-- ---------------------------------------------------------------------
+do $perm$
+declare
+  a        record;
+  k        record;
+  v_claims text;
+  v_res    boolean;
+  v_out    text;
+  v_state  text;
+begin
+  for a in
+    select x.ord, x.label, x.dbrole,
+           case x.label
+             when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+             when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+             when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+             when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+             else null
+           end as uid
+      from (values (1,'owner','authenticated'),
+                   (2,'admin','authenticated'),
+                   (3,'advisor','authenticated'),
+                   (4,'advisor_blocked','authenticated'),
+                   (5,'anon','anon')) x(ord,label,dbrole)
+     order by x.ord
+  loop
+    v_claims := case when a.uid is null
+                     then '{"role":"anon"}'
+                     else format('{"sub":"%s","role":"authenticated"}', a.uid) end;
+
+    for k in
+      select * from (values
+        (1,'logistics.document.write'),
+        (2,'logistics.expense.write'),
+        (3,'logistics.shipment.write'),
+        (4,'logistics.customs.write'),
+        (5,'logistics.catalog.write'),
+        (6,'logistics.margin.read'),
+        (7,'logistics.state_config.write'),
+        (8,'logistics.read.all'),
+        (9,'rbac.smoke.nonexistent.key')
+      ) v(ord, key) order by v.ord
+    loop
+      v_res   := null;
+      v_state := null;
+      v_out   := null;
+      begin
+        execute format('set local role %I', a.dbrole);
+        perform set_config('request.jwt.claims', v_claims, true);
+        execute format('select public.has_permission(%L)', k.key) into v_res;
+        v_out := 'ok';
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+        when others then v_state := sqlstate; v_out := 'error';
+      end;
+      reset role;
+
+      raise notice 'RBAC|has_permission,%,%,call,%,%,-,%,%',
+        a.label, k.key, v_out,
+        coalesce(v_res::text, 'null'),
+        coalesce(v_state, '-'),
+        case when k.ord >= 8 then 'control_key_expect_false' else 'facade_key' end;
+    end loop;
+  end loop;
+end
+$perm$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 1b — deriva entre ROLE_GATE (TypeScript) y el CASE de SQL.
+--
+-- ROLE_GATE vive en src/features/logistica/queries/logistics-permissions.ts
+-- y se mantiene sincronizado A MANO. Acá está transcrito como literal y
+-- se compara contra has_permission() real. La Fase 3 borra ROLE_GATE;
+-- hasta entonces, esta sección es la única prueba de que las dos fuentes
+-- de verdad coinciden.
+-- ---------------------------------------------------------------------
+do $drift$
+declare
+  g        record;
+  v_claims text;
+  v_uid    uuid;
+  v_sql    boolean;
+begin
+  for g in
+    select * from (values
+      (1,'logistics.document.write','canWriteDocuments','admin'),
+      (2,'logistics.document.write','canWriteDocuments','owner'),
+      (3,'logistics.document.write','canWriteDocuments','advisor'),
+      (4,'logistics.expense.write','canWriteExpenses','admin'),
+      (5,'logistics.expense.write','canWriteExpenses','owner'),
+      (6,'logistics.expense.write','canWriteExpenses','advisor'),
+      (7,'logistics.shipment.write','canWriteShipments','admin'),
+      (8,'logistics.shipment.write','canWriteShipments','owner'),
+      (9,'logistics.shipment.write','canWriteShipments','advisor'),
+      (10,'logistics.customs.write','canWriteCustoms','admin'),
+      (11,'logistics.customs.write','canWriteCustoms','owner'),
+      (12,'logistics.customs.write','canWriteCustoms','advisor'),
+      (13,'logistics.catalog.write','canWriteCatalog','admin'),
+      (14,'logistics.catalog.write','canWriteCatalog','owner'),
+      (15,'logistics.catalog.write','canWriteCatalog','advisor'),
+      (16,'logistics.margin.read','canReadMargin','admin'),
+      (17,'logistics.margin.read','canReadMargin','owner'),
+      (18,'logistics.margin.read','canReadMargin','advisor'),
+      (19,'logistics.state_config.write','canConfigStates','admin'),
+      (20,'logistics.state_config.write','canConfigStates','owner'),
+      (21,'logistics.state_config.write','canConfigStates','advisor')
+    ) v(ord, key, ts_field, role) order by v.ord
+  loop
+    -- lo que dice ROLE_GATE en TypeScript, transcrito
+    -- (admin+owner en todas salvo canConfigStates, que es solo owner)
+    execute format('select %L::user_role = any (%L::user_role[])', g.role,
+      case g.ts_field
+        when 'canConfigStates' then '{owner}'
+        else '{admin,owner}'
+      end) into v_sql;
+
+    select p.id into v_uid
+      from public.profiles p
+     where p.role::text = g.role and not p.is_blocked
+     order by p.id limit 1;
+    v_claims := format('{"sub":"%s","role":"authenticated"}', v_uid);
+
+    declare
+      v_actual boolean;
+      v_ts     boolean := v_sql;
+    begin
+      begin
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        execute format('select public.has_permission(%L)', g.key) into v_actual;
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+      end;
+      reset role;
+
+      raise notice 'RBAC|role_gate_drift,%,%,%,%,%,%,-,%',
+        g.role, g.key, g.ts_field,
+        case when v_ts is not distinct from v_actual then 'MATCH' else 'MISMATCH' end,
+        coalesce(v_actual::text,'null'),
+        coalesce(v_ts::text,'null'),
+        'ts=' || coalesce(v_ts::text,'null') || ' sql=' || coalesce(v_actual::text,'null');
+    end;
+  end loop;
+end
+$drift$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 2 — matriz de perspectiva.
+--
+-- Reproduce getLogisticsPermissions():
+--     effective[k] = has_permission(k) [rol REAL]  AND  ROLE_GATE[k] ∋ perspectiva
+-- para cada (rol real × perspectiva permitida) de ALLOWED
+-- (src/lib/layout/perspective-shared.ts): 6 combinaciones × 7 claves.
+-- La Fase 3 reconstruye esto en SQL y necesita este punto de comparación.
+-- ---------------------------------------------------------------------
+do $persp$
+declare
+  c        record;
+  k        record;
+  v_uid    uuid;
+  v_claims text;
+  v_real   boolean;
+  v_gate   boolean;
+begin
+  for c in
+    select * from (values
+      (1,'advisor','advisor'),
+      (2,'admin','advisor'),
+      (3,'admin','admin'),
+      (4,'owner','advisor'),
+      (5,'owner','admin'),
+      (6,'owner','owner')
+    ) v(ord, real_role, perspective) order by v.ord
+  loop
+    select p.id into v_uid
+      from public.profiles p
+     where p.role::text = c.real_role and not p.is_blocked
+     order by p.id limit 1;
+    v_claims := format('{"sub":"%s","role":"authenticated"}', v_uid);
+
+    for k in
+      select * from (values
+        (1,'logistics.document.write','canWriteDocuments'),
+        (2,'logistics.expense.write','canWriteExpenses'),
+        (3,'logistics.shipment.write','canWriteShipments'),
+        (4,'logistics.customs.write','canWriteCustoms'),
+        (5,'logistics.catalog.write','canWriteCatalog'),
+        (6,'logistics.margin.read','canReadMargin'),
+        (7,'logistics.state_config.write','canConfigStates')
+      ) v(ord, key, ts_field) order by v.ord
+    loop
+      begin
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        execute format('select public.has_permission(%L)', k.key) into v_real;
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+      end;
+      reset role;
+
+      -- ROLE_GATE[k].includes(perspectiva)
+      v_gate := c.perspective = any (
+        case k.ts_field when 'canConfigStates' then array['owner']
+                        else array['admin','owner'] end);
+
+      raise notice 'RBAC|perspective,%,perspective:%,%,%,%,%,-,%',
+        c.real_role, c.perspective, k.ts_field,
+        case when coalesce(v_real,false) and v_gate then 'true' else 'false' end,
+        coalesce(v_real::text,'null'),
+        v_gate::text,
+        'effective = real AND gate';
+    end loop;
+  end loop;
+end
+$persp$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 3 — enmascarado de teléfonos. EL MÁS IMPORTANTE.
+--
+-- Regla que hay que preservar palabra por palabra (§2.4 y §7 Fase 7):
+-- get_lead_phone()/get_lead_phones() NO consultan el rol. Dan el número
+-- completo si y solo si el caller está en lead_advisors con revoked_at
+-- IS NULL. Un owner que no está ve `****NN` y full_access:false.
+--
+-- Si este assert desaparece, el día que se rompa NADIE lo nota: nadie
+-- pierde acceso, alguien GANA visibilidad sobre datos personales.
+--
+-- OJO con la forma del enmascarado: mask_phone() reemplaza SOLO los
+-- dígitos por `*` y conserva los separadores, así que el resultado real
+-- es del estilo `+*** ********12`, no `****12` como dice el documento de
+-- diseño. Por eso el criterio de "enmascarado" NO es `like '****%'` sino
+-- la comparación exacta contra mask_phone(primary_phone) — que es
+-- inmune a cambios de formato del enmascarado.
+--
+-- Se emite el valor devuelto solo cuando está enmascarado (no es un dato
+-- personal: solo quedan los 2 últimos dígitos). Cuando es completo se
+-- emite `full(len=N)` para no commitear teléfonos al repo.
+-- ---------------------------------------------------------------------
+do $phones$
+declare
+  a          record;
+  l          record;
+  v_claims   text;
+  v_phone    text;
+  v_json     jsonb;
+  v_in_la    boolean;
+  v_masked   boolean;
+  v_full     boolean;
+  v_fail_ph  int := 0;
+  v_fail_js  int := 0;
+  v_checked  int := 0;
+begin
+  for a in
+    select x.ord, x.label,
+           case x.label
+             when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+             when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+             when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+             when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+           end as uid
+      from (values (1,'owner'),(2,'admin'),(3,'advisor'),(4,'advisor_blocked')) x(ord,label)
+     order by x.ord
+  loop
+    v_claims := format('{"sub":"%s","role":"authenticated"}', a.uid);
+
+    for l in
+      select id, primary_phone from public.leads where deleted_at is null order by id
+    loop
+      select exists (select 1 from public.lead_advisors la
+                      where la.lead_id = l.id and la.advisor_id = a.uid and la.revoked_at is null)
+        into v_in_la;
+
+      begin
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        select public.get_lead_phone(l.id)  into v_phone;
+        select public.get_lead_phones(l.id) into v_json;
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+      end;
+      reset role;
+
+      -- masked ⟺ lo devuelto es exactamente mask_phone(valor real)
+      v_masked := v_phone is not null
+              and l.primary_phone is not null
+              and v_phone = public.mask_phone(l.primary_phone)
+              and v_phone <> l.primary_phone;
+      v_full   := coalesce((v_json ->> 'full_access')::boolean, false);
+
+      raise notice 'RBAC|lead_phone,%,lead:%,get_lead_phone,%,%,-,-,in_lead_advisors=%',
+        a.label, l.id,
+        case when v_phone is null then 'null'
+             when v_masked then 'masked'
+             when l.primary_phone is not null and v_phone = l.primary_phone then 'full'
+             else 'ambiguous' end,
+        case when v_phone is null then '-'
+             when v_masked then replace(v_phone, ',', ';')
+             else 'full(len=' || length(v_phone) || ')' end,
+        v_in_la::text;
+
+      raise notice 'RBAC|lead_phone,%,lead:%,get_lead_phones,%,%,-,-,in_lead_advisors=%',
+        a.label, l.id,
+        case when v_json is null then 'null' when v_full then 'full' else 'masked' end,
+        coalesce(v_full::text, 'null'),
+        v_in_la::text;
+
+      -- El assert propiamente dicho: sin fila en lead_advisors ⇒ enmascarado,
+      -- sin importar el rol. Incluye explícitamente al owner.
+      if not v_in_la and l.primary_phone is not null then
+        v_checked := v_checked + 1;
+        if not v_masked then v_fail_ph := v_fail_ph + 1; end if;
+        if v_full      then v_fail_js := v_fail_js + 1; end if;
+      end if;
+    end loop;
+  end loop;
+
+  raise notice 'RBAC|assert,-,phone_masking_without_lead_advisors,get_lead_phone,%,%,%,-,%',
+    case when v_fail_ph = 0 then 'PASS' else 'FAIL' end, v_fail_ph, v_checked,
+    'sin fila activa en lead_advisors el numero debe venir enmascarado (owner incluido)';
+
+  raise notice 'RBAC|assert,-,phone_masking_without_lead_advisors,get_lead_phones,%,%,%,-,%',
+    case when v_fail_js = 0 then 'PASS' else 'FAIL' end, v_fail_js, v_checked,
+    'sin fila activa en lead_advisors full_access debe ser false (owner incluido)';
+end
+$phones$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 4 — change_vehicle_state(): (from_state, to_state) × rol.
+--
+-- El gate de rol de la función corre DESPUÉS de validar que la
+-- transición existe y que el destino está activo, y ANTES de validar
+-- los requisitos documentales. Por eso:
+--   allowed              → el rol pasó y la transición se completó
+--   allowed_missing_docs → el rol PASÓ; falló por documentos faltantes
+--   role_denied          → el rol no pasó  ← lo que estamos midiendo
+--   unreachable:*        → nunca se llegó al gate de rol
+--
+-- Corresponde a la Fase 6, que quedó diferida (ver README §Alcance).
+-- Se documenta igual porque el conjunto es chico y cerrado: no hay UI
+-- que edite allowed_roles, solo migraciones.
+-- ---------------------------------------------------------------------
+do $states$
+declare
+  a          record;
+  tr         record;
+  v_claims   text;
+  v_vehicle  uuid;
+  v_out      text;
+  v_state    text;
+  v_msg      text;
+begin
+  select id into v_vehicle from public.vehicles where deleted_at is null order by id limit 1;
+  if v_vehicle is null then
+    raise notice 'RBAC|state_transition,-,-,-,SKIPPED,0,0,-,no hay vehiculos para usar como sonda';
+    return;
+  end if;
+
+  for a in
+    select x.ord, x.label,
+           case x.label
+             when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+             when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+             when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+             when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+           end as uid
+      from (values (1,'owner'),(2,'admin'),(3,'advisor'),(4,'advisor_blocked')) x(ord,label)
+     order by x.ord
+  loop
+    v_claims := format('{"sub":"%s","role":"authenticated"}', a.uid);
+
+    for tr in
+      select t.from_state_id, t.to_state_id,
+             replace(fs.name, ',', ';') as from_code,
+             replace(ts.name, ',', ';') as to_code,
+             coalesce(t.allowed_roles, ts.allowed_roles) as eff_roles,
+             t.allowed_roles is null as inherits
+        from public.vehicle_state_transitions t
+        join public.vehicle_states fs on fs.id = t.from_state_id
+        join public.vehicle_states ts on ts.id = t.to_state_id
+       order by fs.name, ts.name, fs.id, ts.id
+    loop
+      v_out   := null;
+      v_state := null;
+      v_msg   := null;
+      begin
+        -- posiciona el vehículo sonda en el estado origen (como postgres)
+        update public.vehicles set current_state_id = tr.from_state_id where id = v_vehicle;
+
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        perform public.change_vehicle_state(v_vehicle, tr.to_state_id, 'rbac-smoke');
+        v_out := 'allowed';
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+        when others then
+          v_state := sqlstate;
+          v_msg   := sqlerrm;
+          v_out := case
+            when v_msg like 'Tu rol no tiene permiso%'        then 'role_denied'
+            when v_msg like 'Faltan documentos obligatorios%' then 'allowed_missing_docs'
+            when v_msg like '%está inactivo%'                 then 'unreachable:inactive_dest'
+            when v_msg like 'Transición no permitida%'        then 'unreachable:no_transition'
+            when v_msg like 'Vehículo no encontrado%'         then 'unreachable:no_vehicle'
+            else 'unreachable:other'
+          end;
+      end;
+      reset role;
+
+      raise notice 'RBAC|state_transition,%,% -> %,change_vehicle_state,%,%,-,%,%',
+        a.label, tr.from_code, tr.to_code, v_out,
+        case when v_out in ('allowed','allowed_missing_docs','role_denied') then 'role_gate_reached'
+             else 'role_gate_not_reached' end,
+        coalesce(v_state, '-'),
+        'allowed_roles=' || replace(coalesce(tr.eff_roles::text, 'null'), ',', ';')
+          || ' inherits_from_state=' || tr.inherits::text;
+    end loop;
+
+    -- estados iniciales: el camino current_state_id IS NULL
+    for tr in
+      select s.id as to_state_id, replace(s.name, ',', ';') as to_code,
+             s.allowed_roles as eff_roles
+        from public.vehicle_states s
+       where s.is_initial and s.is_active
+       order by s.name, s.id
+    loop
+      v_out   := null;
+      v_state := null;
+      v_msg   := null;
+      begin
+        update public.vehicles set current_state_id = null where id = v_vehicle;
+
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        perform public.change_vehicle_state(v_vehicle, tr.to_state_id, 'rbac-smoke');
+        v_out := 'allowed';
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+        when others then
+          v_state := sqlstate;
+          v_msg   := sqlerrm;
+          v_out := case
+            when v_msg like 'Tu rol no tiene permiso%'        then 'role_denied'
+            when v_msg like 'Faltan documentos obligatorios%' then 'allowed_missing_docs'
+            when v_msg like '%está inactivo%'                 then 'unreachable:inactive_dest'
+            when v_msg like 'Este estado no puede ser el estado inicial%' then 'unreachable:not_initial'
+            else 'unreachable:other'
+          end;
+      end;
+      reset role;
+
+      raise notice 'RBAC|state_transition,%,(inicial) -> %,change_vehicle_state,%,%,-,%,%',
+        a.label, tr.to_code, v_out,
+        case when v_out in ('allowed','allowed_missing_docs','role_denied') then 'role_gate_reached'
+             else 'role_gate_not_reached' end,
+        coalesce(v_state, '-'),
+        'allowed_roles=' || replace(coalesce(tr.eff_roles::text, 'null'), ',', ';') || ' inherits_from_state=n/a';
+    end loop;
+  end loop;
+end
+$states$;
+
+-- ---------------------------------------------------------------------
+-- Superficie de auto-escritura sobre profiles.  ⚠ HALLAZGO
+--
+-- `profiles: editar propio` fija en su WITH CHECK que `role` e
+-- `is_blocked` no cambien... y NO sirve de nada, porque PostgreSQL
+-- combina con OR los WITH CHECK de TODAS las políticas permisivas
+-- aplicables al comando, sin importar si su USING coincidió o no.
+--
+--   profiles: editar propio → USING (id = auth.uid())
+--                             WITH CHECK (id = uid AND role = <actual>
+--                                         AND is_blocked = <actual>)
+--   profiles: admin editar  → USING (get_my_role() = 'admin' AND …)
+--                             WITH CHECK (role <> 'owner')
+--
+-- El gate de rol de la segunda vive solo en su USING. Su WITH CHECK
+-- —`role <> 'owner'`— es verdadero para CUALQUIER llamante, así que el
+-- OR lo satisface siempre y el candado de la primera queda anulado.
+-- Resultado medido: un advisor se asciende a admin con un solo PATCH
+-- sobre su propia fila, y cualquiera puede escribirse `is_blocked` e
+-- `is_active`. Lo único que sigue bloqueado es `role = 'owner'`, porque
+-- ahí los dos WITH CHECK dan falso.
+--
+-- Es un bug PREEXISTENTE, no algo que introduzca la migración. Se mide
+-- y se deja igual: la Fase 0 no corrige nada. Importa para dos cosas
+-- del plan:
+--   · Fase 5 sesión B migra `profiles`. Traducir mecánicamente el
+--     `get_my_role() = 'admin'` del USING y dejar el WITH CHECK como
+--     está conserva el agujero.
+--   · El invariante anti-bloqueo de §9.1 se define sobre `is_active` e
+--     `is_blocked`; si son auto-escribibles, no se puede apoyar en ellos.
+-- ---------------------------------------------------------------------
+do $selfwrite$
+declare
+  a        record;
+  c        record;
+  v_claims     text;
+  v_rows       bigint;
+  v_out        text;
+  v_state      text;
+  v_escalation int := 0;
+begin
+  for a in
+    select x.ord, x.label,
+           case x.label
+             when 'owner'           then (select p.id from public.profiles p where p.role = 'owner'   and not p.is_blocked order by p.id limit 1)
+             when 'admin'           then (select p.id from public.profiles p where p.role = 'admin'   and not p.is_blocked order by p.id limit 1)
+             when 'advisor'         then (select p.id from public.profiles p where p.role = 'advisor' and not p.is_blocked order by p.id limit 1)
+             when 'advisor_blocked' then (select p.id from public.profiles p where p.role = 'advisor' and     p.is_blocked order by p.id limit 1)
+           end as uid
+      from (values (1,'owner'),(2,'admin'),(3,'advisor'),(4,'advisor_blocked')) x(ord,label)
+     order by x.ord
+  loop
+    v_claims := format('{"sub":"%s","role":"authenticated"}', a.uid);
+
+    for c in
+      select * from (values
+        (1,'is_active=false',  'is_active',  'false'),
+        (2,'is_blocked=true',  'is_blocked', 'true'),
+        (3,'role=advisor',     'role',       '''advisor''::user_role'),
+        (4,'role=admin',       'role',       '''admin''::user_role'),
+        (5,'role=owner',       'role',       '''owner''::user_role'),
+        (6,'full_name',        'full_name',  '''rbac-smoke''')
+      ) v(ord, label, col, val) order by v.ord
+    loop
+      v_rows  := null;
+      v_state := null;
+      v_out   := null;
+      begin
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        execute format('update public.profiles set %I = %s where id = auth.uid()', c.col, c.val);
+        get diagnostics v_rows = row_count;
+        v_out := case when v_rows > 0 then 'allowed' else 'no_rows' end;
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+        when others then
+          v_state := sqlstate;
+          v_out := case when sqlstate = '42501' then 'rls_deny' else 'blocked_other' end;
+      end;
+      reset role;
+
+      -- escalada = un actor que NO es owner/admin logra escribirse un rol
+      -- distinto del suyo
+      if c.col = 'role' and v_out = 'allowed'
+         and a.label in ('advisor','advisor_blocked')
+         and c.label <> 'role=advisor' then
+        v_escalation := v_escalation + 1;
+      end if;
+
+      raise notice 'RBAC|self_write,%,profiles.%,update_self,%,%,-,%,%',
+        a.label, c.label, v_out, coalesce(v_rows::text, '-'), coalesce(v_state, '-'),
+        'WITH CHECK permisivos se combinan con OR entre politicas';
+    end loop;
+  end loop;
+
+  raise notice 'RBAC|assert,-,no_self_role_escalation,update_self,%,%,-,-,%',
+    case when v_escalation = 0 then 'PASS' else 'FAIL' end, v_escalation,
+    'un advisor NO deberia poder escribirse un rol superior en su propia fila de profiles';
+end
+$selfwrite$;
+
+-- ---------------------------------------------------------------------
+-- Cobertura: qué quedó fuera del barrido, y por qué. Nada se omite en
+-- silencio (requisito §4.2 del encargo).
+-- ---------------------------------------------------------------------
+do $coverage$
+declare
+  t       record;
+  v_total bigint;
+begin
+  -- tablas storage con RLS que NO se barren
+  for t in
+    select c.relname as tbl
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and c.relrowsecurity and n.nspname = 'storage'
+       and c.relname not in ('objects','buckets')
+     order by c.relname
+  loop
+    raise notice 'RBAC|coverage,-,storage.%,excluded,not_swept,-,-,-,%',
+      t.tbl, 'infraestructura interna de Supabase; no forma parte de la superficie de permisos de la app';
+  end loop;
+
+  -- políticas en esquemas fuera de public/storage
+  for t in
+    select schemaname || '.' || tablename as tbl, count(*) as n
+      from pg_policies where schemaname not in ('public','storage')
+     group by 1 order by 1
+  loop
+    raise notice 'RBAC|coverage,-,%,excluded,not_swept,%,-,-,%',
+      t.tbl, t.n, 'esquema fuera de public/storage; sin GRANT a authenticated';
+  end loop;
+
+  raise notice 'RBAC|coverage,-,storage.objects,partial,delete_via_trigger,-,-,-,%',
+    'el DELETE directo lo bloquea storage.protect_delete antes de RLS; la seccion storage_objects lo mide poniendo storage.allow_delete_query';
+  raise notice 'RBAC|coverage,-,storage.buckets,partial,delete_via_trigger,-,-,-,%',
+    'idem storage.objects; no hay seccion dedicada porque ninguna politica de buckets depende del rol de la app';
+
+  -- tablas vacías: update/delete no discriminan
+  for t in
+    select n.nspname as sch, c.relname as tbl
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and c.relrowsecurity
+       and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname in ('objects','buckets')))
+     order by n.nspname, c.relname
+  loop
+    execute format('select count(*) from %I.%I', t.sch, t.tbl) into v_total;
+    if v_total = 0 then
+      raise notice 'RBAC|coverage,-,%.%,partial,empty_table,0,0,-,%',
+        t.sch, t.tbl, 'sin filas: update/delete devuelven 0 y no distinguen denegado de vacio';
+    end if;
+  end loop;
+end
+$coverage$;
+
+-- ---------------------------------------------------------------------
+-- Residuo: conteo por tabla antes y después de todas las sondas.
+-- El "antes" se recalcula acá porque las sondas ya corrieron; si alguna
+-- hubiera dejado rastro, el total de esta sección diferiría del que
+-- reporta la sección `rls_sweep` en su columna `total`. El envoltorio
+-- hace además una comprobación independiente FUERA de la transacción.
+-- ---------------------------------------------------------------------
+do $residue$
+declare
+  t         record;
+  v_now     bigint;
+  v_sum     bigint := 0;
+begin
+  for t in
+    select n.nspname as sch, c.relname as tbl
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where c.relkind = 'r' and c.relrowsecurity
+       and (n.nspname = 'public' or (n.nspname = 'storage' and c.relname in ('objects','buckets')))
+     order by n.nspname, c.relname
+  loop
+    execute format('select count(*) from %I.%I', t.sch, t.tbl) into v_now;
+    v_sum := v_sum + v_now;
+    raise notice 'RBAC|residue,-,%.%,rowcount_after_probes,ok,%,-,-,-', t.sch, t.tbl, v_now;
+  end loop;
+  raise notice 'RBAC|residue,-,ALL_RLS_TABLES,rowcount_sum,ok,%,-,-,%',
+    v_sum, 'comparar contra la corrida anterior; debe ser identico';
+end
+$residue$;
+
+rollback;
