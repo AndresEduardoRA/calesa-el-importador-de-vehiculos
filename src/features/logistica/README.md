@@ -13,8 +13,9 @@ gasto, subir un documento común, cambiar de fase en lote — las tres
 operaciones masivas están extraídas a `components/shared/`, ver más abajo).
 Lo que es _por vehículo_ (documentos, gastos, timeline, margen real) sigue
 viviendo en `features/vehiculos` — ver su README, secciones "Tab Logística" y
-"Margen real". Reporte consolidado de márgenes entre vehículos y alertas son
-fases futuras, todavía no construidas.
+"Margen real". Las **alertas** del módulo son SQL puro (ver sección propia más
+abajo): no tienen código en esta carpeta. El reporte consolidado de márgenes
+entre vehículos es la única fase que queda sin construir.
 
 ## Estructura de carpetas
 
@@ -510,6 +511,129 @@ almacenaje) y ya tiene índice para eso — es lo que pinta `TaxDueBadge` en la
 card. Se guarda como fecha, no se deriva de `accepted_at`, porque los días
 hábiles dependen de feriados que el sistema no modela.
 
+## Alertas
+
+**Viven enteramente en SQL** (`20260802130000`–`20260802130003`): no hay
+queries, actions ni componentes de esta feature involucrados. Escriben en
+`public.notifications`, que ya tiene el trigger `my_notifications` → webhook
+de push. Lo único que toca el front es `notificationTypeLabel`
+(`src/lib/utils.ts`), que es exhaustivo sobre el enum.
+
+| Alerta                | Disparador                            | Destinatario | Ventana anti-spam | Umbral                                                                         |
+| --------------------- | ------------------------------------- | ------------ | ----------------- | ------------------------------------------------------------------------------ |
+| `expense_over_budget` | trigger en `vehicle_expenses` (I/U)   | admin, owner | 24 h              | —(compara contra venta o cotización)                                           |
+| `customs_tax_due`     | cron diario 08:00 Bolivia (12:00 UTC) | admin, owner | 24 h              | `app_settings.logistics_tax_due_warn_days` (2)                                 |
+| `shipment_eta_due`    | cron diario 08:10 Bolivia             | admin, owner | 24 h              | `app_settings.logistics_eta_warn_days` (3)                                     |
+| `vehicle_stalled`     | cron diario 08:20 Bolivia             | admin, owner | 72 h              | `vehicle_states.stale_after_days`, si NULL `logistics_stale_days_default` (15) |
+
+### Por qué estas cuatro y no más
+
+- **`expense_over_budget`** es la de mayor costo evitado: avisa en el momento
+  en que alguien todavía puede actuar (frenar el gasto, renegociar, ajustar
+  el precio). Compara el costo real acumulado contra **el precio de venta si
+  hay venta registrada, y contra lo cotizado si no** — las dos métricas que
+  `get_vehicle_margin()` expone por separado (`margin_usd` y
+  `cost_variance_usd`), unificadas acá porque para quien recibe la alerta el
+  hecho es el mismo; el mensaje dice cuál se usó. Sin venta ni cotización
+  activa no dispara: no hay contra qué comparar.
+- **`customs_tax_due`**: plazo legal de 3 días hábiles, y vencerlo cuesta
+  multa, almacenaje y la aceptación misma de la DUI.
+- **`vehicle_stalled`**: la señal operativa del módulo — dónde se frenó la
+  operación, sin que nadie tenga que mirar el tablero.
+- **`shipment_eta_due`**: anticipa almacenaje en destino. Cuando la ETA ya
+  pasó y el embarque sigue sin marcarse arribado, cambia de tono: o el barco
+  se demoró o el dato está podrido, y las dos cosas hay que mirarlas.
+
+**Descartada: "documento bloqueante faltante".** Estaba en §8.1 del diseño y
+no se implementó, por tres razones. (a) La UI ya lo muestra en los tres
+lugares donde importa —`StateChanger` con `blockedReasons`, el atenuado de
+columnas del tablero, y el preview del cambio de fase en lote— justo en el
+momento en que alguien intenta avanzar. (b) "Bloqueante" solo tiene sentido
+respecto de un estado destino _pretendido_, y el sistema no conoce esa
+intención: un vehículo legítimamente parado en "En chapería" no tiene ningún
+problema documental. (c) Dispararía sobre todos los vehículos de todos los
+estados con requisitos, permanentemente, hasta que alguien cargue el
+documento: es la definición de la alerta que se aprende a ignorar.
+`vehicle_stalled` ya cubre el síntoma real (el vehículo no se mueve) sin
+adivinar la causa.
+
+**Ya existía, no se construyó nada**: el asesor se entera del avance de "su"
+vehículo porque `notify_vehicle_state_change()` ya notifica al `created_by`
+cuando no es admin/owner (§8.5 del diseño).
+
+### Destinatarios: por qué ningún asesor
+
+Las cuatro van solo a admin/owner. Ninguna es accionable por quien vende:
+pagar tributos, coordinar un retiro, destrabar un vehículo y cortar un gasto
+son responsabilidades operativas o financieras. Y el costo/margen es dato
+sensible — `logistics.margin.read` es admin/owner, así que mandarle
+`expense_over_budget` a un asesor filtraría por push exactamente lo que la
+ficha del vehículo le oculta.
+
+### Anti-spam
+
+Obligatorio en las cuatro, con el patrón de `notify_auctions_ending_soon()`:
+antes de insertar se verifica que no exista ya una notificación con el mismo
+`(recipient_id, type, ref_id)` dentro de la ventana. Las ventanas difieren
+porque las alertas difieren: 24 h donde el hecho cambia de un día al otro
+(una ETA se mueve, un plazo se acerca), y **72 h para `vehicle_stalled`**,
+que es el caso más peligroso — un vehículo trabado está por definición sin
+cambios, así que recordarlo a diario es ruido puro y enterraría a las otras
+tres. Recordar que `notifications` dispara push: una alerta ruidosa acá no es
+una molestia en pantalla, es un teléfono sonando.
+
+El caso que el diseño ya marcaba como riesgoso —notificar en **cada** gasto
+mientras el margen siga en rojo— lo resuelve la ventana de 24 h de
+`expense_over_budget`: un prorrateo de flete sobre diez vehículos o una tanda
+de tributos genera una notificación por vehículo, no diez por vehículo.
+
+`20260802130002` agrega `idx_notifications_antispam
+(recipient_id, type, ref_id, created_at DESC)` para que ese `EXISTS` no
+escanee la tabla que más crece del proyecto.
+
+### Umbrales: dónde viven y por qué
+
+Ningún número está hardcodeado, con **una excepción deliberada**. Los
+globales (anticipación de tributos y de ETA, default de "trabado") van en
+`app_settings`, que ya es la configuración global singleton del proyecto. El
+de "trabado" además admite override **por estado** en
+`vehicle_states.stale_after_days`, porque el diseño lo pide "configurable por
+estado" y con razón: una grúa a patio USA que tarda 10 días está trabada, una
+chapería que tarda 10 días es normal. Semántica de esa columna: `NULL` = usar
+el default global (el caso normal — no hay que configurar 24 estados para que
+la alerta funcione), `0` = nunca alertar por este estado, `N` = umbral propio.
+
+**No se creó ninguna tabla nueva**, y era la alternativa obvia: una
+`logistics_alert_settings` con una fila por estado sería una tabla puente 1:1
+contra `vehicle_states`, con su RLS, su CRUD y su riesgo de filas huérfanas,
+para guardar un entero. La columna hereda el permiso que ya existe
+(`logistics.state_config.write`, owner-only) y el acceso que ya se hace (el
+tablero lee `vehicle_states` entera en cada carga).
+
+Consecuencia útil de que `NULL` signifique "usar el default": como no se
+siembra ningún valor por estado, **esta tanda no necesitó espejo en el seed**,
+a diferencia de `is_logistics_phase` (`01_base.sql` trunca `vehicle_states`,
+pero truncar una columna que queremos en `NULL` no rompe nada).
+
+La excepción: las alertas de fecha dejan de emitirse **30 días después** del
+vencimiento, y ese 30 sí está en el código. No es un umbral de negocio sino
+el punto donde la alerta deja de ser accionable — a un mes de vencido el
+plazo el daño ya está hecho y pasó a ser un problema contable. Sin ese corte,
+un registro viejo mal cargado notificaría todos los días para siempre.
+
+### `pg_cron`: el hallazgo
+
+`cron.job` estaba **vacío**. La extensión estaba instalada y su worker
+cargado, pero no había ni un job: `process_ended_auctions()` y
+`notify_auctions_ending_soon()` —automatismos de **subastas**, fuera de este
+módulo— nunca se ejecutaron, aunque el proyecto los trata como activos.
+`20260802130003` versiona las cinco programaciones, pero deja **inactivas**
+las dos de subastas: encenderlas procesaría de golpe todo el backlog
+acumulado (cambios de estado reales + un push por vehículo), y esa es una
+decisión del dueño del producto. La cabecera de esa migración trae la query
+para medir el backlog y el `cron.alter_job(..., active := true)` para
+activarlas. Ver también `supabase/migrations/README.md`.
+
 ## Dependencias
 
 - **`@/features/vehiculos`**: `changeVehicleStatePhase` llama al mismo RPC
@@ -576,7 +700,16 @@ hábiles dependen de feriados que el sistema no modela.
   misma feature — no anticipada todavía. El dato ya está expuesto por
   vehículo (`get_vehicle_margin()`, ver README de `vehiculos`); lo que falta
   es la vista agregada.
-- **Alertas** (documento bloqueante, gasto que cruza a margen negativo,
-  vehículo estancado, embarque/declaración con plazo vencido — `tax_due_date`
-  ya tiene índice para esto): diseñadas en
-  `docs/logistica/00-diseno-modulo.md` §8, no implementadas.
+- **Alerta nueva**: función `notify_*` en una migración, siguiendo el patrón
+  de `20260802130002` (`SECURITY DEFINER`, mensajes en español, anti-spam
+  obligatorio por `(recipient_id, type, ref_id)` dentro de una ventana
+  justificada). Si necesita un `notification_type` nuevo, el `ALTER TYPE` va
+  en **su propia migración** (ver `supabase/migrations/README.md`) y hay que
+  sumar su label a `notificationTypeLabel`. Si es por tiempo, agendarla en una
+  migración de `cron.schedule`, escalonada respecto de las tres que ya corren.
+- **Ajustar cuándo avisa una alerta**: los umbrales son datos, no código —
+  `app_settings.logistics_*` (globales) y `vehicle_states.stale_after_days`
+  (por estado). No hace falta migración.
+- **Activar los automatismos de subastas**: siguen `active = false` en
+  `cron.job` a la espera de una decisión de negocio (ver "pg_cron: el
+  hallazgo" arriba).

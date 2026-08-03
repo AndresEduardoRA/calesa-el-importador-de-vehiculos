@@ -112,6 +112,12 @@ export const notificationTypeLabel: Record<NotificationType, string> = {
   payment_confirmed: 'Pago confirmado',
   follow_up_reminder: 'Recordatorio',
   lead_shared: 'Lead compartido',
+  // Alertas de logística (20260802130001). Este Record es exhaustivo sobre
+  // NotificationType: agregar un valor al enum sin su label no compila.
+  expense_over_budget: 'Gasto sobre lo previsto',
+  customs_tax_due: 'Tributos por vencer',
+  vehicle_stalled: 'Vehículo trabado',
+  shipment_eta_due: 'Embarque por llegar',
   general: 'General',
 }
 

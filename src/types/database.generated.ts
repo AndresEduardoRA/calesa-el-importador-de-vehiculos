@@ -14,6 +14,9 @@ export type Database = {
         Row: {
           id: number
           importer_profile_id: string | null
+          logistics_eta_warn_days: number
+          logistics_stale_days_default: number
+          logistics_tax_due_warn_days: number
           quote_blue_dollar: number
           quote_china_crane: number
           quote_china_entry_docs: number
@@ -54,6 +57,9 @@ export type Database = {
         Insert: {
           id?: number
           importer_profile_id?: string | null
+          logistics_eta_warn_days?: number
+          logistics_stale_days_default?: number
+          logistics_tax_due_warn_days?: number
           quote_blue_dollar?: number
           quote_china_crane?: number
           quote_china_entry_docs?: number
@@ -94,6 +100,9 @@ export type Database = {
         Update: {
           id?: number
           importer_profile_id?: string | null
+          logistics_eta_warn_days?: number
+          logistics_stale_days_default?: number
+          logistics_tax_due_warn_days?: number
           quote_blue_dollar?: number
           quote_china_crane?: number
           quote_china_entry_docs?: number
@@ -3685,6 +3694,7 @@ export type Database = {
           is_logistics_phase: boolean
           name: string
           sort_order: number
+          stale_after_days: number | null
           updated_at: string
           updated_by: string | null
         }
@@ -3702,6 +3712,7 @@ export type Database = {
           is_logistics_phase?: boolean
           name: string
           sort_order?: number
+          stale_after_days?: number | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -3719,6 +3730,7 @@ export type Database = {
           is_logistics_phase?: boolean
           name?: string
           sort_order?: number
+          stale_after_days?: number | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -4191,6 +4203,7 @@ export type Database = {
         Returns: undefined
       }
       notify_auctions_ending_soon: { Args: never; Returns: undefined }
+      notify_customs_tax_due: { Args: never; Returns: undefined }
       notify_duplicate_lead_attempt: {
         Args: { p_caller: string; p_existing_lead_id: string }
         Returns: Json
@@ -4199,6 +4212,8 @@ export type Database = {
         Args: { p_note?: string; p_reservation_id: string }
         Returns: undefined
       }
+      notify_shipment_eta_due: { Args: never; Returns: undefined }
+      notify_stalled_logistics_vehicles: { Args: never; Returns: undefined }
       notify_vehicle_state_change: {
         Args: {
           p_from_state_id: string
@@ -4413,6 +4428,10 @@ export type Database = {
         | 'follow_up_reminder'
         | 'lead_shared'
         | 'general'
+        | 'expense_over_budget'
+        | 'customs_tax_due'
+        | 'vehicle_stalled'
+        | 'shipment_eta_due'
       payment_method: 'cash' | 'transfer' | 'card' | 'check' | 'other'
       sale_status:
         | 'FUTURE'
@@ -4635,6 +4654,10 @@ export const Constants = {
         'follow_up_reminder',
         'lead_shared',
         'general',
+        'expense_over_budget',
+        'customs_tax_due',
+        'vehicle_stalled',
+        'shipment_eta_due',
       ],
       payment_method: ['cash', 'transfer', 'card', 'check', 'other'],
       sale_status: [

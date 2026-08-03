@@ -39,13 +39,13 @@ dependa (otro trigger en `auth`/`storage`, un job de `pg_cron`, otra extensión)
 versionarlo con el mismo criterio: migración propia, cabecera explicando qué
 reconstruye y por qué el dump no lo capturó.
 
-**Estado de `pg_cron` (sin versionar todavía):** `cron.job` está vacío tanto en
-la BD local reconstruida como — hasta donde se pudo verificar sin tocar
-remoto — no hay evidencia de jobs agendados en ningún entorno. Hay funciones
-que solo tienen sentido si algo las llama periódicamente
-(`process_ended_auctions()`, `notify_auctions_ending_soon()`), pero la
-frecuencia/horario es una decisión de negocio que no se puede derivar del
-código. Pendiente de decisión antes de versionar un `cron.schedule(...)`.
+**Estado de `pg_cron`: RESUELTO en `20260802130003`.** La sospecha que
+registraba esta sección se confirmó: `cron.job` estaba **vacío**, con la
+extensión instalada (1.6.4) y su worker cargado. Es decir,
+`process_ended_auctions()` y `notify_auctions_ending_soon()` **nunca se
+ejecutaron**, aunque el proyecto las trata como automatismos activos (el
+`COMMENT` de `vehicles.auction_end_at` dice "Monitorada por cron job"). Ver
+la sección de alertas más abajo.
 
 ## Deuda SQL del módulo de logística (`20260801120001`–`20260801120003`)
 
@@ -73,6 +73,42 @@ Tres cosas que estas migraciones dejaron aprendidas y conviene no repetir:
    agregar la clave al `CASE` (`20260801120003`) **y** a `ROLE_GATE` en
    `src/features/logistica/queries/logistics-permissions.ts`, que espeja ese
    `CASE` para poder intersectarlo con la perspectiva.
+
+## Alertas de logística (`20260802130000`–`20260802130003`)
+
+| Migración        | Qué cambia                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20260802130000` | Umbrales: `app_settings.logistics_{tax_due_warn,eta_warn,stale_days_default}_days` (globales) + `vehicle_states.stale_after_days` (por estado).  |
+| `20260802130001` | 4 valores nuevos de `notification_type`. **Migración propia a la fuerza**, ver abajo.                                                            |
+| `20260802130002` | Las 4 funciones de alerta + el trigger sobre `vehicle_expenses` + índice de anti-spam sobre `notifications`.                                     |
+| `20260802130003` | Programaciones de `pg_cron`, versionadas. **Los 2 jobs de subastas quedan `active = false` a propósito** — leer la cabecera antes de activarlos. |
+
+**El hallazgo de esta tanda: `cron.job` estaba vacío.** `pg_cron` 1.6.4
+instalado, worker cargado (`shared_preload_libraries` lo incluye,
+`cron.database_name = postgres`), cero jobs agendados. Las dos funciones de
+subastas que solo tienen sentido corriendo periódicamente nunca corrieron.
+`20260802130003` las agenda y las deja **inactivas**: activar
+`process_ended_auctions()` en una base donde nunca corrió procesa de golpe
+todo el backlog de subastas vencidas —cambios de estado reales + una
+notificación push por vehículo—, y eso es una decisión del dueño del
+producto, no de una migración. La cabecera del archivo trae la query para
+medir el backlog y el `cron.alter_job(..., active := true)` para encenderlos.
+
+Dos cosas más que dejó aprendidas esta tanda:
+
+4. **`ALTER TYPE ... ADD VALUE` y el uso del valor nuevo no pueden ir en la
+   misma migración.** Se permite dentro de una transacción desde PG12, pero el
+   valor no se puede _usar_ hasta que esa transacción commitee. Como el CLI
+   corre cada archivo en su propia transacción, agregar el valor y escribir la
+   función que lo inserta en el mismo archivo hace fallar `db reset`. De ahí
+   que `20260802130001` sea una migración de cuatro líneas.
+5. **Un enum de BD con un `Record<>` exhaustivo del lado de TypeScript acopla
+   las dos capas.** `notificationTypeLabel` (`src/lib/utils.ts`) es
+   `Record<NotificationType, string>`: agregar un valor al enum sin su label
+   rompe `pnpm typecheck`. Es deliberado y conviene mantenerlo así —el error
+   de compilación es la única garantía de que la campanita no muestre un tipo
+   sin nombre—, pero hay que acordarse de que toda migración que toque ese
+   enum arrastra un cambio de front.
 
 ## Reglas
 
