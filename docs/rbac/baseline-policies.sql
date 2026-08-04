@@ -709,7 +709,7 @@ CREATE POLICY "profiles: admin editar"
   FOR UPDATE
   TO authenticated
   USING (((get_my_role() = 'admin'::user_role) AND (id <> auth.uid()) AND (role <> 'owner'::user_role)))
-  WITH CHECK ((role <> 'owner'::user_role));
+  WITH CHECK (((get_my_role() = 'admin'::user_role) AND (id <> auth.uid()) AND (role <> 'owner'::user_role)));
 
 CREATE POLICY "profiles: anon leer (página /asesores)"
   ON public.profiles
@@ -724,11 +724,13 @@ CREATE POLICY "profiles: editar propio"
   FOR UPDATE
   TO authenticated
   USING ((id = auth.uid()))
-  WITH CHECK (((id = auth.uid()) AND (role = ( SELECT profiles_1.role
-   FROM profiles profiles_1
-  WHERE (profiles_1.id = auth.uid()))) AND (is_blocked = ( SELECT profiles_1.is_blocked
-   FROM profiles profiles_1
-  WHERE (profiles_1.id = auth.uid())))));
+  WITH CHECK (((id = auth.uid()) AND (role = ( SELECT p.role
+   FROM profiles p
+  WHERE (p.id = auth.uid()))) AND (is_blocked = ( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid()))) AND (is_active = ( SELECT p.is_active
+   FROM profiles p
+  WHERE (p.id = auth.uid())))));
 
 CREATE POLICY "profiles: insert trigger"
   ON public.profiles

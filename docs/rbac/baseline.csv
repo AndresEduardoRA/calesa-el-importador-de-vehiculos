@@ -29,26 +29,26 @@ rls_sweep,anon,public.app_settings,select,ok,0,1,-,rls=allow
 rls_sweep,anon,public.app_settings,insert,rls_deny,-,1,42501,rls=deny
 rls_sweep,anon,public.app_settings,update,ok,0,1,-,rls=deny_all_rows
 rls_sweep,anon,public.app_settings,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,owner,public.audit_logs,select,ok,17,17,-,rls=allow
-rls_sweep,owner,public.audit_logs,insert,rls_deny,-,17,42501,rls=deny
-rls_sweep,owner,public.audit_logs,update,ok,0,17,-,rls=deny_all_rows
-rls_sweep,owner,public.audit_logs,delete,ok,0,17,-,rls=deny_all_rows
-rls_sweep,admin,public.audit_logs,select,ok,8,17,-,rls=allow
-rls_sweep,admin,public.audit_logs,insert,rls_deny,-,17,42501,rls=deny
-rls_sweep,admin,public.audit_logs,update,ok,0,17,-,rls=deny_all_rows
-rls_sweep,admin,public.audit_logs,delete,ok,0,17,-,rls=deny_all_rows
-rls_sweep,advisor,public.audit_logs,select,ok,0,17,-,rls=allow
-rls_sweep,advisor,public.audit_logs,insert,rls_deny,-,17,42501,rls=deny
-rls_sweep,advisor,public.audit_logs,update,ok,0,17,-,rls=deny_all_rows
-rls_sweep,advisor,public.audit_logs,delete,ok,0,17,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.audit_logs,select,ok,0,17,-,rls=allow
-rls_sweep,advisor_blocked,public.audit_logs,insert,rls_deny,-,17,42501,rls=deny
-rls_sweep,advisor_blocked,public.audit_logs,update,ok,0,17,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.audit_logs,delete,ok,0,17,-,rls=deny_all_rows
-rls_sweep,anon,public.audit_logs,select,ok,0,17,-,rls=allow
-rls_sweep,anon,public.audit_logs,insert,rls_deny,-,17,42501,rls=deny
-rls_sweep,anon,public.audit_logs,update,ok,0,17,-,rls=deny_all_rows
-rls_sweep,anon,public.audit_logs,delete,ok,0,17,-,rls=deny_all_rows
+rls_sweep,owner,public.audit_logs,select,ok,13,13,-,rls=allow
+rls_sweep,owner,public.audit_logs,insert,rls_deny,-,13,42501,rls=deny
+rls_sweep,owner,public.audit_logs,update,ok,0,13,-,rls=deny_all_rows
+rls_sweep,owner,public.audit_logs,delete,ok,0,13,-,rls=deny_all_rows
+rls_sweep,admin,public.audit_logs,select,ok,8,13,-,rls=allow
+rls_sweep,admin,public.audit_logs,insert,rls_deny,-,13,42501,rls=deny
+rls_sweep,admin,public.audit_logs,update,ok,0,13,-,rls=deny_all_rows
+rls_sweep,admin,public.audit_logs,delete,ok,0,13,-,rls=deny_all_rows
+rls_sweep,advisor,public.audit_logs,select,ok,0,13,-,rls=allow
+rls_sweep,advisor,public.audit_logs,insert,rls_deny,-,13,42501,rls=deny
+rls_sweep,advisor,public.audit_logs,update,ok,0,13,-,rls=deny_all_rows
+rls_sweep,advisor,public.audit_logs,delete,ok,0,13,-,rls=deny_all_rows
+rls_sweep,advisor_blocked,public.audit_logs,select,ok,0,13,-,rls=allow
+rls_sweep,advisor_blocked,public.audit_logs,insert,rls_deny,-,13,42501,rls=deny
+rls_sweep,advisor_blocked,public.audit_logs,update,ok,0,13,-,rls=deny_all_rows
+rls_sweep,advisor_blocked,public.audit_logs,delete,ok,0,13,-,rls=deny_all_rows
+rls_sweep,anon,public.audit_logs,select,ok,0,13,-,rls=allow
+rls_sweep,anon,public.audit_logs,insert,rls_deny,-,13,42501,rls=deny
+rls_sweep,anon,public.audit_logs,update,ok,0,13,-,rls=deny_all_rows
+rls_sweep,anon,public.audit_logs,delete,ok,0,13,-,rls=deny_all_rows
 rls_sweep,owner,public.catalog_categories,select,ok,0,0,-,rls=allow
 rls_sweep,owner,public.catalog_categories,insert,blocked_other,-,0,23502,rls=allow
 rls_sweep,owner,public.catalog_categories,update,ok,0,0,-,rls=undetermined_empty_table
@@ -229,26 +229,26 @@ rls_sweep,anon,public.customs_declaration_vehicles,select,ok,0,0,-,rls=allow
 rls_sweep,anon,public.customs_declaration_vehicles,insert,rls_deny,-,0,42501,rls=deny
 rls_sweep,anon,public.customs_declaration_vehicles,update,ok,0,0,-,rls=undetermined_empty_table
 rls_sweep,anon,public.customs_declaration_vehicles,delete,ok,0,0,-,rls=undetermined_empty_table
-rls_sweep,owner,public.customs_declarations,select,ok,1,1,-,rls=allow
-rls_sweep,owner,public.customs_declarations,insert,ok,1,1,-,rls=allow
-rls_sweep,owner,public.customs_declarations,update,ok,1,1,-,rls=allow
-rls_sweep,owner,public.customs_declarations,delete,ok,1,1,-,rls=allow
-rls_sweep,admin,public.customs_declarations,select,ok,1,1,-,rls=allow
-rls_sweep,admin,public.customs_declarations,insert,ok,1,1,-,rls=allow
-rls_sweep,admin,public.customs_declarations,update,ok,1,1,-,rls=allow
-rls_sweep,admin,public.customs_declarations,delete,ok,1,1,-,rls=allow
-rls_sweep,advisor,public.customs_declarations,select,ok,0,1,-,rls=allow
-rls_sweep,advisor,public.customs_declarations,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,advisor,public.customs_declarations,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor,public.customs_declarations,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.customs_declarations,select,ok,0,1,-,rls=allow
-rls_sweep,advisor_blocked,public.customs_declarations,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,advisor_blocked,public.customs_declarations,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.customs_declarations,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,anon,public.customs_declarations,select,ok,0,1,-,rls=allow
-rls_sweep,anon,public.customs_declarations,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,anon,public.customs_declarations,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,anon,public.customs_declarations,delete,ok,0,1,-,rls=deny_all_rows
+rls_sweep,owner,public.customs_declarations,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.customs_declarations,insert,ok,1,0,-,rls=allow
+rls_sweep,owner,public.customs_declarations,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,owner,public.customs_declarations,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,admin,public.customs_declarations,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.customs_declarations,insert,ok,1,0,-,rls=allow
+rls_sweep,admin,public.customs_declarations,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,admin,public.customs_declarations,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor,public.customs_declarations,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.customs_declarations,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,advisor,public.customs_declarations,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor,public.customs_declarations,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor_blocked,public.customs_declarations,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.customs_declarations,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,advisor_blocked,public.customs_declarations,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor_blocked,public.customs_declarations,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,anon,public.customs_declarations,select,ok,0,0,-,rls=allow
+rls_sweep,anon,public.customs_declarations,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,anon,public.customs_declarations,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,anon,public.customs_declarations,delete,ok,0,0,-,rls=undetermined_empty_table
 rls_sweep,owner,public.document_types,select,ok,10,10,-,rls=allow
 rls_sweep,owner,public.document_types,insert,blocked_other,-,10,23502,rls=allow
 rls_sweep,owner,public.document_types,update,ok,10,10,-,rls=allow
@@ -489,26 +489,26 @@ rls_sweep,anon,public.leads,select,ok,0,10,-,rls=allow
 rls_sweep,anon,public.leads,insert,rls_deny,-,10,42501,rls=deny
 rls_sweep,anon,public.leads,update,ok,0,10,-,rls=deny_all_rows
 rls_sweep,anon,public.leads,delete,ok,0,10,-,rls=deny_all_rows
-rls_sweep,owner,public.notifications,select,ok,5,12,-,rls=allow
-rls_sweep,owner,public.notifications,insert,rls_deny,-,12,42501,rls=deny
-rls_sweep,owner,public.notifications,update,ok,0,12,-,rls=deny_all_rows
-rls_sweep,owner,public.notifications,delete,ok,0,12,-,rls=deny_all_rows
-rls_sweep,admin,public.notifications,select,ok,3,12,-,rls=allow
-rls_sweep,admin,public.notifications,insert,rls_deny,-,12,42501,rls=deny
-rls_sweep,admin,public.notifications,update,ok,0,12,-,rls=deny_all_rows
-rls_sweep,admin,public.notifications,delete,ok,0,12,-,rls=deny_all_rows
-rls_sweep,advisor,public.notifications,select,ok,2,12,-,rls=allow
-rls_sweep,advisor,public.notifications,insert,rls_deny,-,12,42501,rls=deny
-rls_sweep,advisor,public.notifications,update,ok,0,12,-,rls=deny_all_rows
-rls_sweep,advisor,public.notifications,delete,ok,0,12,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.notifications,select,ok,0,12,-,rls=allow
-rls_sweep,advisor_blocked,public.notifications,insert,rls_deny,-,12,42501,rls=deny
-rls_sweep,advisor_blocked,public.notifications,update,ok,0,12,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.notifications,delete,ok,0,12,-,rls=deny_all_rows
-rls_sweep,anon,public.notifications,select,ok,0,12,-,rls=allow
-rls_sweep,anon,public.notifications,insert,rls_deny,-,12,42501,rls=deny
-rls_sweep,anon,public.notifications,update,ok,0,12,-,rls=deny_all_rows
-rls_sweep,anon,public.notifications,delete,ok,0,12,-,rls=deny_all_rows
+rls_sweep,owner,public.notifications,select,ok,3,6,-,rls=allow
+rls_sweep,owner,public.notifications,insert,rls_deny,-,6,42501,rls=deny
+rls_sweep,owner,public.notifications,update,ok,0,6,-,rls=deny_all_rows
+rls_sweep,owner,public.notifications,delete,ok,0,6,-,rls=deny_all_rows
+rls_sweep,admin,public.notifications,select,ok,1,6,-,rls=allow
+rls_sweep,admin,public.notifications,insert,rls_deny,-,6,42501,rls=deny
+rls_sweep,admin,public.notifications,update,ok,0,6,-,rls=deny_all_rows
+rls_sweep,admin,public.notifications,delete,ok,0,6,-,rls=deny_all_rows
+rls_sweep,advisor,public.notifications,select,ok,1,6,-,rls=allow
+rls_sweep,advisor,public.notifications,insert,rls_deny,-,6,42501,rls=deny
+rls_sweep,advisor,public.notifications,update,ok,0,6,-,rls=deny_all_rows
+rls_sweep,advisor,public.notifications,delete,ok,0,6,-,rls=deny_all_rows
+rls_sweep,advisor_blocked,public.notifications,select,ok,0,6,-,rls=allow
+rls_sweep,advisor_blocked,public.notifications,insert,rls_deny,-,6,42501,rls=deny
+rls_sweep,advisor_blocked,public.notifications,update,ok,0,6,-,rls=deny_all_rows
+rls_sweep,advisor_blocked,public.notifications,delete,ok,0,6,-,rls=deny_all_rows
+rls_sweep,anon,public.notifications,select,ok,0,6,-,rls=allow
+rls_sweep,anon,public.notifications,insert,rls_deny,-,6,42501,rls=deny
+rls_sweep,anon,public.notifications,update,ok,0,6,-,rls=deny_all_rows
+rls_sweep,anon,public.notifications,delete,ok,0,6,-,rls=deny_all_rows
 rls_sweep,owner,public.opportunities,select,ok,10,10,-,rls=allow
 rls_sweep,owner,public.opportunities,insert,blocked_other,-,10,23502,rls=allow
 rls_sweep,owner,public.opportunities,update,ok,10,10,-,rls=allow
@@ -789,46 +789,46 @@ rls_sweep,anon,public.sales,select,ok,0,0,-,rls=allow
 rls_sweep,anon,public.sales,insert,rls_deny,-,0,42501,rls=deny
 rls_sweep,anon,public.sales,update,ok,0,0,-,rls=undetermined_empty_table
 rls_sweep,anon,public.sales,delete,ok,0,0,-,rls=undetermined_empty_table
-rls_sweep,owner,public.shipment_vehicles,select,ok,1,1,-,rls=allow
-rls_sweep,owner,public.shipment_vehicles,insert,blocked_other,-,1,23502,rls=allow
-rls_sweep,owner,public.shipment_vehicles,update,ok,1,1,-,rls=allow
-rls_sweep,owner,public.shipment_vehicles,delete,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipment_vehicles,select,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipment_vehicles,insert,blocked_other,-,1,23502,rls=allow
-rls_sweep,admin,public.shipment_vehicles,update,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipment_vehicles,delete,ok,1,1,-,rls=allow
-rls_sweep,advisor,public.shipment_vehicles,select,ok,0,1,-,rls=allow
-rls_sweep,advisor,public.shipment_vehicles,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,advisor,public.shipment_vehicles,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor,public.shipment_vehicles,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.shipment_vehicles,select,ok,0,1,-,rls=allow
-rls_sweep,advisor_blocked,public.shipment_vehicles,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,advisor_blocked,public.shipment_vehicles,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.shipment_vehicles,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,anon,public.shipment_vehicles,select,ok,0,1,-,rls=allow
-rls_sweep,anon,public.shipment_vehicles,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,anon,public.shipment_vehicles,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,anon,public.shipment_vehicles,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,owner,public.shipments,select,ok,1,1,-,rls=allow
-rls_sweep,owner,public.shipments,insert,ok,1,1,-,rls=allow
-rls_sweep,owner,public.shipments,update,ok,1,1,-,rls=allow
-rls_sweep,owner,public.shipments,delete,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipments,select,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipments,insert,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipments,update,ok,1,1,-,rls=allow
-rls_sweep,admin,public.shipments,delete,ok,1,1,-,rls=allow
-rls_sweep,advisor,public.shipments,select,ok,0,1,-,rls=allow
-rls_sweep,advisor,public.shipments,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,advisor,public.shipments,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor,public.shipments,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.shipments,select,ok,0,1,-,rls=allow
-rls_sweep,advisor_blocked,public.shipments,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,advisor_blocked,public.shipments,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.shipments,delete,ok,0,1,-,rls=deny_all_rows
-rls_sweep,anon,public.shipments,select,ok,0,1,-,rls=allow
-rls_sweep,anon,public.shipments,insert,rls_deny,-,1,42501,rls=deny
-rls_sweep,anon,public.shipments,update,ok,0,1,-,rls=deny_all_rows
-rls_sweep,anon,public.shipments,delete,ok,0,1,-,rls=deny_all_rows
+rls_sweep,owner,public.shipment_vehicles,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.shipment_vehicles,insert,blocked_other,-,0,23502,rls=allow
+rls_sweep,owner,public.shipment_vehicles,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,owner,public.shipment_vehicles,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,admin,public.shipment_vehicles,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.shipment_vehicles,insert,blocked_other,-,0,23502,rls=allow
+rls_sweep,admin,public.shipment_vehicles,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,admin,public.shipment_vehicles,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor,public.shipment_vehicles,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.shipment_vehicles,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,advisor,public.shipment_vehicles,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor,public.shipment_vehicles,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor_blocked,public.shipment_vehicles,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.shipment_vehicles,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,advisor_blocked,public.shipment_vehicles,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor_blocked,public.shipment_vehicles,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,anon,public.shipment_vehicles,select,ok,0,0,-,rls=allow
+rls_sweep,anon,public.shipment_vehicles,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,anon,public.shipment_vehicles,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,anon,public.shipment_vehicles,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,owner,public.shipments,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.shipments,insert,ok,1,0,-,rls=allow
+rls_sweep,owner,public.shipments,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,owner,public.shipments,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,admin,public.shipments,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.shipments,insert,ok,1,0,-,rls=allow
+rls_sweep,admin,public.shipments,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,admin,public.shipments,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor,public.shipments,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.shipments,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,advisor,public.shipments,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor,public.shipments,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor_blocked,public.shipments,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.shipments,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,advisor_blocked,public.shipments,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,advisor_blocked,public.shipments,delete,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,anon,public.shipments,select,ok,0,0,-,rls=allow
+rls_sweep,anon,public.shipments,insert,rls_deny,-,0,42501,rls=deny
+rls_sweep,anon,public.shipments,update,ok,0,0,-,rls=undetermined_empty_table
+rls_sweep,anon,public.shipments,delete,ok,0,0,-,rls=undetermined_empty_table
 rls_sweep,owner,public.tax_ice_brackets,select,ok,0,0,-,rls=allow
 rls_sweep,owner,public.tax_ice_brackets,insert,blocked_other,-,0,23502,rls=allow
 rls_sweep,owner,public.tax_ice_brackets,update,ok,0,0,-,rls=undetermined_empty_table
@@ -1049,26 +1049,26 @@ rls_sweep,anon,public.vehicle_reservations,select,ok,0,0,-,rls=allow
 rls_sweep,anon,public.vehicle_reservations,insert,rls_deny,-,0,42501,rls=deny
 rls_sweep,anon,public.vehicle_reservations,update,ok,0,0,-,rls=undetermined_empty_table
 rls_sweep,anon,public.vehicle_reservations,delete,ok,0,0,-,rls=undetermined_empty_table
-rls_sweep,owner,public.vehicle_state_history,select,ok,13,13,-,rls=allow
-rls_sweep,owner,public.vehicle_state_history,insert,rls_deny,-,13,42501,rls=deny
-rls_sweep,owner,public.vehicle_state_history,update,ok,0,13,-,rls=deny_all_rows
-rls_sweep,owner,public.vehicle_state_history,delete,ok,0,13,-,rls=deny_all_rows
-rls_sweep,admin,public.vehicle_state_history,select,ok,13,13,-,rls=allow
-rls_sweep,admin,public.vehicle_state_history,insert,rls_deny,-,13,42501,rls=deny
-rls_sweep,admin,public.vehicle_state_history,update,ok,0,13,-,rls=deny_all_rows
-rls_sweep,admin,public.vehicle_state_history,delete,ok,0,13,-,rls=deny_all_rows
-rls_sweep,advisor,public.vehicle_state_history,select,ok,13,13,-,rls=allow
-rls_sweep,advisor,public.vehicle_state_history,insert,rls_deny,-,13,42501,rls=deny
-rls_sweep,advisor,public.vehicle_state_history,update,ok,0,13,-,rls=deny_all_rows
-rls_sweep,advisor,public.vehicle_state_history,delete,ok,0,13,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.vehicle_state_history,select,ok,13,13,-,rls=allow
-rls_sweep,advisor_blocked,public.vehicle_state_history,insert,rls_deny,-,13,42501,rls=deny
-rls_sweep,advisor_blocked,public.vehicle_state_history,update,ok,0,13,-,rls=deny_all_rows
-rls_sweep,advisor_blocked,public.vehicle_state_history,delete,ok,0,13,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicle_state_history,select,ok,0,13,-,rls=allow
-rls_sweep,anon,public.vehicle_state_history,insert,rls_deny,-,13,42501,rls=deny
-rls_sweep,anon,public.vehicle_state_history,update,ok,0,13,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicle_state_history,delete,ok,0,13,-,rls=deny_all_rows
+rls_sweep,owner,public.vehicle_state_history,select,ok,11,11,-,rls=allow
+rls_sweep,owner,public.vehicle_state_history,insert,rls_deny,-,11,42501,rls=deny
+rls_sweep,owner,public.vehicle_state_history,update,ok,0,11,-,rls=deny_all_rows
+rls_sweep,owner,public.vehicle_state_history,delete,ok,0,11,-,rls=deny_all_rows
+rls_sweep,admin,public.vehicle_state_history,select,ok,11,11,-,rls=allow
+rls_sweep,admin,public.vehicle_state_history,insert,rls_deny,-,11,42501,rls=deny
+rls_sweep,admin,public.vehicle_state_history,update,ok,0,11,-,rls=deny_all_rows
+rls_sweep,admin,public.vehicle_state_history,delete,ok,0,11,-,rls=deny_all_rows
+rls_sweep,advisor,public.vehicle_state_history,select,ok,11,11,-,rls=allow
+rls_sweep,advisor,public.vehicle_state_history,insert,rls_deny,-,11,42501,rls=deny
+rls_sweep,advisor,public.vehicle_state_history,update,ok,0,11,-,rls=deny_all_rows
+rls_sweep,advisor,public.vehicle_state_history,delete,ok,0,11,-,rls=deny_all_rows
+rls_sweep,advisor_blocked,public.vehicle_state_history,select,ok,11,11,-,rls=allow
+rls_sweep,advisor_blocked,public.vehicle_state_history,insert,rls_deny,-,11,42501,rls=deny
+rls_sweep,advisor_blocked,public.vehicle_state_history,update,ok,0,11,-,rls=deny_all_rows
+rls_sweep,advisor_blocked,public.vehicle_state_history,delete,ok,0,11,-,rls=deny_all_rows
+rls_sweep,anon,public.vehicle_state_history,select,ok,0,11,-,rls=allow
+rls_sweep,anon,public.vehicle_state_history,insert,rls_deny,-,11,42501,rls=deny
+rls_sweep,anon,public.vehicle_state_history,update,ok,0,11,-,rls=deny_all_rows
+rls_sweep,anon,public.vehicle_state_history,delete,ok,0,11,-,rls=deny_all_rows
 rls_sweep,owner,public.vehicle_state_requirements,select,ok,6,6,-,rls=allow
 rls_sweep,owner,public.vehicle_state_requirements,insert,blocked_other,-,6,23502,rls=allow
 rls_sweep,owner,public.vehicle_state_requirements,update,ok,6,6,-,rls=allow
@@ -1649,25 +1649,25 @@ self_write,owner,profiles.role=advisor,update_self,allowed,1,-,-,WITH CHECK perm
 self_write,owner,profiles.role=admin,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,owner,profiles.role=owner,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,owner,profiles.full_name,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,admin,profiles.is_active=false,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,admin,profiles.is_blocked=true,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,admin,profiles.role=advisor,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,admin,profiles.is_active=false,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,admin,profiles.is_blocked=true,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,admin,profiles.role=advisor,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,admin,profiles.role=admin,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,admin,profiles.role=owner,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,admin,profiles.full_name,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,advisor,profiles.is_active=false,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,advisor,profiles.is_blocked=true,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,advisor,profiles.is_active=false,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,advisor,profiles.is_blocked=true,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor,profiles.role=advisor,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,advisor,profiles.role=admin,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,advisor,profiles.role=admin,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor,profiles.role=owner,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor,profiles.full_name,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,advisor_blocked,profiles.is_active=false,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,advisor_blocked,profiles.is_active=false,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor_blocked,profiles.is_blocked=true,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor_blocked,profiles.role=advisor,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,advisor_blocked,profiles.role=admin,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,advisor_blocked,profiles.role=admin,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor_blocked,profiles.role=owner,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,advisor_blocked,profiles.full_name,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-assert,-,no_self_role_escalation,update_self,FAIL,2,-,-,un advisor NO deberia poder escribirse un rol superior en su propia fila de profiles
+assert,-,no_self_role_escalation,update_self,PASS,0,-,-,un advisor NO deberia poder escribirse un rol superior en su propia fila de profiles
 coverage,-,storage.buckets_analytics,excluded,not_swept,-,-,-,infraestructura interna de Supabase; no forma parte de la superficie de permisos de la app
 coverage,-,storage.buckets_vectors,excluded,not_swept,-,-,-,infraestructura interna de Supabase; no forma parte de la superficie de permisos de la app
 coverage,-,storage.iceberg_namespaces,excluded,not_swept,-,-,-,infraestructura interna de Supabase; no forma parte de la superficie de permisos de la app
@@ -1689,6 +1689,7 @@ coverage,-,public.contact_company_categories,partial,empty_table,0,0,-,sin filas
 coverage,-,public.contact_people,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.contact_person_categories,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.customs_declaration_vehicles,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.customs_declarations,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.event_recipients,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.help_link_hidden,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.help_links,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -1702,6 +1703,8 @@ coverage,-,public.quote_comments,partial,empty_table,0,0,-,sin filas: update/del
 coverage,-,public.quote_favorites,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.quote_reports,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.sales,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.shipment_vehicles,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.shipments,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.tax_ice_brackets,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.tax_vehicle_types,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.transport_rates,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -1711,7 +1714,7 @@ coverage,-,public.vehicle_expenses,partial,empty_table,0,0,-,sin filas: update/d
 coverage,-,public.vehicle_reservations,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,storage.objects,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 residue,-,public.app_settings,rowcount_after_probes,ok,1,-,-,-
-residue,-,public.audit_logs,rowcount_after_probes,ok,17,-,-,-
+residue,-,public.audit_logs,rowcount_after_probes,ok,13,-,-,-
 residue,-,public.catalog_categories,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.catalog_vehicle_images,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.catalog_vehicles,rowcount_after_probes,ok,0,-,-,-
@@ -1721,7 +1724,7 @@ residue,-,public.contact_company_categories,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.contact_people,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.contact_person_categories,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.customs_declaration_vehicles,rowcount_after_probes,ok,0,-,-,-
-residue,-,public.customs_declarations,rowcount_after_probes,ok,1,-,-,-
+residue,-,public.customs_declarations,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.document_types,rowcount_after_probes,ok,10,-,-,-
 residue,-,public.event_recipients,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.events,rowcount_after_probes,ok,3,-,-,-
@@ -1734,7 +1737,7 @@ residue,-,public.lead_phones,rowcount_after_probes,ok,6,-,-,-
 residue,-,public.lead_tag_assignments,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.lead_tags,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.leads,rowcount_after_probes,ok,10,-,-,-
-residue,-,public.notifications,rowcount_after_probes,ok,12,-,-,-
+residue,-,public.notifications,rowcount_after_probes,ok,6,-,-,-
 residue,-,public.opportunities,rowcount_after_probes,ok,10,-,-,-
 residue,-,public.opportunity_state_history,rowcount_after_probes,ok,17,-,-,-
 residue,-,public.pipeline_stages,rowcount_after_probes,ok,30,-,-,-
@@ -1749,8 +1752,8 @@ residue,-,public.quote_favorites,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.quote_reports,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.quotes,rowcount_after_probes,ok,3,-,-,-
 residue,-,public.sales,rowcount_after_probes,ok,0,-,-,-
-residue,-,public.shipment_vehicles,rowcount_after_probes,ok,1,-,-,-
-residue,-,public.shipments,rowcount_after_probes,ok,1,-,-,-
+residue,-,public.shipment_vehicles,rowcount_after_probes,ok,0,-,-,-
+residue,-,public.shipments,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.tax_ice_brackets,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.tax_vehicle_types,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.transport_rates,rowcount_after_probes,ok,0,-,-,-
@@ -1762,11 +1765,11 @@ residue,-,public.vehicle_interests,rowcount_after_probes,ok,4,-,-,-
 residue,-,public.vehicle_leads,rowcount_after_probes,ok,3,-,-,-
 residue,-,public.vehicle_payments,rowcount_after_probes,ok,5,-,-,-
 residue,-,public.vehicle_reservations,rowcount_after_probes,ok,0,-,-,-
-residue,-,public.vehicle_state_history,rowcount_after_probes,ok,13,-,-,-
+residue,-,public.vehicle_state_history,rowcount_after_probes,ok,11,-,-,-
 residue,-,public.vehicle_state_requirements,rowcount_after_probes,ok,6,-,-,-
 residue,-,public.vehicle_state_transitions,rowcount_after_probes,ok,45,-,-,-
 residue,-,public.vehicle_states,rowcount_after_probes,ok,24,-,-,-
 residue,-,public.vehicles,rowcount_after_probes,ok,8,-,-,-
 residue,-,storage.buckets,rowcount_after_probes,ok,4,-,-,-
 residue,-,storage.objects,rowcount_after_probes,ok,0,-,-,-
-residue,-,ALL_RLS_TABLES,rowcount_sum,ok,285,-,-,comparar contra la corrida anterior; debe ser identico
+residue,-,ALL_RLS_TABLES,rowcount_sum,ok,270,-,-,comparar contra la corrida anterior; debe ser identico

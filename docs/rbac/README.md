@@ -205,10 +205,99 @@ inmune a cambios de formato.
 
 ---
 
+## Historial del baseline
+
+Cada regeneración de `baseline.csv` se anota acá con su causa. **Un diff contra
+el baseline que no esté explicado en esta tabla es una regresión.**
+
+| Fecha      | Migración / causa                                                                                      | Líneas | Qué cambió                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------ | -----: | ------------------------------------------------------------------ |
+| 2026-08-03 | Fase 0 — primera medición                                                                              |      — | Baseline inicial.                                                  |
+| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo. |
+| 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.              |
+
+### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
+
+**9 líneas, todas en `self_write` + el assert.** Ninguna otra sección se movió.
+
+| Línea                                      | Antes → después        | Por qué                                                                                                |
+| ------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `advisor,profiles.role=admin`              | `allowed` → `rls_deny` | **El agujero.** Un advisor ya no se asciende.                                                          |
+| `advisor_blocked,profiles.role=admin`      | `allowed` → `rls_deny` | Ídem para un advisor bloqueado.                                                                        |
+| `admin,profiles.role=advisor`              | `allowed` → `rls_deny` | Un admin ya no se auto-degrada por RLS; el cambio de rol es de `set_user_role()`.                      |
+| `advisor,profiles.is_blocked=true`         | `allowed` → `rls_deny` | Alinea RLS con la regla que `set_user_blocked()` ya tenía escrita ("No puedes bloquearte a ti mismo"). |
+| `admin,profiles.is_blocked=true`           | `allowed` → `rls_deny` | Ídem.                                                                                                  |
+| `advisor,profiles.is_active=false`         | `allowed` → `rls_deny` | `is_active` se suma al candado de `editar propio`.                                                     |
+| `admin,profiles.is_active=false`           | `allowed` → `rls_deny` | Ídem.                                                                                                  |
+| `advisor_blocked,profiles.is_active=false` | `allowed` → `rls_deny` | Ídem.                                                                                                  |
+| `assert,no_self_role_escalation`           | `FAIL,2` → `PASS,0`    | La consecuencia buscada.                                                                               |
+
+**Lo que deliberadamente NO cambió, y hay que mirar para descartar regresión:**
+
+- `rls_sweep,admin,public.profiles,update` sigue en **5 de 6 filas** y
+  `advisor` en **1**: un admin conserva la capacidad de editar filas ajenas y
+  cada quien la suya. El `WITH CHECK` nuevo repite las tres condiciones del
+  `USING`, así que el caso legítimo pasa igual.
+- `self_write,<cualquiera>,profiles.full_name` sigue en `allowed`: la
+  auto-edición de datos de perfil —lo único que la app hace por esta vía— no se
+  tocó.
+- `self_write,owner,*` sigue todo en `allowed`: `profiles: owner editar` no se
+  modificó (ver la nota de alcance de la migración).
+- `self_write,*,profiles.role=owner` seguía y sigue en `rls_deny`.
+- `self_write,advisor,profiles.role=advisor` sigue en `allowed`: escribir el
+  mismo valor que ya se tiene no es un cambio.
+
+**Verificado por HTTP** contra PostgREST con JWT firmado, no solo por SQL: los
+7 casos de ataque dan `403` (o `200` con 0 filas cuando el `USING` filtra), y
+los 5 casos legítimos siguen en `200`. Con la política vieja repuesta, el mismo
+script devuelve la fila del advisor como
+`{"role":"admin","is_blocked":true,"is_active":false}` — o sea que lo que cerró
+el agujero fue esta migración y no otra cosa.
+
+### 2026-08-03 · `supabase db reset` — re-semilla
+
+**130 líneas**, ninguna de permisos. La base local había acumulado datos de uso
+real por encima de la semilla; el `reset` la devolvió al estado canónico.
+
+- Las 10 secciones de semántica de permisos (`has_permission`, `perspective`,
+  `role_gate_drift`, `lead_phone`, `self_write`, `state_transition`,
+  `storage_objects`, `assert`, `actors`, `meta`) quedaron **byte a byte
+  idénticas**.
+- En las 1180 filas de `rls_sweep` **ningún `outcome` cambió**. Solo se movieron
+  `value`, `total` y el `note` derivado de ellos, en 6 tablas: `audit_logs`
+  (17→13), `notifications` (12→6), `vehicle_state_history` (13→11),
+  `shipments` (1→0), `shipment_vehicles` (1→0), `customs_declarations` (1→0).
+
+> **Regla que sale de esto: el baseline se regenera SIEMPRE inmediatamente
+> después de un `supabase db reset`.** Es el único estado que otra persona puede
+> reproducir. Si se regenera sobre una base con datos acumulados, el siguiente
+> `--check` mostrará decenas de líneas de ruido.
+
+⚠ **Pérdida de cobertura a recuperar.** `shipments`, `shipment_vehicles` y
+`customs_declarations` quedaron vacías en la semilla, así que sus sondas de
+`update`/`delete` pasaron de discriminar (`rls=allow` / `rls=deny_all_rows`) a
+`rls=undetermined_empty_table`. Son 3 de las 10 tablas de la fachada. Su
+`INSERT` **sí** sigue discriminando, que es la operación que gobierna
+`has_permission()`, así que la verificación de la Fase 2 se sostiene; pero se
+perdió la evidencia directa de la fuga de §2.3 (`advisor` veía 0 de 1 en
+`shipments` y `customs_declarations`, ahora ve 0 de 0). Se recupera sembrando
+filas de sonda dentro de la subtransacción abortada, igual que ya hace la
+sección `storage_objects`.
+
+---
+
 ## Asserts que hoy fallan (y por qué siguen ahí)
 
-`no_self_role_escalation` está en **FAIL** desde la primera medición. **No es un
-bug del script: es un agujero real y preexistente**, medido y congelado.
+> **Actualización 2026-08-03**: `no_self_role_escalation` pasó a **PASS** con la
+> migración [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql).
+> Hoy **no hay asserts en FAIL**. Lo que sigue documenta el agujero que existía
+> y por qué el arreglo es el que es; se conserva porque el mismo mecanismo
+> (`OR` entre `WITH CHECK`) puede reaparecer en cualquier tabla con más de una
+> política permisiva de `UPDATE`, y porque la Fase 5·B tiene que conocerlo.
+
+`no_self_role_escalation` estuvo en **FAIL** desde la primera medición. **No era
+un bug del script: era un agujero real y preexistente**, medido y congelado
+antes de arreglarlo.
 
 `profiles: editar propio` fija en su `WITH CHECK` que `role` e `is_blocked` no
 cambien. No sirve de nada, porque **PostgreSQL combina con `OR` los `WITH CHECK`
@@ -230,19 +319,26 @@ sobre su propia fila (`self_write,advisor,profiles.role=admin,…,allowed`), y
 cualquiera puede escribirse `is_blocked` e `is_active`. Lo único que sigue
 bloqueado es `role = 'owner'`, porque ahí los dos `WITH CHECK` dan falso.
 
-**La Fase 0 no lo corrige** — su mandato es medir, no cambiar. Pero condiciona
-dos partes del plan:
+**La Fase 0 no lo corrigió** — su mandato era medir, no cambiar. Lo cerró
+[`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql),
+que le da al `WITH CHECK` de `admin editar` las mismas tres condiciones de su
+`USING` y suma `is_active` al candado de `editar propio`.
 
-- **Fase 5 sesión B** migra `profiles`. Traducir mecánicamente el
-  `get_my_role() = 'admin'` del `USING` y dejar el `WITH CHECK` como está
-  **conserva el agujero**. El `WITH CHECK` de `profiles: admin editar` tiene que
-  llevar su propio gate.
+**Lo que sigue vigente después del arreglo:**
+
+- **Fase 5 sesión B** migra `profiles`. Al traducir
+  `get_my_role() = 'admin'` a `has_permission('…')` hay que hacerlo **en el
+  `USING` y en el `WITH CHECK`**. Dejar el `WITH CHECK` sin control reabre el
+  agujero exactamente igual.
 - **§9.1** define el invariante anti-bloqueo sobre `is_active` e `is_blocked`.
-  Si son auto-escribibles por PostgREST, el invariante no se puede apoyar en
-  ellos: cualquiera se saca del conjunto "administradores vivos" con un PATCH.
-
-Cuando se arregle, el assert pasa a `PASS` y `--check` muestra el diff. **Ese
-diff es bueno** y hay que explicarlo en el commit, igual que cualquier otro.
+  Para `advisor` y `admin` ya no son auto-escribibles. **Para `owner` sí lo
+  siguen siendo**, porque `profiles: owner editar` no declara `WITH CHECK` y
+  Postgres reusa su `USING` (`get_my_role() = 'owner'`). Un owner puede
+  desactivarse o degradarse a sí mismo. No es escalada —ya está arriba de
+  todo— pero es la vía de auto-bloqueo que §9.1 tiene que contemplar.
+- **La lección general**: en cualquier tabla con 2+ políticas permisivas de
+  `UPDATE`, un `WITH CHECK` sin control de rol es un comodín que anula a los
+  demás. Vale la pena auditarlo tabla por tabla cuando la Fase 5 las toque.
 
 ---
 
@@ -284,7 +380,7 @@ plan**, pero conviene saberlas antes de migrar.
 | 2   | "~45 tablas con RLS" (§7 Fase 0)                                               | **57** en `public` + 10 en `storage`. El barrido cubre 59.                                                                                                                                                                                   |
 | 3   | Inventario limitado a `public` + `storage` (§2)                                | Hay **2 políticas más en el esquema `cron`** (`cron.job`, `cron.job_run_details`), sin registrar.                                                                                                                                            |
 | 4   | El enmascarado devuelve `****12` (§2.4, §7 Fase 7)                             | `mask_phone()` conserva los separadores: `+*** ********12`. La **regla** es idéntica a la documentada; solo el formato del ejemplo está mal.                                                                                                 |
-| 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tiene gate de rol**, y por el `OR` entre políticas permisivas anula el candado de `profiles: editar propio`. **Un advisor se asciende a admin.** Ver arriba.                                                            |
+| 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tenía gate de rol**, y por el `OR` entre políticas permisivas anulaba el candado de `profiles: editar propio`. **Un advisor se ascendía a admin.** ✅ **Cerrado** por `20260803140000`; ver arriba.                     |
 | 6   | Las políticas de `DELETE` de `storage.objects` se evalúan como el resto (§2.2) | `storage.protect_delete` las hace **inalcanzables por SQL directo**. Solo la Storage API llega a ellas.                                                                                                                                      |
 | 7   | No se menciona (§2.4, bloque de perfiles)                                      | `profiles: insert trigger` es `TO public WITH CHECK (true)`: **`anon` pasa el RLS de `INSERT` sobre `profiles`** (falla recién en `NOT NULL`/FK). Y `profiles: anon leer` deja a `anon` leer las 6 filas completas (email, teléfono, redes). |
 | 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no mira `is_blocked`**: un advisor bloqueado obtiene exactamente los mismos 46 resultados que uno activo.                                                                                                               |
