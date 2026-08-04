@@ -492,6 +492,104 @@ end
 $perm$;
 
 -- ---------------------------------------------------------------------
+-- SECCION anon_rpc — ¿qué consigue `anon` invocando las RPC?
+--
+-- Es la sonda del agujero que cerró 20260803180000: `anon` tenia EXECUTE
+-- sobre las 88 funciones de public, y los gates escritos como
+-- `if v_role not in ('admin','owner') then raise` NO disparan con
+-- get_my_role() = NULL, porque `NULL not in (...)` es NULL y un IF con
+-- condicion NULL no entra en la rama. Resultado: 13 RPC se ejecutaban
+-- enteras sin autenticarse, entre ellas set_user_role() y get_analytics().
+--
+-- Sin esta seccion nadie notaria si el agujero se reabre — ni un REVOKE
+-- que alguien reponga, ni una funcion nueva que herede el default.
+--
+-- Cada sonda corre como `anon` en su propia subtransaccion abortada con
+-- RB000, asi que las que muten no dejan residuo. El outcome se acumula en
+-- una variable y se emite DESPUES de abortar.
+--
+--   no_grant  → 42501 permission denied for function: el REVOKE la frena.
+--   executed  → 🔴 la funcion corrio entera sin usuario.
+--   denied    → la funcion se defendio sola (su propio raise).
+--   other     → fallo por datos/constraint DESPUES de pasar el gate.
+-- ---------------------------------------------------------------------
+do $anonrpc$
+declare
+  p         record;
+  v_lead    uuid;
+  v_vehicle uuid;
+  v_quote   uuid;
+  v_state   uuid;
+  v_adv     uuid;
+  v_own     uuid;
+  v_out     text;
+  v_sqlst   text;
+  v_msg     text;
+begin
+  select id into v_lead    from public.leads    order by id limit 1;
+  select id into v_vehicle from public.vehicles order by id limit 1;
+  select id into v_quote   from public.quotes   order by id limit 1;
+  select t.to_state_id into v_state
+    from public.vehicle_state_transitions t
+    join public.vehicles v on v.current_state_id = t.from_state_id
+   where v.id = v_vehicle
+   order by t.to_state_id limit 1;
+  select p2.id into v_adv from public.profiles p2 where p2.role = 'advisor' order by p2.id limit 1;
+  select p2.id into v_own from public.profiles p2 where p2.role = 'owner'   order by p2.id limit 1;
+
+  for p in
+    select * from (values
+      ( 1,'get_registration_open',       'select public.get_registration_open()',                                                              'whitelist_expect_executed'),
+      ( 2,'get_analytics',               'select public.get_analytics()',                                                                      'expect_no_grant'),
+      ( 3,'set_user_role',               format('select public.set_user_role(%L::uuid, %L::public.user_role)', v_adv, 'owner'),                'expect_no_grant'),
+      ( 4,'set_user_blocked',            format('select public.set_user_blocked(%L::uuid, true, %L)', v_own, 'smoke'),                         'expect_no_grant'),
+      ( 5,'update_quote_constants',      'select public.update_quote_constants(''{"quote_exchange_mode":"blue"}''::jsonb)',                    'expect_no_grant'),
+      ( 6,'change_vehicle_state',        format('select public.change_vehicle_state(%L::uuid, %L::uuid, %L)', v_vehicle, v_state, 'smoke'),    'expect_no_grant'),
+      ( 7,'delete_quote',                format('select public.delete_quote(%L::uuid)', v_quote),                                              'expect_no_grant'),
+      ( 8,'set_quote_status',            format('select public.set_quote_status(%L::uuid, %L)', v_quote, 'sent'),                              'expect_no_grant'),
+      ( 9,'share_lead',                  format('select public.share_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                                'expect_no_grant'),
+      (10,'unshare_lead',                format('select public.unshare_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                              'expect_no_grant'),
+      (11,'reassign_advisor',            format('select public.reassign_advisor(%L::uuid, %L::uuid)', v_adv, v_own),                           'expect_no_grant'),
+      (12,'rotate_lead_portal_password', format('select public.rotate_lead_portal_password(%L::uuid)', v_lead),                                'expect_no_grant'),
+      (13,'link_vehicle_to_lead',        format('select public.link_vehicle_to_lead(%L::uuid, %L::uuid, null)', v_vehicle, v_lead),            'expect_no_grant'),
+      (14,'unlink_vehicle_from_lead',    format('select public.unlink_vehicle_from_lead(%L::uuid, null)', v_vehicle),                          'expect_no_grant'),
+      (15,'mark_all_notifications_read', 'select public.mark_all_notifications_read()',                                                        'expect_no_grant'),
+      (16,'get_lead_phones',             format('select public.get_lead_phones(%L::uuid)::text', v_lead),                                      'expect_no_grant'),
+      (17,'get_my_role',                 'select public.get_my_role()::text',                                                                  'expect_no_grant'),
+      (18,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant')
+    ) v(ord, fn, sql, note) order by v.ord
+  loop
+    v_out := null; v_sqlst := null; v_msg := null;
+    begin
+      begin
+        set local role anon;
+        perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+        execute p.sql;
+        v_out := 'executed';
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then raise;
+        when others then
+          v_sqlst := sqlstate; v_msg := sqlerrm;
+          v_out := case
+            when sqlstate = '42501' and sqlerrm ~ 'permission denied' then 'no_grant'
+            when sqlstate = '42501'                                   then 'denied'
+            when sqlstate = 'P0001'                                   then 'denied'
+            else 'other'
+          end;
+          raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      end;
+    exception when sqlstate 'RB000' then null;
+    end;
+    reset role;
+
+    raise notice 'RBAC|anon_rpc,anon,%,call,%,-,-,%,%',
+      p.fn, v_out, coalesce(v_sqlst, '-'), p.note;
+  end loop;
+end
+$anonrpc$;
+
+-- ---------------------------------------------------------------------
 -- ASSERT 1b — deriva entre ROLE_GATE (TypeScript) y el CASE de SQL.
 --
 -- ROLE_GATE vive en src/features/logistica/queries/logistics-permissions.ts

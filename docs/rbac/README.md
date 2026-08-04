@@ -115,18 +115,19 @@ Nunca se regenera el baseline "para que pase".
 
 ### Qué mirar primero cuando hay diff
 
-| Sección del CSV                 | Un diff acá significa                                                                    |
-| ------------------------------- | ---------------------------------------------------------------------------------------- |
-| `assert`                        | Se rompió (o se arregló) un invariante nombrado. **Mirar esto antes que nada.**          |
-| `lead_phone`                    | 🔴 Cambió quién ve teléfonos de clientes. Ver la advertencia de abajo.                   |
-| `has_permission`                | Cambió la fachada. Es el objeto de la Fase 2.                                            |
-| `role_gate_drift`               | El `ROLE_GATE` de TypeScript y el SQL se desincronizaron.                                |
-| `perspective`                   | Cambió lo que la UI habilita por perspectiva. Objeto de la Fase 3.                       |
-| `rls_sweep` / `storage_objects` | Cambió una política RLS.                                                                 |
-| `state_transition`              | Cambió `change_vehicle_state()` o `allowed_roles`.                                       |
-| `self_write`                    | Cambió lo que un usuario puede escribirse a sí mismo en `profiles`.                      |
-| `meta` / `coverage` / `residue` | Cambió el **schema** (tablas o políticas nuevas), no el comportamiento.                  |
-| `actors`                        | Cambiaron los datos semilla. Todo el resto del diff es ruido: re-seedeá y volvé a medir. |
+| Sección del CSV                 | Un diff acá significa                                                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `assert`                        | Se rompió (o se arregló) un invariante nombrado. **Mirar esto antes que nada.**                                                        |
+| `lead_phone`                    | 🔴 Cambió quién ve teléfonos de clientes. Ver la advertencia de abajo.                                                                 |
+| `anon_rpc`                      | 🔴 Cambió lo que consigue alguien **sin autenticarse**. Cualquier `executed` que no sea `get_registration_open` es un agujero abierto. |
+| `has_permission`                | Cambió la fachada. Es el objeto de la Fase 2.                                                                                          |
+| `role_gate_drift`               | El `ROLE_GATE` de TypeScript y el SQL se desincronizaron.                                                                              |
+| `perspective`                   | Cambió lo que la UI habilita por perspectiva. Objeto de la Fase 3.                                                                     |
+| `rls_sweep` / `storage_objects` | Cambió una política RLS.                                                                                                               |
+| `state_transition`              | Cambió `change_vehicle_state()` o `allowed_roles`.                                                                                     |
+| `self_write`                    | Cambió lo que un usuario puede escribirse a sí mismo en `profiles`.                                                                    |
+| `meta` / `coverage` / `residue` | Cambió el **schema** (tablas o políticas nuevas), no el comportamiento.                                                                |
+| `actors`                        | Cambiaron los datos semilla. Todo el resto del diff es ruido: re-seedeá y volvé a medir.                                               |
 
 ---
 
@@ -148,6 +149,7 @@ Nunca se regenera el baseline "para que pase".
 | `lead_phone`       |    80 | 4 actores × 10 leads × {`get_lead_phone`, `get_lead_phones`}.                          |
 | `residue`          |    60 | Conteo por tabla después de todas las sondas.                                          |
 | `has_permission`   |    45 | 5 actores × (7 claves de la fachada + 2 claves de control).                            |
+| `anon_rpc`         |    18 | 18 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
 | `perspective`      |    42 | 6 combinaciones (rol real × perspectiva) × 7 booleanos de `getLogisticsPermissions()`. |
 | `coverage`         |    42 | Lo que quedó fuera del barrido y por qué.                                              |
 | `self_write`       |    24 | 4 actores × 6 columnas de su propia fila de `profiles`.                                |
@@ -210,14 +212,15 @@ inmune a cambios de formato.
 Cada regeneración de `baseline.csv` se anota acá con su causa. **Un diff contra
 el baseline que no esté explicado en esta tabla es una regresión.**
 
-| Fecha      | Migración / causa                                                                                      | Líneas | Qué cambió                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------------ | -----: | --------------------------------------------------------------------- |
-| 2026-08-03 | Fase 0 — primera medición                                                                              |      — | Baseline inicial.                                                     |
-| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.    |
-| 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                 |
-| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)        |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo. |
-| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)        |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.  |
-| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)              |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.            |
+| Fecha      | Migración / causa                                                                                      | Líneas | Qué cambió                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------ | -----: | ------------------------------------------------------------------------- |
+| 2026-08-03 | Fase 0 — primera medición                                                                              |      — | Baseline inicial.                                                         |
+| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.        |
+| 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                     |
+| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)        |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.     |
+| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)        |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.      |
+| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)              |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                |
+| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                 |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo. |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -382,16 +385,15 @@ Sigue abierto, cada uno con su propia sesión y su propia corrida de smoke:
 - **`profiles: owner editar` sigue sin `WITH CHECK` propio** — un owner puede
   desactivarse o degradarse a sí mismo. Toca el invariante anti-bloqueo de §9.1.
 - **`profiles: owner eliminar`** — ver la lectura de arriba.
-- **`GRANT ALL … TO anon` en las 56 tablas restantes de `public`.** Se revocó
-  sobre `profiles`, `vehicles`, `vehicle_states` y `vehicle_state_transitions`.
-  Incluye `TRUNCATE`, que no está sujeto a RLS. **Dimensionado el 2026-08-03**:
-  de las 57 tablas de `public`, **53 tenían `GRANT` a `anon` sin ninguna política
-  que los respaldara**, y las 3 que sí tenían política eran justo las de
-  `20260803160000`. Después de esa migración quedan **56 tablas con `GRANT` a
-  `anon` y cero políticas que lo respalden** — inofensivo hoy porque RLS deniega
-  por defecto, pero el barrido sigue pendiente.
-- 🔴 **`anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse.** Ver la
-  sección propia más abajo. **Es lo más grave que encontró el baseline.**
+- ~~**`GRANT ALL … TO anon` en las 56 tablas restantes de `public`.**~~ ✅
+  Cerrado por [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql).
+  **Dimensionado el 2026-08-03**: de las 57 tablas de `public`, **53 tenían
+  `GRANT` a `anon` sin ninguna política que los respaldara**, y las 3 que sí
+  tenían política eran justo las de `20260803160000`. Hoy `anon` tiene **cero**
+  `GRANT` sobre `public`, y las default privileges ya no se los conceden a las
+  tablas nuevas.
+- ~~🔴 **`anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse.**~~ ✅ Ídem.
+  Era lo más grave que encontró el baseline.
 
 ### 2026-08-03 · `20260803160000` — escombros de `anon` sobre `vehicles`
 
@@ -561,11 +563,15 @@ suya — y ahí está el problema que se reporta abajo.
 
 ---
 
-## 🔴 `anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse
+## ✅ `anon` ejecutaba las RPC `SECURITY DEFINER` sin autenticarse — CERRADO
 
-**Encontrado el 2026-08-03 mientras se preparaba `20260803170000`. NO está
-arreglado. Es más grave que todo lo que cerraron las cuatro migraciones de este
-bloque, y merece su propia sesión.**
+> **Encontrado el 2026-08-03 mientras se preparaba `20260803170000`; cerrado el
+> 2026-08-04 por
+> [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql).**
+> Lo que sigue documenta el agujero tal como se midió, porque el mecanismo
+> —`NULL not in (…)` es `NULL`, y un `IF` con condición `NULL` no entra en la
+> rama— puede reaparecer en cualquier función nueva, y porque la Fase 5 tiene que
+> conocerlo. La sección `anon_rpc` del baseline es ahora la red que lo detecta.
 
 ### El mecanismo
 
@@ -616,30 +622,249 @@ del frontend.
 Por el mismo camino, `set_user_role(<uuid>, 'owner')` es una **escalada a owner
 sin autenticarse**.
 
-### Por qué no se arregló en esta sesión
+### Cómo se cerró
 
-Porque el encargo lo excluía explícitamente y porque el arreglo **no es trivial**:
-no alcanza con revocar `EXECUTE` a `anon` (hay funciones que `anon` sí debe poder
-llamar, como `get_registration_open()` para la pantalla de login, y
-`authenticate_lead()` si el portal vuelve). Hay que decidir, función por función,
-entre tres cosas que no son equivalentes:
+Con las dos cosas a la vez —el `GRANT` como contrato, el guardia como red—, que
+era la recomendación al descubrirlo:
 
-1. **Revocar `EXECUTE` a `anon`** sobre las que no le corresponden. Es lo más
-   limpio y lo que deja el `GRANT` como documentación del contrato.
-2. **Agregar `if auth.uid() is null then raise` a las 21** que no lo tienen. Es
-   defensa en profundidad y protege también contra un `GRANT` restituido por
-   descuido.
-3. **Reescribir los gates para que sean NULL-safe**
-   (`coalesce(v_role in ('admin','owner'), false)`), que es la causa raíz y lo
-   que evita que el mismo error reaparezca en la Fase 5.
+1. **`REVOKE EXECUTE`** a `PUBLIC` **y** a `anon` sobre todas las funciones de
+   `public`, dejando una sola en la lista blanca: `get_registration_open()`.
+2. **`ALTER DEFAULT PRIVILEGES`** para que las funciones, tablas y secuencias
+   nuevas no nazcan con el agujero.
+3. **`assert_authenticated()`** —que exige llamante **y** perfil— antepuesto a
+   `assert_not_blocked()` en las 28 funciones. Como `profiles.role` es
+   `NOT NULL`, pasado ese guardia `get_my_role()` no puede ser `NULL`, y los
+   gates `not in (…)` vuelven a ser sanos sin reescribirlos.
 
-Lo correcto es probablemente (1) **y** (3): el `GRANT` como contrato y el gate
-NULL-safe como red. **No se hizo acá para no mezclarlo con el guardia de bloqueo
-ni con los escombros de `anon`, que son cambios chicos y atribuibles.**
+El detalle completo, con el diff y las verificaciones, está en la entrada
+[`20260803180000`](#2026-08-04--20260803180000--cierre-del-execute-de-anon) del
+historial.
 
-> ⚠ **Mientras tanto**, `assert_not_blocked()` **no** tapa esto: es transparente
-> cuando `auth.uid()` es `NULL`, justamente para no romper `pg_cron`. Ver la nota
-> en la cabecera de `20260803170000`.
+> ⚠ `assert_not_blocked()` **no** tapaba esto: es transparente cuando
+> `auth.uid()` es `NULL`, justamente para no romper `pg_cron`. Por eso hizo falta
+> un guardia distinto, y por eso el orden es `assert_authenticated()` primero.
+
+---
+
+### 2026-08-04 · `20260803180000` — cierre del `EXECUTE` de `anon`
+
+**239 líneas: 212 + 9 modificadas y 18 nuevas. Ninguna de un actor
+autenticado.** Ese es el invariante que había que sostener y se sostuvo:
+`owner`, `admin`, `advisor` y `advisor_blocked` no movieron ni una fila en
+ninguna sección.
+
+| Sección               |  Líneas | Antes → después                                                          | Por qué                                                                                                                                                             |
+| --------------------- | ------: | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rls_sweep,anon,*`    | **212** | `select/update/delete: ok,0` y `insert: rls_deny` → **`no_grant,42501`** | 53 tablas × 4 operaciones. Son las 57 tablas de `public` con RLS menos las 4 que ya se habían revocado en `…150000` y `…160000`. El candado pasa de RLS al `GRANT`. |
+| `has_permission,anon` |   **9** | 7 × `ok,null` + 2 × `ok,false` → **`error,null,42501`**                  | `anon` ya no puede ejecutar la fachada. Nótese que devolvía **`null`**, no `false`, en las 7 claves reales: el mismo problema de nulos que motivó esta migración.   |
+| `anon_rpc,anon,*`     |  **18** | (sección nueva)                                                          | 17 × `no_grant,42501` + `get_registration_open` en `executed`, que es la lista blanca.                                                                              |
+
+**Lo que NO se movió, y hay que mirar para descartar regresión:**
+
+- `rls_sweep` de `owner`/`admin`/`advisor`/`advisor_blocked`: **0 líneas**. Se
+  verificó antes de aplicar que `authenticated` tiene `GRANT` propios sobre las
+  59 tablas y vistas de `public` y que **no es miembro de `anon`** (el único
+  miembro de `anon` es `authenticator`, que hace `SET ROLE`).
+- `rls_sweep,anon,storage.objects` y `storage.buckets`: sin cambios. El schema
+  `storage` no se tocó (ver abajo).
+- `state_transition`, `lead_phone`, `self_write`, `perspective`,
+  `role_gate_drift`, `coverage`, `residue`, `meta`, `actors`: **0 líneas**.
+- Los 3 asserts siguen en **PASS**.
+
+#### La sonda nueva: sección `anon_rpc`
+
+El baseline no medía la ejecución de RPC como `anon` — justamente el agujero que
+esta migración cierra. Se agregó `anon_rpc` a `scripts/rbac-smoke.sql`: 18 RPC
+invocadas como `anon` en subtransacciones abortadas.
+
+**Se corrió primero contra la base vulnerable, para probar que discrimina.** El
+resultado de esa corrida previa, que es la medición del agujero:
+
+```
+15 × executed   ← get_registration_open, get_analytics, set_user_role,
+                  set_user_blocked, update_quote_constants, change_vehicle_state,
+                  delete_quote, share_lead, unshare_lead, reassign_advisor,
+                  rotate_lead_portal_password, unlink_vehicle_from_lead,
+                  mark_all_notifications_read, get_lead_phones, get_my_role,
+                  has_permission
+ 1 × other      ← link_vehicle_to_lead (pasó el gate; falló por NOT NULL)
+ 1 × denied     ← set_quote_status (por un valor de estado inválido, no por el rol)
+```
+
+Después de la migración: **17 × `no_grant` + 1 × `executed`**
+(`get_registration_open`).
+
+#### La lista blanca de `anon`
+
+Se revisaron los **53 puntos con `.rpc(` en `src/`**. Exactamente **uno** corre
+antes de que exista sesión:
+
+| Función                 | Quién la llama                                                             | Por qué no puede revocarse                                                                                                                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_registration_open` | [`(auth)/auth/login/page.tsx`](<../../src/app/(auth)/auth/login/page.tsx>) | Server Component que hace `auth.getUser()` y **redirige a /dashboard si hay usuario**: cuando llega a la RPC, por construcción no hay sesión. Alimenta el bloque "Registros nuevos cerrados". **Revocarla rompe el login.** |
+
+Todos los demás viven en `queries/` (`'server-only'`) y `actions/`
+(`'use server'`), bajo rutas que cuelgan de `(dashboard)/layout.tsx` o
+`(editor)/layout.tsx`, que llaman a `requireProfile()`.
+
+Lo que **no** necesita `EXECUTE` aunque lo parezca: `handle_new_user()` y
+`block_signup_when_closed()` son triggers de `auth.users`, y quien inserta ahí es
+GoTrue como `supabase_auth_admin`; además PostgreSQL comprueba el `EXECUTE` de
+una función de trigger al `CREATE TRIGGER`, no en cada disparo. Y los flujos de
+login/registro/OAuth van a GoTrue, no a PostgREST.
+
+**Quedan 5 funciones ejecutables por `anon`**: `get_registration_open` y las 4
+del módulo `unaccent` (`unaccent(text)`, `unaccent(regdictionary,text)`,
+`unaccent_init`, `unaccent_lexize`). Estas cuatro son de la extensión, **su dueño
+es `supabase_admin` y `postgres` no puede revocarles nada** (el `REVOKE` emite
+`WARNING: no privileges could be revoked`). Son `text → text` y los dos
+`internal` del diccionario de búsqueda: no leen ninguna tabla ni miran la
+sesión.
+
+#### El detalle que hacía que el `REVOKE` no hiciera nada
+
+⚠ **Hay que revocar a `PUBLIC`, no solo a `anon`.**
+
+PostgreSQL concede `EXECUTE` a **PUBLIC** por defecto en toda función nueva, y
+`anon` es parte de PUBLIC. 88 de las 89 funciones de `public` tenían el término
+`=X/postgres` en su ACL, que es ese grant. Un `REVOKE … FROM anon` quita el
+término `anon=X/postgres` y deja el de PUBLIC intacto.
+
+**Medido**: tras aplicar solo el `REVOKE … FROM anon`, las 89 funciones seguían
+siendo ejecutables por `anon` (`has_function_privilege` daba `true` en todas).
+La migración final revoca a los dos.
+
+La única víctima colateral era `notify_duplicate_lead_attempt()`, cuya ACL
+`{=X/postgres, postgres=X/postgres, service_role=X/postgres}` **no tenía término
+para `authenticated`**: hoy la alcanzaba solo por PUBLIC. No la llama ningún
+`.rpc()` del frontend —solo `create_lead()` por dentro, que corre como
+`postgres`— pero se le concedió a `authenticated` explícitamente para no cambiar
+de refilón lo que un autenticado podía hacer. (Que reciba `p_caller` por
+parámetro, y por lo tanto sea **suplantable**, es un problema aparte, anotado
+abajo.)
+
+#### Las `ALTER DEFAULT PRIVILEGES`
+
+Sin este tramo el arreglo tenía fecha de vencimiento: cada función nueva nacía
+con el agujero y la Fase 5 lo reintroducía sola.
+
+Las default privileges se guardan **por rol que crea**. Para `public` hay dos
+entradas: una de `postgres` y otra de `supabase_admin`. **Las migraciones y las
+semillas corren como `postgres`** —es el dueño de las 89 funciones y las 57
+tablas—, así que la que gobierna lo que este proyecto crea es la de `postgres`, y
+es la que se corrigió. La de `supabase_admin` gobierna objetos internos y
+`postgres` no es miembro suyo.
+
+⚠ **También acá hubo que revocar a PUBLIC.** Con el default acl de `postgres` en
+`{postgres=X, authenticated=X, service_role=X}` —sin término de PUBLIC— una
+función de sonda creada en `public` **igual nacía con `=X/postgres`**:
+`ALTER DEFAULT PRIVILEGES` no reemplaza el default interno de PostgreSQL, hay que
+revocarlo explícitamente para que quede registrado en negativo. Para `TABLES` y
+`SEQUENCES` no hizo falta: el default interno no le concede nada a PUBLIC,
+verificado creando una tabla de sonda.
+
+#### El mecanismo elegido para el llamante nulo, y por qué
+
+Se creó **`assert_authenticated()`**, antepuesto a `assert_not_blocked()` en las
+mismas 28 funciones.
+
+Las tres opciones y el criterio:
+
+| Opción                                             | Por qué no alcanzaba sola                                                                                                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) `if auth.uid() is null then raise` en cada una | Cierra el caso de `anon`, pero **no** el del autenticado sin fila en `profiles` —el huérfano de `20260803150000`—, que también hace `NULL` a `get_my_role()`.                     |
+| (b) Reescribir los 26 gates con `coalesce`         | Ataca la causa raíz, pero son 26 reescrituras a mano de expresiones de autorización: es el tipo de cambio que introduce un bug mientras arregla otro, y no deja nada que grepear. |
+| (c) Guardia compartido                             | **Elegida**, con una vuelta de tuerca que le da el alcance de (b).                                                                                                                |
+
+La vuelta de tuerca: **`assert_authenticated()` exige que haya llamante Y que
+tenga perfil**. Como `profiles.role` es `NOT NULL`, si la función pasó el guardia
+entonces **`get_my_role()` no puede ser `NULL`**, y los gates `not in (…)` que le
+siguen vuelven a ser sanos **sin tocarlos**. Se arregla la causa raíz sin
+reescribir 26 expresiones, queda en un solo lugar, es auditable de un vistazo
+(`select proname from pg_proc where prosrc like '%assert_authenticated%'`) y
+sigue el precedente de `assert_not_blocked()`.
+
+**Orden**: `assert_authenticated()` va primero. "No hay sesión" y "tu cuenta está
+bloqueada" son respuestas distintas, y la segunda filtraría que el uid existe.
+
+**El conjunto se derivó por separado, no se asumió.** Sobre las 88 funciones:
+**26 tenían un gate de rol o identidad NULL-inseguro sin defensa previa** y 13 lo
+tenían pero se salvaban por un `if auth.uid() is null` o un `select … into
+v_caller from profiles … if not found`. De esas 26, **8 son predicados de RLS**
+(ver abajo) y las **18 restantes son un subconjunto de las 28** que ya tenían
+`assert_not_blocked()`. Las 10 que faltaban ya denegaban por su cuenta y reciben
+el preámbulo uniforme para que el invariante no dependa del chequeo ad-hoc de
+cada una.
+
+**Exclusiones, verificadas una por una:**
+
+- **Los 8 predicados de RLS** (`get_my_role`, `can_access_lead`,
+  `can_access_contact_company`, `can_access_vehicle_logistics`,
+  `is_event_creator`, `is_event_recipient`, `is_lead_owner`, `owns_pipeline`).
+  Las políticas los evalúan **por fila**: si lanzaran, un `SELECT` devolvería
+  error en vez de cero filas. Y `get_my_role()` lee `profiles`, que es lo que el
+  guardia mismo lee → recursión. Para ellos el arreglo es el `REVOKE`.
+  ⚠ Vale la pena registrar el mecanismo: `can_access_lead()` devuelve **`NULL`**
+  para `anon` (`NULL in (…) or false` = `NULL`), y
+  `if not can_access_lead(...) then raise` tampoco dispara — **por ahí entraba
+  `rotate_lead_portal_password()`**.
+- **Los 21 triggers** y **los 10 trabajos de `pg_cron` y fan-outs**
+  (`process_ended_auctions`, los cuatro `notify_*` programados,
+  `notify_auction_ended`, `notify_vehicle_state_change`,
+  `notify_duplicate_lead_attempt`, `get_owner_id`, `seed_default_pipeline`). Son
+  **exactamente los que `assert_not_blocked()` dejó transparentes a propósito**,
+  y por el mismo motivo: lanzarían en horario de cron. Confirmado que las 5
+  tareas de `cron.job` corren con `username = postgres`.
+- **`get_lead_phone` / `get_lead_phones`**: corren dentro de `leads_safe`, donde
+  un `raise` convierte el enmascarado por columna en un error de la consulta
+  entera. Los cubre el `REVOKE`.
+- **`check_lead_phone`, `create_lead`, `update_lead_phone`**: ya hacen
+  `select … into v_caller_p from profiles … if not found then raise`, que es
+  literalmente lo que hace el guardia.
+
+**Verificado por HTTP y por SQL — 48 comprobaciones, 48 en verde**:
+
+- **Los 13 ataques documentados**, con la clave anon y **sin cabecera
+  `Authorization`**: los 13 devuelven `42501 permission denied for function …`.
+  `get_analytics` responde **401**, no 200. Y se comprobó el efecto, no solo la
+  respuesta: **el rol del advisor sigue en `advisor` y el owner sigue sin
+  bloquear**. Los 2 que antes pasaban el gate y fallaban por datos
+  (`set_quote_status`, `link_vehicle_to_lead`) también quedan en `42501`.
+- **Login**: `anon` **sí** ejecuta `get_registration_open()`, y devuelve `true` o
+  `false` según el valor real de `app_settings` (probado en los dos sentidos).
+- **Alta de usuarios**: `POST /auth/v1/signup` sigue creando el perfil por
+  `handle_new_user()`, `seed_pipeline_on_profile()` corre, y el usuario nuevo se
+  loguea.
+- **Caminos sin usuario**: `process_ended_auctions()` y los cuatro `notify_*` de
+  cron corren sin excepción; los triggers de un `UPDATE` real también;
+  `assert_not_blocked()` sigue siendo transparente sin usuario y
+  `assert_authenticated()` **sí** deniega.
+- **Un usuario de cada rol**: owner → `get_analytics` y `update_quote_constants`;
+  admin → `has_permission` (`true` en una clave de fachada, `false` en la de
+  control) y `set_user_role`; advisor → `get_lead_phones`,
+  `toggle_quote_favorite`, `search_leads`, lectura de `leads_safe` (la vista que
+  llama a `get_lead_phone` por dentro), lectura de `vehicles` (política que llama
+  a `get_my_role`) y un `PATCH` sobre `leads` (que mantiene los índices trigram
+  con `f_unaccent`).
+- **El huérfano**: un token válido cuyo perfil se borró tiene `get_my_role()` =
+  `NULL`, y `assert_authenticated()` lo frena con
+  `No autenticado: el usuario no tiene perfil.` Es el caso que la opción (a) no
+  cubría.
+
+#### Qué queda abierto
+
+- **`authenticate_lead()` está huérfana.** Ver la lectura abajo.
+- **`notify_duplicate_lead_attempt()` recibe `p_caller` por parámetro**, así que
+  un autenticado puede hacer que la notificación de "intento de lead duplicado"
+  parezca de otra persona. No se tocó: el alcance de esta sesión era `anon`.
+- **`profiles: owner editar` y `profiles: owner eliminar`.**
+- **El schema `storage`.** `anon` conserva sus 27 `GRANT` y las dos políticas
+  `TO public` que hay ahí (`avatars_select_public`, `catalog_select_public`) son
+  **deliberadas**: sirven los dos buckets marcados `public = true`, de donde
+  salen los avatares y las imágenes del catálogo. Tocarlo rompe imágenes
+  visibles.
+- **Las default privileges de `supabase_admin`** y las 4 funciones `unaccent`,
+  que `postgres` no puede alterar.
 
 ---
 
@@ -763,17 +988,18 @@ Nada se omite en silencio; todo lo de abajo está en el CSV.
 Medido el 2026-08-03 contra la base local, rama `roles`. **Ninguna invalida el
 plan**, pero conviene saberlas antes de migrar.
 
-| #   | El plan dice (§)                                                               | Lo que hay realmente                                                                                                                                                                                                                                                                                                 |
-| --- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 184 sentencias `CREATE POLICY` (§1.2, §2.9)                                    | **190** en `supabase/migrations/` (+61 `DROP POLICY`). Efectivas en la base: **181** (165 `public` + 16 `storage`) tras `20260803150000`; eran 183 en la primera medición.                                                                                                                                           |
-| 2   | "~45 tablas con RLS" (§7 Fase 0)                                               | **57** en `public` + 10 en `storage`. El barrido cubre 59.                                                                                                                                                                                                                                                           |
-| 3   | Inventario limitado a `public` + `storage` (§2)                                | Hay **2 políticas más en el esquema `cron`** (`cron.job`, `cron.job_run_details`), sin registrar.                                                                                                                                                                                                                    |
-| 4   | El enmascarado devuelve `****12` (§2.4, §7 Fase 7)                             | `mask_phone()` conserva los separadores: `+*** ********12`. La **regla** es idéntica a la documentada; solo el formato del ejemplo está mal.                                                                                                                                                                         |
-| 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tenía gate de rol**, y por el `OR` entre políticas permisivas anulaba el candado de `profiles: editar propio`. **Un advisor se ascendía a admin.** ✅ **Cerrado** por `20260803140000`; ver arriba.                                                                                             |
-| 6   | Las políticas de `DELETE` de `storage.objects` se evalúan como el resto (§2.2) | `storage.protect_delete` las hace **inalcanzables por SQL directo**. Solo la Storage API llega a ellas.                                                                                                                                                                                                              |
-| 7   | No se menciona (§2.4, bloque de perfiles)                                      | `profiles: insert trigger` era `TO public WITH CHECK (true)`: **`anon` pasaba el RLS de `INSERT` sobre `profiles`** (fallaba recién en `NOT NULL`/FK). Y `profiles: anon leer` dejaba a `anon` leer las 6 filas completas (email, teléfono, rol, `blocked_reason`). ✅ **Cerrado** por `20260803150000`; ver arriba. |
-| 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no miraba `is_blocked`**: un advisor bloqueado obtenía exactamente los mismos 46 resultados que uno activo, y **3 de ellos eran transiciones que ejecutaba de verdad**. ✅ **Cerrado** por `20260803170000`, que le puso `assert_not_blocked()` junto con otras 27 funciones.                   |
-| 9   | No se menciona                                                                 | 🔴 **`anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse**: tiene `EXECUTE` sobre las 76, y como `get_my_role()` es `NULL` para anon, los gates escritos como `not in ('admin','owner')` evalúan a `NULL` y no disparan. **Sin arreglar**; ver la sección propia arriba.                                      |
+| #   | El plan dice (§)                                                               | Lo que hay realmente                                                                                                                                                                                                                                                                                                                            |
+| --- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 184 sentencias `CREATE POLICY` (§1.2, §2.9)                                    | **190** en `supabase/migrations/` (+61 `DROP POLICY`). Efectivas en la base: **181** (165 `public` + 16 `storage`) tras `20260803150000`; eran 183 en la primera medición.                                                                                                                                                                      |
+| 2   | "~45 tablas con RLS" (§7 Fase 0)                                               | **57** en `public` + 10 en `storage`. El barrido cubre 59.                                                                                                                                                                                                                                                                                      |
+| 3   | Inventario limitado a `public` + `storage` (§2)                                | Hay **2 políticas más en el esquema `cron`** (`cron.job`, `cron.job_run_details`), sin registrar.                                                                                                                                                                                                                                               |
+| 4   | El enmascarado devuelve `****12` (§2.4, §7 Fase 7)                             | `mask_phone()` conserva los separadores: `+*** ********12`. La **regla** es idéntica a la documentada; solo el formato del ejemplo está mal.                                                                                                                                                                                                    |
+| 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tenía gate de rol**, y por el `OR` entre políticas permisivas anulaba el candado de `profiles: editar propio`. **Un advisor se ascendía a admin.** ✅ **Cerrado** por `20260803140000`; ver arriba.                                                                                                                        |
+| 6   | Las políticas de `DELETE` de `storage.objects` se evalúan como el resto (§2.2) | `storage.protect_delete` las hace **inalcanzables por SQL directo**. Solo la Storage API llega a ellas.                                                                                                                                                                                                                                         |
+| 7   | No se menciona (§2.4, bloque de perfiles)                                      | `profiles: insert trigger` era `TO public WITH CHECK (true)`: **`anon` pasaba el RLS de `INSERT` sobre `profiles`** (fallaba recién en `NOT NULL`/FK). Y `profiles: anon leer` dejaba a `anon` leer las 6 filas completas (email, teléfono, rol, `blocked_reason`). ✅ **Cerrado** por `20260803150000`; ver arriba.                            |
+| 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no miraba `is_blocked`**: un advisor bloqueado obtenía exactamente los mismos 46 resultados que uno activo, y **3 de ellos eran transiciones que ejecutaba de verdad**. ✅ **Cerrado** por `20260803170000`, que le puso `assert_not_blocked()` junto con otras 27 funciones.                                              |
+| 9   | No se menciona                                                                 | **`anon` ejecutaba las RPC `SECURITY DEFINER` sin autenticarse**: `EXECUTE` concedido a **PUBLIC** (no solo a `anon`) sobre las 88 funciones, y como `get_my_role()` es `NULL` para anon, los gates escritos como `not in ('admin','owner')` evalúan a `NULL` y no disparan. ✅ **Cerrado** por `20260803180000`; ver la sección propia arriba. |
+| 10  | No se menciona (§1.13: "`has_permission` devuelve `false` para anon")          | Devolvía **`null`**, no `false`, en las 7 claves reales de la fachada; solo las 2 de control daban `false`. Es el mismo problema de nulos. Hoy `anon` no puede ni ejecutarla (`42501`).                                                                                                                                                         |
 
 **Lo que el plan afirma y quedó confirmado, palabra por palabra:**
 
@@ -787,8 +1013,11 @@ plan**, pero conviene saberlas antes de migrar.
   **0 de 1** `customs_declarations` (el atajo `admin/owner` inline).
 - El enmascarado de teléfonos ignora el rol: **2 asserts en PASS sobre 35
   combinaciones**.
-- `has_permission` es ejecutable por `anon` y devuelve `false` en las 9 claves
-  (§1.13).
+- ~~`has_permission` es ejecutable por `anon` y devuelve `false` en las 9 claves
+  (§1.13).~~ **Era medio cierto y ya no aplica**: era ejecutable por `anon`, pero
+  devolvía **`null`** en las 7 claves de fachada y `false` solo en las 2 de
+  control (diferencia #10). Desde `20260803180000`, `anon` no puede ejecutarla:
+  `42501`.
 - `audit_logs`: owner ve 17 de 17, admin ve 8, advisor 0 (§2.4).
 
 ---
