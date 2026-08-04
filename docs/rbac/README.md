@@ -7,7 +7,7 @@ la **medición** que lo vuelve reversible.
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [`00-diseno-rbac.md`](00-diseno-rbac.md)                       | El plan. Inventario del acoplamiento actual, modelo propuesto, fases.                               |
 | [`baseline.csv`](baseline.csv)                                 | La foto del comportamiento de permisos actual. **Commiteado.** Se regenera; no se edita.            |
-| [`baseline-policies.sql`](baseline-policies.sql)               | Las 183 políticas RLS tal como Postgres las tiene compiladas. Fuente para revertir. **Commiteado.** |
+| [`baseline-policies.sql`](baseline-policies.sql)               | Las 181 políticas RLS tal como Postgres las tiene compiladas. Fuente para revertir. **Commiteado.** |
 | [`../../scripts/rbac-smoke.sql`](../../scripts/rbac-smoke.sql) | La medición. Solo lectura: corre entera dentro de una transacción que termina en `ROLLBACK`.        |
 | [`../../scripts/rbac-smoke.sh`](../../scripts/rbac-smoke.sh)   | El envoltorio. Un comando, sin pasos manuales.                                                      |
 
@@ -210,11 +210,12 @@ inmune a cambios de formato.
 Cada regeneración de `baseline.csv` se anota acá con su causa. **Un diff contra
 el baseline que no esté explicado en esta tabla es una regresión.**
 
-| Fecha      | Migración / causa                                                                                      | Líneas | Qué cambió                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------ | -----: | ------------------------------------------------------------------ |
-| 2026-08-03 | Fase 0 — primera medición                                                                              |      — | Baseline inicial.                                                  |
-| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo. |
-| 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.              |
+| Fecha      | Migración / causa                                                                                      | Líneas | Qué cambió                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------ | -----: | --------------------------------------------------------------------- |
+| 2026-08-03 | Fase 0 — primera medición                                                                              |      — | Baseline inicial.                                                     |
+| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.    |
+| 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                 |
+| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)        |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo. |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -253,6 +254,140 @@ los 5 casos legítimos siguen en `200`. Con la política vieja repuesta, el mism
 script devuelve la fila del advisor como
 `{"role":"admin","is_blocked":true,"is_active":false}` — o sea que lo que cerró
 el agujero fue esta migración y no otra cosa.
+
+### 2026-08-03 · `20260803150000` — cierre de los vectores de `anon` en `profiles`
+
+**9 líneas: 1 en `meta` + 8 en `rls_sweep`.** Ninguna otra sección se movió, y
+las 1775 líneas del CSV siguen siendo 1775. Regenerado **inmediatamente después
+de un `supabase db reset`**, así que no hay ni una línea de ruido de datos: el
+diff post-reset salió byte a byte igual al diff pre-reset.
+
+| Línea                                       | Antes → después                                       | Por qué                                                                                                                                                     |
+| ------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                      | `167` → `165`                                         | Se eliminaron las dos políticas: `profiles: insert trigger` y `profiles: anon leer (página /asesores)`.                                                     |
+| `rls_sweep,owner,profiles,insert`           | `blocked_other,23502,rls=allow` → `rls_deny,42501`    | **Vector A.** Ya no queda ninguna política de `INSERT` sobre `profiles`. El `23502` (violación de `NOT NULL`) era la señal de que RLS dejaba pasar la fila. |
+| `rls_sweep,admin,profiles,insert`           | ídem                                                  | Ídem. El único `INSERT` legítimo es el de `handle_new_user()`, que corre como `postgres` (`rolbypassrls`) y no evalúa RLS.                                  |
+| `rls_sweep,advisor,profiles,insert`         | ídem                                                  | Ídem.                                                                                                                                                       |
+| `rls_sweep,advisor_blocked,profiles,insert` | ídem                                                  | Ídem.                                                                                                                                                       |
+| `rls_sweep,anon,profiles,select`            | `ok,6,6,rls=allow` → `no_grant,42501,rls=not_reached` | **Vector B.** `anon` veía las 6 filas con sus 23 columnas, incluida `blocked_reason`. Ahora ni llega a RLS: no tiene el `GRANT`.                            |
+| `rls_sweep,anon,profiles,insert`            | `blocked_other,23502` → `no_grant,42501`              | **Vector A por HTTP.** Pasa de "RLS lo dejó pasar y falló la constraint" a "el rol no tiene el privilegio".                                                 |
+| `rls_sweep,anon,profiles,update`            | `ok,0,6,rls=deny_all_rows` → `no_grant,42501`         | El `REVOKE` mueve el candado de RLS al `GRANT`. `anon` nunca pudo hacer `UPDATE`; ahora tampoco tiene el privilegio.                                        |
+| `rls_sweep,anon,profiles,delete`            | `ok,0,6,rls=deny_all_rows` → `no_grant,42501`         | Ídem.                                                                                                                                                       |
+
+**Lo que deliberadamente NO cambió, y hay que mirar para descartar regresión:**
+
+- `rls_sweep,{owner,admin,advisor,advisor_blocked},public.profiles,select` sigue
+  en **6 de 6**: `profiles: leer todos autenticado` no se tocó. Login,
+  `requireProfile()`, la lista de usuarios, la agenda y los joins
+  `creator:profiles!…` de cotizaciones y vehículos siguen intactos.
+- `rls_sweep,*,profiles,update` sigue en 6 / 5 / 1 / 1, y `delete` igual: las
+  cuatro políticas de escritura quedaron como las dejó `20260803140000`.
+- Las 24 líneas de `self_write` no se movieron ni una: el `INSERT` y el `SELECT`
+  de `anon` no participaban de esa sección.
+- `assert,no_self_role_escalation` sigue en **PASS**, y los dos de
+  `phone_masking_without_lead_advisors` también.
+- El resto de las 59 tablas del barrido: **cero líneas movidas**. El `REVOKE` es
+  solo sobre `profiles`.
+
+**Verificado por HTTP** contra PostgREST y GoTrue reales, con la clave anon
+pública y sin `service_role` en ningún request de ataque — **28 comprobaciones,
+28 en verde**:
+
+- **Alta de usuarios (la prueba que más importa)**: `POST /auth/v1/signup` sigue
+  creando el perfil por `handle_new_user()` con `advisor` / `is_active = true` /
+  `is_blocked = false`, dispara `seed_pipeline_on_profile()` y el usuario nuevo
+  puede loguearse. Sin política de `INSERT`, porque la función es
+  `SECURITY DEFINER` de `postgres`.
+- **Vector A**: se reprodujo el huérfano real (alta → borrado del perfil → la
+  fila de `auth.users` sobrevive), y el `POST /rest/v1/profiles` de `anon` con
+  `role = 'owner'` sobre ese uuid devuelve **401 / `42501` permission denied**,
+  con 0 filas creadas.
+- **Vector B**: `GET /rest/v1/profiles?select=*` → **401**;
+  `?select=blocked_reason` → **401**; y tampoco se llega por _embedding_ desde
+  `vehicles` (la única tabla con filas que `anon` sí puede leer y que referencia
+  `profiles`) → **401**.
+- **No regresión autenticada**: login de owner / admin / advisor, cada uno lee su
+  propia fila y ve los 6 perfiles; el `PATCH` de auto-edición de
+  `features/perfil` sigue en **204**. Un `authenticated` tampoco puede insertar,
+  pero por RLS (`new row violates row-level security policy`), no por `GRANT`.
+- **Control**: con las dos políticas viejas repuestas, el mismo script **sí**
+  crea el perfil `owner` y **sí** lee
+  `blocked_reason = 'Incumplimiento de políticas internas de la empresa.'`. O sea
+  que lo que cerró los dos vectores fue esta migración y no otra cosa.
+
+#### Sobre los `GRANT` de `anon` (lo que se encontró)
+
+`20260731090000_remote_schema.sql:7539` hace
+`GRANT ALL ON TABLE "public"."profiles" TO "anon"` — el patrón por defecto de
+Supabase sobre **las 59 tablas** de `public`: se concede todo y RLS queda como
+único candado. Sobre `profiles` eso significaba que `anon` tenía `SELECT`,
+`INSERT`, `UPDATE`, `DELETE`, `REFERENCES`, `TRIGGER` y **`TRUNCATE`**.
+
+Correspondía revocarlo, y se revocó entero (`revoke all … from anon`), no solo el
+`INSERT`:
+
+- El privilegio concedido sin razón es lo que convierte un descuido futuro en un
+  agujero: bastaría **una** política nueva `TO public` —exactamente el error que
+  tenían las dos que se borraron— para reabrirlo.
+- **`TRUNCATE` no está sujeto a RLS en absoluto.** Ahí el `GRANT` era el único
+  control que existía. PostgREST no emite `TRUNCATE`, así que no era explotable
+  por HTTP, pero el privilegio no tenía por qué estar.
+- `profiles` es la tabla de privilegios del sistema; la excepción al patrón por
+  defecto se justifica acá. **No se generalizó al resto de las 58 tablas**, que
+  siguen con `GRANT ALL` a `anon` — es un barrido aparte.
+
+`authenticated` conserva sus `GRANT`: los necesita para `SELECT`, `UPDATE` y
+`DELETE`. Su `INSERT` quedó sin política y por lo tanto denegado por RLS; el
+`GRANT` se dejó para no apartarse del patrón del proyecto.
+
+#### Sobre el borrado directo de perfiles (reportado, no cambiado)
+
+`profiles: owner eliminar` es lo que **crea la condición explotable** del vector
+A: el `ON DELETE CASCADE` de `profiles_id_fkey` va de `auth.users` **hacia**
+`profiles`, así que borrar el perfil deja viva la fila de autenticación, y ese
+uuid queda disponible para que cualquiera le cree un perfil nuevo con el rol que
+quiera. Con el `INSERT` cerrado el huérfano ya no es explotable, pero sigue
+siendo un usuario que puede autenticarse y al que la app le va a fallar en
+`requireProfile()`.
+
+**El proyecto ya tiene la forma correcta de dar de baja a alguien:
+`set_user_blocked()`.** Es `SECURITY DEFINER`, valida el rol del llamante, impide
+bloquearse a uno mismo, impide que un admin bloquee al owner, escribe
+`is_blocked` / `blocked_at` / `blocked_by` / `blocked_reason` y **deja registro en
+`audit_logs`**. El borrado directo, en cambio, no tiene UI, no lo llama ningún
+`.ts`/`.tsx`, no deja rastro en `audit_logs` y en la práctica falla casi siempre
+por las ~90 FK que apuntan a `profiles` (`rls_sweep,owner,profiles,delete` da
+`23503`): solo prospera sobre un perfil recién creado y sin actividad —
+justamente el caso que abre el agujero.
+
+**Lectura**: `profiles: owner eliminar` no debería existir, o debería exigir que
+`auth.users` se borre en la misma operación. No se tocó en esta sesión porque
+cambiarlo es una decisión de producto y merece su propia migración con su propia
+verificación.
+
+#### Qué queda abierto después de esta migración
+
+De los tres puntos que dejó pendientes la nota de alcance de `20260803140000`,
+**dos se cerraron acá** (`profiles: insert trigger` y `profiles: anon leer`).
+Sigue abierto, cada uno con su propia sesión y su propia corrida de smoke:
+
+- **`assert_not_blocked()` para las 16 funciones `SECURITY DEFINER`.** Es el
+  guardia que falta; explícitamente fuera del alcance de esta migración.
+- **`change_vehicle_state()` no mira `is_blocked`** (diferencia #8 de la tabla de
+  abajo). Función en uso diario.
+- **`profiles: owner editar` sigue sin `WITH CHECK` propio** — un owner puede
+  desactivarse o degradarse a sí mismo. Toca el invariante anti-bloqueo de §9.1.
+- **`profiles: owner eliminar`** — ver la lectura de arriba.
+- **Otras superficies de `anon`, del mismo origen que la de `profiles`.** El
+  barrido muestra que `anon` todavía lee `public.vehicles` (8 de 8),
+  `public.vehicle_states` (24) y `public.vehicle_state_transitions` (45). Son las
+  políticas que alimentaban la página `/inventario`, borrada en el **mismo**
+  commit `c74af7b` que `/asesores`. No se tocaron acá porque el encargo eran los
+  dos vectores de `profiles`, pero el diagnóstico es idéntico: políticas
+  `TO public` sin consumidor. `vehicles` es además la vía por la que se llegaba a
+  `profiles` por _embedding_ de PostgREST.
+- **`GRANT ALL … TO anon` en las otras 58 tablas de `public`.** Solo se revocó
+  sobre `profiles`. Incluye `TRUNCATE`, que no está sujeto a RLS.
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 
@@ -374,16 +509,16 @@ Nada se omite en silencio; todo lo de abajo está en el CSV.
 Medido el 2026-08-03 contra la base local, rama `roles`. **Ninguna invalida el
 plan**, pero conviene saberlas antes de migrar.
 
-| #   | El plan dice (§)                                                               | Lo que hay realmente                                                                                                                                                                                                                         |
-| --- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 184 sentencias `CREATE POLICY` (§1.2, §2.9)                                    | **186** en `supabase/migrations/` (+55 `DROP POLICY`). Efectivas en la base: **183** (167 `public` + 16 `storage`).                                                                                                                          |
-| 2   | "~45 tablas con RLS" (§7 Fase 0)                                               | **57** en `public` + 10 en `storage`. El barrido cubre 59.                                                                                                                                                                                   |
-| 3   | Inventario limitado a `public` + `storage` (§2)                                | Hay **2 políticas más en el esquema `cron`** (`cron.job`, `cron.job_run_details`), sin registrar.                                                                                                                                            |
-| 4   | El enmascarado devuelve `****12` (§2.4, §7 Fase 7)                             | `mask_phone()` conserva los separadores: `+*** ********12`. La **regla** es idéntica a la documentada; solo el formato del ejemplo está mal.                                                                                                 |
-| 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tenía gate de rol**, y por el `OR` entre políticas permisivas anulaba el candado de `profiles: editar propio`. **Un advisor se ascendía a admin.** ✅ **Cerrado** por `20260803140000`; ver arriba.                     |
-| 6   | Las políticas de `DELETE` de `storage.objects` se evalúan como el resto (§2.2) | `storage.protect_delete` las hace **inalcanzables por SQL directo**. Solo la Storage API llega a ellas.                                                                                                                                      |
-| 7   | No se menciona (§2.4, bloque de perfiles)                                      | `profiles: insert trigger` es `TO public WITH CHECK (true)`: **`anon` pasa el RLS de `INSERT` sobre `profiles`** (falla recién en `NOT NULL`/FK). Y `profiles: anon leer` deja a `anon` leer las 6 filas completas (email, teléfono, redes). |
-| 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no mira `is_blocked`**: un advisor bloqueado obtiene exactamente los mismos 46 resultados que uno activo.                                                                                                               |
+| #   | El plan dice (§)                                                               | Lo que hay realmente                                                                                                                                                                                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 184 sentencias `CREATE POLICY` (§1.2, §2.9)                                    | **190** en `supabase/migrations/` (+61 `DROP POLICY`). Efectivas en la base: **181** (165 `public` + 16 `storage`) tras `20260803150000`; eran 183 en la primera medición.                                                                                                                                           |
+| 2   | "~45 tablas con RLS" (§7 Fase 0)                                               | **57** en `public` + 10 en `storage`. El barrido cubre 59.                                                                                                                                                                                                                                                           |
+| 3   | Inventario limitado a `public` + `storage` (§2)                                | Hay **2 políticas más en el esquema `cron`** (`cron.job`, `cron.job_run_details`), sin registrar.                                                                                                                                                                                                                    |
+| 4   | El enmascarado devuelve `****12` (§2.4, §7 Fase 7)                             | `mask_phone()` conserva los separadores: `+*** ********12`. La **regla** es idéntica a la documentada; solo el formato del ejemplo está mal.                                                                                                                                                                         |
+| 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tenía gate de rol**, y por el `OR` entre políticas permisivas anulaba el candado de `profiles: editar propio`. **Un advisor se ascendía a admin.** ✅ **Cerrado** por `20260803140000`; ver arriba.                                                                                             |
+| 6   | Las políticas de `DELETE` de `storage.objects` se evalúan como el resto (§2.2) | `storage.protect_delete` las hace **inalcanzables por SQL directo**. Solo la Storage API llega a ellas.                                                                                                                                                                                                              |
+| 7   | No se menciona (§2.4, bloque de perfiles)                                      | `profiles: insert trigger` era `TO public WITH CHECK (true)`: **`anon` pasaba el RLS de `INSERT` sobre `profiles`** (fallaba recién en `NOT NULL`/FK). Y `profiles: anon leer` dejaba a `anon` leer las 6 filas completas (email, teléfono, rol, `blocked_reason`). ✅ **Cerrado** por `20260803150000`; ver arriba. |
+| 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no mira `is_blocked`**: un advisor bloqueado obtiene exactamente los mismos 46 resultados que uno activo.                                                                                                                                                                                       |
 
 **Lo que el plan afirma y quedó confirmado, palabra por palabra:**
 

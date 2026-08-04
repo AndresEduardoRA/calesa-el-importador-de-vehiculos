@@ -711,13 +711,6 @@ CREATE POLICY "profiles: admin editar"
   USING (((get_my_role() = 'admin'::user_role) AND (id <> auth.uid()) AND (role <> 'owner'::user_role)))
   WITH CHECK (((get_my_role() = 'admin'::user_role) AND (id <> auth.uid()) AND (role <> 'owner'::user_role)));
 
-CREATE POLICY "profiles: anon leer (página /asesores)"
-  ON public.profiles
-  AS PERMISSIVE
-  FOR SELECT
-  TO public
-  USING (true);
-
 CREATE POLICY "profiles: editar propio"
   ON public.profiles
   AS PERMISSIVE
@@ -731,13 +724,6 @@ CREATE POLICY "profiles: editar propio"
   WHERE (p.id = auth.uid()))) AND (is_active = ( SELECT p.is_active
    FROM profiles p
   WHERE (p.id = auth.uid())))));
-
-CREATE POLICY "profiles: insert trigger"
-  ON public.profiles
-  AS PERMISSIVE
-  FOR INSERT
-  TO public
-  WITH CHECK (true);
 
 CREATE POLICY "profiles: leer todos autenticado"
   ON public.profiles

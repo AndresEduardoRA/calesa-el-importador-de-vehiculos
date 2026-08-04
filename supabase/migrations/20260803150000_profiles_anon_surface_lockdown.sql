@@ -1,0 +1,126 @@
+-- =============================================================================
+-- 20260803150000 — Cierre de los dos vectores de `anon` sobre public.profiles
+-- -----------------------------------------------------------------------------
+-- Qué hace:
+--   · Elimina "profiles: insert trigger" (TO public WITH CHECK (true)), que
+--     dejaba a anon crear perfiles.
+--   · Elimina "profiles: anon leer (página /asesores)" (TO public USING (true)),
+--     que le daba a anon las 23 columnas de las 6 filas.
+--   · Revoca los privilegios de tabla de `anon` sobre profiles, para que el
+--     candado no dependa solo de que no exista una política permisiva.
+--
+-- Ninguna otra política de profiles se toca. Ninguna tabla, función, columna ni
+-- trigger cambia. Continúa a 20260803140000, que cerró la escalada por UPDATE.
+--
+-- =============================================================================
+-- VECTOR A — anon podía crear un perfil con role = 'owner'
+-- -----------------------------------------------------------------------------
+-- "profiles: insert trigger" era `TO public WITH CHECK (true)`: sin lista de
+-- roles, alcanza a anon. La FK profiles_id_fkey → auth.users impide inventar un
+-- uuid, pero NO impide usar uno existente que todavía no tenga perfil.
+--
+-- Cómo se llega a ese huérfano: "profiles: owner eliminar" permite borrar la
+-- fila de profiles, y el ON DELETE CASCADE de profiles_id_fkey va de auth.users
+-- HACIA profiles, no al revés. O sea que dar de baja a alguien borrándole el
+-- perfil deja viva su fila de autenticación. Esa persona conoce su propio uuid
+-- (viaja en el `sub` de su JWT) y la clave anon es pública por definición:
+--
+--   POST /rest/v1/profiles
+--   apikey: <anon>
+--   {"id":"<su uuid>","email":"…","full_name":"…","role":"owner"}
+--
+-- …sin autenticarse, y con el rol que quiera.
+--
+-- POR QUÉ SE PUEDE ELIMINAR SIN MÁS
+-- El único INSERT legítimo sobre profiles es el de handle_new_user(), disparado
+-- por trg_on_auth_user_created (AFTER INSERT ON auth.users). Esa función es
+-- SECURITY DEFINER y su dueño es `postgres`, que tiene rolbypassrls = true: RLS
+-- ni se evalúa, así que la política no la estaba habilitando. Ningún .ts/.tsx
+-- inserta en profiles (las únicas escrituras del frontend son los UPDATE de
+-- auto-edición en features/perfil/actions/actions.ts). Las semillas y las
+-- migraciones corren como `postgres`, que también la saltea.
+--
+-- La política se elimina en vez de acotarla a `authenticated` porque tampoco un
+-- usuario autenticado tiene por qué crear perfiles: el alta de usuarios es
+-- exclusivamente el trigger.
+drop policy if exists "profiles: insert trigger" on "public"."profiles";
+
+-- =============================================================================
+-- VECTOR B — anon leía las 23 columnas, incluida blocked_reason
+-- -----------------------------------------------------------------------------
+-- "profiles: anon leer (página /asesores)" era `USING (true)` sin lista de
+-- roles. anon recibía la fila entera: email, phone, address, role, is_active,
+-- is_blocked, blocked_at, blocked_by y **blocked_reason** — texto libre que un
+-- admin escribe sobre por qué se sancionó a alguien (ver set_user_blocked()).
+--
+-- POR QUÉ SE ELIMINA EN VEZ DE ACOTARSE A UNA VISTA `profiles_public`
+-- Porque no hay consumidor. La página /asesores y todo el grupo de rutas
+-- (public)/ —/asesores, /inventario, /u/[slug] y la landing— se borraron en
+-- c74af7b (2026-06-04). Hoy no queda en src/app ninguna ruta que lea profiles
+-- sin autenticar: las 10 lecturas de la tabla viven en queries/ ('server-only')
+-- y actions/ ('use server'), todas con el cliente de sesión, y por lo tanto
+-- bajo el rol `authenticated`. Lo único que quedó son referencias colgadas a
+-- rutas inexistentes (PUBLIC_PATHS en src/lib/supabase/session.ts y la sección
+-- "Estructura" del README raíz), que apuntan a páginas borradas, no a un
+-- consumo vivo.
+--
+-- Los usuarios autenticados no pierden nada: "profiles: leer todos autenticado"
+-- (TO authenticated USING (true)) sigue intacta y es la que sirve al login,
+-- requireProfile(), la lista de usuarios, la agenda y los joins `creator:
+-- profiles!…` de cotizaciones y vehículos.
+--
+-- Si algún día vuelve una página pública de asesores, el patrón a usar es el de
+-- leads_safe: una vista con security_invoker = true que exponga solo
+-- id / full_name / avatar_url / handle, con la política de anon sobre la vista
+-- y nunca sobre la tabla. blocked_reason, blocked_by, blocked_at, is_blocked e
+-- is_active no van en ninguna superficie pública.
+drop policy if exists "profiles: anon leer (página /asesores)" on "public"."profiles";
+
+-- =============================================================================
+-- LOS GRANT DE TABLA — anon deja de tener privilegios sobre profiles
+-- -----------------------------------------------------------------------------
+-- 20260731090000_remote_schema.sql:7539 hace `GRANT ALL ON TABLE
+-- "public"."profiles" TO "anon"`, que es el patrón por defecto de Supabase
+-- sobre las 59 tablas de `public`: se concede todo y se deja que RLS sea el
+-- único candado. Sobre profiles eso significaba que anon tenía SELECT, INSERT,
+-- UPDATE, DELETE, REFERENCES, TRIGGER y TRUNCATE.
+--
+-- Al eliminar las dos políticas de arriba, anon ya no pasa RLS en ninguna
+-- operación. Pero el privilegio concedido sin razón es lo que convierte un
+-- descuido futuro en un agujero: bastaría una política nueva `TO public` —
+-- exactamente el error que tenían las dos que acabamos de borrar— para
+-- reabrirlo. Y TRUNCATE **no está sujeto a RLS en absoluto**, así que ahí el
+-- GRANT era el único control que existía.
+--
+-- profiles es la tabla de privilegios del sistema: la excepción al patrón por
+-- defecto está justificada acá y no se generaliza al resto en esta migración.
+-- Nada la necesita — anon no tiene ninguna ruta que lea o escriba profiles.
+revoke all on table "public"."profiles" from "anon";
+
+-- `authenticated` conserva sus GRANT: los necesita para SELECT, UPDATE y DELETE,
+-- que siguen gobernados por las 5 políticas restantes. Su INSERT queda sin
+-- política y por lo tanto denegado por RLS; el GRANT se deja para no apartarse
+-- del patrón del proyecto donde RLS es el candado documentado.
+
+-- =============================================================================
+-- ESTADO RESULTANTE DE public.profiles — 5 políticas
+--
+--   SELECT  profiles: leer todos autenticado   TO authenticated  USING (true)
+--   INSERT  —  (ninguna: solo handle_new_user() vía SECURITY DEFINER)
+--   UPDATE  profiles: editar propio            TO authenticated
+--   UPDATE  profiles: admin editar             TO authenticated
+--   UPDATE  profiles: owner editar             TO authenticated
+--   DELETE  profiles: owner eliminar           TO authenticated
+--
+-- ALCANCE: lo que esta migración NO toca, y por qué
+--
+--   · "profiles: owner eliminar" se conserva tal cual. Es el origen del perfil
+--     huérfano que hacía explotable el vector A, pero cambiarlo es una decisión
+--     de producto: la baja correcta de una persona es set_user_blocked(), que
+--     además deja audit_log, y el borrado directo de perfiles no tiene UI ni
+--     uso en el código. Ver la nota en docs/rbac/README.md.
+--   · "profiles: owner editar" sigue sin WITH CHECK propio (nota de alcance de
+--     20260803140000).
+--   · El guardia assert_not_blocked() para las 16 funciones SECURITY DEFINER va
+--     en su propia migración.
+-- =============================================================================
