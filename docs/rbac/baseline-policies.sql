@@ -1256,7 +1256,7 @@ CREATE POLICY "vehicle_state_transitions: leer todos"
   ON public.vehicle_state_transitions
   AS PERMISSIVE
   FOR SELECT
-  TO public
+  TO authenticated
   USING (true);
 
 CREATE POLICY "vehicle_state_transitions: owner CRUD"
@@ -1271,7 +1271,7 @@ CREATE POLICY "vehicle_states: leer todos"
   ON public.vehicle_states
   AS PERMISSIVE
   FOR SELECT
-  TO public
+  TO authenticated
   USING (true);
 
 CREATE POLICY "vehicle_states: owner CRUD"
@@ -1301,11 +1301,11 @@ CREATE POLICY "vehicles: insertar"
    FROM profiles
   WHERE (profiles.id = auth.uid()))) AND (created_by = auth.uid())));
 
-CREATE POLICY "vehicles: lectura pública"
+CREATE POLICY "vehicles: leer todos autenticado"
   ON public.vehicles
   AS PERMISSIVE
   FOR SELECT
-  TO public
+  TO authenticated
   USING ((deleted_at IS NULL));
 
 CREATE POLICY "vehicles: owner eliminar"

@@ -826,6 +826,9 @@ begin
           v_state := sqlstate;
           v_msg   := sqlerrm;
           v_out := case
+            -- assert_not_blocked() corre ANTES del gate de rol, asi que un
+            -- llamante bloqueado ni llega a evaluarlo. Ver 20260803170000.
+            when v_msg like 'Tu cuenta está bloqueada%'       then 'blocked_denied'
             when v_msg like 'Tu rol no tiene permiso%'        then 'role_denied'
             when v_msg like 'Faltan documentos obligatorios%' then 'allowed_missing_docs'
             when v_msg like '%está inactivo%'                 then 'unreachable:inactive_dest'
@@ -870,6 +873,9 @@ begin
           v_state := sqlstate;
           v_msg   := sqlerrm;
           v_out := case
+            -- assert_not_blocked() corre ANTES del gate de rol, asi que un
+            -- llamante bloqueado ni llega a evaluarlo. Ver 20260803170000.
+            when v_msg like 'Tu cuenta está bloqueada%'       then 'blocked_denied'
             when v_msg like 'Tu rol no tiene permiso%'        then 'role_denied'
             when v_msg like 'Faltan documentos obligatorios%' then 'allowed_missing_docs'
             when v_msg like '%está inactivo%'                 then 'unreachable:inactive_dest'

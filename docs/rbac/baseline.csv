@@ -1105,10 +1105,10 @@ rls_sweep,advisor_blocked,public.vehicle_state_transitions,select,ok,45,45,-,rls
 rls_sweep,advisor_blocked,public.vehicle_state_transitions,insert,rls_deny,-,45,42501,rls=deny
 rls_sweep,advisor_blocked,public.vehicle_state_transitions,update,ok,0,45,-,rls=deny_all_rows
 rls_sweep,advisor_blocked,public.vehicle_state_transitions,delete,ok,0,45,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicle_state_transitions,select,ok,45,45,-,rls=allow
-rls_sweep,anon,public.vehicle_state_transitions,insert,rls_deny,-,45,42501,rls=deny
-rls_sweep,anon,public.vehicle_state_transitions,update,ok,0,45,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicle_state_transitions,delete,ok,0,45,-,rls=deny_all_rows
+rls_sweep,anon,public.vehicle_state_transitions,select,no_grant,-,45,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transitions,insert,no_grant,-,45,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transitions,update,no_grant,-,45,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_state_transitions,delete,no_grant,-,45,42501,rls=not_reached
 rls_sweep,owner,public.vehicle_states,select,ok,24,24,-,rls=allow
 rls_sweep,owner,public.vehicle_states,insert,blocked_other,-,24,23502,rls=allow
 rls_sweep,owner,public.vehicle_states,update,ok,24,24,-,rls=allow
@@ -1125,10 +1125,10 @@ rls_sweep,advisor_blocked,public.vehicle_states,select,ok,24,24,-,rls=allow
 rls_sweep,advisor_blocked,public.vehicle_states,insert,rls_deny,-,24,42501,rls=deny
 rls_sweep,advisor_blocked,public.vehicle_states,update,ok,0,24,-,rls=deny_all_rows
 rls_sweep,advisor_blocked,public.vehicle_states,delete,ok,0,24,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicle_states,select,ok,24,24,-,rls=allow
-rls_sweep,anon,public.vehicle_states,insert,rls_deny,-,24,42501,rls=deny
-rls_sweep,anon,public.vehicle_states,update,ok,0,24,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicle_states,delete,ok,0,24,-,rls=deny_all_rows
+rls_sweep,anon,public.vehicle_states,select,no_grant,-,24,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_states,insert,no_grant,-,24,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_states,update,no_grant,-,24,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_states,delete,no_grant,-,24,42501,rls=not_reached
 rls_sweep,owner,public.vehicles,select,ok,8,8,-,rls=allow
 rls_sweep,owner,public.vehicles,insert,blocked_other,-,8,23502,rls=allow
 rls_sweep,owner,public.vehicles,update,ok,8,8,-,rls=allow
@@ -1145,10 +1145,10 @@ rls_sweep,advisor_blocked,public.vehicles,select,ok,8,8,-,rls=allow
 rls_sweep,advisor_blocked,public.vehicles,insert,rls_deny,-,8,42501,rls=deny
 rls_sweep,advisor_blocked,public.vehicles,update,ok,0,8,-,rls=deny_all_rows
 rls_sweep,advisor_blocked,public.vehicles,delete,ok,0,8,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicles,select,ok,8,8,-,rls=allow
-rls_sweep,anon,public.vehicles,insert,rls_deny,-,8,42501,rls=deny
-rls_sweep,anon,public.vehicles,update,ok,0,8,-,rls=deny_all_rows
-rls_sweep,anon,public.vehicles,delete,ok,0,8,-,rls=deny_all_rows
+rls_sweep,anon,public.vehicles,select,no_grant,-,8,42501,rls=not_reached
+rls_sweep,anon,public.vehicles,insert,no_grant,-,8,42501,rls=not_reached
+rls_sweep,anon,public.vehicles,update,no_grant,-,8,42501,rls=not_reached
+rls_sweep,anon,public.vehicles,delete,no_grant,-,8,42501,rls=not_reached
 rls_sweep,owner,storage.buckets,select,ok,0,4,-,rls=allow
 rls_sweep,owner,storage.buckets,insert,rls_deny,-,4,42501,rls=deny
 rls_sweep,owner,storage.buckets,update,ok,0,4,-,rls=deny_all_rows
@@ -1597,52 +1597,52 @@ state_transition,advisor,Subasta ganada -> En aduana,change_vehicle_state,unreac
 state_transition,advisor,Subasta ganada -> En tránsito,change_vehicle_state,unreachable:inactive_dest,role_gate_not_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
 state_transition,advisor,Subasta ganada -> Grúa a patio USA,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
 state_transition,advisor,(inicial) -> En subasta,change_vehicle_state,allowed,role_gate_reached,-,-,allowed_roles={owner;admin;advisor} inherits_from_state=n/a
-state_transition,advisor_blocked,Alistamiento / preparación final -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Alistamiento / preparación final -> En patio,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Arribado a puerto Chile -> En chapería (Chile),change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Embarcado (naviera) -> Arribado a puerto Chile,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En aduana -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En aduana -> Liberado de aduana,change_vehicle_state,unreachable:inactive_dest,role_gate_not_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En chapería (Chile) -> Chapería finalizada / control de calidad,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En nacionalización (aduana Bolivia) -> RUAT en trámite,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En patio -> Alistamiento / preparación final,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En patio -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En patio -> Pago parcial,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En patio -> Reservado,change_vehicle_state,allowed,role_gate_reached,-,-,allowed_roles={owner;admin;advisor} inherits_from_state=false
-state_transition,advisor_blocked,En patio/warehouse USA -> Embarcado (naviera),change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En proceso de entrega -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En proceso de entrega -> Entregado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner} inherits_from_state=false
-state_transition,advisor_blocked,En proceso de entrega -> Pago completo,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En subasta -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En subasta -> Pendiente de resultado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En subasta -> Subasta ganada,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En subasta -> Subasta perdida,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En tránsito -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En tránsito -> En aduana,change_vehicle_state,unreachable:inactive_dest,role_gate_not_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia),change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Grúa a patio USA -> En patio/warehouse USA,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Liberado de aduana -> Alistamiento / preparación final,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Liberado de aduana -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Liberado de aduana -> En patio,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pago completo -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pago completo -> En proceso de entrega,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pago parcial -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pago parcial -> Pago completo,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pago parcial -> Reservado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pendiente de resultado -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pendiente de resultado -> Subasta ganada,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Pendiente de resultado -> Subasta perdida,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Reservado -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Reservado -> En patio,change_vehicle_state,allowed,role_gate_reached,-,-,allowed_roles={owner;admin;advisor} inherits_from_state=false
-state_transition,advisor_blocked,Reservado -> Pago completo,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Reservado -> Pago parcial,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,RUAT en trámite -> En patio,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Subasta ganada -> Cancelado,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Subasta ganada -> En aduana,change_vehicle_state,unreachable:inactive_dest,role_gate_not_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Subasta ganada -> En tránsito,change_vehicle_state,unreachable:inactive_dest,role_gate_not_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,Subasta ganada -> Grúa a patio USA,change_vehicle_state,role_denied,role_gate_reached,-,P0001,allowed_roles={owner;admin} inherits_from_state=false
-state_transition,advisor_blocked,(inicial) -> En subasta,change_vehicle_state,allowed,role_gate_reached,-,-,allowed_roles={owner;admin;advisor} inherits_from_state=n/a
+state_transition,advisor_blocked,Alistamiento / preparación final -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Alistamiento / preparación final -> En patio,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Arribado a puerto Chile -> En chapería (Chile),change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Chapería finalizada / control de calidad -> En tránsito terrestre a Bolivia,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Embarcado (naviera) -> Arribado a puerto Chile,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En aduana -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En aduana -> Liberado de aduana,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En chapería (Chile) -> Chapería finalizada / control de calidad,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En nacionalización (aduana Bolivia) -> RUAT en trámite,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En patio -> Alistamiento / preparación final,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En patio -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En patio -> Pago parcial,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En patio -> Reservado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin;advisor} inherits_from_state=false
+state_transition,advisor_blocked,En patio/warehouse USA -> Embarcado (naviera),change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En proceso de entrega -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En proceso de entrega -> Entregado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner} inherits_from_state=false
+state_transition,advisor_blocked,En proceso de entrega -> Pago completo,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En subasta -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En subasta -> Pendiente de resultado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En subasta -> Subasta ganada,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En subasta -> Subasta perdida,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En tránsito -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En tránsito -> En aduana,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,En tránsito terrestre a Bolivia -> En nacionalización (aduana Bolivia),change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Grúa a patio USA -> En patio/warehouse USA,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Liberado de aduana -> Alistamiento / preparación final,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Liberado de aduana -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Liberado de aduana -> En patio,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pago completo -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pago completo -> En proceso de entrega,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pago parcial -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pago parcial -> Pago completo,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pago parcial -> Reservado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pendiente de resultado -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pendiente de resultado -> Subasta ganada,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Pendiente de resultado -> Subasta perdida,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Reservado -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Reservado -> En patio,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin;advisor} inherits_from_state=false
+state_transition,advisor_blocked,Reservado -> Pago completo,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Reservado -> Pago parcial,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,RUAT en trámite -> En patio,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Subasta ganada -> Cancelado,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Subasta ganada -> En aduana,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Subasta ganada -> En tránsito,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,Subasta ganada -> Grúa a patio USA,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
+state_transition,advisor_blocked,(inicial) -> En subasta,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin;advisor} inherits_from_state=n/a
 self_write,owner,profiles.is_active=false,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,owner,profiles.is_blocked=true,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,owner,profiles.role=advisor,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas

@@ -216,6 +216,8 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.    |
 | 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                 |
 | 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)        |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo. |
+| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)        |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.  |
+| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)              |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.            |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -371,23 +373,275 @@ De los tres puntos que dejó pendientes la nota de alcance de `20260803140000`,
 **dos se cerraron acá** (`profiles: insert trigger` y `profiles: anon leer`).
 Sigue abierto, cada uno con su propia sesión y su propia corrida de smoke:
 
-- **`assert_not_blocked()` para las 16 funciones `SECURITY DEFINER`.** Es el
-  guardia que falta; explícitamente fuera del alcance de esta migración.
-- **`change_vehicle_state()` no mira `is_blocked`** (diferencia #8 de la tabla de
-  abajo). Función en uso diario.
+- ~~**`assert_not_blocked()` para las funciones `SECURITY DEFINER`.**~~ ✅
+  Cerrado por [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql).
+- ~~**`change_vehicle_state()` no mira `is_blocked`.**~~ ✅ Ídem.
+- ~~**Otras superficies de `anon`** (`vehicles`, `vehicle_states`,
+  `vehicle_state_transitions`).~~ ✅ Cerrado por
+  [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql).
 - **`profiles: owner editar` sigue sin `WITH CHECK` propio** — un owner puede
   desactivarse o degradarse a sí mismo. Toca el invariante anti-bloqueo de §9.1.
 - **`profiles: owner eliminar`** — ver la lectura de arriba.
-- **Otras superficies de `anon`, del mismo origen que la de `profiles`.** El
-  barrido muestra que `anon` todavía lee `public.vehicles` (8 de 8),
-  `public.vehicle_states` (24) y `public.vehicle_state_transitions` (45). Son las
-  políticas que alimentaban la página `/inventario`, borrada en el **mismo**
-  commit `c74af7b` que `/asesores`. No se tocaron acá porque el encargo eran los
-  dos vectores de `profiles`, pero el diagnóstico es idéntico: políticas
-  `TO public` sin consumidor. `vehicles` es además la vía por la que se llegaba a
-  `profiles` por _embedding_ de PostgREST.
-- **`GRANT ALL … TO anon` en las otras 58 tablas de `public`.** Solo se revocó
-  sobre `profiles`. Incluye `TRUNCATE`, que no está sujeto a RLS.
+- **`GRANT ALL … TO anon` en las 56 tablas restantes de `public`.** Se revocó
+  sobre `profiles`, `vehicles`, `vehicle_states` y `vehicle_state_transitions`.
+  Incluye `TRUNCATE`, que no está sujeto a RLS. **Dimensionado el 2026-08-03**:
+  de las 57 tablas de `public`, **53 tenían `GRANT` a `anon` sin ninguna política
+  que los respaldara**, y las 3 que sí tenían política eran justo las de
+  `20260803160000`. Después de esa migración quedan **56 tablas con `GRANT` a
+  `anon` y cero políticas que lo respalden** — inofensivo hoy porque RLS deniega
+  por defecto, pero el barrido sigue pendiente.
+- 🔴 **`anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse.** Ver la
+  sección propia más abajo. **Es lo más grave que encontró el baseline.**
+
+### 2026-08-03 · `20260803160000` — escombros de `anon` sobre `vehicles`
+
+**12 líneas, todas en `rls_sweep` y todas del actor `anon`.** Ninguna otra
+sección, ningún otro actor, y **`meta` no se movió**: se eliminaron 3 políticas
+y se crearon 3, neto cero.
+
+`anon` leía sin autenticarse `vehicles` (8 de 8 filas, con lote, VIN,
+`buy_now_price` y `estimated_retail_value`), `vehicle_states` (24) y
+`vehicle_state_transitions` (45) — el inventario y el flujo de estados enteros,
+con la clave anon que viaja en el bundle público. Eran las políticas de la página
+`/inventario`, borrada en `c74af7b` junto con `/asesores` y el grupo `(public)/`.
+
+| Línea                                            | Antes → después                                | Por qué                                       |
+| ------------------------------------------------ | ---------------------------------------------- | --------------------------------------------- |
+| `rls_sweep,anon,vehicles,{select,…}` (4)         | `select ok,8,8,rls=allow` → `no_grant,42501`   | El resto ya denegaba por RLS; ahora ni llega. |
+| `rls_sweep,anon,vehicle_states,{select,…}` (4)   | `select ok,24,24,rls=allow` → `no_grant,42501` | Ídem.                                         |
+| `rls_sweep,anon,vehicle_state_transitions,…` (4) | `select ok,45,45,rls=allow` → `no_grant,42501` | Ídem.                                         |
+
+**Se reapuntaron, no se eliminaron — y la diferencia con `20260803150000` es lo
+que hay que entender antes de tocar esto.** En `profiles` había **dos** políticas
+de `SELECT`, una `TO authenticated` y otra `TO public`; borrar la segunda no le
+quitaba nada a nadie. Acá las tres `TO public` eran las **únicas** de `SELECT` de
+sus tablas (las de `owner CRUD` son `FOR ALL TO authenticated` y solo alcanzan al
+owner). Borrarlas habría dejado a advisor y admin sin leer el inventario: la
+aplicación entera caída. Se recrean con la misma expresión y `TO authenticated`.
+
+`vehicles: lectura pública` se renombró a **`vehicles: leer todos autenticado`**:
+el nombre viejo describía justamente lo que la migración elimina. Las otras dos
+se llaman `leer todos`, que sigue siendo cierto, y se dejaron igual.
+
+**Lo que NO cambió**: las 12 líneas de `rls_sweep` de los 4 actores autenticados
+sobre esas tablas siguen idénticas (`owner,vehicles,select,ok,8,8` incluido), y
+`vehicles: insertar` / `vehicles: editar` —que ya llevan `NOT is_blocked`
+inline— no se tocaron.
+
+**Verificado por HTTP**: `GET /rest/v1/vehicles`, `/vehicle_states` y
+`/vehicle_state_transitions` como `anon` dan `permission denied for table …`,
+también pidiendo `select=lot,vin,buy_now_price,estimated_retail_value`; y un
+advisor autenticado sigue viendo 8 / 24 / 45 filas.
+
+### 2026-08-03 · `20260803170000` — `assert_not_blocked()`
+
+**46 líneas, todas en `state_transition` y todas del actor `advisor_blocked`.**
+Ninguna otra sección se movió: ni `rls_sweep`, ni `self_write`, ni `lead_phone`,
+ni `has_permission`, ni los asserts.
+
+| Antes                       | Después              | Cuántas | Por qué                                                                        |
+| --------------------------- | -------------------- | ------: | ------------------------------------------------------------------------------ |
+| `role_denied`               | `blocked_denied`     |      39 | Antes lo frenaba el gate de rol; ahora lo frena el guardia, que corre primero. |
+| `unreachable:inactive_dest` | `blocked_denied`     |       4 | Ídem: el guardia se evalúa antes que la validación del estado destino.         |
+| **`allowed`**               | **`blocked_denied`** |   **3** | **El agujero.** Un advisor bloqueado ejecutaba 3 transiciones reales.          |
+
+Las tres que un asesor **bloqueado** podía ejecutar de verdad, medidas antes del
+arreglo: `En patio → Reservado`, `Reservado → En patio` y
+`(inicial) → En subasta` — las tres con `allowed_roles={owner;admin;advisor}`.
+Esto confirma con número lo que la tabla de diferencias ya anotaba (#8): a
+`change_vehicle_state()` el bloqueo le daba exactamente igual.
+
+La columna vecina pasa de `role_gate_reached` a `role_gate_not_reached` en las 39
+filas que antes llegaban al gate, que es literalmente lo que ocurre.
+
+> **Cambio en el instrumento, declarado**: `scripts/rbac-smoke.sql` recibió una
+> línea nueva en las dos ramas del clasificador de `state_transition`
+> (`when v_msg like 'Tu cuenta está bloqueada%' then 'blocked_denied'`), para que
+> el estado nuevo no cayera en el cajón `unreachable:other`. **Se verificó que el
+> cambio es inerte antes de aplicar la migración**: con el clasificador nuevo y
+> sin el guardia, el smoke seguía dando idéntico al baseline. Sin esa
+> comprobación el diff no sería atribuible.
+
+#### Las 28 funciones con guardia
+
+Criterio: la función **muta estado o revela datos privilegiados en nombre de un
+llamante identificable**.
+
+| Dominio              | Funciones                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Usuarios y permisos  | `set_user_role`, `set_user_blocked`                                                                                                 |
+| Vehículos            | `change_vehicle_state`, `delete_vehicle`, `link_vehicle_to_lead`, `unlink_vehicle_from_lead`                                        |
+| Reservas y pagos     | `create_reservation`, `confirm_reservation`, `release_reservation`, `notify_reservation_win`, `set_payment_refund`                  |
+| Leads                | `share_lead`, `unshare_lead`, `transfer_lead_ownership`, `acquire_inactive_lead`, `reassign_advisor`, `rotate_lead_portal_password` |
+| Cotizaciones         | `delete_quote`, `set_quote_status`, `delete_quote_comment`, `report_quote`, `toggle_quote_favorite`, `update_quote_constants`       |
+| Oportunidades        | `create_opportunity`, `change_opportunity_stage`                                                                                    |
+| Notificaciones       | `mark_notification_read`, `mark_all_notifications_read`                                                                             |
+| Lectura privilegiada | `get_analytics`                                                                                                                     |
+
+Los cuerpos se regeneraron desde `pg_get_functiondef()` y solo se les insertó
+`perform public.assert_not_blocked();` después del `begin`. Todo lo demás quedó
+byte a byte igual.
+
+**Punto de partida medido**: de **76** funciones `SECURITY DEFINER` en `public`,
+exactamente **3** verificaban el bloqueo del llamante (`create_lead`,
+`check_lead_phone`, `update_lead_phone`). Las otras 13 que mencionan `is_blocked`
+lo hacen sobre los **destinatarios** de una notificación
+(`where role in ('admin','owner') and is_active and not is_blocked`) o sobre el
+asesor **destino** (`transfer_lead_ownership`), nunca sobre quien llama.
+
+#### Las exclusiones, y por qué
+
+- **Los 18 triggers** (`log_*`, `prepare_lead`, `set_comment_author`,
+  `handle_new_user`, `tg_*`, `notify_push_webhook`,
+  `seed_pipeline_on_profile`, …). No los invoca un usuario: corren dentro de una
+  sentencia que ya pasó por RLS o por una función con guardia, y corren **sin
+  usuario** en semillas y migraciones. Verificado que ninguno llama a ninguna de
+  las 28.
+- **Los 9 predicados que usan las propias políticas RLS** (`get_my_role`,
+  `can_access_lead`, `can_access_contact_company`, `can_access_contact_person`,
+  `can_access_vehicle_logistics`, `is_event_creator`, `is_event_recipient`,
+  `is_lead_owner`, `owns_pipeline`). Las políticas los evalúan **por fila**: si
+  lanzaran, un `SELECT` devolvería error en vez de cero filas y la app pasaría de
+  degradar a tirar 500. El bloqueo tiene que denegar filas, no reventar
+  consultas. Y `get_my_role()` lee `profiles`, que es lo que el guardia mismo
+  lee: meterlo ahí es una recursión.
+- **Los trabajos y fan-outs sin llamante** (`process_ended_auctions`,
+  `notify_auctions_ending_soon`, `notify_customs_tax_due`,
+  `notify_shipment_eta_due`, `notify_stalled_logistics_vehicles`,
+  `notify_auction_ended`, `notify_vehicle_state_change`,
+  `notify_duplicate_lead_attempt`, `get_owner_id`, `seed_default_pipeline`). No
+  hay llamante que bloquear.
+- **Lecturas de catálogo o cálculo puro**, que no dependen de quién llama:
+  `get_registration_open`, `get_vehicle_estimate`, `get_vehicle_margin`,
+  `vehicle_reservation_summary`.
+- **`get_lead_phone` / `get_lead_phones`.** Se invocan **desde dentro de la vista
+  `leads_safe`** (`get_lead_phone(id) AS primary_phone`), la fuente de todos los
+  listados de clientes. Un `raise` ahí convierte un enmascarado por columna en un
+  error de la consulta entera, y los dos asserts
+  `phone_masking_without_lead_advisors` miden exactamente ese comportamiento.
+  ⚠ **Queda una fuga conocida**: un asesor bloqueado **con fila activa en
+  `lead_advisors`** sigue viendo el teléfono completo. Se cierra revocando el
+  acceso (`lead_advisors.revoked_at`) o la sesión, no lanzando desde una vista.
+- **`authenticate_lead`.** Login del portal de clientes: no tiene `auth.uid()`
+  por diseño. El portal se borró en `c74af7b`, así que la función quedó
+  **huérfana** — candidata a eliminarse.
+- **`create_lead`, `check_lead_phone`, `update_lead_phone`**, que ya verifican el
+  bloqueo del llamante a mano.
+
+#### La decisión que más fácil se rompe: transparente sin usuario
+
+`assert_not_blocked()` **devuelve sin hacer nada si `auth.uid()` es `NULL`**, y
+eso es deliberado. `pg_cron` ejecuta `process_ended_auctions()` y los cuatro
+`notify_*` de logística sin sesión; los fan-outs y `get_owner_id()` heredan ese
+contexto; los triggers corren durante semillas y migraciones como `postgres`. Si
+el guardia lanzara con `uid` nulo, todos esos caminos se romperían en horario de
+cron, sin nadie mirando.
+
+**No significa que "sin usuario" sea seguro**: significa que la comprobación de
+autenticación no es trabajo de este guardia. Cada función sigue haciendo la
+suya — y ahí está el problema que se reporta abajo.
+
+**Verificado por HTTP y por SQL — 30 comprobaciones, 30 en verde**:
+
+- Un usuario **bloqueado** obtiene token igual (el JWT no sabe de `is_blocked`) y
+  `change_vehicle_state`, `toggle_quote_favorite`, `share_lead`,
+  `mark_all_notifications_read` y `rotate_lead_portal_password` le devuelven
+  `42501` con `Tu cuenta está bloqueada.` → **HTTP 403**, no 400.
+- Un usuario **activo** ejecuta las mismas RPC: `change_vehicle_state` cambia el
+  estado de verdad (verificado en la fila), `get_analytics` devuelve el JSON,
+  `toggle_quote_favorite` y `mark_all_notifications_read` responden normal.
+- **Caminos sin usuario, probados explícitamente y no inferidos**:
+  `process_ended_auctions()`, `notify_auctions_ending_soon()`,
+  `notify_customs_tax_due()`, `notify_shipment_eta_due()`,
+  `notify_stalled_logistics_vehicles()` y `notify_auction_ended()` corren sin
+  excepción; `assert_not_blocked()` es transparente tanto con `uid` nulo como
+  ejecutando como `postgres`; un `UPDATE` de un owner activo dispara sus triggers
+  sin error; y un `INSERT` en `auth.users` sigue creando el perfil por
+  `handle_new_user()` + `seed_pipeline_on_profile()`.
+
+---
+
+## 🔴 `anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse
+
+**Encontrado el 2026-08-03 mientras se preparaba `20260803170000`. NO está
+arreglado. Es más grave que todo lo que cerraron las cuatro migraciones de este
+bloque, y merece su propia sesión.**
+
+### El mecanismo
+
+Dos hechos que por separado parecen inofensivos:
+
+1. **`anon` tiene `EXECUTE` sobre las 76 funciones `SECURITY DEFINER` de
+   `public`** (76 de 76, medido). Es el patrón por defecto de Supabase.
+2. **`get_my_role()` devuelve `NULL` para `anon`**, y los gates de rol están
+   escritos como `if v_role not in ('admin','owner') then raise exception 'Sin
+permisos'; end if;`.
+
+En SQL, **`NULL not in ('admin','owner')` no es `true`: es `NULL`**. Un `IF` con
+condición `NULL` **no entra en la rama**. O sea que el `raise` no dispara y la
+función sigue de largo — ejecutando como `postgres`, que tiene `rolbypassrls`.
+
+Lo mismo pasa con los gates de identidad: `if p_user_id = auth.uid() then raise`
+tampoco dispara, porque `auth.uid()` es `NULL`.
+
+**21 funciones `SECURITY DEFINER` usan ese patrón `not in` / `<>` para el gate de
+rol.** Y de las que lo usan, la mayoría **no tiene un `if auth.uid() is null then
+raise` previo** que las salve.
+
+### Lo medido
+
+Sonda como `anon` (`SET LOCAL ROLE anon`, que es exactamente lo que hace
+PostgREST), 19 RPC, en transacciones abortadas:
+
+| Resultado                         | Cuántas | Cuáles                                                                                                                                                                                                                                                                                |
+| --------------------------------- | ------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🔴 **ejecuta sin error**          |  **13** | `set_user_role`, `set_user_blocked`, `delete_quote`, `change_vehicle_state`, `share_lead`, `unshare_lead`, `unlink_vehicle_from_lead`, `reassign_advisor`, `rotate_lead_portal_password`, `update_quote_constants`, `get_analytics`, `get_lead_phones`, `mark_all_notifications_read` |
+| 🟠 pasa el gate y falla más tarde |       2 | `set_quote_status` (falló por un valor de estado inválido), `link_vehicle_to_lead` (falló por `NOT NULL` en `linked_by`) — el control de rol **no** las frenó                                                                                                                         |
+| ✅ deniega                        |       4 | `create_opportunity`, `toggle_quote_favorite`, `transfer_lead_ownership` (tienen `if auth.uid() is null`), `acquire_inactive_lead` (por datos)                                                                                                                                        |
+
+**Confirmado por HTTP contra PostgREST real**, con la clave anon pública y sin
+ninguna cabecera `Authorization`:
+
+```
+POST /rest/v1/rpc/get_analytics   apikey: <anon>   {}
+→ 200 {"leads":{"new":6,"total":10,…},"advisors":[{"name":"Miguel Torrez",…}]}
+```
+
+`get_analytics()` es la función que empieza con
+`if public.get_my_role() <> 'owner' then raise exception 'Acceso denegado'`. Para
+`anon` esa comparación es `NULL`, así que **devuelve las analíticas completas del
+negocio a cualquiera que tenga la clave anon** — que viaja en el bundle público
+del frontend.
+
+Por el mismo camino, `set_user_role(<uuid>, 'owner')` es una **escalada a owner
+sin autenticarse**.
+
+### Por qué no se arregló en esta sesión
+
+Porque el encargo lo excluía explícitamente y porque el arreglo **no es trivial**:
+no alcanza con revocar `EXECUTE` a `anon` (hay funciones que `anon` sí debe poder
+llamar, como `get_registration_open()` para la pantalla de login, y
+`authenticate_lead()` si el portal vuelve). Hay que decidir, función por función,
+entre tres cosas que no son equivalentes:
+
+1. **Revocar `EXECUTE` a `anon`** sobre las que no le corresponden. Es lo más
+   limpio y lo que deja el `GRANT` como documentación del contrato.
+2. **Agregar `if auth.uid() is null then raise` a las 21** que no lo tienen. Es
+   defensa en profundidad y protege también contra un `GRANT` restituido por
+   descuido.
+3. **Reescribir los gates para que sean NULL-safe**
+   (`coalesce(v_role in ('admin','owner'), false)`), que es la causa raíz y lo
+   que evita que el mismo error reaparezca en la Fase 5.
+
+Lo correcto es probablemente (1) **y** (3): el `GRANT` como contrato y el gate
+NULL-safe como red. **No se hizo acá para no mezclarlo con el guardia de bloqueo
+ni con los escombros de `anon`, que son cambios chicos y atribuibles.**
+
+> ⚠ **Mientras tanto**, `assert_not_blocked()` **no** tapa esto: es transparente
+> cuando `auth.uid()` es `NULL`, justamente para no romper `pg_cron`. Ver la nota
+> en la cabecera de `20260803170000`.
+
+---
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 
@@ -518,7 +772,8 @@ plan**, pero conviene saberlas antes de migrar.
 | 5   | `profiles: admin editar` = "compara el rol de la fila destino" (§2.4)          | Su `WITH CHECK` **no tenía gate de rol**, y por el `OR` entre políticas permisivas anulaba el candado de `profiles: editar propio`. **Un advisor se ascendía a admin.** ✅ **Cerrado** por `20260803140000`; ver arriba.                                                                                             |
 | 6   | Las políticas de `DELETE` de `storage.objects` se evalúan como el resto (§2.2) | `storage.protect_delete` las hace **inalcanzables por SQL directo**. Solo la Storage API llega a ellas.                                                                                                                                                                                                              |
 | 7   | No se menciona (§2.4, bloque de perfiles)                                      | `profiles: insert trigger` era `TO public WITH CHECK (true)`: **`anon` pasaba el RLS de `INSERT` sobre `profiles`** (fallaba recién en `NOT NULL`/FK). Y `profiles: anon leer` dejaba a `anon` leer las 6 filas completas (email, teléfono, rol, `blocked_reason`). ✅ **Cerrado** por `20260803150000`; ver arriba. |
-| 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no mira `is_blocked`**: un advisor bloqueado obtiene exactamente los mismos 46 resultados que uno activo.                                                                                                                                                                                       |
+| 8   | `change_vehicle_state()` = `allowed_roles` + "owner/admin siempre" (§2.6)      | Correcto, **y además no miraba `is_blocked`**: un advisor bloqueado obtenía exactamente los mismos 46 resultados que uno activo, y **3 de ellos eran transiciones que ejecutaba de verdad**. ✅ **Cerrado** por `20260803170000`, que le puso `assert_not_blocked()` junto con otras 27 funciones.                   |
+| 9   | No se menciona                                                                 | 🔴 **`anon` ejecuta las RPC `SECURITY DEFINER` sin autenticarse**: tiene `EXECUTE` sobre las 76, y como `get_my_role()` es `NULL` para anon, los gates escritos como `not in ('admin','owner')` evalúan a `NULL` y no disparan. **Sin arreglar**; ver la sección propia arriba.                                      |
 
 **Lo que el plan afirma y quedó confirmado, palabra por palabra:**
 
