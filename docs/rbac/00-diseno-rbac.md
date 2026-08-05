@@ -495,7 +495,9 @@ user_roles
   granted_by  uuid, granted_at timestamptz
   primary key (user_id, role_id)
   -- índice único parcial: un solo primario por usuario
-  unique (user_id) where is_primary
+  -- ⚠ CORREGIDO al implementar: `unique (…) where …` NO es sintaxis válida
+  -- como constraint de tabla. Va como índice:
+  --   create unique index … on user_roles(user_id) where is_primary
 ```
 
 ### 4.2 Decisiones del modelo
@@ -920,7 +922,7 @@ como `docs/rbac/baseline.csv`.
 
 ---
 
-### Fase 1 — Tablas RBAC en sombra (1 sesión)
+### Fase 1 — Tablas RBAC en sombra (1 sesión) · ✅ HECHA (`20260804190000`)
 
 **Qué se hace.**
 
@@ -947,7 +949,7 @@ leída por nada.
 
 ---
 
-### Fase 2 — Swap de tripas de `has_permission()` (1 sesión) ← **la apuesta**
+### Fase 2 — Swap de tripas de `has_permission()` (1 sesión) ← **la apuesta** · ✅ HECHA (`20260804200000`)
 
 **Qué se hace.**
 

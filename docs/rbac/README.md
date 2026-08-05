@@ -7,7 +7,7 @@ la **medición** que lo vuelve reversible.
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [`00-diseno-rbac.md`](00-diseno-rbac.md)                       | El plan. Inventario del acoplamiento actual, modelo propuesto, fases.                               |
 | [`baseline.csv`](baseline.csv)                                 | La foto del comportamiento de permisos actual. **Commiteado.** Se regenera; no se edita.            |
-| [`baseline-policies.sql`](baseline-policies.sql)               | Las 181 políticas RLS tal como Postgres las tiene compiladas. Fuente para revertir. **Commiteado.** |
+| [`baseline-policies.sql`](baseline-policies.sql)               | Las 185 políticas RLS tal como Postgres las tiene compiladas. Fuente para revertir. **Commiteado.** |
 | [`../../scripts/rbac-smoke.sql`](../../scripts/rbac-smoke.sql) | La medición. Solo lectura: corre entera dentro de una transacción que termina en `ROLLBACK`.        |
 | [`../../scripts/rbac-smoke.sh`](../../scripts/rbac-smoke.sh)   | El envoltorio. Un comando, sin pasos manuales.                                                      |
 
@@ -18,6 +18,14 @@ la **medición** que lo vuelve reversible.
 `00-diseno-rbac.md` describe **9 fases**. El alcance decidido es
 **Fases 0 → 1 → 2 → 3 + la UI**. Las **Fases 4 a 7 quedan diferidas** hasta que
 aparezca un caso de negocio que las pida.
+
+> **Estado: Fases 0, 1 y 2 ✅ hechas** (`20260804190000` y `20260804200000`).
+> La fachada ya resuelve contra `user_roles ⋈ role_permissions`; las 24
+> políticas de logística no se tocaron. **Sigue la Fase 3 (frontend).**
+> Sumar capacidades a alguien ya es posible desde la base: se crea un rol
+> aditivo (`is_system = false`), se le asignan claves en `role_permissions` y
+> se le da a la persona como rol **secundario** — todo por migración, hasta que
+> existan las RPC de §4.5.
 
 El motivo está en las respuestas a §11:
 
@@ -143,15 +151,15 @@ Nunca se regenera el baseline "para que pase".
 | ------------------ | ----: | -------------------------------------------------------------------------------------- |
 | `meta`             |     5 | Conteos estructurales (políticas, tablas con RLS).                                     |
 | `actors`           |     5 | Con qué uuid se midió cada rol.                                                        |
-| `rls_sweep`        |  1180 | 5 actores × 59 tablas con RLS × {select, insert, update, delete}.                      |
+| `rls_sweep`        |  1260 | 5 actores × 63 tablas con RLS × {select, insert, update, delete}.                      |
 | `storage_objects`  |    80 | 5 actores × 4 buckets × 4 operaciones, con una fila de sonda sembrada.                 |
 | `state_transition` |   184 | 4 actores × (45 transiciones + 1 estado inicial) de `change_vehicle_state()`.          |
 | `lead_phone`       |    80 | 4 actores × 10 leads × {`get_lead_phone`, `get_lead_phones`}.                          |
-| `residue`          |    60 | Conteo por tabla después de todas las sondas.                                          |
-| `has_permission`   |    45 | 5 actores × (7 claves de la fachada + 2 claves de control).                            |
-| `anon_rpc`         |    18 | 18 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
+| `residue`          |    64 | Conteo por tabla después de todas las sondas.                                          |
+| `has_permission`   |    60 | 5 actores × (8 claves de la fachada + 3 claves `rbac.*` + 1 de control).               |
+| `anon_rpc`         |    20 | 20 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
 | `perspective`      |    42 | 6 combinaciones (rol real × perspectiva) × 7 booleanos de `getLogisticsPermissions()`. |
-| `coverage`         |    42 | Lo que quedó fuera del barrido y por qué.                                              |
+| `coverage`         |    45 | Lo que quedó fuera del barrido y por qué.                                              |
 | `self_write`       |    24 | 4 actores × 6 columnas de su propia fila de `profiles`.                                |
 | `role_gate_drift`  |    21 | `ROLE_GATE` (TypeScript) vs el `CASE` de SQL.                                          |
 | `assert`           |     3 | Invariantes nombrados, con veredicto PASS/FAIL.                                        |
@@ -212,15 +220,16 @@ inmune a cambios de formato.
 Cada regeneración de `baseline.csv` se anota acá con su causa. **Un diff contra
 el baseline que no esté explicado en esta tabla es una regresión.**
 
-| Fecha      | Migración / causa                                                                                      | Líneas | Qué cambió                                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------ | -----: | ------------------------------------------------------------------------- |
-| 2026-08-03 | Fase 0 — primera medición                                                                              |      — | Baseline inicial.                                                         |
-| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql) |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.        |
-| 2026-08-03 | `supabase db reset` (re-semilla)                                                                       |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                     |
-| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)        |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.     |
-| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)        |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.      |
-| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)              |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                |
-| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                 |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo. |
+| Fecha      | Migración / causa                                                                                                                                                       | Líneas | Qué cambió                                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------------------------- |
+| 2026-08-03 | Fase 0 — primera medición                                                                                                                                               |      — | Baseline inicial.                                                                                                     |
+| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql)                                                                  |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.                                                    |
+| 2026-08-03 | `supabase db reset` (re-semilla)                                                                                                                                        |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                                                                 |
+| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)                                                                         |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.                                                 |
+| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)                                                                         |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.                                                  |
+| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)                                                                               |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                                                            |
+| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                                                                                  |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo.                                             |
+| 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql) |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo. |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -865,6 +874,286 @@ cada una.
   visibles.
 - **Las default privileges de `supabase_admin`** y las 4 funciones `unaccent`,
   que `postgres` no puede alterar.
+
+---
+
+### 2026-08-04 · `20260804190000` + `20260804200000` — Fases 1 y 2
+
+**110 líneas de diff: 101 filas nuevas, 9 modificadas, 0 eliminadas. Ninguna es
+un actor autenticado cambiando de resultado sobre un objeto preexistente.** Ese
+es el invariante que había que sostener y se sostuvo.
+
+> ⚠ **Una fase que crea cuatro tablas con RLS no puede dar un diff vacío**, y el
+> encargo pedía "idéntico al baseline". El barrido enumera `pg_class` de forma
+> dinámica, así que toda tabla con RLS nueva aporta 20 filas a `rls_sweep`
+> (5 actores × 4 operaciones) más su fila de `residue` y su renglón de `meta`.
+> Lo que sí es exigible —y es lo que se verificó fila por fila— es que **ninguna
+> fila preexistente de `rls_sweep`, `storage_objects`, `state_transition`,
+> `lead_phone`, `self_write`, `perspective`, `role_gate_drift`, `coverage`,
+> `actors` ni `assert` cambie**. Cero en todas.
+
+#### Las 101 filas nuevas
+
+| Sección          |  Filas | Qué son                                                                                     |
+| ---------------- | -----: | ------------------------------------------------------------------------------------------- |
+| `rls_sweep`      | **80** | 4 tablas nuevas × 5 actores × 4 operaciones.                                                |
+| `has_permission` | **15** | Las 3 claves `rbac.*` × 5 actores, que el barrido ahora mide.                               |
+| `residue`        |  **4** | Conteo de las 4 tablas nuevas: 3 roles, 11 permisos, 19 pares de la matriz, 6 asignaciones. |
+| `anon_rpc`       |  **2** | `my_permissions` y `can_access_vehicle_logistics`, las dos en `no_grant`.                   |
+
+**Lo que dicen las 80 de `rls_sweep`**, y es el punto:
+
+```
+rls_sweep,owner|admin|advisor|advisor_blocked,public.<tabla>,select → ok,N     (rls=allow)
+rls_sweep,owner|admin|advisor|advisor_blocked,public.<tabla>,insert → no_grant (42501)
+rls_sweep,owner|admin|advisor|advisor_blocked,public.<tabla>,update → no_grant (42501)
+rls_sweep,owner|admin|advisor|advisor_blocked,public.<tabla>,delete → no_grant (42501)
+rls_sweep,anon,public.<tabla>,*                                     → no_grant (42501)
+```
+
+La escritura sale `no_grant`, no `rls_deny`: el candado está en el `GRANT` (a
+`authenticated` solo se le concedió `SELECT`) **además** de en la ausencia de
+política. RLS ni llega a evaluarse. Es más fuerte que lo que pedía el diseño.
+
+#### Las 9 filas modificadas, una por una
+
+| Fila                                        | Antes → después       | Por qué                                                                                                                                                         |
+| ------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta,policies_public`                      | 165 → **169**         | Las 4 políticas de `SELECT` de las tablas nuevas. Las 2 de las fugas se reemplazan, no se suman.                                                                |
+| `meta,rls_tables_public`                    | 57 → **61**           | Las 4 tablas nuevas.                                                                                                                                            |
+| `meta,rls_tables_swept`                     | 59 → **63**           | Ídem.                                                                                                                                                           |
+| `residue,ALL_RLS_TABLES`                    | 270 → **309**         | +39 = 3 roles + 11 permisos + 19 pares + 6 asignaciones.                                                                                                        |
+| `has_permission,owner,logistics.read.all`   | `false` → **`true`**  | 🔴 **El único cambio de valor de la fase.** Es la clave que reemplaza el atajo inline `get_my_role() in ('admin','owner')` de las dos fugas de §2.3. Ver abajo. |
+| `has_permission,admin,logistics.read.all`   | `false` → **`true`**  | Ídem.                                                                                                                                                           |
+| `has_permission,advisor,logistics.read.all` | `false` → `false`     | Solo cambia la etiqueta `note` (`control_key_expect_false` → `facade_key`): dejó de ser una clave de control porque ahora existe de verdad.                     |
+| `has_permission,advisor_blocked,…`          | `false` → `false`     | Ídem, solo la etiqueta.                                                                                                                                         |
+| `has_permission,anon,logistics.read.all`    | `error 42501` → igual | Ídem, solo la etiqueta. `anon` sigue sin poder ejecutar la fachada.                                                                                             |
+
+**Por qué `logistics.read.all` pasando a `true` NO es que alguien gane acceso.**
+Antes de la Fase 2 esa clave no existía en el `CASE`, así que la fachada
+devolvía `false` — pero el acceso que hoy representa lo concedía igual el atajo
+escrito a mano dentro de las políticas y de `can_access_vehicle_logistics()`:
+
+```sql
+(SELECT get_my_role()) = ANY (ARRAY['admin','owner'])   -- lo de antes
+(SELECT has_permission('logistics.read.all'))            -- lo de ahora
+```
+
+Los dos son verdaderos exactamente para owner y admin. Lo que cambió es **dónde
+está escrita la regla**, no quién pasa. Se confirma en las filas de `rls_sweep`
+de `shipments` y `customs_declarations`, que no se movieron.
+
+#### La apuesta de la fachada: pagó
+
+`baseline-policies.sql` cambia en **2 políticas y 4 altas**:
+
+- **modificadas**: `shipments: leer` y `customs_declarations: leer` — las dos
+  fugas de §2.3, que ahora pasan por la fachada;
+- **nuevas**: las 4 de `SELECT` de las tablas de RBAC.
+
+**Las 24 políticas que llaman `has_permission('<literal>')` quedaron byte a
+byte idénticas**, incluidas las 3 de `storage.objects`, que eran las más
+molestas de reescribir. Se cambió el cuerpo de la función con un
+`CREATE OR REPLACE` y ninguna de ellas se enteró. Es la verificación empírica
+que la Fase 2 existía para hacer.
+
+#### Reversión de la Fase 2 — una sola sentencia, lista para copiar
+
+Restaura el `CASE` viejo (el original está en
+[`20260801120003`](../../supabase/migrations/20260801120003_logistics_customs_declarations.sql)
+líneas 82–95). Sin pérdida de datos, sin downtime, segundos:
+
+```sql
+CREATE OR REPLACE FUNCTION "public"."has_permission"("p_key" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE
+    AS $$
+  select case p_key
+    when 'logistics.document.write'     then public.get_my_role() in ('admin','owner')
+    when 'logistics.expense.write'      then public.get_my_role() in ('admin','owner')
+    when 'logistics.shipment.write'     then public.get_my_role() in ('admin','owner')
+    when 'logistics.customs.write'      then public.get_my_role() in ('admin','owner')
+    when 'logistics.state_config.write' then public.get_my_role() = 'owner'
+    when 'logistics.catalog.write'      then public.get_my_role() in ('admin','owner')
+    when 'logistics.margin.read'        then public.get_my_role() in ('admin','owner')
+    else false
+  end;
+$$;
+```
+
+⚠ **Esa sentencia sola revierte el swap, pero deja las tres fugas cerradas
+apuntando a una clave que el `CASE` restaurado no conoce** —
+`logistics.read.all` caería en el `else false` — y entonces **owner y admin
+perderían la lectura de `shipments`, `customs_declarations` y la logística de
+los vehículos que no tienen asignados**. Si se revierte, hay que revertir
+también los tres puntos del §4 de
+[`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql):
+las dos políticas y la primera línea de `can_access_vehicle_logistics()`, cuyo
+texto anterior está en `baseline-policies.sql` y en
+[`20260731090001`](../../supabase/migrations/20260731090001_logistics_permission_facade.sql).
+
+**Reversión de la Fase 1**: `drop table` en orden inverso
+(`user_roles`, `role_permissions`, `permissions`, `roles`) más los 5 triggers y
+las 5 funciones `rbac_*`. Requiere haber revertido antes la Fase 2, que sí las
+lee.
+
+#### Escritura de las tablas de RBAC: solo por migración
+
+**Hasta que existan las RPC de otorgamiento de §4.5, la única forma de escribir
+en `roles`, `permissions`, `role_permissions` y `user_roles` es una migración.**
+No hay política de `INSERT`/`UPDATE`/`DELETE` para nadie y a `authenticated`
+solo se le concedió `SELECT`. El invariante anti-bloqueo de §9.1 **no está
+implementado**: llega con la UI, y hasta entonces no hace falta, porque nadie
+puede quitarse permisos desde la aplicación.
+
+#### El guardarraíl que el diseño no menciona
+
+El sincronizador `user_roles → profiles.role` tiene que hacer
+`key::public.user_role`. Un rol primario cuya `key` no esté en el enum —lo que
+pasa en cuanto se cree el primer rol aditivo— reventaría el cast **dentro de un
+trigger**, con `invalid input value for enum user_role` y sin decir la causa.
+
+Se resolvió con un trigger `BEFORE INSERT OR UPDATE` sobre `user_roles`
+(`rbac_user_roles_guard`) que impone **`is_primary` ⟺ `roles.is_system`**:
+
+- **Un rol no-sistema no puede ser primario.** Es el guardarraíl pedido. El
+  mensaje explica la causa real: _"profiles.role sigue siendo el enum
+  public.user_role y solo los roles de sistema tienen una key que ese enum
+  acepta. Asignalo como rol secundario"_.
+- **Un rol de sistema no puede ser secundario.** La recíproca, que no estaba
+  pedida y hace falta: si `admin` pudiera asignarse como rol secundario a un
+  advisor, `profiles.role` diría `advisor` —y las ~90 políticas viejas que
+  comparan el enum le creerían— mientras la fachada, que **une** los permisos de
+  todos los roles, le daría los de admin. Dos fuentes de verdad discrepando
+  sobre la misma persona es exactamente lo que la doble escritura existe para
+  evitar.
+
+**Por qué en un trigger y no en un CHECK ni en la RPC:**
+
+| Dónde              | Por qué no                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CHECK` constraint | `is_system` vive en `roles` y un `CHECK` no admite subconsultas. La vía declarativa (denormalizar `is_system` + FK compuesta) agrega una columna redundante que hay que mantener. |
+| En la RPC          | Todavía no existe (va con la UI) y sería esquivable: **el fallo ocurre dentro del trigger de sincronización**, así que el guardia tiene que estar en la misma vía de escritura.   |
+| **Trigger BEFORE** | ✅ Cubre todas las vías, dispara antes del cast y puede explicar la causa. Mismo criterio que §9.1: validar en la base, no confiar en el llamante.                                |
+
+Lo completa `rbac_roles_guard` sobre `roles`, que implementa las reglas de
+`is_system` de §4.3 (no se borran, no se les cambia la `key`, `is_system` es
+inmutable). Sin él, bastaba
+`update roles set is_system = true where key = 'asesor_logistica'` para esquivar
+el guardarraíl.
+
+#### La doble escritura va en los DOS sentidos, y no toca `set_user_role()`
+
+El plan pedía un trigger `user_roles → profiles.role` **y** modificar
+`set_user_role()` para que escribiera también en `user_roles`. Se hizo en su
+lugar un segundo trigger, `profiles → user_roles`. Es estrictamente mejor: cubre
+de una sola vez `set_user_role()`, `handle_new_user()` (que inserta el perfil
+con el `DEFAULT 'advisor'` y también necesita su fila), los `UPDATE` del seed y
+cualquier `PATCH` directo por PostgREST amparado en `profiles: admin editar` o
+`profiles: owner editar`. Modificar `set_user_role()` habría dejado esos cuatro
+caminos afuera.
+
+🔴 **El bug que esto destapó:** la versión ingenua del sincronizador _degrada_ el
+rol primario anterior a secundario. Con permisos por unión, un admin al que se
+le pasa a advisor **conservaría las 7 claves de la fachada** como rol
+secundario, y `set_user_role(x,'advisor')` dejaría de quitar capacidades — un
+cambio de comportamiento silencioso. El sincronizador **borra** el rol de
+sistema anterior en vez de degradarlo; los roles aditivos (`is_system = false`)
+sobreviven al cambio de rol base, que es justamente el punto de P1.
+
+Se cierra con un **`CONSTRAINT TRIGGER … DEFERRABLE INITIALLY DEFERRED**
+(`rbac_assert_role_coherence`) sobre `user_roles`y`profiles`, que verifica al
+`COMMIT`que **todo perfil tiene exactamente un rol primario y su`key`coincide
+con`profiles.role`**. Valida el resultado, no la operación, así que cubre
+también los caminos que los triggers no ven (un `DELETE`directo de la fila
+primaria, una migración futura, el`service_role`). `DEFERRABLE` es
+imprescindible porque el sincronizador borra y recién después inserta, o sea
+pasa por un estado intermedio sin primario.
+
+**No es el invariante de §9.1**, que garantiza que quede alguien capaz de
+administrar permisos y llega con la UI.
+
+#### Rendimiento — medido, con una sorpresa
+
+**`EXPLAIN (ANALYZE)` de un `UPDATE` sobre `vehicle_expenses` como `admin`:**
+
+```
+Update on vehicle_expenses (actual rows=0 loops=1)
+  InitPlan 1
+    ->  Result (actual rows=1 loops=1)
+  InitPlan 2
+    ->  Result (actual rows=1 loops=1)
+  ->  Index Scan using idx_vehicle_expenses_vehicle_alive (actual rows=8 loops=1)
+        Filter: ((InitPlan 2).col1 AND (deleted_at IS NULL) AND can_access_vehicle_logistics(vehicle_id))
+```
+
+`has_permission` aparece como **`InitPlan`** (uno para el `USING`, otro para el
+`WITH CHECK`), cada uno con `actual rows=1 loops=1` sobre 8 filas escaneadas:
+**una evaluación por sentencia, no una por fila**. La disciplina del
+`(SELECT …)` en las 24 políticas se sostiene después del swap. ✓
+
+🟠 **Lo que sí se degradó, y no estaba previsto:**
+`can_access_vehicle_logistics()` se evalúa **por fila** (depende de
+`vehicle_id`), y su primera línea pasó de `get_my_role()` —un index scan por PK
+sobre `profiles`— a `has_permission()`, que son dos capas de función
+`SECURITY DEFINER` más un join. Medido con 4000 filas de sonda en
+`vehicle_expenses`:
+
+| Cuerpo de `can_access_vehicle_logistics()` | `select count(*)` sobre 4000 filas |
+| ------------------------------------------ | ---------------------------------: |
+| `get_my_role()` (antes)                    |                       342 – 394 ms |
+| `has_permission()` (ahora)                 |                      816 – 1235 ms |
+
+Es **~3× por fila**. En los tamaños reales no importa —`vehicle_expenses` tiene
+**0 filas** en la semilla y P8 midió decenas de filas en todo el módulo— pero es
+una regresión de forma que conviene tener anotada. **El arreglo, si algún día
+importa**: sacar el término constante del cuerpo de la función y subirlo a las
+4 políticas de lectura que la invocan
+(`vehicle_documents|vehicle_expenses|shipment_vehicles|customs_declaration_vehicles: leer`),
+como `USING ((SELECT has_permission('logistics.read.all')) OR can_access_vehicle_logistics(vehicle_id))`.
+Ahí sí se promueve a `InitPlan`. No se hizo ahora porque son 4 políticas fuera
+del alcance declarado de esta sesión.
+
+🔴 **§5.2 afirma algo que no se cumple.** El diseño dice que apilar
+`has_permission()` sobre `my_permissions()` hace que _"preguntar 7 claves cueste
+lo mismo que preguntar una"_, porque `my_permissions()` se promovería a
+`InitPlan` y se reusaría. **Medido con un contador de sesión: 3 claves en una
+misma sentencia → 3 llamadas a `my_permissions()`.** El motivo es que
+**PostgreSQL nunca hace inlining de una función `SECURITY DEFINER`**, y §3.2
+obliga a que las dos lo sean. Sin inlining no hay expresión compartida que
+hoistear.
+
+Se dejó la implementación **como la especifica §5.2** —una sola definición de
+"qué permisos tengo", que es lo que hace legible el modelo— y se anota acá que
+la justificación de rendimiento del documento es incorrecta. Un
+`has_permission()` con un `exists` directo contra las tablas mide ~15% mejor y
+no depende de una propiedad falsa; es un cambio de una línea si alguna vez pesa.
+**Lo que §5.2 sí compra, y es lo importante, llega en la Fase 3**: una sola RPC
+por request desde el frontend en lugar de las 7 de `getLogisticsPermissions()`.
+
+#### Diferencias entre el diseño y lo que hubo que hacer
+
+| #   | El diseño dice                                                                          | Lo que pasó al ejecutarlo                                                                                                                                                                                                                                                                       |
+| --- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `unique (user_id) where is_primary` como constraint de tabla (§4.1)                     | **No es sintaxis válida**: un `UNIQUE` de tabla no admite `WHERE`. Va como índice único parcial, que es lo que el comentario del propio documento describe bien.                                                                                                                                |
+| 2   | `roles` tiene `created_by` / `updated_by` (§4.1)                                        | **Sin FK a `profiles`, a propósito.** `seed/01_base.sql` hace `TRUNCATE … profiles CASCADE`, que arrastra transitivamente toda tabla con FK hacia ella. Con la FK, cada `supabase db reset` **borraba el catálogo entero de roles y permisos en silencio**. Ídem `role_permissions.granted_by`. |
+| 3   | `can_access_vehicle_logistics()` gobierna "8 políticas de lectura más el bucket" (§3.1) | Son **6 políticas**, y el bucket **no**: `vehicle_files_select_auth` es `bucket_id = 'vehicle-files'` a secas, sin llamarla.                                                                                                                                                                    |
+| 4   | Modificar `set_user_role()` para la doble escritura (§7 Fase 1)                         | No hizo falta: un trigger sobre `profiles` cubre ese camino y otros cuatro. Ver arriba.                                                                                                                                                                                                         |
+| 5   | §5.2: preguntar 7 claves cuesta lo mismo que una                                        | **Falso con `SECURITY DEFINER`**, que impide el inlining. Medido: 3 claves → 3 llamadas.                                                                                                                                                                                                        |
+| 6   | `roles.color` "reemplaza `roleBg`" (§4.1)                                               | La columna existe con la convención del proyecto (`text`, hex `#rrggbb`), pero los 3 roles de sistema se sembraron con **`NULL`**: hoy `RoleBadge` los resuelve con tokens CSS que tienen variante clara y oscura, y un hex plano perdería esa doble variante. Lo decide la Fase 3.             |
+
+#### Qué queda abierto
+
+- **Las RPC de §4.5 y el invariante de §9.1**: van con la UI. Hasta entonces
+  estas tablas solo se escriben por migración.
+- **`src/types/database.ts`**: `pnpm gen:types` ya incluye las 4 tablas y
+  `my_permissions()`. **No se agregaron alias de conveniencia** porque ningún
+  `.ts` las consume todavía; los agrega la Fase 3, que es la que decide los
+  nombres (ojo: `UserRole` ya está tomado por el alias del enum).
+- **El barrido sobre las `SECURITY DEFINER` preexistentes sin `SET
+search_path`** (§3.2) sigue pendiente. Las funciones nuevas y modificadas de
+  esta sesión sí lo llevan. El riesgo está acotado: `authenticated` tiene solo
+  `USAGE` sobre `public`, no `CREATE`, así que un usuario de la aplicación no
+  puede plantar objetos para secuestrar la resolución de nombres.
 
 ---
 

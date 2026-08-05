@@ -30,6 +30,7 @@ ALTER TABLE public.leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.opportunity_state_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.permissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pipeline_stages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pipeline_transitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pipelines ENABLE ROW LEVEL SECURITY;
@@ -41,6 +42,8 @@ ALTER TABLE public.quote_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quote_favorites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quote_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quotes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.role_permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shipment_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shipments ENABLE ROW LEVEL SECURITY;
@@ -48,6 +51,7 @@ ALTER TABLE public.tax_ice_brackets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tax_vehicle_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_rates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_routes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_follow_ups ENABLE ROW LEVEL SECURITY;
@@ -273,7 +277,7 @@ CREATE POLICY "customs_declarations: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (EXISTS ( SELECT 1
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM customs_declaration_vehicles cdv
   WHERE ((cdv.declaration_id = customs_declarations.id) AND (cdv.removed_at IS NULL) AND can_access_vehicle_logistics(cdv.vehicle_id))))));
 
@@ -627,6 +631,13 @@ CREATE POLICY "osh: no insert directo"
   TO authenticated
   WITH CHECK (false);
 
+CREATE POLICY "permissions: leer"
+  ON public.permissions
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
 CREATE POLICY "pipeline_stages: dueño gestionar"
   ON public.pipeline_stages
   AS PERMISSIVE
@@ -888,6 +899,20 @@ CREATE POLICY "quotes: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "role_permissions: leer"
+  ON public.role_permissions
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "roles: leer"
+  ON public.roles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
 CREATE POLICY "sales: editar"
   ON public.sales
   AS PERMISSIVE
@@ -973,7 +998,7 @@ CREATE POLICY "shipments: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (EXISTS ( SELECT 1
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM shipment_vehicles sv
   WHERE ((sv.shipment_id = shipments.id) AND (sv.removed_at IS NULL) AND can_access_vehicle_logistics(sv.vehicle_id))))));
 
@@ -1032,6 +1057,13 @@ CREATE POLICY "transport_routes: gestionar"
 
 CREATE POLICY "transport_routes: leer"
   ON public.transport_routes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "user_roles: leer"
+  ON public.user_roles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated

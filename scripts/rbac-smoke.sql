@@ -415,14 +415,26 @@ end
 $storage$;
 
 -- ---------------------------------------------------------------------
--- ASSERT 1 — has_permission(): las 7 claves × cada actor.
+-- ASSERT 1 — has_permission(): las claves de la fachada × cada actor.
 --
--- Los 21 pares (3 roles × 7 claves) que la Fase 2 verifica uno por uno.
--- Se agregan dos claves de control que hoy NO existen en el CASE:
---   · logistics.read.all         → la agrega la Fase 2 (§10 decisión 18)
---   · rbac.smoke.nonexistent.key → nunca debe existir
--- Ambas deben dar false para todos. Si alguna da true, el `else false`
--- del CASE dejó de ser el default y eso es un cambio de comportamiento.
+-- Los 21 pares (3 roles × las 7 claves originales) que la Fase 2 verifica
+-- uno por uno. Desde 20260804200000 la fachada resuelve contra
+-- user_roles ⋈ role_permissions en vez del CASE; estos 21 pares son la
+-- prueba de que el swap reprodujo el mapeo letra por letra.
+--
+-- Claves agregadas por la Fase 1/2 y que también se miden:
+--   · logistics.read.all   → owner y admin. Reemplaza el atajo inline
+--     `get_my_role() in ('admin','owner')` de "shipments: leer",
+--     "customs_declarations: leer" y can_access_vehicle_logistics()
+--     (las fugas de §2.3). Antes de la Fase 2 daba false para todos.
+--   · rbac.role.read / rbac.role.write → solo owner (§4.7).
+--   · rbac.user_role.write → owner y admin (§11 P6): es la capacidad que
+--     hoy tiene set_user_role() para un admin sobre un no-owner.
+--
+-- Clave de control, que nunca debe existir:
+--   · rbac.smoke.nonexistent.key → false para todos. Si da true, el
+--     default de la fachada dejó de ser "denegar" y eso es un cambio de
+--     comportamiento.
 -- ---------------------------------------------------------------------
 do $perm$
 declare
@@ -463,7 +475,10 @@ begin
         (6,'logistics.margin.read'),
         (7,'logistics.state_config.write'),
         (8,'logistics.read.all'),
-        (9,'rbac.smoke.nonexistent.key')
+        (9,'rbac.role.read'),
+        (10,'rbac.role.write'),
+        (11,'rbac.user_role.write'),
+        (12,'rbac.smoke.nonexistent.key')
       ) v(ord, key) order by v.ord
     loop
       v_res   := null;
@@ -485,7 +500,9 @@ begin
         a.label, k.key, v_out,
         coalesce(v_res::text, 'null'),
         coalesce(v_state, '-'),
-        case when k.ord >= 8 then 'control_key_expect_false' else 'facade_key' end;
+        case when k.ord = 12 then 'control_key_expect_false'
+             when k.ord >= 9 then 'rbac_key'
+             else 'facade_key' end;
     end loop;
   end loop;
 end
@@ -556,7 +573,12 @@ begin
       (15,'mark_all_notifications_read', 'select public.mark_all_notifications_read()',                                                        'expect_no_grant'),
       (16,'get_lead_phones',             format('select public.get_lead_phones(%L::uuid)::text', v_lead),                                      'expect_no_grant'),
       (17,'get_my_role',                 'select public.get_my_role()::text',                                                                  'expect_no_grant'),
-      (18,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant')
+      (18,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant'),
+      -- Funciones nuevas/modificadas por la Fase 2 (20260804200000). Se miden
+      -- acá para que el REVOKE a anon Y a PUBLIC quede en el baseline: es la
+      -- lección de 20260803180000, donde revocar solo a anon no cerró nada.
+      (19,'my_permissions',              'select public.my_permissions()::text',                                                               'expect_no_grant'),
+      (20,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

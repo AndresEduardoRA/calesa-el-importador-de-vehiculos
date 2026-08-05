@@ -1589,6 +1589,39 @@ export type Database = {
           },
         ]
       }
+      permissions: {
+        Row: {
+          action: string
+          description: string
+          enforced_at: string
+          key: string
+          module: string
+          name: string
+          resource: string
+          sort_order: number
+        }
+        Insert: {
+          action: string
+          description: string
+          enforced_at: string
+          key: string
+          module: string
+          name: string
+          resource: string
+          sort_order?: number
+        }
+        Update: {
+          action?: string
+          description?: string
+          enforced_at?: string
+          key?: string
+          module?: string
+          name?: string
+          resource?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       pipeline_stages: {
         Row: {
           color: string
@@ -2353,6 +2386,84 @@ export type Database = {
           },
         ]
       }
+      role_permissions: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          permission_key: string
+          role_id: string
+        }
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          permission_key: string
+          role_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          permission_key?: string
+          role_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'role_permissions_permission_key_fkey'
+            columns: ['permission_key']
+            isOneToOne: false
+            referencedRelation: 'permissions'
+            referencedColumns: ['key']
+          },
+          {
+            foreignKeyName: 'role_permissions_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      roles: {
+        Row: {
+          color: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          is_system: boolean
+          key: string
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_system?: boolean
+          key: string
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          is_system?: boolean
+          key?: string
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       sales: {
         Row: {
           advisor_id: string
@@ -2790,6 +2901,52 @@ export type Database = {
           {
             foreignKeyName: 'transport_routes_updated_by_fkey'
             columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          is_primary: boolean
+          role_id: string
+          user_id: string
+        }
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          is_primary?: boolean
+          role_id: string
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          is_primary?: boolean
+          role_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'user_roles_granted_by_fkey'
+            columns: ['granted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'user_roles_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'user_roles_user_id_fkey'
+            columns: ['user_id']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -4095,6 +4252,8 @@ export type Database = {
     }
     Functions: {
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
+      assert_authenticated: { Args: never; Returns: undefined }
+      assert_not_blocked: { Args: never; Returns: undefined }
       authenticate_lead: {
         Args: { p_password: string; p_phone: string }
         Returns: string
@@ -4198,6 +4357,7 @@ export type Database = {
         Returns: undefined
       }
       mask_phone: { Args: { p_phone: string }; Returns: string }
+      my_permissions: { Args: never; Returns: string[] }
       notify_auction_ended: {
         Args: { p_vehicle_id: string }
         Returns: undefined
