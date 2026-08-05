@@ -15,13 +15,17 @@ import type {
   Profile,
   PipelineStage,
   PipelineTransition,
-  UserRole,
 } from '@/types/database'
 
 export interface GetLeadDetailParams {
   id: string
   profileId: string
-  role: UserRole
+  /**
+   * `roles.key` de la perspectiva activa (RBAC Fase 3: la perspectiva ya no es
+   * el enum `UserRole`). Solo se usa para el atajo "si soy asesor, ¿soy el
+   * dueño del lead?"; migra a clave de permiso en la Fase 7.
+   */
+  role: string
   isAdmin: boolean
 }
 

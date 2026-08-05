@@ -3,7 +3,6 @@ import type {
   LeadType,
   NotificationType,
   PaymentMethod,
-  UserRole,
 } from '@/types/database'
 
 export function cn(...classes: (string | false | null | undefined)[]): string {
@@ -73,10 +72,23 @@ export function initials(name: string): string {
     .join('')
 }
 
-export const roleLabel: Record<UserRole, string> = {
+/**
+ * Etiqueta larga de un rol, por `roles.key`.
+ *
+ * **Lookup con fallback, no `Record<UserRole, …>` exhaustivo** (RBAC Fase 3):
+ * un mapa exhaustivo rompe la compilación en cuanto `UserRole` deje de ser una
+ * unión de 3 literales, y no tiene nada que decir de un rol aditivo. Para roles
+ * que no estén acá, usar `roleLabelOf(key, name)` con el `roles.name` de la BD.
+ */
+export const roleLabel: Record<string, string> = {
   owner: 'Dueño',
   admin: 'Administrador',
   advisor: 'Asesor',
+}
+
+/** `roleLabel` con caída al nombre que trae la BD, y a la key como último recurso. */
+export function roleLabelOf(key: string, name?: string | null): string {
+  return roleLabel[key] ?? name ?? key
 }
 
 export const leadTypeLabel: Record<LeadType, string> = {

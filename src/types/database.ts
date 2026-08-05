@@ -19,6 +19,40 @@ export type NotificationType = Enums<'notification_type'>
 export type LogAction = Enums<'log_action'>
 export type SaleStatus = Enums<'sale_status'>
 
+// ── RBAC dinámico ─────────────────────────────────────────────────────────────
+// Convención de nombres: prefijo `Rbac` para las 4 tablas del modelo dinámico
+// (docs/rbac/00-diseno-rbac.md §4.1). NO se usan `Role`/`Permission` a secas
+// porque `UserRole` ya está tomado por el alias del ENUM `public.user_role`
+// —el modelo VIEJO, que sigue vivo en `profiles.role` como espejo del rol
+// primario hasta la Fase 9— y dos tipos con nombres parecidos para dos modelos
+// distintos es exactamente la confusión que esta migración existe para cerrar.
+// El prefijo dice "esto es del sistema de roles dinámico" de un vistazo.
+export type RbacRole = Tables<'roles'>
+export type RbacPermission = Tables<'permissions'>
+export type RbacRolePermission = Tables<'role_permissions'>
+export type RbacUserRole = Tables<'user_roles'>
+
+/**
+ * Las claves del catálogo `public.permissions`. Es una unión de literales a
+ * propósito: `getEffectivePermissions()` devuelve un `ReadonlySet<PermissionKey>`,
+ * así que un `.has('logistcs.expense.write')` no compila.
+ *
+ * El catálogo es FIJO POR CÓDIGO (§4.6): una clave nueva llega por migración
+ * junto con la política que la consulta. Al agregarla allá, agregala acá.
+ */
+export type PermissionKey =
+  | 'logistics.document.write'
+  | 'logistics.expense.write'
+  | 'logistics.shipment.write'
+  | 'logistics.customs.write'
+  | 'logistics.catalog.write'
+  | 'logistics.margin.read'
+  | 'logistics.state_config.write'
+  | 'logistics.read.all'
+  | 'rbac.role.read'
+  | 'rbac.role.write'
+  | 'rbac.user_role.write'
+
 // ── Tablas ────────────────────────────────────────────────────────────────────
 export type Profile = Tables<'profiles'>
 export type AppSettings = Tables<'app_settings'>

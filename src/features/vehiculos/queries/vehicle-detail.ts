@@ -12,7 +12,6 @@ import type {
   VehicleReservation,
   Quote,
   VehicleEstimate,
-  UserRole,
 } from '@/types/database'
 
 export type QuoteHistoryRow = Pick<
@@ -51,7 +50,8 @@ export interface VehicleDetailData {
  */
 export async function getVehicleDetailData(
   id: string,
-  role: UserRole,
+  /** `roles.key` de la perspectiva activa (RBAC Fase 3: ya no es el enum). */
+  role: string,
 ): Promise<VehicleDetailData | null> {
   const supabase = await createClient()
   const isAdminOrOwner = role === 'admin' || role === 'owner'
@@ -94,7 +94,8 @@ export async function getVehicleDetailData(
   targets = targets.filter(
     (st) =>
       st.is_active &&
-      (st.allowed_roles.length === 0 || st.allowed_roles.includes(role)),
+      (st.allowed_roles.length === 0 ||
+        (st.allowed_roles as string[]).includes(role)),
   )
 
   // Accessible leads (for linking).

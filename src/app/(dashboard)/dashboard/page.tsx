@@ -24,6 +24,12 @@ export default async function DashboardPage({
   const profile = await requireProfile()
   const { role } = await getPerspective()
 
+  // Los 3 dashboards siguen siendo por rol base (no hay clave de permiso para
+  // "qué panel ves"; llegaría con las Fases 4–7, diferidas). Lookup con
+  // caída: una perspectiva que no sea uno de los 3 roles de sistema —un rol
+  // aditivo— ve el panel del asesor, que es el menos privilegiado.
+  const view = role === 'admin' || role === 'owner' ? role : 'advisor'
+
   return (
     <>
       <section className="section space-y-8">
@@ -37,11 +43,11 @@ export default async function DashboardPage({
 
         {/* Vista específica según la perspectiva activa */}
         <div className="card p-6">
-          {role === 'advisor' && (
+          {view === 'advisor' && (
             <AdvisorDashboard profile={profile} searchParams={searchParams} />
           )}
-          {role === 'admin' && <AdminDashboard profile={profile} />}
-          {role === 'owner' && <OwnerDashboard />}
+          {view === 'admin' && <AdminDashboard profile={profile} />}
+          {view === 'owner' && <OwnerDashboard />}
         </div>
       </section>
     </>

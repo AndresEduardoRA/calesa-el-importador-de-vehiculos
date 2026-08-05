@@ -1,4 +1,5 @@
 import { requireProfile } from '@/features/auth/lib/auth'
+import { getRoleContext } from '@/features/auth/lib/roles'
 import { Card, RoleBadge } from '@/components/ui/ui'
 import {
   ProfilePersonalForm,
@@ -88,6 +89,16 @@ export default async function PerfilPage() {
   const profile = await requireProfile()
   const myTags = await getMyTags()
 
+  // Todos los roles asignados, en píldoras: el rol base primero y después los
+  // aditivos. Hoy cada persona tiene exactamente uno, así que se ve igual que
+  // antes; con multi-rol la lista crece sola.
+  const myRoles = (await getRoleContext())
+    .filter((r) => r.isAssigned)
+    .sort(
+      (a, b) =>
+        Number(b.isPrimary) - Number(a.isPrimary) || b.sortOrder - a.sortOrder,
+    )
+
   const hasSocials =
     profile.social_fb ||
     profile.social_ig ||
@@ -170,7 +181,9 @@ export default async function PerfilPage() {
                   <p className="truncate font-semibold text-(--color-ink)">
                     {profile.full_name}
                   </p>
-                  <RoleBadge role={profile.role} />
+                  {myRoles.map((r) => (
+                    <RoleBadge key={r.key} role={r} />
+                  ))}
                 </div>
                 {profile.handle && (
                   <p className="text-xs text-(--color-ink-faint)">

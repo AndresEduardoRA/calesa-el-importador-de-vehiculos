@@ -6,13 +6,13 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { visibleNav, liveNav } from '@/lib/layout/nav'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
+import { perspectiveLabel } from '@/lib/layout/perspective-shared'
 import { useNotificationsContext } from '@/features/notificaciones/components/notifications-provider'
 import { useSidebarCollapsed } from '@/lib/layout/sidebar-collapsed'
-import { cn, roleLabel } from '@/lib/utils'
+import { cn, roleLabelOf } from '@/lib/utils'
 import type { LayoutShellProps } from '@/components/layout/types'
 import Image from 'next/image'
 import { Plus } from 'lucide-react'
-import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
 
 interface TooltipHandlers {
   onMouseEnter: (event: React.SyntheticEvent<HTMLElement>) => void
@@ -74,8 +74,10 @@ export function Sidebar({
   profile,
   perspective,
   allowed,
+  displayRole,
   live,
 }: LayoutShellProps) {
+  const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
   const collapsed = useSidebarCollapsed()
@@ -140,24 +142,24 @@ export function Sidebar({
       >
         {collapsed ? (
           <CollapsedTooltip
-            label={`Perspectiva: ${PERSPECTIVE_LABEL[perspective]}`}
+            label={`Perspectiva: ${perspectiveLabel(
+              allowed.find((a) => a.key === perspective) ?? {
+                key: perspective,
+                name: displayRole.name,
+              },
+            )}`}
           >
             {(handlers) => (
               <PerspectiveSwitcher
                 current={perspective}
                 allowed={allowed}
-                labels={PERSPECTIVE_LABEL}
                 collapsed
                 {...handlers}
               />
             )}
           </CollapsedTooltip>
         ) : (
-          <PerspectiveSwitcher
-            current={perspective}
-            allowed={allowed}
-            labels={PERSPECTIVE_LABEL}
-          />
+          <PerspectiveSwitcher current={perspective} allowed={allowed} />
         )}
 
         {collapsed ? (
@@ -257,9 +259,7 @@ export function Sidebar({
 
       <div className="border-t border-(--color-line) p-3">
         {collapsed ? (
-          <CollapsedTooltip
-            label={`${profile.full_name} · ${roleLabel[profile.role]}`}
-          >
+          <CollapsedTooltip label={`${profile.full_name} · ${roleText}`}>
             {(handlers) => (
               <div
                 className="flex items-center justify-center rounded px-0 py-2"
@@ -280,9 +280,7 @@ export function Sidebar({
               <p className="truncate text-sm font-medium">
                 {profile.full_name}
               </p>
-              <p className="text-xs text-(--color-ink-faint)">
-                {roleLabel[profile.role]}
-              </p>
+              <p className="text-xs text-(--color-ink-faint)">{roleText}</p>
             </div>
           </div>
         )}

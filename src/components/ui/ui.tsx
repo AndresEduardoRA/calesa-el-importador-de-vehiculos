@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { contrastText, cn } from '@/lib/utils'
-import type { LeadType, UserRole } from '@/types/database'
+import type { LeadType } from '@/types/database'
 import { InfoButton } from '@/components/layout/info-button'
 
 export function Card({
@@ -106,36 +106,65 @@ export function LeadTypeBadge({ type }: { type: LeadType }) {
   )
 }
 
-const roleStyle: Record<UserRole, string> = {
-  owner: 'border-transparent',
-  admin: 'border-transparent',
-  advisor: 'border-transparent',
+/**
+ * Estilo de los roles de sistema, por `roles.key`. Son **tokens CSS**, no
+ * hex: cada uno tiene variante clara y oscura, y por eso los 3 roles de
+ * sistema llevan `roles.color` en NULL en la BD (un hex plano perdería la
+ * doble variante). Lookup con fallback, no `Record<UserRole, …>` exhaustivo
+ * (RBAC Fase 3): un rol que no esté acá se pinta con su color propio.
+ */
+const ROLE_NEUTRAL = {
+  bg: 'var(--color-surface-2)',
+  fg: 'var(--color-ink-soft)',
 }
-const roleBg: Record<UserRole, { bg: string; fg: string; label: string }> = {
-  owner: {
-    bg: 'var(--color-copper-soft)',
-    fg: 'var(--color-copper-dark)',
-    label: 'Dueño',
-  },
-  admin: {
-    bg: 'var(--color-pine-soft)',
-    fg: 'var(--color-pine)',
-    label: 'Admin',
-  },
-  advisor: {
-    bg: 'var(--color-surface-2)',
-    fg: 'var(--color-ink-soft)',
-    label: 'Asesor',
-  },
+const ROLE_TOKENS: Record<string, { bg: string; fg: string }> = {
+  owner: { bg: 'var(--color-copper-soft)', fg: 'var(--color-copper-dark)' },
+  admin: { bg: 'var(--color-pine-soft)', fg: 'var(--color-pine)' },
+  advisor: ROLE_NEUTRAL,
 }
-export function RoleBadge({ role }: { role: UserRole }) {
-  const r = roleBg[role]
+
+/**
+ * Insignia de rol. Con multi-rol el llamante decide **qué** rol mostrar —el
+ * rol aditivo de mayor `sort_order`, con caída al rol base; ver
+ * `getDisplayRole()`— y esto solo lo pinta.
+ *
+ * Los tres roles de sistema conservan sus tokens CSS, así que en claro y en
+ * oscuro se ven exactamente igual que antes. Un rol aditivo que sí trae
+ * `roles.color` (hex) se pinta con la **misma fórmula que `TagPill`**, que es
+ * la respuesta que el proyecto ya tiene para un color arbitrario en los dos
+ * temas: fondo del mismo tono al 12.5% (`#rrggbb20`), texto y borde del tono
+ * pleno. El fondo translúcido se compone sobre la superficie del tema, así que
+ * acompaña el cambio de claro a oscuro en vez de pelearse con él.
+ */
+export function RoleBadge({
+  role,
+}: {
+  role: { key: string; name: string; color?: string | null }
+}) {
+  const tokens = ROLE_TOKENS[role.key]
+
+  if (!tokens && role.color) {
+    return (
+      <span
+        className="badge"
+        style={{
+          background: `${role.color}20`,
+          color: role.color,
+          borderColor: role.color,
+        }}
+      >
+        {role.name}
+      </span>
+    )
+  }
+
+  const t = tokens ?? ROLE_NEUTRAL
   return (
     <span
-      className={cn('badge', roleStyle[role])}
-      style={{ background: r.bg, color: r.fg }}
+      className={cn('badge', 'border-transparent')}
+      style={{ background: t.bg, color: t.fg }}
     >
-      {r.label}
+      {role.name}
     </span>
   )
 }

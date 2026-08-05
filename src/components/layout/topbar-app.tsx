@@ -24,11 +24,10 @@ import {
 import { LiveToggle } from '@/features/live/components/live-toggle'
 import { HelpDrawer } from '@/components/layout/help-drawer'
 import { useTheme } from '@/components/layout/theme-provider'
-import { cn, roleLabel } from '@/lib/utils'
+import { cn, roleLabelOf } from '@/lib/utils'
 import type { HelpLink } from '@/types/database'
 import type { LayoutShellProps } from '@/components/layout/types'
 import Image from 'next/image'
-import { PERSPECTIVE_LABEL } from '@/lib/layout/perspective-shared'
 
 /** Fila de acción del menú de perfil: ícono + label + estado a la derecha. */
 const menuRow =
@@ -38,6 +37,7 @@ export function TopbarApp({
   profile,
   perspective,
   allowed,
+  displayRole,
   live,
   helpLinks,
   hiddenLinkIds,
@@ -54,6 +54,7 @@ export function TopbarApp({
   const menuRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
   const sections = live ? liveNav() : visibleNav(perspective)
+  const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const sidebarCollapsed = useSidebarCollapsed()
   const { dark, toggle: toggleTheme } = useTheme()
 
@@ -121,7 +122,7 @@ export function TopbarApp({
                     {profile.email}
                   </p>
                   <p className="mt-1 text-xs font-medium text-(--color-copper)">
-                    {roleLabel[profile.role]}
+                    {roleText}
                   </p>
                 </div>
 
@@ -256,11 +257,7 @@ export function TopbarApp({
             </div>
 
             <nav className="flex-1 overflow-y-auto px-5 pb-8">
-              <PerspectiveSwitcher
-                current={perspective}
-                allowed={allowed}
-                labels={PERSPECTIVE_LABEL}
-              />
+              <PerspectiveSwitcher current={perspective} allowed={allowed} />
 
               <Link
                 href="/cotizaciones/nuevo"
@@ -314,9 +311,7 @@ export function TopbarApp({
                   <p className="truncate text-sm font-medium">
                     {profile.full_name}
                   </p>
-                  <p className="text-xs text-(--color-ink-faint)">
-                    {roleLabel[profile.role]}
-                  </p>
+                  <p className="text-xs text-(--color-ink-faint)">{roleText}</p>
                 </div>
               </div>
             </div>

@@ -1,4 +1,3 @@
-import type { UserRole } from '@/types/database'
 import {
   LayoutDashboard,
   Car,
@@ -17,7 +16,8 @@ export interface NavItem {
   href: string
   label: string
   icon: LucideIcon
-  roles?: UserRole[] // if omitted, visible to all roles
+  /** `roles.key` permitidas. Si se omite, el item es visible para todos. */
+  roles?: string[]
 }
 
 export const NAV: { section: string; items: NavItem[] }[] = [
@@ -53,7 +53,16 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   },
 ]
 
-export function visibleNav(role: UserRole) {
+/**
+ * Nav filtrado por la perspectiva activa (`roles.key`). Lookup con fallback:
+ * una key que no figure en ningún `roles` de la lista —un rol aditivo, p. ej.—
+ * ve solo los items sin restricción, que es la caída segura.
+ *
+ * Estas dos restricciones (`/actividad`, `/usuarios`) siguen expresadas por rol
+ * y no por clave de permiso porque las claves que les corresponden llegan con
+ * las Fases 4–7, hoy diferidas.
+ */
+export function visibleNav(role: string) {
   return NAV.map((s) => ({
     ...s,
     items: s.items.filter((i) => !i.roles || i.roles.includes(role)),

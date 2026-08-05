@@ -1429,6 +1429,8 @@ anon_rpc,anon,get_my_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,has_permission,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,my_permissions,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,can_access_vehicle_logistics,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,my_effective_permissions,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,my_role_context,call,no_grant,-,-,42501,expect_no_grant
 role_gate_drift,admin,logistics.document.write,canWriteDocuments,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,owner,logistics.document.write,canWriteDocuments,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,advisor,logistics.document.write,canWriteDocuments,MATCH,false,false,-,ts=false sql=false
@@ -1492,6 +1494,7 @@ perspective,owner,perspective:owner,canWriteCustoms,true,true,true,-,effective =
 perspective,owner,perspective:owner,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canReadMargin,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canConfigStates,true,true,true,-,effective = real AND gate
+assert,-,perspective_matrix_rpc_matches_role_gate,my_effective_permissions,PASS,0,42,-,my_effective_permissions(perspectiva) debe dar lo mismo que has_permission(rol real) AND ROLE_GATE
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000001,get_lead_phone,masked,+*** ******01,-,-,in_lead_advisors=false
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000001,get_lead_phones,masked,false,-,-,in_lead_advisors=false
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000002,get_lead_phone,masked,+*** ******02,-,-,in_lead_advisors=false

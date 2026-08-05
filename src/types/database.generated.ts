@@ -4357,7 +4357,24 @@ export type Database = {
         Returns: undefined
       }
       mask_phone: { Args: { p_phone: string }; Returns: string }
+      my_effective_permissions: {
+        Args: { p_perspective_role?: string }
+        Returns: string[]
+      }
       my_permissions: { Args: never; Returns: string[] }
+      my_role_context: {
+        Args: never
+        Returns: {
+          is_assigned: boolean
+          is_primary: boolean
+          is_selectable: boolean
+          is_system: boolean
+          role_color: string
+          role_key: string
+          role_name: string
+          sort_order: number
+        }[]
+      }
       notify_auction_ended: {
         Args: { p_vehicle_id: string }
         Returns: undefined

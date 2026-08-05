@@ -3,20 +3,30 @@
 ## Propósito
 
 Infraestructura de autenticación/autorización base: quién es el usuario
-actual, si está bloqueado, y si tiene el rol requerido para ver una página.
+actual, si está bloqueado, qué **permisos** tiene y qué **roles** ocupa.
 Es la feature más consumida de todo el proyecto — prácticamente cada página y
 cada `actions.ts` de `src/app/(dashboard)/**` empieza con
 `requireProfile()`/`requireRole()`.
+
+Desde la **Fase 3 del RBAC** (`docs/rbac/00-diseno-rbac.md`) es además **la
+única puerta del frontend para resolver permisos**: `getEffectivePermissions()`.
 
 ## Estructura de carpetas
 
 ```
 auth/
 ├── lib/
-│   └── auth.ts                   # getCurrentProfile, requireProfile, requireRole
+│   ├── auth.ts                   # getCurrentProfile, requireProfile, requireRole
+│   ├── permissions.ts            # getEffectivePermissions — LA puerta de permisos
+│   └── roles.ts                  # getRoleContext, getDisplayRole
 └── components/
     └── panel-form.tsx            # AdvisorLoginForm: único formulario de login
 ```
+
+> Los tres archivos de `lib/` hacen I/O, a contramano de la convención general
+> (`lib/` = helpers puros). Es deliberado y precede a esta fase: esta feature
+> **es** su propia capa de lectura, no tiene dominio que separar en `queries/`,
+> y partirla en dos carpetas por un archivo de cada lado sería peor.
 
 ## Flujo de datos
 
@@ -38,10 +48,77 @@ Rutas que usan esta feature (fuera de `src/features/`, no se tocan):
 - `src/app/bloqueado/page.tsx` — destino de `requireProfile()` cuando
   `is_blocked`.
 
+## Permisos: una sola puerta
+
+`getEffectivePermissions()` (`lib/permissions.ts`) devuelve un
+`ReadonlySet<PermissionKey>` con los permisos del usuario **ya intersectados
+con la perspectiva activa**:
+
+```ts
+const can = await getEffectivePermissions()
+if (can.has('logistics.expense.write')) { … }
+```
+
+Tres cosas que hay que saber antes de tocarla:
+
+1. **La intersección se calcula en SQL**, dentro de
+   `my_effective_permissions(p_perspective_role)`. Eso hace que el invariante
+   _"la perspectiva solo puede restringir, nunca ampliar"_ se cumpla por
+   construcción: una cookie manipulada devuelve como mucho los permisos
+   propios, y una con un rol inexistente devuelve el conjunto vacío. **No
+   reimplementes la intersección acá.**
+2. **Una llamada por request**, no una por clave. Está envuelta en
+   `React.cache()`. Antes de la Fase 3 esto eran 7 RPC `has_permission` en
+   paralelo más un mapa `ROLE_GATE` que duplicaba el `CASE` de SQL en
+   TypeScript; el mapa se borró y una regla de ESLint impide que vuelva
+   (llamar `has_permission`/`my_permissions`/`my_effective_permissions` desde
+   cualquier otro archivo es error de lint).
+3. **No es un límite de seguridad.** La perspectiva es simulación de UI: RLS
+   evalúa siempre el rol real. El candado real son las políticas y los gates
+   de las funciones `SECURITY DEFINER`.
+
+**Una clave nueva** se agrega por migración —al catálogo `public.permissions`
+y a algún rol en `role_permissions`— y después al tipo `PermissionKey` de
+`src/types/database.ts`. Sin la política o la función que la consulte, el
+permiso no protege nada (§4.6 del diseño).
+
+## Roles: contexto y presentación
+
+`getRoleContext()` (`lib/roles.ts`) devuelve una fila por rol del catálogo con
+tres banderas del usuario actual: `isAssigned`, `isPrimary` e `isSelectable`
+(lo domino ⇒ puedo adoptarlo como perspectiva). Una sola llamada alimenta el
+selector de perspectiva y la insignia de rol.
+
+`getDisplayRole()` resuelve **qué** rol muestra la insignia: el rol aditivo
+asignado de mayor `sort_order`, con caída al rol base. Un asesor con el rol
+"Asesor de logística" se ve como "Asesor de logística".
+
+### Convención de nombres de los tipos de RBAC
+
+`UserRole` está tomado por el alias del **enum** `public.user_role` — el
+modelo viejo, que sigue vivo en `profiles.role` como espejo del rol primario
+hasta la Fase 9. Los tipos del modelo **dinámico** llevan por eso el prefijo
+`Rbac`, en `src/types/database.ts`:
+
+| Tipo                 | Tabla              |
+| -------------------- | ------------------ |
+| `RbacRole`           | `roles`            |
+| `RbacPermission`     | `permissions`      |
+| `RbacRolePermission` | `role_permissions` |
+| `RbacUserRole`       | `user_roles`       |
+
+Más `PermissionKey`, la unión de literales de las claves del catálogo. No se
+usan `Role`/`Permission` a secas: dos tipos de nombre parecido para dos
+modelos distintos es exactamente la confusión que esta migración existe para
+cerrar.
+
 ## Componentes/hooks principales
 
 - **`lib/auth.ts`** — `getCurrentProfile`, `requireProfile`, `requireRole`:
   el gate que usa el resto del proyecto.
+- **`lib/permissions.ts`** — `getEffectivePermissions`: la única puerta de
+  permisos del frontend.
+- **`lib/roles.ts`** — `getRoleContext`, `getDisplayRole`.
 - **`components/panel-form.tsx`** (`AdvisorLoginForm`) — login por
   email/contraseña o Google OAuth (`signInWithPassword`/`signInWithOAuth`),
   con aviso si el registro de nuevas cuentas está cerrado
@@ -50,6 +127,10 @@ Rutas que usan esta feature (fuera de `src/features/`, no se tocan):
 ## Dependencias
 
 - **`@/lib/supabase/server`** / **`@/lib/supabase/client`**.
+- **`@/lib/layout/perspective`** — `getEffectivePermissions()` le pide la
+  perspectiva activa para pasarla a la RPC. `perspective.ts` a su vez llama a
+  `getRoleContext()` de acá, así que la dependencia es mutua entre archivos
+  distintos, sin ciclo de módulos.
 - Es consumida por **todas** las demás features de `src/features/` a través
   de `requireProfile`/`requireRole` — no se listan los ~24 consumidores
   individualmente, es infraestructura transversal por diseño.
@@ -64,3 +145,9 @@ Rutas que usan esta feature (fuera de `src/features/`, no se tocan):
 - **Nuevo campo en el gate** (ej. verificación de email): `getCurrentProfile()`
   ya trae la fila completa de `profiles` — el campo está disponible, solo
   falta la condición de redirect correspondiente.
+- **Migrar un gate de rol a clave de permiso**: reemplazar
+  `requireRole('admin','owner')` / `role === 'admin'` por
+  `getEffectivePermissions()`. **Falta la clave**: las de configuración,
+  vehículos, cotizaciones y leads llegan con las Fases 4–7 del RBAC, hoy
+  diferidas. Hasta entonces ~20 páginas siguen comparando el rol de la
+  perspectiva, y por eso `getPerspective()` conserva su clampeo.

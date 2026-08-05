@@ -1,76 +1,43 @@
 import 'server-only'
 
-import { createClient } from '@/lib/supabase/server'
-import { getPerspective } from '@/lib/layout/perspective'
-import type { UserRole } from '@/types/database'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import type { LogisticsPermissions } from '../types'
 
 /**
- * Espeja el CASE de `has_permission()` en SQL
- * (20260731090001_logistics_permission_facade.sql) para poder aplicarle la
- * restricción de perspectiva más abajo, donde SQL no tiene ese concepto.
- * Es la única duplicación de esa fuente de verdad en el proyecto: si el CASE
- * cambia (nueva clave, rol distinto), este mapa hay que actualizarlo a mano.
- */
-const ROLE_GATE: Record<keyof LogisticsPermissions, UserRole[]> = {
-  canWriteDocuments: ['admin', 'owner'],
-  canWriteExpenses: ['admin', 'owner'],
-  canWriteShipments: ['admin', 'owner'],
-  canWriteCustoms: ['admin', 'owner'],
-  canWriteCatalog: ['admin', 'owner'],
-  canReadMargin: ['admin', 'owner'],
-  canConfigStates: ['owner'],
-}
-
-/**
  * Permisos efectivos del usuario actual para el módulo de logística.
- * Los componentes reciben estos booleanos por props y nunca comparan
- * `role` — cuando `has_permission()` cambie sus tripas a roles dinámicos,
- * este archivo es el único que hay que tocar para que el frontend siga
- * funcionando.
+ * Los componentes reciben estos booleanos por props y nunca comparan `role`.
  *
- * `permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva_activa)`:
- * la perspectiva simulada (`getPerspective()`) solo puede RESTRINGIR, nunca
- * ampliar. Antes de esta función, un owner en perspectiva "asesor" veía las
- * secciones viejas de la app restringidas pero los controles de logística
- * seguían habilitados, porque `has_permission()` resuelve siempre contra el
- * rol REAL (RLS no tiene concepto de perspectiva). Importante: esto sigue
- * siendo una simulación de UI, no un límite de seguridad — RLS evalúa el rol
- * real, así que un owner en perspectiva "asesor" igual podría escribir
- * llamando el RPC directo. Es aceptable y deliberado (la perspectiva existe
- * para ver lo que ve otro rol), pero no hay que asumir que restringe nada
- * más allá de esta UI.
+ * Desde la Fase 3 del RBAC esto es **una proyección**, no un cálculo: la
+ * decisión entera —qué permisos tengo, intersectados con la perspectiva
+ * activa— la toma `getEffectivePermissions()` en una sola llamada a SQL. Acá
+ * solo se traducen las claves a los nombres de campo que ya consumen los
+ * componentes.
+ *
+ * **Qué desapareció y por qué importa.** Antes este archivo tenía `ROLE_GATE`:
+ * una copia en TypeScript del `CASE` de `has_permission()`, mantenida a mano,
+ * que existía solo para poder intersectar con la perspectiva —un concepto que
+ * SQL no tenía—. Eran dos fuentes de verdad para la misma regla, tanto que el
+ * baseline del smoke trae una sección (`role_gate_drift`) dedicada a detectar
+ * cuándo se desincronizaban. Ahora la intersección se calcula en SQL
+ * (`my_effective_permissions()`), así que la copia no tiene razón de existir:
+ * agregar una clave o cambiarle el rol es una migración y nada más.
+ *
+ * De paso, el costo pasa de **7 RPC en paralelo por render** a una sola llamada
+ * cacheada por request.
+ *
+ * ⚠ Sigue siendo simulación de UI, no un límite de seguridad: RLS evalúa el rol
+ * real. Ver `getEffectivePermissions()` y §6.4 del diseño.
  */
 export async function getLogisticsPermissions(): Promise<LogisticsPermissions> {
-  const supabase = await createClient()
-  const [document, expense, shipment, customs, catalog, margin, stateConfig] =
-    await Promise.all([
-      supabase.rpc('has_permission', { p_key: 'logistics.document.write' }),
-      supabase.rpc('has_permission', { p_key: 'logistics.expense.write' }),
-      supabase.rpc('has_permission', { p_key: 'logistics.shipment.write' }),
-      supabase.rpc('has_permission', { p_key: 'logistics.customs.write' }),
-      supabase.rpc('has_permission', { p_key: 'logistics.catalog.write' }),
-      supabase.rpc('has_permission', { p_key: 'logistics.margin.read' }),
-      supabase.rpc('has_permission', {
-        p_key: 'logistics.state_config.write',
-      }),
-    ])
+  const can = await getEffectivePermissions()
 
-  const real: LogisticsPermissions = {
-    canWriteDocuments: document.data === true,
-    canWriteExpenses: expense.data === true,
-    canWriteShipments: shipment.data === true,
-    canWriteCustoms: customs.data === true,
-    canWriteCatalog: catalog.data === true,
-    canReadMargin: margin.data === true,
-    canConfigStates: stateConfig.data === true,
+  return {
+    canWriteDocuments: can.has('logistics.document.write'),
+    canWriteExpenses: can.has('logistics.expense.write'),
+    canWriteShipments: can.has('logistics.shipment.write'),
+    canWriteCustoms: can.has('logistics.customs.write'),
+    canWriteCatalog: can.has('logistics.catalog.write'),
+    canReadMargin: can.has('logistics.margin.read'),
+    canConfigStates: can.has('logistics.state_config.write'),
   }
-
-  const { role: perspectiveRole } = await getPerspective()
-
-  const effective = {} as LogisticsPermissions
-  for (const key of Object.keys(ROLE_GATE) as (keyof LogisticsPermissions)[]) {
-    effective[key] = real[key] && ROLE_GATE[key].includes(perspectiveRole)
-  }
-  return effective
 }

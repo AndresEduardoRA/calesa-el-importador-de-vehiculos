@@ -4,22 +4,31 @@ import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { UserRole } from '@/types/database'
+import {
+  perspectiveLabel,
+  type PerspectiveOption,
+} from '@/lib/layout/perspective-shared'
 import { setPerspective } from '@/lib/layout/perspective-actions'
 
+/**
+ * Cicla entre las perspectivas disponibles. Antes eran los roles del retículo
+ * hardcodeado `ALLOWED`; desde la Fase 3 del RBAC son **los roles que el
+ * usuario domina**, calculados en SQL (`my_role_context().is_selectable`).
+ * Con el seed vigente es exactamente el mismo conjunto para cada rol.
+ */
 export function PerspectiveSwitcher({
   current,
   allowed,
-  labels,
   collapsed = false,
   onMouseEnter,
   onMouseLeave,
   onFocus,
   onBlur,
 }: {
-  current: UserRole
-  allowed: UserRole[]
-  labels: Record<UserRole, string>
+  /** `roles.key` de la perspectiva activa. */
+  current: string
+  /** Roles que el usuario domina, de menor a mayor alcance. */
+  allowed: PerspectiveOption[]
   collapsed?: boolean
   onMouseEnter?: (event: React.MouseEvent<HTMLElement>) => void
   onMouseLeave?: (event: React.MouseEvent<HTMLElement>) => void
@@ -34,11 +43,18 @@ export function PerspectiveSwitcher({
     return null
   }
 
+  const currentIndex = allowed.findIndex((a) => a.key === current)
+  const label = perspectiveLabel(
+    allowed[currentIndex] ?? { key: current, name: current },
+  )
+
   function cycle() {
-    const next =
-      allowed[(allowed.indexOf(current) + 1) % allowed.length] ?? current
+    const next = allowed[(currentIndex + 1) % allowed.length]
+    if (!next) {
+      return
+    }
     startTransition(async () => {
-      await setPerspective(next)
+      await setPerspective(next.key)
       router.refresh()
     })
   }
@@ -48,7 +64,7 @@ export function PerspectiveSwitcher({
       type="button"
       onClick={cycle}
       disabled={pending}
-      aria-label={`Cambiar perspectiva (actual: ${labels[current]})`}
+      aria-label={`Cambiar perspectiva (actual: ${label})`}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onFocus={onFocus}
@@ -63,7 +79,7 @@ export function PerspectiveSwitcher({
         size={14}
         className={cn('shrink-0', pending && 'animate-spin')}
       />
-      {!collapsed && <span className="truncate">{labels[current]}</span>}
+      {!collapsed && <span className="truncate">{label}</span>}
     </button>
   )
 }

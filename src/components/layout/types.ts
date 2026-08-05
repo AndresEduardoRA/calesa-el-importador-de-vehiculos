@@ -1,9 +1,27 @@
-import type { Profile, UserRole } from '@/types/database'
+import type { Profile } from '@/types/database'
+import type { PerspectiveOption } from '@/lib/layout/perspective-shared'
+
+/**
+ * El rol que se muestra en la insignia / el pie del sidebar. Con multi-rol no
+ * es necesariamente `profile.role`: es el rol aditivo de mayor `sort_order`, y
+ * cae al rol base si no hay ninguno (ver `getDisplayRole()`).
+ */
+export interface RoleDisplay {
+  /** `roles.key`. */
+  key: string
+  /** `roles.name`. */
+  name: string
+  /** `roles.color` — NULL en los roles de sistema, que usan tokens CSS. */
+  color: string | null
+}
 
 /** Props base que reciben tanto `Sidebar` como `TopbarApp` desde el layout padre. */
 export interface LayoutShellProps {
   profile: Profile
-  perspective: UserRole
-  allowed: UserRole[]
+  /** `roles.key` de la perspectiva activa. */
+  perspective: string
+  /** Roles que el usuario puede simular, de menor a mayor alcance. */
+  allowed: PerspectiveOption[]
+  displayRole: RoleDisplay
   live: boolean
 }

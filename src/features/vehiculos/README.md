@@ -335,11 +335,13 @@ normal) — sin eso, ambos casos se ven idénticos.
   `getVehiclesListData` (tope 3 por vehículo), fetch on-demand en un
   `*.client.ts` de `queries/` (patrón `vehicle-quotes.client.ts` /
   `vehicle-follow-ups.client.ts`), no cambiar la query de la lista.
-- **Nuevo permiso de logística**: agregar la clave al `CASE` de
-  `has_permission()` (SQL, fase aparte) → agregarla a `ROLE_GATE` y
-  `LogisticsPermissions` en
+- **Nuevo permiso de logística**: sembrar la clave en `public.permissions` +
+  `role_permissions` (migración) → `PermissionKey` en `@/types/database` →
+  `LogisticsPermissions` y su proyección en
   `@/features/logistica/queries/logistics-permissions.ts` → usar el booleano
-  nuevo en el componente, nunca comparar `role`.
+  nuevo en el componente, nunca comparar `role`. (El `CASE` de
+  `has_permission()` y el mapa `ROLE_GATE` que este párrafo nombraba
+  desaparecieron en las Fases 2 y 3 del RBAC.)
 - **Nuevo requisito documental bloqueante de un estado**: fila en
   `vehicle_state_requirements` (solo `owner`, vía Studio o una futura pantalla
   de configuración — no hay CRUD de catálogos en la UI todavía). Se refleja

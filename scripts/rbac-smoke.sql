@@ -578,7 +578,12 @@ begin
       -- acá para que el REVOKE a anon Y a PUBLIC quede en el baseline: es la
       -- lección de 20260803180000, donde revocar solo a anon no cerró nada.
       (19,'my_permissions',              'select public.my_permissions()::text',                                                               'expect_no_grant'),
-      (20,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant')
+      (20,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant'),
+      -- Funciones nuevas de la Fase 3 (20260805210000). Misma razón que las
+      -- dos de arriba: el REVOKE hay que hacerlo a anon Y a PUBLIC, y sin
+      -- sonda nadie notaría el día que una función nueva nazca sin él.
+      (21,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
+      (22,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -612,13 +617,20 @@ end
 $anonrpc$;
 
 -- ---------------------------------------------------------------------
--- ASSERT 1b — deriva entre ROLE_GATE (TypeScript) y el CASE de SQL.
+-- ASSERT 1b — el mapeo rol→clave original, congelado, contra la fachada.
 --
--- ROLE_GATE vive en src/features/logistica/queries/logistics-permissions.ts
--- y se mantiene sincronizado A MANO. Acá está transcrito como literal y
--- se compara contra has_permission() real. La Fase 3 borra ROLE_GATE;
--- hasta entonces, esta sección es la única prueba de que las dos fuentes
--- de verdad coinciden.
+-- Nació para medir la deriva entre ROLE_GATE (una copia a mano del CASE
+-- de SQL, en src/features/logistica/queries/logistics-permissions.ts) y
+-- has_permission(). **La Fase 3 borró ROLE_GATE**: ya no hay dos fuentes
+-- de verdad que puedan desincronizarse, y por eso el nombre de la sección
+-- (`role_gate_drift`) quedó viejo.
+--
+-- Se conserva, con el mismo nombre y las mismas 21 filas, porque lo que
+-- mide sigue importando: el literal transcrito abajo es el mapeo
+-- rol→clave ORIGINAL, anterior a todo el RBAC, y compararlo contra la
+-- fachada viva es lo que detecta que alguien cambió role_permissions y
+-- movió quién puede qué. Renombrar la sección cambiaría 21 filas del
+-- baseline sin que ningún permiso cambie: peor señal que un nombre viejo.
 -- ---------------------------------------------------------------------
 do $drift$
 declare
@@ -694,11 +706,21 @@ $drift$;
 -- ---------------------------------------------------------------------
 -- ASSERT 2 — matriz de perspectiva.
 --
--- Reproduce getLogisticsPermissions():
+-- Las 42 filas de esta sección son la FOTO CONGELADA de cómo resolvía
+-- permisos el frontend ANTES de la Fase 3:
 --     effective[k] = has_permission(k) [rol REAL]  AND  ROLE_GATE[k] ∋ perspectiva
--- para cada (rol real × perspectiva permitida) de ALLOWED
--- (src/lib/layout/perspective-shared.ts): 6 combinaciones × 7 claves.
--- La Fase 3 reconstruye esto en SQL y necesita este punto de comparación.
+-- para cada (rol real × perspectiva permitida) de ALLOWED, o sea 6
+-- combinaciones × 7 claves.
+--
+-- ⚠ Ni ALLOWED ni ROLE_GATE existen ya en TypeScript: la Fase 3
+-- (20260805210000) los reemplazó por my_effective_permissions(), que
+-- calcula la intersección en SQL. Las dos constantes siguen transcritas
+-- ACÁ a propósito, porque el valor de esta sección es justamente ser el
+-- punto de comparación fijo: si estas 42 filas no se movieron, el
+-- frontend nuevo habilita y deshabilita exactamente lo mismo que el
+-- viejo. Es el assert que la Fase 3 existía para pasar.
+--
+-- Quien las compara una por una contra la vía nueva es ASSERT 2b, abajo.
 -- ---------------------------------------------------------------------
 do $persp$
 declare
@@ -761,6 +783,106 @@ begin
   end loop;
 end
 $persp$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 2b — la vía nueva contra la vieja, combinación por combinación.
+--
+-- La sección `perspective` de arriba mide la fórmula VIEJA. Este assert
+-- recalcula las mismas 42 combinaciones por la vía NUEVA —una sola
+-- llamada a my_effective_permissions(perspectiva) por combinación, que
+-- es exactamente lo que hace getEffectivePermissions() en el frontend—
+-- y cuenta las diferencias.
+--
+-- Por qué un assert y no 42 filas más: la sección `perspective` ya deja
+-- los 42 valores en el CSV. Lo que faltaba era una fila que diga, en un
+-- número, si las dos vías coinciden. Si alguna vez pasa a FAIL, el valor
+-- concreto que difiere se lee en la sección de arriba.
+--
+-- Este assert es lo que vuelve detectable el escenario que más importa:
+-- alguien cambia role_permissions (o crea un rol) y sin querer amplía lo
+-- que la UI habilita bajo una perspectiva.
+-- ---------------------------------------------------------------------
+do $persp2$
+declare
+  c        record;
+  k        record;
+  v_uid    uuid;
+  v_claims text;
+  v_perms  text[];
+  v_new    boolean;
+  v_real   boolean;
+  v_gate   boolean;
+  v_old    boolean;
+  v_bad    integer := 0;
+  v_total  integer := 0;
+begin
+  for c in
+    select * from (values
+      (1,'advisor','advisor'),
+      (2,'admin','advisor'),
+      (3,'admin','admin'),
+      (4,'owner','advisor'),
+      (5,'owner','admin'),
+      (6,'owner','owner')
+    ) v(ord, real_role, perspective) order by v.ord
+  loop
+    select p.id into v_uid
+      from public.profiles p
+     where p.role::text = c.real_role and not p.is_blocked
+     order by p.id limit 1;
+    v_claims := format('{"sub":"%s","role":"authenticated"}', v_uid);
+
+    -- La vía nueva: UNA llamada resuelve las 7 claves.
+    begin
+      set local role authenticated;
+      perform set_config('request.jwt.claims', v_claims, true);
+      v_perms := public.my_effective_permissions(c.perspective);
+      raise exception 'rbac smoke rollback' using errcode = 'RB000';
+    exception
+      when sqlstate 'RB000' then null;
+    end;
+    reset role;
+
+    for k in
+      select * from (values
+        (1,'logistics.document.write','canWriteDocuments'),
+        (2,'logistics.expense.write','canWriteExpenses'),
+        (3,'logistics.shipment.write','canWriteShipments'),
+        (4,'logistics.customs.write','canWriteCustoms'),
+        (5,'logistics.catalog.write','canWriteCatalog'),
+        (6,'logistics.margin.read','canReadMargin'),
+        (7,'logistics.state_config.write','canConfigStates')
+      ) v(ord, key, ts_field) order by v.ord
+    loop
+      -- La vía vieja, con ROLE_GATE transcrito igual que en ASSERT 2.
+      begin
+        set local role authenticated;
+        perform set_config('request.jwt.claims', v_claims, true);
+        execute format('select public.has_permission(%L)', k.key) into v_real;
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+      exception
+        when sqlstate 'RB000' then null;
+      end;
+      reset role;
+
+      v_gate := c.perspective = any (
+        case k.ts_field when 'canConfigStates' then array['owner']
+                        else array['admin','owner'] end);
+      v_old := coalesce(v_real, false) and v_gate;
+      v_new := k.key = any (coalesce(v_perms, array[]::text[]));
+
+      v_total := v_total + 1;
+      if v_new is distinct from v_old then
+        v_bad := v_bad + 1;
+      end if;
+    end loop;
+  end loop;
+
+  raise notice 'RBAC|assert,-,perspective_matrix_rpc_matches_role_gate,my_effective_permissions,%,%,%,-,%',
+    case when v_bad = 0 then 'PASS' else 'FAIL' end, v_bad, v_total,
+    'my_effective_permissions(perspectiva) debe dar lo mismo que has_permission(rol real) AND ROLE_GATE';
+end
+$persp2$;
 
 -- ---------------------------------------------------------------------
 -- ASSERT 3 — enmascarado de teléfonos. EL MÁS IMPORTANTE.

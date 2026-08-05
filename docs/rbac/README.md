@@ -19,9 +19,13 @@ la **medición** que lo vuelve reversible.
 **Fases 0 → 1 → 2 → 3 + la UI**. Las **Fases 4 a 7 quedan diferidas** hasta que
 aparezca un caso de negocio que las pida.
 
-> **Estado: Fases 0, 1 y 2 ✅ hechas** (`20260804190000` y `20260804200000`).
-> La fachada ya resuelve contra `user_roles ⋈ role_permissions`; las 24
-> políticas de logística no se tocaron. **Sigue la Fase 3 (frontend).**
+> **Estado: Fases 0, 1, 2 y 3 ✅ hechas** (`20260804190000`, `20260804200000`
+> y `20260805210000`). La fachada resuelve contra
+> `user_roles ⋈ role_permissions`; las 24 políticas de logística no se
+> tocaron; y el frontend resuelve permisos por una sola puerta
+> (`getEffectivePermissions()`), alimentada por `my_effective_permissions()`,
+> que hace la intersección con la perspectiva **en SQL**. `ROLE_GATE` y el
+> retículo `ALLOWED` se borraron. **Sigue la UI de administración de RBAC.**
 > Sumar capacidades a alguien ya es posible desde la base: se crea un rol
 > aditivo (`is_system = false`), se le asignan claves en `role_permissions` y
 > se le da a la persona como rol **secundario** — todo por migración, hasta que
@@ -130,7 +134,7 @@ Nunca se regenera el baseline "para que pase".
 | `anon_rpc`                      | 🔴 Cambió lo que consigue alguien **sin autenticarse**. Cualquier `executed` que no sea `get_registration_open` es un agujero abierto. |
 | `has_permission`                | Cambió la fachada. Es el objeto de la Fase 2.                                                                                          |
 | `role_gate_drift`               | El `ROLE_GATE` de TypeScript y el SQL se desincronizaron.                                                                              |
-| `perspective`                   | Cambió lo que la UI habilita por perspectiva. Objeto de la Fase 3.                                                                     |
+| `perspective`                   | Cambió lo que la UI habilita por perspectiva. **Las 42 filas no se movieron en la Fase 3, y ese es el assert de la fase.**             |
 | `rls_sweep` / `storage_objects` | Cambió una política RLS.                                                                                                               |
 | `state_transition`              | Cambió `change_vehicle_state()` o `allowed_roles`.                                                                                     |
 | `self_write`                    | Cambió lo que un usuario puede escribirse a sí mismo en `profiles`.                                                                    |
@@ -230,6 +234,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)                                                                               |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                                                            |
 | 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                                                                                  |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo.                                             |
 | 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql) |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo. |
+| 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                             |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.   |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -1156,6 +1161,196 @@ search_path`** (§3.2) sigue pendiente. Las funciones nuevas y modificadas de
   puede plantar objetos para secuestrar la resolución de nombres.
 
 ---
+
+### 2026-08-05 · `20260805210000` — Fase 3: el frontend converge a una sola puerta
+
+**3 líneas de diff: 3 filas nuevas, 0 modificadas, 0 eliminadas.**
+`baseline-policies.sql` **byte a byte idéntico** — la migración no toca ninguna
+política, ninguna tabla y ningún dato: solo crea dos funciones de lectura.
+
+> **Las 42 filas de la sección `perspective` salieron idénticas.** Es el assert
+> que existía precisamente para esta fase, y es el resultado que la vuelve
+> aceptable: cada combinación (rol real × perspectiva) devuelve exactamente los
+> mismos 7 booleanos que antes.
+
+| Fila                                                     | Qué es                                                                                                                                                                           |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anon_rpc,anon,my_effective_permissions` → `no_grant`    | Sonda nueva. Mismo motivo que las de la Fase 2: el `REVOKE` hay que hacerlo a `anon` **y** a `PUBLIC`, y sin sonda nadie notaría el día que una función nazca sin él.            |
+| `anon_rpc,anon,my_role_context` → `no_grant`             | Ídem.                                                                                                                                                                            |
+| `assert,perspective_matrix_rpc_matches_role_gate` → PASS | Assert nuevo (`0` de `42`). Recalcula la matriz por la vía nueva y la compara, combinación por combinación, contra la fórmula vieja `has_permission(rol real) AND ROLE_GATE[k]`. |
+
+**Lo que deliberadamente NO cambió, y hay que mirar para descartar regresión:**
+
+- Las **42 filas de `perspective`**: cero movidas.
+- `has_permission` (60 filas), `role_gate_drift` (21), `rls_sweep` (1260),
+  `storage_objects`, `state_transition`, `lead_phone`, `self_write`,
+  `coverage`, `residue`, `actors`: **cero filas movidas**.
+- `meta` no se mueve: las funciones no se cuentan ahí.
+- Los 3 asserts previos siguen en **PASS**.
+
+#### Qué se construyó
+
+Dos funciones, las dos de solo lectura, `SECURITY DEFINER SET search_path = public`,
+sin `EXECUTE` para `anon` ni para `PUBLIC`:
+
+| Función                                                    | Para qué                                                                                                              |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `my_effective_permissions(p_perspective_role text = null)` | El arreglo de permisos efectivos, **ya intersectado con la perspectiva**. La única puerta del frontend.               |
+| `my_role_context()`                                        | Una fila por rol del catálogo con `is_assigned` / `is_primary` / `is_selectable`. Insignia + selector de perspectiva. |
+
+**Por qué la perspectiva entra por parámetro.** Porque no hay de dónde leerla
+en la base: vive en una cookie HTTP que lee el servidor de Next.js. No está en
+el JWT (llevarla ahí obliga a reemitir el token en cada cambio de perspectiva,
+§6.4) ni en ningún GUC (`pgrst.db_pre_request` se evaluó y se descartó: el
+header lo controla igual el cliente, así que habría que intersectar
+server-side de todos modos). **Que el parámetro lo controle el cliente es
+seguro justo porque la función intersecta**, nunca sustituye: el argumento no
+puede sumar nada que el llamante no tuviera ya.
+
+**El invariante, medido y no argumentado.** Por HTTP contra PostgREST, con JWT
+firmado y sin `service_role`:
+
+| Llamante   | `p_perspective_role` | Permisos devueltos |
+| ---------- | -------------------- | -----------------: |
+| advisor    | `owner`              |              **0** |
+| advisor    | `admin`              |              **0** |
+| advisor    | `no_existe`          |              **0** |
+| advisor    | `{}`                 |              **0** |
+| owner      | `null` (sin simular) |                 11 |
+| owner      | `admin`              |                  8 |
+| owner      | `advisor`            |                  0 |
+| sin sesión | `owner`              |              **0** |
+
+Ninguna vía amplía. El peor caso de una cookie manipulada es auto-restringirse.
+
+#### El costo: 7 llamadas → 1
+
+Medido con un contador de sesión sobre `my_permissions()`, el mismo
+instrumento con el que la Fase 2 desmintió §5.2:
+
+| Camino                                                               | Llamadas a `my_permissions()` |
+| -------------------------------------------------------------------- | ----------------------------: |
+| **Antes** — 7 × `has_permission()`                                   |                         **7** |
+| Las 7 claves en **una sola sentencia** (§5.2 dice que cuesta como 1) |                         **7** |
+| **Después** — 1 × `my_effective_permissions()`                       |                         **1** |
+| 1 × `my_role_context()` (3 roles evaluados)                          |                         **1** |
+
+La segunda fila es §5.2 vuelta a medir, y vuelve a salir mal: `SECURITY
+DEFINER` impide el inlining, así que no hay expresión compartida que hoistear.
+**La corrección práctica es esta fase**: no se preguntan 7 claves, se pide el
+arreglo entero una vez.
+
+En round-trips de red por carga de página (lo que se mide en milisegundos):
+
+|                                             |                                              Antes |                            Después |
+| ------------------------------------------- | -------------------------------------------------: | ---------------------------------: |
+| Página que consume permisos de logística    |           7 RPC (`has_permission` ×7, en paralelo) | **1** (`my_effective_permissions`) |
+| Layout (insignia + selector de perspectiva) | 0 — `ALLOWED` y las etiquetas estaban hardcodeadas |          **1** (`my_role_context`) |
+| **Total por request**                       |                                              **7** |                              **2** |
+
+Las dos están envueltas en `React.cache()`, así que el número no crece con la
+cantidad de Server Components que pregunten. El layout pasa de 0 a 1 porque
+ahora las perspectivas y los nombres de rol salen de la BD en vez de estar
+escritos en TypeScript — es el costo de que el sistema sea dinámico, y es la
+razón por la que `my_role_context()` devuelve las dos cosas juntas en vez de
+dos RPC.
+
+#### Qué se borró del frontend
+
+- **`ROLE_GATE`** (`logistics-permissions.ts`): la copia en TypeScript del
+  `CASE` de SQL. Era la segunda fuente de verdad que esta fase existía para
+  eliminar. `getLogisticsPermissions()` pasó a ser una **proyección** del
+  conjunto que devuelve `getEffectivePermissions()`: no decide nada.
+- **`ALLOWED`** (`perspective-shared.ts`): el retículo hardcodeado
+  `advisor ⊂ admin ⊂ owner`. Lo reemplaza `is_selectable`, o sea la regla de
+  dominancia de §4.5 calculada en SQL. **Verificado por HTTP que da el mismo
+  conjunto para cada rol**: advisor → `{advisor}`, admin →
+  `{advisor, admin}`, owner → `{advisor, admin, owner}`.
+- **Los 4 mapas `Record<UserRole, …>` exhaustivos** (`roleStyle`, `roleBg`,
+  `roleLabel`, `PERSPECTIVE_LABEL`) pasaron a lookup con fallback
+  (`Record<string, …>` + caída al `roles.name` de la BD). Era el punto de
+  ruptura de compilación de la Fase 9, y ya no lo es.
+- No queda **ninguna** llamada a `has_permission()` en `src/`, y una regla de
+  ESLint (`no-restricted-syntax`) la vuelve un error fuera de
+  `features/auth/lib/permissions.ts`.
+
+#### La decisión sobre los dos puntos ciegos: siguen ciegos
+
+`canDrag` (tablero de operaciones) y el alcance de embarques se resuelven
+contra el **rol real**, no la perspectiva. Se evaluó incorporarlos y **se
+decidió no hacerlo**, por tres razones que se sostienen por separado:
+
+1. **El cambio de estado no es un permiso binario.** Lo gobierna
+   `allowed_roles` en `vehicle_state_transitions` (más el "owner/admin siempre
+   pueden" hardcodeado dentro de `change_vehicle_state()`). §7 Fase 3 del
+   diseño proponía crear la clave `logistics.state.transition` ahora;
+   **no se creó**, porque su punto de enforcement recién existe en la Fase 6 —
+   sería una clave que la UI consulta y que la función que decide de verdad
+   ignora. Es exactamente el "toggle que parece proteger algo y no protege
+   nada" que §4.6 prohíbe.
+2. **Habría roto la restricción de la fase.** Un owner en perspectiva "asesor"
+   hoy puede arrastrar; con la clave dejaría de poder. Es alguien perdiendo un
+   control que tenía, y el mandato es que el comportamiento observable no
+   cambia.
+3. **La simulación quedaría incoherente, no más fiel.** El tablero muestra
+   filas según el rol real (`can_access_vehicle_logistics()` es
+   perspective-blind por diseño, y no puede dejar de serlo: es acceso por
+   fila, que la fachada no cubre). Un owner en perspectiva "asesor" vería
+   **todos** los vehículos y no podría mover **ninguno**: un estado que ningún
+   usuario real experimenta. Peor simulación que la actual.
+
+Lo mismo, y con más fuerza, para el **alcance de embarques**: la lista sale de
+la RLS de `shipments`. Recortarla por perspectiva exigiría reimplementar
+`can_access_vehicle_logistics()` en TypeScript — una segunda fuente de verdad
+para el acceso por fila, que es justo lo que esta fase vino a eliminar.
+
+**Dónde se cierra de verdad**: `canDrag` en la Fase 6, junto con
+`change_vehicle_state()` y la clave `logistics.state.transition.any`, que ahí
+sí reemplaza al hardcode en vez de duplicarlo. El alcance por fila no se
+cierra nunca por esta vía: §6.4 ya decidió que la perspectiva no se lleva a
+RLS.
+
+#### Lo que la Fase 3 NO hizo, y por qué
+
+- **Los ~20 call sites que comparan el rol** (`role === 'admin' || 'owner'` en
+  leads, oportunidades, cotizaciones, usuarios, configuración, dashboards y
+  `visibleNav`) **siguen ahí**. No es olvido: no existe la clave de permiso
+  que los reemplace, y crearla es literalmente el contenido de las Fases 4–7,
+  hoy diferidas. Inventar claves sin política que las consulte es el error de
+  §4.6.
+- **Consecuencia**: el clampeo de la cookie en `getPerspective()` **no** bajó a
+  cortesía de UX como anticipaba §6.3. Para los permisos sí lo es —la
+  intersección en SQL lo hace redundante—, pero sigue siendo load-bearing para
+  esos ~20 sitios: sin clampeo, una cookie escrita a mano les mostraría
+  controles de admin a un asesor. Se conserva y está documentado en el archivo.
+- **La regla de ESLint sobre `profile.role`** que pedía §6.4 no se agregó por
+  lo mismo: hoy sería una lista blanca de 20 archivos, que no enseña nada. En
+  su lugar se agregó la que sí tiene sentido ahora: prohibir llamar
+  `has_permission` / `my_permissions` / `my_effective_permissions` fuera de la
+  puerta única.
+
+#### Diferencias entre el diseño y lo que hubo que hacer
+
+| #   | El diseño dice                                                                      | Lo que pasó al ejecutarlo                                                                                                                                                                                                                          |
+| --- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | §7 Fase 3.5: agregar `logistics.state.transition` y pasar `canDrag` por la fachada  | **No se hizo.** Su punto de enforcement está en la Fase 6; crearla ahora es una clave que la UI consulta y `change_vehicle_state()` ignora. Además le quitaría el arrastre a un owner en perspectiva baja: cambio de comportamiento. Ver arriba.   |
+| 2   | §7 Fase 3.4: los mapas exhaustivos "leen `roles.name`/`roles.color` de la BD"       | Leen la BD **con caída a un lookup estático**. `roles.name` para `admin` es "Admin" y `roleLabel` decía "Administrador": usar la BD a secas habría cambiado texto visible. El lookup preserva lo que se ve y cubre los roles nuevos.               |
+| 3   | §7 Fase 3.6: regla ESLint `no-restricted-syntax` sobre `profile.role`               | Se acotó a las RPC de permisos. Sobre `profile.role` hoy sería una lista blanca de 20 archivos: se agrega cuando las Fases 4–7 los vacíen.                                                                                                         |
+| 4   | §6.3: el clampeo de `ALLOWED` pasa a ser "cortesía de UX"                           | Solo para los permisos. Sigue siendo la única barrera de los ~20 sitios que comparan el rol de la perspectiva.                                                                                                                                     |
+| 5   | §5.2 (otra vez): preguntar N claves cuesta como preguntar una                       | Re-medido: 7 claves en una sola sentencia siguen siendo 7 llamadas a `my_permissions()`. La fase se diseñó alrededor de eso.                                                                                                                       |
+| 6   | Diferencia #6 de la Fase 2: cómo colorear un rol con `color` sin romper los 2 temas | **Resuelto**: los 3 roles de sistema conservan sus tokens CSS (que ya tienen variante clara y oscura); un rol aditivo con hex usa la fórmula de `TagPill` —fondo `#rrggbb20`, texto y borde plenos—, que es la respuesta que el proyecto ya tenía. |
+| 7   | §8.2 ④: el switcher recibe `allowed: {key,name}[]`                                  | Tal cual, y además la etiqueta ya no viaja como prop `labels`: la resuelve `perspectiveLabel()` desde la opción.                                                                                                                                   |
+
+#### La sección `role_gate_drift` quedó con el nombre viejo
+
+Medía la deriva entre `ROLE_GATE` (TypeScript) y el `CASE` de SQL. Con
+`ROLE_GATE` borrado ya no hay dos fuentes que puedan desincronizarse. **Las 21
+filas se conservan igual, con el mismo nombre de sección**, porque lo que
+miden sigue importando: el literal transcrito en el script es el mapeo
+rol→clave **original**, anterior a todo el RBAC, y compararlo contra la
+fachada viva es lo que detecta que alguien tocó `role_permissions` y movió
+quién puede qué. Renombrar la sección movería 21 filas del baseline sin que
+cambie ningún permiso: peor señal que un nombre viejo.
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 

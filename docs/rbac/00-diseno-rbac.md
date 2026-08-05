@@ -11,6 +11,8 @@
 > **Fases 0 → 1 → 2 → 3 + la UI**. **Las Fases 4 a 7 quedan diferidas** hasta
 > que aparezca un caso de negocio que las pida.
 >
+> **Estado: Fases 0, 1, 2 y 3 ✅ ejecutadas.** Queda la UI de administración.
+>
 > El motivo es la respuesta a §11 P1: el caso de uso es **puramente aditivo**
 > (sumar capacidades a los tres roles actuales, nunca restar). Agregar permisos
 > de logística funciona apenas se hace el swap de la fachada (Fase 2); lo que
@@ -130,10 +132,10 @@ el swap de tripas.
 
 Además, dos consumidores no-RLS de la fachada:
 
-| Objeto                           | Uso                                                                        | Riesgo           |
-| -------------------------------- | -------------------------------------------------------------------------- | ---------------- |
-| `get_vehicle_margin(uuid)`       | `if not has_permission('logistics.margin.read') then raise 'Sin permisos'` | 🟢               |
-| `getLogisticsPermissions()` (TS) | 7 llamadas RPC `has_permission` + `ROLE_GATE`                              | 🟠 (duplicación) |
+| Objeto                           | Uso                                                                              | Riesgo |
+| -------------------------------- | -------------------------------------------------------------------------------- | ------ |
+| `get_vehicle_margin(uuid)`       | `if not has_permission('logistics.margin.read') then raise 'Sin permisos'`       | 🟢     |
+| `getLogisticsPermissions()` (TS) | ~~7 llamadas RPC `has_permission` + `ROLE_GATE`~~ ✅ Fase 3: 1 llamada, sin mapa | 🟢     |
 
 ### 2.3 Las 3 fugas de la fachada dentro de logística
 
@@ -358,7 +360,7 @@ desaparece o se renombra, estas funciones dejan de notificar **en silencio**
 | `features/configuracion/components/configuracion-panel.tsx:20` | `isOwner`                                                                                       |
 | `features/vehiculos/queries/vehicle-detail.ts:57,97`           | `isAdminOrOwner` + filtro `allowed_roles`                                                       |
 | `features/leads/queries/lead-detail.ts:54`                     | `if (role === 'advisor')`                                                                       |
-| `features/logistica/queries/logistics-permissions.ts`          | `ROLE_GATE` (7 claves)                                                                          |
+| `features/logistica/queries/logistics-permissions.ts`          | ~~`ROLE_GATE` (7 claves)~~ ✅ borrado en la Fase 3                                              |
 | `features/logistica/queries/operations-board.ts:59`            | `canDrag = profile.role === 'admin' \|\| 'owner'` — **usa el rol REAL, ciego a la perspectiva** |
 | `features/agenda/queries/agenda-list.ts:22`                    | `.eq('role','advisor')` — filtro de datos, no gate                                              |
 | `features/usuarios/{actions.ts,components/user-row.tsx}`       | selector de rol único → RPC `set_user_role`                                                     |
@@ -988,7 +990,21 @@ barata de deshacer.
 
 ---
 
-### Fase 3 — Frontend: una sola puerta (1 sesión)
+### Fase 3 — Frontend: una sola puerta (1 sesión) · ✅ HECHA (`20260805210000`)
+
+> **Lo que se ejecutó difiere del plan de abajo en tres puntos, todos
+> documentados con su motivo en
+> [README.md § 2026-08-05 · `20260805210000`](README.md#2026-08-05--20260805210000--fase-3-el-frontend-converge-a-una-sola-puerta):**
+> el punto 5 (`canDrag` y `logistics.state.transition`) **no se hizo** —esa
+> clave no tiene punto de enforcement hasta la Fase 6 y crearla ahora
+> cambiaría comportamiento observable—; el punto 4 resuelve los mapas con
+> lookup **con caída** a la BD, no leyendo la BD a secas, para no cambiar texto
+> visible; y el punto 6 acotó la regla de ESLint a las RPC de permisos, porque
+> sobre `profile.role` hoy sería una lista blanca de 20 archivos.
+>
+> Se agregó, además, la RPC `my_role_context()`, que el plan no preveía: es lo
+> que reemplaza al retículo `ALLOWED` y a las etiquetas hardcodeadas, y lo que
+> permite que la insignia muestre el rol aditivo (§3.4 del encargo).
 
 **Qué se hace.**
 
@@ -1012,6 +1028,12 @@ returns text[]` — hace la intersección de §6.3 **en SQL**.
 **Verificación**: para las 6 combinaciones (rol real × perspectiva permitida),
 los 7 booleanos de logística coinciden con los actuales. `pnpm typecheck` +
 `pnpm lint` + `pnpm build` en verde (obligatorio por CLAUDE.md).
+
+**Resultado medido**: las 42 filas de la sección `perspective` del baseline
+salieron **byte a byte idénticas**, y el smoke sumó un assert
+(`perspective_matrix_rpc_matches_role_gate`, 0 de 42) que compara la vía nueva
+contra la vieja combinación por combinación. Verificado además por HTTP contra
+PostgREST con JWT firmado: 51 comprobaciones, 51 en verde.
 
 **Reversión**: revert del commit. El único cambio de schema es la función
 nueva, que es aditiva.
@@ -1209,7 +1231,7 @@ decide permisos con él.
 | 0 · Red de seguridad             |     1     | n/a                   | —      |
 | 1 · Tablas en sombra             |     1     | `drop table`          | 🟢     |
 | 2 · Swap de `has_permission()`   |     1     | **1 sentencia**       | 🟢     |
-| 3 · Frontend, una sola puerta    |     1     | `git revert`          | 🟡     |
+| 3 · Frontend, una sola puerta ✅ |     1     | `git revert`          | 🟡     |
 | 4 · Catálogos y config           |     1     | por política          | 🟢     |
 | 5 · Vehículos / cotizaciones / … |   **2**   | por política          | 🟡🟠   |
 | 6 · `allowed_roles`              |     1     | `CREATE OR REPLACE`   | 🟠     |
@@ -1585,7 +1607,7 @@ conviene eliminarla; si no, documentar la diferencia.
 | `has_permission()` vigente (7 claves)       | [20260801120003_logistics_customs_declarations.sql:82](../../supabase/migrations/20260801120003_logistics_customs_declarations.sql#L82)                                                                            |
 | `change_vehicle_state()` vigente            | [20260801120001_logistics_documents_soft_delete.sql:126](../../supabase/migrations/20260801120001_logistics_documents_soft_delete.sql#L126)                                                                        |
 | Fan-outs de alertas por rol                 | [20260802130002_logistics_alert_functions.sql](../../supabase/migrations/20260802130002_logistics_alert_functions.sql)                                                                                             |
-| `ROLE_GATE`                                 | [src/features/logistica/queries/logistics-permissions.ts](../../src/features/logistica/queries/logistics-permissions.ts)                                                                                           |
+| ~~`ROLE_GATE`~~ → la puerta única           | [src/features/auth/lib/permissions.ts](../../src/features/auth/lib/permissions.ts) · [roles.ts](../../src/features/auth/lib/roles.ts)                                                                              |
 | Perspectiva                                 | [src/lib/layout/perspective-shared.ts](../../src/lib/layout/perspective-shared.ts) · [perspective.ts](../../src/lib/layout/perspective.ts) · [perspective-actions.ts](../../src/lib/layout/perspective-actions.ts) |
 | `requireRole` / `checkAdminOrOwner`         | [src/features/auth/lib/auth.ts](../../src/features/auth/lib/auth.ts)                                                                                                                                               |
 | Por qué existe la fachada                   | [docs/logistica/00-diseno-modulo.md](../logistica/00-diseno-modulo.md) §2                                                                                                                                          |

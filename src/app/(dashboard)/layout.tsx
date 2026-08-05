@@ -1,5 +1,6 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { getDisplayRole } from '@/features/auth/lib/roles'
 import { getLiveMode } from '@/lib/layout/live'
 import { getHelpLinks } from '@/lib/layout/help-links'
 import { LiveProvider } from '@/features/live/components/live-provider'
@@ -19,6 +20,15 @@ export default async function AppLayout({
   const { role: perspective, allowed } = await getPerspective()
   const live = await getLiveMode()
 
+  // Con multi-rol la insignia muestra el rol aditivo de mayor sort_order, no
+  // necesariamente profiles.role. Caída al rol base si no hay ninguno.
+  const display = await getDisplayRole()
+  const displayRole = {
+    key: display?.key ?? profile.role,
+    name: display?.name ?? profile.role,
+    color: display?.color ?? null,
+  }
+
   const { links: helpLinks, hiddenIds: hiddenLinkIds } = await getHelpLinks()
 
   return (
@@ -29,6 +39,7 @@ export default async function AppLayout({
             profile={profile}
             perspective={perspective}
             allowed={allowed}
+            displayRole={displayRole}
             live={live}
           />
           <div className="flex min-w-0 flex-1 flex-col">
@@ -36,6 +47,7 @@ export default async function AppLayout({
               profile={profile}
               perspective={perspective}
               allowed={allowed}
+              displayRole={displayRole}
               live={live}
               helpLinks={helpLinks}
               hiddenLinkIds={hiddenLinkIds}

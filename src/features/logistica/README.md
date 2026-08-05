@@ -24,7 +24,7 @@ logistica/
 ├── types.ts                     # LogisticsPermissions, BoardVehicle, EntityVehicleRow,
 │                                 #   BulkTransition*, Shipment*, CustomsDeclaration*, ActionResult
 ├── queries/
-│   ├── logistics-permissions.ts #   getLogisticsPermissions (has_permission() ∩ perspectiva)
+│   ├── logistics-permissions.ts #   getLogisticsPermissions (proyecta getEffectivePermissions)
 │   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
 │   ├── board-states.ts          #   getBoardPhaseStates — compartida por tablero y cambio de fase en lote
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
@@ -58,7 +58,7 @@ logistica/
     └── index.ts
 ```
 
-## Permisos × perspectiva (corrección de esta sesión)
+## Permisos × perspectiva
 
 `getLogisticsPermissions()` vivía en `vehiculos` y era **independiente** de la
 perspectiva simulada (`getPerspective()`): resolvía siempre contra el rol
@@ -70,12 +70,19 @@ corrigió acá:
 permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva_activa)
 ```
 
-La perspectiva **solo puede restringir, nunca ampliar** — `ROLE_GATE` en
-`logistics-permissions.ts` espeja el `CASE` de `has_permission()` en SQL
-únicamente para poder aplicar esa intersección (SQL no tiene concepto de
-perspectiva). Es la única duplicación de esa fuente de verdad en el
-proyecto: si el `CASE` de `has_permission()` cambia, `ROLE_GATE` hay que
-actualizarlo a mano.
+La perspectiva **solo puede restringir, nunca ampliar**.
+
+> **Actualizado por la Fase 3 del RBAC.** Esa intersección se calculaba acá,
+> en TypeScript, con un mapa `ROLE_GATE` que espejaba a mano el `CASE` de
+> `has_permission()` porque SQL no tenía concepto de perspectiva. **`ROLE_GATE`
+> ya no existe**: la intersección la calcula
+> `my_effective_permissions(p_perspective_role)` en SQL y el frontend la pide
+> por una sola puerta, `getEffectivePermissions()` de
+> `@/features/auth/lib/permissions`. Este archivo pasó a ser una **proyección**
+> de ese conjunto a los 7 booleanos que ya consumían los componentes: no
+> decide nada. El invariante ahora se cumple por construcción —una cookie
+> manipulada devuelve como mucho los permisos propios— en vez de depender de
+> que este mapa estuviera sincronizado.
 
 **Importante, y documentado también en el README de `vehiculos`**: la
 perspectiva sigue siendo una simulación de UI, no un límite de seguridad.
@@ -464,8 +471,8 @@ las mismas `getBoardPhaseStates()` del tablero.
 
 Todo lo de escritura detrás de `canWriteCustoms`
 (`has_permission('logistics.customs.write')`, agregada en `20260801120003`,
-ya estaba en `ROLE_GATE` y `LogisticsPermissions` desde esa migración —
-esta sesión solo la consumió). Ningún componente compara `role`. Un asesor
+ya estaba en `LogisticsPermissions` desde esa migración — esta sesión solo la
+consumió). Ningún componente compara `role`. Un asesor
 ve en solo lectura las declaraciones que amparan vehículos a los que tiene
 acceso — la RLS de `customs_declarations` (idéntica en forma a la de
 `shipments`) lo resuelve; `getCustomsDeclarationsListData` no repite ningún
@@ -673,12 +680,14 @@ activarlas. Ver también `supabase/migrations/README.md`.
   `vehicle_states.is_logistics_phase`. Nada de código. Si el estado es nuevo,
   acordarse del espejo en `supabase/seed/03_logistica.sql` para que sobreviva
   a un `db reset` (ver "Ojo con el seed" arriba).
-- **Nuevo permiso de logística**: `CASE` de `has_permission()` (migración) →
-  `ROLE_GATE` en `queries/logistics-permissions.ts` (para que la intersección
-  con perspectiva lo cubra) → `LogisticsPermissions` en `types.ts` → usar el
-  booleano nuevo, nunca comparar `role`. **Los tres pasos o ninguno**: una
-  política que use una clave ausente del `CASE` deniega a todos —incluido
-  `owner`— sin ningún error visible.
+- **Nuevo permiso de logística** (desde la Fase 3 del RBAC): sembrar la clave
+  en `public.permissions` y asignarla a los roles que la reciben en
+  `role_permissions` (una migración) → agregarla a `PermissionKey` en
+  `src/types/database.ts` → `LogisticsPermissions` en `types.ts` → proyectarla
+  en `queries/logistics-permissions.ts` → usar el booleano nuevo, **nunca
+  comparar `role`**. Ya no hay `CASE` ni `ROLE_GATE` que tocar. **Todos los
+  pasos o ninguno**: una política que use una clave que ningún rol tiene
+  deniega a todos —incluido `owner`— sin ningún error visible.
 - **Filtro nuevo del tablero** (ej. por asesor): `OperationsBoardFilters` en
   `queries/operations-board.ts` → `FilterBar` en la página.
 - **Borrado seguro de documento común de embarque/declaración**: ver el
