@@ -748,7 +748,14 @@ CREATE POLICY "profiles: owner editar"
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING ((get_my_role() = 'owner'::user_role));
+  USING ((get_my_role() = 'owner'::user_role))
+  WITH CHECK (((get_my_role() = 'owner'::user_role) AND ((id <> auth.uid()) OR ((role = ( SELECT p.role
+   FROM profiles p
+  WHERE (p.id = auth.uid()))) AND (is_blocked = ( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid()))) AND (is_active = ( SELECT p.is_active
+   FROM profiles p
+  WHERE (p.id = auth.uid())))))));
 
 CREATE POLICY "profiles: owner eliminar"
   ON public.profiles

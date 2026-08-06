@@ -35,6 +35,14 @@ aparezca un caso de negocio que las pida.
 > `rbac_set_role_permissions()` y se le da a la persona con `rbac_grant_role()`.
 > Las cuatro tablas **siguen sin política ni `GRANT` de escritura**: esas seis
 > RPC son la única puerta.
+>
+> **Desde el 2026-08-06 (`20260806270000` … `20260806300000`)**:
+> `rbac_grant_role()` exige dominancia **en las dos direcciones** —sobre el rol
+> que otorga y sobre el que el destinatario ya tiene—, `set_user_role()` **se
+> retiró** (no quedaba ni un llamante), las **10** funciones internas sin
+> llamante propio dejaron de ser ejecutables por `authenticated`, y
+> `profiles: owner editar` tiene `WITH CHECK` propio: **un owner ya no se
+> escribe `role`, `is_blocked` ni `is_active` en su propia fila.**
 
 El motivo está en las respuestas a §11:
 
@@ -167,7 +175,7 @@ Nunca se regenera el baseline "para que pase".
 | `lead_phone`       |    80 | 4 actores × 10 leads × {`get_lead_phone`, `get_lead_phones`}.                          |
 | `residue`          |    64 | Conteo por tabla después de todas las sondas.                                          |
 | `has_permission`   |    60 | 5 actores × (8 claves de la fachada + 3 claves `rbac.*` + 1 de control).               |
-| `anon_rpc`         |    29 | 29 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
+| `anon_rpc`         |    28 | 28 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
 | `internal_rpc`     |    11 | 10 ayudantes internos × `EXECUTE` de `authenticated`, + 1 invocación real.             |
 | `perspective`      |    42 | 6 combinaciones (rol real × perspectiva) × 7 booleanos de `getLogisticsPermissions()`. |
 | `coverage`         |    45 | Lo que quedó fuera del barrido y por qué.                                              |
@@ -244,6 +252,8 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                                |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.               |
 | 2026-08-06 | [`20260806220000`](../../supabase/migrations/20260806220000_rbac_audit_log_actions.sql) + [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql) |     10 | **RPC de otorgamiento (§4.5) + invariante anti-bloqueo (§9.1)**. **10 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo. |
 | 2026-08-06 | [`20260806230000`](../../supabase/migrations/20260806230000_drop_lead_portal.sql)                                                                                          |      1 | **Eliminación del portal de clientes.** **0 filas nuevas, 0 modificadas, 1 eliminada.** Detalle abajo.                            |
+| 2026-08-06 | `20260806240000` + `20260806250000` + `20260806260000`                                                                                                                     |     11 | **Higiene final.** 11 filas nuevas (sección `internal_rpc`), 0 modificadas, 0 eliminadas. Detalle abajo.                          |
+| 2026-08-06 | `20260806270000` + `20260806280000` + `20260806290000` + `20260806300000`                                                                                                  |     27 | **Dominancia sobre el rol actual + 3 endurecimientos.** 0 nuevas, 13 modificadas, 1 eliminada. Detalle abajo.                     |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -1713,8 +1723,11 @@ cuatro `NOTICE` en verde y el smoke sigue idéntico al baseline (idempotencia).
 - **`docs/rbac/rescue.sql` (§9.4 ①) no existe todavía.** Con la auditoría
   completa el estado anterior es reconstruible, pero el script versionado sigue
   pendiente.
-- **`profiles: owner editar` sigue sin `WITH CHECK` propio.** Es lo que mantiene
-  a `is_active` auto-escribible por el owner, y la razón de la diferencia #2.
+- ~~**`profiles: owner editar` sigue sin `WITH CHECK` propio.** Es lo que
+  mantiene a `is_active` auto-escribible por el owner, y la razón de la
+  diferencia #2.~~ ✅ **CERRADO por `20260806300000`** (el punto D de la sesión
+  del 2026-08-06). El motivo 2 de la diferencia #2 ya no aplica: si `is_active`
+  recibe semántica real, `rbac_permission_admin_count()` puede sumarla.
 - **Los cuatro helpers internos aparecen en `database.generated.ts`** aunque
   `authenticated` no pueda ejecutarlos: `supabase gen types` enumera `pg_proc`,
   no los ACL. Es cosmético; llamarlos desde el cliente da `42501`.
@@ -1777,7 +1790,7 @@ puede alternar entre su rol base —sin simular, permisos completos— y el rol
 aditivo, que **restringe** a las claves de ese rol. La simulación sigue sin
 poder ampliar nada.
 
-#### 🔴 Reportado, NO tocado: `rbac_grant_role()` no mira el rol actual del destinatario
+#### 🔴 Reportado, NO tocado: `rbac_grant_role()` no mira el rol actual del destinatario — ✅ **CERRADO por [`20260806270000`](#2026-08-06--20260806270000--20260806280000--20260806290000--20260806300000--dominancia-sobre-el-rol-actual-y-tres-endurecimientos)**
 
 `set_user_role()` tiene un candado explícito —_"Un admin no puede asignar ni
 quitar el rol owner"_— que cubre **las dos direcciones**. `rbac_grant_role()`
@@ -1970,6 +1983,11 @@ por el mismo camino, igual.
 > esta migración y cada una necesita su propio análisis de llamantes. Ahora están
 > **en el baseline** en vez de en un comentario: el día que alguien las cierre, o
 > que aparezca una décima, el diff lo dice.
+>
+> ✅ **Cerradas el mismo día por `20260806290000`** (el punto C de la sesión
+> siguiente), tras hacerle a cada una el análisis de llamantes que esta nota
+> pedía. El diff fueron exactamente esas 9 filas, `granted` → `revoked` — que es
+> para lo que se agregó la sección.
 
 #### `20260806250000` — el punto B
 
@@ -2122,6 +2140,469 @@ de clientes, `client-session.ts` y alta en `/auth/panel`.
 > reemplazaron las migraciones), y se sigue listando una sección "Analíticas" que
 > no tiene ruta.
 
+### 2026-08-06 · `20260806270000` + `20260806280000` + `20260806290000` + `20260806300000` — dominancia sobre el rol actual y tres endurecimientos
+
+**27 líneas de diff en `baseline.csv`: 0 nuevas, 13 modificadas, 1 eliminada**
+(1916 líneas en total). `baseline-policies.sql` mueve **1 política**, la del
+punto D. Cuatro migraciones independientes, aplicadas y medidas **de a una**
+para que cada diferencia fuera atribuible.
+
+**Los puntos A y B están acoplados y el orden importa**: `set_user_role()` era
+el único lugar donde vivía el candado "un admin no puede asignar **ni quitar**
+el rol owner". Retirarla antes de que `rbac_grant_role()` tuviera la mitad que
+le faltaba habría dejado el sistema peor que como estaba. `20260806280000` §2
+lo comprueba en la propia migración y aborta si `20260806270000` no está
+aplicada.
+
+#### El diff, línea por línea
+
+| Migración        | Filas del CSV                                                                                                                               | `baseline-policies.sql` |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `20260806270000` | **0** — cambia el cuerpo de una RPC, y el CSV no ejecuta `rbac_grant_role()` con ningún actor.                                              | idéntico                |
+| `20260806280000` | **−1** — `anon_rpc,anon,set_user_role,call,no_grant` desaparece con la función que sondeaba.                                                | idéntico                |
+| `20260806290000` | **9 modificadas** — `internal_rpc,authenticated,<fn>,execute_priv` pasa de `granted` a `revoked`.                                           | idéntico                |
+| `20260806300000` | **4 modificadas** — `self_write,owner,{is_active=false, is_blocked=true, role=advisor, role=admin}` pasa de `allowed,1` a `rls_deny,42501`. | **1 política**          |
+
+Las 9 de `internal_rpc` son `get_owner_id`, `seed_default_pipeline`,
+`notify_auction_ended`, `notify_vehicle_state_change`, `process_ended_auctions`,
+`notify_auctions_ending_soon`, `notify_customs_tax_due`,
+`notify_shipment_eta_due` y `notify_stalled_logistics_vehicles`. La décima,
+`notify_duplicate_lead_attempt`, ya estaba en `revoked` desde `20260806240000`:
+**hoy las diez lo están**.
+
+**Lo que deliberadamente NO se movió, y hay que mirar para descartar regresión:**
+`rls_sweep` (1260), `has_permission` (60), `perspective` (42),
+`state_transition` (184), `lead_phone` (80), `storage_objects` (80),
+`role_gate_drift` (21), `coverage` (45), `residue` (64), `actors` (5) y `meta`
+(5): **cero filas**. Los **6 asserts siguen en PASS**, incluidos los dos de
+`phone_masking_without_lead_advisors` y `no_self_role_escalation`. `meta` no se
+mueve porque no hay tablas ni políticas nuevas — la del punto D se reemplaza,
+no se suma.
+
+Dos filas de `self_write` del owner **no** se movieron, y es lo correcto:
+`profiles.role=owner` (la sonda escribe el mismo valor que ya tiene: no cambia
+nada, así que `profiles: editar propio` la deja pasar) y `profiles.full_name`
+(no es una columna del candado). Si esas dos hubieran pasado a `rls_deny`, el
+`WITH CHECK` nuevo sería más ancho de lo que dice.
+
+> **Cambio en el instrumento, declarado.** Se eliminó la sonda 3 de la sección
+> `anon_rpc` de `scripts/rbac-smoke.sql` —la de `set_user_role()`— y se
+> renumeraron las 26 siguientes (4→3 … 29→28). El renumerado **no altera el
+> orden ni la salida**: `ord` solo ordena el bucle y no se emite al CSV. Por eso
+> el diff es de **una** línea y no de veintisiete. `anon_rpc` pasa de 29 sondas
+> a **28**. También se reescribió el comentario de cabecera de `internal_rpc`
+> (ya no describe una deuda abierta sino una alarma) y una frase del comentario
+> de `has_permission`: ninguno de los dos toca una sola línea del CSV.
+
+---
+
+#### `20260806270000` — el punto A: dominancia sobre el rol que el destinatario YA TIENE
+
+`rbac_grant_role()` exigía dominancia sobre las claves del rol que **otorga** y
+no sobre las del rol que la persona **tiene puesto**. El rol de sistema
+`advisor` tiene **cero permisos**, así que lo domina cualquiera.
+
+**El daño no es la asignación: es la resta.** Cuando el rol otorgado es de
+sistema, la RPC escribe `profiles.role` y el sincronizador de la Fase 1
+(`rbac_sync_user_primary_role`) **borra** el rol de sistema anterior — que es
+justamente lo que evita el bug de retención. Ese borrado se lleva las 11 claves
+de `owner` sin que nadie haya comprobado que el llamante las tenga.
+
+**El hueco, reproducido por HTTP antes de cerrarlo**, con dos dueños sembrados
+para que el invariante de §9.1 no lo tape:
+
+| Escenario                                                   | Antes de la migración                                                |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| **DOS dueños**, admin → `rbac_grant_role(dueño, 'advisor')` | **204**, y `my_permissions()` del ex-dueño pasa de **11 claves a 0** |
+| **UN dueño**, la misma llamada                              | 400 / `23514` — lo frena el invariante, **no la dominancia**         |
+
+Ese contraste es el punto: con un solo dueño el sistema parecía protegido, y lo
+que lo protegía era un efecto colateral del tamaño de la población.
+
+**Después de la migración, las mismas pruebas por HTTP con JWT firmado** (sin
+`service_role` en ningún request):
+
+| #   | Actor | Operación                                | Resultado                                                                                                                          |
+| --- | ----- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | admin | degradar a un dueño (2 dueños sembrados) | **403 por DOMINANCIA**, nombrando las 3 claves que le faltan (`logistics.state_config.write`, `rbac.role.read`, `rbac.role.write`) |
+| 2   | admin | ídem — estado del dueño después          | sigue en `owner`                                                                                                                   |
+| 3   | admin | otorgar el rol `owner` a un advisor      | **403 por DOMINANCIA** (la mitad que ya existía; no se rompió)                                                                     |
+| 4   | admin | ascender un advisor a admin              | **204** — la regla no es más estricta de lo que dice                                                                               |
+| 5   | admin | bajar ese admin a advisor                | **204**                                                                                                                            |
+| 6   | owner | degradar al otro dueño                   | **204** — el owner sí domina el rol `owner`                                                                                        |
+
+**El traspaso legítimo sigue commiteando**, que es lo que había que no romper.
+En **una sola transacción**: `rbac_grant_role(A, 'owner')` + `update profiles
+set is_blocked = true` sobre el último dueño ⇒ **COMMIT**. A queda `owner` y no
+bloqueado, el anterior queda bloqueado, `rbac_permission_admin_count()` = 1. Y
+el contrafactual sigue abortando: bloquear al **último** administrador da
+_"Esta operación dejaría al sistema sin ninguna persona capaz de administrar
+permisos (§9.1)"_. No podía ser de otra forma —el rol de partida de A es
+`advisor`, 0 claves— pero se midió en vez de suponerse.
+
+**La comprobación va después del `return` de idempotencia**, a propósito:
+"otorgarle owner a quien ya es owner" no mueve ningún permiso, así que no hay
+nada que dominar y exigirlo convertiría un no-op en un error.
+
+**Los roles aditivos del destinatario no entran en la cuenta**, y es correcto:
+el sincronizador solo borra roles de sistema, así que sobreviven intactos al
+cambio de rol base. Esa es exactamente la propiedad de P1.
+
+##### El mismo hueco en otras RPC: dónde se buscó y qué se encontró
+
+El criterio general, que es la misma lección del "antes y después" de
+`rbac_set_role_permissions()`: **toda operación que cambie los permisos
+efectivos de otra persona tiene que exigir dominancia sobre el estado anterior y
+sobre el posterior, no sobre el objeto que llega por parámetro.**
+
+| Camino que escribe `profiles.role` o quita un rol de sistema | ¿Tiene el hueco?                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rbac_grant_role()`                                          | **SÍ** — es el objeto de esta migración.                                                                                                                                                                                                                                   |
+| `rbac_revoke_role()`                                         | **No.** Rechaza los roles de sistema de plano ("no se revoca: se reemplaza"), así que nunca escribe `profiles.role`. Para un aditivo, lo que se pierde es exactamente `claves(R)` — el "antes" y el "después" difieren en ese conjunto y es justo el que ya exige dominar. |
+| `rbac_set_role_permissions()`                                | **No.** Dominancia antes **y** después por diseño (§4.5).                                                                                                                                                                                                                  |
+| `rbac_delete_role()` / `rbac_update_role()`                  | **No.** Dominancia sobre las claves **actuales** del rol, que es su estado anterior. `delete` exige además que nadie lo tenga puesto.                                                                                                                                      |
+| `rbac_create_role()`                                         | **No.** No hay estado anterior.                                                                                                                                                                                                                                            |
+| **`profiles: admin editar` (RLS)**                           | **No, y es MÁS estricto que la RPC**: lleva `role <> 'owner'` en el `USING` (la fila vieja) **y** en el `WITH CHECK` (la nueva). Medido: un admin haciendo `PATCH /profiles?id=eq.<dueño> {"role":"advisor"}` afecta **0 filas**.                                          |
+| `profiles: owner editar` (RLS)                               | No hay escalada posible —el owner domina todo— pero sí el auto-daño, que es el **punto D**.                                                                                                                                                                                |
+| `set_user_blocked()`                                         | **No**, con la misma forma de candado escrita contra el enum: _"un admin no puede bloquear al dueño"_. Migrarla a dominancia es Fase 5, diferida.                                                                                                                          |
+| `handle_new_user()` / el seed                                | **No.** Crean el perfil; no hay estado anterior.                                                                                                                                                                                                                           |
+
+---
+
+#### `20260806280000` — el punto B: retirar `set_user_role()`
+
+Quedó sin llamante desde que la sesión de la UI eliminó la action
+`setUserRole()`. **Se comprobaron todas las superficies, no solo el grep**:
+
+| Superficie                                                                            | Resultado                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.rpc(` en `src/` — **44 puntos**, incluido el envoltorio `rpc(supabase, '…')`        | no la nombran. Un grep de `.rpc('` a secas se pierde 7 llamadas (`delete_quote`, `set_quote_status`, …): hay que contar las dos formas.                                                            |
+| Menciones en `.ts`                                                                    | **3, todas comentarios** que explican qué la reemplazó. La cuarta estaba en `database.generated.ts` y desapareció con `pnpm gen:types` (−7 líneas, el único cambio del archivo).                   |
+| `pg_proc.prosrc`                                                                      | **3 coincidencias, las 3 dentro de texto**: el comentario de `rbac_sync_user_primary_role`, el `hint` de `rbac_grant_role` y el comentario que le agregó `20260806270000`. Ninguna es una llamada. |
+| Políticas RLS, vistas, triggers, `DEFAULT`, índices, `CHECK`, `cron.job`, `pg_depend` | **cero filas** en las ocho consultas.                                                                                                                                                              |
+| Seed, edge functions, `config.toml`                                                   | nada.                                                                                                                                                                                              |
+| `scripts/rbac-smoke.sql`                                                              | **sí la nombraba** — sonda 3 de `anon_rpc`. Se quitó en el mismo commit.                                                                                                                           |
+
+La migración **repite esas consultas contra el catálogo de cada base donde se
+aplique**, incluida producción, y aborta si allá alguien dejó una referencia. El
+`DROP` va sin `CASCADE` a propósito: si algo dependiera de ella, falla en vez de
+llevárselo por delante.
+
+##### `user_role_changed` queda huérfano, y NO se elimina del enum
+
+`set_user_role()` era el **único escritor** de ese valor:
+`select proname from pg_proc where prosrc ~ 'user_role_changed'` devuelve
+exactamente una fila y es ella. Las RPC nuevas auditan con acciones propias
+(`user_role_granted` / `user_role_revoked`, §9.2.4), que además distinguen la
+dirección de la operación — cosa que `user_role_changed` no hacía.
+
+La etiqueta se queda, por la misma razón que `20260806230000` dejó
+`lead_password_changed` y `lead_viewed_profile`: **PostgreSQL no tiene
+`ALTER TYPE … DROP VALUE`**. Sacarla exige recrear el tipo entero y reescribir
+`audit_logs.action` con su índice `idx_audit_action` — una reescritura completa
+de la tabla de auditoría a cambio de nada, porque una etiqueta sin filas no
+concede ningún permiso. En local hay 0 filas que la usen; **en remoto puede
+haber filas históricas, y esas hay que conservarlas**: son el registro de los
+cambios de rol anteriores a las RPC, y §9.4 ③ cuenta con ellas.
+
+Con esto se va el último camino desde la aplicación por el que se podía cambiar
+un rol base **sin `rbac.user_role.write` y sin dominancia**: el gate de
+`set_user_role()` era `get_my_role() in ('admin','owner')`, comparación directa
+contra el enum.
+
+---
+
+#### `20260806290000` — el punto C: las 9 funciones internas con `EXECUTE` para `authenticated`
+
+##### El conjunto se derivó por predicado, no se copió el número
+
+Candidatas: funciones de `public`, `prokind = 'f'`, que **no** devuelven
+`trigger`, con `EXECUTE` para `authenticated`, y con efectos (`provolatile = 'v'`)
+o sin operación de usuario detrás. De ahí se descartó todo lo que tuviera un
+llamante legítimo:
+
+1. **Llamante en el frontend** — los 44 puntos de `src/` con `.rpc(`.
+2. **Referencia en una política RLS, una vista, un índice, un `DEFAULT` o un
+   `CHECK`.** Acá está el contraejemplo que obliga a mirar una por una en vez de
+   razonar por analogía: 🔴 **`get_lead_phone()` NO se puede tocar.** Tiene la
+   misma forma que las nueve —ayudante interno, sin gate, sin llamante propio—
+   pero **`leads_safe` es `security_invoker = true`**, así que cuando un asesor
+   consulta la vista esa función se ejecuta **con su propio privilegio**.
+   Revocársela rompe el listado de leads entero, y el barrido no lo vería porque
+   mide `leads`, no `leads_safe`. `20260806290000` §4 tiene el assert que lo
+   impide, y el comentario de la sección `internal_rpc` del smoke lo advierte.
+3. **Funciones de trigger** — `log_*`, `set_updated_at`, `handle_new_user`,
+   `notify_push_webhook`, los `rbac_*_guard`… PostgreSQL rechaza invocarlas
+   directo (_"trigger functions can only be called as triggers"_), así que el
+   `GRANT` no concede nada.
+
+Lo que queda son **exactamente nueve**, el mismo conjunto que anotó
+`20260806240000` — verificado, no heredado. **Ninguna quedó fuera del alcance:
+cero de las nueve tiene llamante autenticado desde el frontend.**
+
+| Función                               | Quién la invoca **de verdad**                                                                         | Con qué privilegio    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------- |
+| `get_owner_id()`                      | `process_ended_auctions`, `reassign_advisor`                                                          | SECDEF de `postgres`  |
+| `seed_default_pipeline(uuid)`         | `seed_pipeline_on_profile` (trigger), `create_lead_opportunity` (trigger), `create_opportunity` (RPC) | SECDEF de `postgres`  |
+| `notify_auction_ended(uuid)`          | `process_ended_auctions`                                                                              | SECDEF de `postgres`  |
+| `notify_vehicle_state_change(…)`      | `change_vehicle_state`                                                                                | SECDEF de `postgres`  |
+| `process_ended_auctions()`            | `cron.job` **auctions-process-ended** (*/5 min)                                                       | `username = postgres` |
+| `notify_auctions_ending_soon()`       | `cron.job` **auctions-ending-soon** (*/10 min)                                                        | `username = postgres` |
+| `notify_customs_tax_due()`            | `cron.job` **logistics-customs-tax-due** (diario)                                                     | `username = postgres` |
+| `notify_shipment_eta_due()`           | `cron.job` **logistics-shipment-eta** (diario)                                                        | `username = postgres` |
+| `notify_stalled_logistics_vehicles()` | `cron.job` **logistics-stalled-vehicles** (diario)                                                    | `username = postgres` |
+
+**Ninguna necesita el `GRANT` del llamante**, y se comprobó una por una en vez de
+por analogía: dentro de una `SECURITY DEFINER`, PostgreSQL comprueba el
+`EXECUTE` de lo que se invoca contra el **dueño**, no contra el rol de sesión;
+los 5 trabajos de cron corren como `postgres`, que es el dueño de las nueve. La
+migración lo verifica en línea: para cada función comprueba (a) que
+`authenticated` y `anon` no la alcanzan, (b) que **cada llamante declarado**
+existe, es `SECURITY DEFINER` y su dueño conserva el `EXECUTE`, (c) que no
+aparece en ninguna política, vista, índice, `DEFAULT` ni `CHECK`, y (d) que el
+trabajo de cron sigue registrado con un `username` que puede ejecutarla.
+
+##### Cuál recibía al actor por parámetro
+
+**Una sola: `seed_default_pipeline(p_owner_id uuid)`.** Es el patrón `p_caller`
+otra vez, y por eso ahí el `EXECUTE` no era un privilegio de más sino
+**falsificación**. El parámetro no se compara con `auth.uid()` en ningún momento
+y el cuerpo hace `insert into pipelines (owner_id, …) values (p_owner_id, …)`
+más las 5 etapas.
+
+**Reproducido antes de cerrarlo**, reponiendo el `GRANT` dentro de una
+transacción revertida: el asesor `…0003` (Miguel Torrez) llamó
+`seed_default_pipeline('…0002')` y quedó creado un embudo **con
+`owner_id` = la admin Laura Quispe**, con sus 5 etapas, sin que ella hiciera
+nada. La función además devuelve el embudo existente si ya lo hay, así que
+tampoco fallaba de forma visible.
+
+Las otras ocho no llevan identidad en la firma. Las dos de fan-out igual
+permitían **fabricar contenido en la bandeja de otro**: en la misma transacción
+revertida, `notify_auction_ended(<vehículo>)` llamada por el mismo asesor generó
+**3 notificaciones** —al dueño, a la admin y al creador— anunciando el final de
+una subasta que no terminó. Las cinco de cron hacen fan-out sobre **toda la
+base** y estaban a un `POST /rest/v1/rpc/` de cualquiera con sesión.
+
+##### Medido después
+
+Las nueve, **por SQL con `set role authenticated`** y **por HTTP contra
+PostgREST con el JWT firmado de un asesor** (sin `service_role`):
+**9/9 → `42501` / `permission denied for function <fn>`**, HTTP **403**. Ni una
+notificación ni un embudo creados.
+
+##### Lo que esta migración NO hace, y por qué
+
+- **No toca `service_role` ni `postgres`.** Igual que `20260806240000`: es la
+  clave de servidor, y `postgres` es quien las invoca de verdad.
+- **No reescribe `seed_default_pipeline()` para tomar `auth.uid()`.** Sus tres
+  llamantes le pasan un `owner_id` que **no siempre es el llamante**
+  (`create_lead_opportunity` le pasa `new.created_by`), así que cambiar la firma
+  sería un cambio de contrato, no un endurecimiento. Sin `EXECUTE`, el único que
+  puede elegir ese parámetro es `postgres`.
+- **No toca `assert_authenticated()` / `assert_not_blocked()`**, que
+  `authenticated` también puede ejecutar. Son guardias **sin efectos**: no
+  escriben nada y lo único que revelan es si uno mismo está bloqueado, que ya se
+  lee de la propia fila de `profiles`. Revocarlas no cierra ninguna superficie.
+- **No toca `get_analytics()`**, que hoy tampoco tiene llamante en `src/`. **No
+  es un ayudante interno**: es una operación de usuario con su propio gate de
+  rol. Que esté sin uso es código muerto, no un agujero, y retirarla es otra
+  sesión con su propio criterio. Queda anotado acá porque el barrido lo destapó.
+
+---
+
+#### `20260806300000` — el punto D: `WITH CHECK` propio en `profiles: owner editar`
+
+##### La enumeración completa, que es lo primero que había que hacer
+
+`profiles` tiene **exactamente 3 políticas de `UPDATE`**, las tres
+**permisivas** y las tres `TO authenticated`. **No hay ninguna restrictiva**, o
+sea que no hay ningún `AND` que rescate nada.
+
+| Política                  | `USING`                     | `WITH CHECK`                                        |
+| ------------------------- | --------------------------- | --------------------------------------------------- |
+| `profiles: admin editar`  | admin ∧ id≠uid ∧ role≠owner | admin ∧ id≠uid ∧ role≠owner                         |
+| `profiles: editar propio` | id=uid                      | id=uid ∧ `role`,`is_blocked`,`is_active` sin cambio |
+| `profiles: owner editar`  | owner                       | **ausente ⇒ PostgreSQL reusa el `USING`**           |
+
+**Combinación efectiva antes de la migración:**
+
+```
+USING      = (admin ∧ id≠uid ∧ role≠owner) ∨ (id=uid) ∨ (owner)
+WITH CHECK = (admin ∧ id≠uid ∧ role≠owner) ∨ (id=uid ∧ nada crítico cambió) ∨ (owner)
+```
+
+Para un owner sobre su **propia** fila, el tercer término vale `true` **sin
+mirar la fila** ⇒ el `OR` da `true` para cualquier escritura, y el candado de
+`profiles: editar propio` no sirve de nada. Es la trampa que ya costó una
+escalada en este proyecto (`20260803140000`): **un `WITH CHECK` sin control de
+fila es un comodín que anula a los demás.** Medido en el baseline anterior:
+`self_write,owner,{is_active=false, is_blocked=true, role=advisor, role=admin}`
+en `allowed`, mientras que para admin y advisor salían en `rls_deny`.
+
+##### El arreglo elegido, y por qué acá sí alcanza con tocar una sola política
+
+```
+WITH CHECK (
+  owner
+  AND ( id <> auth.uid()
+        OR (role, is_blocked, is_active iguales a los actuales) )
+)
+```
+
+El `USING` se conserva palabra por palabra: **qué filas puede tocar un owner no
+cambia**; cambia qué puede dejar escrito en la suya. La forma
+`id <> auth.uid() OR (…)` es deliberada: sobre filas ajenas la política sigue
+siendo la de antes, y el candado se aplica solo donde el sujeto y el objeto son
+la misma persona.
+
+Agregar un `WITH CHECK` a una política permisiva no cierra nada si otra admite
+la misma escritura, así que se verificó término por término: para un owner sobre
+su propia fila, `profiles: admin editar` da `false` (no es admin) y
+`profiles: editar propio` da `false` en cuanto cambia cualquiera de las tres
+columnas. **El único término que decía `true` era el de esta política.** La
+migración no se queda en el razonamiento: su §3 ejecuta los `UPDATE` como el
+owner con `set role authenticated` + `request.jwt.claims` —lo que hace
+PostgREST— dentro de una subtransacción abortada, y su §2 avisa si mañana
+aparece una cuarta política permisiva de `UPDATE`.
+
+##### Qué puede escribirse un owner sobre su propia fila, y qué no
+
+**Sí**: las 19 columnas de perfil que edita `/perfil` (`full_name`,
+`avatar_url`, `handle`, `phone`, `bio`, `address`, las 6 redes, `website`,
+`email`…). No cambia nada para ellas.
+
+**No, y cada una por su propio motivo:**
+
+- **`role`** — _"no podés cambiar tu propio rol"_ es la regla vigente del
+  sistema (§11 P7): la tenía `set_user_role()`, la tiene `rbac_grant_role()`, y
+  `profiles: editar propio` ya la aplica a advisor y admin. **El owner era la
+  única excepción, y no por decisión: por un `WITH CHECK` que falta.** Con dos
+  dueños, además, autodegradarse ya no lo frena el invariante de §9.1.
+- **`is_blocked`** — §9.2.2 (_"no podés bloquearte a vos mismo"_), que
+  `set_user_blocked()` aplica desde siempre; el `PATCH` directo era la vuelta. Y
+  hay algo peor que autobloquearse: **`profiles: owner editar` no mira
+  `is_blocked`**, así que un owner **ya bloqueado se desbloqueaba solo**.
+  Verificado por HTTP: con el dueño bloqueado, `PATCH {"is_blocked": false}`
+  sobre su propia fila ⇒ **403**, y sigue bloqueado.
+- **`is_active`** — es la razón declarada por la que
+  `rbac_permission_admin_count()` **no** la incluye aunque §9.1 la pida
+  (`20260806220001`, diferencia #2, motivo 2): _"un invariante de seguridad no
+  se apoya en una columna que el propio sujeto controla"_. **Ese motivo ya no
+  aplica**, y es lo que deja abierta la opción de darle semántica.
+
+Los satélites `blocked_at`, `blocked_by` y `blocked_reason` **quedan
+escribibles**: sin poder mover `is_blocked` son metadatos de un estado que no se
+puede cambiar. No se agregaron para no ampliar la condición más allá de lo que
+el motivo justifica.
+
+##### Medido por HTTP con JWT firmado
+
+| Operación del owner                                         | Resultado                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------ |
+| `PATCH` propio `{"is_active": false}`                       | **403** — _new row violates row-level security policy_ |
+| `PATCH` propio `{"is_blocked": true}`                       | **403**                                                |
+| `PATCH` propio `{"role": "advisor"}` / `{"role":"admin"}`   | **403**                                                |
+| `PATCH` propio `{"bio": …, "phone": …}`                     | **200** — `/perfil` no se rompe                        |
+| `PATCH` ajeno `{"role": "admin"}`                           | **200** — sobre filas ajenas no cambia nada            |
+| Owner **bloqueado**, `PATCH` propio `{"is_blocked": false}` | **403** — la vía de auto-desbloqueo también se cierra  |
+
+##### 🔴 `is_active` sigue siendo una columna muerta, y eso NO se arregla acá
+
+P10 la midió y sigue vigente: **nadie la escribe** (ninguna función SQL la
+asigna, ningún `.ts` la escribe sobre `profiles`; los 108 usos de `is_active` en
+`src/` son de otras tablas) y **cinco funciones la exigen** (`get_owner_id`,
+`get_analytics` y los fan-outs piden `is_active and not is_blocked`), o sea que
+hoy equivale a `not is_blocked` **por accidente**.
+
+Esta migración la vuelve **consistente** —ya no la escribe nadie, ni siquiera su
+propio dueño— pero sigue siendo **una columna que parece un control de acceso
+sin serlo**. Las dos salidas siguen abiertas y son otra sesión:
+
+- **Retirarla** y dejar `is_blocked` como única bandera. Toca 5 funciones SQL, 2
+  componentes y una migración.
+- **Cablearla**: darle semántica ("dado de baja" vs "bloqueado por sanción"),
+  con UI que la escriba, documentación de la diferencia, y **volver a
+  `rbac_permission_admin_count()` a sumarla** al invariante de §9.1 — que es lo
+  que el comentario de esa función pide desde `20260806220001`.
+
+La condición que faltaba para cualquiera de las dos —cerrar antes el
+`WITH CHECK` de `profiles`— **ya está cumplida**.
+
+---
+
+#### Caminos sin usuario, en verde tras el punto C — 15 comprobaciones
+
+Todo dentro de transacciones revertidas, con `auth.uid()` en `NULL`:
+
+| Camino                                                                | Resultado                                                                                                                                                                          |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Los 5 trabajos de `pg_cron`**, con el comando exacto de `cron.job`  | corren sin excepción, los 5 con `username = postgres`                                                                                                                              |
+| `get_owner_id`, `notify_auction_ended`, `notify_vehicle_state_change` | ídem, sin llamante                                                                                                                                                                 |
+| `notify_duplicate_lead_attempt`, `seed_default_pipeline`              | ídem (la segunda, idempotente: devuelve el embudo existente)                                                                                                                       |
+| **Alta de usuarios** (`INSERT` en `auth.users`)                       | `handle_new_user()` crea el perfil (`advisor`), `seed_pipeline_on_profile()` siembra **1 embudo + 5 etapas**, y el sincronizador RBAC escribe `user_roles` con `is_primary = true` |
+| `block_signup_when_closed()`                                          | frenó el alta con `registration_closed` con el registro cerrado — sigue vivo                                                                                                       |
+| **Triggers** en `UPDATE` reales de `leads`, `vehicles`, `quotes`      | los `log_*` corren sin error                                                                                                                                                       |
+| `INSERT` en `notifications`                                           | `notify_push_webhook` → `net.http_post()` **encola** (0 → 1), y el `ROLLBACK` la borra: **ningún webhook sale a internet**                                                         |
+| `search_leads()` con acentos                                          | `f_unaccent()` y los índices trigram siguen resolviendo                                                                                                                            |
+
+#### Alta de leads con teléfono duplicado — sin regresión
+
+Es lo que más fácil se rompía con el punto C, porque toca fan-outs de
+notificación. Como asesor autenticado (`…0003`, Miguel Torrez), en una
+transacción revertida, sobre el teléfono de un lead del dueño:
+
+- `create_lead()` devuelve **`duplicate_lead`** con su payload completo (el
+  bloque `creator` con id, email, teléfono y nombre del dueño);
+- **el creador original recibe la notificación**: 3 → 4;
+- y el cuerpo nombra a **quien realmente llamó**:
+  _"Miguel Torrez intentó registrar un lead con el teléfono de «Marco Antonio
+  Vega», que ya está a tu nombre."_
+- **0 leads creados de más**.
+
+#### Retención sin regresión — la prueba de la sesión 13, otra vez en verde
+
+Por HTTP, con un asesor que además tiene el rol aditivo "Asesor de logística"
+(`logistics.document.write`, `logistics.expense.write`), creado y otorgado con
+las RPC. Los pasos ② y ③ pasan ahora por la dominancia nueva:
+
+| Paso                     | Permisos resultantes                                        | Roles primarios | `profiles.role` |
+| ------------------------ | ----------------------------------------------------------- | --------------- | --------------- |
+| advisor + aditivo        | `document.write, expense.write` (solo las 2 del aditivo)    | 1               | `advisor` ✓     |
+| → ascendido a **admin**  | las 8 de admin (que ya contienen a las 2 del aditivo)       | 1               | `admin` ✓       |
+| → devuelto a **advisor** | `document.write, expense.write` — **cero residuo de admin** | 1               | `advisor` ✓     |
+
+#### Diferencias entre lo que afirmaban los informes anteriores y lo que se encontró
+
+| #   | Lo que decía                                                                            | Lo que se midió                                                                                                                                                                                                                       |
+| --- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | La sesión de la UI: el hueco de `rbac_grant_role()` "hoy lo tapa el invariante de §9.1" | **Confirmado, y el matiz importa**: lo tapa porque hay **un solo dueño**, no porque el invariante lo contemple. Con dos, la operación devuelve **204**. Es un efecto colateral del tamaño de la población, no un candado.             |
+| 2   | §4.5: "Asignar rol `R` a alguien ⟺ `R ⊑ yo`"                                            | **Incompleto.** La formulación supone —sin decirlo— que asignar solo **suma**. Con un rol primario único, asignar también **resta**, y ahí hace falta la mitad "antes". `set_user_role()` sí cubría las dos direcciones.              |
+| 3   | La sesión 16: "hay otras **nueve** funciones internas"                                  | **Correcto**, verificado por predicado y no heredado. Pero el número solo se sostiene con el filtro completo: sin descartar las funciones de trigger y las referenciadas por políticas/vistas, el barrido devuelve **76** candidatas. |
+| 4   | (no se menciona en ningún informe)                                                      | **`get_lead_phone()` tiene la misma forma que las nueve y no se puede tocar**: `leads_safe` es `security_invoker`. Es el contraejemplo que vuelve obligatoria la verificación una por una, y ahora tiene un assert propio.            |
+| 5   | (no se menciona)                                                                        | **`seed_default_pipeline()` era falsificable igual que `notify_duplicate_lead_attempt()`.** La sesión 16 la clasificó como "ayudante de alta de perfil" sin notar que recibe al dueño por parámetro.                                  |
+| 6   | La sesión 13: `profiles: owner editar` deja al owner escribirse `is_active`             | **Confirmado, y era más ancho que eso**: también `role`, `is_blocked`, y —lo que ningún informe anotó— **un owner ya bloqueado podía desbloquearse solo**, porque esa política no mira `is_blocked`.                                  |
+| 7   | (no se menciona)                                                                        | **`profiles: admin editar` no tiene el hueco del punto A y es más estricta que la RPC**: lleva el candado en el `USING` y en el `WITH CHECK`. El camino por RLS estaba mejor cubierto que el camino por RPC.                          |
+| 8   | (no se menciona)                                                                        | **`get_analytics()` no tiene ningún llamante en `src/`.** No entra en el alcance del punto C —tiene gate propio y es una operación de usuario— pero es código muerto que conviene decidir.                                            |
+
+#### Qué queda abierto
+
+- **`is_active`**: retirarla o cablearla (ver arriba). La condición previa ya
+  está cumplida.
+- **`docs/rbac/rescue.sql` (§9.4 ①) sigue sin existir.**
+- **`rbac.role.read` sigue sin punto de enforcement**: las cuatro políticas de
+  `SELECT` del RBAC son `USING (true)` para `authenticated`. Restringirlas mueve
+  filas del baseline y es decisión de las Fases 4–7, diferidas.
+- **`set_user_blocked()` sigue con el gate escrito contra el enum**
+  (`get_my_role() in ('admin','owner')` + "un admin no puede bloquear al
+  dueño"). Es correcto hoy; migrarlo a dominancia es Fase 5.
+- **Las 9 funciones del punto C siguen apareciendo en `database.generated.ts`**
+  aunque `authenticated` no pueda ejecutarlas: `supabase gen types` enumera
+  `pg_proc`, no los ACL. Es cosmético; llamarlas desde el cliente da `42501`.
+- **El `README.md` raíz sigue diciendo _"roles y bloqueo vía `set_user_role` /
+  `set_user_blocked`"_.** Es documentación y quedó fuera del alcance declarado
+  de esta sesión; hay que corregirlo.
+
 ### 2026-08-03 · `supabase db reset` — re-semilla
 
 **130 líneas**, ninguna de permisos. La base local había acumulado datos de uso
@@ -2198,12 +2679,16 @@ que le da al `WITH CHECK` de `admin editar` las mismas tres condiciones de su
   `get_my_role() = 'admin'` a `has_permission('…')` hay que hacerlo **en el
   `USING` y en el `WITH CHECK`**. Dejar el `WITH CHECK` sin control reabre el
   agujero exactamente igual.
-- **§9.1** define el invariante anti-bloqueo sobre `is_active` e `is_blocked`.
-  Para `advisor` y `admin` ya no son auto-escribibles. **Para `owner` sí lo
-  siguen siendo**, porque `profiles: owner editar` no declara `WITH CHECK` y
-  Postgres reusa su `USING` (`get_my_role() = 'owner'`). Un owner puede
-  desactivarse o degradarse a sí mismo. No es escalada —ya está arriba de
-  todo— pero es la vía de auto-bloqueo que §9.1 tiene que contemplar.
+- ~~**§9.1** define el invariante anti-bloqueo sobre `is_active` e
+  `is_blocked`. Para `advisor` y `admin` ya no son auto-escribibles. **Para
+  `owner` sí lo siguen siendo**, porque `profiles: owner editar` no declara
+  `WITH CHECK` y Postgres reusa su `USING` (`get_my_role() = 'owner'`). Un owner
+  puede desactivarse o degradarse a sí mismo.~~ ✅ **CERRADO por
+  `20260806300000`**, que le da a esa política un `WITH CHECK` propio: sobre su
+  **propia** fila un owner ya no escribe `role`, `is_blocked` ni `is_active`;
+  sobre las ajenas no cambia nada. Cerró además una vía que ninguna medición
+  anterior había anotado: **un owner ya bloqueado se desbloqueaba solo**, porque
+  esa política no mira `is_blocked`.
 - **La lección general**: en cualquier tabla con 2+ políticas permisivas de
   `UPDATE`, un `WITH CHECK` sin control de rol es un comodín que anula a los
   demás. Vale la pena auditarlo tabla por tabla cuando la Fase 5 las toque.
@@ -2332,9 +2817,17 @@ la pone en `false`, ese predicado **se cumple por accidente** — hoy es
 equivalente a `not is_blocked`.
 
 **El matiz que cambia el análisis** (no estaba en la pregunta): _nadie la escribe
-desde la aplicación_, pero **cualquier usuario puede escribírsela a sí mismo por
+desde la aplicación_, pero **cualquier usuario podía escribírsela a sí mismo por
 PostgREST**, por el agujero del `WITH CHECK` descrito arriba. Medido:
 `self_write,<cualquier actor>,profiles.is_active=false,update_self,allowed`.
+
+> ✅ **Ya no.** `20260803140000` lo cerró para advisor y admin, y
+> `20260806300000` para el owner, que era el último. Hoy las 4 filas de
+> `self_write` del owner (`is_active`, `is_blocked`, `role=advisor`,
+> `role=admin`) salen en `rls_deny`. **La columna sigue muerta igual**: nadie la
+> escribe, y las 5 funciones que la exigen siguen cumpliéndose por accidente.
+> Lo que cambió es que ahora la decisión de retirarla o cablearla se puede tomar
+> sin arrastrar el agujero.
 
 Consecuencia concreta: alguien que se ponga `is_active = false` desaparece de
 `get_owner_id()`, del selector de asesores de `get_analytics()` y de los 9

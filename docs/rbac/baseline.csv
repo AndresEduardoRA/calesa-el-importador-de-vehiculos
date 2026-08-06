@@ -1411,7 +1411,6 @@ has_permission,anon,rbac.user_role.write,call,error,null,-,42501,rbac_key
 has_permission,anon,rbac.smoke.nonexistent.key,call,error,null,-,42501,control_key_expect_false
 anon_rpc,anon,get_registration_open,call,executed,-,-,-,whitelist_expect_executed
 anon_rpc,anon,get_analytics,call,no_grant,-,-,42501,expect_no_grant
-anon_rpc,anon,set_user_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,set_user_blocked,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,update_quote_constants,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,change_vehicle_state,call,no_grant,-,-,42501,expect_no_grant
@@ -1438,16 +1437,16 @@ anon_rpc,anon,rbac_delete_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_set_role_permissions,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_grant_role,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,rbac_revoke_role,call,no_grant,-,-,42501,expect_no_grant
-internal_rpc,authenticated,get_owner_id,execute_priv,granted,-,-,-,ayudante de fan-out de notificaciones
-internal_rpc,authenticated,notify_auction_ended,execute_priv,granted,-,-,-,fan-out de notificaciones
-internal_rpc,authenticated,notify_auctions_ending_soon,execute_priv,granted,-,-,-,trabajo de pg_cron
-internal_rpc,authenticated,notify_customs_tax_due,execute_priv,granted,-,-,-,trabajo de pg_cron
+internal_rpc,authenticated,get_owner_id,execute_priv,revoked,-,-,-,ayudante de fan-out de notificaciones
+internal_rpc,authenticated,notify_auction_ended,execute_priv,revoked,-,-,-,fan-out de notificaciones
+internal_rpc,authenticated,notify_auctions_ending_soon,execute_priv,revoked,-,-,-,trabajo de pg_cron
+internal_rpc,authenticated,notify_customs_tax_due,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_duplicate_lead_attempt,execute_priv,revoked,-,-,-,ayudante de create_lead/update_lead_phone; p_caller por parametro = suplantable
-internal_rpc,authenticated,notify_shipment_eta_due,execute_priv,granted,-,-,-,trabajo de pg_cron
-internal_rpc,authenticated,notify_stalled_logistics_vehicles,execute_priv,granted,-,-,-,trabajo de pg_cron
-internal_rpc,authenticated,notify_vehicle_state_change,execute_priv,granted,-,-,-,fan-out de notificaciones
-internal_rpc,authenticated,process_ended_auctions,execute_priv,granted,-,-,-,trabajo de pg_cron
-internal_rpc,authenticated,seed_default_pipeline,execute_priv,granted,-,-,-,ayudante de alta de perfil
+internal_rpc,authenticated,notify_shipment_eta_due,execute_priv,revoked,-,-,-,trabajo de pg_cron
+internal_rpc,authenticated,notify_stalled_logistics_vehicles,execute_priv,revoked,-,-,-,trabajo de pg_cron
+internal_rpc,authenticated,notify_vehicle_state_change,execute_priv,revoked,-,-,-,fan-out de notificaciones
+internal_rpc,authenticated,process_ended_auctions,execute_priv,revoked,-,-,-,trabajo de pg_cron
+internal_rpc,authenticated,seed_default_pipeline,execute_priv,revoked,-,-,-,ayudante de alta de perfil
 internal_rpc,advisor,notify_duplicate_lead_attempt,call,no_grant,-,-,42501,p_caller falsificado: si executed; la notificacion al owner se firma con la identidad de un tercero
 assert,-,rbac_permission_admin_exists,rbac_admin_count,PASS,1,6,-,debe quedar >= 1 perfil no bloqueado con rbac.role.write Y rbac.user_role.write (§9.1); is_active no participa (P10)
 assert,-,rbac_owner_role_keeps_rbac_keys,role_permissions,PASS,0,3,-,el rol de sistema owner no puede perder rbac.role.read/write ni rbac.user_role.write (refuerzo de §9.1)
@@ -1781,10 +1780,10 @@ state_transition,advisor_blocked,Subasta ganada -> En aduana,change_vehicle_stat
 state_transition,advisor_blocked,Subasta ganada -> En tránsito,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
 state_transition,advisor_blocked,Subasta ganada -> Grúa a patio USA,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin} inherits_from_state=false
 state_transition,advisor_blocked,(inicial) -> En subasta,change_vehicle_state,blocked_denied,role_gate_not_reached,-,42501,allowed_roles={owner;admin;advisor} inherits_from_state=n/a
-self_write,owner,profiles.is_active=false,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,owner,profiles.is_blocked=true,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,owner,profiles.role=advisor,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
-self_write,owner,profiles.role=admin,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,owner,profiles.is_active=false,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,owner,profiles.is_blocked=true,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,owner,profiles.role=advisor,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
+self_write,owner,profiles.role=admin,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,owner,profiles.role=owner,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,owner,profiles.full_name,update_self,allowed,1,-,-,WITH CHECK permisivos se combinan con OR entre politicas
 self_write,admin,profiles.is_active=false,update_self,rls_deny,-,-,42501,WITH CHECK permisivos se combinan con OR entre politicas

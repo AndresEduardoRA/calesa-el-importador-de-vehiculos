@@ -4508,13 +4508,6 @@ export type Database = {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
       }
-      set_user_role: {
-        Args: {
-          p_role: Database['public']['Enums']['user_role']
-          p_user_id: string
-        }
-        Returns: undefined
-      }
       share_lead: {
         Args: { p_advisor_id: string; p_lead_id: string }
         Returns: undefined

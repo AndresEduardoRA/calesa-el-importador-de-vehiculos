@@ -429,7 +429,8 @@ $storage$;
 --     (las fugas de §2.3). Antes de la Fase 2 daba false para todos.
 --   · rbac.role.read / rbac.role.write → solo owner (§4.7).
 --   · rbac.user_role.write → owner y admin (§11 P6): es la capacidad que
---     hoy tiene set_user_role() para un admin sobre un no-owner.
+--     tenia set_user_role() para un admin sobre un no-owner. Esa RPC se
+--     retiro en 20260806280000 y esta clave es lo unico que la reemplaza.
 --
 -- Clave de control, que nunca debe existir:
 --   · rbac.smoke.nonexistent.key → false para todos. Si da true, el
@@ -560,31 +561,34 @@ begin
     select * from (values
       ( 1,'get_registration_open',       'select public.get_registration_open()',                                                              'whitelist_expect_executed'),
       ( 2,'get_analytics',               'select public.get_analytics()',                                                                      'expect_no_grant'),
-      ( 3,'set_user_role',               format('select public.set_user_role(%L::uuid, %L::public.user_role)', v_adv, 'owner'),                'expect_no_grant'),
-      ( 4,'set_user_blocked',            format('select public.set_user_blocked(%L::uuid, true, %L)', v_own, 'smoke'),                         'expect_no_grant'),
-      ( 5,'update_quote_constants',      'select public.update_quote_constants(''{"quote_exchange_mode":"blue"}''::jsonb)',                    'expect_no_grant'),
-      ( 6,'change_vehicle_state',        format('select public.change_vehicle_state(%L::uuid, %L::uuid, %L)', v_vehicle, v_state, 'smoke'),    'expect_no_grant'),
-      ( 7,'delete_quote',                format('select public.delete_quote(%L::uuid)', v_quote),                                              'expect_no_grant'),
-      ( 8,'set_quote_status',            format('select public.set_quote_status(%L::uuid, %L)', v_quote, 'sent'),                              'expect_no_grant'),
-      ( 9,'share_lead',                  format('select public.share_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                                'expect_no_grant'),
-      (10,'unshare_lead',                format('select public.unshare_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                              'expect_no_grant'),
-      (11,'reassign_advisor',            format('select public.reassign_advisor(%L::uuid, %L::uuid)', v_adv, v_own),                           'expect_no_grant'),
-      (12,'link_vehicle_to_lead',        format('select public.link_vehicle_to_lead(%L::uuid, %L::uuid, null)', v_vehicle, v_lead),            'expect_no_grant'),
-      (13,'unlink_vehicle_from_lead',    format('select public.unlink_vehicle_from_lead(%L::uuid, null)', v_vehicle),                          'expect_no_grant'),
-      (14,'mark_all_notifications_read', 'select public.mark_all_notifications_read()',                                                        'expect_no_grant'),
-      (15,'get_lead_phones',             format('select public.get_lead_phones(%L::uuid)::text', v_lead),                                      'expect_no_grant'),
-      (16,'get_my_role',                 'select public.get_my_role()::text',                                                                  'expect_no_grant'),
-      (17,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant'),
+      -- La sonda de set_user_role() se eliminó con la propia funcion en
+      -- 20260806280000, y las 26 siguientes se renumeraron (4→3 … 29→28). El
+      -- renumerado NO altera el orden ni la salida: `ord` solo ordena el bucle
+      -- y no se emite al CSV, asi que el diff es de UNA linea y no de veintisiete.
+      ( 3,'set_user_blocked',            format('select public.set_user_blocked(%L::uuid, true, %L)', v_own, 'smoke'),                         'expect_no_grant'),
+      ( 4,'update_quote_constants',      'select public.update_quote_constants(''{"quote_exchange_mode":"blue"}''::jsonb)',                    'expect_no_grant'),
+      ( 5,'change_vehicle_state',        format('select public.change_vehicle_state(%L::uuid, %L::uuid, %L)', v_vehicle, v_state, 'smoke'),    'expect_no_grant'),
+      ( 6,'delete_quote',                format('select public.delete_quote(%L::uuid)', v_quote),                                              'expect_no_grant'),
+      ( 7,'set_quote_status',            format('select public.set_quote_status(%L::uuid, %L)', v_quote, 'sent'),                              'expect_no_grant'),
+      ( 8,'share_lead',                  format('select public.share_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                                'expect_no_grant'),
+      ( 9,'unshare_lead',                format('select public.unshare_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                              'expect_no_grant'),
+      (10,'reassign_advisor',            format('select public.reassign_advisor(%L::uuid, %L::uuid)', v_adv, v_own),                           'expect_no_grant'),
+      (11,'link_vehicle_to_lead',        format('select public.link_vehicle_to_lead(%L::uuid, %L::uuid, null)', v_vehicle, v_lead),            'expect_no_grant'),
+      (12,'unlink_vehicle_from_lead',    format('select public.unlink_vehicle_from_lead(%L::uuid, null)', v_vehicle),                          'expect_no_grant'),
+      (13,'mark_all_notifications_read', 'select public.mark_all_notifications_read()',                                                        'expect_no_grant'),
+      (14,'get_lead_phones',             format('select public.get_lead_phones(%L::uuid)::text', v_lead),                                      'expect_no_grant'),
+      (15,'get_my_role',                 'select public.get_my_role()::text',                                                                  'expect_no_grant'),
+      (16,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant'),
       -- Funciones nuevas/modificadas por la Fase 2 (20260804200000). Se miden
       -- acá para que el REVOKE a anon Y a PUBLIC quede en el baseline: es la
       -- lección de 20260803180000, donde revocar solo a anon no cerró nada.
-      (18,'my_permissions',              'select public.my_permissions()::text',                                                               'expect_no_grant'),
-      (19,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant'),
+      (17,'my_permissions',              'select public.my_permissions()::text',                                                               'expect_no_grant'),
+      (18,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant'),
       -- Funciones nuevas de la Fase 3 (20260805210000). Misma razón que las
       -- dos de arriba: el REVOKE hay que hacerlo a anon Y a PUBLIC, y sin
       -- sonda nadie notaría el día que una función nueva nazca sin él.
-      (20,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
-      (21,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant'),
+      (19,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
+      (20,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant'),
       -- Las 8 funciones ejecutables que agrega 20260806220001: las 6 RPC de
       -- escritura del RBAC (§4.5) y los 2 helpers de lectura que consume la
       -- UI. Son LA puerta de escritura del sistema de permisos: si alguna
@@ -597,14 +601,14 @@ begin
       -- entrar. Si alguna saliera `denied`, el REVOKE no cerró y lo que la está
       -- frenando es assert_authenticated() por dentro — más débil, porque
       -- depende del cuerpo de cada función en vez del ACL.
-      (22,'rbac_role_is_dominated_by_me',format('select public.rbac_role_is_dominated_by_me(%L::uuid)::text', v_role),                          'expect_no_grant'),
-      (23,'rbac_permission_admin_count', 'select public.rbac_permission_admin_count()::text',                                                  'expect_no_grant'),
-      (24,'rbac_create_role',            'select public.rbac_create_role(''anon_probe'', ''Sonda anon'')::text',                               'expect_no_grant'),
-      (25,'rbac_update_role',            format('select public.rbac_update_role(%L::uuid, ''Renombrado por anon'')::text', v_role),            'expect_no_grant'),
-      (26,'rbac_delete_role',            format('select public.rbac_delete_role(%L::uuid)::text', v_role),                                     'expect_no_grant'),
-      (27,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
-      (28,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
-      (29,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant')
+      (21,'rbac_role_is_dominated_by_me',format('select public.rbac_role_is_dominated_by_me(%L::uuid)::text', v_role),                          'expect_no_grant'),
+      (22,'rbac_permission_admin_count', 'select public.rbac_permission_admin_count()::text',                                                  'expect_no_grant'),
+      (23,'rbac_create_role',            'select public.rbac_create_role(''anon_probe'', ''Sonda anon'')::text',                               'expect_no_grant'),
+      (24,'rbac_update_role',            format('select public.rbac_update_role(%L::uuid, ''Renombrado por anon'')::text', v_role),            'expect_no_grant'),
+      (25,'rbac_delete_role',            format('select public.rbac_delete_role(%L::uuid)::text', v_role),                                     'expect_no_grant'),
+      (26,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
+      (27,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
+      (28,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -666,12 +670,22 @@ $anonrpc$;
 --                    son trabajos de cron que hacen fan-out sobre toda la
 --                    base y una recorre subastas vencidas.
 --
--- 20260806240000 revoca la de notify_duplicate_lead_attempt(), que
+-- 20260806240000 revoco la de notify_duplicate_lead_attempt(), que
 -- ademas de no tener gate recibe el llamante por parametro (`p_caller`)
 -- y por lo tanto permite firmar la notificacion con la identidad de un
--- tercero. Las otras nueve quedan en `granted` A PROPOSITO: son deuda
--- conocida, fuera del alcance de esa migracion, y esta seccion existe
--- para que figuren en el baseline en vez de solo en un comentario.
+-- tercero. Las otras nueve quedaron en `granted` a proposito, como deuda
+-- medida, y 20260806290000 las cerro: hoy las DIEZ estan en `revoked`.
+--
+-- La seccion se queda igual y esa es su funcion ahora: es la alarma. Un
+-- `granted` nuevo acá significa que alguien repuso un GRANT, o que nacio
+-- una funcion interna con el default de PostgreSQL.
+--
+-- ⚠ NO agregar a esta lista get_lead_phone(): tiene la misma forma —sin
+-- gate, sin llamante propio— pero la vista leads_safe es
+-- security_invoker y la ejecuta CON EL PRIVILEGIO DE QUIEN CONSULTA.
+-- Revocarsela a `authenticated` rompe el listado de leads entero, y esta
+-- seccion no lo veria porque el barrido mide `leads`, no `leads_safe`.
+-- La migracion 20260806290000 §4 tiene el assert que lo impide.
 -- ---------------------------------------------------------------------
 do $intrpc$
 declare
