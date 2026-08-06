@@ -26,7 +26,10 @@ aparezca un caso de negocio que las pida.
 > logística no se tocaron; y el frontend resuelve permisos por una sola puerta
 > (`getEffectivePermissions()`), alimentada por `my_effective_permissions()`,
 > que hace la intersección con la perspectiva **en SQL**. `ROLE_GATE` y el
-> retículo `ALLOWED` se borraron. **Sigue la UI de administración de RBAC.**
+> retículo `ALLOWED` se borraron. **La UI de administración (§8) también está
+> hecha** (sin migración: `/configuracion/roles` + la asignación en `usuarios`),
+> y destapó un arreglo en la resolución de permisos que era invisible sin roles
+> aditivos — ver [la entrada de la UI](#2026-08-06--la-ui-de-administración-8--sin-migración).
 > Sumar capacidades a alguien ya no requiere una migración: se crea un rol
 > aditivo con `rbac_create_role()`, se le asignan claves con
 > `rbac_set_role_permissions()` y se le da a la persona con `rbac_grant_role()`.
@@ -1686,6 +1689,121 @@ cuatro `NOTICE` en verde y el smoke sigue idéntico al baseline (idempotencia).
 - **Los cuatro helpers internos aparecen en `database.generated.ts`** aunque
   `authenticated` no pueda ejecutarlos: `supabase gen types` enumera `pg_proc`,
   no los ACL. Es cosmético; llamarlos desde el cliente da `42501`.
+
+### 2026-08-06 · La UI de administración (§8) — **sin migración**
+
+Cierra el alcance: Fases 0 → 3 + la UI. **No toca SQL**: consume las seis RPC y
+los dos helpers de lectura tal como quedaron. El baseline no se mide ni se
+regenera porque no hay nada que pueda haberse movido.
+
+#### Dónde quedó cada pantalla, y por qué
+
+| Pantalla                       | Dónde                                                       | Criterio                                                                                                                               |
+| ------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| CRUD de roles + matriz         | `configuracion`, con **ruta propia** `/configuracion/roles` | El objeto es global (§8.1), pero no entra en el modal: ver abajo.                                                                      |
+| Asignación de roles a personas | `usuarios` (`UserRolesEditor` dentro de `UserRow`)          | La membresía es un atributo del usuario (§8.1).                                                                                        |
+| Selector de perspectiva        | `components/layout` — **sin cambios de forma**              | Ya consumía `my_role_context()`. Ver "el arreglo" abajo.                                                                               |
+| CRUD de permisos               | **no existe, y se explica en pantalla**                     | §4.6: un permiso es un punto de enforcement escrito en una política; crear la clave desde una pantalla no haría que nadie la consulte. |
+
+**Por qué la matriz NO va dentro del `Modal size="full"`** (§8.1 la ubica en
+`configuracion`, y ahí quedó, pero esa feature hoy se monta entera dentro de un
+modal del dashboard de admin): la matriz es un editor con **cambios sin
+guardar**, con modales propios (alta, edición, confirmaciones de dos pasos) y
+una lista que se navega. Dentro del modal eso significa anidar modales sobre un
+contenedor que se cierra con Escape o con un clic en el backdrop —llevándose los
+cambios pendientes—, sin URL a la que volver y **sin un punto donde negar el
+acceso antes de renderizar**. Con ruta propia, la página niega el acceso con
+`getEffectivePermissions()` antes de dibujar nada. `ConfiguracionPanel` enlaza a
+la ruta cuando el usuario tiene `rbac.role.read`, así que la ubicación
+conceptual de §8.1 se conserva.
+
+#### 🔴 El arreglo que la UI destapó: "sin simular" ≠ "simular mi propio rol"
+
+**Sin esto, el objetivo del proyecto no funciona.** `getPerspective()` devolvía
+el rol base cuando no había cookie, y `getEffectivePermissions()` lo pasaba
+**siempre** como perspectiva. O sea que todo el mundo corría permanentemente con
+
+    permisos(yo) ∩ permisos(mi rol base)
+
+Con los tres roles del seed eso es inocuo —los permisos de una persona SON los
+de su rol base, y `X ∩ X = X`—, y por eso la Fase 3 lo midió idéntico al
+baseline. Deja de serlo con el **primer rol aditivo**, que es exactamente lo que
+esta UI existe para crear: un asesor con "Asesor de logística" tiene las claves
+de logística y su rol base `advisor` no tiene **ninguna**, así que la
+intersección devolvía el **conjunto vacío**. Los permisos recién otorgados no
+aparecían, sin ninguna señal de por qué.
+
+El arreglo es el "Sin simular" de §8.2 ④, y es **solo TypeScript**:
+`Perspective` gana `simulating: boolean` (hay cookie válida **y** apunta a un
+rol distinto del propio), y `getEffectivePermissions()` manda
+`p_perspective_role = NULL` cuando es `false` — que es el caso que
+`my_effective_permissions()` ya contemplaba y que nadie estaba usando. Ninguna
+fila del baseline depende de qué argumento manda el frontend.
+
+**El selector de perspectiva en sí no necesitó cambios**: ya se alimenta de
+`my_role_context().is_selectable`, así que los roles creados desde la UI
+aparecen solos para quien los domina, y los que no se dominan no aparecen. Un
+asesor con un rol aditivo pasa a ver el selector (antes tenía una sola opción):
+puede alternar entre su rol base —sin simular, permisos completos— y el rol
+aditivo, que **restringe** a las claves de ese rol. La simulación sigue sin
+poder ampliar nada.
+
+#### 🔴 Reportado, NO tocado: `rbac_grant_role()` no mira el rol actual del destinatario
+
+`set_user_role()` tiene un candado explícito —_"Un admin no puede asignar ni
+quitar el rol owner"_— que cubre **las dos direcciones**. `rbac_grant_role()`
+exige dominancia sobre el rol que se **otorga**, pero no sobre el que la persona
+**tiene puesto**, así que otorgarle "Asesor" a un dueño pasa la dominancia (un
+admin domina `advisor`) y lo degrada. Hoy el daño está acotado por el invariante
+de §9.1 —con un solo dueño, la transacción se aborta—, pero con dos dueños no
+hay nada que lo frene.
+
+La UI **no ofrece** esa operación (el selector de rol base se deshabilita con el
+motivo cuando no se domina el rol actual de la persona), pero eso es fricción,
+no candado: quien llame la RPC directamente pasa igual. **El arreglo va en la
+base**, en una sesión con su corrida de smoke: una línea más en
+`rbac_grant_role()`, `rbac_assert_dominates_keys(claves(rol actual), 'cambiarle
+el rol base a …')`, antes del `update` de `profiles.role`.
+
+#### Lo que la UI anticipa, y lo que decide la base
+
+Ninguna regla se reimplementa para decidir: se reimplementa para **explicar
+antes**, con el control deshabilitado y el motivo a la vista (patrón
+`disabledReason` de `XCell`). La base vuelve a evaluarlo todo.
+
+| Regla                                                  | Decide                               | La UI muestra                                                                           |
+| ------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------- |
+| Dominancia (§4.5)                                      | las 6 RPC, contra `my_permissions()` | fila "Solo lectura", toggles y botones cerrados con el motivo                           |
+| No otorgar lo que no se tiene                          | ídem, antes **y** después            | toggle deshabilitado                                                                    |
+| Roles de sistema: no se borran, `key` inmutable (§4.3) | `rbac_roles_guard()` + las RPC       | botón "Borrar" cerrado con la causa (los fan-outs); `key` de solo lectura               |
+| `owner` conserva las 3 claves `rbac.*` (§9.1)          | CONSTRAINT TRIGGER diferido          | esos 3 toggles fijos                                                                    |
+| Nadie deja al sistema sin administrador (§9.1)         | ídem, al COMMIT                      | aviso permanente con `rbac_permission_admin_count()` + confirmación de dos pasos (§9.3) |
+| Catálogo fijo por código (§4.6)                        | no hay RPC de alta                   | nota explicando que la ausencia del botón es una decisión                               |
+
+Además, cada permiso muestra su `enforced_at` en un `<details>`: es lo que
+permite ver que `rbac.role.read` todavía no gobierna nada.
+
+#### Decisiones donde había más de una opción razonable
+
+1. **La dominancia de la matriz se compara contra `getEffectivePermissions()`,
+   no contra `my_permissions()`.** La base compara contra los permisos reales,
+   así que la UI puede quedar **más restrictiva** que el servidor, nunca menos.
+   Se eligió así para no abrirle una excepción a la regla de ESLint de la Fase 3
+   (una sola puerta de permisos). Hoy la diferencia es vacía en esa pantalla: se
+   necesita `rbac.role.read` para verla, solo el rol `owner` la otorga, y un
+   dueño que no simula tiene efectivos = reales.
+2. **El color de los roles de sistema queda deshabilitado**, aunque §4.3
+   permita cambiarlo. `RoleBadge` resuelve esos tres por tokens CSS con variante
+   clara y oscura e **ignora** `roles.color`: ofrecer el control sería un
+   control que no hace nada. Se muestra el motivo en su lugar.
+3. **`setUserRole()` (la action de `set_user_role`) se eliminó** en favor de
+   `grantRole()`. Un solo camino, gate por clave y auditoría del RBAC. La RPC
+   sigue existiendo en la base. El costo es el candado de la nota anterior, que
+   por eso se reporta.
+4. **Item de nav propio** (`Administración → Roles y permisos`), filtrado por
+   `permission` y no por `roles`. Sin él, el dueño —el único que hoy ve la
+   pantalla— no tendría entrada: `ConfiguracionPanel` solo se monta en el
+   dashboard de **admin**.
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 

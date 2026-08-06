@@ -39,11 +39,26 @@ import type { PermissionKey } from '@/types/database'
 export const getEffectivePermissions = cache(
   async (): Promise<ReadonlySet<PermissionKey>> => {
     const supabase = await createClient()
-    const { role } = await getPerspective()
+    const { role, simulating } = await getPerspective()
 
-    const { data } = await supabase.rpc('my_effective_permissions', {
-      p_perspective_role: role,
-    })
+    // 🔴 "Sin simular" se pasa como NULL, no como el rol base.
+    //
+    // Hasta acá se mandaba siempre `role`, que sin cookie es el rol base. Con
+    // los tres roles del seed daba igual —los permisos de una persona SON los
+    // de su rol base, y `X ∩ X = X`—, pero deja de dar igual con el primer rol
+    // aditivo, que es justo lo que la UI de RBAC permite crear: un asesor con
+    // "Asesor de logística" tiene las claves de logística y su rol base
+    // `advisor` no tiene ninguna, así que la intersección le devolvía **el
+    // conjunto vacío**. Los permisos que se le acababan de otorgar
+    // desaparecían de la UI sin ninguna señal de por qué.
+    //
+    // `my_effective_permissions(NULL)` devuelve `my_permissions()` tal cual, y
+    // es exactamente lo que §8.2 ④ del diseño llama "Sin simular".
+    const args: { p_perspective_role?: string } = simulating
+      ? { p_perspective_role: role }
+      : {}
+
+    const { data } = await supabase.rpc('my_effective_permissions', args)
 
     // `data` es null si la RPC falló (sin sesión, error de red). Un conjunto
     // vacío es la degradación correcta: la UI se ve sin permisos, nunca de más.

@@ -3,9 +3,19 @@
 ## Propósito
 
 Panel de ajustes globales del sistema: flujo de estados de vehículo, apertura
-de registros, links de ayuda globales, y un mapa de puertos de destino. No es
-una página independiente: se monta entera dentro de `dashboard` (vista de
-admin), detrás de un modal.
+de registros, links de ayuda globales, y un mapa de puertos de destino. Se
+monta entero dentro de `dashboard` (vista de admin), detrás de un modal.
+
+**Excepción: roles y permisos tiene ruta propia** (`/configuracion/roles`).
+Es el CRUD de roles + la matriz rol × permiso del RBAC. Vive en esta feature
+porque un rol es un objeto global del sistema —el mismo criterio que estados,
+fiscal o puertos— pero **no** dentro del modal: la matriz es un editor con
+cambios pendientes, modales propios (alta, edición, confirmaciones) y una
+lista que se navega. Meterla en el `Modal size="full"` significaba anidar
+modales sobre un contenedor que se cierra con Escape o con un clic en el
+backdrop —llevándose los cambios sin guardar—, sin URL a la que volver y sin
+un punto donde negar el acceso antes de renderizar. `ConfiguracionPanel`
+enlaza a la ruta cuando el usuario tiene `rbac.role.read`.
 
 **La configuración del cotizador no vive aquí.** Las constantes de
 `app_settings` (impuestos, costos, tipo de cambio) y las tablas de ayuda
@@ -20,11 +30,15 @@ consumidor es `cotizaciones`.
 configuracion/
 ├── types.ts                        # payloads de las ayudas (Tax*/Transport*Input) — consumidos por cotizaciones
 ├── lib/
-│   └── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
+│   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
+│   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
+│   └── roles-ui.ts                 # moduleLabel + roleKeyFromName
 ├── queries/
-│   └── configuracion-panel.ts      # getConfiguracionPanelData (server-only, 4 queries en paralelo)
+│   ├── configuracion-panel.ts      # getConfiguracionPanelData (server-only, 4 queries en paralelo)
+│   └── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
+│   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
 │   ├── settings-actions.ts         # updateQuoteSetting, updateDollarRates, updateRegistrationOpen (app_settings)
 │   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -34,6 +48,12 @@ configuracion/
 └── components/
     ├── ports-map.tsx                # PortsMap: mapa interactivo + CRUD de puertos (un solo widget cohesivo)
     ├── configuracion-panel.tsx      # ConfiguracionPanel: arma la data y compone los managers
+    ├── roles/                       # pantalla de roles y permisos (ruta propia /configuracion/roles)
+    │   ├── index.ts                 #   barrel
+    │   ├── roles-admin.tsx          #   RolesAdmin: dueño del estado (selección + cambios pendientes)
+    │   ├── role-list.tsx            #   RoleList: filas con RoleBadge, contadores y acciones
+    │   ├── role-form-modal.tsx      #   RoleFormModal: alta (plantilla + matriz) y edición de metadatos
+    │   └── permission-matrix.tsx    #   PermissionMatrix: catálogo por módulo, un Switch por clave
     └── subs/                        # API pública consumida por dashboard/
         ├── configuracion-modal.tsx  # ConfiguracionModal: botón + Modal que envuelve el panel
         ├── dollar-inputs.tsx        # DollarInputs: edición rápida de tipo de cambio (oficial/paralelo)
@@ -45,7 +65,8 @@ configuracion/
 
 ## Flujo de datos
 
-No tiene ruta propia bajo `src/app/(dashboard)/`. Se renderiza desde
+El panel de ajustes no tiene ruta propia bajo `src/app/(dashboard)/`. Se
+renderiza desde
 `src/features/dashboard/views/admin-view.tsx`, que importa `PortsMap`,
 `DollarInputs`, `ConfiguracionModal` y `ConfiguracionPanel` directamente.
 `ConfiguracionPanel` es un Server Component: llama a
@@ -62,6 +83,14 @@ revalidan en el servidor. `port-actions.ts` es la excepción: sí hace
 en realidad no existen como tales — ambas viven embebidas en `/dashboard`, ver
 "Puntos de extensión").
 
+**Roles y permisos** sí tiene ruta:
+`src/app/(dashboard)/configuracion/roles/page.tsx` es un Server Component que
+niega el acceso con `getEffectivePermissions()` (`rbac.role.read`) antes de
+renderizar, llama a `getRolesAdminData()` y baja las cuatro actions de
+`actions/role-actions.ts` por props a `RolesAdmin`. Cada action llama a su RPC
+`rbac_*`, hace `revalidatePath('/configuracion/roles')` y el cliente cierra
+con `router.refresh()`.
+
 ## Componentes/hooks principales
 
 - **`configuracion-panel.tsx` (`ConfiguracionPanel`)** — punto de entrada:
@@ -73,10 +102,38 @@ en realidad no existen como tales — ambas viven embebidas en `/dashboard`, ver
 - **`subs/configuracion-modal.tsx` (`ConfiguracionModal`)** — el punto de
   entrada visible: botón "Ver configuración completa" que abre
   `ConfiguracionPanel` dentro de un `Modal` de tamaño completo.
+- **`components/roles/` (`RolesAdmin` + 3 hijos)** — CRUD de roles y matriz
+  rol × permiso. `RolesAdmin` es el único con estado (rol seleccionado,
+  permisos marcados sin guardar, modal abierto); los otros tres son de
+  presentación. Mismo reparto que `oportunidades/pipeline-config`. El guardado
+  es **explícito**: la matriz acumula, el contador dice cuántos cambios hay y
+  "Guardar" es lo único que escribe.
 - **`subs/dollar-inputs.tsx` (`DollarInputs`)** — atajo fuera del modal para
   editar rápido el tipo de cambio; llama a `updateDollarRates`
   (`actions/settings-actions.ts`), que escribe vía el mismo RPC
   `update_quote_constants` que `updateQuoteSetting`.
+
+## Roles y permisos: qué enforza la base y qué anticipa la UI
+
+Las cuatro tablas del RBAC **no tienen política ni `GRANT` de escritura para
+nadie**: las seis RPC `rbac_*` son la única puerta, y vuelven a evaluar todo
+en la base. `lib/role-guards.ts` no repite esas reglas para decidir: las
+repite para **explicarlas antes**, con el control deshabilitado y el motivo
+visible (patrón `disabledReason` de `XCell`).
+
+| Regla                                                                    | Dónde decide                         | Cómo se anticipa                                       |
+| ------------------------------------------------------------------------ | ------------------------------------ | ------------------------------------------------------ |
+| Dominancia: no se administra un rol con permisos que no se tienen (§4.5) | las 6 RPC, contra `my_permissions()` | fila "Solo lectura" + toggles y botones deshabilitados |
+| No se otorga un permiso que no se tiene                                  | ídem, antes **y** después del cambio | toggle deshabilitado con el motivo                     |
+| Los roles de sistema no se borran ni cambian su `key` (§4.3)             | `rbac_roles_guard()` + las RPC       | botón deshabilitado + `key` de solo lectura            |
+| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                    | CONSTRAINT TRIGGER diferido          | esos 3 toggles quedan fijos con el motivo              |
+| Nadie puede dejar al sistema sin administrador de permisos (§9.1)        | ídem, al COMMIT                      | aviso permanente si solo queda 1, y aviso al guardar   |
+| El catálogo de permisos es fijo por código (§4.6)                        | no hay RPC de alta                   | nota en la matriz explicando por qué no hay botón      |
+
+**Crear a partir de una plantilla copia, no hereda.** Elegir "basado en X"
+precarga la matriz con los permisos de X en ese momento; el rol resultante es
+plano y no queda vinculado. El modal lo dice con todas las letras, porque es
+la clase de suposición que se descubre tarde.
 
 ## Escritura de `app_settings` (una clave a la vez)
 
@@ -97,7 +154,12 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
 - Consumida por **`cotizaciones`**, que importa `updateQuoteSetting`,
   `tax-actions`, `transport-actions`, `lib/quote-settings` y `types.ts` para
   editar los defaults y las tablas de ayuda desde el wizard.
-- **`@/components/ui`** — `Field`, `Card`, `Modal`.
+- **`@/components/ui`** — `Field`, `Card`, `Modal`, `EmptyState`, `RoleBadge`,
+  `ColorPicker`, `Switch`, `use-confirm`.
+- **`@/features/auth/lib/permissions`** — `getEffectivePermissions()` en la
+  página de roles y en `ConfiguracionPanel` (el enlace a la pantalla).
+- **`@/features/auth/lib/roles`** — `getRoleContext()` en `queries/roles.ts`,
+  de donde sale la dominancia.
 - **`@/features/auth/lib/auth`** — `requireRole` en `port-actions.ts` y
   `updateDollarRates`; `checkAdminOrOwner` (variante que devuelve `{error}` en
   vez de redirigir) en el resto de actions llamadas desde el cotizador.
@@ -112,6 +174,11 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   su payload en `types.ts`; la UI va donde se consulta el dato.
 - **Cambiar el mapa de puertos**: todo vive en `components/ports-map.tsx`
   (un solo archivo, sin sub-componentes).
+- **Nueva clave de permiso**: se siembra por migración en `public.permissions`
+  junto con la política que la consulta, y se agrega a `PermissionKey` en
+  `src/types/database.ts`. La matriz la muestra sola, agrupada por su
+  `module`; si el módulo es nuevo, sumar su etiqueta en `lib/roles-ui.ts`
+  (tiene caída al valor crudo, así que no es obligatorio).
 - Los `revalidatePath('/configuracion')`/`('/dashboard')` en `port-actions.ts`
   son heredados de cuando esta feature pudo haber tenido ruta propia; hoy solo
   `/dashboard` es real. Si se toca esa action, revisar si `/configuracion`

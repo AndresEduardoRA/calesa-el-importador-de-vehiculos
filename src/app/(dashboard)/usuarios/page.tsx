@@ -1,10 +1,12 @@
 import { requireRole } from '@/features/auth/lib/auth'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { UserRow } from '@/features/usuarios/components/user-row'
 import { AdvisorReassignPanel } from '@/features/usuarios/components/advisor-reassign'
 import {
-  setUserRole,
+  grantRole,
+  revokeRole,
   setUserBlocked,
   reassignAdvisor,
   setImporterProfile,
@@ -16,13 +18,22 @@ export const dynamic = 'force-dynamic'
 export default async function UsuariosPage() {
   const profile = await requireRole('admin', 'owner')
   const { role } = await getPerspective()
+  const can = await getEffectivePermissions()
 
-  const { users, importerProfileId } = await getUsuariosData()
+  const { users, importerProfileId, roles, assignments, permissionAdminCount } =
+    await getUsuariosData()
 
-  // Only owners may change roles / block / reassign. Admins can view.
+  // Asignar roles va por CLAVE de permiso, no por rol: es la capacidad que
+  // piden `rbac_grant_role` / `rbac_revoke_role`, y lo que decide qué se puede
+  // otorgar es la dominancia, no el nombre del rol de quien mira. Con el seed
+  // vigente la tienen dueño y admin — exactamente la población que
+  // `set_user_role()` ya habilitaba en la base.
+  const canManageRoles = can.has('rbac.user_role.write')
+
+  // Bloquear/desbloquear y reasignar asesores siguen expresados por rol: no
+  // tienen clave de permiso todavía (llegan con las Fases 4-7, diferidas).
   const isOwner = role === 'owner'
   const isAdmin = role === 'admin'
-
   const canManage = isOwner
   const allAdvisors = users.filter((u) => u.is_active && !u.is_blocked)
 
@@ -31,11 +42,26 @@ export default async function UsuariosPage() {
       <PageHeader
         title="Usuarios"
         subtitle={
-          canManage
-            ? 'Gestiona roles y accesos del equipo.'
-            : 'Listado del equipo. Solo el dueño puede cambiar roles.'
+          canManageRoles
+            ? 'Gestiona los roles y accesos del equipo. El rol base reemplaza al anterior; los roles adicionales se suman.'
+            : 'Listado del equipo.'
         }
       />
+
+      {canManageRoles && permissionAdminCount <= 1 && (
+        <Card className="border-(--color-rust) p-4 text-sm">
+          <p className="font-medium">
+            {permissionAdminCount === 1
+              ? 'Solo una persona puede administrar permisos.'
+              : 'Nadie puede administrar permisos.'}
+          </p>
+          <p className="mt-1 text-(--color-ink-soft)">
+            Cualquier operación que se lo quite a la última —quitarle el rol o
+            bloquearla— va a ser rechazada por la base de datos, y la
+            transacción entera se aborta. Conviene que haya al menos dos.
+          </p>
+        </Card>
+      )}
 
       <div className="space-y-3">
         {users.map((u) => (
@@ -43,8 +69,14 @@ export default async function UsuariosPage() {
             key={u.id}
             user={u}
             currentUserId={profile.id}
-            canManage={canManage || isAdmin} // Admins can block/unblock advisors and reassign, but not change roles to owner
-            onSetRole={setUserRole}
+            // Los admins pueden bloquear/desbloquear, además del dueño.
+            canBlock={canManage || isAdmin}
+            canManageRoles={canManageRoles}
+            roles={roles}
+            assignedRoleIds={assignments[u.id] ?? []}
+            permissionAdminCount={permissionAdminCount}
+            onGrantRole={grantRole}
+            onRevokeRole={revokeRole}
             onSetBlocked={setUserBlocked}
           />
         ))}

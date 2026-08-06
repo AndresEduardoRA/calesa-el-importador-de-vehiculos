@@ -38,6 +38,7 @@ export function TopbarApp({
   perspective,
   allowed,
   displayRole,
+  permissions,
   live,
   helpLinks,
   hiddenLinkIds,
@@ -53,7 +54,7 @@ export function TopbarApp({
   const [helpOpen, setHelpOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
-  const sections = live ? liveNav() : visibleNav(perspective)
+  const sections = live ? liveNav() : visibleNav(perspective, permissions)
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const sidebarCollapsed = useSidebarCollapsed()
   const { dark, toggle: toggleTheme } = useTheme()

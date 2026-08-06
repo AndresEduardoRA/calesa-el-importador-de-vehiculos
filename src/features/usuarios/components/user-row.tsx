@@ -4,21 +4,42 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Ban, ShieldCheck } from 'lucide-react'
 import { initials } from '@/lib/utils'
-import type { Profile, UserRole } from '@/types/database'
+import type { Profile } from '@/types/database'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
-import type { ActionResult } from '@/features/usuarios/types'
+import { UserRolesEditor } from '@/features/usuarios/components/user-roles-editor'
+import type { ActionResult, AssignableRole } from '@/features/usuarios/types'
 
+/**
+ * Una fila del equipo: identidad, sus roles y el bloqueo.
+ *
+ * Los roles ya no son un `<select>` de tres opciones fijas: son el rol base
+ * (de sistema) más las píldoras de los roles aditivos, y viven en
+ * `UserRolesEditor`. Esta fila no decide nada de permisos — recibe
+ * `canManageRoles` / `canBlock` ya resueltos por la página.
+ */
 export function UserRow({
   user,
   currentUserId,
-  canManage,
-  onSetRole,
+  canBlock,
+  canManageRoles,
+  roles,
+  assignedRoleIds,
+  permissionAdminCount,
+  onGrantRole,
+  onRevokeRole,
   onSetBlocked,
 }: {
   user: Profile
   currentUserId: string
-  canManage: boolean
-  onSetRole: (id: string, role: UserRole) => Promise<ActionResult>
+  /** Puede bloquear/desbloquear a esta persona. */
+  canBlock: boolean
+  /** Posee `rbac.user_role.write`. */
+  canManageRoles: boolean
+  roles: AssignableRole[]
+  assignedRoleIds: string[]
+  permissionAdminCount: number
+  onGrantRole: (userId: string, roleId: string) => Promise<ActionResult>
+  onRevokeRole: (userId: string, roleId: string) => Promise<ActionResult>
   onSetBlocked: (
     id: string,
     blocked: boolean,
@@ -31,17 +52,6 @@ export function UserRow({
   const isSelf = user.id === currentUserId
   const { confirm, dialog: confirmDialog } = useConfirm()
   const { promptText, dialog: promptDialog } = usePrompt()
-
-  async function changeRole(role: UserRole) {
-    setBusy(true)
-    setError(null)
-    const res = await onSetRole(user.id, role)
-    setBusy(false)
-    if (res.error) {
-      return setError(res.error)
-    }
-    router.refresh()
-  }
 
   async function toggleBlock() {
     const blocking = !user.is_blocked
@@ -95,19 +105,19 @@ export function UserRow({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <select
-          value={user.role}
-          disabled={!canManage || busy || isSelf}
-          onChange={(e) => changeRole(e.target.value as UserRole)}
-          className="select w-auto py-1.5 text-sm disabled:opacity-60"
-        >
-          <option value="advisor">Asesor</option>
-          <option value="admin">Admin</option>
-          <option value="owner">Dueño</option>
-        </select>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <UserRolesEditor
+          user={user}
+          roles={roles}
+          assignedRoleIds={assignedRoleIds}
+          isSelf={isSelf}
+          canManageRoles={canManageRoles}
+          permissionAdminCount={permissionAdminCount}
+          onGrant={onGrantRole}
+          onRevoke={onRevokeRole}
+        />
 
-        {canManage && !isSelf && (
+        {canBlock && !isSelf && (
           <button
             onClick={toggleBlock}
             disabled={busy}

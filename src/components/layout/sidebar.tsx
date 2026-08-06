@@ -75,11 +75,12 @@ export function Sidebar({
   perspective,
   allowed,
   displayRole,
+  permissions,
   live,
 }: LayoutShellProps) {
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const pathname = usePathname()
-  const sections = live ? liveNav() : visibleNav(perspective)
+  const sections = live ? liveNav() : visibleNav(perspective, permissions)
   const collapsed = useSidebarCollapsed()
   // Mismo estado que la campanita del topbar (ver NotificationsProvider), así
   // que marcar como leído en una se refleja en el otro sin recargar.

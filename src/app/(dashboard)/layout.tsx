@@ -1,5 +1,6 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getDisplayRole } from '@/features/auth/lib/roles'
 import { getLiveMode } from '@/lib/layout/live'
 import { getHelpLinks } from '@/lib/layout/help-links'
@@ -19,6 +20,10 @@ export default async function AppLayout({
   const profile = await requireProfile()
   const { role: perspective, allowed } = await getPerspective()
   const live = await getLiveMode()
+
+  // El chrome no decide permisos: los recibe ya resueltos por la puerta única.
+  // Hoy solo alimentan los items de nav restringidos por clave.
+  const permissions = [...(await getEffectivePermissions())]
 
   // Con multi-rol la insignia muestra el rol aditivo de mayor sort_order, no
   // necesariamente profiles.role. Caída al rol base si no hay ninguno.
@@ -40,6 +45,7 @@ export default async function AppLayout({
             perspective={perspective}
             allowed={allowed}
             displayRole={displayRole}
+            permissions={permissions}
             live={live}
           />
           <div className="flex min-w-0 flex-1 flex-col">
@@ -48,6 +54,7 @@ export default async function AppLayout({
               perspective={perspective}
               allowed={allowed}
               displayRole={displayRole}
+              permissions={permissions}
               live={live}
               helpLinks={helpLinks}
               hiddenLinkIds={hiddenLinkIds}

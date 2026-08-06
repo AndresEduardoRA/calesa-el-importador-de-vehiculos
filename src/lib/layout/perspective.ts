@@ -45,7 +45,16 @@ export const getPerspective = cache(async (): Promise<Perspective> => {
 
   const cookieStore = await cookies()
   const raw = cookieStore.get(PERSPECTIVE_COOKIE)?.value
-  const role = raw && allowed.some((a) => a.key === raw) ? raw : realRole
+  const picked = raw != null && allowed.some((a) => a.key === raw) ? raw : null
 
-  return { role, realRole, allowed }
+  // 🔴 Simular el PROPIO rol base no es simular: es el estado por defecto.
+  // La distinción no existía en la Fase 3 y era inerte mientras nadie tuviera
+  // roles aditivos (permisos(usuario) = permisos(rol base), y X ∩ X = X). Con
+  // el primer rol aditivo deja de serlo: intersectar contra el rol base borra
+  // exactamente las capacidades que el rol aditivo agrega. Ver
+  // `getEffectivePermissions()`.
+  const role = picked != null && picked !== realRole ? picked : realRole
+  const simulating = role !== realRole
+
+  return { role, realRole, simulating, allowed }
 })

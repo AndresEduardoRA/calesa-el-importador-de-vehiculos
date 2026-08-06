@@ -1,4 +1,4 @@
-import type { Profile } from '@/types/database'
+import type { PermissionKey, Profile } from '@/types/database'
 import type { PerspectiveOption } from '@/lib/layout/perspective-shared'
 
 /**
@@ -23,5 +23,12 @@ export interface LayoutShellProps {
   /** Roles que el usuario puede simular, de menor a mayor alcance. */
   allowed: PerspectiveOption[]
   displayRole: RoleDisplay
+  /**
+   * Permisos efectivos, ya resueltos en el servidor por
+   * `getEffectivePermissions()`. El nav los usa para los items restringidos
+   * por clave; el chrome no vuelve a decidir nada por su cuenta ni compara
+   * `role`.
+   */
+  permissions: PermissionKey[]
   live: boolean
 }

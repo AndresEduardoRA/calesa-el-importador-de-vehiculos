@@ -14,13 +14,16 @@ import {
   deleteGlobalHelpLink,
 } from '@/features/configuracion/actions/help-links-actions'
 import { getConfiguracionPanelData } from '@/features/configuracion/queries/configuracion-panel'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import type { UserRole } from '@/types/database'
 
 export async function ConfiguracionPanel({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
 
-  const { settings, vStates, vTrans, helpLinks } =
-    await getConfiguracionPanelData()
+  const [{ settings, vStates, vTrans, helpLinks }, can] = await Promise.all([
+    getConfiguracionPanelData(),
+    getEffectivePermissions(),
+  ])
 
   return (
     <div className="space-y-8">
@@ -62,6 +65,28 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
         <section className="space-y-4">
           <h2 className="kicker">Acceso</h2>
           <RegistrationToggle open={settings.registration_open} />
+        </section>
+      )}
+
+      {/* La pantalla vive en su propia ruta —la matriz no entra cómoda en un
+          modal—, pero se anuncia acá, que es donde vive la configuración
+          global. El gate es por clave, nunca por rol. */}
+      {can.has('rbac.role.read') && (
+        <section className="space-y-4">
+          <h2 className="kicker">Roles y permisos</h2>
+          <Card className="p-6">
+            <p className="text-sm text-(--color-ink-soft)">
+              Crear roles, marcarles permisos y asignárselos a las personas.
+              Vive en su propia pantalla porque la matriz de permisos es un
+              editor con cambios pendientes.
+            </p>
+            <Link
+              href="/configuracion/roles"
+              className="btn btn-secondary btn-sm mt-3"
+            >
+              Ir a roles y permisos
+            </Link>
+          </Card>
         </section>
       )}
 

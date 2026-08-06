@@ -2,13 +2,51 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import type { UserRole } from '@/types/database'
 
-export async function setUserRole(userId: string, role: UserRole) {
+/**
+ * Le asigna un rol a una persona. **Una sola puerta para los dos casos**, que
+ * es lo que hace `rbac_grant_role()`:
+ *
+ * - **rol de sistema** ⇒ cambio de rol BASE. La RPC escribe `profiles.role` y
+ *   deja que el sincronizador de la Fase 1 borre el rol anterior e inserte el
+ *   nuevo. Por eso reemplaza en vez de acumular: la versión ingenua —degradar
+ *   el primario a secundario— dejaba a un admin pasado a asesor conservando
+ *   sus permisos, porque los permisos son la UNIÓN de los de todos los roles y
+ *   una unión no resta.
+ * - **rol aditivo** ⇒ una fila más, que sobrevive a los cambios de rol base.
+ *
+ * Reemplaza a `set_user_role()`: mismo efecto sobre el rol base y misma
+ * población habilitada (la dominancia reproduce el candado hardcodeado "un
+ * admin no otorga owner"), pero con un solo camino, el gate por clave
+ * `rbac.user_role.write` y registro en `audit_logs`.
+ */
+export async function grantRole(userId: string, roleId: string) {
   const supabase = await createClient()
-  const { error } = await supabase.rpc('set_user_role', {
+  const { error } = await supabase.rpc('rbac_grant_role', {
     p_user_id: userId,
-    p_role: role,
+    p_role_id: roleId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/usuarios')
+  return { ok: true }
+}
+
+/**
+ * Le quita un rol **aditivo** a una persona. Un rol de sistema no se revoca
+ * —dejaría a la persona sin rol base—: se reemplaza con `grantRole()`.
+ *
+ * La autorrevocación está permitida a propósito: es el mecanismo para pasarle
+ * la administración a otra persona. Lo único que la frena es el invariante de
+ * §9.1, que aborta la transacción si el sistema quedaría sin nadie capaz de
+ * administrar permisos.
+ */
+export async function revokeRole(userId: string, roleId: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('rbac_revoke_role', {
+    p_user_id: userId,
+    p_role_id: roleId,
   })
   if (error) {
     return { error: error.message }

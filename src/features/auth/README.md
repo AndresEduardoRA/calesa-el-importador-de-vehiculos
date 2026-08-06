@@ -76,6 +76,17 @@ Tres cosas que hay que saber antes de tocarla:
 3. **No es un límite de seguridad.** La perspectiva es simulación de UI: RLS
    evalúa siempre el rol real. El candado real son las políticas y los gates
    de las funciones `SECURITY DEFINER`.
+4. 🔴 **"Sin simular" se manda como `NULL`, no como el rol base.**
+   `getPerspective()` devuelve `simulating: false` cuando no hay cookie (o
+   cuando apunta al propio rol base), y entonces la RPC recibe `NULL` y
+   devuelve `my_permissions()` tal cual. Mandar siempre el rol base parecía
+   equivalente —y lo era mientras los permisos de una persona fueran
+   exactamente los de su rol base—, pero con **roles aditivos** la
+   intersección los borra: un asesor con el rol "Asesor de logística" tiene
+   las claves de logística y su rol base `advisor` no tiene ninguna, así que
+   `permisos ∩ permisos(advisor) = ∅`. Es el "Sin simular" de §8.2 ④ del
+   diseño. **Si tocás esto, el síntoma de romperlo es que otorgar un rol
+   aditivo no surta ningún efecto visible.**
 
 **Una clave nueva** se agrega por migración —al catálogo `public.permissions`
 y a algún rol en `role_permissions`— y después al tipo `PermissionKey` de
@@ -92,6 +103,13 @@ selector de perspectiva y la insignia de rol.
 `getDisplayRole()` resuelve **qué** rol muestra la insignia: el rol aditivo
 asignado de mayor `sort_order`, con caída al rol base. Un asesor con el rol
 "Asesor de logística" se ve como "Asesor de logística".
+
+`isSelectable` es además lo que consumen las dos pantallas de administración
+—`configuracion/queries/roles.ts` y `usuarios/queries/usuarios-list.ts`— para
+saber qué roles se pueden editar, otorgar y quitar: es la regla de dominancia
+de §4.5 calculada en SQL para todo el catálogo de una vez, la misma que
+aplican las seis RPC. `rbac_role_is_dominated_by_me(uuid)` responde lo mismo
+para un rol puntual; en una lista serían N llamadas para el mismo dato.
 
 ### Convención de nombres de los tipos de RBAC
 

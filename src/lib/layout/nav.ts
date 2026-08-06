@@ -8,9 +8,11 @@ import {
   UserCog,
   type LucideIcon,
   History,
+  ShieldCheck,
   Target,
   Truck,
 } from 'lucide-react'
+import type { PermissionKey } from '@/types/database'
 
 export interface NavItem {
   href: string
@@ -18,6 +20,12 @@ export interface NavItem {
   icon: LucideIcon
   /** `roles.key` permitidas. Si se omite, el item es visible para todos. */
   roles?: string[]
+  /**
+   * Clave de permiso requerida. Es la forma **nueva** de restringir un item:
+   * se resuelve por `getEffectivePermissions()` y no por el rol, así que un
+   * rol aditivo que contenga la clave habilita el item sin tocar esta lista.
+   */
+  permission?: PermissionKey
 }
 
 export const NAV: { section: string; items: NavItem[] }[] = [
@@ -49,23 +57,38 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         icon: UserCog,
         roles: ['admin', 'owner'],
       },
+      {
+        href: '/configuracion/roles',
+        label: 'Roles y permisos',
+        icon: ShieldCheck,
+        permission: 'rbac.role.read',
+      },
     ],
   },
 ]
 
 /**
- * Nav filtrado por la perspectiva activa (`roles.key`). Lookup con fallback:
- * una key que no figure en ningún `roles` de la lista —un rol aditivo, p. ej.—
- * ve solo los items sin restricción, que es la caída segura.
+ * Nav filtrado por la perspectiva activa (`roles.key`) **y** por los permisos
+ * efectivos. Lookup con fallback: una key que no figure en ningún `roles` de
+ * la lista —un rol aditivo, p. ej.— ve solo los items sin restricción, que es
+ * la caída segura.
  *
- * Estas dos restricciones (`/actividad`, `/usuarios`) siguen expresadas por rol
- * y no por clave de permiso porque las claves que les corresponden llegan con
- * las Fases 4–7, hoy diferidas.
+ * Las dos restricciones por rol (`/actividad`, `/usuarios`) siguen expresadas
+ * así porque las claves que les corresponden llegan con las Fases 4–7, hoy
+ * diferidas. `/configuracion/roles` sí va por clave: la suya ya existe.
+ *
+ * Ocultar el item **no** es el control de acceso: la página lo repite con
+ * `getEffectivePermissions()` antes de renderizar, y las RPC lo repiten en la
+ * base. Esto solo evita mostrar un link que llevaría a una redirección.
  */
-export function visibleNav(role: string) {
+export function visibleNav(role: string, permissions: readonly string[] = []) {
   return NAV.map((s) => ({
     ...s,
-    items: s.items.filter((i) => !i.roles || i.roles.includes(role)),
+    items: s.items.filter(
+      (i) =>
+        (!i.roles || i.roles.includes(role)) &&
+        (!i.permission || permissions.includes(i.permission)),
+    ),
   })).filter((s) => s.items.length > 0)
 }
 
