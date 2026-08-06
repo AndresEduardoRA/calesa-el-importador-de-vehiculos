@@ -161,7 +161,6 @@ export type Database = {
         Row: {
           action: Database['public']['Enums']['log_action']
           actor_id: string | null
-          actor_lead_id: string | null
           created_at: string
           id: number
           ip_address: unknown
@@ -174,7 +173,6 @@ export type Database = {
         Insert: {
           action: Database['public']['Enums']['log_action']
           actor_id?: string | null
-          actor_lead_id?: string | null
           created_at?: string
           id?: number
           ip_address?: unknown
@@ -187,7 +185,6 @@ export type Database = {
         Update: {
           action?: Database['public']['Enums']['log_action']
           actor_id?: string | null
-          actor_lead_id?: string | null
           created_at?: string
           id?: number
           ip_address?: unknown
@@ -203,20 +200,6 @@ export type Database = {
             columns: ['actor_id']
             isOneToOne: false
             referencedRelation: 'profiles'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'audit_logs_actor_lead_id_fkey'
-            columns: ['actor_lead_id']
-            isOneToOne: false
-            referencedRelation: 'leads'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'audit_logs_actor_lead_id_fkey'
-            columns: ['actor_lead_id']
-            isOneToOne: false
-            referencedRelation: 'leads_safe'
             referencedColumns: ['id']
           },
         ]
@@ -1317,8 +1300,6 @@ export type Database = {
           last_follow_up_at: string | null
           notes: string | null
           origin: Database['public']['Enums']['lead_origin'] | null
-          portal_password_expires_at: string | null
-          portal_password_hash: string | null
           primary_phone: string
           type: Database['public']['Enums']['lead_type']
           updated_at: string
@@ -1338,8 +1319,6 @@ export type Database = {
           last_follow_up_at?: string | null
           notes?: string | null
           origin?: Database['public']['Enums']['lead_origin'] | null
-          portal_password_expires_at?: string | null
-          portal_password_hash?: string | null
           primary_phone: string
           type?: Database['public']['Enums']['lead_type']
           updated_at?: string
@@ -1359,8 +1338,6 @@ export type Database = {
           last_follow_up_at?: string | null
           notes?: string | null
           origin?: Database['public']['Enums']['lead_origin'] | null
-          portal_password_expires_at?: string | null
-          portal_password_hash?: string | null
           primary_phone?: string
           type?: Database['public']['Enums']['lead_type']
           updated_at?: string
@@ -4254,10 +4231,6 @@ export type Database = {
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
       assert_authenticated: { Args: never; Returns: undefined }
       assert_not_blocked: { Args: never; Returns: undefined }
-      authenticate_lead: {
-        Args: { p_password: string; p_phone: string }
-        Returns: string
-      }
       can_access_contact_company: {
         Args: { p_company_id: string }
         Returns: boolean
@@ -4461,10 +4434,6 @@ export type Database = {
       report_quote: {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
-      }
-      rotate_lead_portal_password: {
-        Args: { p_lead_id: string }
-        Returns: string
       }
       search_leads: {
         Args: { p_limit?: number; p_q: string }

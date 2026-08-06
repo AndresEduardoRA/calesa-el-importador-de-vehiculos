@@ -46,16 +46,14 @@ TRUNCATE TABLE
 CASCADE;
 
 -- -----------------------------------------------------------------------------
--- 1. LEADS (triggers de password/log/owner/oportunidad desactivados en el seed)
+-- 1. LEADS (triggers de log/owner/oportunidad desactivados en el seed)
 -- -----------------------------------------------------------------------------
-ALTER TABLE public.leads DISABLE TRIGGER trg_prepare_lead;
 ALTER TABLE public.leads DISABLE TRIGGER trg_log_leads;
 ALTER TABLE public.leads DISABLE TRIGGER trg_create_lead_owner_advisor;
 ALTER TABLE public.leads DISABLE TRIGGER trg_create_lead_opportunity;
 
 INSERT INTO public.leads (
   id, full_name, primary_phone, type, address, age, notes,
-  portal_password_hash, portal_password_expires_at,
   created_by, last_follow_up_at, created_at, updated_at
 ) VALUES
   (
@@ -63,7 +61,6 @@ INSERT INTO public.leads (
     'Roberto Salinas Pedraza', '+591 77711001', 'prospect',
     'Av. Arce 1234, La Paz', 38,
     'Interesado en SUV grande. Tiene presupuesto de hasta $30,000. Prefiere automático.',
-    extensions.crypt('LEAD0001', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000003',
     now() - interval '2 days', now() - interval '15 days', now() - interval '2 days'
   ),
@@ -72,7 +69,6 @@ INSERT INTO public.leads (
     'Ana María Villanueva', '+591 77722002', 'prospect',
     'Calle Potosí 567, Cochabamba', 32,
     'Quiere un híbrido o eléctrico. Muy interesada en Toyota RAV4 Hybrid.',
-    extensions.crypt('LEAD0002', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000004',
     now() - interval '1 day', now() - interval '20 days', now() - interval '1 day'
   ),
@@ -81,7 +77,6 @@ INSERT INTO public.leads (
     'Jorge Luis Mamani', '+591 77733003', 'client',
     'Av. América 890, Cochabamba', 45,
     'Cliente recurrente. Ya compró 2 vehículos. Muy puntual con pagos.',
-    extensions.crypt('LEAD0003', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000003',
     now() - interval '5 days', now() - interval '60 days', now() - interval '5 days'
   ),
@@ -90,7 +85,6 @@ INSERT INTO public.leads (
     'Carmen Beatriz Flores', '+591 77744004', 'prospect',
     'Zona Sur, La Paz', 29,
     'Busca sedan ejecutivo. Comparando entre BMW y Mercedes importados.',
-    extensions.crypt('LEAD0004', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000004',
     now() - interval '3 days', now() - interval '10 days', now() - interval '3 days'
   ),
@@ -99,7 +93,6 @@ INSERT INTO public.leads (
     'Luis Fernando Chávez', '+591 77755005', 'prospect',
     'Av. Bush 321, Santa Cruz', 52,
     'No prosperó. El cliente optó por comprar localmente un usado.',
-    extensions.crypt('LEAD0005', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000005',
     now() - interval '30 days', now() - interval '45 days', now() - interval '30 days'
   ),
@@ -108,7 +101,6 @@ INSERT INTO public.leads (
     'Paola Jiménez Rocha', '+591 77766006', 'prospect',
     'Calle Lanza 789, La Paz', 27,
     'Primer contacto por WhatsApp. Quiere pickup doble cabina.',
-    extensions.crypt('LEAD0006', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000005',
     NULL, now() - interval '2 days', now() - interval '2 days'
   ),
@@ -117,7 +109,6 @@ INSERT INTO public.leads (
     'Andrés Mamani Copa', '+591 77777007', 'prospect',
     'El Alto, La Paz', 41,
     'Espera que llegue el modelo 2024 de Toyota Fortuner.',
-    extensions.crypt('LEAD0007', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000003',
     now() - interval '7 days', now() - interval '25 days', now() - interval '7 days'
   ),
@@ -126,7 +117,6 @@ INSERT INTO public.leads (
     'Elena Rodríguez Paz', '+591 77788008', 'prospect',
     'Tarija, Bolivia', 35,
     'Lead abandonado. Sin respuesta desde hace meses.',
-    extensions.crypt('LEAD0008', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000005',
     now() - interval '4 months', now() - interval '5 months', now() - interval '4 months'
   ),
@@ -135,7 +125,6 @@ INSERT INTO public.leads (
     'Marco Antonio Vega', '+591 77799009', 'client',
     'Av. Montes 456, La Paz', 55,
     'Cliente VIP. Compra vehículos para su empresa de transporte ejecutivo.',
-    extensions.crypt('LEAD0009', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000001',
     now() - interval '10 days', now() - interval '90 days', now() - interval '10 days'
   ),
@@ -144,12 +133,10 @@ INSERT INTO public.leads (
     'Isabel Condori Huanca', '+591 77700010', 'prospect',
     'Zona Central, Oruro', 33,
     'Interesada en minivan para familia numerosa. Hasta $25,000.',
-    extensions.crypt('LEAD0010', extensions.gen_salt('bf', 8)), now() + interval '3 days',
     '00000000-0000-0000-0000-000000000004',
     now() - interval '4 days', now() - interval '8 days', now() - interval '4 days'
   );
 
-ALTER TABLE public.leads ENABLE TRIGGER trg_prepare_lead;
 ALTER TABLE public.leads ENABLE TRIGGER trg_log_leads;
 ALTER TABLE public.leads ENABLE TRIGGER trg_create_lead_owner_advisor;
 ALTER TABLE public.leads ENABLE TRIGGER trg_create_lead_opportunity;

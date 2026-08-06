@@ -34,8 +34,8 @@ leads/
     ├── lead-form.tsx + lead-form/   # form plano (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-fields, aux-phones, details-fields, form-section, pill, types
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
-    ├── lead-detail/                 # 7 componentes interactivos ('use client') + index.ts (barrel)
-    │   ├── acquire-button · add-follow-up · edit-follow-up-button · portal-password
+    ├── lead-detail/                 # 6 componentes interactivos ('use client') + index.ts (barrel)
+    │   ├── acquire-button · add-follow-up · edit-follow-up-button
     │   ├── opportunities-panel · vehicle-interests-panel
     │   ├── share-manager · transfer-ownership-button
     └── lead-detail-sections/        # 7 piezas server de solo lectura + index.ts (barrel) — página completa /leads/{id}
@@ -125,8 +125,7 @@ vive en estado local del drawer, no en `searchParams` de la ruta.
   compartido con `vehiculos`, colapsados por defecto) para "Datos personales"
   (`LeadPersonalData`, solo si hay algún dato), "Notas" (`LeadNotes`, solo si
   `lead.notes`), "Metadatos" (`LeadMeta`, siempre) y "Acciones"
-  (`TransferOwnershipButton`/`ShareManager`/`PortalPassword`, solo si
-  `canManageActions`).
+  (`TransferOwnershipButton`/`ShareManager`, solo si `canManageActions`).
 
 `FollowUpsCard` y `QuoteHistoryCard` son renderers puros (reciben la página ya
 resuelta); la paginación/búsqueda vive en `[id]/page.tsx` + las queries

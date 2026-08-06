@@ -297,18 +297,6 @@ export async function acquireInactiveLead(leadId: string) {
   return { ok: true }
 }
 
-export async function rotatePortalPassword(leadId: string) {
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('rotate_lead_portal_password', {
-    p_lead_id: leadId,
-  })
-  if (error) {
-    return { error: error.message }
-  }
-  revalidatePath(`/leads/${leadId}`)
-  return { ok: true, password: data as unknown as string }
-}
-
 export async function createOpportunity(
   leadId: string,
   vehicleId: string | null,

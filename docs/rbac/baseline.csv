@@ -1420,7 +1420,6 @@ anon_rpc,anon,set_quote_status,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,share_lead,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,unshare_lead,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,reassign_advisor,call,no_grant,-,-,42501,expect_no_grant
-anon_rpc,anon,rotate_lead_portal_password,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,link_vehicle_to_lead,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,unlink_vehicle_from_lead,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,mark_all_notifications_read,call,no_grant,-,-,42501,expect_no_grant

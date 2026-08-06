@@ -569,23 +569,22 @@ begin
       ( 9,'share_lead',                  format('select public.share_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                                'expect_no_grant'),
       (10,'unshare_lead',                format('select public.unshare_lead(%L::uuid, %L::uuid)', v_lead, v_adv),                              'expect_no_grant'),
       (11,'reassign_advisor',            format('select public.reassign_advisor(%L::uuid, %L::uuid)', v_adv, v_own),                           'expect_no_grant'),
-      (12,'rotate_lead_portal_password', format('select public.rotate_lead_portal_password(%L::uuid)', v_lead),                                'expect_no_grant'),
-      (13,'link_vehicle_to_lead',        format('select public.link_vehicle_to_lead(%L::uuid, %L::uuid, null)', v_vehicle, v_lead),            'expect_no_grant'),
-      (14,'unlink_vehicle_from_lead',    format('select public.unlink_vehicle_from_lead(%L::uuid, null)', v_vehicle),                          'expect_no_grant'),
-      (15,'mark_all_notifications_read', 'select public.mark_all_notifications_read()',                                                        'expect_no_grant'),
-      (16,'get_lead_phones',             format('select public.get_lead_phones(%L::uuid)::text', v_lead),                                      'expect_no_grant'),
-      (17,'get_my_role',                 'select public.get_my_role()::text',                                                                  'expect_no_grant'),
-      (18,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant'),
+      (12,'link_vehicle_to_lead',        format('select public.link_vehicle_to_lead(%L::uuid, %L::uuid, null)', v_vehicle, v_lead),            'expect_no_grant'),
+      (13,'unlink_vehicle_from_lead',    format('select public.unlink_vehicle_from_lead(%L::uuid, null)', v_vehicle),                          'expect_no_grant'),
+      (14,'mark_all_notifications_read', 'select public.mark_all_notifications_read()',                                                        'expect_no_grant'),
+      (15,'get_lead_phones',             format('select public.get_lead_phones(%L::uuid)::text', v_lead),                                      'expect_no_grant'),
+      (16,'get_my_role',                 'select public.get_my_role()::text',                                                                  'expect_no_grant'),
+      (17,'has_permission',              'select public.has_permission(''logistics.read.all'')::text',                                         'expect_no_grant'),
       -- Funciones nuevas/modificadas por la Fase 2 (20260804200000). Se miden
       -- acá para que el REVOKE a anon Y a PUBLIC quede en el baseline: es la
       -- lección de 20260803180000, donde revocar solo a anon no cerró nada.
-      (19,'my_permissions',              'select public.my_permissions()::text',                                                               'expect_no_grant'),
-      (20,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant'),
+      (18,'my_permissions',              'select public.my_permissions()::text',                                                               'expect_no_grant'),
+      (19,'can_access_vehicle_logistics',format('select public.can_access_vehicle_logistics(%L::uuid)::text', v_vehicle),                      'expect_no_grant'),
       -- Funciones nuevas de la Fase 3 (20260805210000). Misma razón que las
       -- dos de arriba: el REVOKE hay que hacerlo a anon Y a PUBLIC, y sin
       -- sonda nadie notaría el día que una función nueva nazca sin él.
-      (21,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
-      (22,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant'),
+      (20,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
+      (21,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant'),
       -- Las 8 funciones ejecutables que agrega 20260806220001: las 6 RPC de
       -- escritura del RBAC (§4.5) y los 2 helpers de lectura que consume la
       -- UI. Son LA puerta de escritura del sistema de permisos: si alguna
@@ -598,14 +597,14 @@ begin
       -- entrar. Si alguna saliera `denied`, el REVOKE no cerró y lo que la está
       -- frenando es assert_authenticated() por dentro — más débil, porque
       -- depende del cuerpo de cada función en vez del ACL.
-      (23,'rbac_role_is_dominated_by_me',format('select public.rbac_role_is_dominated_by_me(%L::uuid)::text', v_role),                          'expect_no_grant'),
-      (24,'rbac_permission_admin_count', 'select public.rbac_permission_admin_count()::text',                                                  'expect_no_grant'),
-      (25,'rbac_create_role',            'select public.rbac_create_role(''anon_probe'', ''Sonda anon'')::text',                               'expect_no_grant'),
-      (26,'rbac_update_role',            format('select public.rbac_update_role(%L::uuid, ''Renombrado por anon'')::text', v_role),            'expect_no_grant'),
-      (27,'rbac_delete_role',            format('select public.rbac_delete_role(%L::uuid)::text', v_role),                                     'expect_no_grant'),
-      (28,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
-      (29,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
-      (30,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant')
+      (22,'rbac_role_is_dominated_by_me',format('select public.rbac_role_is_dominated_by_me(%L::uuid)::text', v_role),                          'expect_no_grant'),
+      (23,'rbac_permission_admin_count', 'select public.rbac_permission_admin_count()::text',                                                  'expect_no_grant'),
+      (24,'rbac_create_role',            'select public.rbac_create_role(''anon_probe'', ''Sonda anon'')::text',                               'expect_no_grant'),
+      (25,'rbac_update_role',            format('select public.rbac_update_role(%L::uuid, ''Renombrado por anon'')::text', v_role),            'expect_no_grant'),
+      (26,'rbac_delete_role',            format('select public.rbac_delete_role(%L::uuid)::text', v_role),                                     'expect_no_grant'),
+      (27,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
+      (28,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
+      (29,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

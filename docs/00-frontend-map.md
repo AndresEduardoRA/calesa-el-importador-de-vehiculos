@@ -402,13 +402,13 @@ acceso) → `AccordionSection`s condicionales: "Datos personales"
 
 `lead.notes`), "Metadatos" (`LeadMeta`, siempre) y "Acciones"
 
-(`TransferOwnershipButton` / `ShareManager` / `PortalPassword`, cada una
+(`TransferOwnershipButton` / `ShareManager`, cada una
 
-condicionada a su propio permiso: `canTransfer`/`canShare`/`hasAccess`).
+condicionada a su propio permiso: `canTransfer`/`canShare`).
 
 Acciones invocadas: `addFollowUp`, `updateFollowUp`, `shareLead`/
 
-`unshareLead`, `acquireInactiveLead`, `rotatePortalPassword`,
+`unshareLead`, `acquireInactiveLead`,
 
 `createOpportunity`, `changeOpportunityState`, `addVehicleInterest`/
 

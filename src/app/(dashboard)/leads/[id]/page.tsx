@@ -20,7 +20,6 @@ import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import {
   ShareManager,
-  PortalPassword,
   OpportunitiesPanel,
   VehicleInterestsPanel,
   TransferOwnershipButton,
@@ -40,7 +39,6 @@ import {
   shareLead,
   unshareLead,
   acquireInactiveLead,
-  rotatePortalPassword,
   createOpportunity,
   changeOpportunityState,
   addVehicleInterest,
@@ -113,7 +111,7 @@ export default async function LeadDetailPage({
   const hasAccess = lead.phone_visible || isAdmin
   const canShare = isAdmin || isAdvisorOwner
   const canTransfer = isAdmin || isAdvisorOwner
-  const canManageActions = canTransfer || canShare || hasAccess
+  const canManageActions = canTransfer || canShare
 
   // Build "Nueva cotización" URL pre-selecting this lead
   const newQuoteParams = new URLSearchParams({
@@ -353,13 +351,6 @@ export default async function LeadDetailPage({
                     sharedWith={sharedWith}
                     onShare={shareLead.bind(null, id)}
                     onUnshare={unshareLead.bind(null, id)}
-                  />
-                )}
-                {hasAccess && (
-                  <PortalPassword
-                    onRotate={rotatePortalPassword.bind(null, id)}
-                    leadPhone={leadPhones?.primary ?? lead.primary_phone ?? ''}
-                    leadName={lead.full_name}
                   />
                 )}
               </div>

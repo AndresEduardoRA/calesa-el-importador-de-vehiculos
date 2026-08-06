@@ -166,7 +166,7 @@ Nunca se regenera el baseline "para que pase".
 | `lead_phone`       |    80 | 4 actores × 10 leads × {`get_lead_phone`, `get_lead_phones`}.                          |
 | `residue`          |    64 | Conteo por tabla después de todas las sondas.                                          |
 | `has_permission`   |    60 | 5 actores × (8 claves de la fachada + 3 claves `rbac.*` + 1 de control).               |
-| `anon_rpc`         |    20 | 20 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
+| `anon_rpc`         |    29 | 29 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
 | `perspective`      |    42 | 6 combinaciones (rol real × perspectiva) × 7 booleanos de `getLogisticsPermissions()`. |
 | `coverage`         |    45 | Lo que quedó fuera del barrido y por qué.                                              |
 | `self_write`       |    24 | 4 actores × 6 columnas de su propia fila de `profiles`.                                |
@@ -241,6 +241,7 @@ el baseline que no esté explicado en esta tabla es una regresión.**
 | 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql)    |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo.             |
 | 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                                |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.               |
 | 2026-08-06 | [`20260806220000`](../../supabase/migrations/20260806220000_rbac_audit_log_actions.sql) + [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql) |     10 | **RPC de otorgamiento (§4.5) + invariante anti-bloqueo (§9.1)**. **10 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo. |
+| 2026-08-06 | [`20260806230000`](../../supabase/migrations/20260806230000_drop_lead_portal.sql)                                                                                          |      1 | **Eliminación del portal de clientes.** **0 filas nuevas, 0 modificadas, 1 eliminada.** Detalle abajo.                            |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -504,6 +505,12 @@ Los cuerpos se regeneraron desde `pg_get_functiondef()` y solo se les insertó
 `perform public.assert_not_blocked();` después del `begin`. Todo lo demás quedó
 byte a byte igual.
 
+> Hoy son **27**: `rotate_lead_portal_password` se eliminó con el resto del
+> portal de clientes en
+> [`20260806230000`](../../supabase/migrations/20260806230000_drop_lead_portal.sql).
+> La tabla de arriba se deja como está porque es el registro de lo que hizo
+> `20260803170000` en su momento.
+
 **Punto de partida medido**: de **76** funciones `SECURITY DEFINER` en `public`,
 exactamente **3** verificaban el bloqueo del llamante (`create_lead`,
 `check_lead_phone`, `update_lead_phone`). Las otras 13 que mencionan `is_blocked`
@@ -544,9 +551,11 @@ asesor **destino** (`transfer_lead_ownership`), nunca sobre quien llama.
   ⚠ **Queda una fuga conocida**: un asesor bloqueado **con fila activa en
   `lead_advisors`** sigue viendo el teléfono completo. Se cierra revocando el
   acceso (`lead_advisors.revoked_at`) o la sesión, no lanzando desde una vista.
-- **`authenticate_lead`.** Login del portal de clientes: no tiene `auth.uid()`
+- ~~**`authenticate_lead`.** Login del portal de clientes: no tiene `auth.uid()`
   por diseño. El portal se borró en `c74af7b`, así que la función quedó
-  **huérfana** — candidata a eliminarse.
+  **huérfana** — candidata a eliminarse.~~ ✅ Eliminada por
+  [`20260806230000`](../../supabase/migrations/20260806230000_drop_lead_portal.sql),
+  junto con el resto del portal.
 - **`create_lead`, `check_lead_phone`, `update_lead_phone`**, que ya verifican el
   bloqueo del llamante a mano.
 
@@ -1804,6 +1813,79 @@ permite ver que `rbac.role.read` todavía no gobierna nada.
    `permission` y no por `roles`. Sin él, el dueño —el único que hoy ve la
    pantalla— no tendría entrada: `ConfiguracionPanel` solo se monta en el
    dashboard de **admin**.
+
+### 2026-08-06 · `20260806230000` — eliminación del portal de clientes
+
+**1 línea, y es una eliminación.** El CSV pasa de **1907 a 1906**. Ninguna otra
+sección se movió, y **ningún actor autenticado movió una sola fila**.
+
+| Línea                                       | Antes → después | Por qué                                                                                                                         |
+| ------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `anon_rpc,anon,rotate_lead_portal_password` | `no_grant` → —  | La sonda desaparece porque desaparece la función que sondea. Es el cambio declarado, no una regresión: no queda nada que medir. |
+
+El portal de clientes se borró del frontend en `c74af7b`; lo que quedó fue su
+infraestructura de base de datos. Lo eliminado, y cómo se verificó que estaba
+huérfano:
+
+| Objeto                                        | Cómo se confirmó que nadie lo usaba                                                                                                                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `authenticate_lead(text, text)`               | Sin llamante en `src/`, sin ruta, y **no existe `/login`** (el destino del mensaje de WhatsApp del asesor): el único login es `/(auth)/auth/login` y no hay rewrite en `next.config.ts` ni `proxy.ts`. |
+| `rotate_lead_portal_password(uuid)`           | Solo la llamaba `rotatePortalPassword()`, eliminada en este mismo commit junto con el botón que la disparaba.                                                                                          |
+| `prepare_lead()` + `trg_prepare_lead`         | `pg_get_functiondef()`: el cuerpo **no hacía nada más** que las dos asignaciones del portal.                                                                                                           |
+| `leads.portal_password_hash` / `…_expires_at` | `pg_depend` sin filas: ninguna vista, índice, constraint ni política dependía de ellas.                                                                                                                |
+| `audit_logs.actor_lead_id` + su FK            | Único escritor: `authenticate_lead()`. **0 filas no nulas** de 13.                                                                                                                                     |
+| `log_lead_changes()` · `create_lead()`        | Se limpió la resta muerta de los payloads; el resto del cuerpo quedó byte a byte igual.                                                                                                                |
+
+**Lo que deliberadamente NO cambió, y hay que mirar para descartar regresión:**
+
+- **`lead_phone`: 0 líneas movidas.** Las 80 filas (4 actores × 10 leads × 2
+  funciones) siguen idénticas, y los dos asserts
+  `phone_masking_without_lead_advisors` siguen en **PASS**. `leads_safe` no se
+  tocó: enumera sus columnas una por una y **nunca nombró las dos del portal**,
+  así que no dependía de ellas. Su definición se comparó **byte a byte contra el
+  `pg_dump` previo** —`security_invoker`, `get_lead_phone(id) AS primary_phone`,
+  el `EXISTS` de `phone_visible` y el filtro `deleted_at IS NULL` incluidos— y
+  salió idéntica.
+- **`rls_sweep`, `state_transition`, `self_write`, `has_permission`,
+  `perspective`, `role_gate_drift`, `residue`, `meta`, `coverage`, `actors`:
+  0 líneas.** No se tocó ninguna política ni ningún `GRANT` de tabla, y
+  `baseline-policies.sql` salió **idéntico**.
+- **`leads` conserva sus otras 17 columnas** (19 → 17 contra el `pg_dump`
+  previo).
+- **Diff de objetos de schema entre los dos `pg_dump`: 757 → 753.** Los cuatro
+  que faltan son exactamente las 3 funciones y el trigger. Ninguna tabla, vista,
+  política, índice, tipo ni secuencia se movió.
+
+**Alta de leads verificada explícitamente**, que es lo que más fácil se rompía
+acá (`trg_prepare_lead` era un `BEFORE INSERT` sobre `leads`). Ocho
+comprobaciones como asesor autenticado, en una transacción revertida — las ocho
+en verde: `create_lead()` devuelve `success=true`; el payload trae 17 columnas y
+ninguna del portal; la fila queda escrita con `full_name`/`primary_phone`/
+`created_by`; `audit_logs` registra `lead_created` con el `actor_id` correcto y
+`new_data` limpio; el `UPDATE` audita `lead_updated` con `old_data`/`new_data`
+limpios; la detección de duplicados sigue respondiendo; el lead nuevo aparece en
+`leads_safe`; y ningún teléfono sin acceso se sale del enmascarado. La migración
+además se autoverifica en su §7 y aborta si algo de eso no se cumple.
+
+> **Cambio en el instrumento, declarado**: se eliminó la sonda 12 de la sección
+> `anon_rpc` de `scripts/rbac-smoke.sql` y se renumeraron las 18 siguientes
+> (13→12 … 30→29). El renumerado **no altera el orden ni la salida**: `ord` solo
+> ordena el bucle y no se emite al CSV. Por eso el diff es de **una** línea y no
+> de dieciocho.
+
+#### Los dos valores de enum que quedaron huérfanos
+
+`lead_password_changed` y `lead_viewed_profile` **siguen en `log_action`**, y es
+deliberado. PostgreSQL no tiene `ALTER TYPE … DROP VALUE`: sacarlos exige
+recrear el tipo entero y reescribir `audit_logs.action` con su índice
+`idx_audit_action` — una reescritura completa de la tabla de auditoría a cambio
+de nada, porque **una etiqueta de enum sin filas no concede ningún permiso ni
+abre ninguna superficie**. En local hay 0 filas que los usen; en remoto puede
+haber filas históricas que harían fallar la migración. Es el mismo costo que ya
+documenta la sección REVERSIÓN de `20260806220000`.
+
+**Si alguna vez hay que sacarlos**, el momento es junto a otra migración que ya
+reescriba `audit_logs`, no en una propia.
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 
