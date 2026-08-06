@@ -638,6 +638,118 @@ end
 $anonrpc$;
 
 -- ---------------------------------------------------------------------
+-- SECCION internal_rpc — las funciones internas que `authenticated` no
+-- deberia poder invocar.
+--
+-- 20260803180000 cerro el EXECUTE de `anon` sobre todo `public`, pero
+-- dejo intacto el de `authenticated`. Y hay un grupo de funciones que
+-- NO son operaciones de usuario: son fan-outs y ayudantes que otras
+-- funciones invocan por dentro, o trabajos que dispara pg_cron. Son
+-- exactamente las que 20260803170000 y 20260803180000 excluyeron de
+-- assert_authenticated()/assert_not_blocked() PORQUE no tienen llamante
+-- propio — o sea que si un autenticado las llama directo, corren
+-- **enteras y sin ningun gate**, como `postgres`.
+--
+-- La sonda mide dos cosas distintas y las distingue por `op`:
+--
+--   op=execute_priv  has_function_privilege('authenticated', fn, 'EXECUTE').
+--                    Es el mecanismo: el candado de estas funciones es el
+--                    ACL, no un guardia en el cuerpo. `granted` = un
+--                    autenticado puede invocarla por PostgREST.
+--
+--   op=call          la ejecuta de verdad, como un advisor autenticado, en
+--                    una subtransaccion abortada. Solo para
+--                    notify_duplicate_lead_attempt(), que es la unica del
+--                    grupo cuyo efecto es inofensivo de disparar en una
+--                    medicion (inserta una notificacion, que el ROLLBACK
+--                    se lleva). A las otras nueve NO se las llama: cuatro
+--                    son trabajos de cron que hacen fan-out sobre toda la
+--                    base y una recorre subastas vencidas.
+--
+-- 20260806240000 revoca la de notify_duplicate_lead_attempt(), que
+-- ademas de no tener gate recibe el llamante por parametro (`p_caller`)
+-- y por lo tanto permite firmar la notificacion con la identidad de un
+-- tercero. Las otras nueve quedan en `granted` A PROPOSITO: son deuda
+-- conocida, fuera del alcance de esa migracion, y esta seccion existe
+-- para que figuren en el baseline en vez de solo en un comentario.
+-- ---------------------------------------------------------------------
+do $intrpc$
+declare
+  f        record;
+  v_adv    uuid;
+  v_own    uuid;
+  v_third  uuid;
+  v_lead   uuid;
+  v_claims text;
+  v_out    text;
+  v_sqlst  text;
+begin
+  select p2.id into v_own   from public.profiles p2 where p2.role = 'owner'   order by p2.id limit 1;
+  select p2.id into v_adv   from public.profiles p2 where p2.role = 'advisor' order by p2.id limit 1;
+  select p2.id into v_third from public.profiles p2
+   where p2.id is distinct from v_own and p2.id is distinct from v_adv order by p2.id limit 1;
+  select l.id into v_lead from public.leads l where l.created_by = v_own order by l.id limit 1;
+
+  -- (1) El privilegio, funcion por funcion.
+  for f in
+    select * from (values
+      ('notify_duplicate_lead_attempt',     'ayudante de create_lead/update_lead_phone; p_caller por parametro = suplantable'),
+      ('get_owner_id',                      'ayudante de fan-out de notificaciones'),
+      ('seed_default_pipeline',             'ayudante de alta de perfil'),
+      ('notify_auction_ended',              'fan-out de notificaciones'),
+      ('notify_vehicle_state_change',       'fan-out de notificaciones'),
+      ('process_ended_auctions',            'trabajo de pg_cron'),
+      ('notify_auctions_ending_soon',       'trabajo de pg_cron'),
+      ('notify_customs_tax_due',            'trabajo de pg_cron'),
+      ('notify_shipment_eta_due',           'trabajo de pg_cron'),
+      ('notify_stalled_logistics_vehicles', 'trabajo de pg_cron')
+    ) v(fn, note) order by v.fn
+  loop
+    raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',
+      f.fn,
+      (select case when bool_or(has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   then 'granted' else 'revoked' end
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = f.fn),
+      f.note;
+  end loop;
+
+  -- (2) La ejecucion real de la unica que se puede disparar sin efectos.
+  --     `p_caller` va deliberadamente FALSIFICADO: el llamante real es el
+  --     advisor y se pasa el uuid de un tercero. Si sale `executed`, la
+  --     notificacion que le llega al owner dice que la mando el tercero.
+  v_out := null; v_sqlst := null;
+  begin
+    begin
+      v_claims := json_build_object('sub', v_adv, 'role', 'authenticated')::text;
+      set local role authenticated;
+      perform set_config('request.jwt.claims', v_claims, true);
+      perform public.notify_duplicate_lead_attempt(v_lead, v_third);
+      v_out := 'executed';
+      raise exception 'rbac smoke rollback' using errcode = 'RB000';
+    exception
+      when sqlstate 'RB000' then raise;
+      when others then
+        v_sqlst := sqlstate;
+        v_out := case
+          when sqlstate = '42501' and sqlerrm ~ 'permission denied' then 'no_grant'
+          when sqlstate = '42501'                                   then 'denied'
+          when sqlstate = 'P0001'                                   then 'denied'
+          else 'other'
+        end;
+        raise exception 'rbac smoke rollback' using errcode = 'RB000';
+    end;
+  exception when sqlstate 'RB000' then null;
+  end;
+  reset role;
+
+  raise notice 'RBAC|internal_rpc,advisor,notify_duplicate_lead_attempt,call,%,-,-,%,%',
+    v_out, coalesce(v_sqlst, '-'),
+    'p_caller falsificado: si executed; la notificacion al owner se firma con la identidad de un tercero';
+end
+$intrpc$;
+
+-- ---------------------------------------------------------------------
 -- ASSERT 1c — el invariante anti-bloqueo de §9.1, medido.
 --
 -- Dos renglones:

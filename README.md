@@ -5,15 +5,20 @@ Sistema de gestión para una importadora de vehículos (subastas EE. UU. → pat
 ## Características
 
 - **Inventario de vehículos**: alta/edición, imagen, subasta con fecha de cierre, estados configurables y vinculación con clientes.
-- **Leads**: vista `leads_safe` con teléfono enmascarado, revelado por RPC; seguimiento, recordatorios, compartir con asesores, contraseña de portal.
+- **Leads**: vista `leads_safe` con teléfono enmascarado, revelado por RPC; seguimiento, recordatorios, compartir con asesores.
 - **Cotizador**: cálculo en vivo de fees, CIF, GA/ICE/IVA, póliza y gastos fijos desde constantes editables. Guarda cotizaciones vinculadas a vehículo/lead.
 - **Agenda**: eventos del equipo con estados.
 - **Notificaciones en tiempo real**: `postgres_changes` + marca como leído por RPC.
 - **Usuarios** (admin/dueño): roles y bloqueo vía `set_user_role` / `set_user_blocked`.
 - **Configuración** (dueño): constantes del cotizador y flujos de estado (vehículos + leads).
 - **Analíticas** (dueño): métricas de los últimos 30 días vía `get_analytics`.
-- **Páginas públicas**: inventario y asesores (lectura anónima por RLS).
-- **Portal de clientes**: acceso por JWT propio; vista de vehículos, cotizaciones y pagos.
+- **Logística**: documentos, gastos, embarques y nacionalización por vehículo.
+- **Roles y permisos**: roles dinámicos aditivos sobre los tres de sistema; ver [docs/rbac/](docs/rbac/README.md).
+
+> **Toda la aplicación exige sesión.** No hay páginas públicas ni portal de
+> clientes: se eliminaron del frontend en `c74af7b` y su infraestructura de base
+> de datos en la migración `20260806230000`. Lo único que se sirve sin
+> autenticar es la portada (`/`) y el login.
 
 ## Requisitos
 
@@ -40,7 +45,7 @@ Sistema de gestión para una importadora de vehículos (subastas EE. UU. → pat
    pnpm dev
    ```
 
-4. **Primer usuario.** Regístrate en `/auth/panel`. El trigger `handle_new_user` crea el perfil con rol `advisor`. Para ser dueño:
+4. **Primer usuario.** Regístrate en `/auth/login` (el alta aparece ahí si `app_settings.registration_open` está en `true`). El trigger `handle_new_user` crea el perfil con rol `advisor`. Para ser dueño:
 
    ```sql
    update public.profiles set role = 'owner' where email = 'tu@correo.com';
@@ -51,25 +56,33 @@ Sistema de gestión para una importadora de vehículos (subastas EE. UU. → pat
 ```text
 src/
   app/
-    (auth)/       Login de asesores y clientes
-    (public)/     Inventario y asesores públicos
-    (app)/        Panel protegido (dashboard, vehiculos, leads, cotizador,
-                  agenda, notificaciones, usuarios, configuracion,
-                  analiticas, perfil)
+    page.tsx      Portada pública (única página sin sesión además del login)
+    (auth)/       Login
+    (dashboard)/  Panel protegido (dashboard, vehiculos, leads, cotizaciones,
+                  oportunidades, logistica, agenda, notificaciones, actividad,
+                  usuarios, configuracion, perfil)
+    (editor)/     Editor de compartir cotización
     auth/         Callback y signout de Supabase
-    cliente/      Portal de clientes (JWT propio)
-  components/     UI y componentes cliente
-  lib/            supabase/, auth, client-session, quote, nav, utils
+    bloqueado/    Pantalla para cuentas bloqueadas
+    api/          Rutas de servidor (push, share, sw, build-id)
+  features/       El dominio, una carpeta por feature (ver CLAUDE.md)
+  components/     UI compartida por 2+ features (ui/, layout/)
+  lib/            supabase/, layout/, dates, utils
+  hooks/          Hooks genéricos compartidos
   types/          database.ts (tipos generados del esquema)
-  proxy.ts        Proxy de Next.js 16 (auth gate + JWT gate)
+  proxy.ts        Proxy de Next.js 16 (auth gate)
 ```
+
+La organización del dominio está en [CLAUDE.md](CLAUDE.md), con el índice de las
+features y el `README.md` de cada una.
 
 ## Seguridad
 
 - Toda la autorización vive en **RLS** y funciones `SECURITY DEFINER`; nunca se usa la service-role key en la app.
 - Teléfonos de leads: `get_lead_phone(s)` RPC; lista usa `leads_safe` (máscara).
 - Cambios de estado, vinculaciones, pagos y bloqueos van por RPC para auditoría y notificaciones.
-- El portal de clientes usa un JWT separado (`client-session.ts`), no la sesión de Supabase.
+- La única sesión es la de Supabase; `proxy.ts` → `lib/supabase/session.ts` decide qué rutas no la exigen.
+- La red de regresión de permisos (baseline medido de RLS, RPC y roles) está en [docs/rbac/](docs/rbac/README.md).
 
 ## Notas del cotizador
 

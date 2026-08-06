@@ -137,6 +137,7 @@ Nunca se regenera el baseline "para que pase".
 | `assert`                        | Se rompió (o se arregló) un invariante nombrado. **Mirar esto antes que nada.**                                                        |
 | `lead_phone`                    | 🔴 Cambió quién ve teléfonos de clientes. Ver la advertencia de abajo.                                                                 |
 | `anon_rpc`                      | 🔴 Cambió lo que consigue alguien **sin autenticarse**. Cualquier `executed` que no sea `get_registration_open` es un agujero abierto. |
+| `internal_rpc`                  | 🔴 Cambió qué ayudantes internos puede invocar un **autenticado**. Un `granted` nuevo es superficie que se abrió. Ver abajo.           |
 | `has_permission`                | Cambió la fachada. Es el objeto de la Fase 2.                                                                                          |
 | `role_gate_drift`               | El `ROLE_GATE` de TypeScript y el SQL se desincronizaron.                                                                              |
 | `perspective`                   | Cambió lo que la UI habilita por perspectiva. **Las 42 filas no se movieron en la Fase 3, y ese es el assert de la fase.**             |
@@ -167,6 +168,7 @@ Nunca se regenera el baseline "para que pase".
 | `residue`          |    64 | Conteo por tabla después de todas las sondas.                                          |
 | `has_permission`   |    60 | 5 actores × (8 claves de la fachada + 3 claves `rbac.*` + 1 de control).               |
 | `anon_rpc`         |    29 | 29 RPC invocadas como `anon`. Ver la advertencia de abajo.                             |
+| `internal_rpc`     |    11 | 10 ayudantes internos × `EXECUTE` de `authenticated`, + 1 invocación real.             |
 | `perspective`      |    42 | 6 combinaciones (rol real × perspectiva) × 7 booleanos de `getLogisticsPermissions()`. |
 | `coverage`         |    45 | Lo que quedó fuera del barrido y por qué.                                              |
 | `self_write`       |    24 | 4 actores × 6 columnas de su propia fila de `profiles`.                                |
@@ -883,9 +885,13 @@ cada una.
 #### Qué queda abierto
 
 - **`authenticate_lead()` está huérfana.** Ver la lectura abajo.
-- **`notify_duplicate_lead_attempt()` recibe `p_caller` por parámetro**, así que
+- ~~**`notify_duplicate_lead_attempt()` recibe `p_caller` por parámetro**, así que
   un autenticado puede hacer que la notificación de "intento de lead duplicado"
-  parezca de otra persona. No se tocó: el alcance de esta sesión era `anon`.
+  parezca de otra persona. No se tocó: el alcance de esta sesión era `anon`.~~
+  ✅ Cerrado por
+  [`20260806240000`](../../supabase/migrations/20260806240000_notify_duplicate_lead_attempt_lockdown.sql),
+  que le revoca el `EXECUTE` a `authenticated`. La falsificación se reprodujo
+  antes de cerrarla y la sección `internal_rpc` la mide.
 - **`profiles: owner editar` y `profiles: owner eliminar`.**
 - **El schema `storage`.** `anon` conserva sus 27 `GRANT` y las dos políticas
   `TO public` que hay ahí (`avatars_select_public`, `catalog_select_public`) son
@@ -1132,12 +1138,24 @@ sobre `profiles`— a `has_permission()`, que son dos capas de función
 Es **~3× por fila**. En los tamaños reales no importa —`vehicle_expenses` tiene
 **0 filas** en la semilla y P8 midió decenas de filas en todo el módulo— pero es
 una regresión de forma que conviene tener anotada. **El arreglo, si algún día
-importa**: sacar el término constante del cuerpo de la función y subirlo a las
-4 políticas de lectura que la invocan
+importa**: subir el término constante a las 4 políticas de lectura que la invocan
 (`vehicle_documents|vehicle_expenses|shipment_vehicles|customs_declaration_vehicles: leer`),
 como `USING ((SELECT has_permission('logistics.read.all')) OR can_access_vehicle_logistics(vehicle_id))`.
 Ahí sí se promueve a `InitPlan`. No se hizo ahora porque son 4 políticas fuera
 del alcance declarado de esta sesión.
+
+> ✅ **Hecho el 2026-08-06** por
+> [`20260806250000`](../../supabase/migrations/20260806250000_logistics_read_hoist_constant_term.sql):
+> admin **946.7 → 1.4 ms** y owner **961.4 → 1.1 ms** sobre las mismas 4000 filas
+> de sonda, con las filas visibles idénticas. El advisor queda igual
+> (1574 → 1471 ms), que es lo esperado: para él ese término es `false` y no hay
+> nada que hoistear.
+>
+> ⚠ **Y una corrección a lo de arriba**: el término **no** se saca del cuerpo de
+> la función, solo se sube a las políticas. El frontend invoca
+> `can_access_vehicle_logistics()` **directo como RPC** en dos queries de
+> `vehiculos/`, y sin el término en el cuerpo esa RPC le diría "sin acceso" a un
+> owner o admin al que RLS sí le deja leer. Ver la entrada del historial.
 
 🔴 **§5.2 afirma algo que no se cumple.** El diseño dice que apilar
 `has_permission()` sobre `my_permissions()` hace que _"preguntar 7 claves cueste
@@ -1175,11 +1193,13 @@ por request desde el frontend en lugar de las 7 de `getLogisticsPermissions()`.
   `my_permissions()`. **No se agregaron alias de conveniencia** porque ningún
   `.ts` las consume todavía; los agrega la Fase 3, que es la que decide los
   nombres (ojo: `UserRole` ya está tomado por el alias del enum).
-- **El barrido sobre las `SECURITY DEFINER` preexistentes sin `SET
-search_path`** (§3.2) sigue pendiente. Las funciones nuevas y modificadas de
-  esta sesión sí lo llevan. El riesgo está acotado: `authenticated` tiene solo
-  `USAGE` sobre `public`, no `CREATE`, así que un usuario de la aplicación no
-  puede plantar objetos para secuestrar la resolución de nombres.
+- ~~**El barrido sobre las `SECURITY DEFINER` preexistentes sin `SET
+search_path`** (§3.2) sigue pendiente.~~ ✅ Cerrado por
+  [`20260806260000`](../../supabase/migrations/20260806260000_secdef_search_path.sql):
+  **64 funciones, 0 excluidas**; las 98 de `public` quedan en
+  `search_path = public`. El riesgo estaba acotado —`authenticated` y `anon` no
+  tienen `CREATE` en ninguno de los 13 esquemas— y el smoke salió sin mover una
+  línea.
 
 ---
 
@@ -1886,6 +1906,221 @@ documenta la sección REVERSIÓN de `20260806220000`.
 
 **Si alguna vez hay que sacarlos**, el momento es junto a otra migración que ya
 reescriba `audit_logs`, no en una propia.
+
+### 2026-08-06 · `20260806240000` + `20260806250000` + `20260806260000` — higiene final
+
+**11 líneas de diff en `baseline.csv`: 11 nuevas, 0 modificadas, 0 eliminadas.
+Las 11 son de la sección nueva `internal_rpc`.** `baseline-policies.sql` mueve
+**4 políticas**, las del punto B. Ninguna fila preexistente del CSV cambió, en
+ninguna sección, para ningún actor.
+
+Tres migraciones independientes, aplicadas y medidas de a una para que cada
+diferencia fuera atribuible.
+
+#### El instrumento primero, por separado
+
+La sección **`internal_rpc`** se agregó y se midió **antes** de aplicar
+`20260806240000`, en un paso propio. Sin eso, el efecto del punto A y el de la
+sonda nueva habrían llegado juntos y no se podrían separar.
+
+Mide los **10 ayudantes internos sin llamante propio** — los que
+`20260803170000` y `20260803180000` excluyeron de `assert_not_blocked()` y
+`assert_authenticated()` **porque no tienen llamante que bloquear**, y que por lo
+tanto, invocados directo, corren enteros y sin gate. Dos `op` distintas:
+
+- `execute_priv` — `has_function_privilege('authenticated', fn, 'EXECUTE')`. El
+  candado de estas funciones es el ACL, no un guardia en el cuerpo.
+- `call` — la ejecución real, solo para `notify_duplicate_lead_attempt()`. A las
+  otras nueve **no se las llama**: cuatro son trabajos de cron que hacen fan-out
+  sobre toda la base.
+
+La corrida previa a la migración es la medición del agujero: **10 × `granted` y
+1 × `executed`**.
+
+#### `20260806240000` — el punto A
+
+| Línea                                                                   | Antes → después                     |
+| ----------------------------------------------------------------------- | ----------------------------------- |
+| `internal_rpc,authenticated,notify_duplicate_lead_attempt,execute_priv` | `granted` → **`revoked`**           |
+| `internal_rpc,advisor,notify_duplicate_lead_attempt,call`               | `executed` → **`no_grant` (42501)** |
+
+**La falsificación, reproducida antes de cerrarla.** La función recibe el
+llamante por parámetro (`p_caller`), no de `auth.uid()`, y no lo compara con
+nadie. Con el asesor `…0003` como llamante real y el uuid de `…0002` en
+`p_caller`, el owner recibía:
+
+> _"Laura Quispe intentó registrar un lead con el teléfono de «Marco Antonio
+> Vega», que ya está a tu nombre."_
+
+…sin que Laura Quispe hiciera nada. Es suplantación dentro del sistema de
+notificaciones: no filtra datos —el payload de duplicado ya le llega al llamante
+por el flujo normal— pero deja **escribir en nombre de otro**.
+
+**Por qué el `REVOKE` no rompe a sus dos llamantes.** `create_lead()` y
+`update_lead_phone()` son `SECURITY DEFINER` con `proowner = postgres`, y dentro
+de una `SECURITY DEFINER` PostgreSQL comprueba el `EXECUTE` contra el **dueño**,
+no contra el rol de sesión. `postgres` conserva el suyo. Verificado como asesor
+autenticado, en una transacción revertida: la invocación directa da `42501`,
+`create_lead()` con teléfono duplicado sigue devolviendo `duplicate_lead` con su
+payload completo, **el creador original recibe la notificación** (3 → 4) y el
+cuerpo nombra a **Miguel Torrez**, que es quien realmente llamó. `update_lead_phone()`
+por el mismo camino, igual.
+
+> **Las otras 9 quedan en `granted`, a propósito.** Están fuera del alcance de
+> esta migración y cada una necesita su propio análisis de llamantes. Ahora están
+> **en el baseline** en vez de en un comentario: el día que alguien las cierre, o
+> que aparezca una décima, el diff lo dice.
+
+#### `20260806250000` — el punto B
+
+`baseline.csv` **idéntico**. `baseline-policies.sql` mueve 4 líneas: las 4
+políticas de lectura que llamaban a `can_access_vehicle_logistics()` **por fila**
+pasan a `USING ((SELECT has_permission('logistics.read.all')) OR can_access_vehicle_logistics(vehicle_id))`.
+
+**Los dos números, sobre 4000 filas de sonda en `vehicle_expenses`** (mismo
+tamaño que midió la Fase 2), `select count(*)` con RLS aplicada, mejor de 3
+corridas:
+
+| Actor     |     Antes |    Después | Filas visibles (antes = después) |
+| --------- | --------: | ---------: | -------------------------------: |
+| `admin`   |  946.7 ms | **1.4 ms** |                             4000 |
+| `owner`   |  961.4 ms | **1.1 ms** |                             4000 |
+| `advisor` | 1574.4 ms |  1471.2 ms |                             1500 |
+
+El plan lo explica:
+
+```
+-- antes
+Filter: ((deleted_at IS NULL) AND can_access_vehicle_logistics(vehicle_id))
+-- después
+InitPlan 1 -> Result (actual rows=1 loops=1)
+Filter: ((deleted_at IS NULL) AND ((InitPlan 1).col1 OR can_access_vehicle_logistics(vehicle_id)))
+```
+
+Para quien tiene la clave, el `InitPlan` da `true`, el `OR` corta por izquierda y
+**la función no se llama ni una vez**. Para el advisor da `false` y se evalúa por
+fila igual que antes: **no gana ni pierde, y eso es lo esperado** — el término
+que se subió es el único que no dependía de la fila. El costo por fila del
+advisor sigue siendo el que la Fase 2 introdujo; bajarlo es otro cambio (§5.2
+anota que un `has_permission()` con `exists` directo mide ~15% mejor).
+
+**La semántica no cambia, y se midió además de razonarse.** El cuerpo es
+`A or g(fila)`, así que la política pasa de `f` a `A or f` ≡ `A or (A or g)` ≡
+`A or g` ≡ `f`. Como 3 de las 4 tablas tienen 0 filas en la semilla —donde "todos
+ven 0" no distingue nada—, se poblaron las 4 y se comparó la expresión vieja
+contra la nueva **fila por fila, por actor**: **16 combinaciones (4 actores × 4
+tablas), las 16 idénticas**, con el advisor discriminando de verdad (3/8, 30/80,
+42/112).
+
+> ⚠ **Corrección a lo que anotaba la Fase 2.** Decía "sacar el término constante
+> del cuerpo de la función **y** subirlo a las 4 políticas". La primera mitad es
+> incorrecta y **no se ejecutó**: `can_access_vehicle_logistics()` no es solo un
+> predicado de RLS, el frontend la invoca **directo como RPC** en
+> `vehiculos/queries/vehicle-logistics.ts` y `…/vehicle-logistics-summary.client.ts`,
+> que hacen `if (access !== true) return EMPTY`. Sin el término en el cuerpo, un
+> owner o admin abriendo un vehículo que no está ligado a sus leads recibiría
+> `false` de esa RPC y vería el estado vacío de "sin acceso", **mientras RLS le
+> deja leer las filas igual**. Dos fuentes de verdad discrepando, que es lo que la
+> Fase 3 existió para eliminar. El término se queda en el cuerpo; el hoist
+> funciona igual porque el `OR` corta antes de llamarla.
+
+**Son 4 políticas y no 6.** `shipments: leer` y `customs_declarations: leer`
+también la invocan, pero **dentro de un `EXISTS`** y ya tienen el
+`(SELECT has_permission(…))` hoisteado arriba desde la Fase 2.
+
+#### `20260806260000` — el punto C
+
+**0 líneas de diff.** Ni en `baseline.csv` ni en `baseline-policies.sql`. Es el
+resultado exigido: agregar `SET search_path` no toca cuerpo, firma, ACL ni
+`prosecdef`.
+
+**64 funciones alteradas, 0 excluidas.** Eran las 64 `SECURITY DEFINER` de
+`public` con `proconfig IS NULL` (de 98 en total); ahora las 98 están en
+`search_path = public`, la misma convención que ya usaban las funciones nuevas de
+las Fases 1–3.
+
+**El conjunto se eligió por predicado, no por lista escrita a mano**
+(`pronamespace = public ∧ prosecdef ∧ proconfig IS NULL`), lo que hace la
+migración idempotente y correcta en remoto aunque allá falten otras.
+
+**Ninguna quedó afuera porque ninguna lo necesitaba.** El encargo preveía apartar
+las que dependieran de resolución fuera de `public`; el barrido —embebido en la
+migración, para que vuelva a decidir sobre el conjunto de remoto— no encontró
+ninguna:
+
+- Se buscaron referencias **sin calificar** a funciones de `extensions`, `auth`,
+  `net`, `vault`, `storage`, `cron`, `graphql`, `realtime` y `supabase_functions`,
+  a relaciones de esos esquemas, y a los operadores de `pg_trgm` (`%`, `<->`,
+  `<%`, `%>`): **cero**. Todas las referencias cruzadas ya estaban calificadas
+  (`auth.uid()`, `net.http_post()`). Los únicos `%` son marcadores de `raise`
+  dentro de literales, en 4 funciones.
+- Las 64 son `prokind = 'f'`, las 64 son de `postgres`, y **ninguna usa `EXECUTE`
+  dinámico** — o sea que el barrido estático ve todo lo que resuelven.
+- ⚠ **`unaccent` está en `public`, no en `extensions`**, así que `f_unaccent()` y
+  los índices trigram de `leads` siguen resolviendo.
+- Lo que no depende del `search_path` y por eso no entra en la cuenta: los
+  `DEFAULT` de columna (`uuid_generate_v4()`), los `CHECK`, las expresiones de
+  índice y las vistas. PostgreSQL los guarda ya analizados, con los OID
+  resueltos.
+
+**Por qué no incluye `extensions` el valor fijado.** El `search_path` efectivo
+era `"$user", public, extensions`; se verificó que las dos entradas que se quitan
+no aportan nada: no existe ningún esquema llamado `postgres` (el dueño de las
+64), y ninguna función resuelve en `extensions`.
+
+**El riesgo que esto cierra estaba acotado, y se midió**:
+`has_schema_privilege(…, 'CREATE')` da **false** para `authenticated` y `anon` en
+**los 13 esquemas** de la base. Un usuario de la aplicación no podía plantar el
+objeto que secuestraría la resolución. Es higiene, no un incidente.
+
+**"No debería cambiar nada" no alcanza, así que se probaron los caminos que
+ninguna sonda de actor cubre — 16 comprobaciones, 16 en verde:**
+
+| Camino                                                                  | Resultado                                                                                                                                       |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Los **5 trabajos de `pg_cron`**                                         | corren sin excepción con `auth.uid()` = `NULL`                                                                                                  |
+| `get_owner_id`, `notify_duplicate_lead_attempt`, `notify_auction_ended` | ídem, sin llamante                                                                                                                              |
+| **Alta de usuarios** (`INSERT` en `auth.users`)                         | `handle_new_user()` crea el perfil (`advisor`), `seed_pipeline_on_profile()` siembra las 5 etapas, y el sincronizador RBAC escribe `user_roles` |
+| `block_signup_when_closed()`                                            | frenó el alta con `registration_closed` antes de abrir el registro — sigue vivo                                                                 |
+| **Triggers** en `UPDATE` reales de `leads`, `vehicles`, `quotes`        | `log_*` corren sin error                                                                                                                        |
+| `INSERT` en `notifications`                                             | `notify_push_webhook` → `net.http_post()` encola bien                                                                                           |
+| `INSERT` en `leads` + búsqueda con acentos                              | `f_unaccent()` y los índices trigram siguen resolviendo                                                                                         |
+
+#### El punto D — sin migración
+
+`PUBLIC_PATHS` en [`src/lib/supabase/session.ts`](../../src/lib/supabase/session.ts)
+es la lista de rutas que **no exigen sesión**: el gate redirige a `/auth/login`
+todo lo que no esté ahí (más `/`, que va aparte). Se le quitaron **4 entradas
+muertas de `c74af7b`**, verificando antes que ninguna corresponde a una ruta real:
+
+| Entrada       | Qué era                                                                          |
+| ------------- | -------------------------------------------------------------------------------- |
+| `/inventario` | `(public)/inventario/` — borrada                                                 |
+| `/asesores`   | `(public)/asesores/` — borrada                                                   |
+| `/u`          | `(public)/u/[slug]/` — borrada                                                   |
+| `/auth/panel` | `(auth)/auth/panel/page.tsx` — **borrada en el mismo commit; no estaba anotada** |
+
+Verificado contra el servidor real, sin sesión: `/` y `/auth/login` dan **200**;
+`/dashboard` y `/leads` redirigen **307** a `/auth/login?next=…`; las 4 rutas
+quitadas ahora redirigen al login en vez de caer en el 404 (no existen, así que
+no se perdió acceso a nada); `/manifest.json`, `/sw.js`, `/icon-192.png` y
+`/img/logo-text.png` siguen en **200**. La página de login renderiza su
+formulario, o sea que `get_registration_open()` como `anon` sigue funcionando.
+
+También se limpió el `README.md` raíz, que describía la estructura con
+`(public)/`, `(app)/` y `cliente/`, y seguía prometiendo páginas públicas, portal
+de clientes, `client-session.ts` y alta en `/auth/panel`.
+
+> **Restos que NO se tocaron, y por qué.** `PUBLIC_PATHS` tiene además 7 entradas
+> de imágenes (`/icon-*.png`, `/404*.svg`, `/hero.jpg`, `/logo-text*.png`) que el
+> `matcher` de `proxy.ts` **ya excluye** (`.*\.(?:svg|png|jpg|jpeg|gif|webp)$`),
+> así que nunca llegan a este código; cuatro de ellas apuntan además a rutas que
+> no existen (los archivos están bajo `/img/`). Son código muerto, pero **no son
+> restos de `c74af7b`** y quitarlas es un cambio con su propio criterio. Igual que
+> dos afirmaciones del README raíz que tampoco vienen de ese commit: el paso 1 de
+> "Puesta en marcha" manda correr `supabase/schema.sql`, que **ya no existe** (lo
+> reemplazaron las migraciones), y se sigue listando una sección "Analíticas" que
+> no tiene ruta.
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 

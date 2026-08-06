@@ -248,7 +248,7 @@ CREATE POLICY "customs_declaration_vehicles: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (can_access_vehicle_logistics(vehicle_id));
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "customs_declarations: editar"
   ON public.customs_declarations
@@ -969,7 +969,7 @@ CREATE POLICY "shipment_vehicles: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (can_access_vehicle_logistics(vehicle_id));
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "shipments: editar"
   ON public.shipments
@@ -1096,7 +1096,7 @@ CREATE POLICY "vehicle_documents: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (((deleted_at IS NULL) AND can_access_vehicle_logistics(vehicle_id)));
+  USING (((deleted_at IS NULL) AND (( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))));
 
 CREATE POLICY "vehicle_expenses: editar"
   ON public.vehicle_expenses
@@ -1125,7 +1125,7 @@ CREATE POLICY "vehicle_expenses: leer"
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
-  USING (((deleted_at IS NULL) AND can_access_vehicle_logistics(vehicle_id)));
+  USING (((deleted_at IS NULL) AND (( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))));
 
 CREATE POLICY "vehicle_follow_ups: editar"
   ON public.vehicle_follow_ups

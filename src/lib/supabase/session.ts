@@ -2,13 +2,19 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import type { Database } from '@/types/database'
 
+/**
+ * Rutas que NO exigen sesión: si no hay usuario, el gate de abajo las deja
+ * pasar en vez de redirigir a `/auth/login`. `/` va aparte, con su propia
+ * condición.
+ *
+ * Solo debe entrar acá lo que existe. `/auth/panel`, `/inventario`, `/asesores`
+ * y `/u` se quitaron porque sus páginas se borraron en `c74af7b`: una entrada
+ * que no corresponde a ninguna ruta no abre nada, pero hace creer que hay una
+ * superficie pública que ya no existe.
+ */
 const PUBLIC_PATHS = [
   '/auth/login',
-  '/auth/panel',
   '/auth/callback',
-  '/inventario',
-  '/asesores',
-  '/u',
   '/manifest.json',
   '/sw.js',
   '/icon-192.png',
