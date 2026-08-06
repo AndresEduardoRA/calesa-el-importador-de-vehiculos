@@ -20,16 +20,18 @@ la **medición** que lo vuelve reversible.
 aparezca un caso de negocio que las pida.
 
 > **Estado: Fases 0, 1, 2 y 3 ✅ hechas** (`20260804190000`, `20260804200000`
-> y `20260805210000`). La fachada resuelve contra
-> `user_roles ⋈ role_permissions`; las 24 políticas de logística no se
-> tocaron; y el frontend resuelve permisos por una sola puerta
+> y `20260805210000`), **más las RPC de otorgamiento de §4.5 y el invariante
+> anti-bloqueo de §9.1** (`20260806220000` + `20260806220001`). La fachada
+> resuelve contra `user_roles ⋈ role_permissions`; las 24 políticas de
+> logística no se tocaron; y el frontend resuelve permisos por una sola puerta
 > (`getEffectivePermissions()`), alimentada por `my_effective_permissions()`,
 > que hace la intersección con la perspectiva **en SQL**. `ROLE_GATE` y el
 > retículo `ALLOWED` se borraron. **Sigue la UI de administración de RBAC.**
-> Sumar capacidades a alguien ya es posible desde la base: se crea un rol
-> aditivo (`is_system = false`), se le asignan claves en `role_permissions` y
-> se le da a la persona como rol **secundario** — todo por migración, hasta que
-> existan las RPC de §4.5.
+> Sumar capacidades a alguien ya no requiere una migración: se crea un rol
+> aditivo con `rbac_create_role()`, se le asignan claves con
+> `rbac_set_role_permissions()` y se le da a la persona con `rbac_grant_role()`.
+> Las cuatro tablas **siguen sin política ni `GRANT` de escritura**: esas seis
+> RPC son la única puerta.
 
 El motivo está en las respuestas a §11:
 
@@ -224,17 +226,18 @@ inmune a cambios de formato.
 Cada regeneración de `baseline.csv` se anota acá con su causa. **Un diff contra
 el baseline que no esté explicado en esta tabla es una regresión.**
 
-| Fecha      | Migración / causa                                                                                                                                                       | Líneas | Qué cambió                                                                                                            |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------------------------- |
-| 2026-08-03 | Fase 0 — primera medición                                                                                                                                               |      — | Baseline inicial.                                                                                                     |
-| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql)                                                                  |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.                                                    |
-| 2026-08-03 | `supabase db reset` (re-semilla)                                                                                                                                        |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                                                                 |
-| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)                                                                         |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.                                                 |
-| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)                                                                         |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.                                                  |
-| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)                                                                               |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                                                            |
-| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                                                                                  |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo.                                             |
-| 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql) |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo. |
-| 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                             |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.   |
+| Fecha      | Migración / causa                                                                                                                                                          | Líneas | Qué cambió                                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-08-03 | Fase 0 — primera medición                                                                                                                                                  |      — | Baseline inicial.                                                                                                                 |
+| 2026-08-03 | [`20260803140000`](../../supabase/migrations/20260803140000_profiles_rls_privilege_escalation_fix.sql)                                                                     |      9 | Cierre de la escalada de privilegios en `profiles`. Detalle abajo.                                                                |
+| 2026-08-03 | `supabase db reset` (re-semilla)                                                                                                                                           |    130 | Solo conteos de datos, ningún permiso. Detalle abajo.                                                                             |
+| 2026-08-03 | [`20260803150000`](../../supabase/migrations/20260803150000_profiles_anon_surface_lockdown.sql)                                                                            |      9 | Cierre de los dos vectores de `anon` sobre `profiles`. Detalle abajo.                                                             |
+| 2026-08-03 | [`20260803160000`](../../supabase/migrations/20260803160000_vehicles_anon_surface_lockdown.sql)                                                                            |     12 | Escombros de `anon` sobre `vehicles` y los dos catálogos de estados.                                                              |
+| 2026-08-03 | [`20260803170000`](../../supabase/migrations/20260803170000_assert_not_blocked_guard.sql)                                                                                  |     46 | `assert_not_blocked()` en 28 funciones `SECURITY DEFINER`.                                                                        |
+| 2026-08-04 | [`20260803180000`](../../supabase/migrations/20260803180000_anon_execute_lockdown.sql)                                                                                     |    239 | Cierre del `EXECUTE` de `anon` + `assert_authenticated()`. Detalle abajo.                                                         |
+| 2026-08-04 | [`20260804190000`](../../supabase/migrations/20260804190000_rbac_shadow_tables.sql) + [`20260804200000`](../../supabase/migrations/20260804200000_rbac_facade_swap.sql)    |    110 | **Fases 1 y 2**: tablas en sombra + swap de la fachada. 101 filas nuevas, 9 modificadas, 0 eliminadas. Detalle abajo.             |
+| 2026-08-05 | [`20260805210000`](../../supabase/migrations/20260805210000_rbac_effective_permissions.sql)                                                                                |      3 | **Fase 3**: el frontend converge a una sola puerta. **3 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo.               |
+| 2026-08-06 | [`20260806220000`](../../supabase/migrations/20260806220000_rbac_audit_log_actions.sql) + [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql) |     10 | **RPC de otorgamiento (§4.5) + invariante anti-bloqueo (§9.1)**. **10 filas nuevas, 0 modificadas, 0 eliminadas.** Detalle abajo. |
 
 ### 2026-08-03 · `20260803140000` — cierre de la escalada en `profiles`
 
@@ -1003,6 +1006,12 @@ lee.
 
 #### Escritura de las tablas de RBAC: solo por migración
 
+> ✅ **Superado el 2026-08-06** por
+> [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql):
+> ya existen las seis RPC de §4.5 y el invariante de §9.1. Lo que sigue describe
+> el estado en el que quedaron las Fases 1 y 2, y **la parte que NO cambió**: las
+> cuatro tablas siguen sin política ni `GRANT` de escritura para nadie.
+
 **Hasta que existan las RPC de otorgamiento de §4.5, la única forma de escribir
 en `roles`, `permissions`, `role_permissions` y `user_roles` es una migración.**
 No hay política de `INSERT`/`UPDATE`/`DELETE` para nadie y a `authenticated`
@@ -1148,8 +1157,8 @@ por request desde el frontend en lugar de las 7 de `getLogisticsPermissions()`.
 
 #### Qué queda abierto
 
-- **Las RPC de §4.5 y el invariante de §9.1**: van con la UI. Hasta entonces
-  estas tablas solo se escriben por migración.
+- ~~**Las RPC de §4.5 y el invariante de §9.1**: van con la UI.~~ ✅ Cerrado por
+  [`20260806220001`](../../supabase/migrations/20260806220001_rbac_grant_rpcs.sql).
 - **`src/types/database.ts`**: `pnpm gen:types` ya incluye las 4 tablas y
   `my_permissions()`. **No se agregaron alias de conveniencia** porque ningún
   `.ts` las consume todavía; los agrega la Fase 3, que es la que decide los
@@ -1351,6 +1360,332 @@ rol→clave **original**, anterior a todo el RBAC, y compararlo contra la
 fachada viva es lo que detecta que alguien tocó `role_permissions` y movió
 quién puede qué. Renombrar la sección movería 21 filas del baseline sin que
 cambie ningún permiso: peor señal que un nombre viejo.
+
+### 2026-08-06 · `20260806220000` + `20260806220001` — RPC de otorgamiento (§4.5) e invariante anti-bloqueo (§9.1)
+
+**10 líneas de diff: 10 filas nuevas, 0 modificadas, 0 eliminadas.**
+`baseline-policies.sql` **byte a byte idéntico** — la sesión no crea, borra ni
+modifica una sola política RLS.
+
+| Filas | Sección    | Qué son                                                                                                                                                                                                                                                      |
+| ----: | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **8** | `anon_rpc` | Las 8 funciones ejecutables nuevas, las 8 en `no_grant` (42501). Es LA puerta de escritura del sistema de permisos: si alguna naciera con el `EXECUTE` de PUBLIC, cualquiera con la clave anon del bundle crearía roles y se los asignaría sin autenticarse. |
+| **2** | `assert`   | `rbac_permission_admin_exists` (PASS, 1 de 6) y `rbac_owner_role_keeps_rbac_keys` (PASS, 0 de 3).                                                                                                                                                            |
+
+**Lo que deliberadamente NO se movió, y hay que mirar para descartar regresión:**
+`rls_sweep` (1260), `has_permission` (60), `perspective` (42), `state_transition`,
+`lead_phone`, `self_write`, `storage_objects`, `role_gate_drift`, `coverage`,
+`residue`, `actors` y `meta`: **cero filas**. Los 4 asserts previos siguen en
+**PASS**. `meta` no se mueve porque no hay tablas ni políticas nuevas.
+
+> **El cambio del instrumento se verificó inerte ANTES de aplicar la migración**,
+> como en `20260803170000`: con las 10 sondas nuevas ya en
+> `scripts/rbac-smoke.sql` y sin la migración, el `--check` dio exactamente
+> 10 líneas **añadidas** y cero preexistentes movidas (las 8 de `anon_rpc`
+> salían `other,42883` — la función no existía todavía). Sin esa comprobación
+> el diff no sería atribuible.
+
+#### Por qué son DOS archivos de migración
+
+`ALTER TYPE … ADD VALUE` puede ejecutarse dentro de una transacción desde
+PostgreSQL 12, pero **el valor nuevo no puede USARSE en la misma transacción**
+(`55P04 unsafe use of new value`). La CLI de Supabase aplica cada archivo dentro
+de una transacción, y `20260806220001` se autoverifica ejecutando las RPC —que
+escriben en `audit_logs` con las acciones nuevas—, así que los seis valores del
+enum tienen que estar comprometidos antes. De ahí el archivo aparte.
+
+Se agregaron los cinco que pide §9.2.4 (`role_created`, `role_deleted`,
+`role_permissions_changed`, `user_role_granted`, `user_role_revoked`) **más
+`role_updated`**, que el diseño no contempla porque no separa "renombrar un rol"
+de "cambiarle los permisos". La implementación sí los separa —son dos RPC con
+dos gates distintos— y sin la acción propia la auditoría no distinguiría un
+renombre de un cambio de capacidades.
+
+#### Las seis RPC, y qué las frena
+
+Todas son `SECURITY DEFINER SET search_path = public`, todas empiezan con
+`assert_authenticated()` + `assert_not_blocked()` + el gate de clave, y todas
+terminan escribiendo en `audit_logs`. Ninguna tiene `EXECUTE` para `anon` ni
+para `PUBLIC`, y el ACL efectivo **se verifica consultándolo** dentro de la
+propia migración con `has_function_privilege()` — la lección de
+`20260803180000`, donde revocar solo a `anon` no cerraba el término de PUBLIC.
+
+| RPC                         | Gate                   | Dominancia                | Otras reglas                                                    |
+| --------------------------- | ---------------------- | ------------------------- | --------------------------------------------------------------- |
+| `rbac_create_role`          | `rbac.role.write`      | sobre las claves pedidas  | `is_system` no es parámetro: siempre `false`                    |
+| `rbac_update_role`          | `rbac.role.write`      | sobre las claves actuales | `key` e `is_system` no son parámetros                           |
+| `rbac_delete_role`          | `rbac.role.write`      | sobre las claves actuales | `not is_system`; sin usuarios asignados                         |
+| `rbac_set_role_permissions` | `rbac.role.write`      | **antes y después**       | refuerzo de §9.1 sobre el rol `owner`                           |
+| `rbac_grant_role`           | `rbac.user_role.write` | sobre las claves del rol  | rol de sistema ⇒ escribe `profiles.role`; no autoasignación     |
+| `rbac_revoke_role`          | `rbac.user_role.write` | sobre las claves del rol  | un rol de sistema no se revoca: se reemplaza; §9.2.1 en el self |
+
+Se agregan además dos helpers de lectura que la UI va a necesitar
+(`rbac_role_is_dominated_by_me`, `rbac_permission_admin_count`) y **seis helpers
+internos sin `EXECUTE` para nadie** — los invocan las RPC, que corren como
+`postgres`. La verificación de ACL cubre las catorce.
+
+**Nombres**: el diseño los llama `grant_role()` / `revoke_role()` /
+`set_role_permissions()`. Se les puso el prefijo `rbac_` para que toda la puerta
+de escritura sea un solo `\df public.rbac_*` y para no colisionar con el
+vocabulario de `GRANT` / `CREATE ROLE` de PostgreSQL.
+
+#### La dominancia, en las cinco operaciones de §4.5 — y en una sexta
+
+Las cinco que el documento enumera, con el motivo por el que cada una la
+necesita:
+
+| #   | Operación                                 | Sin dominancia, qué pasa                                                                                                                                                                         |
+| --- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | **Asignar** un rol                        | Escalada directa: le doy a alguien —o a mí— un rol con permisos que no tengo.                                                                                                                    |
+| 2   | **Revocar** un rol                        | Un admin le quita el rol `owner` al dueño. No escala; destruye.                                                                                                                                  |
+| 3   | **Crear** un rol                          | Creo un rol con `analytics.read`, se lo doy a un cómplice. Es (1) en dos pasos.                                                                                                                  |
+| 4   | **Editar los permisos** (antes Y después) | Sin "antes": un admin **vacía** el rol `owner` — denegación de servicio, igual de fatal. Sin "después": agrego una clave que no tengo a un rol vacío que yo creé (y que sí domino) y lo reparto. |
+| 5   | **Borrar** un rol                         | Borro el rol que le da capacidades a otro. Mismo daño que (2), permanente.                                                                                                                       |
+
+Y una sexta que §4.5 no lista, **`rbac_update_role` (metadatos)**, porque el
+documento no separa editar nombre de editar permisos. Se le aplicó igual. No
+protege de una escalada —renombrar no mueve ninguna capacidad— pero impide que
+quien no domina el rol `owner` lo renombre a "Asesor" o lo reordene, que
+desfigura justamente la pantalla con la que se auditan los permisos. Y no cuesta
+nada: no existe un caso legítimo en el que alguien deba renombrar un rol que no
+puede administrar.
+
+**Reproduce el candado actual, verificado**: con el seed vigente,
+`permisos(owner) ⊄ permisos(admin)`, así que un admin no domina el rol `owner` y
+no puede ni asignarlo, ni quitarlo, ni editarlo — que es exactamente la regla
+hardcodeada de `set_user_role()`, generalizada (§4.5). ✓
+
+#### 🔴 La perspectiva NO participa de la comparación
+
+La dominancia se compara contra `my_permissions()` —permisos **reales**—, nunca
+contra `my_effective_permissions(perspectiva)`. **Ninguna de las seis RPC recibe
+un parámetro de perspectiva**, y esa es la forma de garantizarlo: no hay nada
+que ignorar. Cuatro razones, cada una suficiente:
+
+1. **La perspectiva es simulación de UI, no un límite de seguridad** (§6.4). RLS
+   evalúa siempre el rol real, y `set_user_role()`, `set_user_blocked()` y las
+   ~90 políticas viejas también. Una RPC sensible a la perspectiva sería la
+   **única excepción** del sistema de autorización, y una excepción ahí es un
+   bug esperando a que alguien la encuentre.
+2. **No sirve para eludir** —la intersección de §6.3 solo restringe, así que una
+   cookie manipulada solo puede achicar el conjunto y volver la dominancia más
+   difícil— **pero tampoco para endurecer**: quien quiera saltarse el
+   endurecimiento solo tiene que borrar la cookie. Una regla que el atacante
+   desactiva a voluntad no es una regla.
+3. **Sí sirve para confundir**: un owner con la perspectiva "asesor" activa
+   dejaría de poder administrar roles sin ninguna señal de por qué. Y el arreglo
+   natural que eso induce —"limpiemos la perspectiva antes de la operación
+   privilegiada"— es justamente el camino de código que no se quiere: uno donde
+   un valor que controla el cliente decide qué enforcea el servidor.
+4. **Mecánicamente solo puede llegar por parámetro** (vive en una cookie, no en
+   el JWT ni en un GUC, §6.2/§6.4). La forma más simple de garantizar que no
+   participa no es ignorarla: es no recibirla.
+
+**Consecuencia para la UI, que hay que conocer al construirla**: un owner en
+perspectiva "asesor" no verá la pantalla de RBAC —se dibuja con
+`getEffectivePermissions()`— pero si llamara la RPC igual, funcionaría. Es
+exactamente lo que hoy pasa con `set_user_role()` y con toda la aplicación.
+
+#### 🔴 El invariante anti-bloqueo dice "ninguna transacción quita al último administrador", no "siempre tiene que haber uno"
+
+**La diferencia la encontró el primer `supabase db reset` de la sesión, y no es
+un matiz.** §9.1 lo escribe como invariante absoluto ("existe al menos un
+`profiles` con…"). Escrito así es **insatisfacible en el arranque**: las
+migraciones corren **antes** del seed, así que la migración se aplica sobre una
+base con **cero perfiles** y su verificación en línea abortó el reset. Y hay algo
+peor que el arranque: si un sistema alguna vez quedara sin administrador —un
+`service_role`, una restauración parcial, una migración con el trigger
+deshabilitado—, un invariante absoluto **bloquearía la reparación**, que es lo
+contrario de lo que §9.4 necesita.
+
+Se implementó entonces como **transición**:
+
+- `rbac_capture_permission_admin_state()` — trigger **BEFORE de sentencia** sobre
+  las cuatro tablas — anota una sola vez por transacción, en el GUC transaccional
+  `rbac.admin_before`, si había administrador **antes** de la primera escritura.
+- `rbac_guard_permission_admin_exists()` — **`CONSTRAINT TRIGGER … DEFERRABLE
+INITIALLY DEFERRED`** sobre `roles`, `role_permissions`, `user_roles` y
+  `profiles` — exige el resultado ≥ 1 **solo si la respuesta fue que sí**.
+
+Un sistema ya roto se puede arreglar; uno sano no se puede romper — que es lo que
+§9.1 quiere decir. Consecuencia declarada: **la transacción del seed queda
+exenta** (empieza truncando `profiles`, así que su "antes" es 0). Es correcto —el
+seed es código del repositorio, no una operación de usuario— y de todos modos
+termina creando al owner con las tres claves.
+
+#### La condición del invariante: `not is_blocked`, y `is_active` NO
+
+§9.1 pide `is_active = true AND is_blocked = false`. **Se usa solo
+`not is_blocked`**, por tres razones que se sostienen por separado:
+
+1. **`is_active` no mide lo que hay que medir.** La garantía buscada es "queda
+   alguien que **puede** administrar permisos". `is_active = false` no impide
+   nada: no lo mira `requireProfile()`, no lo mira `assert_authenticated()`, no
+   lo mira ninguna de las seis RPC. Una persona con `is_active = false` entra a
+   la aplicación y administra permisos igual. Incluirla haría que el invariante
+   **subestime** el conjunto de administradores y **aborte transacciones
+   legítimas** diciendo que el sistema quedaría sin administrador cuando sí lo
+   tiene. `is_blocked` sí impide: `assert_not_blocked()` frena las seis RPC.
+2. **Es —todavía— auto-escribible por el owner.** P10 midió que hasta
+   `20260803140000` cualquiera se la escribía por PostgREST. Hoy está cerrado
+   para advisor y admin, pero **`profiles: owner editar` sigue sin `WITH CHECK`
+   propio**. Un invariante de seguridad no se apoya en una columna que el propio
+   sujeto controla.
+3. **Produciría un fallo inexplicable.** Nadie la escribe desde la UI; el día que
+   alguien la ponga en `false` a mano, el error saldría de un `CONSTRAINT
+TRIGGER` al `COMMIT` de una operación no relacionada.
+
+> ⚠ **Si `is_active` alguna vez recibe semántica real** —o sea, si empieza a
+> impedir el acceso— **hay que volver a `rbac_permission_admin_count()` y
+> sumarla.** Las dos opciones de P10 (eliminarla, o darle semántica con UI que la
+> escriba) siguen abiertas; esa función es el punto a revisar en el segundo caso.
+
+#### Los dos invariantes diferidos no se pisan — medido
+
+La Fase 1 dejó `rbac_assert_role_coherence_*` (también `DEFERRABLE INITIALLY
+DEFERRED`, también sobre `user_roles` y `profiles`). PostgreSQL ordena los
+triggers de un mismo evento de fila **por nombre**, y los nuevos se llaman
+`rbac_guard_permission_admin_*`: `'g' > 'a'`, así que **coherencia dispara
+primero**. Es el orden que se quiere, y se comprobó con las tres transacciones:
+
+| Transacción                                                        | Mensaje que sale                                                                                             |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Bloquear al único administrador (rompe **solo** anti-bloqueo)      | _"Esta operación dejaría al sistema sin ninguna persona capaz de administrar permisos (§9.1)"_               |
+| Borrar el rol primario del único administrador (rompe **los dos**) | _"El usuario … quedaría con 0 roles primarios"_ — el estructural, que describe la causa y no la consecuencia |
+| Borrar el rol primario de un asesor (rompe **solo** coherencia)    | El mismo estructural                                                                                         |
+
+Los dominios además son disjuntos: coherencia lee `profiles.role` contra
+`user_roles.is_primary`; el nuevo lee `user_roles ⋈ role_permissions` y
+`profiles.is_blocked`. Ninguno puede hacer fallar al otro.
+
+#### El bug de retención NO se reintrodujo, y por qué
+
+La Fase 1 encontró que degradar el rol primario a secundario dejaba a un admin
+pasado a advisor conservando sus permisos (la unión no resta). Se resolvió
+haciendo que `rbac_sync_user_primary_role()` **borre** el rol de sistema
+anterior.
+
+`rbac_grant_role()` podría reintroducirlo por otra vía, y por eso **no escribe
+`user_roles` cuando el rol es de sistema**: escribe `profiles.role` y deja que el
+sincronizador de la Fase 1 haga el trabajo. Un solo camino, el mismo que ya usan
+`set_user_role()`, `handle_new_user()`, el seed y cualquier `PATCH` directo.
+(Escribir `user_roles` a mano ni siquiera funcionaría: el índice único parcial
+`user_roles_one_primary_per_user_idx` **no es diferible** y rechaza un segundo
+primario en el acto. Duplicar el borrar-y-insertar acá sería una segunda
+implementación del mismo invariante — que es exactamente como reaparecen estos
+bugs.)
+
+**Medido por HTTP**, con un asesor que además tiene el rol aditivo "Asesor de
+logística" (`logistics.document.write`, `logistics.expense.write`):
+
+| Paso                     | Permisos resultantes                                          |
+| ------------------------ | ------------------------------------------------------------- |
+| advisor + aditivo        | `document.write, expense.write` (solo las 2 del aditivo)      |
+| → ascendido a **admin**  | las 8 de admin **+ las 2 del aditivo** (el aditivo sobrevive) |
+| → devuelto a **advisor** | `document.write, expense.write` — **cero residuo de admin**   |
+
+Y en todos los pasos, exactamente 1 rol primario y `profiles.role` coherente.
+
+#### Verificado por HTTP contra PostgREST y GoTrue reales — 43 comprobaciones, 43 en verde
+
+Los JWT salen de `POST /auth/v1/token` (firmados por GoTrue). En ningún request
+de ataque se usa la `service_role` key.
+
+**Dominancia.** Con el seed vigente hay un matiz que hay que decir, porque sin él
+la prueba no prueba lo que dice: **`admin` no tiene `rbac.role.write`** (decisión
+de §11 P6), así que "un admin intenta vaciar el rol `owner`" lo frena el **gate
+de clave**, no la dominancia — 403, sí, pero por el motivo equivocado. Por eso se
+midieron los dos escenarios:
+
+| Actor                                                             | Operación sobre el rol `owner`                                     | Resultado                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------- |
+| admin (tal como está hoy)                                         | otorgarlo                                                          | **403 por DOMINANCIA**                               |
+| admin (tal como está hoy)                                         | vaciarlo                                                           | 403 por el **gate** (`rbac.role.write`)              |
+| admin **con `rbac.role.write`** (rol aditivo que le dio el owner) | vaciarlo                                                           | **403 por DOMINANCIA**                               |
+| admin **con `rbac.role.write`**                                   | modificarlo (renombrar)                                            | **403 por DOMINANCIA**                               |
+| admin **con `rbac.role.write`**                                   | editar un rol que **sí** domina                                    | **204** — la regla no es más estricta de lo que dice |
+| owner                                                             | otorgarlo                                                          | **204** (y `profiles.role` queda en `owner`)         |
+| owner                                                             | modificarlo                                                        | **204**                                              |
+| owner                                                             | editar los permisos del rol `admin` (quitar 6 claves y reponerlas) | **204** en las dos direcciones                       |
+| owner                                                             | **vaciarlo**                                                       | **400 por el refuerzo de §9.1** — ni él puede        |
+
+**Invariante anti-bloqueo**, con el owner como único administrador:
+
+| Vía                                                                                  | Resultado                                                                                    |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| El owner se autobloquea (`set_user_blocked`)                                         | Denegado por la regla previa ("No puedes bloquearte a ti mismo")                             |
+| Bloquear al último administrador **por SQL directo**                                 | **ABORTA** con la causa explicada                                                            |
+| Vaciar las claves `rbac.*` del rol `owner` **por SQL directo**                       | **ABORTA** (refuerzo de §9.1)                                                                |
+| Borrar la fila de `user_roles` del último administrador                              | **ABORTA** por coherencia (mensaje estructural)                                              |
+| Borrar el rol de sistema `owner`                                                     | **ABORTA** (`rbac_roles_guard`)                                                              |
+| **Traspaso legítimo en UNA transacción** (darle el rol a A **y** bloquear al último) | **COMMIT** — el `DEFERRABLE` acepta el estado intermedio inválido, que es para lo que existe |
+| Autorrevocación del último rol con `rbac.*`                                          | **400** con el texto de §9.2.1 palabra por palabra                                           |
+
+**Guardias.** `anon` → **401 `permission denied for function`** en las 8 RPC con
+argumentos válidos (el `REVOKE` frena antes de entrar, no
+`assert_authenticated()` por dentro). Usuario **bloqueado** → **403 "Tu cuenta
+está bloqueada"** (el guardia corre antes que el gate de clave). **Token válido
+cuyo perfil no existe** → **403 "No autenticado: el usuario no tiene perfil"** —
+el caso huérfano que motivó `assert_authenticated()`.
+
+**Escritura directa.** `POST /rest/v1/{roles,permissions,role_permissions,user_roles}`
+**como owner** → `permission denied`. Sin `GRANT` de escritura, PostgREST ni
+llega a evaluar RLS.
+
+**Auditoría.** 20 filas con las seis acciones nuevas, **todas con `actor_id` no
+nulo y correcto** (`role_updated` aparece con `actor=admin@` cuando lo hizo el
+admin y con `actor=owner@` cuando lo hizo el owner).
+
+#### La verificación en línea, y el único lugar donde se saltea sola
+
+`20260806220001` trae tres bloques `DO` que abortan la migración si algo no se
+cumple: el ACL de las 14 funciones, el estado de partida del invariante, y una
+**sonda de dominancia y retención** que corre dentro de una subtransacción
+abortada con `RBP13` (la técnica de `rbac-smoke.sql`; no deja ni una fila, solo
+avanza secuencias).
+
+⚠ **En un `supabase db reset` esa sonda se saltea sola** y deja un `NOTICE`: las
+migraciones corren antes del seed, así que no hay perfiles con los que probar.
+Donde sí corre —y donde más importa— es al aplicar la migración sobre una base
+poblada: **producción**. Ahí, si alguna comprobación fallara, el despliegue
+aborta. Verificado re-aplicando la migración sobre la base ya sembrada: los
+cuatro `NOTICE` en verde y el smoke sigue idéntico al baseline (idempotencia).
+
+#### Diferencias entre el diseño y lo que hubo que hacer
+
+| #   | El diseño dice                                                                                 | Lo que pasó al ejecutarlo                                                                                                                                                                                                                                                                                                                                        |
+| --- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | §9.1: "existe **al menos un** perfil con…" — un invariante absoluto                            | **Insatisfacible en el arranque** (las migraciones corren antes del seed) y **bloquearía la reparación** de un sistema roto, contra §9.4. Se implementó como transición, con captura del estado previo. Ver arriba.                                                                                                                                              |
+| 2   | §9.1: la condición incluye `is_active = true`                                                  | **Se usa solo `not is_blocked`.** `is_active` no impide nada (P10) y sigue siendo auto-escribible por el owner: incluirla haría que el invariante aborte operaciones legítimas. Ver arriba.                                                                                                                                                                      |
+| 3   | §4.5: el gate de dominancia va también **en políticas RLS** de `role_permissions`/`user_roles` | **No se hizo, y es más fuerte así.** Sin `GRANT` de escritura, PostgREST devuelve `42501` **antes** de evaluar RLS. Una política agregaría superficie sin cerrar nada. Medido: `POST` a las 4 tablas como owner → `permission denied`.                                                                                                                           |
+| 4   | §9.1: el refuerzo sobre `owner` "garantiza que siempre existe un rol que domina a todos"       | **Las 3 claves `rbac.*` no compran eso.** Lo que sí garantiza la ausencia de roles huérfanos es la dominancia al crear/editar: todo rol nace dominado por su creador. El refuerzo vale igual —vuelve imposible el "vaciaron el rol owner"— pero la justificación del documento es más fuerte que el mecanismo.                                                   |
+| 5   | §4.5 nombra `grant_role()` / `revoke_role()` / `set_role_permissions()`                        | Prefijo `rbac_` en las seis, para que la puerta de escritura entera sea un `\df public.rbac_*` y no colisione con el vocabulario `GRANT`/`CREATE ROLE` de PostgreSQL.                                                                                                                                                                                            |
+| 6   | §8.2 ③ menciona una RPC `set_primary_role`                                                     | **No hace falta.** Con el guardarraíl `is_primary ⟺ is_system`, "cambiar el primario" **es** asignar otro rol de sistema: lo hace `rbac_grant_role()`, por la vía que no reintroduce el bug de retención.                                                                                                                                                        |
+| 7   | §9.2.4 lista 5 acciones de auditoría                                                           | Son **6**: falta `role_updated`, porque el diseño no separa renombrar un rol de cambiarle los permisos.                                                                                                                                                                                                                                                          |
+| 8   | §4.3: de un rol de sistema no se puede cambiar la `key` (implica que en uno aditivo sí)        | **`key` es inmutable para todos.** Es lo que empareja `my_effective_permissions(p_perspective_role)` con el rol simulado, o sea lo que viaja en la cookie de perspectiva: renombrarla deja esas cookies apuntando a un rol inexistente y la intersección devuelve vacío — un efecto que no se parece a su causa. La etiqueta visible es `name`, que sí se edita. |
+
+#### Qué queda abierto
+
+- **La UI de administración (§8.2)**, que es la sesión siguiente. Las cuatro
+  pantallas ya tienen su backend completo, incluidos los dos helpers de lectura
+  que necesitan para deshabilitar controles en vez de dejar que el servidor
+  falle (`rbac_role_is_dominated_by_me`, `rbac_permission_admin_count` para el
+  aviso permanente de §9.3).
+- **`rbac.role.read` sigue sin punto de enforcement**, y su `enforced_at` lo dice
+  con todas las letras: las cuatro políticas de `SELECT` del RBAC son
+  `USING (true)` para `authenticated`. Restringirlas mueve filas del baseline y
+  es una decisión de las Fases 4–7, hoy diferidas.
+- **Hay UNA sola persona capaz de administrar permisos** en el seed (el owner).
+  Es exactamente el caso para el que §9.3 pide un aviso permanente en la
+  pantalla de roles. El assert nuevo lo deja medido: `PASS,1,6`.
+- **`docs/rbac/rescue.sql` (§9.4 ①) no existe todavía.** Con la auditoría
+  completa el estado anterior es reconstruible, pero el script versionado sigue
+  pendiente.
+- **`profiles: owner editar` sigue sin `WITH CHECK` propio.** Es lo que mantiene
+  a `is_active` auto-escribible por el owner, y la razón de la diferencia #2.
+- **Los cuatro helpers internos aparecen en `database.generated.ts`** aunque
+  `authenticated` no pueda ejecutarlos: `supabase gen types` enumera `pg_proc`,
+  no los ACL. Es cosmético; llamarlos desde el cliente da `42501`.
 
 ### 2026-08-03 · `supabase db reset` — re-semilla
 

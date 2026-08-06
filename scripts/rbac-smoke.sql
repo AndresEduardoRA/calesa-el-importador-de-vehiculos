@@ -539,6 +539,7 @@ declare
   v_state   uuid;
   v_adv     uuid;
   v_own     uuid;
+  v_role    uuid;
   v_out     text;
   v_sqlst   text;
   v_msg     text;
@@ -553,6 +554,7 @@ begin
    order by t.to_state_id limit 1;
   select p2.id into v_adv from public.profiles p2 where p2.role = 'advisor' order by p2.id limit 1;
   select p2.id into v_own from public.profiles p2 where p2.role = 'owner'   order by p2.id limit 1;
+  select r.id  into v_role from public.roles r where r.key = 'owner';
 
   for p in
     select * from (values
@@ -583,7 +585,27 @@ begin
       -- dos de arriba: el REVOKE hay que hacerlo a anon Y a PUBLIC, y sin
       -- sonda nadie notaría el día que una función nueva nazca sin él.
       (21,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
-      (22,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant')
+      (22,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant'),
+      -- Las 8 funciones ejecutables que agrega 20260806220001: las 6 RPC de
+      -- escritura del RBAC (§4.5) y los 2 helpers de lectura que consume la
+      -- UI. Son LA puerta de escritura del sistema de permisos: si alguna
+      -- naciera con el EXECUTE de PUBLIC —el default de PostgreSQL, la lección
+      -- medida de 20260803180000—, cualquiera con la clave anon del bundle
+      -- público crearía roles y se los asignaría SIN AUTENTICARSE. Esta sonda
+      -- es lo que hace que ese día se note.
+      --
+      -- `no_grant` es el resultado exigido: el REVOKE frena la llamada ANTES de
+      -- entrar. Si alguna saliera `denied`, el REVOKE no cerró y lo que la está
+      -- frenando es assert_authenticated() por dentro — más débil, porque
+      -- depende del cuerpo de cada función en vez del ACL.
+      (23,'rbac_role_is_dominated_by_me',format('select public.rbac_role_is_dominated_by_me(%L::uuid)::text', v_role),                          'expect_no_grant'),
+      (24,'rbac_permission_admin_count', 'select public.rbac_permission_admin_count()::text',                                                  'expect_no_grant'),
+      (25,'rbac_create_role',            'select public.rbac_create_role(''anon_probe'', ''Sonda anon'')::text',                               'expect_no_grant'),
+      (26,'rbac_update_role',            format('select public.rbac_update_role(%L::uuid, ''Renombrado por anon'')::text', v_role),            'expect_no_grant'),
+      (27,'rbac_delete_role',            format('select public.rbac_delete_role(%L::uuid)::text', v_role),                                     'expect_no_grant'),
+      (28,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
+      (29,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
+      (30,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -615,6 +637,70 @@ begin
   end loop;
 end
 $anonrpc$;
+
+-- ---------------------------------------------------------------------
+-- ASSERT 1c — el invariante anti-bloqueo de §9.1, medido.
+--
+-- Dos renglones:
+--
+--   rbac_permission_admin_exists      ¿queda alguien que pueda administrar
+--                                     permisos? El CONSTRAINT TRIGGER
+--                                     rbac_guard_permission_admin_* (migración
+--                                     20260806220001) impide que esto llegue a
+--                                     0 por las vías normales; el assert es la
+--                                     red para las que no lo son — un service_role,
+--                                     una migración con el trigger deshabilitado,
+--                                     una restauración parcial.
+--
+--   rbac_owner_role_keeps_rbac_keys   el refuerzo de §9.1: el rol de sistema
+--                                     `owner` conserva las 3 claves rbac.*, o
+--                                     sea que siempre hay un rol capaz de
+--                                     reparar el sistema.
+--
+-- LA CONDICIÓN SE TRANSCRIBE ACÁ, no se pregunta a rbac_permission_admin_count():
+-- un assert que llama a la función que audita no detecta el día que esa función
+-- cambie de criterio. Es el mismo motivo por el que ASSERT 1b transcribe el
+-- mapeo rol→clave en vez de leer role_permissions.
+--
+-- ⚠ `is_active` NO participa, igual que en la función. P10 midió que nadie la
+-- escribe y que no impide nada: incluirla haría que el assert dijera FAIL con
+-- un sistema perfectamente administrable. Ver el comentario extenso de
+-- rbac_permission_admin_count() en 20260806220001.
+-- ---------------------------------------------------------------------
+do $lockout$
+declare
+  v_admins  bigint;
+  v_people  bigint;
+  v_missing bigint;
+begin
+  select count(*) into v_people from public.profiles;
+
+  select count(*) into v_admins
+    from public.profiles p
+   where not p.is_blocked
+     and exists (select 1 from public.user_roles ur
+                   join public.role_permissions rp on rp.role_id = ur.role_id
+                  where ur.user_id = p.id and rp.permission_key = 'rbac.role.write')
+     and exists (select 1 from public.user_roles ur
+                   join public.role_permissions rp on rp.role_id = ur.role_id
+                  where ur.user_id = p.id and rp.permission_key = 'rbac.user_role.write');
+
+  raise notice 'RBAC|assert,-,rbac_permission_admin_exists,rbac_admin_count,%,%,%,-,%',
+    case when v_admins >= 1 then 'PASS' else 'FAIL' end, v_admins, v_people,
+    'debe quedar >= 1 perfil no bloqueado con rbac.role.write Y rbac.user_role.write (§9.1); is_active no participa (P10)';
+
+  select count(*) into v_missing
+    from unnest(array['rbac.role.read','rbac.role.write','rbac.user_role.write']) k
+   where not exists (
+     select 1 from public.role_permissions rp
+       join public.roles r on r.id = rp.role_id
+      where r.key = 'owner' and r.is_system and rp.permission_key = k);
+
+  raise notice 'RBAC|assert,-,rbac_owner_role_keeps_rbac_keys,role_permissions,%,%,3,-,%',
+    case when v_missing = 0 then 'PASS' else 'FAIL' end, v_missing,
+    'el rol de sistema owner no puede perder rbac.role.read/write ni rbac.user_role.write (refuerzo de §9.1)';
+end
+$lockout$;
 
 -- ---------------------------------------------------------------------
 -- ASSERT 1b — el mapeo rol→clave original, congelado, contra la fachada.

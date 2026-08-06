@@ -4401,6 +4401,55 @@ export type Database = {
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
       process_ended_auctions: { Args: never; Returns: undefined }
+      rbac_assert_dominates_keys: {
+        Args: { p_action: string; p_keys: string[] }
+        Returns: undefined
+      }
+      rbac_assert_permission: { Args: { p_key: string }; Returns: undefined }
+      rbac_assert_permission_admin_remains: {
+        Args: { p_self: boolean }
+        Returns: undefined
+      }
+      rbac_create_role: {
+        Args: {
+          p_color?: string
+          p_description?: string
+          p_key: string
+          p_name: string
+          p_permission_keys?: string[]
+          p_sort_order?: number
+        }
+        Returns: string
+      }
+      rbac_delete_role: { Args: { p_role_id: string }; Returns: undefined }
+      rbac_grant_role: {
+        Args: { p_role_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      rbac_permission_admin_count: { Args: never; Returns: number }
+      rbac_permissions_i_lack: { Args: { p_keys: string[] }; Returns: string[] }
+      rbac_revoke_role: {
+        Args: { p_role_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      rbac_role_is_dominated_by_me: {
+        Args: { p_role_id: string }
+        Returns: boolean
+      }
+      rbac_set_role_permissions: {
+        Args: { p_permission_keys: string[]; p_role_id: string }
+        Returns: undefined
+      }
+      rbac_update_role: {
+        Args: {
+          p_color?: string
+          p_description?: string
+          p_name: string
+          p_role_id: string
+          p_sort_order?: number
+        }
+        Returns: undefined
+      }
       reassign_advisor: {
         Args: { p_advisor_id: string; p_to_advisor_id?: string }
         Returns: Json
@@ -4595,6 +4644,12 @@ export type Database = {
         | 'tag_deleted'
         | 'lead_tagged'
         | 'lead_untagged'
+        | 'role_created'
+        | 'role_updated'
+        | 'role_deleted'
+        | 'role_permissions_changed'
+        | 'user_role_granted'
+        | 'user_role_revoked'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -4820,6 +4875,12 @@ export const Constants = {
         'tag_deleted',
         'lead_tagged',
         'lead_untagged',
+        'role_created',
+        'role_updated',
+        'role_deleted',
+        'role_permissions_changed',
+        'user_role_granted',
+        'user_role_revoked',
       ],
       notification_type: [
         'auction_ended',

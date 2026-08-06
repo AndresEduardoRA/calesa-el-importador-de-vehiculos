@@ -1431,6 +1431,16 @@ anon_rpc,anon,my_permissions,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,can_access_vehicle_logistics,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,my_effective_permissions,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,my_role_context,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_role_is_dominated_by_me,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_permission_admin_count,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_create_role,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_update_role,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_delete_role,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_set_role_permissions,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_grant_role,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,rbac_revoke_role,call,no_grant,-,-,42501,expect_no_grant
+assert,-,rbac_permission_admin_exists,rbac_admin_count,PASS,1,6,-,debe quedar >= 1 perfil no bloqueado con rbac.role.write Y rbac.user_role.write (§9.1); is_active no participa (P10)
+assert,-,rbac_owner_role_keeps_rbac_keys,role_permissions,PASS,0,3,-,el rol de sistema owner no puede perder rbac.role.read/write ni rbac.user_role.write (refuerzo de §9.1)
 role_gate_drift,admin,logistics.document.write,canWriteDocuments,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,owner,logistics.document.write,canWriteDocuments,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,advisor,logistics.document.write,canWriteDocuments,MATCH,false,false,-,ts=false sql=false
