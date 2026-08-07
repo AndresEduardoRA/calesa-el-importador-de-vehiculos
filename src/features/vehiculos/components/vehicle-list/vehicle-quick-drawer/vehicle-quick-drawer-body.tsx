@@ -1,7 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { FileText, Images, Info, MessageSquare, Truck } from 'lucide-react'
+import {
+  FileText,
+  Images,
+  Info,
+  MessageSquare,
+  // Truck
+} from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import type {
   ExchangeMode,
@@ -16,7 +22,7 @@ import {
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import { ResumenTab } from './resumen-tab'
 import { FotosTab } from './fotos-tab'
-import { LogisticaResumenTab } from './logistica-tab'
+// import { LogisticaResumenTab } from './logistica-tab'
 
 /**
  * Cuerpo del detalle de vehículo (tabs + modales de editar/fotos), sin el
@@ -78,13 +84,13 @@ export function VehicleQuickDrawerBody({
       icon: <MessageSquare size={14} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
-    {
-      key: 'logistica',
-      label: 'Logística',
-      showLabel: false,
-      icon: <Truck size={14} />,
-      content: <LogisticaResumenTab vehicleId={vehicle.id} />,
-    },
+    // {
+    //   key: 'logistica',
+    //   label: 'Logística',
+    //   showLabel: false,
+    //   icon: <Truck size={14} />,
+    //   content: <LogisticaResumenTab vehicleId={vehicle.id} />,
+    // },
     {
       key: 'fotos',
       label: 'Fotos',
