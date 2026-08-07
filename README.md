@@ -9,9 +9,8 @@ Sistema de gestión para una importadora de vehículos (subastas EE. UU. → pat
 - **Cotizador**: cálculo en vivo de fees, CIF, GA/ICE/IVA, póliza y gastos fijos desde constantes editables. Guarda cotizaciones vinculadas a vehículo/lead.
 - **Agenda**: eventos del equipo con estados.
 - **Notificaciones en tiempo real**: `postgres_changes` + marca como leído por RPC.
-- **Usuarios** (admin/dueño): roles y bloqueo vía `set_user_role` / `set_user_blocked`.
+- **Usuarios** (admin/dueño): rol base y roles adicionales vía `rbac_grant_role` / `rbac_revoke_role`, bloqueo vía `set_user_blocked`.
 - **Configuración** (dueño): constantes del cotizador y flujos de estado (vehículos + leads).
-- **Analíticas** (dueño): métricas de los últimos 30 días vía `get_analytics`.
 - **Logística**: documentos, gastos, embarques y nacionalización por vehículo.
 - **Roles y permisos**: roles dinámicos aditivos sobre los tres de sistema; ver [docs/rbac/](docs/rbac/README.md).
 
@@ -28,24 +27,59 @@ Sistema de gestión para una importadora de vehículos (subastas EE. UU. → pat
 
 ## Puesta en marcha
 
-1. Ejecuta el esquema completo en el SQL Editor de Supabase (`supabase/schema.sql`).
+**El esquema vive en `supabase/migrations/`, no en un `schema.sql`.** La línea
+base es `20260731090000_remote_schema.sql` y todo cambio posterior es una
+migración incremental; el detalle está en
+[supabase/migrations/README.md](supabase/migrations/README.md).
 
-2. Copia `.env.example` a `.env.local`:
+### Local
 
-   ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://TU-PROYECTO.supabase.co
-   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=tu-anon-key
-   SUPABASE_PROJECT_ID=tu-project-id
-   ```
-
-3. Instala y arranca:
+1. Instala dependencias y levanta Supabase. `supabase start` aplica las
+   migraciones y los seeds de `supabase/seed/`:
 
    ```bash
    pnpm install
+   pnpm dlx supabase start
+   ```
+
+2. Copia `.env.example` a `.env.local` y completa con lo que imprime
+   `pnpm dlx supabase status`:
+
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<ANON_KEY de `supabase status`>
+   NEXT_PUBLIC_SITE_URL=http://localhost:3000
+   ```
+
+3. Arranca el servidor:
+
+   ```bash
    pnpm dev
    ```
 
-4. **Primer usuario.** Regístrate en `/auth/login` (el alta aparece ahí si `app_settings.registration_open` está en `true`). El trigger `handle_new_user` crea el perfil con rol `advisor`. Para ser dueño:
+4. **Usuarios de prueba.** El seed crea seis cuentas con la contraseña
+   `password123`: `owner@`, `admin@`, `asesor1@`, `asesor2@`, `asesor3@` y
+   `bloqueado@`, todas `@importadora.bo`. Entra con `owner@importadora.bo`.
+   Para volver al estado canónico en cualquier momento:
+   `pnpm dlx supabase db reset`.
+
+### Contra un proyecto Supabase remoto
+
+1. Vincula y aplica las migraciones:
+
+   ```bash
+   pnpm dlx supabase link --project-ref TU-PROJECT-REF
+   pnpm dlx supabase db push
+   ```
+
+2. `.env.local` con la URL y la publishable key del proyecto (y
+   `SUPABASE_PROJECT_ID` si vas a usar `pnpm gen:types`).
+
+3. **Primer usuario.** `db push` no corre los seeds, así que no hay fila de
+   `app_settings` y el registro queda cerrado (`get_registration_open()` es
+   NULL-safe y ante la ausencia de fila deniega). Crea el usuario desde el
+   panel de Supabase — el trigger `handle_new_user` le crea el perfil con rol
+   `advisor` — y hazlo dueño:
 
    ```sql
    update public.profiles set role = 'owner' where email = 'tu@correo.com';

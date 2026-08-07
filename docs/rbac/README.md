@@ -6,6 +6,7 @@ la **medición** que lo vuelve reversible.
 | Archivo                                                        | Qué es                                                                                              |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [`00-diseno-rbac.md`](00-diseno-rbac.md)                       | El plan. Inventario del acoplamiento actual, modelo propuesto, fases.                               |
+| [`02-verificacion-objetivo.md`](02-verificacion-objetivo.md)   | **Guion de la verificación en caliente** del flujo objetivo, paso a paso por la interfaz.           |
 | [`baseline.csv`](baseline.csv)                                 | La foto del comportamiento de permisos actual. **Commiteado.** Se regenera; no se edita.            |
 | [`baseline-policies.sql`](baseline-policies.sql)               | Las 185 políticas RLS tal como Postgres las tiene compiladas. Fuente para revertir. **Commiteado.** |
 | [`../../scripts/rbac-smoke.sql`](../../scripts/rbac-smoke.sql) | La medición. Solo lectura: corre entera dentro de una transacción que termina en `ROLLBACK`.        |

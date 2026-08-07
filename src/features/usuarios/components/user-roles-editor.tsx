@@ -66,14 +66,13 @@ export function UserRolesEditor({
 
   // El motivo por el que el selector de rol base está cerrado, o null.
   //
-  // ⚠ La tercera condición es MÁS ESTRICTA QUE LA BASE, a propósito.
-  // `rbac_grant_role()` exige dominancia sobre el rol que se OTORGA, pero no
-  // sobre el que la persona tiene puesto, así que un admin podría degradar a
-  // un dueño (otorgarle "Asesor" domina, y el rol actual no se mira). El
-  // `set_user_role()` que esta pantalla reemplaza sí lo impedía con un candado
-  // explícito ("Un admin no puede asignar ni quitar el rol owner"). Hasta que
-  // la regla esté en la RPC, la interfaz no ofrece esa operación — pero no la
-  // impide: quien llame la RPC directamente pasa igual. Está reportado.
+  // La tercera condición es la MISMA que aplica la base desde
+  // `20260806270000`: `rbac_grant_role()` exige dominancia sobre el rol que se
+  // otorga **y** sobre el que la persona tiene puesto. Cuando esta pantalla se
+  // escribió, esa segunda mitad no existía todavía y el chequeo de acá era más
+  // estricto que el servidor — un admin podía degradar a un dueño llamando la
+  // RPC directamente. Hoy los dos lados dicen lo mismo, y este sigue existiendo
+  // por el motivo de siempre: explicar antes en vez de dejar fallar después.
   const baseReason = !canManageRoles
     ? 'Necesitás el permiso "Asignar roles" (rbac.user_role.write).'
     : isSelf
