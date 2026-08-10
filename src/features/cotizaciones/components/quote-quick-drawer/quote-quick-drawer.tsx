@@ -15,7 +15,7 @@ export function QuoteQuickDrawer({
   quote,
   onClose,
   ...bodyProps
-}: Omit<QuoteQuickDrawerBodyProps, 'quote' | 'onDeleted' | 'onNavigate'> & {
+}: Omit<QuoteQuickDrawerBodyProps, 'quote' | 'onDeleted'> & {
   quote: QuoteDetail | null
   onClose: () => void
 }) {
@@ -32,7 +32,6 @@ export function QuoteQuickDrawer({
           key={quote.id}
           quote={quote}
           onDeleted={onClose}
-          onNavigate={onClose}
           {...bodyProps}
         />
       )}

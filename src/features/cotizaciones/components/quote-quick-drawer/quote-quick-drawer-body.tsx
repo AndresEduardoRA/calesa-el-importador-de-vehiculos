@@ -54,8 +54,6 @@ export interface QuoteQuickDrawerBodyProps {
   onRequote?: ((params: URLSearchParams) => void) | undefined
   /** La cotización se eliminó — el contenedor debe cerrar el detalle. */
   onDeleted?: (() => void) | undefined
-  /** Cierra el detalle al navegar fuera desde el footer. */
-  onNavigate?: (() => void) | undefined
   /**
    * Param de la URL donde guardar el tab activo (p. ej. `'qtab'`). Sin él, el
    * tab es estado local — es lo que quiere el modal del cotizador, que monta
@@ -86,7 +84,6 @@ export function QuoteQuickDrawerBody({
   hideShare = false,
   onRequote,
   onDeleted,
-  onNavigate,
   tabParam,
   historyParam,
 }: QuoteQuickDrawerBodyProps) {
@@ -314,7 +311,6 @@ export function QuoteQuickDrawerBody({
             hideShare={hideShare}
             onShare={() => setShareOpen(true)}
             {...(onRequote ? { onRequote } : {})}
-            {...(onNavigate ? { onNavigate } : {})}
             canDelete={canDelete}
             onDelete={() => openConfirm('delete')}
             isFav={isFav}

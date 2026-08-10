@@ -27,7 +27,6 @@ export function QuoteQuickDrawerFooter({
   hideShare,
   onShare,
   onRequote,
-  onNavigate,
   canDelete = false,
   onDelete,
   isFav,
@@ -44,8 +43,6 @@ export function QuoteQuickDrawerFooter({
   canDelete?: boolean | undefined
   onDelete?: (() => void) | undefined
   onRequote?: ((params: URLSearchParams) => void) | undefined
-  /** Cierra el detalle al navegar fuera (el drawer lo usa para "Cotizar de nuevo"). */
-  onNavigate?: (() => void) | undefined
   isFav: boolean
   favCount: number
   favLoading: boolean
@@ -80,9 +77,14 @@ export function QuoteQuickDrawerFooter({
             <Copy size={14} />
           </button>
         ) : (
+          // Sin `onClick` que cierre el detalle: cerrarlo escribe en la URL
+          // (el drawer vive en `?quote=`) y ese write, que nuqs aplica en un
+          // tick posterior sobre `location.pathname`, pisaba la navegación del
+          // Link. La navegación desmonta el drawer por sí sola, y el param
+          // queda en la entrada anterior del historial: volver con Back reabre
+          // la cotización donde estaba.
           <Link
             href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
-            {...(onNavigate ? { onClick: onNavigate } : {})}
             className="btn btn-secondary gap-1"
             title="Cotizar de nuevo"
           >
