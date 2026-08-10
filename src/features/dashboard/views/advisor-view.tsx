@@ -43,12 +43,7 @@ export async function AdvisorDashboard({
   const page = Math.max(1, parseInt(pageParam ?? '1', 10) || 1)
 
   const { leads, total, oppCountMap, myTags, tagsByLead } = await getLeadsList({
-    q,
-    tipo,
-    origen,
-    orden,
-    frio,
-    etiqueta,
+    searchParams: sp,
     page,
     isAdmin: false,
   })

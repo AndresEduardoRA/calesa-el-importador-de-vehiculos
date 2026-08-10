@@ -1,15 +1,14 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import type { LeadSafe, Profile, LeadTag } from '@/types/database'
 import {
-  Constants,
-  type LeadSafe,
-  type LeadType,
-  type LeadOrigin,
-  type Profile,
-  type LeadTag,
-} from '@/types/database'
-import { asEnum } from '@/lib/utils'
+  coldCutoff,
+  matchesLeadFilters,
+  parseLeadFilters,
+  LEAD_FILTER_PARAMS,
+} from '@/features/leads/lib/leads-filter-schema'
 import { getMyLeadTags } from '@/features/leads/queries/lead-tags'
+import type { FilterSearchParams } from '@/lib/filter-params'
 import type {
   LeadFollowUpPreview,
   LeadQuotePreview,
@@ -18,12 +17,8 @@ import type {
 export const LEADS_LIST_PAGE_SIZE = 20
 
 export interface LeadsListFilters {
-  q?: string | undefined
-  tipo?: string | undefined
-  origen?: string | undefined
-  orden?: string | undefined
-  frio?: string | undefined
-  etiqueta?: string | undefined
+  /** searchParams crudos de la página: la URL es la fuente de verdad. */
+  searchParams: FilterSearchParams
   page: number
   isAdmin: boolean
 }
@@ -40,17 +35,16 @@ export interface LeadsListResult {
 }
 
 export async function getLeadsList({
-  q,
-  tipo,
-  origen,
-  orden,
-  frio,
-  etiqueta,
+  searchParams,
   page,
   isAdmin,
 }: LeadsListFilters): Promise<LeadsListResult> {
   const from = (page - 1) * LEADS_LIST_PAGE_SIZE
   const to = from + LEADS_LIST_PAGE_SIZE - 1
+
+  const q = searchParams.q
+  const orden = searchParams[LEAD_FILTER_PARAMS.sort]
+  const f = parseLeadFilters(searchParams)
 
   const supabase = await createClient()
 
@@ -63,23 +57,36 @@ export async function getLeadsList({
       p_q: q.trim(),
       p_limit: LEADS_LIST_PAGE_SIZE,
     })
-    leads = (data as LeadSafe[] | null) ?? []
+    const found = (data as LeadSafe[] | null) ?? []
+
+    // El RPC no acepta filtros extra, así que el panel se aplica en memoria
+    // sobre su resultado — que ya pasó por la RLS del propio RPC.
+    const tagIdsByLead =
+      f.tags.length > 0
+        ? await getTagIdsByLead(
+            supabase,
+            found.map((l) => l.id),
+          )
+        : new Map<string, string[]>()
+    leads = found.filter((lead) =>
+      matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
+    )
     total = leads.length
   } else {
-    // ── Filtro: leads con una etiqueta propia ───────────────────
+    // ── Filtro: leads con alguna de las etiquetas propias ───────
     let tagLeadIds: string[] | null = null
-    if (etiqueta) {
+    if (f.tags.length > 0) {
       const { data: assignRows, error: assignErr } = await supabase
         .from('lead_tag_assignments')
         .select('lead_id')
-        .eq('tag_id', etiqueta)
+        .in('tag_id', f.tags)
       if (assignErr) {
         console.error(
           '[leads] filtro por etiqueta: fallo leyendo lead_tag_assignments',
           assignErr,
         )
       }
-      tagLeadIds = (assignRows ?? []).map((r) => r.lead_id)
+      tagLeadIds = [...new Set((assignRows ?? []).map((r) => r.lead_id))]
       if (tagLeadIds.length === 0) {
         // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
         tagLeadIds = ['00000000-0000-0000-0000-000000000000']
@@ -88,31 +95,49 @@ export async function getLeadsList({
 
     let query = supabase.from('leads_safe').select('*', { count: 'exact' })
 
-    const tipoEnum = asEnum<LeadType>(tipo, Constants.public.Enums.lead_type)
-    if (tipoEnum) {
-      query = query.eq('type', tipoEnum)
+    if (f.types.length > 0) {
+      query = query.in('type', f.types)
     }
-    const origenEnum = asEnum<LeadOrigin>(
-      origen,
-      Constants.public.Enums.lead_origin,
-    )
-    if (origenEnum) {
-      query = query.eq('origin', origenEnum)
+    if (f.origins.length > 0) {
+      query = query.in('origin', f.origins)
     }
     if (tagLeadIds) {
       query = query.in('id', tagLeadIds)
     }
+    if (f.cities.length > 0) {
+      query = query.in('city', f.cities)
+    }
+    if (f.countries.length > 0) {
+      query = query.in('country', f.countries)
+    }
+    if (f.genders.length > 0) {
+      query = query.in('gender', f.genders)
+    }
+    if (f.ageMin != null) {
+      query = query.gte('age', f.ageMin)
+    }
+    if (f.ageMax != null) {
+      query = query.lte('age', f.ageMax)
+    }
+    if (f.followUpFrom) {
+      query = query.gte('last_follow_up_at', f.followUpFrom)
+    }
+    if (f.followUpTo) {
+      query = query.lte('last_follow_up_at', f.followUpTo)
+    }
+    if (f.createdFrom) {
+      query = query.gte('created_at', f.createdFrom)
+    }
+    if (f.createdTo) {
+      query = query.lte('created_at', f.createdTo)
+    }
 
     // ── Filtro: leads fríos (sin contacto en N días) ────────────
-    if (frio) {
-      const days = parseInt(frio, 10)
-      if (!isNaN(days)) {
-        const cutoff = new Date()
-        cutoff.setDate(cutoff.getDate() - days)
-        query = query.or(
-          `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff.toISOString()}`,
-        )
-      }
+    const cutoff = coldCutoff(f.cold)
+    if (cutoff) {
+      query = query.or(
+        `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff}`,
+      )
     }
 
     // ── Ordenamiento ─────────────────────────────────────────────
@@ -242,4 +267,25 @@ export async function getLeadsList({
     myTags,
     tagsByLead,
   }
+}
+
+/** Etiquetas asignadas a cada lead — solo se consulta si hay filtro por tag. */
+async function getTagIdsByLead(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  leadIds: string[],
+): Promise<Map<string, string[]>> {
+  const byLead = new Map<string, string[]>()
+  if (leadIds.length === 0) {
+    return byLead
+  }
+  const { data } = await supabase
+    .from('lead_tag_assignments')
+    .select('lead_id, tag_id')
+    .in('lead_id', leadIds)
+  for (const row of data ?? []) {
+    const arr = byLead.get(row.lead_id) ?? []
+    arr.push(row.tag_id)
+    byLead.set(row.lead_id, arr)
+  }
+  return byLead
 }

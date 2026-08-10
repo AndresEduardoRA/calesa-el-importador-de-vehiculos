@@ -24,7 +24,7 @@ leads/
 │   ├── lead-phones.ts               #   getLeadPhones (server-only)
 │   ├── lead-phones.client.ts        #   fetchLeadPhones (mismo RPC vía cliente browser; fetch on-demand desde el drawer del listado)
 │   └── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
-├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts, lead-draft.ts, gender-label.ts (puros)
+├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado), lead-draft.ts, gender-label.ts (puros)
 ├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
@@ -212,8 +212,12 @@ crear↔editar filtra datos entre modos.
   `lead-meta.tsx` según corresponda.
 - **Nuevo tipo de follow-up**: enum en BD → `lib/follow-up-format.tsx`
   (`FOLLOW_UP_ICON`) → `lead-detail/add-follow-up.tsx`.
-- **Nuevo filtro del listado**: `lib/leads-filters.ts` + `queries/leads-list.ts`
-  (`getLeadsList`).
+- **Nuevo filtro del listado**: `lib/leads-filter-schema.ts` (grupo/campo del
+  panel + `parseLeadFilters` + `matchesLeadFilters` para la rama de búsqueda) y,
+  si necesita catálogo dinámico, `queries/lead-filter-options.ts`. La query
+  (`queries/leads-list.ts`) consume `parseLeadFilters`.
+  `lib/leads-filters.ts` sigue siendo el del `FilterBar` compacto del dashboard
+  y del drawer de lead — no se toca.
 - **Nueva sección del detalle**: nuevo archivo en `lead-detail-sections/`
   (server, solo lectura — con Card propia o como fragmento para
   `AccordionSection`) o `lead-detail/` (interactivo), sumado a su tab en

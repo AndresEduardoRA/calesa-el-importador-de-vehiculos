@@ -2,6 +2,8 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
+import { parseQuoteFilters } from '@/features/cotizaciones/lib/quotes-filters'
+import type { FilterSearchParams } from '@/lib/filter-params'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 
 export const QUOTES_LIST_PAGE_SIZE = 20
@@ -88,8 +90,8 @@ export interface QuotesListFilters {
   /** Búsqueda ya normalizada (`normalizeSearch`); vacío = sin búsqueda. */
   search: string
   page: number
-  statusFilter?: string | undefined
-  ownerFilter?: string | undefined
+  /** searchParams crudos de la página: la URL es la fuente de verdad. */
+  searchParams: FilterSearchParams
   vehicleIdFilter?: string | undefined
   currentUserId: string
   userFavIds: string[]
@@ -114,39 +116,68 @@ export interface QuotesListResult {
 export async function getQuotesList({
   search,
   page: pageParam,
-  statusFilter,
-  ownerFilter,
+  searchParams,
   vehicleIdFilter,
   currentUserId,
   userFavIds,
 }: QuotesListFilters): Promise<QuotesListResult> {
   const supabase = await createClient()
-  const isFavoritesFilter = ownerFilter === 'favorites'
+  const f = parseQuoteFilters(searchParams)
+  const isFavoritesFilter = f.owner === 'favorites'
 
   // El usuario no tiene favoritos — evita la query y muestra el estado vacío.
   if (isFavoritesFilter && userFavIds.length === 0) {
     return { quotes: [], total: 0, page: 1, error: null }
   }
 
+  // ── Filtros del panel (idénticos en ambas ramas) ─────────────────────────
+  let query = supabase
+    .from('quotes')
+    .select(SELECT, { count: 'exact' })
+    .order('created_at', { ascending: false })
+
+  if (vehicleIdFilter) {
+    query = query.eq('vehicle_id', vehicleIdFilter)
+  }
+  if (f.statuses.length > 0) {
+    query = query.in('status', f.statuses)
+  }
+  if (f.reported === true) {
+    query = query.gt('reports_count', 0)
+  } else if (f.reported === false) {
+    query = query.eq('reports_count', 0)
+  }
+  if (f.kinds.length > 0) {
+    query = query.in('kind', f.kinds)
+  }
+  if (f.importSources.length > 0) {
+    query = query.in('import_source', f.importSources)
+  }
+  if (f.advisors.length > 0) {
+    query = query.in('created_by', f.advisors)
+  }
+  if (f.totalMin != null) {
+    query = query.gte('computed_total_usd', f.totalMin)
+  }
+  if (f.totalMax != null) {
+    query = query.lte('computed_total_usd', f.totalMax)
+  }
+  if (f.createdFrom) {
+    query = query.gte('created_at', f.createdFrom)
+  }
+  if (f.createdTo) {
+    query = query.lte('created_at', f.createdTo)
+  }
+  if (f.owner === 'mine') {
+    query = query.eq('created_by', currentUserId)
+  }
+  if (isFavoritesFilter) {
+    query = query.in('id', userFavIds)
+  }
+
   // ── Búsqueda libre (sin paginación) ──────────────────────────────────────
   if (search && !vehicleIdFilter) {
-    let query = supabase
-      .from('quotes')
-      .select(SELECT)
-      .order('created_at', { ascending: false })
-      .limit(QUOTES_SEARCH_CAP)
-
-    if (statusFilter) {
-      query = query.eq('status', statusFilter)
-    }
-    if (ownerFilter === 'mine') {
-      query = query.eq('created_by', currentUserId)
-    }
-    if (isFavoritesFilter) {
-      query = query.in('id', userFavIds)
-    }
-
-    const { data, error } = await query
+    const { data, error } = await query.limit(QUOTES_SEARCH_CAP)
     if (error) {
       return { quotes: null, total: 0, page: 1, error: error.message }
     }
@@ -171,24 +202,6 @@ export async function getQuotesList({
   const page = Math.max(1, pageParam)
   const from = (page - 1) * QUOTES_LIST_PAGE_SIZE
   const to = from + QUOTES_LIST_PAGE_SIZE - 1
-
-  let query = supabase
-    .from('quotes')
-    .select(SELECT, { count: 'exact' })
-    .order('created_at', { ascending: false })
-
-  if (vehicleIdFilter) {
-    query = query.eq('vehicle_id', vehicleIdFilter)
-  }
-  if (statusFilter) {
-    query = query.eq('status', statusFilter)
-  }
-  if (ownerFilter === 'mine') {
-    query = query.eq('created_by', currentUserId)
-  }
-  if (isFavoritesFilter) {
-    query = query.in('id', userFavIds)
-  }
 
   const { data, count, error } = await query.range(from, to)
   if (error) {

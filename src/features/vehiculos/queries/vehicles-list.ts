@@ -2,6 +2,8 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
+import { parseVehicleFilters } from '@/features/vehiculos/lib/vehicles-filters'
+import type { FilterSearchParams } from '@/lib/filter-params'
 import type { Profile, Vehicle, VehicleState } from '@/types/database'
 import type {
   ExchangeMode,
@@ -15,9 +17,8 @@ import type {
 export const VEHICLES_LIST_PAGE_SIZE = 20
 
 export interface VehiclesListParams {
-  q?: string | undefined
-  estado?: string | undefined
-  subasta?: string | undefined
+  /** searchParams crudos de la página: la URL es la fuente de verdad. */
+  searchParams: FilterSearchParams
   page: number
 }
 
@@ -45,11 +46,12 @@ type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
  * creadores, perfil del asesor y modo de cambio. Espeja `getQuotesList`.
  */
 export async function getVehiclesListData({
-  q,
-  estado,
-  subasta,
+  searchParams,
   page,
 }: VehiclesListParams): Promise<VehiclesListData> {
+  const q = searchParams.q
+  const subasta = searchParams.subasta
+  const f = parseVehicleFilters(searchParams)
   const from = (page - 1) * VEHICLES_LIST_PAGE_SIZE
   const to = from + VEHICLES_LIST_PAGE_SIZE - 1
   const supabase = await createClient()
@@ -94,8 +96,73 @@ export async function getVehiclesListData({
     const nq = normalizeSearch(q)
     query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%`)
   }
-  if (estado) {
-    query = query.eq('current_state_id', estado)
+
+  // ── Panel de filtros ───────────────────────────────────────────────────────
+  if (f.states.length > 0) {
+    query = query.in('current_state_id', f.states)
+  }
+  if (f.saleStatus.length > 0) {
+    query = query.in('sale_status', f.saleStatus)
+  }
+  if (f.saleFlags.length > 0) {
+    // `sale_flags` es text[]: basta con que comparta una modalidad.
+    query = query.overlaps('sale_flags', f.saleFlags)
+  }
+  if (f.auctionFrom) {
+    query = query.gte('auction_end_at', f.auctionFrom)
+  }
+  if (f.auctionTo) {
+    query = query.lte('auction_end_at', f.auctionTo)
+  }
+  if (f.priceMin != null) {
+    query = query.gte('buy_now_price', f.priceMin)
+  }
+  if (f.priceMax != null) {
+    query = query.lte('buy_now_price', f.priceMax)
+  }
+  if (f.retailMin != null) {
+    query = query.gte('estimated_retail_value', f.retailMin)
+  }
+  if (f.retailMax != null) {
+    query = query.lte('estimated_retail_value', f.retailMax)
+  }
+  if (f.yearMin != null) {
+    query = query.gte('year', f.yearMin)
+  }
+  if (f.yearMax != null) {
+    query = query.lte('year', f.yearMax)
+  }
+  if (f.mileageMin != null) {
+    query = query.gte('mileage', f.mileageMin)
+  }
+  if (f.mileageMax != null) {
+    query = query.lte('mileage', f.mileageMax)
+  }
+  if (f.fuel.length > 0) {
+    query = query.in('fuel_type', f.fuel)
+  }
+  if (f.transmission.length > 0) {
+    query = query.in('transmission', f.transmission)
+  }
+  if (f.drivetrain.length > 0) {
+    query = query.in('drivetrain', f.drivetrain)
+  }
+  if (f.titleCode.length > 0) {
+    query = query.in('title_code', f.titleCode)
+  }
+  if (f.runAndDrive != null) {
+    query = query.eq('run_and_drive', f.runAndDrive)
+  }
+  if (f.hasKey != null) {
+    query = query.eq('has_key', f.hasKey)
+  }
+  if (f.ports.length > 0) {
+    query = query.in('port_id', f.ports)
+  }
+  if (f.hasLead === true) {
+    query = query.not('current_lead_id', 'is', null)
+  } else if (f.hasLead === false) {
+    query = query.is('current_lead_id', null)
   }
 
   if (subasta === 'activa') {

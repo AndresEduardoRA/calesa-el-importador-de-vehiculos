@@ -25,6 +25,7 @@ vehiculos/
 │   └── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
+│   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y distintos acotados para el panel de filtros)
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
 │   ├── vehicle-edit.ts              #   getVehicleForEdit
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
@@ -39,6 +40,8 @@ vehiculos/
 │   ├── copart/                      #   scraper aislado: fetch.ts (transporte+extracción), parse.ts (JSON→schema puro), types.ts
 │   ├── vehicle-images.ts            #   fuente única de image_url..image_url_5 (IMAGE_URL_COLUMNS, vehicleImageUrls…)
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
+│   ├── auction-options.ts           #   SALE_STATUS_OPTIONS / SALE_FLAG_OPTIONS (formulario + panel de filtros)
+│   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
 └── components/
     ├── vehicle-form.tsx + vehicle-form/     # form-cards, image-gallery, form-field, auction-card, advanced-section, inline-error, types
     ├── vehicle-detail/              # 12 componentes + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal, margin-card)

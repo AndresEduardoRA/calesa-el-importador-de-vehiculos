@@ -3,27 +3,10 @@
 import { cn } from '@/lib/utils'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
-
-// Copart no tiene un único estado: el lote tiene un estado de ciclo (uno solo)
-// y modalidades de venta que pueden coexistir.
-
-const SALE_STATUS_OPTIONS = [
-  { value: 'FUTURE', label: 'Futura' },
-  { value: 'PRE_BID', label: 'Puja preliminar' },
-  { value: 'LIVE', label: 'En subasta' },
-  { value: 'SOLD', label: 'Vendida' },
-  { value: 'NO_SALE', label: 'No vendida' },
-  { value: 'PENDING', label: 'Pendiente de aprobación' },
-  { value: 'CANCELLED', label: 'Cancelada' },
-  { value: 'UNKNOWN', label: 'Desconocido' },
-] as const
-
-const SALE_FLAG_OPTIONS = [
-  { value: 'BUY_NOW', label: 'Compra inmediata' },
-  { value: 'PRE_BID_OPEN', label: 'Puja preliminar abierta' },
-  { value: 'HAS_RESERVE', label: 'Con reserva' },
-  { value: 'PURE_SALE', label: 'Sin reserva' },
-] as const
+import {
+  SALE_FLAG_OPTIONS,
+  SALE_STATUS_OPTIONS,
+} from '@/features/vehiculos/lib/auction-options'
 
 /**
  * Detalles secundarios de la subasta (estado, modalidades y nota), fuera de la

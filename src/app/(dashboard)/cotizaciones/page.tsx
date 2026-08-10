@@ -3,10 +3,12 @@ import { Plus, FileText, X } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
-import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import { QuotesListClient } from '@/features/cotizaciones/components/quotes-list-client'
 import { normalizeSearch } from '@/lib/utils'
+import { buildQuoteFilterGroups } from '@/features/cotizaciones/lib/quotes-filters'
+import { getQuoteFilterOptions } from '@/features/cotizaciones/queries/quote-filter-options'
 import {
   getQuoteDisplaySettings,
   getQuotesList,
@@ -15,28 +17,17 @@ import {
   QUOTES_LIST_PAGE_SIZE,
   QUOTES_SEARCH_CAP,
 } from '@/features/cotizaciones/queries/quotes-list'
+import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
 
 export default async function CotizacionesPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string
-    page?: string
-    status?: string
-    owner?: string
-    vehicle_id?: string
-  }>
+  searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
-  const {
-    q,
-    page: pageParam,
-    status: statusFilter,
-    owner: ownerFilter,
-    vehicle_id: vehicleIdFilter,
-  } = sp
+  const { q, page: pageParam, vehicle_id: vehicleIdFilter } = sp
   const lq = q ? normalizeSearch(q.trim()) : ''
 
   const profile = await requireProfile()
@@ -51,9 +42,10 @@ export default async function CotizacionesPage({
   const userFavSet = await getUserFavoriteQuoteIds()
   const { exchangeMode, showBob } = await getQuoteDisplaySettings()
 
-  const vehicleFilter = vehicleIdFilter
-    ? await getVehicleFilterInfo(vehicleIdFilter)
-    : null
+  const [vehicleFilter, filterOptions] = await Promise.all([
+    vehicleIdFilter ? getVehicleFilterInfo(vehicleIdFilter) : null,
+    getQuoteFilterOptions(),
+  ])
 
   const {
     quotes,
@@ -63,8 +55,7 @@ export default async function CotizacionesPage({
   } = await getQuotesList({
     search: lq,
     page: Math.max(1, parseInt(pageParam ?? '1', 10) || 1),
-    statusFilter,
-    ownerFilter,
+    searchParams: sp,
     vehicleIdFilter,
     currentUserId: profile.id,
     userFavIds: [...userFavSet],
@@ -82,105 +73,93 @@ export default async function CotizacionesPage({
         }
       />
 
-      {vehicleIdFilter && (
-        <div className="flex items-center gap-2 rounded-lg border border-(--color-copper)/30 bg-(--color-copper)/5 px-3 py-2 text-sm">
-          <span className="text-(--color-copper)">Filtrando por vehículo:</span>
-          <span className="font-medium">
-            {vehicleFilter?.name ?? '—'}
-            {vehicleFilter?.lot && (
-              <span className="ml-1 text-(--color-ink-faint)">
-                · Lote {vehicleFilter.lot}
-              </span>
+      <FilterShell
+        storageKey="cotizaciones"
+        searchPlaceholder="Buscar por vehículo, lote o cliente…"
+        groups={buildQuoteFilterGroups(filterOptions)}
+        toolbarExtra={
+          <>
+            {vehicleIdFilter && (
+              <div className="flex items-center gap-2 rounded-lg border border-(--color-copper)/30 bg-(--color-copper)/5 px-3 py-2 text-sm">
+                <span className="text-(--color-copper)">
+                  Filtrando por vehículo:
+                </span>
+                <span className="font-medium">
+                  {vehicleFilter?.name ?? '—'}
+                  {vehicleFilter?.lot && (
+                    <span className="ml-1 text-(--color-ink-faint)">
+                      · Lote {vehicleFilter.lot}
+                    </span>
+                  )}
+                </span>
+                <Link
+                  href="/cotizaciones"
+                  className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-(--color-ink-faint) hover:bg-(--color-surface-2)"
+                >
+                  <X size={12} />
+                  Quitar filtro
+                </Link>
+              </div>
             )}
-          </span>
-          <Link
-            href="/cotizaciones"
-            className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-(--color-ink-faint) hover:bg-(--color-surface-2)"
-          >
-            <X size={12} />
-            Quitar filtro
-          </Link>
-        </div>
-      )}
 
-      <FilterBar
-        placeholder="Buscar por vehículo, lote o cliente…"
-        extraFilters={[
-          {
-            param: 'owner',
-            label: 'Ver',
-            options: [
-              { value: 'mine', label: 'Mis cotizaciones' },
-              { value: 'favorites', label: 'Mis favoritos' },
-            ],
-          },
-          {
-            param: 'status',
-            label: 'Estado',
-            options: [
-              { value: 'active', label: 'Activas' },
-              { value: 'reported', label: 'Reportadas' },
-              { value: 'invalid', label: 'Inválidas' },
-            ],
-          },
-        ]}
-      />
+            {queryError && (
+              <p className="rounded border border-(--color-rust)/40 bg-(--color-rust)/5 px-3 py-2 text-sm text-(--color-rust)">
+                Error al cargar cotizaciones: {queryError}
+              </p>
+            )}
 
-      {queryError && (
-        <p className="rounded border border-(--color-rust)/40 bg-(--color-rust)/5 px-3 py-2 text-sm text-(--color-rust)">
-          Error al cargar cotizaciones: {queryError}
-        </p>
-      )}
-
-      {lq && total >= QUOTES_SEARCH_CAP && (
-        <p className="text-xs text-(--color-ink-faint)">
-          Mostrando hasta {QUOTES_SEARCH_CAP} resultados. Usa términos más
-          específicos para acotar.
-        </p>
-      )}
-
-      {quotes && quotes.length > 0 ? (
-        <>
-          <QuotesListClient
-            quotes={quotes}
-            currentUserId={profile.id}
-            currentUserRole={role}
-            exchangeMode={exchangeMode}
-            showBob={showBob}
-            favIds={[...userFavSet]}
-            advisor={advisor}
-          />
-          {(!lq || vehicleIdFilter) && (
-            <PaginationBar
-              page={page}
-              pageSize={QUOTES_LIST_PAGE_SIZE}
-              total={total}
-              searchParams={sp}
-              basePath="/cotizaciones"
+            {lq && total >= QUOTES_SEARCH_CAP && (
+              <p className="text-xs text-(--color-ink-faint)">
+                Mostrando hasta {QUOTES_SEARCH_CAP} resultados. Usa términos más
+                específicos para acotar.
+              </p>
+            )}
+          </>
+        }
+      >
+        {quotes && quotes.length > 0 ? (
+          <>
+            <QuotesListClient
+              quotes={quotes}
+              currentUserId={profile.id}
+              currentUserRole={role}
+              exchangeMode={exchangeMode}
+              showBob={showBob}
+              favIds={[...userFavSet]}
+              advisor={advisor}
             />
-          )}
-        </>
-      ) : (
-        <EmptyState
-          icon={<FileText size={32} />}
-          title="Sin cotizaciones"
-          description={
-            lq
-              ? 'No hay cotizaciones que coincidan con la búsqueda.'
-              : 'Crea tu primera cotización usando el botón de arriba.'
-          }
-          action={
-            !lq ? (
-              <Link
-                href="/cotizaciones/nuevo"
-                className="btn btn-copper btn-sm"
-              >
-                <Plus size={15} /> Nueva cotización
-              </Link>
-            ) : undefined
-          }
-        />
-      )}
+            {(!lq || vehicleIdFilter) && (
+              <PaginationBar
+                page={page}
+                pageSize={QUOTES_LIST_PAGE_SIZE}
+                total={total}
+                searchParams={sp}
+                basePath="/cotizaciones"
+              />
+            )}
+          </>
+        ) : (
+          <EmptyState
+            icon={<FileText size={32} />}
+            title="Sin cotizaciones"
+            description={
+              lq
+                ? 'No hay cotizaciones que coincidan con la búsqueda.'
+                : 'Crea tu primera cotización usando el botón de arriba.'
+            }
+            action={
+              !lq ? (
+                <Link
+                  href="/cotizaciones/nuevo"
+                  className="btn btn-copper btn-sm"
+                >
+                  <Plus size={15} /> Nueva cotización
+                </Link>
+              ) : undefined
+            }
+          />
+        )}
+      </FilterShell>
     </div>
   )
 }

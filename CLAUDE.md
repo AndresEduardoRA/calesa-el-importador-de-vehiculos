@@ -48,12 +48,19 @@ features/<nombre>/
 
 - **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
   (Modal, Drawer, SearchCombobox, DateTimePicker, ColorPicker, TagPill,
-  SegmentedControl, PhotoSwipeViewer, use-confirm…); `layout/` = chrome de la app (sidebar,
+  SegmentedControl, PhotoSwipeViewer, use-confirm…); `ui/filters/` = panel de
+  filtros declarativo de los listados grandes (`FilterShell`: sidebar plegable
+  en desktop + bottom-sheet en mobile, chips, accordions; lo usan vehículos,
+  leads y cotizaciones). `ui/filter-bar.tsx` es la barra compacta de un solo
+  valor por param y sigue viva en actividad, logística y el drawer de lead — son
+  dos componentes distintos a propósito. `layout/` = chrome de la app (sidebar,
   topbar, UpdateBanner). Si algo lo usa una sola feature, va dentro de esa
   feature.
 - **`src/lib/`** — infraestructura sin dominio: `supabase/` (clientes
-  server/client/admin/session), `dates.ts`, `utils.ts`, `layout/` (live,
-  perspective, nav — con sus `*-actions.ts` `'use server'` y `*-shared.ts`).
+  server/client/admin/session), `dates.ts`, `utils.ts`, `filter-params.ts`
+  (codificación de filtros en la URL, compartida servidor/cliente), `layout/`
+  (live, perspective, nav — con sus `*-actions.ts` `'use server'` y
+  `*-shared.ts`).
 - **`src/hooks/`** — hooks genéricos compartidos (`use-click-outside`,
   `use-push-subscription`).
 - **`src/types/`** — tipos de BD generados + alias (ver abajo).

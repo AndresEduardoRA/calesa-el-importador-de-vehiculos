@@ -25,7 +25,7 @@ cotizaciones/
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
-├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias)
+├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias), quotes-filters.ts (panel del listado)
 │   └── build-editor-quote.ts    #   aplana USA (columnas planas) y China (catálogo) al EditorQuote de share
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
 ├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell)
@@ -130,8 +130,10 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
   (fórmula pura) → sección/modal en `components/quote/` → columna en `quotes`
   (BD) → `pnpm gen:types`. Añadirlo también al snapshot y al export-data si debe
   verse en la imagen compartible.
-- **Nuevo filtro del listado**: `queries/quotes-list.ts` (`getQuotesList`) +
-  `FilterBar` en `page.tsx`.
+- **Nuevo filtro del listado**: `lib/quotes-filters.ts` (esquema del panel +
+  `parseQuoteFilters`) y `queries/quotes-list.ts` (`getQuotesList`, que aplica
+  los filtros una sola vez para las dos ramas: búsqueda y paginada). Catálogos
+  dinámicos en `queries/quote-filter-options.ts`.
 - **Nueva tab del detalle**: un archivo en `components/quote-quick-drawer/` +
   su entrada en el array `tabs` de `quote-quick-drawer-body.tsx`.
 - **Nuevo tipo de impuesto/regla fiscal**: `constants.ts`/`depreciation.ts` +
