@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { Toaster } from 'sonner'
+import { NuqsAdapter } from 'nuqs/adapters/next/app'
 import UpdateBanner from '@/components/layout/UpdateBanner'
 import { ThemeProvider } from '@/components/layout/theme-provider'
 
@@ -54,9 +55,12 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
-          {process.env.NEXT_PUBLIC_ENABLE_SW === 'true' && <UpdateBanner />}
-          {children}
-          <Toaster richColors position="bottom-right" />
+          {/* nuqs: adaptador de App Router para el estado de filtros en la URL. */}
+          <NuqsAdapter>
+            {process.env.NEXT_PUBLIC_ENABLE_SW === 'true' && <UpdateBanner />}
+            {children}
+            <Toaster richColors position="bottom-right" />
+          </NuqsAdapter>
         </ThemeProvider>
       </body>
     </html>

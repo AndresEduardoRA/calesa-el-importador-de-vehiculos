@@ -3,6 +3,7 @@ export { FilterPanel } from '@/components/ui/filters/filter-panel'
 export { FilterChips } from '@/components/ui/filters/filter-chips'
 export { FilterGroup } from '@/components/ui/filters/filter-group'
 export { useFilterParams } from '@/components/ui/filters/use-filter-params'
+export { useFilterMemory } from '@/components/ui/filters/use-filter-memory'
 export {
   buildActiveChips,
   activeCountForGroup,

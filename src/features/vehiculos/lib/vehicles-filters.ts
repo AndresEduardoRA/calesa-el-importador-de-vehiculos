@@ -122,6 +122,11 @@ export function parseVehicleFilters(sp: FilterSearchParams): VehicleFilters {
   }
 }
 
+/**
+ * Orden del panel: primero lo que más se usa para acotar inventario (precio,
+ * año/millaje, condición), después la clasificación interna (estado actual,
+ * subasta) y al final la ficha técnica y la logística.
+ */
 export function buildVehicleFilterGroups(
   options: VehicleFilterOptions,
 ): FilterGroupDef[] {
@@ -129,9 +134,99 @@ export function buildVehicleFilterGroups(
 
   const groups: FilterGroupDef[] = [
     {
+      id: 'precio',
+      label: 'Precio',
+      defaultOpen: true,
+      fields: [
+        {
+          kind: 'range',
+          label: 'Compra inmediata (USD)',
+          minParam: P.priceMin,
+          maxParam: P.priceMax,
+          unit: '$',
+          placeholderMin: 'Mín.',
+          placeholderMax: 'Máx.',
+        },
+        {
+          kind: 'range',
+          label: 'Valor de mercado (USD)',
+          minParam: P.retailMin,
+          maxParam: P.retailMax,
+          unit: '$',
+          placeholderMin: 'Mín.',
+          placeholderMax: 'Máx.',
+        },
+      ],
+    },
+    {
+      id: 'vehiculo',
+      label: 'Año y millaje',
+      defaultOpen: true,
+      fields: [
+        {
+          kind: 'range',
+          label: 'Año',
+          minParam: P.yearMin,
+          maxParam: P.yearMax,
+          placeholderMin: '1990',
+          placeholderMax: '2026',
+        },
+        {
+          kind: 'range',
+          label: 'Millaje',
+          minParam: P.mileageMin,
+          maxParam: P.mileageMax,
+          step: '1000',
+        },
+      ],
+    },
+    {
+      id: 'condicion',
+      label: 'Condición',
+      fields: [
+        {
+          kind: 'bool',
+          label: 'Enciende y anda',
+          param: P.runAndDrive,
+          trueLabel: 'Anda',
+          falseLabel: 'No anda',
+        },
+        {
+          kind: 'bool',
+          label: 'Llave',
+          param: P.hasKey,
+          trueLabel: 'Con llave',
+          falseLabel: 'Sin llave',
+        },
+      ],
+    },
+  ]
+
+  if (options.states.length > 0) {
+    groups.push({
+      id: 'estado',
+      label: 'Estado actual',
+      defaultOpen: true,
+      fields: [
+        {
+          kind: 'multi',
+          label: 'Estado actual',
+          param: P.state,
+          options: options.states.map((s) => ({
+            value: s.id,
+            label: s.name,
+            color: s.color,
+          })),
+          collapseAfter: 8,
+        },
+      ],
+    })
+  }
+
+  groups.push(
+    {
       id: 'subasta',
       label: 'Subasta',
-      defaultOpen: true,
       fields: [
         {
           // Atajo histórico (`?subasta=`): se conserva porque hay enlaces y
@@ -161,75 +256,6 @@ export function buildVehicleFilterGroups(
           label: 'Cierre de subasta',
           fromParam: P.auctionFrom,
           toParam: P.auctionTo,
-        },
-      ],
-    },
-  ]
-
-  if (options.states.length > 0) {
-    groups.push({
-      id: 'estado',
-      label: 'Estado actual',
-      defaultOpen: true,
-      fields: [
-        {
-          kind: 'multi',
-          label: 'Estado actual',
-          param: P.state,
-          options: options.states.map((s) => ({
-            value: s.id,
-            label: s.name,
-            color: s.color,
-          })),
-          collapseAfter: 8,
-        },
-      ],
-    })
-  }
-
-  groups.push(
-    {
-      id: 'precio',
-      label: 'Precio',
-      fields: [
-        {
-          kind: 'range',
-          label: 'Compra inmediata (USD)',
-          minParam: P.priceMin,
-          maxParam: P.priceMax,
-          unit: '$',
-          placeholderMin: 'Mín.',
-          placeholderMax: 'Máx.',
-        },
-        {
-          kind: 'range',
-          label: 'Valor de mercado (USD)',
-          minParam: P.retailMin,
-          maxParam: P.retailMax,
-          unit: '$',
-          placeholderMin: 'Mín.',
-          placeholderMax: 'Máx.',
-        },
-      ],
-    },
-    {
-      id: 'vehiculo',
-      label: 'Vehículo',
-      fields: [
-        {
-          kind: 'range',
-          label: 'Año',
-          minParam: P.yearMin,
-          maxParam: P.yearMax,
-          placeholderMin: '1990',
-          placeholderMax: '2026',
-        },
-        {
-          kind: 'range',
-          label: 'Millaje',
-          minParam: P.mileageMin,
-          maxParam: P.mileageMax,
-          step: '1000',
         },
       ],
     },
@@ -283,55 +309,34 @@ export function buildVehicleFilterGroups(
       ],
     },
     {
-      id: 'condicion',
-      label: 'Condición',
+      id: 'logistica',
+      label: 'Logística y cliente',
       fields: [
+        ...(options.ports.length > 0
+          ? [
+              {
+                kind: 'multi' as const,
+                label: 'Puerto',
+                param: P.port,
+                options: options.ports.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                })),
+                searchable: options.ports.length > 10,
+                collapseAfter: 8,
+              },
+            ]
+          : []),
         {
           kind: 'bool',
-          label: 'Enciende y anda',
-          param: P.runAndDrive,
-          trueLabel: 'Anda',
-          falseLabel: 'No anda',
-        },
-        {
-          kind: 'bool',
-          label: 'Llave',
-          param: P.hasKey,
-          trueLabel: 'Con llave',
-          falseLabel: 'Sin llave',
+          label: 'Cliente asignado',
+          param: P.hasLead,
+          trueLabel: 'Con lead',
+          falseLabel: 'Sin lead',
         },
       ],
     },
   )
-
-  groups.push({
-    id: 'logistica',
-    label: 'Logística y cliente',
-    fields: [
-      ...(options.ports.length > 0
-        ? [
-            {
-              kind: 'multi' as const,
-              label: 'Puerto',
-              param: P.port,
-              options: options.ports.map((p) => ({
-                value: p.id,
-                label: p.name,
-              })),
-              searchable: options.ports.length > 10,
-              collapseAfter: 8,
-            },
-          ]
-        : []),
-      {
-        kind: 'bool',
-        label: 'Cliente asignado',
-        param: P.hasLead,
-        trueLabel: 'Con lead',
-        falseLabel: 'Sin lead',
-      },
-    ],
-  })
 
   return groups
 }

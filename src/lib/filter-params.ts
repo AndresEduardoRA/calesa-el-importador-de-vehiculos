@@ -96,6 +96,25 @@ function parseDateOnly(value: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+/** `YYYY-MM-DD` → `Date` local a medianoche (para los date pickers). */
+export function dateParamToDate(value: string | null | undefined): Date | null {
+  const d = parseDateOnly(value)
+  if (!d) {
+    return null
+  }
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+/** `Date` → `YYYY-MM-DD` en hora **local** (nunca UTC: correría el día). */
+export function dateToParam(date: Date | null): string | null {
+  if (!date || Number.isNaN(date.getTime())) {
+    return null
+  }
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 /** Formatea `YYYY-MM-DD` como `DD/MM/AAAA` para los chips activos. */
 export function formatDateParam(value: string): string {
   const parts = value.split('-')

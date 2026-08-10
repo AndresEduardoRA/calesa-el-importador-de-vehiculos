@@ -11,6 +11,7 @@ import { Drawer } from '@/components/ui/drawer'
 import { FilterChips } from '@/components/ui/filters/filter-chips'
 import { FilterPanel } from '@/components/ui/filters/filter-panel'
 import { useFilterParams } from '@/components/ui/filters/use-filter-params'
+import { useFilterMemory } from '@/components/ui/filters/use-filter-memory'
 import {
   allFilterParams,
   buildActiveChips,
@@ -53,7 +54,12 @@ export function FilterShell({
   storageKey: string
   toolbarExtra?: React.ReactNode
 }) {
-  const api = useFilterParams(pageParam)
+  const api = useFilterParams(groups, {
+    searchParam,
+    pageParam,
+    ...(sort ? { sortParam: sort.param } : {}),
+  })
+  useFilterMemory(storageKey, api)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -124,7 +130,8 @@ export function FilterShell({
 
   return (
     <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-      {/* Desktop: sidebar plegable */}
+      {/* Desktop: sidebar plegable. Sin `overflow` propio, para que el popover
+          del date picker pueda salirse de la tarjeta en vez de recortarse. */}
       <aside
         className={cn(
           'hidden shrink-0 lg:block',
@@ -132,7 +139,7 @@ export function FilterShell({
         )}
       >
         {sidebarOpen && (
-          <div className="card sticky top-4 max-h-[calc(100vh-6rem)] overflow-y-auto p-4">
+          <div className="card sticky top-4 p-4">
             <div className="mb-1 flex items-center gap-2">
               <SlidersHorizontal size={14} className="text-(--color-copper)" />
               <p className="text-sm font-semibold">Filtros</p>

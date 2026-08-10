@@ -8,7 +8,8 @@ propósito: los detalles de cada dominio están en el `README.md` de su feature
 
 - **Next.js 16** (App Router) · **React 19** (React Compiler activo) ·
   **TypeScript** `strict` · **Supabase** (Postgres + Auth + Realtime + Storage) ·
-  **Tailwind CSS 4** · **pnpm** (obligatorio, `only-allow pnpm`).
+  **Tailwind CSS 4** · **nuqs** (estado de filtros en la URL) · **pnpm**
+  (obligatorio, `only-allow pnpm`).
 - Comandos (`package.json`):
   - `pnpm dev` — desarrollo.
   - `pnpm build` — build de producción (debe quedar en verde antes de commitear).
@@ -51,7 +52,12 @@ features/<nombre>/
   SegmentedControl, PhotoSwipeViewer, use-confirm…); `ui/filters/` = panel de
   filtros declarativo de los listados grandes (`FilterShell`: sidebar plegable
   en desktop + bottom-sheet en mobile, chips, accordions; lo usan vehículos,
-  leads y cotizaciones). `ui/filter-bar.tsx` es la barra compacta de un solo
+  leads y cotizaciones). Su estado vive en la URL con **nuqs**
+  (`useQueryStates` + `shallow: false`, obligatorio para que los Server
+  Components vuelvan a consultar); `useFilterMemory` recuerda la última
+  selección por página en `sessionStorage` para cuando se vuelve desde el menú
+  (un enlace con filtros siempre gana). **No usar zustand para esto.**
+  `ui/filter-bar.tsx` es la barra compacta de un solo
   valor por param y sigue viva en actividad, logística y el drawer de lead — son
   dos componentes distintos a propósito. `layout/` = chrome de la app (sidebar,
   topbar, UpdateBanner). Si algo lo usa una sola feature, va dentro de esa
