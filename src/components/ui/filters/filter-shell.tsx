@@ -139,7 +139,13 @@ export function FilterShell({
         )}
       >
         {sidebarOpen && (
-          <div className="card sticky top-4 p-4">
+          // `z-10`: sin esto, cualquier `position: relative` dentro del
+          // listado (p.ej. el contenedor de imagen de cada card) pinta por
+          // encima de este panel — ambos quedan en el mismo "stack level 0"
+          // (posicionado, sin z-index) y gana el que aparece después en el
+          // DOM. Un z-index positivo saca al panel (y su popover) de ese
+          // empate sin tocar el z-index de las cards.
+          <div className="card sticky top-4 z-10 p-4">
             <div className="mb-1 flex items-center gap-2">
               <SlidersHorizontal size={14} className="text-(--color-copper)" />
               <p className="text-sm font-semibold">Filtros</p>

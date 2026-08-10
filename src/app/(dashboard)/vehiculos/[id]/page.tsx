@@ -13,7 +13,7 @@ import {
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
-import { BackLink } from '@/components/ui/ui'
+import { BackLink } from '@/components/ui/back-link'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { fmtDateTime } from '@/lib/dates'

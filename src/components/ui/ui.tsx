@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { contrastText, cn } from '@/lib/utils'
 import type { LeadType } from '@/types/database'
 import { InfoButton } from '@/components/layout/info-button'
@@ -220,17 +219,6 @@ export function Stat({
         <p className="mt-2 text-xs text-[var(--color-ink-faint)]">{hint}</p>
       )}
     </Card>
-  )
-}
-
-export function BackLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Link
-      href={href}
-      className="inline-flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)] hover:text-[var(--color-copper)]"
-    >
-      <span aria-hidden>←</span> {label}
-    </Link>
   )
 }
 
