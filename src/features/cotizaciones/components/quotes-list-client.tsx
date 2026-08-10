@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { useLive } from '@/features/live/components/live-provider'
+import { useUrlState } from '@/hooks/use-url-state'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import { QuoteCard } from './quote-card'
 import { QuoteQuickDrawer } from './quote-quick-drawer'
@@ -9,9 +10,15 @@ import { QuoteQuickDrawer } from './quote-quick-drawer'
 /**
  * Listado de cotizaciones: cards clicables + un único drawer de detalle fuera
  * del map (mismo patrón que `LeadsListClient` y `VehiclesListClient`).
+ *
+ * Qué cotización está abierta vive en la URL (`?quote=`), así que volver desde
+ * el menú —o recargar, o compartir el enlace— reabre el mismo detalle. Si el id
+ * ya no está en la página actual (cambió el filtro, se eliminó la cotización)
+ * el param se limpia solo: no se hace una segunda consulta para rescatarlo.
  */
 export function QuotesListClient({
   quotes,
+  quoteCountByVehicle,
   currentUserId,
   currentUserRole,
   exchangeMode,
@@ -20,6 +27,8 @@ export function QuotesListClient({
   advisor,
 }: {
   quotes: QuoteDetail[]
+  /** Cotizaciones totales por vehículo (el listado colapsa a la más reciente). */
+  quoteCountByVehicle?: Map<string, number> | undefined
   currentUserId: string
   currentUserRole: string
   /** Default de la app — solo aplica a cotizaciones sin `exchange_mode` propio. */
@@ -28,12 +37,22 @@ export function QuotesListClient({
   favIds: string[]
   advisor: { name: string | null; phone: string | null }
 }) {
-  const [selected, setSelected] = useState<QuoteDetail | null>(null)
+  const [selectedId, setSelectedId] = useUrlState('quote', { history: 'push' })
   const live = useLive()
 
   const favSet = new Set(favIds)
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
+
+  const selected = selectedId
+    ? (quotes.find((qt) => qt.id === selectedId) ?? null)
+    : null
+
+  useEffect(() => {
+    if (selectedId && !selected) {
+      setSelectedId(null)
+    }
+  }, [selectedId, selected, setSelectedId])
 
   return (
     <>
@@ -48,14 +67,21 @@ export function QuotesListClient({
             isAdminOrOwner={isAdminOrOwner}
             exchangeMode={qt.exchange_mode ?? exchangeMode}
             live={live}
-            onOpen={() => setSelected(qt)}
+            siblingCount={
+              qt.vehicle?.id
+                ? quoteCountByVehicle?.get(qt.vehicle.id)
+                : undefined
+            }
+            onOpen={() => setSelectedId(qt.id)}
           />
         ))}
       </div>
 
       <QuoteQuickDrawer
         quote={selected}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
+        tabParam="qtab"
+        historyParam="qhist"
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
         exchangeMode={exchangeMode}

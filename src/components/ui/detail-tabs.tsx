@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useUrlState } from '@/hooks/use-url-state'
 import { cn } from '@/lib/utils'
 
 export interface DetailTabItem {
@@ -18,15 +19,37 @@ export interface DetailTabItem {
   content: React.ReactNode
 }
 
-/** Tabs de una columna de detalle: un contenido voluminoso visible a la vez. */
+/**
+ * Tabs de una columna de detalle: un contenido voluminoso visible a la vez.
+ *
+ * Con `urlParam` el tab activo se guarda en la URL, de modo que volver a la
+ * pantalla (o recargar, o compartir el enlace) reabre el mismo tab. Sin él,
+ * el estado es local como siempre. Se gobierna aquí dentro —y no con
+ * `value`/`onChange`— para que también puedan activarlo las páginas que son
+ * Server Components.
+ */
 export function DetailTabs({
   tabs,
   ariaLabel,
+  defaultKey,
+  urlParam,
 }: {
   tabs: DetailTabItem[]
   ariaLabel: string
+  /** Tab inicial (por defecto, el primero). La URL gana sobre este valor. */
+  defaultKey?: string | undefined
+  /** Param de la URL donde guardar el tab activo (p. ej. `'qtab'`). */
+  urlParam?: string | undefined
 }) {
-  const [active, setActive] = useState(tabs[0]?.key)
+  const initialKey =
+    defaultKey && tabs.some((t) => t.key === defaultKey)
+      ? defaultKey
+      : tabs[0]?.key
+  const [urlActive, setUrlActive] = useUrlState(urlParam ?? null)
+  const [internalActive, setInternalActive] = useState(initialKey)
+
+  const active = urlParam ? (urlActive ?? initialKey) : internalActive
+  const setActive = urlParam ? setUrlActive : setInternalActive
   const current = tabs.find((t) => t.key === active) ?? tabs[0]
 
   return (

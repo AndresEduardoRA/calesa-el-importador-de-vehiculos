@@ -18,6 +18,8 @@ export function VehicleQuickDrawer({
   onClose,
   onShareQuote,
   onOpenPhotos,
+  tabParam,
+  quoteParam,
 }: {
   vehicle: Vehicle | null
   creatorName: string | undefined
@@ -25,6 +27,10 @@ export function VehicleQuickDrawer({
   onClose: () => void
   onShareQuote: (q: QuoteWithLinks) => void
   onOpenPhotos: (images: string[]) => void
+  /** Param de la URL donde guardar el tab activo. */
+  tabParam?: string | undefined
+  /** Ídem para la cotización expandida dentro de la tab "Cotizaciones". */
+  quoteParam?: string | undefined
 }) {
   return (
     <Drawer
@@ -37,7 +43,6 @@ export function VehicleQuickDrawer({
         vehicle && (
           <Link
             href={`/vehiculos/${vehicle.id}`}
-            onClick={onClose}
             className="btn btn-primary w-full justify-center gap-2"
           >
             <ExternalLink size={13} /> Ver página completa
@@ -53,6 +58,8 @@ export function VehicleQuickDrawer({
           onClose={onClose}
           onShareQuote={onShareQuote}
           onOpenPhotos={onOpenPhotos}
+          {...(tabParam ? { tabParam } : {})}
+          {...(quoteParam ? { quoteParam } : {})}
         />
       )}
     </Drawer>

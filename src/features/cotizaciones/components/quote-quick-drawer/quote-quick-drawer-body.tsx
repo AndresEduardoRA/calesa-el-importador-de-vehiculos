@@ -56,6 +56,14 @@ export interface QuoteQuickDrawerBodyProps {
   onDeleted?: (() => void) | undefined
   /** Cierra el detalle al navegar fuera desde el footer. */
   onNavigate?: (() => void) | undefined
+  /**
+   * Param de la URL donde guardar el tab activo (p. ej. `'qtab'`). Sin él, el
+   * tab es estado local — es lo que quiere el modal del cotizador, que monta
+   * este cuerpo fuera de su pantalla y no debería ensuciar la URL.
+   */
+  tabParam?: string | undefined
+  /** Ídem para la cotización seleccionada dentro de la tab "Historial". */
+  historyParam?: string | undefined
 }
 
 /**
@@ -79,6 +87,8 @@ export function QuoteQuickDrawerBody({
   onRequote,
   onDeleted,
   onNavigate,
+  tabParam,
+  historyParam,
 }: QuoteQuickDrawerBodyProps) {
   const live = useLive()
   const [shareOpen, setShareOpen] = useState(false)
@@ -210,6 +220,7 @@ export function QuoteQuickDrawerBody({
           vehicleName={quote.vehicle?.name ?? null}
           quoteId={quote.id}
           live={live}
+          {...(historyParam ? { urlParam: historyParam } : {})}
         />
       ),
     },
@@ -291,6 +302,7 @@ export function QuoteQuickDrawerBody({
             key={quote.id}
             tabs={tabs}
             ariaLabel="Detalle de la cotización"
+            {...(tabParam ? { urlParam: tabParam } : {})}
           />
         </div>
 
@@ -303,6 +315,8 @@ export function QuoteQuickDrawerBody({
             onShare={() => setShareOpen(true)}
             {...(onRequote ? { onRequote } : {})}
             {...(onNavigate ? { onNavigate } : {})}
+            canDelete={canDelete}
+            onDelete={() => openConfirm('delete')}
             isFav={isFav}
             favCount={localFavCount}
             favLoading={favLoading}

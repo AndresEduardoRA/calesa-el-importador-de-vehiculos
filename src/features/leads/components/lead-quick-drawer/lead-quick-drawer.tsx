@@ -14,6 +14,7 @@ export function LeadQuickDrawer({
   isAdmin,
   currentProfileId,
   onClose,
+  tabParam,
 }: {
   lead: LeadSafe | null
   tags: LeadTag[]
@@ -21,6 +22,8 @@ export function LeadQuickDrawer({
   isAdmin: boolean
   currentProfileId: string
   onClose: () => void
+  /** Param de la URL donde guardar el tab activo. */
+  tabParam?: string | undefined
 }) {
   return (
     <Drawer
@@ -33,7 +36,6 @@ export function LeadQuickDrawer({
         lead && (
           <Link
             href={`/leads/${lead.id}`}
-            onClick={onClose}
             className="btn btn-copper w-full justify-center gap-2"
           >
             <ExternalLink size={14} /> Ver página completa
@@ -49,6 +51,7 @@ export function LeadQuickDrawer({
           isAdmin={isAdmin}
           currentProfileId={currentProfileId}
           onClose={onClose}
+          {...(tabParam ? { tabParam } : {})}
         />
       )}
     </Drawer>

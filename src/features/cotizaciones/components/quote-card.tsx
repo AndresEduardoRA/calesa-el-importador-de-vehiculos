@@ -1,6 +1,6 @@
 'use client'
 
-import { Car, Heart, User2 } from 'lucide-react'
+import { Car, Heart, Layers, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
@@ -20,6 +20,7 @@ export function QuoteCard({
   isAdminOrOwner,
   exchangeMode,
   live,
+  siblingCount,
   onOpen,
 }: {
   quote: QuoteDetail
@@ -30,6 +31,11 @@ export function QuoteCard({
   isAdminOrOwner: boolean
   exchangeMode: ExchangeMode
   live: boolean
+  /**
+   * Cuántas cotizaciones tiene el vehículo en total. El listado colapsa a la
+   * más reciente, así que con más de una se avisa de que hay historial.
+   */
+  siblingCount?: number | undefined
   onOpen: () => void
 }) {
   const isChina = quote.import_source === 'china'
@@ -88,8 +94,14 @@ export function QuoteCard({
             )}
           </div>
 
-          <p className="mt-0.5 text-xs text-(--color-ink-faint)">
-            {relativeTime(quote.created_at)}
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-(--color-ink-faint)">
+            <span>{relativeTime(quote.created_at)}</span>
+            {siblingCount != null && siblingCount > 1 && (
+              <span className="flex items-center gap-1 text-(--color-ink-soft)">
+                <Layers size={11} />
+                {siblingCount} cotizaciones de este vehículo
+              </span>
+            )}
           </p>
         </div>
       </div>

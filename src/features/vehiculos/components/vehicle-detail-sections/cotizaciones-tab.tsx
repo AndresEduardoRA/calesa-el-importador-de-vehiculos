@@ -5,6 +5,10 @@ import Link from 'next/link'
 import { Loader2, Plus, Share2, User } from 'lucide-react'
 import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
+import { useUrlState } from '@/hooks/use-url-state'
+import { useLive } from '@/features/live/components/live-provider'
+import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
+import { QuoteMiniDetail } from '@/features/cotizaciones/components/quote-mini-detail'
 import { fmtUsd, relativeTime } from '@/lib/utils'
 import type {
   ExchangeMode,
@@ -35,12 +39,16 @@ export function CotizacionesTab({
   exchangeMode,
   onShareQuote,
   onClose,
+  urlParam,
 }: {
   vehicle: Vehicle
   exchangeMode: ExchangeMode
   onShareQuote?: (q: QuoteWithLinks) => void
   onClose?: () => void
+  /** Param donde guardar la cotización expandida; sin él, estado local. */
+  urlParam?: string | undefined
 }) {
+  const live = useLive()
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -48,6 +56,11 @@ export function CotizacionesTab({
     items: QuoteWithLinks[]
     total: number
   }>({ items: [], total: 0 })
+  // Se guarda el id (no el objeto) para que sobreviva a un refresh.
+  const [selectedId, setSelectedId] = useUrlState(urlParam ?? null)
+  const selected = selectedId
+    ? (result.items.find((item) => item.id === selectedId) ?? null)
+    : null
 
   useEffect(() => {
     let canceled = false
@@ -67,7 +80,7 @@ export function CotizacionesTab({
     Math.ceil(result.total / VEHICLE_QUOTES_PAGE_SIZE),
   )
 
-  return (
+  const list = (
     <div className="space-y-3">
       <Link
         href={newQuoteHref(vehicle)}
@@ -102,51 +115,61 @@ export function CotizacionesTab({
           {result.items.map((quote) => (
             <div
               key={quote.id}
-              className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
+              className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 transition-colors hover:border-(--color-copper)"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  {quote.lead?.full_name && (
-                    <p className="truncate text-sm font-medium">
-                      {quote.lead.full_name}
-                    </p>
-                  )}
-                  {(quote.creator?.full_name ?? quote.creator?.handle) && (
-                    <p className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
-                      <User size={10} />
-                      {quote.creator?.full_name ?? quote.creator?.handle}
-                    </p>
-                  )}
+              {/* El item completo expande el desglose; "Compartir" queda fuera
+                  del botón para no anidar controles. */}
+              <button
+                type="button"
+                onClick={() => setSelectedId(quote.id)}
+                className="w-full text-left"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    {quote.lead?.full_name && (
+                      <p className="truncate text-sm font-medium">
+                        {quote.lead.full_name}
+                      </p>
+                    )}
+                    {(quote.creator?.full_name ?? quote.creator?.handle) && (
+                      <p className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
+                        <User size={10} />
+                        {quote.creator?.full_name ?? quote.creator?.handle}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className={`${STATUS_CLASS[quote.status] ?? 'badge'} shrink-0 text-[11px]`}
+                  >
+                    {STATUS_LABEL[quote.status] ?? quote.status}
+                  </span>
                 </div>
-                <span
-                  className={`${STATUS_CLASS[quote.status] ?? 'badge'} shrink-0 text-[11px]`}
-                >
-                  {STATUS_LABEL[quote.status] ?? quote.status}
-                </span>
-              </div>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
-                  {fmtUsd(
-                    ((quote.exchange_mode ?? exchangeMode) === 'official'
-                      ? quote.computed_total_usd
-                      : quote.computed_total_usd_blue) ?? 0,
-                  )}
-                </span>
-                <div className="flex items-center gap-2">
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
+                    {fmtUsd(
+                      ((quote.exchange_mode ?? exchangeMode) === 'official'
+                        ? quote.computed_total_usd
+                        : quote.computed_total_usd_blue) ?? 0,
+                      live,
+                    )}
+                  </span>
                   <span className="text-xs text-(--color-ink-faint)">
                     {relativeTime(quote.created_at)}
                   </span>
-                  {onShareQuote && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm gap-1 text-xs"
-                      onClick={() => onShareQuote(quote)}
-                    >
-                      <Share2 size={11} /> Compartir
-                    </button>
-                  )}
                 </div>
-              </div>
+              </button>
+
+              {onShareQuote && (
+                <div className="mt-1 flex justify-end">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm gap-1 text-xs"
+                    onClick={() => onShareQuote(quote)}
+                  >
+                    <Share2 size={11} /> Compartir
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -158,5 +181,15 @@ export function CotizacionesTab({
         onChange={setPage}
       />
     </div>
+  )
+
+  return (
+    <QuoteMasterDetail
+      list={list}
+      detail={
+        selected ? <QuoteMiniDetail quote={selected} live={live} /> : null
+      }
+      onBack={() => setSelectedId(null)}
+    />
   )
 }

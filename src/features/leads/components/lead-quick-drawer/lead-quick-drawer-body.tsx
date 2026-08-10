@@ -19,6 +19,7 @@ export function LeadQuickDrawerBody({
   isAdmin,
   currentProfileId,
   onClose,
+  tabParam,
 }: {
   lead: LeadSafe
   tags: LeadTag[]
@@ -26,6 +27,8 @@ export function LeadQuickDrawerBody({
   isAdmin: boolean
   currentProfileId: string
   onClose: () => void
+  /** Param de la URL donde guardar el tab activo; sin él, estado local. */
+  tabParam?: string | undefined
 }) {
   const tabs: DetailTabItem[] = [
     {
@@ -65,5 +68,12 @@ export function LeadQuickDrawerBody({
     },
   ]
 
-  return <DetailTabs key={lead.id} tabs={tabs} ariaLabel="Detalle del lead" />
+  return (
+    <DetailTabs
+      key={lead.id}
+      tabs={tabs}
+      ariaLabel="Detalle del lead"
+      {...(tabParam ? { urlParam: tabParam } : {})}
+    />
+  )
 }

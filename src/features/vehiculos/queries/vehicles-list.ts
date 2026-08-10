@@ -28,6 +28,7 @@ export interface VehiclesListData {
   states: VehicleState[] | null
   stateMap: Map<string, VehicleState>
   resSummary: Map<string, ResSummary>
+  /** Hasta 3 cotizaciones por vehículo, de la más antigua a la más reciente. */
   quotesByVehicle: Map<string, QuoteWithLinks[]>
   vFollowUpsByVehicle: Map<string, VehicleFollowUpPreview[]>
   creatorsByVehicle: Map<string, string>
@@ -234,7 +235,11 @@ export async function getVehiclesListData({
           ].join(', '),
         )
         .in('vehicle_id', vehicleIds)
-        .order('created_at', { ascending: false }),
+        // Ascendente: la card del inventario muestra la PRIMERA cotización del
+        // vehículo (a diferencia del listado de cotizaciones, que colapsa a la
+        // más reciente). Ordenar aquí y no en el cliente es lo que garantiza
+        // que la primera esté en el lote incluso con más de 3 cotizaciones.
+        .order('created_at', { ascending: true }),
       supabase
         .from('vehicle_follow_ups')
         .select('id, vehicle_id, type, summary, happened_at')

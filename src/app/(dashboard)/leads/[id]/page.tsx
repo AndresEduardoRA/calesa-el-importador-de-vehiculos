@@ -55,6 +55,7 @@ import {
   getLeadQuoteHistory,
   LEAD_QUOTE_HISTORY_PAGE_SIZE,
 } from '@/features/leads/queries/lead-quote-history'
+import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
 import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 
@@ -65,12 +66,11 @@ export default async function LeadDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{
-    q_seg?: string
-    page_seg?: string
-    q_cot?: string
-    page_cot?: string
-  }>
+  // Además de la búsqueda/paginación por sección, la URL guarda el tab activo
+  // y la cotización abierta (`tab`, `cot`, `cottab`, `cothist`): los links de
+  // paginación arrastran todo lo que venga en `searchParams`, así que paginar
+  // no pierde el tab.
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const { id } = await params
   const sp = await searchParams
@@ -81,11 +81,20 @@ export default async function LeadDetailPage({
   const pageSeg = Math.max(1, parseInt(sp.page_seg ?? '1', 10) || 1)
   const pageCot = Math.max(1, parseInt(sp.page_cot ?? '1', 10) || 1)
 
-  const [detail, followUpsResult, quoteHistoryResult] = await Promise.all([
-    getLeadDetail({ id, profileId: profile.id, role, isAdmin }),
-    getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
-    getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
-  ])
+  const [detail, followUpsResult, quoteHistoryResult, displaySettings] =
+    await Promise.all([
+      getLeadDetail({ id, profileId: profile.id, role, isAdmin }),
+      getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
+      getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
+      getQuoteDisplaySettings(),
+    ])
+  const { exchangeMode, showBob } = displaySettings
+
+  // Asesor actual — es quien figura al compartir, no el creador de la cotización.
+  const advisor = {
+    name: profile.full_name ?? null,
+    phone: profile.phone ?? null,
+  }
 
   if (!detail) {
     notFound()
@@ -171,6 +180,11 @@ export default async function LeadDetailPage({
           <QuoteHistoryCard
             quoteHistory={quoteHistoryResult.items}
             newQuoteHref={newQuoteHref}
+            currentUserId={profile.id}
+            currentUserRole={role}
+            exchangeMode={exchangeMode}
+            showBob={showBob}
+            advisor={advisor}
           />
           <PaginationBar
             page={pageCot}
@@ -278,7 +292,7 @@ export default async function LeadDetailPage({
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna principal: contenido voluminoso en tabs */}
         <div className="lg:col-span-2">
-          <DetailTabs tabs={tabs} ariaLabel="Detalle del lead" />
+          <DetailTabs tabs={tabs} ariaLabel="Detalle del lead" urlParam="tab" />
         </div>
 
         {/* Columna lateral: ficha resumida */}

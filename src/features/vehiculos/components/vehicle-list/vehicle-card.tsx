@@ -20,14 +20,15 @@ export function VehicleCard({
   vehicle: v,
   state: st,
   res,
-  latestQuote,
+  firstQuote,
   exchangeMode,
   onOpenDetail,
 }: {
   vehicle: Vehicle
   state: VehicleState | null | undefined
   res: ResSummary | undefined
-  latestQuote: QuoteWithLinks | undefined
+  /** La primera cotización del vehículo (la más antigua), no la más reciente. */
+  firstQuote: QuoteWithLinks | undefined
   exchangeMode: ExchangeMode
   onOpenDetail: () => void
 }) {
@@ -40,11 +41,11 @@ export function VehicleCard({
     'short',
   )
 
-  const mode = latestQuote?.exchange_mode ?? exchangeMode
-  const usd = latestQuote
+  const mode = firstQuote?.exchange_mode ?? exchangeMode
+  const usd = firstQuote
     ? mode === 'official'
-      ? latestQuote.computed_total_usd
-      : latestQuote.computed_total_usd_blue
+      ? firstQuote.computed_total_usd
+      : firstQuote.computed_total_usd_blue
     : null
 
   return (
@@ -114,9 +115,9 @@ export function VehicleCard({
                     {fmtUsd(usd)}
                   </span>
                   {mode === 'both' &&
-                    latestQuote?.computed_total_bob != null && (
+                    firstQuote?.computed_total_bob != null && (
                       <span className="text-xs text-(--color-ink-faint) tabular-nums">
-                        {fmtBob(latestQuote.computed_total_bob)}
+                        {fmtBob(firstQuote.computed_total_bob)}
                       </span>
                     )}
                   {mode !== 'both' && (

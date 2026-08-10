@@ -36,6 +36,8 @@ export function VehicleQuickDrawerBody({
   onClose,
   onShareQuote,
   onOpenPhotos,
+  tabParam,
+  quoteParam,
 }: {
   vehicle: Vehicle
   creatorName: string | undefined
@@ -44,6 +46,10 @@ export function VehicleQuickDrawerBody({
   /** Opcional: sin él no se muestra el botón "Compartir" (ej. dentro del cotizador). */
   onShareQuote?: ((q: QuoteWithLinks) => void) | undefined
   onOpenPhotos: (images: string[]) => void
+  /** Param de la URL donde guardar el tab activo; sin él, estado local. */
+  tabParam?: string | undefined
+  /** Ídem para la cotización expandida dentro de la tab "Cotizaciones". */
+  quoteParam?: string | undefined
 }) {
   const [editOpen, setEditOpen] = useState(false)
   const [imagesOpen, setImagesOpen] = useState(false)
@@ -74,6 +80,7 @@ export function VehicleQuickDrawerBody({
           exchangeMode={exchangeMode}
           onClose={onClose}
           {...(onShareQuote ? { onShareQuote } : {})}
+          {...(quoteParam ? { urlParam: quoteParam } : {})}
         />
       ),
     },
@@ -108,10 +115,13 @@ export function VehicleQuickDrawerBody({
 
   return (
     <>
+      {/* La tab de cotizaciones es la que más se consulta desde el inventario. */}
       <DetailTabs
         key={vehicle.id}
         tabs={tabs}
         ariaLabel="Detalle del vehículo"
+        defaultKey="cotizaciones"
+        {...(tabParam ? { urlParam: tabParam } : {})}
       />
 
       <EditVehicleModal

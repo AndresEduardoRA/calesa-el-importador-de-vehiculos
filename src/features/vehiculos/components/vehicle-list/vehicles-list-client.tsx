@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useUrlState } from '@/hooks/use-url-state'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import type {
@@ -33,7 +34,11 @@ export function VehiclesListClient({
   exchangeMode?: ExchangeMode | undefined
 }) {
   const live = useLive()
-  const [selected, setSelected] = useState<Vehicle | null>(null)
+  // Qué vehículo está abierto vive en la URL (`?vehiculo=`): volver desde el
+  // menú, recargar o compartir el enlace reabre el mismo detalle.
+  const [selectedId, setSelectedId] = useUrlState('vehiculo', {
+    history: 'push',
+  })
   const [shareState, setShareState] = useState<{
     quote: QuoteWithLinks
     defaultMode: 'cotizacion' | 'fotos'
@@ -47,6 +52,17 @@ export function VehiclesListClient({
     setShareState({ quote: q, defaultMode })
   }
 
+  const selected = selectedId
+    ? (list.find((v) => v.id === selectedId) ?? null)
+    : null
+
+  // El id puede quedar huérfano al cambiar de filtro o de página.
+  useEffect(() => {
+    if (selectedId && !selected) {
+      setSelectedId(null)
+    }
+  }, [selectedId, selected, setSelectedId])
+
   return (
     <>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -55,7 +71,9 @@ export function VehiclesListClient({
             ? stateMap.get(v.current_state_id)
             : null
           const res = resSummary.get(v.id)
-          const latestQuote = quotesByVehicle.get(v.id)?.[0]
+          // `quotesByVehicle` viene ordenado ascendente: la card muestra la
+          // primera cotización que se le hizo al vehículo.
+          const firstQuote = quotesByVehicle.get(v.id)?.[0]
 
           return (
             <VehicleCard
@@ -63,9 +81,9 @@ export function VehiclesListClient({
               vehicle={v}
               state={st}
               res={res}
-              latestQuote={latestQuote}
+              firstQuote={firstQuote}
               exchangeMode={exchangeMode}
-              onOpenDetail={() => setSelected(v)}
+              onOpenDetail={() => setSelectedId(v.id)}
             />
           )
         })}
@@ -75,7 +93,9 @@ export function VehiclesListClient({
         vehicle={selected}
         creatorName={selected ? creatorsByVehicle.get(selected.id) : undefined}
         exchangeMode={exchangeMode}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
+        tabParam="vtab"
+        quoteParam="vcot"
         onShareQuote={(q) => openShare(q, 'fotos')}
         onOpenPhotos={(images) => setPhotoSwipe({ images, index: 0 })}
       />

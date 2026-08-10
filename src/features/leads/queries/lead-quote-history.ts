@@ -1,23 +1,16 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import type { Quote, Vehicle } from '@/types/database'
+import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 export const LEAD_QUOTE_HISTORY_PAGE_SIZE = 10
 
-type QuoteVehicle = Pick<Vehicle, 'id' | 'name' | 'lot'>
-
-export type LeadQuoteHistoryItem = Pick<
-  Quote,
-  | 'id'
-  | 'created_at'
-  | 'computed_total_usd_blue'
-  | 'computed_total_bob'
-  | 'kind'
-  | 'status'
-  | 'title'
-> & {
-  vehicle: QuoteVehicle | QuoteVehicle[] | null
-}
+/**
+ * El card del lead abre el mismo `QuoteQuickDrawer` que el listado de
+ * cotizaciones (eliminar, moderar, compartir, "cotizar de nuevo"), así que
+ * necesita la cotización completa, no una proyección.
+ */
+export type LeadQuoteHistoryItem = QuoteDetail
 
 export interface LeadQuoteHistoryResult {
   items: LeadQuoteHistoryItem[]
@@ -44,10 +37,7 @@ export async function getLeadQuoteHistory({
 
   let query = supabase
     .from('quotes')
-    .select(
-      'id, created_at, computed_total_usd_blue, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot)',
-      { count: 'exact' },
-    )
+    .select(QUOTE_DETAIL_SELECT, { count: 'exact' })
     .eq('lead_id', leadId)
 
   const trimmed = q?.trim()
@@ -58,7 +48,9 @@ export async function getLeadQuoteHistory({
   const { data, count } = await query
     .order('created_at', { ascending: false })
     .range(from, to)
-    .returns<LeadQuoteHistoryItem[]>()
 
-  return { items: data ?? [], total: count ?? 0 }
+  return {
+    items: (data as unknown as LeadQuoteHistoryItem[] | null) ?? [],
+    total: count ?? 0,
+  }
 }

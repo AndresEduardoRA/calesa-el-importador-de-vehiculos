@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { Phone, PhoneOff } from 'lucide-react'
+import { useUrlState } from '@/hooks/use-url-state'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { relativeTime } from '@/lib/utils'
@@ -24,7 +25,19 @@ export function LeadsListClient({
   currentProfileId: string
   tagsByLead: Map<string, LeadTag[]>
 }) {
-  const [selected, setSelected] = useState<LeadSafe | null>(null)
+  // Qué lead está abierto vive en la URL (`?lead=`): volver desde el menú o
+  // recargar reabre el mismo detalle.
+  const [selectedId, setSelectedId] = useUrlState('lead', { history: 'push' })
+  const selected = selectedId
+    ? (leads.find((l) => l.id === selectedId) ?? null)
+    : null
+
+  // El id puede quedar huérfano al cambiar de filtro o de página.
+  useEffect(() => {
+    if (selectedId && !selected) {
+      setSelectedId(null)
+    }
+  }, [selectedId, selected, setSelectedId])
 
   return (
     <>
@@ -36,7 +49,7 @@ export function LeadsListClient({
             <button
               key={lead.id}
               type="button"
-              onClick={() => setSelected(lead)}
+              onClick={() => setSelectedId(lead.id)}
               className="w-full text-left"
             >
               <Card className="flex flex-col gap-3 p-4 transition-colors hover:border-(--color-copper) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
@@ -109,7 +122,8 @@ export function LeadsListClient({
         }
         isAdmin={isAdmin}
         currentProfileId={currentProfileId}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
+        tabParam="ltab"
       />
     </>
   )

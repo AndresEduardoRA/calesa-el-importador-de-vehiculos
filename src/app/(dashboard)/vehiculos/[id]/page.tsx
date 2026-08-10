@@ -160,6 +160,7 @@ export default async function VehicleDetailPage({
         <CotizacionesTab
           vehicle={vehicle}
           exchangeMode={exchangeMode as ExchangeMode}
+          urlParam="vcot"
         />
       ),
     },
@@ -231,7 +232,13 @@ export default async function VehicleDetailPage({
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna principal: contenido voluminoso en tabs */}
         <div className="lg:col-span-2">
-          <DetailTabs tabs={tabs} ariaLabel="Detalle del vehículo" />
+          {/* La tab de cotizaciones es la que más se consulta. */}
+          <DetailTabs
+            tabs={tabs}
+            ariaLabel="Detalle del vehículo"
+            defaultKey="cotizaciones"
+            urlParam="vtab"
+          />
         </div>
 
         {/* Columna lateral: ficha resumida */}

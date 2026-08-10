@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Copy, Heart, Loader2, Share2 } from 'lucide-react'
+import { Copy, Heart, Loader2, Share2, Trash2 } from 'lucide-react'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
 import {
   buildChinaPrefillParams,
@@ -15,6 +15,10 @@ import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
  * cerrar una cotización con el cliente); "Cotizar de nuevo" y "Descargar PDF"
  * son secundarias. El favorito queda aparte, a la derecha. La moderación vive
  * en su propia tab.
+ *
+ * "Eliminar" también vive aquí (y no solo en la tab de moderación, que aparece
+ * de forma condicional) porque es la acción que la RPC `delete_quote` autoriza
+ * al creador de la cotización, no solo a admin/owner.
  */
 export function QuoteQuickDrawerFooter({
   quote,
@@ -24,6 +28,8 @@ export function QuoteQuickDrawerFooter({
   onShare,
   onRequote,
   onNavigate,
+  canDelete = false,
+  onDelete,
   isFav,
   favCount,
   favLoading,
@@ -34,6 +40,9 @@ export function QuoteQuickDrawerFooter({
   resolvedExchangeMode: ExchangeMode
   hideShare: boolean
   onShare: () => void
+  /** Espeja la RPC `delete_quote`: creador de la cotización o admin/owner. */
+  canDelete?: boolean | undefined
+  onDelete?: (() => void) | undefined
   onRequote?: ((params: URLSearchParams) => void) | undefined
   /** Cierra el detalle al navegar fuera (el drawer lo usa para "Cotizar de nuevo"). */
   onNavigate?: (() => void) | undefined
@@ -54,6 +63,7 @@ export function QuoteQuickDrawerFooter({
           <button
             type="button"
             onClick={onShare}
+            title="Compartir cotización"
             className="btn btn-copper btn-md gap-1.5"
           >
             <Share2 size={16} /> Compartir
@@ -63,6 +73,7 @@ export function QuoteQuickDrawerFooter({
         {onRequote ? (
           <button
             type="button"
+            title="Cotizar de nuevo"
             onClick={() => onRequote(prefillParams)}
             className="btn btn-secondary gap-1"
           >
@@ -73,12 +84,24 @@ export function QuoteQuickDrawerFooter({
             href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
             {...(onNavigate ? { onClick: onNavigate } : {})}
             className="btn btn-secondary gap-1"
+            title="Cotizar de nuevo"
           >
             <Copy size={14} />
           </Link>
         )}
 
         <QuoteAppraisalButton data={appraisal} />
+
+        {canDelete && onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title="Eliminar cotización"
+            className="btn btn-secondary gap-1 text-(--color-rust)"
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
       </div>
 
       <button

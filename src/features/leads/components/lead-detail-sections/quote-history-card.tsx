@@ -1,16 +1,64 @@
+'use client'
+
+import { useEffect } from 'react'
 import Link from 'next/link'
-import { FileText, Plus } from 'lucide-react'
+import { FileText, Pencil, Plus } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
+import { useUrlState } from '@/hooks/use-url-state'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
+import { QuoteQuickDrawer } from '@/features/cotizaciones/components/quote-quick-drawer'
+import {
+  buildChinaPrefillParams,
+  buildUsaPrefillParams,
+} from '@/features/cotizaciones/list/lib/prefill-params'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { LeadQuoteHistoryItem } from '@/features/leads/queries/lead-quote-history'
 
+/**
+ * Cotizaciones de un lead. Cada fila abre el mismo `QuoteQuickDrawer` del
+ * listado de cotizaciones, así que el CRUD por rol es exactamente el que ya
+ * imponen la RPC y las policies: eliminar (creador o admin/owner, vía
+ * `delete_quote`), invalidar/reactivar (admin/owner, vía `set_quote_status`),
+ * reportar, comentar, adjuntar y compartir.
+ *
+ * "Editar" reusa el flujo existente "Cotizar de nuevo" — abre el cotizador con
+ * los valores precargados — porque es el único camino de escritura que hay: no
+ * existe una acción de UPDATE sobre `quotes`.
+ */
 export function QuoteHistoryCard({
   quoteHistory,
   newQuoteHref,
+  currentUserId,
+  currentUserRole,
+  exchangeMode,
+  showBob,
+  advisor,
 }: {
   quoteHistory: LeadQuoteHistoryItem[]
   newQuoteHref: string
+  currentUserId: string
+  currentUserRole: string
+  exchangeMode: ExchangeMode
+  showBob: boolean
+  advisor: { name: string | null; phone: string | null }
 }) {
+  const [selectedId, setSelectedId] = useUrlState('cot', { history: 'push' })
+
+  const isAdminOrOwner =
+    currentUserRole === 'owner' || currentUserRole === 'admin'
+
+  const selected = selectedId
+    ? (quoteHistory.find((q) => q.id === selectedId) ?? null)
+    : null
+
+  // El id puede quedar huérfano al cambiar de página o al eliminar: se limpia
+  // en vez de consultar la cotización por separado.
+  useEffect(() => {
+    if (selectedId && !selected) {
+      setSelectedId(null)
+    }
+  }, [selectedId, selected, setSelectedId])
+
   return (
     <Card className="p-5">
       <div className="mb-4 flex items-center justify-between">
@@ -30,41 +78,55 @@ export function QuoteHistoryCard({
       {quoteHistory.length > 0 ? (
         <ul className="space-y-2">
           {quoteHistory.map((q) => {
-            type QVehicle = {
-              id: string
-              name: string
-              lot: string
-            } | null
-            const qv = (
-              Array.isArray(q.vehicle) ? q.vehicle[0] : q.vehicle
-            ) as QVehicle
+            // Espeja la policy "quotes: editar" (y la RPC `delete_quote`):
+            // creador de la cotización o admin/owner.
+            const canEdit = currentUserId === q.created_by || isAdminOrOwner
+            const resolvedExchangeMode = q.exchange_mode ?? exchangeMode
+            const prefillParams =
+              q.import_source === 'china'
+                ? buildChinaPrefillParams(q, resolvedExchangeMode)
+                : buildUsaPrefillParams(q, resolvedExchangeMode)
+
             return (
-              <li
-                key={q.id}
-                className="flex items-center justify-between gap-3 rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium">
-                    {(q.title as string | null) ?? qv?.name ?? 'Sin título'}
-                    {q.kind === 'final' && (
-                      <span className="ml-1.5 badge badge-pine text-[10px]">
-                        Final
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-(--color-ink-faint)">
-                    {relativeTime(q.created_at as string)}
-                    {qv ? ` · ${qv.name}` : ''}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right tabular-nums">
-                  <p className="text-sm font-semibold">
-                    {fmtUsd(q.computed_total_usd_blue as number)}
-                  </p>
-                  <p className="text-xs text-(--color-ink-soft)">
-                    {fmtBob(q.computed_total_bob as number)}
-                  </p>
-                </div>
+              <li key={q.id} className="flex items-stretch gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(q.id)}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded border border-(--color-line) bg-(--color-surface-2) px-3 py-2 text-left text-sm transition-colors hover:border-(--color-copper)"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">
+                      {q.title ?? q.vehicle?.name ?? 'Sin título'}
+                      {q.kind === 'final' && (
+                        <span className="ml-1.5 badge badge-pine text-[10px]">
+                          Final
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-(--color-ink-faint)">
+                      {relativeTime(q.created_at)}
+                      {q.vehicle ? ` · ${q.vehicle.name}` : ''}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className="text-sm font-semibold">
+                      {fmtUsd(q.computed_total_usd_blue ?? 0)}
+                    </p>
+                    <p className="text-xs text-(--color-ink-soft)">
+                      {fmtBob(q.computed_total_bob ?? 0)}
+                    </p>
+                  </div>
+                </button>
+
+                {canEdit && (
+                  <Link
+                    href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
+                    title="Editar (abre el cotizador con estos valores)"
+                    className="btn btn-secondary btn-sm shrink-0"
+                  >
+                    <Pencil size={13} />
+                  </Link>
+                )}
               </li>
             )
           })}
@@ -74,6 +136,18 @@ export function QuoteHistoryCard({
           Sin cotizaciones para este lead.
         </p>
       )}
+
+      <QuoteQuickDrawer
+        quote={selected}
+        onClose={() => setSelectedId(null)}
+        tabParam="cottab"
+        historyParam="cothist"
+        currentUserId={currentUserId}
+        currentUserRole={currentUserRole}
+        exchangeMode={exchangeMode}
+        showBob={showBob}
+        advisor={advisor}
+      />
     </Card>
   )
 }

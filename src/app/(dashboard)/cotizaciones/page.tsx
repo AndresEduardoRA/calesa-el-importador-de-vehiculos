@@ -52,6 +52,7 @@ export default async function CotizacionesPage({
     total,
     page,
     error: queryError,
+    quoteCountByVehicle,
   } = await getQuotesList({
     search: lq,
     page: Math.max(1, parseInt(pageParam ?? '1', 10) || 1),
@@ -59,6 +60,9 @@ export default async function CotizacionesPage({
     vehicleIdFilter,
     currentUserId: profile.id,
     userFavIds: [...userFavSet],
+    // Un vehículo, un item: se muestra su cotización más reciente y el resto
+    // queda a un clic, en la tab "Historial del vehículo" del drawer.
+    collapseByVehicle: true,
   })
 
   return (
@@ -121,6 +125,7 @@ export default async function CotizacionesPage({
           <>
             <QuotesListClient
               quotes={quotes}
+              quoteCountByVehicle={quoteCountByVehicle}
               currentUserId={profile.id}
               currentUserRole={role}
               exchangeMode={exchangeMode}
