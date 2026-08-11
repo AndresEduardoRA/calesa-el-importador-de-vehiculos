@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
+import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 
 /**
@@ -20,4 +22,32 @@ export async function fetchVehicleFull(id: string): Promise<Vehicle | null> {
     .is('deleted_at', null)
     .maybeSingle<Vehicle>()
   return data ?? null
+}
+
+/**
+ * Cotización completa por id (para reutilizar `QuoteQuickDrawerFooter` desde
+ * vistas que solo traen un resumen, ej. `HistorialTab` o `CotizacionesTab` de
+ * vehículos).
+ */
+export async function fetchQuoteDetailById(
+  id: string,
+): Promise<QuoteDetail | null> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('quotes')
+    .select(QUOTE_DETAIL_SELECT)
+    .eq('id', id)
+    .maybeSingle()
+  return (data as unknown as QuoteDetail) ?? null
+}
+
+/** Si el usuario actual marcó esta cotización como favorita. */
+export async function fetchQuoteFavoriteStatus(id: string): Promise<boolean> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('quote_favorites')
+    .select('quote_id')
+    .eq('quote_id', id)
+    .maybeSingle()
+  return data != null
 }

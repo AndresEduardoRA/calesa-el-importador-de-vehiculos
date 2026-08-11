@@ -3,10 +3,7 @@
 import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
-import type {
-  ExchangeMode,
-  QuoteWithLinks,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 import { VehicleQuickDrawerBody } from './vehicle-quick-drawer-body'
 
@@ -16,21 +13,25 @@ export function VehicleQuickDrawer({
   creatorName,
   exchangeMode,
   onClose,
-  onShareQuote,
   onOpenPhotos,
   tabParam,
   quoteParam,
+  currentUserId,
+  currentUserRole,
+  advisor,
 }: {
   vehicle: Vehicle | null
   creatorName: string | undefined
   exchangeMode: ExchangeMode
   onClose: () => void
-  onShareQuote: (q: QuoteWithLinks) => void
   onOpenPhotos: (images: string[]) => void
   /** Param de la URL donde guardar el tab activo. */
   tabParam?: string | undefined
   /** Ídem para la cotización expandida dentro de la tab "Cotizaciones". */
   quoteParam?: string | undefined
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   return (
     <Drawer
@@ -56,8 +57,10 @@ export function VehicleQuickDrawer({
           creatorName={creatorName}
           exchangeMode={exchangeMode}
           onClose={onClose}
-          onShareQuote={onShareQuote}
           onOpenPhotos={onOpenPhotos}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+          advisor={advisor}
           {...(tabParam ? { tabParam } : {})}
           {...(quoteParam ? { quoteParam } : {})}
         />

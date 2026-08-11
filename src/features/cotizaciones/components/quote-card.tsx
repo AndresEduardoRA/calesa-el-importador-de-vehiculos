@@ -45,10 +45,23 @@ export function QuoteCard({
     <button
       type="button"
       onClick={onOpen}
-      className="card flex w-full flex-col items-stretch gap-3 p-4 text-left transition-colors hover:border-(--color-copper) hover:bg-(--color-surface-2) sm:flex-row sm:items-center"
+      className="
+        card
+        @container
+        flex
+        w-full
+        flex-col
+        gap-4
+        p-4
+        text-left
+        transition-colors
+        hover:border-(--color-copper)
+        hover:bg-(--color-surface-2)
+      "
       style={{ borderLeft: STATUS_BORDER[status] }}
     >
-      <div className="flex min-w-0 items-center gap-3 sm:contents">
+      {/* Información principal */}
+      <div className="flex min-w-0 items-start gap-3">
         <StatusSemaphore status={status} reportsCount={quote.reports_count} />
 
         {quote.vehicle?.image_url ? (
@@ -56,19 +69,19 @@ export function QuoteCard({
           <img
             src={quote.vehicle.image_url}
             alt=""
-            className="h-10 w-14 shrink-0 rounded object-cover"
+            className="h-12 w-16 shrink-0 rounded object-cover"
           />
         ) : (
-          <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
-            <Car size={16} className="text-(--color-ink-faint)" />
+          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+            <Car size={18} className="text-(--color-ink-faint)" />
           </div>
         )}
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-start gap-2">
             <div className="min-w-0 flex-1">
               {titleText ? (
-                <span className="block truncate leading-snug font-semibold">
+                <span className="block line-clamp-2 leading-snug font-semibold">
                   {titleText}
                 </span>
               ) : (
@@ -85,35 +98,41 @@ export function QuoteCard({
             >
               {isChina ? 'China' : 'USA'}
             </span>
-
-            {quote.lead && (
-              <div className="flex min-w-0 shrink items-center gap-1 text-sm text-(--color-ink-soft)">
-                <User2 size={13} className="shrink-0" />
-                <span className="truncate">{quote.lead.full_name}</span>
-              </div>
-            )}
           </div>
 
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-(--color-ink-faint)">
+          {quote.lead && (
+            <div className="mt-1 flex min-w-0 items-center gap-1 text-sm text-(--color-ink-soft)">
+              <User2 size={13} className="shrink-0" />
+              <span className="truncate">{quote.lead.full_name}</span>
+            </div>
+          )}
+
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-(--color-ink-faint)">
             <span>{relativeTime(quote.created_at)}</span>
+
             {siblingCount != null && siblingCount > 1 && (
               <span className="flex items-center gap-1 text-(--color-ink-soft)">
                 <Layers size={11} />
-                {siblingCount} cotizaciones de este vehículo
+                {siblingCount} cotizaciones
               </span>
             )}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 sm:contents">
-        <div className="shrink-0 text-right">
+      {/* Separador visual */}
+      <div className="h-px bg-(--color-border)" />
+
+      {/* Precio + metadata */}
+      <div className="flex items-end justify-between gap-4">
+        <div className="min-w-0">
           {exchangeMode === 'official' ? (
             <>
               <p className="mb-0.5 text-[10px] leading-none tracking-wider text-(--color-ink-faint) uppercase">
                 Oficial
               </p>
-              <p className="text-sm font-semibold tabular-nums">
+
+              <p className="text-lg font-semibold tabular-nums">
                 {fmtUsd(quote.computed_total_usd ?? 0, live)}
               </p>
             </>
@@ -124,7 +143,8 @@ export function QuoteCard({
                   Paralelo
                 </p>
               )}
-              <p className="text-sm font-semibold tabular-nums">
+
+              <p className="text-lg font-semibold tabular-nums">
                 {fmtUsd(quote.computed_total_usd_blue ?? 0, live)}
               </p>
             </>
@@ -141,7 +161,7 @@ export function QuoteCard({
           {favCount > 0 && (
             <span className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
               <Heart
-                size={11}
+                size={12}
                 fill={isFav ? 'currentColor' : 'none'}
                 className={isFav ? 'text-(--color-rust)' : ''}
               />

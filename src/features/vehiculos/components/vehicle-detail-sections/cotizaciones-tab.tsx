@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, Plus, Share2, User } from 'lucide-react'
+import { Loader2, MoreVertical, Plus, User } from 'lucide-react'
 import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { useUrlState } from '@/hooks/use-url-state'
 import { useLive } from '@/features/live/components/live-provider'
 import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
 import { QuoteMiniDetail } from '@/features/cotizaciones/components/quote-mini-detail'
+import { QuoteItemActionsPanel } from '@/features/cotizaciones/components/quote-item-actions-panel'
 import { fmtUsd, relativeTime } from '@/lib/utils'
 import type {
   ExchangeMode,
@@ -37,16 +38,20 @@ const STATUS_LABEL: Record<string, string> = {
 export function CotizacionesTab({
   vehicle,
   exchangeMode,
-  onShareQuote,
   onClose,
   urlParam,
+  currentUserId,
+  currentUserRole,
+  advisor,
 }: {
   vehicle: Vehicle
   exchangeMode: ExchangeMode
-  onShareQuote?: (q: QuoteWithLinks) => void
   onClose?: () => void
   /** Param donde guardar la cotización expandida; sin él, estado local. */
   urlParam?: string | undefined
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   const live = useLive()
   const [page, setPage] = useState(1)
@@ -61,6 +66,21 @@ export function CotizacionesTab({
   const selected = selectedId
     ? (result.items.find((item) => item.id === selectedId) ?? null)
     : null
+  // Acciones expandidas de un item de la lista (no del seleccionado/detalle).
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  function removeItem(id: string) {
+    setResult((prev) => ({
+      items: prev.items.filter((item) => item.id !== id),
+      total: Math.max(0, prev.total - 1),
+    }))
+    if (selectedId === id) {
+      setSelectedId(null)
+    }
+    if (expandedId === id) {
+      setExpandedId(null)
+    }
+  }
 
   useEffect(() => {
     let canceled = false
@@ -117,57 +137,71 @@ export function CotizacionesTab({
               key={quote.id}
               className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 transition-colors hover:border-(--color-copper)"
             >
-              {/* El item completo expande el desglose; "Compartir" queda fuera
-                  del botón para no anidar controles. */}
-              <button
-                type="button"
-                onClick={() => setSelectedId(quote.id)}
-                className="w-full text-left"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    {quote.lead?.full_name && (
-                      <p className="truncate text-sm font-medium">
-                        {quote.lead.full_name}
-                      </p>
-                    )}
-                    {(quote.creator?.full_name ?? quote.creator?.handle) && (
-                      <p className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
-                        <User size={10} />
-                        {quote.creator?.full_name ?? quote.creator?.handle}
-                      </p>
-                    )}
+              {/* El item completo expande el desglose; el overflow de
+                  acciones queda fuera del botón para no anidar controles. */}
+              <div className="flex items-start gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(quote.id)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      {quote.lead?.full_name && (
+                        <p className="truncate text-sm font-medium">
+                          {quote.lead.full_name}
+                        </p>
+                      )}
+                      {(quote.creator?.full_name ?? quote.creator?.handle) && (
+                        <p className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
+                          <User size={10} />
+                          {quote.creator?.full_name ?? quote.creator?.handle}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`${STATUS_CLASS[quote.status] ?? 'badge'} shrink-0 text-[11px]`}
+                    >
+                      {STATUS_LABEL[quote.status] ?? quote.status}
+                    </span>
                   </div>
-                  <span
-                    className={`${STATUS_CLASS[quote.status] ?? 'badge'} shrink-0 text-[11px]`}
-                  >
-                    {STATUS_LABEL[quote.status] ?? quote.status}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
-                    {fmtUsd(
-                      ((quote.exchange_mode ?? exchangeMode) === 'official'
-                        ? quote.computed_total_usd
-                        : quote.computed_total_usd_blue) ?? 0,
-                      live,
-                    )}
-                  </span>
-                  <span className="text-xs text-(--color-ink-faint)">
-                    {relativeTime(quote.created_at)}
-                  </span>
-                </div>
-              </button>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold tabular-nums text-(--color-copper)">
+                      {fmtUsd(
+                        ((quote.exchange_mode ?? exchangeMode) === 'official'
+                          ? quote.computed_total_usd
+                          : quote.computed_total_usd_blue) ?? 0,
+                        live,
+                      )}
+                    </span>
+                    <span className="text-xs text-(--color-ink-faint)">
+                      {relativeTime(quote.created_at)}
+                    </span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedId((cur) => (cur === quote.id ? null : quote.id))
+                  }
+                  title="Más acciones"
+                  aria-label="Más acciones"
+                  className="btn btn-ghost btn-icon shrink-0"
+                >
+                  <MoreVertical size={15} />
+                </button>
+              </div>
 
-              {onShareQuote && (
-                <div className="mt-1 flex justify-end">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm gap-1 text-xs"
-                    onClick={() => onShareQuote(quote)}
-                  >
-                    <Share2 size={11} /> Compartir
-                  </button>
+              {expandedId === quote.id && (
+                <div className="mt-2 border-t border-(--color-line) pt-2">
+                  <QuoteItemActionsPanel
+                    quoteId={quote.id}
+                    currentUserId={currentUserId}
+                    currentUserRole={currentUserRole}
+                    exchangeMode={exchangeMode}
+                    advisor={advisor}
+                    onDeleted={() => removeItem(quote.id)}
+                  />
                 </div>
               )}
             </div>
@@ -188,6 +222,19 @@ export function CotizacionesTab({
       list={list}
       detail={
         selected ? <QuoteMiniDetail quote={selected} live={live} /> : null
+      }
+      detailFooter={
+        selected ? (
+          <QuoteItemActionsPanel
+            key={selected.id}
+            quoteId={selected.id}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            exchangeMode={exchangeMode}
+            advisor={advisor}
+            onDeleted={() => removeItem(selected.id)}
+          />
+        ) : undefined
       }
       onBack={() => setSelectedId(null)}
     />

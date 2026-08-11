@@ -217,6 +217,9 @@ export function QuoteQuickDrawerBody({
           vehicleName={quote.vehicle?.name ?? null}
           quoteId={quote.id}
           live={live}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+          advisor={advisor}
           {...(historyParam ? { urlParam: historyParam } : {})}
         />
       ),

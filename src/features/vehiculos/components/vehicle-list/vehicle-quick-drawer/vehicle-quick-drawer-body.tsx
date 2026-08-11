@@ -9,10 +9,7 @@ import {
   // Truck
 } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
-import type {
-  ExchangeMode,
-  QuoteWithLinks,
-} from '@/features/cotizaciones/types'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 import { VehicleImagesModal } from '@/features/vehiculos/components/VehicleImagesModal'
 import { EditVehicleModal } from '@/features/vehiculos/components/vehicle-detail'
@@ -34,22 +31,25 @@ export function VehicleQuickDrawerBody({
   creatorName,
   exchangeMode,
   onClose,
-  onShareQuote,
   onOpenPhotos,
   tabParam,
   quoteParam,
+  currentUserId,
+  currentUserRole,
+  advisor,
 }: {
   vehicle: Vehicle
   creatorName: string | undefined
   exchangeMode: ExchangeMode
   onClose: () => void
-  /** Opcional: sin él no se muestra el botón "Compartir" (ej. dentro del cotizador). */
-  onShareQuote?: ((q: QuoteWithLinks) => void) | undefined
   onOpenPhotos: (images: string[]) => void
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
   tabParam?: string | undefined
   /** Ídem para la cotización expandida dentro de la tab "Cotizaciones". */
   quoteParam?: string | undefined
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   const [editOpen, setEditOpen] = useState(false)
   const [imagesOpen, setImagesOpen] = useState(false)
@@ -79,7 +79,9 @@ export function VehicleQuickDrawerBody({
           vehicle={vehicle}
           exchangeMode={exchangeMode}
           onClose={onClose}
-          {...(onShareQuote ? { onShareQuote } : {})}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+          advisor={advisor}
           {...(quoteParam ? { urlParam: quoteParam } : {})}
         />
       ),

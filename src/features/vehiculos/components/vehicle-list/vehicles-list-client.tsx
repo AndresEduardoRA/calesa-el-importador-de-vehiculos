@@ -2,19 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { useUrlState } from '@/hooks/use-url-state'
-import { ShareModal } from '@/features/share/components/ShareModal'
-import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import type {
   ExchangeMode,
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
-import { useLive } from '@/features/live/components/live-provider'
 import type { Vehicle, VehicleState } from '@/types/database'
 import type { ResSummary } from '@/features/vehiculos/types'
 import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
 import { VehicleCard } from './vehicle-card'
 import { VehicleQuickDrawer } from './vehicle-quick-drawer'
-import { buildExportDataForQuote } from './lib/list-helpers'
 
 export function VehiclesListClient({
   list,
@@ -24,6 +20,8 @@ export function VehiclesListClient({
   creatorsByVehicle,
   advisor,
   exchangeMode = 'both',
+  currentUserId,
+  currentUserRole,
 }: {
   list: Vehicle[]
   stateMap: Map<string, VehicleState>
@@ -32,25 +30,18 @@ export function VehiclesListClient({
   creatorsByVehicle: Map<string, string>
   advisor?: { name: string | null; phone: string | null } | undefined
   exchangeMode?: ExchangeMode | undefined
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
 }) {
-  const live = useLive()
   // Qué vehículo está abierto vive en la URL (`?vehiculo=`): volver desde el
   // menú, recargar o compartir el enlace reabre el mismo detalle.
   const [selectedId, setSelectedId] = useUrlState('vehiculo', {
     history: 'push',
   })
-  const [shareState, setShareState] = useState<{
-    quote: QuoteWithLinks
-    defaultMode: 'cotizacion' | 'fotos'
-  } | null>(null)
   const [photoSwipe, setPhotoSwipe] = useState<{
     images: string[]
     index: number
   } | null>(null)
-
-  function openShare(q: QuoteWithLinks, defaultMode: 'cotizacion' | 'fotos') {
-    setShareState({ quote: q, defaultMode })
-  }
 
   const selected = selectedId
     ? (list.find((v) => v.id === selectedId) ?? null)
@@ -65,12 +56,14 @@ export function VehiclesListClient({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-6">
         {list.map((v) => {
           const st = v.current_state_id
             ? stateMap.get(v.current_state_id)
             : null
+
           const res = resSummary.get(v.id)
+
           // `quotesByVehicle` viene ordenado ascendente: la card muestra la
           // primera cotización que se le hizo al vehículo.
           const firstQuote = quotesByVehicle.get(v.id)?.[0]
@@ -96,25 +89,11 @@ export function VehiclesListClient({
         onClose={() => setSelectedId(null)}
         tabParam="vtab"
         quoteParam="vcot"
-        onShareQuote={(q) => openShare(q, 'fotos')}
         onOpenPhotos={(images) => setPhotoSwipe({ images, index: 0 })}
+        currentUserId={currentUserId}
+        currentUserRole={currentUserRole}
+        advisor={advisor}
       />
-
-      {shareState && (
-        <ShareModal
-          open
-          onClose={() => setShareState(null)}
-          quote={shareState.quote}
-          exportData={{
-            ...buildExportDataForQuote(shareState.quote, exchangeMode),
-            hideCurrency: live,
-          }}
-          exportTemplate={resolveExportTemplate(shareState.quote.import_source)}
-          titleText={shareState.quote.title ?? shareState.quote.vehicle?.name}
-          defaultMode={shareState.defaultMode}
-          advisor={advisor}
-        />
-      )}
 
       {photoSwipe && (
         <PhotoSwipeViewer

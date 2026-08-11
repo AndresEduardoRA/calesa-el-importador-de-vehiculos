@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, MoreVertical } from 'lucide-react'
 import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { useUrlState } from '@/hooks/use-url-state'
 import { fmtUsd, relativeTime } from '@/lib/utils'
 import { QuoteMiniDetail } from '@/features/cotizaciones/components/quote-mini-detail'
+import { QuoteItemActionsPanel } from '@/features/cotizaciones/components/quote-item-actions-panel'
 import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
 import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-master-detail'
 import {
@@ -25,6 +26,9 @@ export function HistorialTab({
   quoteId,
   live,
   urlParam,
+  currentUserId,
+  currentUserRole,
+  advisor,
 }: {
   vehicleId: string | null
   vehicleName: string | null
@@ -32,6 +36,9 @@ export function HistorialTab({
   live: boolean
   /** Param donde guardar la cotización expandida; sin él, estado local. */
   urlParam?: string | undefined
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
 }) {
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
@@ -46,6 +53,21 @@ export function HistorialTab({
   const selected = selectedId
     ? (result.items.find((item) => item.id === selectedId) ?? null)
     : null
+  // Acciones expandidas de un item de la lista (no del seleccionado/detalle).
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  function removeItem(id: string) {
+    setResult((prev) => ({
+      items: prev.items.filter((item) => item.id !== id),
+      total: Math.max(0, prev.total - 1),
+    }))
+    if (selectedId === id) {
+      setSelectedId(null)
+    }
+    if (expandedId === id) {
+      setExpandedId(null)
+    }
+  }
 
   useEffect(() => {
     // Sin vehículo vinculado no hay nada que traer; el render sale antes.
@@ -109,38 +131,69 @@ export function HistorialTab({
       ) : (
         <div className="space-y-2">
           {result.items.map((item) => (
-            <button
+            <div
               key={item.id}
-              type="button"
-              onClick={() => setSelectedId(item.id)}
-              className="w-full rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 text-left transition-colors hover:border-(--color-copper)"
+              className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3 transition-colors hover:border-(--color-copper)"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {item.title ?? 'Sin título'}
-                  </p>
-                  <p className="mt-0.5 text-xs text-(--color-ink-faint)">
-                    {relativeTime(item.created_at)}
-                    {item.creator?.full_name
-                      ? ` · ${item.creator.full_name}`
-                      : ''}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-semibold tabular-nums">
-                    {fmtUsd(item.computed_total_usd_blue ?? 0, live)}
-                  </p>
-                  <span
-                    className={`badge mt-0.5 text-[10px] ${
-                      STATUS_CLASS[item.status] ?? 'badge'
-                    }`}
-                  >
-                    {STATUS_LABEL[item.status] ?? item.status}
-                  </span>
-                </div>
+              {/* El item completo expande el desglose; el overflow de
+                  acciones queda fuera del botón para no anidar controles. */}
+              <div className="flex items-start gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(item.id)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {item.title ?? 'Sin título'}
+                      </p>
+                      <p className="mt-0.5 text-xs text-(--color-ink-faint)">
+                        {relativeTime(item.created_at)}
+                        {item.creator?.full_name
+                          ? ` · ${item.creator.full_name}`
+                          : ''}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-semibold tabular-nums">
+                        {fmtUsd(item.computed_total_usd_blue ?? 0, live)}
+                      </p>
+                      <span
+                        className={`badge mt-0.5 text-[10px] ${
+                          STATUS_CLASS[item.status] ?? 'badge'
+                        }`}
+                      >
+                        {STATUS_LABEL[item.status] ?? item.status}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedId((cur) => (cur === item.id ? null : item.id))
+                  }
+                  title="Más acciones"
+                  aria-label="Más acciones"
+                  className="btn btn-ghost btn-icon shrink-0"
+                >
+                  <MoreVertical size={15} />
+                </button>
               </div>
-            </button>
+
+              {expandedId === item.id && (
+                <div className="mt-2 border-t border-(--color-line) pt-2">
+                  <QuoteItemActionsPanel
+                    quoteId={item.id}
+                    currentUserId={currentUserId}
+                    currentUserRole={currentUserRole}
+                    advisor={advisor}
+                    onDeleted={() => removeItem(item.id)}
+                  />
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -158,6 +211,18 @@ export function HistorialTab({
       list={list}
       detail={
         selected ? <QuoteMiniDetail quote={selected} live={live} /> : null
+      }
+      detailFooter={
+        selected ? (
+          <QuoteItemActionsPanel
+            key={selected.id}
+            quoteId={selected.id}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            advisor={advisor}
+            onDeleted={() => removeItem(selected.id)}
+          />
+        ) : undefined
       }
       onBack={() => setSelectedId(null)}
     />

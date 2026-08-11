@@ -1,0 +1,212 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { ShareModal } from '@/features/share/components/ShareModal'
+import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
+import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import {
+  buildAppraisalData,
+  buildChinaAppraisalData,
+} from '@/features/cotizaciones/lib/quote-appraisal'
+import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
+import {
+  fetchQuoteDetailById,
+  fetchQuoteFavoriteStatus,
+} from '@/features/cotizaciones/queries/quote-detail.client'
+import {
+  deleteQuote,
+  toggleQuoteFavorite,
+} from '@/features/cotizaciones/actions'
+import { useQuoteItemActions } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
+import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quote-item/confirm-action-modal'
+import { QuoteQuickDrawerFooter } from '@/features/cotizaciones/components/quote-quick-drawer/quote-quick-drawer-footer'
+import { useLive } from '@/features/live/components/live-provider'
+import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+
+/**
+ * Versión mínima (sin tabs) de `QuoteQuickDrawerBody`: trae por su cuenta el
+ * `QuoteDetail` completo (las vistas que la montan solo tienen un resumen) y
+ * reutiliza el mismo footer/hook/modales de acciones que el drawer principal,
+ * para no reimplementar cada CTA.
+ */
+export function QuoteItemActionsPanel({
+  quoteId,
+  currentUserId,
+  currentUserRole,
+  exchangeMode,
+  advisor,
+  onDeleted,
+}: {
+  quoteId: string
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  /** Fallback cuando la cotización no trae `exchange_mode` propio. */
+  exchangeMode?: ExchangeMode | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
+  onDeleted?: (() => void) | undefined
+}) {
+  const [quote, setQuote] = useState<QuoteDetail | null>(null)
+  const [attachments, setAttachments] = useState<QuoteAppraisalAttachment[]>([])
+  const [initialIsFav, setInitialIsFav] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    let canceled = false
+    Promise.all([
+      fetchQuoteDetailById(quoteId),
+      fetchQuoteAttachments(quoteId),
+      fetchQuoteFavoriteStatus(quoteId),
+    ]).then(([q, atts, isFav]) => {
+      if (!canceled) {
+        setQuote(q)
+        setAttachments(atts)
+        setInitialIsFav(isFav)
+        setLoaded(true)
+      }
+    })
+    return () => {
+      canceled = true
+    }
+  }, [quoteId])
+
+  if (!loaded) {
+    return (
+      <div className="flex justify-center py-3">
+        <Loader2 size={16} className="animate-spin text-(--color-ink-faint)" />
+      </div>
+    )
+  }
+
+  if (!quote) {
+    return null
+  }
+
+  return (
+    <QuoteItemActionsPanelLoaded
+      quote={quote}
+      attachments={attachments}
+      initialIsFav={initialIsFav}
+      currentUserId={currentUserId}
+      currentUserRole={currentUserRole}
+      exchangeMode={exchangeMode}
+      advisor={advisor}
+      onDeleted={onDeleted}
+    />
+  )
+}
+
+function QuoteItemActionsPanelLoaded({
+  quote,
+  attachments,
+  initialIsFav,
+  currentUserId,
+  currentUserRole,
+  exchangeMode,
+  advisor,
+  onDeleted,
+}: {
+  quote: QuoteDetail
+  attachments: QuoteAppraisalAttachment[]
+  initialIsFav: boolean
+  currentUserId?: string | undefined
+  currentUserRole?: string | undefined
+  exchangeMode?: ExchangeMode | undefined
+  advisor?: { name: string | null; phone: string | null } | null | undefined
+  onDeleted?: (() => void) | undefined
+}) {
+  const live = useLive()
+  const [shareOpen, setShareOpen] = useState(false)
+
+  const {
+    confirming,
+    setConfirming,
+    actionSaving,
+    isDeleted,
+    localFavCount,
+    isFav,
+    favLoading,
+    handleConfirm,
+    handleToggleFavorite,
+    openConfirm,
+  } = useQuoteItemActions({
+    quote,
+    initialIsFav,
+    onDelete: deleteQuote,
+    onToggleFavorite: toggleQuoteFavorite,
+  })
+
+  useEffect(() => {
+    if (isDeleted && onDeleted) {
+      onDeleted()
+    }
+  }, [isDeleted, onDeleted])
+
+  if (isDeleted) {
+    return null
+  }
+
+  const resolvedExchangeMode = quote.exchange_mode ?? exchangeMode ?? 'both'
+  const resolvedShowBob = quote.show_bob ?? true
+  const isChina = quote.import_source === 'china'
+
+  const appraisal = isChina
+    ? buildChinaAppraisalData(quote, {
+        exchangeMode: resolvedExchangeMode,
+        showBob: resolvedShowBob,
+        attachments,
+      })
+    : buildAppraisalData(quote, {
+        exchangeMode: resolvedExchangeMode,
+        showBob: resolvedShowBob,
+        attachments,
+      })
+
+  const exportData = buildAccordionExportData(quote, {
+    resolvedExchangeMode,
+    advisorName: advisor?.name,
+    live,
+  })
+
+  const isAdminOrOwner =
+    currentUserRole === 'owner' || currentUserRole === 'admin'
+  const canDelete = currentUserId === quote.created_by || isAdminOrOwner
+
+  const titleText = quote.title ?? quote.vehicle?.name
+
+  return (
+    <>
+      <QuoteQuickDrawerFooter
+        quote={quote}
+        appraisal={appraisal}
+        resolvedExchangeMode={resolvedExchangeMode}
+        hideShare={false}
+        onShare={() => setShareOpen(true)}
+        canDelete={canDelete}
+        onDelete={() => openConfirm('delete')}
+        isFav={isFav}
+        favCount={localFavCount}
+        favLoading={favLoading}
+        onToggleFavorite={handleToggleFavorite}
+      />
+
+      <ShareModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        quote={quote}
+        exportData={exportData}
+        exportTemplate={resolveExportTemplate(quote.import_source)}
+        titleText={titleText}
+        advisor={advisor}
+      />
+
+      <ConfirmActionModal
+        confirming={confirming}
+        onClose={() => setConfirming(null)}
+        onConfirm={handleConfirm}
+        saving={actionSaving}
+      />
+    </>
+  )
+}

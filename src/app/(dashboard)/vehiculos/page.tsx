@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import { Car, Plus } from 'lucide-react'
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
@@ -21,6 +23,9 @@ export default async function VehiclesPage({
 }) {
   const sp = await searchParams
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
+
+  const profile = await requireProfile()
+  const { role } = await getPerspective()
 
   const [
     {
@@ -72,6 +77,8 @@ export default async function VehiclesPage({
               creatorsByVehicle={creatorsByVehicle}
               advisor={advisor ?? undefined}
               exchangeMode={exchangeMode}
+              currentUserId={profile.id}
+              currentUserRole={role}
             />
             <PaginationBar
               page={page}

@@ -161,6 +161,12 @@ export default async function VehicleDetailPage({
           vehicle={vehicle}
           exchangeMode={exchangeMode as ExchangeMode}
           urlParam="vcot"
+          currentUserId={profile.id}
+          currentUserRole={role}
+          advisor={{
+            name: profile.full_name ?? null,
+            phone: profile.phone ?? null,
+          }}
         />
       ),
     },
