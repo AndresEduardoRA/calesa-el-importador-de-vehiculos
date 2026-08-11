@@ -268,11 +268,10 @@ export function QuoteQuickDrawerBody({
             icon: <ShieldAlert size={14} />,
             content: (
               <ModeracionTab
+                quoteId={quote.id}
+                vehicleId={quote.vehicle?.id ?? null}
                 status={localStatus}
                 reportsCount={quote.reports_count ?? 0}
-                reportReason={quote.report_reason}
-                reportedAtLabel={appraisal.reportedAtLabel}
-                reporterName={quote.reporter?.full_name ?? null}
                 canReport={canReport}
                 canManage={isAdminOrOwner}
                 canDelete={canDelete}
@@ -316,6 +315,11 @@ export function QuoteQuickDrawerBody({
             {...(onRequote ? { onRequote } : {})}
             canDelete={canDelete}
             onDelete={() => openConfirm('delete')}
+            canReport={canReport && localStatus !== 'invalid'}
+            onReport={() => {
+              setReporting(true)
+              setConfirming(null)
+            }}
             isFav={isFav}
             favCount={localFavCount}
             favLoading={favLoading}

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Copy, Heart, Loader2, Share2, Trash2 } from 'lucide-react'
+import { Copy, Flag, Heart, Loader2, Share2, Trash2 } from 'lucide-react'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
 import {
   buildChinaPrefillParams,
@@ -29,6 +29,8 @@ export function QuoteQuickDrawerFooter({
   onRequote,
   canDelete = false,
   onDelete,
+  canReport = false,
+  onReport,
   isFav,
   favCount,
   favLoading,
@@ -42,6 +44,9 @@ export function QuoteQuickDrawerFooter({
   /** Espeja la RPC `delete_quote`: creador de la cotización o admin/owner. */
   canDelete?: boolean | undefined
   onDelete?: (() => void) | undefined
+  /** Cualquiera menos el creador, y solo si la cotización no está invalidada. */
+  canReport?: boolean | undefined
+  onReport?: (() => void) | undefined
   onRequote?: ((params: URLSearchParams) => void) | undefined
   isFav: boolean
   favCount: number
@@ -93,6 +98,17 @@ export function QuoteQuickDrawerFooter({
         )}
 
         <QuoteAppraisalButton data={appraisal} />
+
+        {canReport && onReport && (
+          <button
+            type="button"
+            onClick={onReport}
+            title="Reportar cotización"
+            className="btn btn-secondary gap-1"
+          >
+            <Flag size={14} />
+          </button>
+        )}
 
         {canDelete && onDelete && (
           <button

@@ -16,10 +16,12 @@ import {
 } from '@/features/cotizaciones/queries/quote-detail.client'
 import {
   deleteQuote,
+  reportQuote,
   toggleQuoteFavorite,
 } from '@/features/cotizaciones/actions'
 import { useQuoteItemActions } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
 import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quote-item/confirm-action-modal'
+import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-item/report-quote-modal'
 import { QuoteQuickDrawerFooter } from '@/features/cotizaciones/components/quote-quick-drawer/quote-quick-drawer-footer'
 import { useLive } from '@/features/live/components/live-provider'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
@@ -124,17 +126,25 @@ function QuoteItemActionsPanelLoaded({
     setConfirming,
     actionSaving,
     isDeleted,
+    localStatus,
     localFavCount,
     isFav,
     favLoading,
     handleConfirm,
     handleToggleFavorite,
     openConfirm,
+    reporting,
+    setReporting,
+    reportReason,
+    setReportReason,
+    reportSaving,
+    handleReport,
   } = useQuoteItemActions({
     quote,
     initialIsFav,
     onDelete: deleteQuote,
     onToggleFavorite: toggleQuoteFavorite,
+    onReport: reportQuote,
   })
 
   useEffect(() => {
@@ -172,6 +182,10 @@ function QuoteItemActionsPanelLoaded({
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner
+  const canReport =
+    !!currentUserId &&
+    currentUserId !== quote.created_by &&
+    localStatus !== 'invalid'
 
   const titleText = quote.title ?? quote.vehicle?.name
 
@@ -185,6 +199,11 @@ function QuoteItemActionsPanelLoaded({
         onShare={() => setShareOpen(true)}
         canDelete={canDelete}
         onDelete={() => openConfirm('delete')}
+        canReport={canReport}
+        onReport={() => {
+          setReporting(true)
+          setConfirming(null)
+        }}
         isFav={isFav}
         favCount={localFavCount}
         favLoading={favLoading}
@@ -206,6 +225,18 @@ function QuoteItemActionsPanelLoaded({
         onClose={() => setConfirming(null)}
         onConfirm={handleConfirm}
         saving={actionSaving}
+      />
+
+      <ReportQuoteModal
+        open={reporting}
+        onClose={() => {
+          setReporting(false)
+          setReportReason('')
+        }}
+        reason={reportReason}
+        onReasonChange={setReportReason}
+        onConfirm={handleReport}
+        saving={reportSaving}
       />
     </>
   )

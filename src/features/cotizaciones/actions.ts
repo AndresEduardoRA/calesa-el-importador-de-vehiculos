@@ -16,6 +16,23 @@ export async function reportQuote(quoteId: string, reason: string | null) {
   return { ok: true }
 }
 
+/**
+ * Descarta un reporte. La autorización es la RLS de `quote_reports`
+ * (solo admin/owner); el trigger `trg_qrep_apply` recalcula `reports_count`.
+ */
+export async function deleteQuoteReport(reportId: string) {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('quote_reports')
+    .delete()
+    .eq('id', reportId)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/cotizaciones')
+  return { ok: true }
+}
+
 // Requires migration_quote_management.sql applied in Supabase.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const rpc = (supabase: any, name: string, args: Record<string, unknown>) =>
