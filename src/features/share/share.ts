@@ -73,6 +73,7 @@ export function buildVehicleText(
   advisorName: string | null = null,
 ): string {
   const v = quote.vehicle
+
   if (!v) {
     return quote.title ?? 'Sin vehículo'
   }
@@ -86,12 +87,15 @@ export function buildVehicleText(
   } else {
     lines.push('URL: Falta poner número de lote del vehículo')
   }
+
   if (v.lot) {
     lines.push(`Lote: ${v.lot}`)
   }
 
   const zone = SHARE_ZONES.find((z) => z.key === zoneKey)!
+
   const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ
+
   const auctionLine = buildAuctionLine(
     v.auction_date,
     v.auction_end_at,
@@ -99,35 +103,56 @@ export function buildVehicleText(
     zone.tz,
     zone.short,
   )
+
   if (auctionLine) {
-    lines.push(auctionLine)
+    // Para Bolivia mostramos únicamente "hora Bolivia",
+    // sin información técnica como UTC-4.
+    const cleanAuctionLine =
+      zoneKey === 'bolivia'
+        ? `${auctionLine
+            .replace(/\s*\(UTC[+-]\d+(?::\d+)?\)/gi, '')
+            .replace(/\s*\(Bolivia\)/gi, '')
+            .replace(/\s*Bolivia\s*\(UTC[+-]\d+(?::\d+)?\)/gi, '')
+            .replace(/\s*$/, '')  } (hora Bolivia)`
+        : auctionLine
+
+    lines.push(cleanAuctionLine)
   }
 
   const tech: string[] = []
+
   if (v.year) {
     tech.push(`Año: ${v.year}`)
   }
+
   if (v.color) {
     tech.push(`Color: ${v.color}`)
   }
+
   if (v.transmission) {
     tech.push(`Transmisión: ${v.transmission}`)
   }
+
   if (v.mileage != null) {
     tech.push(`Odómetro: ${v.mileage.toLocaleString('en-US')} mi`)
   }
+
   if (v.engine_type) {
     tech.push(`Motor: ${v.engine_type}`)
   }
+
   if (v.drivetrain) {
     tech.push(`Tracción: ${v.drivetrain}`)
   }
+
   if (v.fuel_type) {
     tech.push(`Combustible: ${v.fuel_type}`)
   }
+
   if (v.run_and_drive != null) {
     tech.push(`Run and drive: ${v.run_and_drive ? 'Sí' : 'No'}`)
   }
+
   if (v.title_code) {
     tech.push(`Título: ${v.title_code}`)
   }
