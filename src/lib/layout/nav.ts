@@ -4,14 +4,13 @@ import {
   Users,
   Calculator,
   CalendarDays,
-  Bell,
   UserCog,
   type LucideIcon,
   History,
   ShieldCheck,
   Settings,
   Target,
-  // Truck,
+  Truck,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -31,21 +30,56 @@ export interface NavItem {
 
 export const NAV: { section: string; items: NavItem[] }[] = [
   {
+    // Vista del asesor. Los 4 items de gestión (vehículos/leads/oportunidades/
+    // cotizaciones) son exclusivos de esta perspectiva a propósito: admin y
+    // owner tienen su propia vista en la sección "Panel".
     section: 'Operación',
     items: [
-      { href: '/dashboard', label: 'Inicio', icon: LayoutDashboard },
-      { href: '/vehiculos', label: 'Vehículos', icon: Car },
-      // { href: '/logistica', label: 'Logística', icon: Truck },
-      { href: '/leads', label: 'Leads', icon: Users },
-      { href: '/oportunidades', label: 'Oportunidades', icon: Target },
-      { href: '/cotizaciones', label: 'Cotizaciones', icon: Calculator },
-      { href: '/agenda', label: 'Agenda', icon: CalendarDays },
-      { href: '/notificaciones', label: 'Notificaciones', icon: Bell },
+      // Inicio se declara dos veces (acá y en "Panel") porque la sección es
+      // una propiedad del item, no del rol: es la única forma de que cada
+      // perspectiva vea Inicio dentro de una única sección propia sin tocar
+      // `visibleNav()`. Los roles de cada copia son disjuntos, así que nunca
+      // se duplica para un mismo usuario.
+      {
+        href: '/dashboard',
+        label: 'Inicio',
+        icon: LayoutDashboard,
+        roles: ['advisor'],
+      },
+      { href: '/vehiculos', label: 'Vehículos', icon: Car, roles: ['advisor'] },
+      { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
+      {
+        href: '/oportunidades',
+        label: 'Oportunidades',
+        icon: Target,
+        roles: ['advisor'],
+      },
+      {
+        href: '/cotizaciones',
+        label: 'Cotizaciones',
+        icon: Calculator,
+        roles: ['advisor'],
+      },
     ],
   },
   {
-    section: 'Administración',
+    // Sección única para admin/owner (no hay una "Administración" aparte):
+    // fusiona lo que les queda de Operación (Inicio, Agenda) con lo que antes
+    // vivía en Administración.
+    section: 'Panel',
     items: [
+      {
+        href: '/dashboard',
+        label: 'Inicio',
+        icon: LayoutDashboard,
+        roles: ['admin', 'owner'],
+      },
+      {
+        href: '/agenda',
+        label: 'Agenda',
+        icon: CalendarDays,
+        roles: ['admin', 'owner'],
+      },
       {
         href: '/actividad',
         label: 'Actividad',
@@ -72,6 +106,19 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       },
     ],
   },
+  {
+    // Separada del "Panel" a pedido: logística es su propia área, no una
+    // tarea administrativa más.
+    section: 'Logística',
+    items: [
+      {
+        href: '/logistica',
+        label: 'Logística',
+        icon: Truck,
+        roles: ['admin', 'owner'],
+      },
+    ],
+  },
 ]
 
 /**
@@ -80,9 +127,10 @@ export const NAV: { section: string; items: NavItem[] }[] = [
  * la lista —un rol aditivo, p. ej.— ve solo los items sin restricción, que es
  * la caída segura.
  *
- * Las dos restricciones por rol (`/actividad`, `/usuarios`) siguen expresadas
- * así porque las claves que les corresponden llegan con las Fases 4–7, hoy
- * diferidas. `/configuracion/roles` sí va por clave: la suya ya existe.
+ * Las restricciones por rol (`/actividad`, `/usuarios`, etc.) siguen
+ * expresadas así porque las claves que les corresponden llegan con las Fases
+ * 4–7, hoy diferidas. `/configuracion/roles` sí va por clave: la suya ya
+ * existe.
  *
  * Ocultar el item **no** es el control de acceso: la página lo repite con
  * `getEffectivePermissions()` antes de renderizar, y las RPC lo repiten en la
@@ -99,9 +147,10 @@ export function visibleNav(role: string, permissions: readonly string[] = []) {
   })).filter((s) => s.items.length > 0)
 }
 
-// Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones
-// (reutiliza los items existentes de NAV). Live restringe ADEMÁS de la
-// perspectiva; estos 3 items no tienen `roles`, así que son visibles a todos.
+// Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones. Ignora a
+// propósito los `roles`/`permission` de cada item —Live tiene su propio gate
+// (`getLiveMode()`/`allowed`, ver perspective.ts)—, así que ambos siguen
+// disponibles en Live sin importar qué perspectiva esté activa.
 const LIVE_HREFS = ['/vehiculos', '/cotizaciones']
 
 export function liveNav() {
