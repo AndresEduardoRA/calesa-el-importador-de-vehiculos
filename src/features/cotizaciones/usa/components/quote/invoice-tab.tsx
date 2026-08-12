@@ -1,7 +1,8 @@
 'use client'
 
 import { cn } from '@/lib/utils'
-import type { WizardState, WizardUpdate } from '../../types'
+import { PendingAttachmentsSection } from './pending-attachments-section'
+import type { PendingAttachment, WizardState, WizardUpdate } from '../../types'
 
 /** Regla de completitud del invoice (preliminar no requiere invoice). */
 export function isInvoiceComplete(state: WizardState): boolean {
@@ -24,10 +25,17 @@ export function InvoiceTab({
   state,
   update,
   live,
+  pendingAttachments,
+  onAddAttachment,
+  onRemoveAttachment,
 }: {
   state: WizardState
   update: WizardUpdate
   live: boolean
+  /** Archivos retenidos: se suben al crear la cotización, no antes. */
+  pendingAttachments: PendingAttachment[]
+  onAddAttachment: (file: File, kind: PendingAttachment['kind']) => void
+  onRemoveAttachment: (id: string) => void
 }) {
   const isFinal = state.kind === 'final'
 
@@ -101,6 +109,9 @@ export function InvoiceTab({
               value={state.invoice_url}
               onChange={(e) => update({ invoice_url: e.target.value })}
             />
+            <p className="mt-1 text-xs text-(--color-ink-faint)">
+              ¿Tienes el archivo? Adjúntalo abajo.
+            </p>
           </div>
         </div>
       ) : (
@@ -108,6 +119,13 @@ export function InvoiceTab({
           El invoice solo aplica a cotizaciones finales.
         </p>
       )}
+
+      {/* Fuera de la rama `final`: el tipo "Otro" aplica también a preventa. */}
+      <PendingAttachmentsSection
+        pending={pendingAttachments}
+        onAdd={onAddAttachment}
+        onRemove={onRemoveAttachment}
+      />
     </div>
   )
 }

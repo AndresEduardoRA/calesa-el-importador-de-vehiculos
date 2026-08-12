@@ -60,6 +60,19 @@ export interface WizardState {
   invoice_date: string
 }
 
+/**
+ * Adjunto elegido en el wizard pero todavía no subido: la cotización aún no
+ * existe y `quote_attachments.quote_id` es FK NOT NULL. Se retiene en memoria y
+ * se sube recién al crear la cotización, contra su id nuevo. Por eso vive fuera
+ * de `WizardState` (que son datos puros de la cotización) y no se persiste.
+ */
+export interface PendingAttachment {
+  /** Clave local para React y para quitarlo de la lista antes de subir. */
+  id: string
+  file: File
+  kind: 'invoice' | 'other'
+}
+
 /** Optional prefill passed from "Cotizar de nuevo". */
 export interface WizardPrefill {
   state?: Partial<WizardState>

@@ -14,7 +14,12 @@ import { cn } from '@/lib/utils'
 import { getDeliveredQuoteForVehicle } from '@/features/cotizaciones/usa/actions/quotes'
 import { initState, makeDefaults, toQuoteInputs } from '../../utils'
 import { buildWizardPrefillFromParams } from '../../utils/prefill'
-import type { VehicleType, WizardPrefill, WizardState } from '../../types'
+import type {
+  PendingAttachment,
+  VehicleType,
+  WizardPrefill,
+  WizardState,
+} from '../../types'
 
 import type { AppSettings, Vehicle } from '@/types/database'
 
@@ -152,6 +157,25 @@ export function UsaQuote({
     [update],
   )
 
+  // Adjuntos elegidos pero aún sin subir: viven fuera de `WizardState` (no son
+  // datos de la cotización) y se suben al guardar, ya con id.
+  const [pendingAttachments, setPendingAttachments] = useState<
+    PendingAttachment[]
+  >([])
+  const addPendingAttachment = useCallback(
+    (file: File, kind: PendingAttachment['kind']) =>
+      setPendingAttachments((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), file, kind },
+      ]),
+    [],
+  )
+  const removePendingAttachment = useCallback(
+    (id: string) =>
+      setPendingAttachments((prev) => prev.filter((a) => a.id !== id)),
+    [],
+  )
+
   const computed = useMemo(() => computeQuote(toQuoteInputs(state)), [state])
 
   // ── Flags derivados ────────────────────────────────────────────────────
@@ -162,10 +186,11 @@ export function UsaQuote({
 
   // ── Hooks de funcionalidad ──────────────────────────────────────────────
   const vehicle = useVehicleSearch({ state, update })
-  const { saving, saveError, handleSave } = useQuoteSave(state, {
-    exchangeMode: effExchangeMode,
-    showBob: effShowBob,
-  })
+  const { saving, saveError, handleSave } = useQuoteSave(
+    state,
+    { exchangeMode: effExchangeMode, showBob: effShowBob },
+    pendingAttachments,
+  )
   const { advancedModified, resetAdvanced } = useAdvancedConfig({
     state,
     defaults,
@@ -934,7 +959,14 @@ export function UsaQuote({
         onClose={() => setInvoiceModalOpen(false)}
         title="Invoice"
       >
-        <InvoiceTab state={state} update={update} live={live} />
+        <InvoiceTab
+          state={state}
+          update={update}
+          live={live}
+          pendingAttachments={pendingAttachments}
+          onAddAttachment={addPendingAttachment}
+          onRemoveAttachment={removePendingAttachment}
+        />
       </Drawer>
 
       {/* ── Modales de ayuda ─────────────────────────────────────────────── */}

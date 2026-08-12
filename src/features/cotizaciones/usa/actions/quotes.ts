@@ -1,6 +1,5 @@
 'use server'
 
-import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -13,7 +12,17 @@ import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 // ── Save quote ──────────────────────────────────────────────────────────────
 
-export async function saveQuote(inputs: QuoteInputs, links: QuoteLinks) {
+/**
+ * Resultado de `saveQuote`. El id vuelve al cliente porque el wizard retiene
+ * los adjuntos en memoria y los sube recién con la cotización ya creada.
+ */
+export type SaveQuoteResult =
+  { id: string; error?: undefined } | { id?: undefined; error: string }
+
+export async function saveQuote(
+  inputs: QuoteInputs,
+  links: QuoteLinks,
+): Promise<SaveQuoteResult> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -25,10 +34,20 @@ export async function saveQuote(inputs: QuoteInputs, links: QuoteLinks) {
   const computed = computeQuote(inputs)
   const row = quoteInsertRow(inputs, computed, user.id, links)
 
-  const { error } = await supabase.from('quotes').insert(row)
+  // Se pide el id de vuelta y se devuelve al cliente: los archivos retenidos en
+  // el wizard solo pueden subirse una vez que existe la fila
+  // (`quote_attachments.quote_id` es FK NOT NULL). El wizard sube y navega.
+  const { data: created, error } = await supabase
+    .from('quotes')
+    .insert(row)
+    .select('id')
+    .single()
 
   if (error) {
     return { error: error.message }
+  }
+  if (!created) {
+    return { error: 'No se pudo guardar la cotización.' }
   }
 
   // if (links.vehicle_id) {
@@ -41,7 +60,7 @@ export async function saveQuote(inputs: QuoteInputs, links: QuoteLinks) {
   // }
 
   revalidatePath('/cotizaciones')
-  redirect('/cotizaciones')
+  return { id: created.id }
 }
 
 // ── Última cotización entregada de un vehículo ──────────────────────────────

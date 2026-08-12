@@ -11,12 +11,15 @@ export function AdjuntosTab({
   loaded,
   canManage,
   onChanged,
+  invoiceUrl,
 }: {
   quoteId: string
   attachments: QuoteAppraisalAttachment[]
   loaded: boolean
   canManage: boolean
   onChanged: () => void
+  /** La factura cargada como URL en el wizard, si la hay. */
+  invoiceUrl?: string | null | undefined
 }) {
   if (!loaded) {
     return (
@@ -29,6 +32,7 @@ export function AdjuntosTab({
       attachments={attachments}
       canManage={canManage}
       onChanged={onChanged}
+      invoiceUrl={invoiceUrl}
     />
   )
 }

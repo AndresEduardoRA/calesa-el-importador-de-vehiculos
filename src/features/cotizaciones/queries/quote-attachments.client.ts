@@ -72,6 +72,8 @@ export async function uploadQuoteAttachment({
     uploaded_by: user?.id ?? null,
   })
   if (insErr) {
+    // Sin fila que lo referencie el objeto quedaría huérfano en el bucket.
+    await supabase.storage.from(BUCKET).remove([path])
     return { error: insErr.message }
   }
   return {}

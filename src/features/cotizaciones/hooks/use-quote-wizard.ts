@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { saveQuote } from '@/features/cotizaciones/usa/actions/quotes'
+import { uploadQuoteAttachment } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { toQuoteInputs } from '../usa/utils'
@@ -9,6 +12,7 @@ import type { ImportedPayload } from '../usa/components/quote/vehicle-section/ve
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type {
   LinkedVehicle,
+  PendingAttachment,
   WizardState,
   WizardDefaults,
   WizardUpdate,
@@ -142,10 +146,17 @@ export function useVehicleSearch({
 
 /* ───────────────────────────── Guardado ──────────────────────────────── */
 
+/**
+ * Guarda la cotización y, recién con el id nuevo, sube los adjuntos que el
+ * wizard retuvo en memoria. El orden importa: subir antes de crear dejaría
+ * archivos huérfanos en Storage si el usuario cancela.
+ */
 export function useQuoteSave(
   state: WizardState,
   quoteMeta: { exchangeMode: ExchangeMode; showBob: boolean },
+  pendingAttachments: PendingAttachment[],
 ) {
+  const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -182,23 +193,46 @@ export function useQuoteSave(
       show_participation_guarantee: state.showParticipationGuarantee,
       exchange_mode: quoteMeta.exchangeMode,
       show_bob: quoteMeta.showBob,
-    }).catch((e: unknown) => {
-      // Let the redirect propagate so navigation actually happens.
-      if (e instanceof Error && e.message === 'NEXT_REDIRECT') {
-        throw e
-      }
-      setSaveError(e instanceof Error ? e.message : 'Error al guardar.')
-      return undefined
-    })
+    }).catch((e: unknown) => ({
+      id: undefined,
+      error: e instanceof Error ? e.message : 'Error al guardar.',
+    }))
 
-    // On success saveQuote redirects (throws NEXT_REDIRECT above); reaching here
-    // with a value means an error was returned instead of redirecting.
-    if (res?.error) {
-      setSaveError(res.error)
+    if (res.error != null || !res.id) {
+      // Sin cotización no se subió nada: no queda basura en Storage.
+      setSaveError(res.error ?? 'No se pudo guardar la cotización.')
+      setSaving(false)
+      return
     }
 
-    setSaving(false)
-  }, [state, quoteMeta])
+    const quoteId = res.id
+
+    // En serie y no en paralelo: son pocos archivos y así el conteo de fallos
+    // es determinista.
+    let failed = 0
+    for (const attachment of pendingAttachments) {
+      const up = await uploadQuoteAttachment({
+        quoteId,
+        file: attachment.file,
+        kind: attachment.kind,
+      }).catch(() => ({ error: 'Error al subir el adjunto.' }))
+      if (up.error) {
+        failed += 1
+      }
+    }
+
+    // La cotización ya existe y es válida: nunca se revierte por un adjunto.
+    // Se avisa y se aterriza en su pestaña de adjuntos para reintentar ahí.
+    if (failed > 0) {
+      toast.error(
+        `La cotización se creó, pero ${failed} de ${pendingAttachments.length} archivo(s) no se subieron. Adjúntalos desde el detalle.`,
+      )
+    }
+
+    // `saving` sigue activo hasta la navegación para no permitir un segundo
+    // guardado (crearía una cotización duplicada).
+    router.push(`/cotizaciones?quote=${quoteId}&qtab=adjuntos`)
+  }, [state, quoteMeta, pendingAttachments, router])
 
   return { saving, saveError, handleSave }
 }

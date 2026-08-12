@@ -256,6 +256,7 @@ export function QuoteQuickDrawerBody({
           loaded={attachmentsLoaded}
           canManage={isAdminOrOwner || currentUserId === quote.created_by}
           onChanged={reloadAttachments}
+          invoiceUrl={quote.invoice_url}
         />
       ),
     },
