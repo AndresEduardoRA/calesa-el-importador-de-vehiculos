@@ -256,7 +256,6 @@ export default async function LeadDetailPage({
           <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               <LeadTypeBadge type={lead.type} />
-              creator_seq
               <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                 #{lead.creator_seq}
               </span>

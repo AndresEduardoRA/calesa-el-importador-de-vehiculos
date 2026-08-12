@@ -10,15 +10,7 @@ export const dynamic = 'force-dynamic'
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string
-    tipo?: string
-    origen?: string
-    orden?: string
-    frio?: string
-    etiqueta?: string
-    page?: string
-  }>
+  searchParams: Promise<{ estado?: string }>
 }) {
   const profile = await requireProfile()
   const { role } = await getPerspective()

@@ -35,7 +35,8 @@ export function AgendaListClient({
         {events.map((event) => (
           <EventCard
             key={event.id}
-            event={event}
+            title={event.title}
+            date={event.starts_at}
             onOpen={() => setSelectedId(event.id)}
             {...(dim ? { dim } : {})}
           />

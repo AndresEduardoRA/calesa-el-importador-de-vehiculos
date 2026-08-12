@@ -11,10 +11,10 @@ import type { EventVisibility } from '@/types/database'
 
 export function NewEventForm({
   action,
-  advisors,
+  advisors = [],
 }: {
   action: (fd: FormData) => Promise<ActionResult>
-  advisors: { id: string; full_name: string }[]
+  advisors?: { id: string; full_name: string }[]
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -56,7 +56,7 @@ export function NewEventForm({
 
   return (
     <>
-      <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">
+      <button onClick={() => setOpen(true)} className="btn btn-copper">
         <Plus size={15} /> Nuevo evento
       </button>
 
