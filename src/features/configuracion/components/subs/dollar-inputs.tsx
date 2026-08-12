@@ -6,14 +6,25 @@ import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { updateDollarRates } from '@/features/configuracion/actions/settings-actions'
 
+/**
+ * `panel`: widget lateral (el original). `hero`: elemento principal de una
+ * página — mismo formulario, tipografía y controles más grandes.
+ *
+ * Solo cambia la presentación: los `name` de los inputs, `handleSubmit` y el
+ * contrato con `updateDollarRates` son idénticos en ambas escalas.
+ */
+export type DollarInputsScale = 'panel' | 'hero'
+
 export function DollarInputs({
   initialOfficial,
   initialBlue,
   exchangeMode = 'both',
+  scale = 'panel',
 }: {
   initialOfficial: number
   initialBlue: number
   exchangeMode?: 'official' | 'blue' | 'both'
+  scale?: DollarInputsScale
 }) {
   const [official, setOfficial] = useState(String(initialOfficial))
   const [blue, setBlue] = useState(String(initialBlue))
@@ -23,6 +34,11 @@ export function DollarInputs({
   const showOfficial = exchangeMode === 'official' || exchangeMode === 'both'
   const showBlue = exchangeMode === 'blue' || exchangeMode === 'both'
   const cols = showOfficial && showBlue ? 'grid-cols-2' : 'grid-cols-1'
+
+  const hero = scale === 'hero'
+  const inputClass = hero
+    ? 'input h-auto py-3 text-2xl font-semibold tabular sm:text-3xl'
+    : 'input'
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -41,12 +57,22 @@ export function DollarInputs({
   }
 
   return (
-    <div className="space-y-3">
+    <div className={hero ? 'space-y-4' : 'space-y-3'}>
       <div className="flex items-center gap-2">
-        <DollarSign size={15} className="text-(--color-copper)" />
-        <h3 className="font-semibold">Tipo de cambio</h3>
+        <DollarSign
+          size={hero ? 20 : 15}
+          className="text-(--color-copper) shrink-0"
+        />
+        {hero ? (
+          <h2 className="text-xl font-bold sm:text-2xl">Tipo de cambio</h2>
+        ) : (
+          <h3 className="font-semibold">Tipo de cambio</h3>
+        )}
       </div>
-      <form onSubmit={handleSubmit} className={`grid ${cols} gap-3`}>
+      <form
+        onSubmit={handleSubmit}
+        className={`grid ${cols} ${hero ? 'gap-4' : 'gap-3'}`}
+      >
         {showOfficial ? (
           <Field label="Dólar oficial">
             <input
@@ -54,7 +80,7 @@ export function DollarInputs({
               type="number"
               step="0.01"
               min="0.01"
-              className="input"
+              className={inputClass}
               value={official}
               onChange={(e) => setOfficial(e.target.value)}
               required
@@ -70,7 +96,7 @@ export function DollarInputs({
               type="number"
               step="0.01"
               min="0.01"
-              className="input"
+              className={inputClass}
               value={blue}
               onChange={(e) => setBlue(e.target.value)}
               required
@@ -83,7 +109,7 @@ export function DollarInputs({
           <button
             type="submit"
             disabled={saving}
-            className="btn btn-sm btn-copper w-full"
+            className={`btn btn-copper w-full ${hero ? '' : 'btn-sm'}`}
           >
             {saving ? (
               <Loader2 size={14} className="animate-spin" />

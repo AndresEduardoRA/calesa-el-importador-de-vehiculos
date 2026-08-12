@@ -1,29 +1,28 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import type { AppSettings, Port, VehicleState } from '@/types/database'
+import type { AppSettings } from '@/types/database'
 
 export type AdminDashboardData = {
-  states: VehicleState[]
   settings: AppSettings | null
-  adminPorts: Port[]
 }
 
+/**
+ * Configuración que necesita el inicio de admin: solo el tipo de cambio.
+ *
+ * Antes traía también `vehicle_states` (para "Inventario por estado") y
+ * `ports` (para `PortsMap`). Los dos salieron del inicio de admin cuando la
+ * vista pasó a ser cola de trabajo + alertas, y con ellos sus consultas: el
+ * inventario por estado sigue vivo en `owner-view` con su propio `states` de
+ * `getOwnerDashboardData()`, y `PortsMap` se reubica aparte.
+ */
 export async function getAdminDashboardData(): Promise<AdminDashboardData> {
   const supabase = await createClient()
 
-  const [statesRes, settingsRes, portsRes] = await Promise.all([
-    supabase.from('vehicle_states').select('*').order('sort_order'),
-    supabase
-      .from('app_settings')
-      .select('quote_official_dollar, quote_blue_dollar, quote_exchange_mode')
-      .eq('id', 1)
-      .maybeSingle<AppSettings>(),
-    supabase.from('ports').select('*').order('name').returns<Port[]>(),
-  ])
+  const { data } = await supabase
+    .from('app_settings')
+    .select('quote_official_dollar, quote_blue_dollar, quote_exchange_mode')
+    .eq('id', 1)
+    .maybeSingle<AppSettings>()
 
-  return {
-    states: statesRes.data ?? [],
-    settings: settingsRes.data,
-    adminPorts: portsRes.data ?? [],
-  }
+  return { settings: data }
 }

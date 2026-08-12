@@ -1,0 +1,145 @@
+import { fmtDate } from '@/lib/dates'
+import type {
+  AdminAlertRow,
+  AdminAlertSignal,
+} from '@/features/dashboard/queries/admin-operations'
+import type { AdminQueueNotification } from '@/features/dashboard/queries/admin-queue-notifications'
+import { reminderBucket } from './reminder-bucket'
+
+/**
+ * Mismo mapa que `logistica/components/shipment-card.tsx` y
+ * `shipment-drawer/resumen-tab.tsx`, donde ya estaba duplicado. No se importa
+ * de ninguno de los dos porque son componentes de otra feature y esto es un
+ * helper puro; unificar los tres en `logistica/lib` es un follow-up que toca
+ * esa feature y queda fuera de este trabajo.
+ */
+const SHIPMENT_STATUS_LABEL: Record<string, string> = {
+  planned: 'Planificado',
+  in_transit: 'En tránsito',
+  arrived: 'Arribado',
+  closed: 'Cerrado',
+}
+
+const AFORO_LABEL: Record<string, string> = {
+  green: 'Aforo verde',
+  yellow: 'Aforo amarillo',
+  red: 'Aforo rojo',
+}
+
+/** Texto de una señal, listo para UI. Fechas en horario Bolivia (`fmtDate`). */
+export function signalLabel(signal: AdminAlertSignal): string {
+  switch (signal.kind) {
+    case 'blocked':
+      return signal.reasons.join(' · ')
+    case 'stale':
+      return `${signal.days} días en el estado (límite ${signal.threshold})`
+    case 'eta_due':
+      return `Llega el ${fmtDate(signal.eta)}`
+    case 'tax_due': {
+      const bucket = reminderBucket(signal.dueDate)
+      if (bucket === 'vencido') {
+        return `Tributos vencidos el ${fmtDate(signal.dueDate)}`
+      }
+      if (bucket === 'hoy') {
+        return 'Tributos vencen hoy'
+      }
+      return `Tributos vencen el ${fmtDate(signal.dueDate)}`
+    }
+  }
+}
+
+/** ¿Esta señal pide atención inmediata? Pinta la tarjeta/fila en tono de alarma. */
+export function isSignalUrgent(signal: AdminAlertSignal): boolean {
+  if (signal.kind === 'tax_due') {
+    return reminderBucket(signal.dueDate) !== 'proximo'
+  }
+  if (signal.kind === 'eta_due') {
+    return reminderBucket(signal.eta) !== 'proximo'
+  }
+  return false
+}
+
+/** Columna "Viaje": dónde está el vehículo en la cadena, en una línea. */
+export function tripSummary(row: AdminAlertRow): string {
+  const parts: string[] = []
+
+  if (row.shipment) {
+    const status =
+      SHIPMENT_STATUS_LABEL[row.shipment.status] ?? row.shipment.status
+    parts.push(
+      row.shipment.reference ? `${status} · ${row.shipment.reference}` : status,
+    )
+    if (row.shipment.arrivedAt) {
+      parts.push(`arribó ${fmtDate(row.shipment.arrivedAt)}`)
+    } else if (row.shipment.eta) {
+      parts.push(`ETA ${fmtDate(row.shipment.eta)}`)
+    }
+  }
+
+  if (row.customs) {
+    parts.push(
+      row.customs.duiNumber ? `DUI ${row.customs.duiNumber}` : 'En aduana',
+    )
+    if (row.customs.aforoChannel) {
+      parts.push(
+        AFORO_LABEL[row.customs.aforoChannel] ?? row.customs.aforoChannel,
+      )
+    }
+    if (row.customs.taxDueDate) {
+      parts.push(`tributos ${fmtDate(row.customs.taxDueDate)}`)
+    }
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : 'Sin embarque ni declaración'
+}
+
+/** Columna "Depende de": los motivos de bloqueo, ya deduplicados. */
+export function blockedSummary(row: AdminAlertRow): string | null {
+  const reasons = [...new Set(Object.values(row.blockedReasons))]
+  return reasons.length > 0 ? reasons.join(' · ') : null
+}
+
+/**
+ * Destino principal de un vehículo: su página de detalle, donde el
+ * `StateChanger` de la cabecera ya muestra los motivos de bloqueo.
+ */
+export function vehicleHref(vehicleId: string): string {
+  return `/vehiculos/${vehicleId}`
+}
+
+/** El tablero de operaciones filtrado a este vehículo (`FilterBar` busca por lote). */
+export function boardHref(lot: string): string {
+  return `/logistica?q=${encodeURIComponent(lot)}`
+}
+
+/** Abre el `ShipmentDrawer` de `/logistica/embarques` vía `initialSelectedId`. */
+export function shipmentHref(shipmentId: string): string {
+  return `/logistica/embarques?open=${shipmentId}`
+}
+
+/** Abre el `CustomsDrawer` de `/logistica/nacionalizacion`. */
+export function customsHref(declarationId: string): string {
+  return `/logistica/nacionalizacion?open=${declarationId}`
+}
+
+/**
+ * Dónde lleva una notificación, según a qué apunta. `null` cuando no trae
+ * referencia: se muestra sin CTA en vez de mandar a un destino inventado.
+ */
+export function notificationHref(n: AdminQueueNotification): string | null {
+  if (n.refId == null) {
+    return null
+  }
+  switch (n.refTable) {
+    case 'vehicles':
+      return vehicleHref(n.refId)
+    case 'shipments':
+      return shipmentHref(n.refId)
+    case 'customs_declarations':
+      return customsHref(n.refId)
+    case 'leads':
+      return `/leads?lead=${n.refId}`
+    default:
+      return null
+  }
+}
