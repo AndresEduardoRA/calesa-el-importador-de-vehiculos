@@ -1,13 +1,11 @@
 import { Card } from '@/components/ui/ui'
 import { DollarInputs } from '@/features/configuracion/components/subs/dollar-inputs'
-import { ConfiguracionModal } from '@/features/configuracion/components/subs/configuracion-modal'
-import { ConfiguracionPanel } from '@/features/configuracion/components/configuracion-panel'
 import PortsMap from '@/features/configuracion/components/ports-map'
 import type { Profile } from '@/types/database'
 import { StateDistribution } from '../components/state-distribution'
 import { getAdminDashboardData } from '../queries/admin-dashboard'
 
-/** Perspectiva ADMIN: mapa de puertos, recordatorios, dólar, inventario, config. */
+/** Perspectiva ADMIN: mapa de puertos, dólar, inventario por estado. */
 export async function AdminDashboard({ profile }: { profile: Profile }) {
   const { states, settings, adminPorts } = await getAdminDashboardData()
 
@@ -44,11 +42,6 @@ export async function AdminDashboard({ profile }: { profile: Profile }) {
         <Card className="p-5">
           <h2 className="mb-3 font-semibold">Inventario por estado</h2>
           <StateDistribution states={states} />
-        </Card>
-
-        {/* Ver configuración completa */}
-        <Card className="p-3">
-          <ConfiguracionModal panel={<ConfiguracionPanel role="admin" />} />
         </Card>
       </div>
     </div>

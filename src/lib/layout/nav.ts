@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   History,
   ShieldCheck,
+  Settings,
   Target,
   // Truck,
 } from 'lucide-react'
@@ -55,6 +56,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         href: '/usuarios',
         label: 'Usuarios',
         icon: UserCog,
+        roles: ['admin', 'owner'],
+      },
+      {
+        href: '/configuracion',
+        label: 'Configuración',
+        icon: Settings,
         roles: ['admin', 'owner'],
       },
       {
