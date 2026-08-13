@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Settings2 } from 'lucide-react'
 import { OpportunitiesBoard } from '@/features/oportunidades/components/opportunities-board'
 import { PipelineConfig } from '@/features/oportunidades/components/pipeline-config'
+import { OPPORTUNITIES_PATH } from '@/features/oportunidades/lib/routes'
 import type {
   Pipeline,
   PipelineStage,
@@ -68,7 +69,7 @@ export function PipelineSelectorAndConfig({
   const [configOpen, setConfigOpen] = useState(false)
 
   function switchPipeline(id: string) {
-    router.push(`/oportunidades?pipeline=${id}`)
+    router.push(`${OPPORTUNITIES_PATH}&pipeline=${id}`)
   }
 
   return (

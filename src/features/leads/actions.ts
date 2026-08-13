@@ -354,7 +354,7 @@ export async function changeOpportunityState(
     return { error: error.message }
   }
   revalidatePath(`/leads/${leadId}`)
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 

@@ -11,6 +11,7 @@ import type {
   PipelineTransition,
 } from '@/types/database'
 import { StageInput } from '@/features/oportunidades/actions/pipeline-actions'
+import { OPPORTUNITIES_PATH } from '@/features/oportunidades/lib/routes'
 import { StagesTab } from './pipeline-config/stages-tab'
 import { TransitionsTab } from './pipeline-config/transitions-tab'
 import { PipelinesTab } from './pipeline-config/pipelines-tab'
@@ -122,7 +123,7 @@ export function PipelineConfig({
     toast.success('Embudo creado')
     startTransition(() => router.refresh())
     if (res.id) {
-      router.push(`/oportunidades?pipeline=${res.id}`)
+      router.push(`${OPPORTUNITIES_PATH}&pipeline=${res.id}`)
     }
   }
 
@@ -181,7 +182,7 @@ export function PipelineConfig({
     toast.success('Embudo eliminado')
     startTransition(() => router.refresh())
     if (id === selectedPipelineId) {
-      router.push('/oportunidades')
+      router.push(OPPORTUNITIES_PATH)
     }
   }
 

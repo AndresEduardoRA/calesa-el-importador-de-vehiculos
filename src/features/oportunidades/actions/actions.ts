@@ -17,7 +17,7 @@ export async function changeOpportunityStage(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -33,7 +33,7 @@ export async function linkVehicleToOpportunity(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -46,7 +46,7 @@ export async function unlinkVehicleFromOpportunity(opportunityId: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -79,6 +79,6 @@ export async function addOpportunityFollowUp(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }

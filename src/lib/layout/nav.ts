@@ -9,7 +9,6 @@ import {
   History,
   ShieldCheck,
   Settings,
-  Target,
   Truck,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
@@ -30,34 +29,28 @@ export interface NavItem {
 
 export const NAV: { section: string; items: NavItem[] }[] = [
   {
-    // Vista del asesor. Los 4 items de gestión (vehículos/leads/oportunidades/
-    // cotizaciones) son exclusivos de esta perspectiva a propósito: admin y
-    // owner tienen su propia vista en la sección "Panel".
+    // Vista del asesor. Los items de gestión (vehículos/leads/cotizaciones)
+    // son exclusivos de esta perspectiva a propósito: admin y owner tienen su
+    // propia vista en la sección "Panel".
+    //
+    // El asesor NO tiene "Inicio": su punto de entrada es /leads, y
+    // `/dashboard` lo redirige ahí (ver app/(dashboard)/dashboard/page.tsx).
+    // Oportunidades tampoco es un item propio: vive como vista conmutable
+    // dentro de /leads (`?vista=oportunidades`).
     section: 'Operación',
     items: [
-      // Inicio se declara dos veces (acá y en "Panel") porque la sección es
-      // una propiedad del item, no del rol: es la única forma de que cada
-      // perspectiva vea Inicio dentro de una única sección propia sin tocar
-      // `visibleNav()`. Los roles de cada copia son disjuntos, así que nunca
-      // se duplica para un mismo usuario.
-      {
-        href: '/dashboard',
-        label: 'Inicio',
-        icon: LayoutDashboard,
-        roles: ['advisor'],
-      },
-      { href: '/vehiculos', label: 'Vehículos', icon: Car, roles: ['advisor'] },
       { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
-      {
-        href: '/oportunidades',
-        label: 'Oportunidades',
-        icon: Target,
-        roles: ['advisor'],
-      },
+      { href: '/vehiculos', label: 'Vehículos', icon: Car, roles: ['advisor'] },
       {
         href: '/cotizaciones',
         label: 'Cotizaciones',
         icon: Calculator,
+        roles: ['advisor'],
+      },
+      {
+        href: '/agenda',
+        label: 'Agenda',
+        icon: CalendarDays,
         roles: ['advisor'],
       },
     ],

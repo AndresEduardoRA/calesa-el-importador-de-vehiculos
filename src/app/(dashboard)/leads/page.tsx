@@ -1,21 +1,12 @@
-import { Users } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
-import { PageHeader, EmptyState } from '@/components/ui/ui'
-import { FilterShell } from '@/components/ui/filters'
-import { PaginationBar } from '@/components/ui/pagination'
-import {
-  buildLeadFilterGroups,
-  LEAD_SORT,
-} from '@/features/leads/lib/leads-filter-schema'
-import { getLeadFilterOptions } from '@/features/leads/queries/lead-filter-options'
-import {
-  getLeadsList,
-  LEADS_LIST_PAGE_SIZE,
-} from '@/features/leads/queries/leads-list'
-import { LeadsListClient } from '@/features/leads/components/leads-list'
+import { PageHeader } from '@/components/ui/ui'
+import { LeadsViewTabs } from '@/features/leads/components/leads-view-tabs'
+import { LeadsListView } from '@/features/leads/components/leads-list-view'
 import { NewLeadButton } from '@/features/leads/components/new-lead-button'
+import { OpportunitiesView } from '@/features/oportunidades/components/opportunities-view'
 import type { FilterSearchParams } from '@/lib/filter-params'
+import type { LeadsView } from '@/features/leads/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,19 +16,17 @@ export default async function LeadsPage({
   searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
-  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
+  const vista: LeadsView =
+    sp.vista === 'oportunidades' ? 'oportunidades' : 'lista'
 
   const profile = await requireProfile()
   const { role } = await getPerspective()
   const isAdmin = role === 'admin' || role === 'owner'
 
-  const [
-    { leads, total, oppCountMap, creatorNames, tagsByLead },
-    filterOptions,
-  ] = await Promise.all([
-    getLeadsList({ searchParams: sp, page, isAdmin }),
-    getLeadFilterOptions(),
-  ])
+  // La RLS acota por el rol REAL, así que la simulación de asesor no llega a
+  // la BD: hay que acotar acá. Se compara contra admin/owner —y no contra
+  // 'advisor'— para que un rol aditivo caiga del lado acotado.
+  const advisorScopeId = isAdmin ? null : profile.id
 
   return (
     <div className="section space-y-6">
@@ -47,39 +36,23 @@ export default async function LeadsPage({
         action={<NewLeadButton />}
       />
 
-      <FilterShell
-        storageKey="leads"
-        searchPlaceholder="Buscar por nombre, teléfono…"
-        sort={LEAD_SORT}
-        groups={buildLeadFilterGroups(filterOptions)}
-      >
-        {leads.length > 0 ? (
-          <>
-            <LeadsListClient
-              leads={leads}
-              oppCountMap={oppCountMap}
-              creatorNames={creatorNames}
-              isAdmin={isAdmin}
-              currentProfileId={profile.id}
-              tagsByLead={tagsByLead}
-            />
-            <PaginationBar
-              page={page}
-              pageSize={LEADS_LIST_PAGE_SIZE}
-              total={total}
-              searchParams={sp}
-              basePath="/leads"
-            />
-          </>
-        ) : (
-          <EmptyState
-            icon={<Users size={32} />}
-            title="Sin leads"
-            description="Registra tu primer prospecto o cliente para empezar a hacer seguimiento."
-            action={<NewLeadButton className="btn btn-copper btn-sm" />}
-          />
-        )}
-      </FilterShell>
+      <LeadsViewTabs vista={vista} />
+
+      {vista === 'oportunidades' ? (
+        <OpportunitiesView
+          profileId={profile.id}
+          isAdmin={isAdmin}
+          advisorScopeId={advisorScopeId}
+          pipelineId={sp.pipeline}
+        />
+      ) : (
+        <LeadsListView
+          searchParams={sp}
+          profileId={profile.id}
+          isAdmin={isAdmin}
+          advisorScopeId={advisorScopeId}
+        />
+      )}
     </div>
   )
 }

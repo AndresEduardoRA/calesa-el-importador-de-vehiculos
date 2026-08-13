@@ -12,7 +12,7 @@ transferir su propiedad. Es el CRM central; se conecta con `vehiculos`,
 
 ```
 leads/
-├── types.ts                         # ActionResult, LeadFollowUpPreview, LeadQuotePreview (previews de getLeadsList — ya no consumidos por la UI, ver Flujo de datos), OppWithPipelineStage, PipelineOption
+├── types.ts                         # LeadsView, ActionResult, LeadFollowUpPreview, LeadQuotePreview (previews de getLeadsList — ya no consumidos por la UI, ver Flujo de datos), OppWithPipelineStage, PipelineOption
 ├── actions.ts                       # todas las mutaciones ('use server'): createLead, updateLead, addFollowUp, createOpportunity, changeOpportunityState, tags, share/transfer, searchLeads…
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── leads-list.ts                #   getLeadsList (paginado + filtros; sigue devolviendo previews follow-ups/quotes tope 3, no usadas hoy por la UI)
@@ -23,12 +23,15 @@ leads/
 │   ├── lead-quote-history.client.ts #   fetchLeadQuoteHistory (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer del listado
 │   ├── lead-phones.ts               #   getLeadPhones (server-only)
 │   ├── lead-phones.client.ts        #   fetchLeadPhones (mismo RPC vía cliente browser; fetch on-demand desde el drawer del listado)
-│   └── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
+│   ├── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
+│   └── lead-scope.ts                #   getOwnedLeadIds: leads propios del asesor (RLS "leads: leer" SIN el bypass admin/owner)
 ├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado), lead-draft.ts, gender-label.ts (puros)
 ├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
     ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
+    ├── leads-view-tabs.tsx          # LeadsViewTabs: conmutador ?vista=lista|oportunidades (SegmentedControl)
+    ├── leads-list-view.tsx          # LeadsListView: vista "lista" (FilterShell + listado + paginación), Server Component
     ├── leads-list.tsx               # LeadsListClient: grid de cards + lead-quick-drawer/ (ver abajo)
     ├── lead-quick-drawer/           # drawer con tabs: lead-quick-drawer.tsx (dueño del estado) + resumen-tab, seguimientos-tab, cotizaciones-tab + index.ts (barrel)
     ├── lead-form.tsx + lead-form/   # form plano (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-fields, aux-phones, details-fields, form-section, pill, types
@@ -52,12 +55,21 @@ Dos rutas bajo `src/app/(dashboard)/leads/`, ambas Server Components que
 delegan en `queries/`. Alta y edición no son rutas propias: son modales
 (`new-lead-button.tsx` / `edit-lead-button.tsx`) que envuelven `lead-form.tsx`.
 
-- **`page.tsx`**: `getLeadsList({...})` (paginado + filtros de
+- **`page.tsx`**: cascarón delgado con **dos vistas conmutables por
+  `?vista=`** (`LeadsViewTabs`), `lista` por defecto:
+  - `vista=lista` → `leads-list-view.tsx` (`LeadsListView`, Server Component
+    de esta feature).
+  - `vista=oportunidades` → `OpportunitiesView`
+    (`@/features/oportunidades/components/opportunities-view`), el embudo
+    kanban, que ya no tiene ruta propia. Lee su `?pipeline=` de la misma URL.
+
+  `LeadsListView`: `getLeadsList({...})` (paginado + filtros de
   `lib/leads-filters.ts`) → `leads-list.tsx`. `getLeadsList` también devuelve
   `oppCountMap` y `tagsByLead` (usados en la card) y, por compatibilidad,
   `followUpsByLead`/`quotesByLead` (previews tope 3 por lead) — estos dos ya
   no se pasan a `LeadsListClient`, que ahora pagina bajo demanda (ver abajo);
   se dejó la query sin tocar. El botón "Nuevo lead" abre `new-lead-button.tsx`.
+
 - **`[id]/page.tsx` (detalle)**: tres fetches en paralelo vía `Promise.all`:
   `getLeadDetail({...})` (lead + relaciones, sin follow-ups/cotizaciones),
   `getLeadFollowUps({ leadId, page: pageSeg, q: q_seg })` y
@@ -68,6 +80,36 @@ delegan en `queries/`. Alta y edición no son rutas propias: son modales
   convivir dos pares filtro+paginación en una misma ruta). El botón "Editar"
   (en el header sticky) abre `edit-lead-button.tsx`, reutilizando
   `lead`/`leadPhones` ya cargados por `getLeadDetail`.
+
+### Visibilidad cuando se simula el rol asesor
+
+`getPerspective()` es **solo de UI**: la cookie de perspectiva no viaja a la
+BD, y la RLS decide por el rol REAL (`get_my_role()` sobre `profiles.role`).
+La policy `"leads: leer"` tiene un bypass `admin/owner`, así que un admin
+simulando asesor recibía **todos** los leads — `leads_safe` es
+`security_invoker` y hereda la policy, y `search_leads` también.
+
+El filtro se aplica entonces en la capa de datos: la página calcula
+`advisorScopeId = isAdmin ? null : profile.id` y lo pasa a `getLeadsList`, a
+`getLeadDetail` y (vía `OpportunitiesView`) a `getPipelineBoardData`. Cuando
+no es `null`, `queries/lead-scope.ts` (`getOwnedLeadIds`) devuelve los ids que
+le pertenecen al asesor —`created_by` ∪ `lead_advisors` con acceso vigente,
+el mismo predicado que la policy sin su bypass— y:
+
+- **listado** → se intersecta con el filtro por etiquetas y viaja como un
+  único `.in('id', …)`; el centinela de "sin coincidencias" se aplica
+  **después** de intersectar. Con `?q=`, se filtra en memoria sobre el
+  resultado del RPC, antes de calcular `total`.
+- **detalle** → mismo helper acotado a un solo lead; si no pertenece,
+  `getLeadDetail` devuelve `null` y la ruta responde `notFound()` (sin
+  distinguir "ajeno" de "inexistente").
+
+⚠️ El `.in('id', …)` crece con la cantidad de leads del asesor; `getOwnedLeadIds`
+pagina por bloques para no comerse el `max-rows` de PostgREST. Si el volumen
+escala, el predicado tiene que moverse a un join/RPC del lado del servidor.
+
+Fuera de alcance a propósito: el mismo bypass existe en `/vehiculos`,
+`/cotizaciones`, `/actividad` y otros módulos, y ahí **no** se tocó nada.
 
 `createLead` devuelve `{ ok, id }` en éxito (no hace `redirect` server-side):
 `new-lead-button.tsx` pasa `onSuccess(id)` a `lead-form.tsx` para limpiar el

@@ -3,8 +3,16 @@
 ## Propósito
 
 Página de inicio (`/dashboard`): una vista específica por perspectiva activa
-(asesor / admin / dueño), cada una mostrando información distinta orientada
-al rol.
+(admin / dueño), cada una mostrando información distinta orientada al rol.
+
+⚠️ **La vista del asesor ya no se renderiza.** El asesor no tiene "Inicio" en
+el nav y `/dashboard` hace `redirect('/leads')` cuando la perspectiva activa
+no es admin ni owner. `views/advisor-view.tsx`,
+`components/advisor-reminders.tsx` y `queries/advisor-reminders.ts` quedan en
+el repo pero **sin consumidor**: o se les da un punto de montaje nuevo (el
+candidato natural es una pestaña en `/agenda`, que ya comparte
+`EventCard`/`EventQuickDrawer`/`NewEventForm`) o se borran. `lib/reminder-bucket.ts`
+sí sigue vivo: lo usa `lib/admin-alert-display.ts`.
 
 ## Estructura de carpetas
 

@@ -77,13 +77,21 @@ export default async function LeadDetailPage({
   const profile = await requireProfile()
   const { role } = await getPerspective()
   const isAdmin = role === 'admin' || role === 'owner'
+  // Ver `getOwnedLeadIds`: la RLS acota por el rol REAL, la simulación no.
+  const advisorScopeId = isAdmin ? null : profile.id
 
   const pageSeg = Math.max(1, parseInt(sp.page_seg ?? '1', 10) || 1)
   const pageCot = Math.max(1, parseInt(sp.page_cot ?? '1', 10) || 1)
 
   const [detail, followUpsResult, quoteHistoryResult, displaySettings] =
     await Promise.all([
-      getLeadDetail({ id, profileId: profile.id, role, isAdmin }),
+      getLeadDetail({
+        id,
+        profileId: profile.id,
+        role,
+        isAdmin,
+        advisorScopeId,
+      }),
       getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
       getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
       getQuoteDisplaySettings(),

@@ -1,0 +1,114 @@
+import 'server-only'
+import { createClient } from '@/lib/supabase/server'
+
+/**
+ * Tamaño de bloque de la paginación defensiva. Coincide con el `max-rows` por
+ * defecto de PostgREST (1000): pedir más en un solo viaje no devuelve más.
+ */
+const SCOPE_PAGE_SIZE = 1000
+
+/**
+ * Acumula en `into` los `lead_id` de una consulta paginada por bloques hasta
+ * que un bloque devuelve menos filas que el tamaño de bloque.
+ *
+ * Sin esto, un asesor con más leads que el `max-rows` de PostgREST recibiría
+ * un set truncado **sin error**, y el `.in('id', …)` de `getLeadsList` le
+ * escondería leads propios de forma silenciosa.
+ *
+ * Un fallo corta el barrido y deja el set incompleto: se falla cerrado (el
+ * asesor ve menos, nunca más), pero queda registrado — mismo patrón de
+ * `console.error('[leads] …')` que el filtro por etiqueta de `leads-list.ts`.
+ */
+async function collectLeadIds(
+  label: string,
+  fetchPage: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{
+    data: { lead_id: string | null }[] | null
+    error: { message: string } | null
+  }>,
+  into: Set<string>,
+): Promise<void> {
+  for (let from = 0; ; from += SCOPE_PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + SCOPE_PAGE_SIZE - 1)
+    if (error) {
+      console.error(`[leads] ámbito del asesor: fallo leyendo ${label}`, error)
+      return
+    }
+    const rows = data ?? []
+    for (const row of rows) {
+      if (row.lead_id != null) {
+        into.add(row.lead_id)
+      }
+    }
+    if (rows.length < SCOPE_PAGE_SIZE) {
+      return
+    }
+  }
+}
+
+/**
+ * Ids de los leads que le **pertenecen** a `advisorId`: los que creó
+ * (`leads.created_by`) o los que tiene asignados con acceso vigente
+ * (`lead_advisors` sin `revoked_at`).
+ *
+ * Es exactamente la política RLS `"leads: leer"` **sin** el bypass de
+ * admin/owner — el mismo criterio que ya aplica `getAdvisorReminders` a los
+ * eventos. Existe porque ese bypass mira `profiles.role` (el rol REAL, vía
+ * `get_my_role()`) y no sabe nada de la perspectiva simulada: la cookie de
+ * `getPerspective()` no viaja a la BD y no puede hacerlo, el JWT es el mismo.
+ * Sin este filtro, un admin simulando asesor sigue recibiendo todos los leads.
+ *
+ * Consultar `created_by` además de `lead_advisors` es defensa en profundidad:
+ * el trigger `trg_create_lead_owner_advisor` ya inserta la fila del creador,
+ * así que en la práctica el segundo conjunto está contenido en el primero.
+ *
+ * `leadId` acota ambas consultas a un solo lead (caso detalle): devuelve
+ * `[leadId]` o vacío, sin traer el universo entero. Es la misma regla, no una
+ * segunda implementación.
+ *
+ * ⚠️ **Escala con el volumen.** El resultado termina en un `.in('id', …)`, así
+ * que la URL de PostgREST crece con la cantidad de leads del asesor. Es
+ * aceptable mientras sean miles; si deja de serlo, el predicado tiene que
+ * moverse al servidor (un join contra `lead_advisors` en una vista o RPC, o
+ * un `EXISTS` dentro de la propia consulta) en vez de viajar como lista de
+ * ids.
+ */
+export async function getOwnedLeadIds(
+  advisorId: string,
+  leadId?: string,
+): Promise<string[]> {
+  const supabase = await createClient()
+  const ids = new Set<string>()
+
+  await Promise.all([
+    collectLeadIds(
+      'lead_advisors',
+      (from, to) => {
+        const q = supabase
+          .from('lead_advisors')
+          .select('lead_id')
+          .eq('advisor_id', advisorId)
+          .is('revoked_at', null)
+        return (leadId != null ? q.eq('lead_id', leadId) : q).range(from, to)
+      },
+      ids,
+    ),
+    collectLeadIds(
+      'leads_safe (created_by)',
+      (from, to) => {
+        // Alias `lead_id:id` para que ambas fuentes compartan la misma forma
+        // de fila y el barrido sea uno solo.
+        const q = supabase
+          .from('leads_safe')
+          .select('lead_id:id')
+          .eq('created_by', advisorId)
+        return (leadId != null ? q.eq('id', leadId) : q).range(from, to)
+      },
+      ids,
+    ),
+  ])
+
+  return [...ids]
+}

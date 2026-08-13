@@ -36,12 +36,32 @@ export async function getPipelines(ownerId: string): Promise<Pipeline[]> {
   return data ?? []
 }
 
-export async function getPipelineBoardData(pipelineId: string): Promise<{
+export async function getPipelineBoardData(
+  pipelineId: string,
+  /**
+   * Id del asesor al que acotar las oportunidades, o `null` (admin/owner).
+   * Mismo contrato que `getLeadsList`: la RLS de `opportunities` tiene el
+   * mismo bypass por rol REAL, así que la perspectiva simulada no la afecta.
+   */
+  advisorScopeId: string | null,
+): Promise<{
   stages: PipelineStage[]
   transitions: PipelineTransition[]
   opportunities: OppForBoard[]
 }> {
   const supabase = await createClient()
+
+  let oppsQuery = supabase
+    .from('opportunities')
+    .select(
+      '*, lead:leads_safe(id, full_name, creator_seq, primary_phone, phone_visible), vehicle:vehicles(id, name)',
+    )
+    .eq('pipeline_id', pipelineId)
+    .in('status', BOARD_STATUSES)
+    .is('deleted_at', null)
+  if (advisorScopeId != null) {
+    oppsQuery = oppsQuery.eq('advisor_id', advisorScopeId)
+  }
 
   const [{ data: stages }, { data: transitions }, { data: oppsRaw }] =
     await Promise.all([
@@ -56,14 +76,7 @@ export async function getPipelineBoardData(pipelineId: string): Promise<{
         .select('*')
         .eq('pipeline_id', pipelineId)
         .returns<PipelineTransition[]>(),
-      supabase
-        .from('opportunities')
-        .select(
-          '*, lead:leads_safe(id, full_name, creator_seq, primary_phone, phone_visible), vehicle:vehicles(id, name)',
-        )
-        .eq('pipeline_id', pipelineId)
-        .in('status', BOARD_STATUSES)
-        .is('deleted_at', null)
+      oppsQuery
         .order('last_activity_at', { ascending: false, nullsFirst: false })
         .returns<OppRow[]>(),
     ])

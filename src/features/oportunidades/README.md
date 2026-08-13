@@ -15,17 +15,24 @@ desaparecía al moverla a una etapa `is_won`/`is_lost` — el RPC
 `change_opportunity_stage` le cambia el `status` y dejaba de venir en la query.
 Solo se excluyen las canceladas (`BOARD_STATUSES` en `queries/pipeline-board.ts`).
 
+**No tiene ruta propia.** El embudo es una de las dos vistas de `/leads`, bajo
+`?vista=oportunidades` (la otra, la lista, es la de por defecto). La ruta
+`/oportunidades` fue eliminada y no quedan enlaces externos a ella.
+
 ## Estructura de carpetas
 
 ```
 oportunidades/
 ├── types.ts                        # OppForBoard (tipo que cruza queries/componentes)
+├── lib/
+│   └── routes.ts                   # OPPORTUNITIES_PATH: '/leads?vista=oportunidades'
 ├── actions/
 │   ├── actions.ts                  # changeOpportunityStage, link/unlinkVehicleToOpportunity, addOpportunityFollowUp
 │   └── pipeline-actions.ts         # CRUD de pipelines/stages/transitions + tipo StageInput
 ├── queries/
 │   └── pipeline-board.ts           # getPipelines, getPipelineBoardData (server-only)
 └── components/
+    ├── opportunities-view.tsx      # OpportunitiesView: Server Component que monta la vista dentro de /leads
     ├── pipeline-shell.tsx          # PipelineSelectorAndConfig: selector de embudo + abre config + board
     ├── opportunities-board.tsx     # OpportunitiesBoard: kanban drag&drop
     ├── opportunities-board/        # ⚠️ sin consumidor desde que se simplificó la tarjeta
@@ -41,25 +48,36 @@ oportunidades/
 
 ## Flujo de datos
 
-`src/app/(dashboard)/oportunidades/page.tsx` (Server Component):
+`components/opportunities-view.tsx` (`OpportunitiesView`, Server Component),
+montado por `src/app/(dashboard)/leads/page.tsx` cuando
+`?vista=oportunidades`. La página aporta el `PageHeader`, el conmutador de
+vista (`LeadsViewTabs`) y le baja
+`profileId`/`isAdmin`/`advisorScopeId`/`pipelineId` (`advisorScopeId` acota el
+board a las oportunidades del asesor cuando se simula ese rol — ver la sección
+homónima en el README de `leads`):
 
-1. `requireProfile()` (de `@/features/auth`) para el `owner_id`.
-2. `getPipelines(profile.id)` (`queries/pipeline-board.ts`) trae los embudos
+1. `requireProfile()` (en la página, de `@/features/auth`) para el `owner_id`.
+2. `getPipelines(profileId)` (`queries/pipeline-board.ts`) trae los embudos
    del usuario. Si no hay ninguno, muestra un `EmptyState` y sale.
-3. `getPipelineBoardData(pipelineId)` trae en paralelo etapas, transiciones y
+   `?pipeline=` se valida contra esa lista antes de usarlo: la policy
+   `"pipelines: leer autenticado"` es `USING (true)`, así que un uuid ajeno en
+   la URL renderizaría el embudo de otro. Si no está entre los suyos, cae al
+   embudo por defecto.
+3. `getPipelineBoardData(pipelineId, advisorScopeId)` trae en paralelo etapas,
+   transiciones y
    oportunidades del embudo seleccionado (con lead/vehículo embebidos vía join),
    ya mapeadas a `OppForBoard` (`types.ts`).
 4. Todo se pasa a `PipelineSelectorAndConfig` (`pipeline-shell.tsx`), que
    renderiza `OpportunitiesBoard` y, al pulsar "Configurar", `PipelineConfig`.
-   La page también baja `isAdmin` (de `getPerspective()`) y `currentProfileId`,
-   que el board necesita para `LeadQuickDrawer`.
+   También baja `isAdmin` (de `getPerspective()`, calculado en la página) y
+   `currentProfileId`, que el board necesita para `LeadQuickDrawer`.
 
 El detalle del lead **no** se precarga: al pulsar una tarjeta, el board llama a
 `fetchLeadFull`/`fetchLeadTags` (`@/features/leads/queries/lead-detail.client`)
 y solo entonces abre el drawer.
 
 Mutaciones: cada acción de `actions/actions.ts` y `actions/pipeline-actions.ts`
-hace `revalidatePath('/oportunidades')` en el servidor; los componentes
+hace `revalidatePath('/leads')` en el servidor; los componentes
 cliente además llaman `router.refresh()` tras un `toast.success` (doble
 mecanismo, mismo patrón que `leads`). El board mantiene un espejo optimista
 local (`opps` en `OpportunitiesBoard`) para que el drag&drop se sienta

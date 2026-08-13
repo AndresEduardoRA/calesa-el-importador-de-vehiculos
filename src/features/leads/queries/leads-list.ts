@@ -8,6 +8,7 @@ import {
   LEAD_FILTER_PARAMS,
 } from '@/features/leads/lib/leads-filter-schema'
 import { getMyLeadTags } from '@/features/leads/queries/lead-tags'
+import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type {
   LeadFollowUpPreview,
@@ -21,6 +22,13 @@ export interface LeadsListFilters {
   searchParams: FilterSearchParams
   page: number
   isAdmin: boolean
+  /**
+   * Id del asesor al que hay que acotar el listado, o `null` para no acotar
+   * (admin/owner). La RLS no alcanza: su bypass mira el rol REAL del usuario
+   * (`get_my_role()`), así que una perspectiva simulada de asesor seguiría
+   * recibiendo todos los leads. Ver `getOwnedLeadIds`.
+   */
+  advisorScopeId: string | null
 }
 
 export interface LeadsListResult {
@@ -38,6 +46,7 @@ export async function getLeadsList({
   searchParams,
   page,
   isAdmin,
+  advisorScopeId,
 }: LeadsListFilters): Promise<LeadsListResult> {
   const from = (page - 1) * LEADS_LIST_PAGE_SIZE
   const to = from + LEADS_LIST_PAGE_SIZE - 1
@@ -47,6 +56,9 @@ export async function getLeadsList({
   const f = parseLeadFilters(searchParams)
 
   const supabase = await createClient()
+
+  const scopedIds =
+    advisorScopeId != null ? await getOwnedLeadIds(advisorScopeId) : null
 
   let leads: LeadSafe[] | null = null
   let total = 0
@@ -68,8 +80,14 @@ export async function getLeadsList({
             found.map((l) => l.id),
           )
         : new Map<string, string[]>()
-    leads = found.filter((lead) =>
-      matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
+    // El ámbito del asesor se aplica acá, en el mismo `.filter()` que las
+    // etiquetas y ANTES de calcular `total`: si se contara sobre `found`, la
+    // paginación quedaría inflada y con páginas vacías.
+    const scoped = scopedIds != null ? new Set(scopedIds) : null
+    leads = found.filter(
+      (lead) =>
+        (scoped == null || scoped.has(lead.id)) &&
+        matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
     )
     total = leads.length
   } else {
@@ -87,10 +105,23 @@ export async function getLeadsList({
         )
       }
       tagLeadIds = [...new Set((assignRows ?? []).map((r) => r.lead_id))]
-      if (tagLeadIds.length === 0) {
-        // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
-        tagLeadIds = ['00000000-0000-0000-0000-000000000000']
-      }
+    }
+
+    // ── Ámbito del asesor ∩ filtro por etiquetas ────────────────────
+    // Los dos acotan por id, así que se intersectan acá y viajan como un
+    // único `.in('id', …)`. El centinela se aplica una sola vez y DESPUÉS de
+    // intersectar: aplicado antes, la intersección lo descartaría y el filtro
+    // se caería entero.
+    let idFilter: string[] | null
+    if (scopedIds != null && tagLeadIds != null) {
+      const scoped = new Set(scopedIds)
+      idFilter = tagLeadIds.filter((id) => scoped.has(id))
+    } else {
+      idFilter = scopedIds ?? tagLeadIds
+    }
+    if (idFilter != null && idFilter.length === 0) {
+      // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
+      idFilter = ['00000000-0000-0000-0000-000000000000']
     }
 
     let query = supabase.from('leads_safe').select('*', { count: 'exact' })
@@ -101,8 +132,8 @@ export async function getLeadsList({
     if (f.origins.length > 0) {
       query = query.in('origin', f.origins)
     }
-    if (tagLeadIds) {
-      query = query.in('id', tagLeadIds)
+    if (idFilter) {
+      query = query.in('id', idFilter)
     }
     if (f.cities.length > 0) {
       query = query.in('city', f.cities)

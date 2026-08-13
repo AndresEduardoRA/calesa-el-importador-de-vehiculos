@@ -1,5 +1,8 @@
 import type { FollowUp, Opportunity, Pipeline, Quote } from '@/types/database'
 
+/** Vista activa de `/leads` (searchParam `?vista=`). */
+export type LeadsView = 'lista' | 'oportunidades'
+
 /** Resultado estándar de las server actions de leads. */
 export interface ActionResult {
   ok?: boolean

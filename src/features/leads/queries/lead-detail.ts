@@ -5,6 +5,7 @@ import {
   getMyLeadTags,
   getLeadTagAssignments,
 } from '@/features/leads/queries/lead-tags'
+import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
 import type {
   OppWithPipelineStage,
   PipelineOption,
@@ -27,6 +28,12 @@ export interface GetLeadDetailParams {
    */
   role: string
   isAdmin: boolean
+  /**
+   * Mismo contrato que en `getLeadsList`: id del asesor al que acotar, o
+   * `null` (admin/owner). Sin esto, el filtro del listado se esquiva
+   * escribiendo la URL del detalle a mano.
+   */
+  advisorScopeId: string | null
 }
 
 /** Forma de datos que devuelve `getLeadDetail` (no nula). */
@@ -41,8 +48,19 @@ export async function getLeadDetail({
   profileId,
   role,
   isAdmin,
+  advisorScopeId,
 }: GetLeadDetailParams) {
   const supabase = await createClient()
+
+  // Mismo predicado que el listado (`getOwnedLeadIds`), acotado a este lead.
+  // Devolver `null` hace que la página dispare `notFound()`, igual que cuando
+  // el lead no existe: un asesor simulado no debe poder distinguir los casos.
+  if (advisorScopeId != null) {
+    const owned = await getOwnedLeadIds(advisorScopeId, id)
+    if (owned.length === 0) {
+      return null
+    }
+  }
 
   const { data: lead } = await supabase
     .from('leads_safe')

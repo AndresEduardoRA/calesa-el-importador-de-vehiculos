@@ -22,7 +22,7 @@ export async function createPipeline(name: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true, id: data.id }
 }
 
@@ -39,7 +39,7 @@ export async function updatePipeline(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -49,7 +49,7 @@ export async function deletePipeline(id: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -74,7 +74,7 @@ export async function createStage(pipelineId: string, data: StageInput) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true, id: row.id }
 }
 
@@ -92,7 +92,7 @@ export async function updateStage(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -106,7 +106,7 @@ export async function deleteStage(pipelineId: string, stageId: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -139,7 +139,7 @@ export async function setTransition(
       return { error: error.message }
     }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
 
@@ -152,6 +152,6 @@ export async function clearTransitions(pipelineId: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/oportunidades')
+  revalidatePath('/leads')
   return { ok: true }
 }
