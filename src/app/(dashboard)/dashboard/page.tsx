@@ -35,7 +35,7 @@ export default async function DashboardPage({
             <AdvisorDashboard profile={profile} searchParams={searchParams} />
           )}
           {view === 'admin' && <AdminDashboard profile={profile} />}
-          {view === 'owner' && <OwnerDashboard />}
+          {view === 'owner' && <OwnerDashboard profile={profile} />}
         </div>
       </section>
     </>

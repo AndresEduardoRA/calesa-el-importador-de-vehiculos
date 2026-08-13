@@ -14,23 +14,30 @@ dashboard/
 │   ├── advisor-reminders.ts          # getAdvisorReminders: recordatorios (eventos + follow_ups)
 │   ├── admin-operations.ts           # getAdminOperations: vehículos en fase logística con señales
 │   ├── admin-queue-notifications.ts  # getAdminQueueNotifications: notificaciones operativas sin leer
-│   ├── state-distribution.ts         # getVehicleCountsByState: conteo de vehículos por estado
-│   ├── owner-dashboard.ts            # getOwnerDashboardData
+│   ├── owner-margins.ts              # getOwnerMargins: cerrados del mes (vía RPC get_vehicle_margin)
+│   ├── owner-committed.ts            # getOwnerCommittedMoney: plata comprometida (proxy)
+│   ├── state-distribution.ts         # ⚠ sin consumidores (ver "Código muerto")
+│   ├── owner-dashboard.ts            # ⚠ sin consumidores (ver "Código muerto")
 │   └── admin-dashboard.ts            # getAdminDashboardData (solo el tipo de cambio)
 ├── lib/
 │   ├── reminder-bucket.ts            # reminderBucket: vencido/hoy/próximo (hora Bolivia)
+│   ├── bolivia-month.ts              # currentBoliviaMonth + monthLabel: mes en curso en La Paz
 │   ├── admin-work-queue.ts           # buildAdminWorkQueue: REGLA DE DEDUPLICACIÓN de los 3 bloques
 │   └── admin-alert-display.ts        # etiquetas de señal + hrefs de los CTA (puro)
 ├── components/
 │   ├── advisor-reminders.tsx         # AdvisorReminders: feed de recordatorios (asesor)
+│   ├── exchange-rate-card.tsx        # ExchangeRateCard: dólar en hero (admin + owner)
+│   ├── operations-panel.tsx          # OperationsPanel: cola + tercero + alertas (admin + owner)
 │   ├── admin-vehicle-queue.tsx       # AdminVehicleQueue: un bloque accionable (se usa 2 veces)
 │   ├── admin-vehicle-card.tsx        # AdminVehicleCard: tarjeta de vehículo con señales + CTA
 │   ├── admin-notifications-queue.tsx # AdminNotificationsQueue: notificaciones sin leer
 │   ├── admin-alerts-table.tsx        # AdminAlertsTable: objeto/viaje/antigüedad/depende-de
-│   ├── state-distribution.tsx        # StateDistribution: barras por estado (solo owner)
-│   └── recent-vehicles-card.tsx      # RecentVehiclesCard: presentacional puro (owner)
+│   ├── owner-month-margins.tsx       # OwnerMonthMargins: tabla de cerrados del mes
+│   ├── owner-committed-card.tsx      # OwnerCommittedCard: plata comprometida
+│   ├── state-distribution.tsx        # ⚠ sin consumidores (ver "Código muerto")
+│   └── recent-vehicles-card.tsx      # ⚠ sin consumidores (ver "Código muerto")
 └── views/
-    ├── owner-view.tsx                 # OwnerDashboard: vehículos recientes + inventario
+    ├── owner-view.tsx                 # OwnerDashboard: lo de admin + márgenes + plata comprometida
     ├── admin-view.tsx                 # AdminDashboard: tipo de cambio + cola de trabajo + alertas
     └── advisor-view.tsx               # AdvisorDashboard: recordatorios
 ```
@@ -43,9 +50,16 @@ real si hay "vista como") y renderiza una de las 3 vistas según `role`. Cada
 vista es un Server Component que llama a sus propias funciones de `queries/` y
 reparte los datos a componentes presentacionales. Esta feature **no tiene
 mutaciones propias** — es de solo lectura; el único widget interactivo que
-renderiza (`DollarInputs` en `admin-view.tsx`;
-`NewEventForm`/`EventQuickDrawer` de `agenda` en `advisor-view.tsx`) pertenece
-a otra feature y trae sus propias acciones.
+renderiza (`DollarInputs`, vía `ExchangeRateCard`, en los inicios de admin y
+owner; `NewEventForm`/`EventQuickDrawer` de `agenda` en `advisor-view.tsx`)
+pertenece a otra feature y trae sus propias acciones.
+
+Los inicios de **admin** y **owner** comparten dos componentes —
+`ExchangeRateCard` y `OperationsPanel`— y por lo tanto las mismas tres queries
+(`getAdminDashboardData`, `getAdminOperations`, `getAdminQueueNotifications`).
+Owner suma encima sus dos bloques propios. La composición de datos se repite en
+cada vista a propósito: cada vista sigue siendo dueña de qué pide, que es el
+patrón del resto de la feature.
 
 ## Componentes/hooks principales
 
@@ -78,16 +92,20 @@ status)` unifica tres fuentes en un tipo normalizado (`AdvisorReminder`,
   (`?vehiculo=&vtab=seguimientos`) — no hay mutación de estado nueva para
   follow_ups.
 - **`components/state-distribution.tsx`** — Server Component async con su
-  propia query. Desde el rediseño del inicio de admin lo usa **solo**
-  `owner-view.tsx`.
+  propia query. ⚠ Sin consumidores desde el rediseño de owner (ver "Código
+  muerto tras los rediseños").
 
 ### Inicio de admin
 
 `views/admin-view.tsx` invierte la jerarquía que tenía antes (mapa de puertos
 grande + dólar lateral + inventario por estado): el **tipo de cambio** es el
-elemento principal y arriba, y abajo van tres bloques de operación. `PortsMap`
-y `StateDistribution` salieron de esta vista; ninguno se borró (`PortsMap` se
-reubica aparte y `StateDistribution` sigue vivo en `owner-view`).
+elemento principal y arriba, y abajo van tres bloques de operación. `PortsMap` y
+`StateDistribution` salieron de esta vista; ninguno se borró (`PortsMap` se
+reubica aparte; `StateDistribution` sobrevivió en `owner-view` hasta que ese
+rediseño también lo sacó — ver "Código muerto tras los rediseños").
+
+Los dos bloques que comparte con owner viven en `ExchangeRateCard` y
+`OperationsPanel`, no en línea en la vista.
 
 - **`queries/admin-operations.ts`** — `getAdminOperations()` devuelve una fila
   por vehículo en fase logística (`isBoardPhaseState`, vía
@@ -175,6 +193,93 @@ reubica aparte y `StateDistribution` sigue vivo en `owner-view`).
   `parseMaybeDate` para las columnas `date`) y `reminderBucket` reusado para
   vencido/hoy/próximo de `tax_due_date` y de la ETA.
 
+### Inicio de owner
+
+Owner ve **lo mismo que admin** (`ExchangeRateCard` + `OperationsPanel`, los
+mismos componentes, no una reimplementación) **más dos bloques propios**. Los
+que tenía antes —"Vehículos recientes" e "Inventario por estado"— salieron.
+
+- **`queries/owner-margins.ts`** — `getOwnerMargins()`: los vehículos con venta
+  registrada en el **mes en curso**, con cotizado, costo real, desviación y
+  margen.
+
+  **Los montos salen del RPC `get_vehicle_margin`, no de una fórmula propia**:
+  se reusa `getVehicleMargin()` de `vehiculos/queries/vehicle-margin.ts` tal
+  cual. Derivar los mismos números desde `quotes`/`sales`/`vehicle_expenses`
+  habría costado 3 queries en lote en vez de 1+N, pero con dos precios que no
+  valían la pena: la definición de margen pasaría a vivir en dos lugares (deriva
+  contra `margin-card.tsx`), y **`logistics.margin.read` dejaría de ser un
+  límite real** — ninguna de las RLS de esas tres tablas exige ese permiso, vive
+  únicamente dentro del RPC, que levanta `'Sin permisos'`. El N está acotado por
+  las ventas de un mes, que son pocas por naturaleza.
+
+  Detalle de corrección: **`sales` no tiene unique en `vehicle_id`**, así que un
+  vehículo puede tener dos ventas en el mes. La query dedupe por vehículo con el
+  **mismo desempate del RPC** (`sale_date DESC`, luego `created_at DESC`); sin
+  eso el margen quedaría atribuido a la venta equivocada.
+
+  Límites: `CLOSED_SALES_LIMIT = 40` (red de seguridad, no recorte esperado; el
+  orden hace que sobrevivan las más recientes) y `MARGIN_BATCH_SIZE = 10`
+  (40 vehículos son 4 viajes, no 40 secuenciales ni 40 simultáneos).
+
+  Mapeo de columnas de la tabla, con su fórmula en el encabezado a propósito:
+  **Margen** = `cost_variance_usd` (cotizado − costo real) y **Ganancia** =
+  `margin_usd` (venta − costo real). `margin-card.tsx` los llama "Desviación
+  presupuestaria" y "Margen real" y advierte contra una etiqueta genérica
+  "margen"; acá se usan los nombres de este panel y la fórmula debajo evita la
+  confusión. Los nulos se escriben explícitos ("Sin cotización activa" / "Sin
+  precio de venta") y nunca caen en el `'—'` de `fmtUsd` ni en `$0` — un cero
+  se leería como "no ganamos nada", que es otra afirmación.
+
+- **`queries/owner-committed.ts`** — `getOwnerCommittedMoney()`: suma de
+  `vehicle_expenses.amount_usd` vivos de vehículos **sin fila en `sales`**.
+  `EXPENSE_SCAN_LIMIT = 5000` (PostgREST no hace `GROUP BY`, la suma va en JS).
+
+  ⚠ **Es un proxy** y la UI lo dice, no solo el comentario. Tres razones:
+  (a) "sin fila en `sales`" ≠ "no vendido" — no existe UI que registre ventas
+  (cero `.from('sales')` en el resto de `src/`), así que hoy el número equivale
+  a la totalidad de los gastos vivos; (b) los gastos son costos ya incurridos,
+  no compromisos futuros; (c) no descuenta `vehicle_payments`, y no se pueden
+  sumar sin decidir algo antes — ahí `amount_usd` es **cruda y nullable**, con
+  `amount_bob` como alternativa y **sin columna de TC en la fila**, así que
+  cualquier total en USD de pagos es incompleto por diseño del schema.
+
+  El gate `logistics.read.all` no es cosmético: la RLS de `vehicle_expenses` es
+  **por vehículo**, así que sin ese permiso la suma volvería parcial y
+  silenciosamente baja en vez de vacía.
+
+- **Permisos**: los dos bloques se **omiten enteros** si falta su clave
+  (`logistics.margin.read` / `logistics.read.all`), nunca se renderizan vacíos
+  ni en cero. El chequeo usa `getEffectivePermissions()`, que intersecta el rol
+  real con la perspectiva simulada — es restricción de UI; el candado real sigue
+  siendo la RLS y el gate interno del RPC.
+
+- **`lib/bolivia-month.ts`** — `currentBoliviaMonth()` deriva el rango del mes
+  de `boliviaToday()` y avanza el mes con **aritmética de enteros sobre el
+  string**, no con `Date` (ni con `parseDateOnly`, que usa los componentes
+  locales del _servidor_). Como `sales.sale_date` es una columna `date`, el
+  filtro compara `YYYY-MM-DD` contra `YYYY-MM-DD`: exacto, sin zona en juego.
+
+- **Moneda**: `fmtUsd` de `@/lib/utils` en toda la vista — el canónico del repo,
+  el mismo que usa `margin-card.tsx`. No se creó ningún helper nuevo.
+
+### Código muerto tras los rediseños
+
+Los dos rediseños dejaron cuatro archivos **sin ningún consumidor en la app**.
+No se borraron: la decisión de eliminarlos o reubicarlos es aparte.
+
+| Archivo                               | Lo usaba                    |
+| ------------------------------------- | --------------------------- |
+| `components/recent-vehicles-card.tsx` | `owner-view`                |
+| `components/state-distribution.tsx`   | `admin-view` y `owner-view` |
+| `queries/state-distribution.ts`       | `state-distribution.tsx`    |
+| `queries/owner-dashboard.ts`          | `owner-view`                |
+
+En la misma situación quedó `PortsMap` (`configuracion/components/ports-map.tsx`)
+tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
+`actions/port-actions.ts`, mientras `ports` se sigue leyendo desde `logistica` y
+`vehiculos`.
+
 ## Dependencias
 
 - **`agenda`** (lectura + acciones reusadas tal cual): `advisor-view.tsx` →
@@ -190,30 +295,38 @@ reubica aparte y `StateDistribution` sigue vivo en `owner-view`).
   directamente (no reutiliza queries de `leads`).
 - **`vehiculos`** (solo lectura): `getAdvisorReminders` lee
   `vehicle_follow_ups`/`vehicles` directamente (no reutiliza queries de
-  `vehiculos`).
+  `vehiculos`); `getOwnerMargins` **sí** reutiliza `getVehicleMargin()`
+  (`queries/vehicle-margin.ts`) tal cual, y es hoy su **único llamador vivo**:
+  la tab "Logística" que lo consumía está comentada en `vehiculos/[id]/page.tsx`.
 - **`logistica`** (solo lectura): `getAdminOperations` importa
   `getBoardPhaseStates` (`queries/board-states.ts`) y `computeTransitionBlock`
   (`lib/state-transition.ts`) — la definición de "fase del tablero" y la de
   "qué bloquea una transición" siguen teniendo un solo dueño. Los CTA navegan a
   `/logistica`, `/logistica/embarques?open=` y
   `/logistica/nacionalizacion?open=`.
-- **`configuracion`** (solo lectura): `admin-view.tsx` importa `DollarInputs`,
+- **`configuracion`** (solo lectura): `ExchangeRateCard` importa `DollarInputs`,
   que trae su propia acción (`updateDollarRates`). Se le agregó una prop
-  opcional `scale` (`'panel'` por defecto, `'hero'` para el inicio de admin)
-  que **solo** cambia tipografía y tamaño de controles: los `name` de los
+  opcional `scale` (`'panel'` por defecto, `'hero'` para los inicios de admin y
+  owner) que **solo** cambia tipografía y tamaño de controles: los `name` de los
   inputs, el submit y el contrato con la acción son idénticos en ambas escalas.
 - **`@/features/auth`** — `requireProfile`/`getPerspective` en la página de
-  ruta; `getEffectivePermissions()` en `getAdminOperations` para gatear por
-  `logistics.read.all` (simulación de UI: el candado real es la RLS).
+  ruta; `getEffectivePermissions()` en `getAdminOperations`, `getOwnerMargins` y
+  `getOwnerCommittedMoney` para gatear por `logistics.read.all` y
+  `logistics.margin.read` (simulación de UI: el candado real es la RLS y el gate
+  interno del RPC de margen).
 - **`@/components/ui`** — `Card`, `PageHeader`, `EmptyState`, `StatePill`,
   `SegmentedControl`, `DataTable`/`Column` (`ui/table`).
 
 ## Puntos de extensión
 
 - **Nuevo dato en una perspectiva**: agregar la query a
-  `queries/<perspectiva>-dashboard.ts` (o crear una nueva) y pasarlo a un
-  componente nuevo o existente en `components/` desde
-  `views/<perspectiva>-view.tsx`.
+  `queries/<perspectiva>-*.ts` (o crear una nueva) y pasarlo a un componente
+  nuevo o existente en `components/` desde `views/<perspectiva>-view.tsx`. Si el
+  dato es plata, gatearlo por su clave de permiso y **omitir el bloque** cuando
+  falte, en vez de renderizarlo vacío o en cero.
+- **Un bloque de admin que owner también deba ver** (o al revés): extraerlo a un
+  componente de nombre neutro que reciba todo por props, como se hizo con
+  `ExchangeRateCard` y `OperationsPanel`. No duplicar el JSX entre vistas.
 - **Nuevo origen de recordatorio**: agregar el caso al discriminated union
   `AdvisorReminder` en `queries/advisor-reminders.ts`, la query
   correspondiente (con su propia ventana/tope), y el mapeo de

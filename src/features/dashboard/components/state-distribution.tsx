@@ -1,6 +1,12 @@
 import { getVehicleCountsByState } from '@/features/dashboard/queries/state-distribution'
 
-/** Barras "Inventario por estado" — usada por las perspectivas admin y owner. */
+/**
+ * Barras "Inventario por estado".
+ *
+ * ⚠ **Sin consumidores hoy.** La usaban los inicios de admin y de owner; los
+ * dos rediseños la sacaron. Se conserva sin borrar (ver README, "Código muerto
+ * tras los rediseños").
+ */
 export async function StateDistribution({
   states,
 }: {
