@@ -8,7 +8,6 @@ import {
   CalendarCheck,
   Wallet,
   Settings2,
-  // Truck,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
@@ -32,7 +31,6 @@ import {
   VehicleAuctionSummaryCard,
   CotizacionesTab,
   SeguimientosTab,
-  // LogisticaTab,
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import {
   changeVehicleState,
@@ -48,11 +46,6 @@ import {
   notifyReservationWin,
   setPaymentRefund,
 } from '@/features/vehiculos/actions/actions'
-// import {
-//   addVehicleExpense,
-//   updateVehicleExpense,
-//   deleteVehicleExpense,
-// } from '@/features/vehiculos/actions/logistics-actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
 // import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
@@ -176,35 +169,6 @@ export default async function VehicleDetailPage({
       icon: <MessageSquare size={15} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
-    // {
-    //   key: 'logistica',
-    //   label: 'Logística',
-    //   icon: <Truck size={15} />,
-    //   ...(logistics.pendingReviewCount > 0
-    //     ? { count: logistics.pendingReviewCount }
-    //     : {}),
-    //   content: (
-    //     <LogisticaTab
-    //       vehicleId={vehicle.id}
-    //       hasAccess={logistics.hasAccess}
-    //       history={history}
-    //       allStates={allStates}
-    //       documents={logistics.documents}
-    //       documentTypes={logistics.documentTypes}
-    //       expenses={logistics.expenses}
-    //       expenseCategories={logistics.expenseCategories}
-    //       contactCompanies={logistics.contactCompanies}
-    //       canWriteDocuments={permissions.canWriteDocuments}
-    //       canWriteExpenses={permissions.canWriteExpenses}
-    //       activeShipment={logistics.activeShipment}
-    //       activeCustomsDeclaration={logistics.activeCustomsDeclaration}
-    //       margin={margin}
-    //       onAddExpense={addVehicleExpense.bind(null, id)}
-    //       onUpdateExpense={updateVehicleExpense.bind(null, id)}
-    //       onDeleteExpense={deleteVehicleExpense.bind(null, id)}
-    //     />
-    //   ),
-    // },
   ]
 
   return (

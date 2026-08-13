@@ -19,7 +19,6 @@ import {
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import { ResumenTab } from './resumen-tab'
 import { FotosTab } from './fotos-tab'
-// import { LogisticaResumenTab } from './logistica-tab'
 
 /**
  * Cuerpo del detalle de vehículo (tabs + modales de editar/fotos), sin el

@@ -16,8 +16,6 @@ dashboard/
 │   ├── admin-queue-notifications.ts  # getAdminQueueNotifications: notificaciones operativas sin leer
 │   ├── owner-margins.ts              # getOwnerMargins: cerrados del mes (vía RPC get_vehicle_margin)
 │   ├── owner-committed.ts            # getOwnerCommittedMoney: plata comprometida (proxy)
-│   ├── state-distribution.ts         # ⚠ sin consumidores (ver "Código muerto")
-│   ├── owner-dashboard.ts            # ⚠ sin consumidores (ver "Código muerto")
 │   └── admin-dashboard.ts            # getAdminDashboardData (solo el tipo de cambio)
 ├── lib/
 │   ├── reminder-bucket.ts            # reminderBucket: vencido/hoy/próximo (hora Bolivia)
@@ -33,9 +31,7 @@ dashboard/
 │   ├── admin-notifications-queue.tsx # AdminNotificationsQueue: notificaciones sin leer
 │   ├── admin-alerts-table.tsx        # AdminAlertsTable: objeto/viaje/antigüedad/depende-de
 │   ├── owner-month-margins.tsx       # OwnerMonthMargins: tabla de cerrados del mes
-│   ├── owner-committed-card.tsx      # OwnerCommittedCard: plata comprometida
-│   ├── state-distribution.tsx        # ⚠ sin consumidores (ver "Código muerto")
-│   └── recent-vehicles-card.tsx      # ⚠ sin consumidores (ver "Código muerto")
+│   └── owner-committed-card.tsx      # OwnerCommittedCard: plata comprometida
 └── views/
     ├── owner-view.tsx                 # OwnerDashboard: lo de admin + márgenes + plata comprometida
     ├── admin-view.tsx                 # AdminDashboard: tipo de cambio + cola de trabajo + alertas
@@ -91,18 +87,15 @@ status)` unifica tres fuentes en un tipo normalizado (`AdvisorReminder`,
   existe en `/leads` (`?lead=&ltab=seguimientos`) o `/vehiculos`
   (`?vehiculo=&vtab=seguimientos`) — no hay mutación de estado nueva para
   follow_ups.
-- **`components/state-distribution.tsx`** — Server Component async con su
-  propia query. ⚠ Sin consumidores desde el rediseño de owner (ver "Código
-  muerto tras los rediseños").
 
 ### Inicio de admin
 
 `views/admin-view.tsx` invierte la jerarquía que tenía antes (mapa de puertos
 grande + dólar lateral + inventario por estado): el **tipo de cambio** es el
 elemento principal y arriba, y abajo van tres bloques de operación. `PortsMap` y
-`StateDistribution` salieron de esta vista; ninguno se borró (`PortsMap` se
-reubica aparte; `StateDistribution` sobrevivió en `owner-view` hasta que ese
-rediseño también lo sacó — ver "Código muerto tras los rediseños").
+`StateDistribution` salieron de esta vista; `PortsMap` se reubica aparte,
+`StateDistribution` sobrevivió en `owner-view` hasta que ese rediseño también
+la sacó, y el componente y su query se terminaron borrando.
 
 Los dos bloques que comparte con owner viven en `ExchangeRateCard` y
 `OperationsPanel`, no en línea en la vista.
@@ -265,20 +258,14 @@ que tenía antes —"Vehículos recientes" e "Inventario por estado"— salieron
 
 ### Código muerto tras los rediseños
 
-Los dos rediseños dejaron cuatro archivos **sin ningún consumidor en la app**.
-No se borraron: la decisión de eliminarlos o reubicarlos es aparte.
+`recent-vehicles-card.tsx`, `state-distribution.tsx` (componente + query) y
+`owner-dashboard.ts`, que los rediseños de `admin-view`/`owner-view` habían
+dejado sin consumidor, se borraron.
 
-| Archivo                               | Lo usaba                    |
-| ------------------------------------- | --------------------------- |
-| `components/recent-vehicles-card.tsx` | `owner-view`                |
-| `components/state-distribution.tsx`   | `admin-view` y `owner-view` |
-| `queries/state-distribution.ts`       | `state-distribution.tsx`    |
-| `queries/owner-dashboard.ts`          | `owner-view`                |
-
-En la misma situación quedó `PortsMap` (`configuracion/components/ports-map.tsx`)
+En situación parecida quedó `PortsMap` (`configuracion/components/ports-map.tsx`)
 tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
 `actions/port-actions.ts`, mientras `ports` se sigue leyendo desde `logistica` y
-`vehiculos`.
+`vehiculos`. Se dejó intacto a propósito — se va a reubicar, no a borrar.
 
 ## Dependencias
 
