@@ -4,6 +4,7 @@ import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getDisplayRole } from '@/features/auth/lib/roles'
 import { getLiveMode } from '@/lib/layout/live'
 import { getHelpLinks } from '@/lib/layout/help-links'
+import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
 import { LiveProvider } from '@/features/live/components/live-provider'
 import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
 import { LiveParticles } from '@/features/live/components/live-particles'
@@ -36,6 +37,10 @@ export default async function AppLayout({
 
   const { links: helpLinks, hiddenIds: hiddenLinkIds } = await getHelpLinks()
 
+  // El tipo de cambio es chrome desde que salió del panel de inicio: se ve en
+  // todas las rutas del grupo, así que se lee acá y no en una página.
+  const exchangeRates = await getExchangeRates()
+
   return (
     <LiveProvider initialLive={live}>
       <NotificationsProvider userId={profile.id}>
@@ -58,6 +63,7 @@ export default async function AppLayout({
               live={live}
               helpLinks={helpLinks}
               hiddenLinkIds={hiddenLinkIds}
+              exchangeRates={exchangeRates}
             />
             <main className="flex-1 px-4 py-6 sm:px-6">
               <div className="mx-auto w-full space-y-6">{children}</div>

@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
-import { PageHeader } from '@/components/ui/ui'
 import { AdminDashboard } from '../../../features/dashboard/views/admin-view'
 import { OwnerDashboard } from '../../../features/dashboard/views/owner-view'
 
@@ -22,17 +21,12 @@ export default async function DashboardPage() {
 
   const view = role
 
+  // El saludo salió de acá: ahora vive en el topbar, donde acompaña a todas las
+  // rutas del panel en vez de solo a esta.
   return (
-    <section className="section space-y-8">
-      <PageHeader
-        title={`Hola, ${profile.full_name.split(' ').slice(0, 2).join(' ')} 👋`}
-        subtitle="Bienvenido a tu panel. Aquí tienes un resumen de tu actividad."
-      />
-
-      <div className="card p-6">
-        {view === 'admin' && <AdminDashboard profile={profile} />}
-        {view === 'owner' && <OwnerDashboard profile={profile} />}
-      </div>
+    <section className="section">
+      {view === 'admin' && <AdminDashboard profile={profile} />}
+      {view === 'owner' && <OwnerDashboard profile={profile} />}
     </section>
   )
 }

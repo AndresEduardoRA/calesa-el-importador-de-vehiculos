@@ -1,7 +1,8 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { checkAdminOrOwner, requireRole } from '@/features/auth/lib/auth'
+import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import {
   validateQuoteSetting,
   type QuoteSettingValue,
@@ -40,11 +41,20 @@ export async function updateQuoteSetting(
 
 /**
  * Actualiza sólo el tipo de cambio (dólar oficial y paralelo) — atajo usado por
- * el panel de dólar del dashboard admin (`dollar-inputs.tsx`). Escribe vía el
- * mismo RPC `update_quote_constants` que `updateQuoteSetting`.
+ * el modal de dólar del topbar (`dollar-inputs.tsx`). Escribe vía el mismo RPC
+ * `update_quote_constants` que `updateQuoteSetting`.
+ *
+ * El gate es `checkAdminOrOwner` y no `requireRole` porque la llama un Client
+ * Component: `requireRole` redirige, y un `NEXT_REDIRECT` deja al llamador sin
+ * el `{ error }` que espera para mostrar el toast. El candado real es doble —
+ * acá y en el RPC, que es `SECURITY DEFINER` con su propio chequeo de rol.
  */
 export async function updateDollarRates(formData: FormData) {
-  await requireRole('admin', 'owner')
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
 
   const official = Number(formData.get('quote_official_dollar'))
@@ -63,6 +73,9 @@ export async function updateDollarRates(formData: FormData) {
   if (error) {
     return { error: error.message }
   }
+  // El tipo de cambio lo lee el layout de `(dashboard)` para el topbar, así que
+  // el dato vive en todas las rutas del grupo, no en una página.
+  revalidatePath('/', 'layout')
   return { ok: true }
 }
 

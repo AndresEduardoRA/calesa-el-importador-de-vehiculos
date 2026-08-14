@@ -20,11 +20,24 @@ export function DollarInputs({
   initialBlue,
   exchangeMode = 'both',
   scale = 'panel',
+  hideHeading = false,
+  onSaved,
 }: {
   initialOfficial: number
   initialBlue: number
   exchangeMode?: 'official' | 'blue' | 'both'
   scale?: DollarInputsScale
+  /**
+   * Oculta el encabezado propio, para cuando el contenedor ya lo pone (el modal
+   * del topbar, cuyo header dice lo mismo). Solo presentación.
+   */
+  hideHeading?: boolean
+  /**
+   * Se invoca tras un guardado exitoso. Para el llamador que necesita reaccionar
+   * al cambio (refrescar el server render, cerrar el modal que lo contiene);
+   * sin ella el componente se comporta igual que antes.
+   */
+  onSaved?: () => void
 }) {
   const [official, setOfficial] = useState(String(initialOfficial))
   const [blue, setBlue] = useState(String(initialBlue))
@@ -54,21 +67,24 @@ export function DollarInputs({
     setDone(true)
     toast.success('Tipo de cambio actualizado')
     setTimeout(() => setDone(false), 2500)
+    onSaved?.()
   }
 
   return (
     <div className={hero ? 'space-y-4' : 'space-y-3'}>
-      <div className="flex items-center gap-2">
-        <DollarSign
-          size={hero ? 20 : 15}
-          className="text-(--color-copper) shrink-0"
-        />
-        {hero ? (
-          <h2 className="text-xl font-bold sm:text-2xl">Tipo de cambio</h2>
-        ) : (
-          <h3 className="font-semibold">Tipo de cambio</h3>
-        )}
-      </div>
+      {!hideHeading && (
+        <div className="flex items-center gap-2">
+          <DollarSign
+            size={hero ? 20 : 15}
+            className="text-(--color-copper) shrink-0"
+          />
+          {hero ? (
+            <h2 className="text-xl font-bold sm:text-2xl">Tipo de cambio</h2>
+          ) : (
+            <h3 className="font-semibold">Tipo de cambio</h3>
+          )}
+        </div>
+      )}
       <form
         onSubmit={handleSubmit}
         className={`grid ${cols} ${hero ? 'gap-4' : 'gap-3'}`}

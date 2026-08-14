@@ -1,8 +1,10 @@
 import { Hourglass, Inbox, Lock } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
+import { cn } from '@/lib/utils'
 import { AdminAlertsTable } from './admin-alerts-table'
 import { AdminNotificationsQueue } from './admin-notifications-queue'
 import { AdminVehicleQueue } from './admin-vehicle-queue'
+import { SectionDrawer, SectionDrawerButton } from './section-drawer'
 import type { AdminWorkQueue } from '../lib/admin-work-queue'
 import type { AdminOperationsData } from '../queries/admin-operations'
 
@@ -26,11 +28,21 @@ export function OperationsPanel({
   operations,
   queue,
   notificationsTotal,
+  queueHeight = '',
+  alertsHeight = '',
 }: {
   operations: AdminOperationsData
   queue: AdminWorkQueue
   /** No leídas operativas antes del tope de la consulta. */
   notificationsTotal: number
+  /**
+   * Alto en desktop de los dos bloques de cola y de la tabla de alertas, como
+   * clases (`lg:h-[440px]`). Lo decide la vista porque cada perspectiva reparte
+   * su pantalla distinto: admin fija el alto en el contenedor con `grid-rows` y
+   * no pasa nada, owner —que tiene dos bloques más— los da uno por uno.
+   */
+  queueHeight?: string
+  alertsHeight?: string
 }) {
   if (!operations.hasLogisticsAccess) {
     return (
@@ -46,8 +58,64 @@ export function OperationsPanel({
 
   return (
     <>
-      <div className="lg:col-span-2">
+      <div className={cn('lg:col-span-2', queueHeight)}>
         <AdminVehicleQueue
+          fill
+          title="Cola de trabajo"
+          rows={queue.cola}
+          bucket="cola"
+          notifCountByVehicle={queue.notifCountByVehicle}
+          emptyIcon={<Inbox size={32} />}
+          emptyTitle="Nada pendiente de tu lado"
+          emptyDescription="No hay vehículos con documentos por revisar ni alertas sin leer."
+          headerAction={
+            <SectionDrawerButton id="cola" label="Ver la cola de trabajo" />
+          }
+        >
+          <AdminNotificationsQueue
+            notifications={queue.notifications}
+            total={notificationsTotal}
+          />
+        </AdminVehicleQueue>
+      </div>
+
+      <div className={queueHeight}>
+        <AdminVehicleQueue
+          fill
+          title="Esperando a un tercero"
+          rows={queue.tercero}
+          bucket="tercero"
+          notifCountByVehicle={queue.notifCountByVehicle}
+          emptyIcon={<Hourglass size={32} />}
+          emptyTitle="Nadie esperando"
+          emptyDescription="Ningún vehículo bloqueado por un documento que falta."
+          headerAction={
+            <SectionDrawerButton
+              id="tercero"
+              label="Ver lo que espera a un tercero"
+            />
+          }
+        />
+      </div>
+
+      <div className={cn('lg:col-span-3', alertsHeight)}>
+        <AdminAlertsTable
+          fill
+          rows={queue.alerts}
+          truncated={operations.truncated}
+          scanTruncated={operations.scanTruncated}
+          headerAction={
+            <SectionDrawerButton id="alertas" label="Ver todas las alertas" />
+          }
+        />
+      </div>
+
+      {/* Los drawers van fuera de la grilla: no son items del panel, se montan
+          sobre él. El contenido es el mismo componente de la sección sin recorte
+          de alto — el detalle es verla entera, no otra vista. */}
+      <SectionDrawer id="cola" title="Cola de trabajo" href="/logistica">
+        <AdminVehicleQueue
+          hideTitle
           title="Cola de trabajo"
           rows={queue.cola}
           bucket="cola"
@@ -61,10 +129,16 @@ export function OperationsPanel({
             total={notificationsTotal}
           />
         </AdminVehicleQueue>
-      </div>
+      </SectionDrawer>
 
-      <div>
+      <SectionDrawer
+        id="tercero"
+        title="Esperando a un tercero"
+        href="/logistica"
+        size="lg"
+      >
         <AdminVehicleQueue
+          hideTitle
           title="Esperando a un tercero"
           rows={queue.tercero}
           bucket="tercero"
@@ -73,15 +147,16 @@ export function OperationsPanel({
           emptyTitle="Nadie esperando"
           emptyDescription="Ningún vehículo bloqueado por un documento que falta."
         />
-      </div>
+      </SectionDrawer>
 
-      <div className="lg:col-span-3">
+      <SectionDrawer id="alertas" title="Alertas" href="/logistica">
         <AdminAlertsTable
+          hideTitle
           rows={queue.alerts}
           truncated={operations.truncated}
           scanTruncated={operations.scanTruncated}
         />
-      </div>
+      </SectionDrawer>
     </>
   )
 }

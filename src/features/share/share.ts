@@ -113,7 +113,7 @@ export function buildVehicleText(
             .replace(/\s*\(UTC[+-]\d+(?::\d+)?\)/gi, '')
             .replace(/\s*\(Bolivia\)/gi, '')
             .replace(/\s*Bolivia\s*\(UTC[+-]\d+(?::\d+)?\)/gi, '')
-            .replace(/\s*$/, '')  } (hora Bolivia)`
+            .replace(/\s*$/, '')} (hora Bolivia)`
         : auctionLine
 
     lines.push(cleanAuctionLine)

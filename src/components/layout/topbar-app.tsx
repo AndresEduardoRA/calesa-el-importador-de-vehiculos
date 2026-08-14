@@ -23,10 +23,12 @@ import {
 } from '@/lib/layout/sidebar-collapsed'
 import { LiveToggle } from '@/features/live/components/live-toggle'
 import { HelpDrawer } from '@/components/layout/help-drawer'
+import { ExchangeRateWidget } from '@/components/layout/exchange-rate-widget'
 import { useTheme } from '@/components/layout/theme-provider'
 import { cn, roleLabelOf } from '@/lib/utils'
 import type { HelpLink } from '@/types/database'
 import type { LayoutShellProps } from '@/components/layout/types'
+import type { ExchangeRates } from '@/features/configuracion/queries/exchange-rates'
 import Image from 'next/image'
 
 /** Fila de acción del menú de perfil: ícono + label + estado a la derecha. */
@@ -42,9 +44,11 @@ export function TopbarApp({
   live,
   helpLinks,
   hiddenLinkIds,
+  exchangeRates,
 }: LayoutShellProps & {
   helpLinks: HelpLink[]
   hiddenLinkIds: string[]
+  exchangeRates: ExchangeRates | null
 }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -59,6 +63,12 @@ export function TopbarApp({
   const sidebarCollapsed = useSidebarCollapsed()
   const { dark, toggle: toggleTheme } = useTheme()
 
+  // Quién puede *editar* el tipo de cambio desde el topbar. Gating de UI: el
+  // candado real está en `updateDollarRates` y en el RPC. Se mira la
+  // perspectiva activa (no el rol real) para que simular "asesor" muestre lo
+  // que ve un asesor, que es de lo que sirve la simulación.
+  const canEditRates = perspective === 'admin' || perspective === 'owner'
+
   // Cierra el menú móvil al navegar, ajustando el estado durante el render
   // (evita el set-state dentro de un efecto para un cambio derivado de props).
   const [prevPathname, setPrevPathname] = useState(pathname)
@@ -71,34 +81,45 @@ export function TopbarApp({
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
-        <button
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:hidden"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Menú"
-        >
-          <Menu size={18} />
-        </button>
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <button
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:hidden"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Menú"
+          >
+            <Menu size={18} />
+          </button>
 
-        <button
-          type="button"
-          onClick={toggleSidebarCollapsed}
-          aria-pressed={sidebarCollapsed}
-          aria-label={
-            sidebarCollapsed
-              ? 'Expandir menú lateral'
-              : 'Comprimir menú lateral'
-          }
-          className="hidden h-9 w-9 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:flex"
-        >
-          {sidebarCollapsed ? (
-            <PanelLeftOpen size={18} />
-          ) : (
-            <PanelLeftClose size={18} />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            aria-pressed={sidebarCollapsed}
+            aria-label={
+              sidebarCollapsed
+                ? 'Expandir menú lateral'
+                : 'Comprimir menú lateral'
+            }
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:flex"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen size={18} />
+            ) : (
+              <PanelLeftClose size={18} />
+            )}
+          </button>
 
-        <div className="flex items-center gap-2">
+          {/* El saludo y el tipo de cambio vivían en el `PageHeader` de
+              `/dashboard`. Acá son globales al grupo de rutas: el tipo de cambio
+              se consulta desde cualquier pantalla, no solo desde el inicio. */}
+          <p className="hidden truncate text-sm font-medium md:block">
+            Hola, {profile.full_name.split(' ').slice(0, 2).join(' ')} 👋
+          </p>
+
+          <ExchangeRateWidget rates={exchangeRates} canEdit={canEditRates} />
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
           <NotificationsBell />
 
           <div className="relative" ref={menuRef}>

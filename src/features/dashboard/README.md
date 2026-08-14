@@ -23,8 +23,7 @@ dashboard/
 │   ├── admin-operations.ts           # getAdminOperations: vehículos en fase logística con señales
 │   ├── admin-queue-notifications.ts  # getAdminQueueNotifications: notificaciones operativas sin leer
 │   ├── owner-margins.ts              # getOwnerMargins: cerrados del mes (vía RPC get_vehicle_margin)
-│   ├── owner-committed.ts            # getOwnerCommittedMoney: plata comprometida (proxy)
-│   └── admin-dashboard.ts            # getAdminDashboardData (solo el tipo de cambio)
+│   └── owner-committed.ts            # getOwnerCommittedMoney: plata comprometida (proxy) + desglose
 ├── lib/
 │   ├── reminder-bucket.ts            # reminderBucket: vencido/hoy/próximo (hora Bolivia)
 │   ├── bolivia-month.ts              # currentBoliviaMonth + monthLabel: mes en curso en La Paz
@@ -32,17 +31,21 @@ dashboard/
 │   └── admin-alert-display.ts        # etiquetas de señal + hrefs de los CTA (puro)
 ├── components/
 │   ├── advisor-reminders.tsx         # AdvisorReminders: feed de recordatorios (asesor)
-│   ├── exchange-rate-card.tsx        # ExchangeRateCard: dólar en hero (admin + owner)
 │   ├── operations-panel.tsx          # OperationsPanel: cola + tercero + alertas (admin + owner)
 │   ├── admin-vehicle-queue.tsx       # AdminVehicleQueue: un bloque accionable (se usa 2 veces)
 │   ├── admin-vehicle-card.tsx        # AdminVehicleCard: tarjeta de vehículo con señales + CTA
 │   ├── admin-notifications-queue.tsx # AdminNotificationsQueue: notificaciones sin leer
 │   ├── admin-alerts-table.tsx        # AdminAlertsTable: objeto/viaje/antigüedad/depende-de
 │   ├── owner-month-margins.tsx       # OwnerMonthMargins: tabla de cerrados del mes
-│   └── owner-committed-card.tsx      # OwnerCommittedCard: plata comprometida
+│   ├── owner-margin-columns.tsx      # MARGIN_COLUMNS + tone: columnas compartidas sección/drawer
+│   ├── owner-margins-summary.tsx     # OwnerMarginsSummary: total del mes + advertencias
+│   ├── owner-margins-detail.tsx      # OwnerMarginsDetail: la tabla con buscador y paginador
+│   ├── owner-committed-card.tsx      # OwnerCommittedCard: plata comprometida
+│   ├── owner-committed-detail.tsx    # OwnerCommittedDetail: desglose por vehículo
+│   └── section-drawer/               # SectionDrawer + SectionDrawerButton: detalle por sección
 └── views/
     ├── owner-view.tsx                 # OwnerDashboard: lo de admin + márgenes + plata comprometida
-    ├── admin-view.tsx                 # AdminDashboard: tipo de cambio + cola de trabajo + alertas
+    ├── admin-view.tsx                 # AdminDashboard: cola de trabajo + tercero + alertas
     └── advisor-view.tsx               # AdvisorDashboard: recordatorios
 ```
 
@@ -54,16 +57,55 @@ real si hay "vista como") y renderiza una de las 3 vistas según `role`. Cada
 vista es un Server Component que llama a sus propias funciones de `queries/` y
 reparte los datos a componentes presentacionales. Esta feature **no tiene
 mutaciones propias** — es de solo lectura; el único widget interactivo que
-renderiza (`DollarInputs`, vía `ExchangeRateCard`, en los inicios de admin y
-owner; `NewEventForm`/`EventQuickDrawer` de `agenda` en `advisor-view.tsx`)
+renderiza (`NewEventForm`/`EventQuickDrawer` de `agenda` en `advisor-view.tsx`)
 pertenece a otra feature y trae sus propias acciones.
 
-Los inicios de **admin** y **owner** comparten dos componentes —
-`ExchangeRateCard` y `OperationsPanel`— y por lo tanto las mismas tres queries
-(`getAdminDashboardData`, `getAdminOperations`, `getAdminQueueNotifications`).
+⚠ **El tipo de cambio ya no vive acá.** Era `ExchangeRateCard` (un `Card` a
+ancho completo con `DollarInputs` en escala `hero`) y su query
+`getAdminDashboardData`; ambos se borraron. Ahora es `ExchangeRateWidget` en el
+topbar (`src/components/layout/`), alimentado por `getExchangeRates()` de
+`configuracion` desde `app/(dashboard)/layout.tsx`: es un dato que se consulta
+desde cualquier pantalla, y como tarjeta de una sola página obligaba a entrar al
+panel para verlo. El formulario es el mismo `DollarInputs` de `configuracion`,
+ahora dentro de un `Modal`; lo que cambió es dónde está el disparador, no el
+guardado.
+
+Los inicios de **admin** y **owner** comparten `OperationsPanel` y por lo tanto
+las mismas dos queries (`getAdminOperations`, `getAdminQueueNotifications`).
 Owner suma encima sus dos bloques propios. La composición de datos se repite en
 cada vista a propósito: cada vista sigue siendo dueña de qué pide, que es el
 patrón del resto de la feature.
+
+## Alto fijo y drawer por sección
+
+Las secciones del panel tienen **alto fijo en desktop y scroll interno**, para
+que el panel se lea de un vistazo en vez de scrollear la página. El alto no lo
+decide el componente: la sección recibe `fill` (que la vuelve una columna flex
+de alto completo con el cuerpo scrolleable) y el alto concreto llega del wrapper
+de grilla. Admin lo reparte con `grid-rows` sobre un contenedor de
+`calc(100dvh-10rem)` — 10rem = topbar + padding del main + padding del card— y
+entra entero en el viewport; owner fija el alto bloque por bloque
+(`queueHeight`/`alertsHeight` en `OperationsPanel`) porque con cinco secciones
+repartir una sola pantalla dejaría cada tabla en cuatro filas. **Todo con
+prefijo `lg:`**: apilado en móvil, un alto fijo solo escondería contenido.
+
+Cada sección lleva un `SectionDrawerButton` en su header que abre un
+`SectionDrawer` (el `Drawer` compartido, `side="left"`, con el id de sección en
+el param `panel` de la URL). El botón va en el header y no envuelve al bloque:
+las tarjetas y tablas ya están llenas de links propios. El contenido del drawer
+es un Server Component que la vista le pasa como `children` — para cola, tercero
+y alertas es **el mismo componente de la sección** sin recorte de alto
+(`hideTitle`, porque el header del drawer ya dice el nombre), no una segunda
+implementación.
+
+Las tres secciones de operación tienen página propia (`/logistica`) y por eso el
+drawer lleva el pie "Ver más detalles". Los dos bloques de plata del dueño **no
+tienen página** —no existe un listado de ventas ni de gastos en la app—, así que
+su drawer no lleva pie y muestra el detalle ampliado adentro, con `ListSearch` +
+`SimplePagination` filtrando **en memoria** sobre lo que ya llegó por props. Las
+columnas de márgenes viven en `owner-margin-columns.tsx` y el total en
+`owner-margins-summary.tsx` justamente para que la sección y el drawer no puedan
+desincronizarse.
 
 ## Componentes/hooks principales
 
@@ -105,8 +147,9 @@ elemento principal y arriba, y abajo van tres bloques de operación. `PortsMap` 
 `StateDistribution` sobrevivió en `owner-view` hasta que ese rediseño también
 la sacó, y el componente y su query se terminaron borrando.
 
-Los dos bloques que comparte con owner viven en `ExchangeRateCard` y
-`OperationsPanel`, no en línea en la vista.
+Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
+(El tipo de cambio, que era el hero de esta vista, se mudó al topbar — ver
+"Flujo de datos".)
 
 - **`queries/admin-operations.ts`** — `getAdminOperations()` devuelve una fila
   por vehículo en fase logística (`isBoardPhaseState`, vía
@@ -196,9 +239,9 @@ Los dos bloques que comparte con owner viven en `ExchangeRateCard` y
 
 ### Inicio de owner
 
-Owner ve **lo mismo que admin** (`ExchangeRateCard` + `OperationsPanel`, los
-mismos componentes, no una reimplementación) **más dos bloques propios**. Los
-que tenía antes —"Vehículos recientes" e "Inventario por estado"— salieron.
+Owner ve **lo mismo que admin** (`OperationsPanel`, el mismo componente, no una
+reimplementación) **más dos bloques propios**. Los que tenía antes —"Vehículos
+recientes" e "Inventario por estado"— salieron.
 
 - **`queries/owner-margins.ts`** — `getOwnerMargins()`: los vehículos con venta
   registrada en el **mes en curso**, con cotizado, costo real, desviación y
@@ -299,11 +342,10 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
   "qué bloquea una transición" siguen teniendo un solo dueño. Los CTA navegan a
   `/logistica`, `/logistica/embarques?open=` y
   `/logistica/nacionalizacion?open=`.
-- **`configuracion`** (solo lectura): `ExchangeRateCard` importa `DollarInputs`,
-  que trae su propia acción (`updateDollarRates`). Se le agregó una prop
-  opcional `scale` (`'panel'` por defecto, `'hero'` para los inicios de admin y
-  owner) que **solo** cambia tipografía y tamaño de controles: los `name` de los
-  inputs, el submit y el contrato con la acción son idénticos en ambas escalas.
+- **`configuracion`**: ya no es dependencia de esta feature. `DollarInputs` y su
+  acción (`updateDollarRates`) los consume ahora el topbar, no el panel. La prop
+  `scale` que se le había agregado para el hero del dashboard quedó sin uso en
+  `'hero'`; el modal del topbar usa la escala `'panel'` de siempre.
 - **`@/features/auth`** — `requireProfile`/`getPerspective` en la página de
   ruta; `getEffectivePermissions()` en `getAdminOperations`, `getOwnerMargins` y
   `getOwnerCommittedMoney` para gatear por `logistics.read.all` y
@@ -321,7 +363,12 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
   falte, en vez de renderizarlo vacío o en cero.
 - **Un bloque de admin que owner también deba ver** (o al revés): extraerlo a un
   componente de nombre neutro que reciba todo por props, como se hizo con
-  `ExchangeRateCard` y `OperationsPanel`. No duplicar el JSX entre vistas.
+  `OperationsPanel`. No duplicar el JSX entre vistas.
+- **Una sección nueva en el panel**: darle `fill` + `headerAction` como las
+  demás, el alto desde el wrapper de grilla de la vista, y un `SectionDrawer`
+  montado fuera de la grilla. Si la sección tiene página propia, el drawer lleva
+  `href`; si no, muestra el detalle adentro. Ojo con la altura de owner: cada
+  bloque nuevo suma scroll de página.
 - **Nuevo origen de recordatorio**: agregar el caso al discriminated union
   `AdvisorReminder` en `queries/advisor-reminders.ts`, la query
   correspondiente (con su propia ventana/tope), y el mapeo de

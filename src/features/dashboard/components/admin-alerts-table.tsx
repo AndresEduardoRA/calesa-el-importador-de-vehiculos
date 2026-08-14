@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowUpRight, Truck } from 'lucide-react'
 import { EmptyState, StatePill } from '@/components/ui/ui'
 import { DataTable, type Column } from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 import {
   blockedSummary,
   customsHref,
@@ -32,10 +33,19 @@ export function AdminAlertsTable({
   rows,
   truncated,
   scanTruncated,
+  fill = false,
+  hideTitle = false,
+  headerAction,
 }: {
   rows: AdminAlertRow[]
   truncated: boolean
   scanTruncated: boolean
+  /** Ver `AdminVehicleQueue`: alto del contenedor + scroll propio en desktop. */
+  fill?: boolean
+  /** Omitir el `<h2>` cuando el contenedor ya lo dice (el header del drawer). */
+  hideTitle?: boolean
+  /** El disparador del drawer de detalle, a la derecha del título. */
+  headerAction?: React.ReactNode
 }) {
   const columns: Column<AdminAlertRow>[] = [
     {
@@ -140,38 +150,51 @@ export function AdminAlertsTable({
   ]
 
   return (
-    <section className="space-y-3">
-      <h2 className="font-semibold">Alertas</h2>
-
-      {rows.length === 0 ? (
-        <EmptyState
-          icon={<Truck size={32} />}
-          title="Sin alertas de operación"
-          description="Ningún vehículo trabado, con ETA cerca ni tributos por vencer."
-        />
-      ) : (
-        <>
-          <DataTable
-            columns={columns}
-            rows={rows}
-            rowKey={(row) => row.vehicleId}
-          />
-          {truncated && (
-            <p className="text-center text-xs text-(--color-ink-faint)">
-              Mostrando las {rows.length} alertas más severas.
-            </p>
-          )}
-          {scanTruncated && (
-            <p className="text-center text-xs text-(--color-ink-faint)">
-              Hay más vehículos en fase logística de los que se revisaron acá —{' '}
-              <Link href="/logistica" className="underline">
-                ver el tablero completo
-              </Link>
-              .
-            </p>
-          )}
-        </>
+    <section className={cn('flex flex-col gap-3', fill && 'lg:h-full')}>
+      {(!hideTitle || headerAction) && (
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          {!hideTitle && <h2 className="font-semibold">Alertas</h2>}
+          {headerAction}
+        </div>
       )}
+
+      <div
+        className={cn(
+          'space-y-3',
+          fill && 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto',
+        )}
+      >
+        {rows.length === 0 ? (
+          <EmptyState
+            icon={<Truck size={32} />}
+            title="Sin alertas de operación"
+            description="Ningún vehículo trabado, con ETA cerca ni tributos por vencer."
+          />
+        ) : (
+          <>
+            <DataTable
+              columns={columns}
+              rows={rows}
+              rowKey={(row) => row.vehicleId}
+            />
+            {truncated && (
+              <p className="text-center text-xs text-(--color-ink-faint)">
+                Mostrando las {rows.length} alertas más severas.
+              </p>
+            )}
+            {scanTruncated && (
+              <p className="text-center text-xs text-(--color-ink-faint)">
+                Hay más vehículos en fase logística de los que se revisaron acá
+                —{' '}
+                <Link href="/logistica" className="underline">
+                  ver el tablero completo
+                </Link>
+                .
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </section>
   )
 }

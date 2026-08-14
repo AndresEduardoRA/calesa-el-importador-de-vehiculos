@@ -35,6 +35,7 @@ configuracion/
 │   └── roles-ui.ts                 # moduleLabel + roleKeyFromName
 ├── queries/
 │   ├── configuracion-panel.ts      # getConfiguracionPanelData (server-only, 4 queries en paralelo)
+│   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   └── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
@@ -111,7 +112,17 @@ con `router.refresh()`.
 - **`subs/dollar-inputs.tsx` (`DollarInputs`)** — atajo fuera del modal para
   editar rápido el tipo de cambio; llama a `updateDollarRates`
   (`actions/settings-actions.ts`), que escribe vía el mismo RPC
-  `update_quote_constants` que `updateQuoteSetting`.
+  `update_quote_constants` que `updateQuoteSetting`. Su otro consumidor es el
+  **topbar** (`components/layout/exchange-rate-widget.tsx`), que lo monta dentro
+  de un `Modal`: de ahí las props opcionales `hideHeading` (el modal ya pone el
+  título) y `onSaved` (cerrar el modal y `router.refresh()`). Las dos son solo
+  presentación/notificación; el submit y el contrato con la acción no cambian.
+
+- **`queries/exchange-rates.ts` (`getExchangeRates`)** — el tipo de cambio para
+  el topbar de `(dashboard)`, que lo muestra en todas las rutas del grupo. Vive
+  acá porque esta feature es la dueña del dato (acá está la única escritura), y
+  está envuelta en `cache()` porque la llama el layout en cada request. Reemplazó
+  a `getAdminDashboardData()` del dashboard, que hacía este mismo `select`.
 
 ## Roles y permisos: qué enforza la base y qué anticipa la UI
 
@@ -150,7 +161,10 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
 ## Dependencias
 
 - Consumida por **`dashboard`** (`dashboard/views/admin-view.tsx`): importa
-  `PortsMap`, `DollarInputs`, `ConfiguracionModal`, `ConfiguracionPanel`.
+  `PortsMap`, `ConfiguracionModal`, `ConfiguracionPanel`.
+- Consumida por el **chrome** (`app/(dashboard)/layout.tsx` +
+  `components/layout/exchange-rate-widget.tsx`): `getExchangeRates` y
+  `DollarInputs`. Es el único consumidor de esta feature que no es una página.
 - Consumida por **`cotizaciones`**, que importa `updateQuoteSetting`,
   `tax-actions`, `transport-actions`, `lib/quote-settings` y `types.ts` para
   editar los defaults y las tablas de ayuda desde el wizard.
@@ -160,9 +174,11 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   página de roles y en `ConfiguracionPanel` (el enlace a la pantalla).
 - **`@/features/auth/lib/roles`** — `getRoleContext()` en `queries/roles.ts`,
   de donde sale la dominancia.
-- **`@/features/auth/lib/auth`** — `requireRole` en `port-actions.ts` y
-  `updateDollarRates`; `checkAdminOrOwner` (variante que devuelve `{error}` en
-  vez de redirigir) en el resto de actions llamadas desde el cotizador.
+- **`@/features/auth/lib/auth`** — `requireRole` en `port-actions.ts`;
+  `checkAdminOrOwner` (variante que devuelve `{error}` en vez de redirigir) en
+  las actions llamadas desde el cliente, `updateDollarRates` incluida — usaba
+  `requireRole`, y su `redirect` dejaba al llamador sin el `{ error }` que
+  espera para el toast.
 
 ## Puntos de extensión
 
