@@ -68,6 +68,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['admin', 'owner'],
       },
       {
+        href: '/usuarios',
+        label: 'Usuarios',
+        icon: UserCog,
+        roles: ['admin', 'owner'],
+      },
+      {
         href: '/agenda',
         label: 'Agenda',
         icon: CalendarDays,
@@ -78,12 +84,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         label: 'Actividad',
         icon: History,
         roles: ['owner', 'admin'],
-      },
-      {
-        href: '/usuarios',
-        label: 'Usuarios',
-        icon: UserCog,
-        roles: ['admin', 'owner'],
       },
       {
         href: '/configuracion',

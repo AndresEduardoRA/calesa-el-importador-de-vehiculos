@@ -1,7 +1,7 @@
 'use client'
 
 import { useTransition } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -9,6 +9,15 @@ import {
   type PerspectiveOption,
 } from '@/lib/layout/perspective-shared'
 import { setPerspective } from '@/lib/layout/perspective-actions'
+
+/**
+ * Ruta de inicio de una perspectiva. El asesor no tiene panel: `/dashboard`
+ * lo rebota a `/leads` (ver `app/(dashboard)/dashboard/page.tsx`). La caída
+ * es al lado menos privilegiado, igual que en `visibleNav()`.
+ */
+function homeFor(roleKey: string): string {
+  return roleKey === 'admin' || roleKey === 'owner' ? '/dashboard' : '/leads'
+}
 
 /**
  * Cicla entre las perspectivas disponibles. Antes eran los roles del retículo
@@ -36,6 +45,7 @@ export function PerspectiveSwitcher({
   onBlur?: (event: React.FocusEvent<HTMLElement>) => void
 }) {
   const router = useRouter()
+  const pathname = usePathname()
   const [pending, startTransition] = useTransition()
 
   // Advisor (o cualquier rol con una sola perspectiva) no ve el switcher.
@@ -53,8 +63,22 @@ export function PerspectiveSwitcher({
     if (!next) {
       return
     }
+    // Si estoy parado en el inicio de la perspectiva actual, la nueva me lleva
+    // al suyo: /dashboard → /leads al pasar a asesor, y /leads → /dashboard al
+    // volver. En cualquier otra ruta no se navega —cambiar de perspectiva no
+    // debería sacarme de lo que estoy mirando—, solo se refresca.
+    const dest =
+      pathname === homeFor(current) && homeFor(next.key) !== pathname
+        ? homeFor(next.key)
+        : null
+
     startTransition(async () => {
       await setPerspective(next.key)
+      if (dest) {
+        router.push(dest)
+      }
+      // Aun navegando: la cookie cambió y el resto del chrome (nav, campanita)
+      // se renderiza con la perspectiva vieja hasta que se revalide.
       router.refresh()
     })
   }
