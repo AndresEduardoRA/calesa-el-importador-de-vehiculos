@@ -102,9 +102,18 @@ export function blockedSummary(row: AdminAlertRow): string | null {
 /**
  * Destino principal de un vehículo: su página de detalle, donde el
  * `StateChanger` de la cabecera ya muestra los motivos de bloqueo.
+ *
+ * Abre directamente la tab Logística (`?vtab=`): todo lo que enlaza acá nace
+ * del circuito operativo —cola de trabajo, alertas, márgenes, notificaciones de
+ * vehículo—, y aterrizar en Cotizaciones obligaba a un clic extra en cada caso.
+ *
+ * Es seguro dar por hecho que esa tab existe: `dashboard/page.tsx` manda a
+ * `/leads` cualquier perspectiva que no sea admin/owner, que es exactamente la
+ * condición con la que el detalle la renderiza. Importa porque `DetailTabs`
+ * cae a la primera tab —no a su `defaultKey`— si el `?vtab=` no matchea.
  */
 export function vehicleHref(vehicleId: string): string {
-  return `/vehiculos/${vehicleId}`
+  return `/vehiculos/${vehicleId}?vtab=logistica`
 }
 
 /** El tablero de operaciones filtrado a este vehículo (`FilterBar` busca por lote). */

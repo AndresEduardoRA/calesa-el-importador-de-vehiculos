@@ -1,13 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  FileText,
-  Images,
-  Info,
-  MessageSquare,
-  // Truck
-} from 'lucide-react'
+import { FileText, Images, Info, MessageSquare, Truck } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
@@ -19,6 +13,7 @@ import {
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import { ResumenTab } from './resumen-tab'
 import { FotosTab } from './fotos-tab'
+import { LogisticaResumenTab } from './logistica-tab'
 
 /**
  * Cuerpo del detalle de vehículo (tabs + modales de editar/fotos), sin el
@@ -52,6 +47,12 @@ export function VehicleQuickDrawerBody({
 }) {
   const [editOpen, setEditOpen] = useState(false)
   const [imagesOpen, setImagesOpen] = useState(false)
+
+  // `currentUserRole` ya llega de `getPerspective()` (vehiculos/page.tsx), así
+  // que el tab desaparece cuando un dueño simula asesor. El cotizador monta
+  // este cuerpo sin el prop, y ahí tampoco se muestra — que es lo correcto.
+  const isAdminOrOwner =
+    currentUserRole === 'admin' || currentUserRole === 'owner'
 
   const tabs: DetailTabItem[] = [
     {
@@ -92,13 +93,17 @@ export function VehicleQuickDrawerBody({
       icon: <MessageSquare size={14} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
-    // {
-    //   key: 'logistica',
-    //   label: 'Logística',
-    //   showLabel: false,
-    //   icon: <Truck size={14} />,
-    //   content: <LogisticaResumenTab vehicleId={vehicle.id} />,
-    // },
+    ...(isAdminOrOwner
+      ? [
+          {
+            key: 'logistica',
+            label: 'Logística',
+            showLabel: false,
+            icon: <Truck size={14} />,
+            content: <LogisticaResumenTab vehicleId={vehicle.id} />,
+          },
+        ]
+      : []),
     {
       key: 'fotos',
       label: 'Fotos',

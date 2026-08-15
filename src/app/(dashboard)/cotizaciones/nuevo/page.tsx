@@ -1,4 +1,5 @@
 import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
@@ -21,6 +22,11 @@ export default async function NuevoPage({
   searchParams: Promise<Record<string, string | undefined>>
 }) {
   const profile = await requireProfile()
+  // Los controles de admin de esta página (⚙ de valores por defecto, gestor de
+  // catálogo China) salen de la perspectiva activa, no del rol real: un dueño
+  // simulando asesor tiene que ver lo que ve un asesor. Es fidelidad de
+  // simulación, no seguridad — RLS sigue evaluando el rol real.
+  const { role } = await getPerspective()
   const sp = await searchParams
 
   const { settings, vehicles, categories } = await getNewQuoteData()
@@ -66,12 +72,10 @@ export default async function NuevoPage({
           usaPrefill={prefill}
           categories={categories}
           chinaPrefill={chinaPrefill}
-          canManageCatalog={
-            profile.role === 'admin' || profile.role === 'owner'
-          }
+          canManageCatalog={role === 'admin' || role === 'owner'}
           initialSource={initialSource}
           currentUserId={profile.id}
-          currentUserRole={profile.role}
+          currentUserRole={role}
           initialExchangeMode={initialExchangeMode}
           initialShowBob={initialShowBob}
         />

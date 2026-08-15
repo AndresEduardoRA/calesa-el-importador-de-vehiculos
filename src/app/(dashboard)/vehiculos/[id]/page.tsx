@@ -8,6 +8,7 @@ import {
   CalendarCheck,
   Wallet,
   Settings2,
+  Truck,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
@@ -31,6 +32,7 @@ import {
   VehicleAuctionSummaryCard,
   CotizacionesTab,
   SeguimientosTab,
+  LogisticaTab,
 } from '@/features/vehiculos/components/vehicle-detail-sections'
 import {
   changeVehicleState,
@@ -46,9 +48,14 @@ import {
   notifyReservationWin,
   setPaymentRefund,
 } from '@/features/vehiculos/actions/actions'
+import {
+  addVehicleExpense,
+  updateVehicleExpense,
+  deleteVehicleExpense,
+} from '@/features/vehiculos/actions/logistics-actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
-// import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
+import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 
 export const dynamic = 'force-dynamic'
@@ -71,12 +78,12 @@ export default async function VehicleDetailPage({
 
   const {
     vehicle,
-    // allStates,
+    allStates,
     currentState,
     targets,
     leads,
     payments,
-    // history,
+    history,
     interests,
     reservations,
     estimate,
@@ -87,17 +94,14 @@ export default async function VehicleDetailPage({
   // getLogisticsPermissions() ya intersecta el rol real con la perspectiva
   // simulada de arriba (permisos_efectivos = permisos(rol_real) ∩
   // permisos(perspectiva)) — no hace falta repetir esa lógica acá.
-  const [
-    logistics,
-    // permissions
-  ] = await Promise.all([
+  const [logistics, permissions] = await Promise.all([
     getVehicleLogisticsData(id),
     getLogisticsPermissions(),
   ])
   // Depende de permissions.canReadMargin, así que no puede ir en el mismo
   // Promise.all — getVehicleMargin ya corta antes de llamar al RPC cuando es
   // falso, así que esto no le agrega una llamada de red a un asesor.
-  // const margin = await getVehicleMargin(id, permissions.canReadMargin)
+  const margin = await getVehicleMargin(id, permissions.canReadMargin)
 
   const blockedReasons: Record<string, string> = {}
   for (const t of targets) {
@@ -169,6 +173,43 @@ export default async function VehicleDetailPage({
       icon: <MessageSquare size={15} />,
       content: <SeguimientosTab vehicleId={vehicle.id} />,
     },
+    // El tab entero desaparece bajo perspectiva de asesor: `isAdminOrOwner`
+    // sale de getPerspective(), así que un dueño simulando asesor tampoco lo
+    // ve. Los permisos de escritura *dentro* del tab son otra capa
+    // (`getLogisticsPermissions`, ya intersectada con la perspectiva).
+    ...(isAdminOrOwner
+      ? [
+          {
+            key: 'logistica',
+            label: 'Logística',
+            icon: <Truck size={15} />,
+            ...(logistics.pendingReviewCount > 0
+              ? { count: logistics.pendingReviewCount }
+              : {}),
+            content: (
+              <LogisticaTab
+                vehicleId={vehicle.id}
+                hasAccess={logistics.hasAccess}
+                history={history}
+                allStates={allStates}
+                documents={logistics.documents}
+                documentTypes={logistics.documentTypes}
+                expenses={logistics.expenses}
+                expenseCategories={logistics.expenseCategories}
+                contactCompanies={logistics.contactCompanies}
+                canWriteDocuments={permissions.canWriteDocuments}
+                canWriteExpenses={permissions.canWriteExpenses}
+                activeShipment={logistics.activeShipment}
+                activeCustomsDeclaration={logistics.activeCustomsDeclaration}
+                margin={margin}
+                onAddExpense={addVehicleExpense.bind(null, id)}
+                onUpdateExpense={updateVehicleExpense.bind(null, id)}
+                onDeleteExpense={deleteVehicleExpense.bind(null, id)}
+              />
+            ),
+          },
+        ]
+      : []),
   ]
 
   return (
