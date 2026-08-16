@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { resolveStateTargets } from '@/features/vehiculos/lib/state-targets'
 import type {
   Vehicle,
   VehicleState,
@@ -77,26 +78,14 @@ export async function getVehicleDetailData(
   const currentState =
     allStates.find((st) => st.id === vehicle.current_state_id) ?? null
 
-  // Allowed targets: configured transitions from current state, otherwise the
-  // initial states (matching the RPC's behaviour when no state is set).
-  let targets: VehicleState[] = []
-  if (currentState) {
-    const allowed = (transitions ?? [])
-      .filter((t) => t.from_state_id === currentState.id)
-      .map((t) => t.to_state_id)
-    targets = allStates.filter((st) => allowed.includes(st.id))
-  } else {
-    targets = allStates.filter((st) => st.is_initial)
-  }
-  // Solo estados activos (los jubilados por la granularidad logística siguen
-  // referenciados por transiciones viejas que no se borraron, pero
-  // change_vehicle_state() ya los rechaza como destino) y este rol puede mover.
-  targets = targets.filter(
-    (st) =>
-      st.is_active &&
-      (st.allowed_roles.length === 0 ||
-        (st.allowed_roles as string[]).includes(role)),
-  )
+  // Destinos válidos: ver `resolveStateTargets` (compartido con la página de
+  // detalle logístico).
+  const targets = resolveStateTargets({
+    allStates,
+    transitions: transitions ?? [],
+    currentState,
+    role,
+  })
 
   // Accessible leads (for linking).
   const { data: leads } = await supabase
