@@ -58,6 +58,7 @@ import {
 import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
 import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
+import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 
 export const dynamic = 'force-dynamic'
 
@@ -256,7 +257,10 @@ export default async function LeadDetailPage({
 
   return (
     <div className="section space-y-6">
-      <BackLink href="/leads" label="Leads" />
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <BackLink href="/leads" label="Leads" />
+        <NewLeadButton />
+      </div>
 
       {/* Cabecera fija: identidad + acciones principales */}
       <div className="sticky card top-20 z-20 px-4 py-4 backdrop-blur">
