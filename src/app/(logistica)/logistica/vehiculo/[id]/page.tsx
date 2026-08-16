@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 import { getPerspective } from '@/lib/layout/perspective'
 import { BackLink } from '@/components/ui/back-link'
 import { StateChanger } from '@/features/vehiculos/components/state-changer'
-import { LogisticaTab } from '@/features/vehiculos/components/vehicle-detail-sections'
+import { VehicleLogisticsDetail } from '@/features/vehiculos/components/vehicle-detail'
 import { getVehicleLogisticsPageData } from '@/features/vehiculos/queries/vehicle-logistics-page'
 import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
 import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
@@ -30,6 +30,14 @@ export const dynamic = 'force-dynamic'
  * La ruta es plana (`/logistica/vehiculo/{id}`) y no cuelga del árbol de
  * carpetas: el mismo vehículo se alcanza desde varias carpetas (fase,
  * embarque, declaración), y anidarla multiplicaría URLs para el mismo recurso.
+ *
+ * **Bajo perspectiva de asesor la página entera responde `notFound()`.** El
+ * link que lleva acá ya se oculta, pero la URL sigue siendo tecleable, y el
+ * contenido está gateado por `can_access_vehicle_logistics()`, que resuelve
+ * contra el rol REAL — sin este corte, un dueño simulando asesor veía la
+ * página completa y la simulación mentía. Es fidelidad de simulación, **no** un
+ * límite de seguridad: la RLS, el RPC y las actions siguen evaluando el rol
+ * real, exactamente como antes.
  */
 export default async function VehicleLogisticsPage({
   params,
@@ -38,6 +46,9 @@ export default async function VehicleLogisticsPage({
 }) {
   const { id } = await params
   const { role } = await getPerspective()
+  if (role !== 'admin' && role !== 'owner') {
+    notFound()
+  }
 
   const data = await getVehicleLogisticsPageData(id, role)
   if (!data) {
@@ -108,7 +119,7 @@ export default async function VehicleLogisticsPage({
         </div>
       </div>
 
-      <LogisticaTab
+      <VehicleLogisticsDetail
         vehicleId={vehicle.id}
         hasAccess={logistics.hasAccess}
         history={history}

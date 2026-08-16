@@ -13,26 +13,35 @@ import type {
   VehicleState,
   VehicleStateHistory,
 } from '@/types/database'
-import {
-  DocumentsPanel,
-  ExpensesPanel,
-  MarginCard,
-} from '@/features/vehiculos/components/vehicle-detail'
-import { VehicleStateHistoryCard } from './vehicle-state-history-card'
+import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
+import { DocumentsPanel } from './documents-panel'
+import { ExpensesPanel } from './expenses-panel'
+import { MarginCard } from './margin-card'
 
 /**
- * Tab "Logística": timeline (vehicle_state_history, ya cargado por la página
- * — se reusa VehicleStateHistoryCard tal cual, sin duplicar la lógica que ya
- * tenía en el sidebar) + documentos + gastos + margen real. Todo carga en el
- * bundle inicial de la página (como payments/interests/reservations), no
- * on-demand: son listas acotadas por vehículo, no paginan.
+ * Cuerpo del detalle logístico de un vehículo: timeline
+ * (`vehicle_state_history` — se reusa `VehicleStateHistoryCard` tal cual) +
+ * embarque/declaración activos + margen real + documentos + gastos. Todo carga
+ * en el bundle inicial de la página, no on-demand: son listas acotadas por
+ * vehículo, no paginan.
  *
- * Quién ve el tab lo decide la página según la **perspectiva** activa (no el
- * rol real); qué puede escribir dentro, los flags de `getLogisticsPermissions()`
- * que bajan por props. `hasAccess` es otra cosa: es el alcance por vehículo
+ * Era `LogisticaTab`, la cuarta tab de `/vehiculos/{id}`. Cuando ese detalle se
+ * mudó a su propia página (`/logistica/vehiculo/{id}`) dejó de ser una tab, así
+ * que se renombró y se movió junto a los tres paneles que compone
+ * (`DocumentsPanel`, `ExpensesPanel`, `MarginCard`), que ya vivían acá. **El
+ * componente en sí no cambió**: mismas props, mismo render.
+ *
+ * Sigue en `features/vehiculos` y no en `features/logistica` aunque solo lo use
+ * una página de logística: la dirección de dependencia entre las dos features
+ * es `vehiculos → logistica`, nunca al revés (ver README de `logistica`), y lo
+ * que es *por vehículo* es de `vehiculos` por diseño.
+ *
+ * Quién lo ve lo decide la página según la **perspectiva** activa (no el rol
+ * real); qué puede escribir, los flags de `getLogisticsPermissions()` que bajan
+ * por props. `hasAccess` es otra cosa: es el alcance por vehículo
  * (`can_access_vehicle_logistics`), no el permiso del usuario.
  */
-export function LogisticaTab({
+export function VehicleLogisticsDetail({
   vehicleId,
   hasAccess,
   history,
