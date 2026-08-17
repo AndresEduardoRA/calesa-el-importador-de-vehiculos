@@ -7,7 +7,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
-import { DP_BY_YEAR_CHINA } from '@/features/cotizaciones/depreciation'
+import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
 import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
 import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
@@ -67,6 +67,10 @@ export function ChinaQuote({
   onShowBobChange: (v: boolean) => void
 }) {
   const live = useLive()
+  // Igual que en USA: las tablas de depreciación son un dato global del
+  // cotizador y llegan por contexto. China solo usa la variante `china` — no
+  // tiene tipo de vehículo, así que tampoco hay cruce entre tablas.
+  const { depreciation } = useQuoteDefaults()
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
 
@@ -197,24 +201,26 @@ export function ChinaQuote({
           label: 'Factor DP gasolina',
         }}
       />
-      <div className="flex flex-wrap gap-1">
-        {DP_BY_YEAR_CHINA.map(({ year, factor }) => (
-          <button
-            key={year}
-            type="button"
-            onClick={() => update({ gasoline_dp_factor: factor })}
-            className={cn(
-              'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-              state.gasoline_dp_factor === factor
-                ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
-                : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-copper)/50',
-            )}
-            title={`Factor ${factor}`}
-          >
-            {year}
-          </button>
-        ))}
-      </div>
+      {depreciation.china.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {depreciation.china.map(({ year, factor }) => (
+            <button
+              key={year}
+              type="button"
+              onClick={() => update({ gasoline_dp_factor: factor })}
+              className={cn(
+                'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                state.gasoline_dp_factor === factor
+                  ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
+                  : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-copper)/50',
+              )}
+              title={`Factor ${factor}`}
+            >
+              {year}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 

@@ -14,7 +14,7 @@ comparten la raíz.
 ```
 cotizaciones/
 ├── types.ts                     # QuoteWithLinks / QuoteDetail (tipos transversales), ExchangeMode, SelectedLead, ActionResult
-├── constants.ts · depreciation.ts   # constantes de cálculo y tabla de depreciación
+├── constants.ts · depreciation.ts   # constantes de cálculo · tipos + helper de depreciación (los factores viven en BD)
 ├── actions.ts                   # moderación/comentarios/favoritos (report, invalidate, deleteQuote, addQuoteComment…)
 ├── catalog-actions.ts           # CRUD del catálogo China (categorías, vehículos de catálogo, imágenes)
 ├── queries/                     # lecturas server-only + clientes realtime (.client.ts)
@@ -136,9 +136,12 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
   dinámicos en `queries/quote-filter-options.ts`.
 - **Nueva tab del detalle**: un archivo en `components/quote-quick-drawer/` +
   su entrada en el array `tabs` de `quote-quick-drawer-body.tsx`.
-- **Nuevo tipo de impuesto/regla fiscal**: `constants.ts`/`depreciation.ts` +
+- **Nuevo tipo de impuesto/regla fiscal**: `constants.ts` +
   `lib/build-quote-*.ts`; las tablas de referencia fiscal se editan inline en
   `components/tax-modal.tsx` (ver abajo).
+- **Cambiar un factor de depreciación**: no se toca código. Viven en la tabla
+  `quote_depreciation_factors` y se leen con `queries/depreciation.ts`;
+  `depreciation.ts` solo aporta los tipos y `mapFactorAcrossTables`.
 - **Nuevo valor por defecto editable desde el wizard**: añadir la columna en
   `app_settings` (`pnpm gen:types`), la clave a `QUOTE_SETTING_TYPES`
   (`configuracion/lib/quote-settings.ts`) y la prop `defaultSetting={{ key,

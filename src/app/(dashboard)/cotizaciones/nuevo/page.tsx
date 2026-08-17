@@ -29,7 +29,8 @@ export default async function NuevoPage({
   const { role } = await getPerspective()
   const sp = await searchParams
 
-  const { settings, vehicles, categories } = await getNewQuoteData()
+  const { settings, vehicles, categories, depreciation } =
+    await getNewQuoteData()
 
   const prefill = buildWizardPrefillFromParams(sp)
 
@@ -72,6 +73,7 @@ export default async function NuevoPage({
           usaPrefill={prefill}
           categories={categories}
           chinaPrefill={chinaPrefill}
+          depreciation={depreciation}
           canManageCatalog={role === 'admin' || role === 'owner'}
           initialSource={initialSource}
           currentUserId={profile.id}

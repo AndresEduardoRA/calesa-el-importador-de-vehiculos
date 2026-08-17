@@ -41,10 +41,8 @@ import {
 import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
-import {
-  DP_BY_YEAR,
-  DP_BY_YEAR_MOTO,
-} from '@/features/cotizaciones/depreciation'
+import { mapFactorAcrossTables } from '@/features/cotizaciones/depreciation'
+import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
 import { QuoteQuickDrawerBody } from '@/features/cotizaciones/components/quote-quick-drawer'
@@ -131,6 +129,9 @@ export function UsaQuote({
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings])
   const live = useLive()
+  // Las tablas de depreciación llegan por contexto, no por props: son un dato
+  // global del cotizador, igual que `settings`.
+  const { depreciation } = useQuoteDefaults()
 
   // En live: cotización siempre en paralelo (blue) y sin bolivianos.
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
@@ -261,7 +262,8 @@ export function UsaQuote({
 
   const sectionProps = { state, update, defaults, computed }
 
-  const dpTable = state.vehicleType === 'moto' ? DP_BY_YEAR_MOTO : DP_BY_YEAR
+  const dpTable =
+    state.vehicleType === 'moto' ? depreciation.usa_moto : depreciation.usa
 
   const fees = computed.computed_fees
   const transfer = computed.computed_transfer_usa
@@ -274,15 +276,14 @@ export function UsaQuote({
 
     let nextDpFactor = state.gasoline_dp_factor
     if (nextIsMoto !== prevIsMoto) {
-      const srcTable = prevIsMoto ? DP_BY_YEAR_MOTO : DP_BY_YEAR
-      const dstTable = nextIsMoto ? DP_BY_YEAR_MOTO : DP_BY_YEAR
-      const matched = srcTable.find(
-        (e) => e.factor === state.gasoline_dp_factor,
-      )
-      const year = matched?.year
+      // Moto y no-moto son dos tablas distintas para el mismo año: se traslada
+      // el factor por año. Sin match se conserva el valor actual — no se pisa
+      // lo que el usuario escribió.
+      const srcTable = prevIsMoto ? depreciation.usa_moto : depreciation.usa
+      const dstTable = nextIsMoto ? depreciation.usa_moto : depreciation.usa
       nextDpFactor =
-        (year ? dstTable.find((e) => e.year === year)?.factor : undefined) ??
-        dstTable[0]!.factor
+        mapFactorAcrossTables(srcTable, dstTable, state.gasoline_dp_factor) ??
+        state.gasoline_dp_factor
     }
 
     update({
@@ -542,24 +543,26 @@ export function UsaQuote({
           ? { disabledReason: 'No aplica para USA → Chile' }
           : {})}
       />
-      <div className="flex flex-wrap gap-1">
-        {dpTable.map(({ year, factor }) => (
-          <button
-            key={year}
-            type="button"
-            onClick={() => update({ gasoline_dp_factor: factor })}
-            className={cn(
-              'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-              state.gasoline_dp_factor === factor
-                ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
-                : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-copper)/50',
-            )}
-            title={`Factor ${factor}`}
-          >
-            {year}
-          </button>
-        ))}
-      </div>
+      {dpTable.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {dpTable.map(({ year, factor }) => (
+            <button
+              key={year}
+              type="button"
+              onClick={() => update({ gasoline_dp_factor: factor })}
+              className={cn(
+                'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                state.gasoline_dp_factor === factor
+                  ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
+                  : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-copper)/50',
+              )}
+              title={`Factor ${factor}`}
+            >
+              {year}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 

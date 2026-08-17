@@ -11,6 +11,7 @@ import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
 import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export function NewQuoteSwitcher({
@@ -20,6 +21,7 @@ export function NewQuoteSwitcher({
   usaPrefill,
   categories,
   chinaPrefill,
+  depreciation,
   canManageCatalog = false,
   initialSource = 'usa',
   currentUserId,
@@ -33,6 +35,8 @@ export function NewQuoteSwitcher({
   usaPrefill?: WizardPrefill | undefined
   categories: CatalogCategory[]
   chinaPrefill?: ChinaPrefill | undefined
+  /** Requerida: sin ella el cotizador se queda sin pills de depreciación. */
+  depreciation: DepreciationTables
   canManageCatalog?: boolean
   initialSource?: ImportSource
   currentUserId?: string
@@ -68,7 +72,11 @@ export function NewQuoteSwitcher({
     currentUserRole === 'admin' || currentUserRole === 'owner'
 
   return (
-    <QuoteDefaultsProvider canEdit={canEditDefaults} settings={settings}>
+    <QuoteDefaultsProvider
+      canEdit={canEditDefaults}
+      settings={settings}
+      depreciation={depreciation}
+    >
       {source === 'usa' ? (
         <UsaQuote
           settings={settings}
