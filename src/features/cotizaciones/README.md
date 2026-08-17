@@ -18,7 +18,8 @@ cotizaciones/
 ├── actions.ts                   # moderación/comentarios/favoritos (report, invalidate, deleteQuote, addQuoteComment…)
 ├── catalog-actions.ts           # CRUD del catálogo China (categorías, vehículos de catálogo, imágenes)
 ├── queries/                     # lecturas server-only + clientes realtime (.client.ts)
-│   ├── new-quote.ts             #   getNewQuoteData (settings + rutas + tax para el wizard)
+│   ├── new-quote.ts             #   getNewQuoteData (settings + rutas + tax + depreciación para el wizard)
+│   ├── depreciation.ts          #   getDepreciationFactors (pills del wizard) · getDepreciationFactorRows (con id, para el editor)
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
 │   ├── quote-for-share.ts       #   getQuoteForShare (QuoteDetail + catálogo China) para /compartir/[id]
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
@@ -36,7 +37,8 @@ cotizaciones/
 │   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
-│   └── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
+│   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
+│   └── depreciation-table-editor.tsx  #   editor de /cotizaciones/depreciacion (tres tablas: usa/usa_moto/china)
 ├── list/                        # piezas del ítem de cotización
 │   ├── components/quote-item/   # comentarios, modales de confirmar/reportar, utils del snapshot
 │   ├── components/status-semaphore.tsx
@@ -59,16 +61,21 @@ cotizaciones/
 
 ## Flujo de datos
 
-Dos rutas bajo `src/app/(dashboard)/cotizaciones/`, ambas Server Components que
-delegan en `queries/` (nunca consultan Supabase directo):
+Tres rutas bajo `src/app/(dashboard)/cotizaciones/`, todas Server Components
+que delegan en `queries/` (nunca consultan Supabase directo):
 
 - **`page.tsx` (listado)**: `getQuotesList({...})` (paginado + filtros) +
   `getUserFavoriteQuoteIds` + `getQuoteDisplaySettings` +
   `getVehicleFilterInfo`. Baja todo a `QuotesListClient`, que renderiza una
   `QuoteCard` por fila y **un solo** `QuoteQuickDrawer` fuera del map.
 - **`nuevo/page.tsx` (crear)**: `getNewQuoteData()` (settings del cotizador,
-  rutas de transporte, referencia fiscal) + prefill desde `searchParams`; pasa
-  todo a `NewQuoteSwitcher`, que elige el wizard `usa/` o `china/`.
+  rutas de transporte, referencia fiscal, factores de depreciación activos) +
+  prefill desde `searchParams`; pasa todo a `NewQuoteSwitcher`, que elige el
+  wizard `usa/` o `china/`.
+- **`depreciacion/page.tsx` (editor)**: ruta propia, solo admin/owner
+  (`requireRole`). `getDepreciationFactorRows(true)` (incluye inactivas) +
+  `DepreciationTableEditor`; el enlace desde `nuevo/page.tsx` sale de la
+  perspectiva, igual que `canManageCatalog`.
 
 No hay ruta de detalle: el detalle es el drawer del listado
 (`components/quote-quick-drawer/`), con seis tabs — Resumen · Desglose ·
@@ -139,9 +146,13 @@ clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderaci�
 - **Nuevo tipo de impuesto/regla fiscal**: `constants.ts` +
   `lib/build-quote-*.ts`; las tablas de referencia fiscal se editan inline en
   `components/tax-modal.tsx` (ver abajo).
-- **Cambiar un factor de depreciación**: no se toca código. Viven en la tabla
-  `quote_depreciation_factors` y se leen con `queries/depreciation.ts`;
-  `depreciation.ts` solo aporta los tipos y `mapFactorAcrossTables`.
+- **Cambiar un factor de depreciación**: no se toca código. Se edita en
+  `/cotizaciones/depreciacion` (solo admin/owner), que escribe en
+  `quote_depreciation_factors` vía `configuracion/actions/depreciation-actions.ts`.
+  Se lee con `queries/depreciation.ts`; `depreciation.ts` (raíz de la feature)
+  solo aporta los tipos y `mapFactorAcrossTables`. Dar de baja una fila es
+  lógico (`is_active`), nunca `DELETE`, y no afecta cotizaciones ya guardadas:
+  el factor usado queda congelado en `constants_snapshot`/`china_snapshot`.
 - **Nuevo valor por defecto editable desde el wizard**: añadir la columna en
   `app_settings` (`pnpm gen:types`), la clave a `QUOTE_SETTING_TYPES`
   (`configuracion/lib/quote-settings.ts`) y la prop `defaultSetting={{ key,
@@ -177,6 +188,15 @@ Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,
 `TransportModal`— con lápiz/papelera por fila y una fila «+ Añadir», también
 sólo para admin/owner. Las actions siguen viviendo en `configuracion/actions/`.
+
+`quote_depreciation_factors` es la excepción: no tiene modal dentro del
+wizard, tiene **ruta propia** (`/cotizaciones/depreciacion`), porque el enlace
+desde `nuevo/page.tsx` necesita un gate server-side previo al render
+(`requireRole`) y no solo el ocultamiento de un botón — mismo razonamiento que
+llevó a `/configuracion/roles` a tener ruta propia en vez de vivir en un
+`Modal`. `DepreciationTableEditor` sigue el patrón visual de `TaxModal`
+(lápiz/papelera por fila, fila «+ Añadir»), con la papelera reemplazada por un
+toggle Desactivar/Reactivar: la baja es lógica, no `DELETE`.
 
 - **Nueva acción de moderación**: `actions.ts` +
   `components/quote-quick-drawer/moderacion-tab.tsx` (el estado optimista vive

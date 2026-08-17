@@ -18,17 +18,20 @@ un punto donde negar el acceso antes de renderizar. `ConfiguracionPanel`
 enlaza a la ruta cuando el usuario tiene `rbac.role.read`.
 
 **La configuración del cotizador no vive aquí.** Las constantes de
-`app_settings` (impuestos, costos, tipo de cambio) y las tablas de ayuda
+`app_settings` (impuestos, costos, tipo de cambio), las tablas de ayuda
 (`tax_vehicle_types`, `tax_ice_brackets`, `transport_routes`/`transport_rates`)
-se editan desde el propio cotizador, en la celda o el modal de ayuda de cada
-valor. Esta feature sigue siendo dueña de las **actions** que las escriben; el
-consumidor es `cotizaciones`.
+y los factores de depreciación (`quote_depreciation_factors`) se editan desde
+el propio cotizador — las primeras en la celda o el modal de ayuda de cada
+valor, la depreciación en su ruta propia `/cotizaciones/depreciacion` (mismo
+motivo que roles: un gate server-side antes del render, no solo un botón
+oculto). Esta feature sigue siendo dueña de las **actions** que las escriben;
+el consumidor es `cotizaciones`.
 
 ## Estructura de carpetas
 
 ```
 configuracion/
-├── types.ts                        # payloads de las ayudas (Tax*/Transport*Input) — consumidos por cotizaciones
+├── types.ts                        # payloads de las ayudas (Tax*/Transport*/QuoteDepreciationFactorInput) — consumidos por cotizaciones
 ├── lib/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
@@ -44,6 +47,7 @@ configuracion/
 │   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
+│   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
 │   ├── help-links-actions.ts       # CRUD de help_links (globales, owner_id NULL)
 │   └── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability)
 └── components/
@@ -166,8 +170,10 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   `components/layout/exchange-rate-widget.tsx`): `getExchangeRates` y
   `DollarInputs`. Es el único consumidor de esta feature que no es una página.
 - Consumida por **`cotizaciones`**, que importa `updateQuoteSetting`,
-  `tax-actions`, `transport-actions`, `lib/quote-settings` y `types.ts` para
-  editar los defaults y las tablas de ayuda desde el wizard.
+  `tax-actions`, `transport-actions`, `depreciation-actions`,
+  `lib/quote-settings` y `types.ts` (incluido `isDepreciationScope`/
+  `DEPRECIATION_SCOPES`) para editar los defaults, las tablas de ayuda y los
+  factores de depreciación desde el wizard y desde `/cotizaciones/depreciacion`.
 - **`@/components/ui`** — `Field`, `Card`, `Modal`, `EmptyState`, `RoleBadge`,
   `ColorPicker`, `Switch`, `use-confirm`.
 - **`@/features/auth/lib/permissions`** — `getEffectivePermissions()` en la
@@ -187,7 +193,10 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   `lib/quote-settings.ts`, y la prop `defaultSetting` al `XCell` que la consume
   (ver `cotizaciones/README.md`).
 - **Nueva tabla de referencia con CRUD simple**: nuevo archivo en `actions/` +
-  su payload en `types.ts`; la UI va donde se consulta el dato.
+  su payload en `types.ts`; la UI va donde se consulta el dato — inline en el
+  wizard si es una ayuda puntual (`tax-actions`, `transport-actions`), o con
+  ruta propia si necesita un gate server-side antes del render
+  (`depreciation-actions`, ver `cotizaciones/README.md`).
 - **Cambiar el mapa de puertos**: todo vive en `components/ports-map.tsx`
   (un solo archivo, sin sub-componentes).
 - **Nueva clave de permiso**: se siembra por migración en `public.permissions`

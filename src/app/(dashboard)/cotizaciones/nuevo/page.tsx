@@ -1,3 +1,5 @@
+import Link from 'next/link'
+import { Settings2 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
@@ -28,6 +30,11 @@ export default async function NuevoPage({
   // simulación, no seguridad — RLS sigue evaluando el rol real.
   const { role } = await getPerspective()
   const sp = await searchParams
+
+  // Sale de la perspectiva, no del rol real: un dueño simulando asesor no ve
+  // el enlace, igual que `canManageCatalog` más abajo. El gate real es el
+  // `requireRole` de `/cotizaciones/depreciacion`.
+  const canManageDepreciation = role === 'admin' || role === 'owner'
 
   const { settings, vehicles, categories, depreciation } =
     await getNewQuoteData()
@@ -63,7 +70,21 @@ export default async function NuevoPage({
 
   return (
     <div className="section space-y-6">
-      <PageHeader title="Cotizador de importación" />
+      <PageHeader
+        title="Cotizador de importación"
+        {...(canManageDepreciation
+          ? {
+              action: (
+                <Link
+                  href="/cotizaciones/depreciacion"
+                  className="btn btn-secondary btn-sm"
+                >
+                  <Settings2 size={14} /> Factores de depreciación
+                </Link>
+              ),
+            }
+          : {})}
+      />
 
       {settings ? (
         <NewQuoteSwitcher
