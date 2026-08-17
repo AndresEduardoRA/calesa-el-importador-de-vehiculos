@@ -41,7 +41,9 @@ function daysUntil(dueDate: string): number {
  * en `customs_declarations` (el pago en sí es un `vehicle_expense`, fuera de
  * esta tabla): la urgencia se calcula sobre la fecha nomás.
  */
-function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
+/** Exportado: lo reusa `vehicle-drawer/resumen-tab.tsx` para la misma
+ *  urgencia de plazo de pago, tal cual, sin duplicar la lógica de color. */
+export function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
   const days = daysUntil(taxDueDate)
   const style: React.CSSProperties =
     days < 0 || days <= 1

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { FileStack, FileWarning, Ship, UserRound } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { DataTable, type Column } from '@/components/ui/table'
@@ -21,20 +20,20 @@ const AFORO_STYLE: Record<string, React.CSSProperties> = {
 }
 
 /**
- * Lista paginada de `/logistica`: la vista por defecto. Cada fila lleva a la
- * ficha de vehículo (`/vehiculos/{id}`) — mismo destino que hoy usan las
- * tarjetas del tablero. El drawer con resumen logístico (Fase 4) va a
- * reemplazar esto por una apertura in-page; hasta entonces, el destino actual
- * es la referencia más útil que ya existe.
+ * Lista paginada de `/logistica`: la vista por defecto. Presentacional pura
+ * — `onOpen` lo decide el caller (`LogisticsListClient`), que es quien
+ * mantiene la selección y monta el drawer, mismo reparto de responsabilidad
+ * que `ShipmentsListClient`/`ShipmentCard`.
  */
 export function LogisticsVehiclesTable({
   items,
   phases,
+  onOpen,
 }: {
   items: LogisticsVehicleRow[]
   phases: VehicleState[]
+  onOpen: (row: LogisticsVehicleRow) => void
 }) {
-  const router = useRouter()
   const phaseById = new Map(phases.map((p) => [p.id, p]))
 
   const columns: Column<LogisticsVehicleRow>[] = [
@@ -133,7 +132,7 @@ export function LogisticsVehiclesTable({
       columns={columns}
       rows={items}
       rowKey={(row) => row.id}
-      onRowClick={(row) => router.push(`/vehiculos/${row.id}`)}
+      onRowClick={onOpen}
     />
   )
 }

@@ -1,19 +1,24 @@
 import { Lock, Truck } from 'lucide-react'
+import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import {
   LogisticaSubNav,
   OperationsBoard,
-  LogisticsVehiclesTable,
+  LogisticsListClient,
   LogisticsViewSwitch,
+  FolderGrid,
 } from '@/features/logistica/components'
 import {
   buildLogisticsFilterGroups,
+  buildLogisticsQueryString,
   LOGISTICS_SORT,
+  parseLogisticsFilters,
 } from '@/features/logistica/lib/logistics-filters'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import { getOperationsBoardData } from '@/features/logistica/queries/operations-board'
+import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
 import {
   getLogisticsVehiclesList,
   LOGISTICS_LIST_PAGE_SIZE,
@@ -50,6 +55,13 @@ export default async function LogisticaPage({
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
   const vista = sp.vista === 'tablero' ? 'tablero' : 'lista'
 
+  // El drawer se abre igual para todos los roles; el botón "Abrir detalle
+  // logístico" de su footer, solo bajo perspectiva admin/owner — mismo
+  // criterio que la referencia de la ficha de vehículo (Fase 2) y la propia
+  // página de detalle logístico (Fase 1), que corta por lo mismo.
+  const { role } = await getPerspective()
+  const canOpenLogisticsDetail = role === 'admin' || role === 'owner'
+
   const filterOptions = await getLogisticsFilterOptions()
   const filterGroups = buildLogisticsFilterGroups(filterOptions)
 
@@ -57,7 +69,7 @@ export default async function LogisticaPage({
     <section className="section space-y-6">
       <PageHeader
         title="Logística"
-        subtitle="Vehículos en la cadena de importación: lista completa o vista por fase."
+        subtitle="Vehículos en la cadena de importación: carpetas por fase, o vista por tablero."
       />
 
       <LogisticaSubNav active="tablero" />
@@ -70,12 +82,51 @@ export default async function LogisticaPage({
         toolbarExtra={<LogisticsViewSwitch vista={vista} />}
       >
         {vista === 'tablero' ? (
-          <Tablero sp={sp} />
+          <Tablero sp={sp} canOpenLogisticsDetail={canOpenLogisticsDetail} />
+        ) : sp.q ? (
+          // Buscando: resultados planos, sin carpetas — mismo criterio que
+          // un explorador de archivos, y lo que preserva el deep link
+          // `/logistica?q=<lote>` que ya usa el dashboard
+          // (`admin-alert-display.ts` → `boardHref`).
+          <Lista
+            sp={sp}
+            page={page}
+            phases={filterOptions.phases}
+            canOpenLogisticsDetail={canOpenLogisticsDetail}
+          />
         ) : (
-          <Lista sp={sp} page={page} phases={filterOptions.phases} />
+          <Carpetas sp={sp} />
         )}
       </FilterShell>
     </section>
+  )
+}
+
+async function Carpetas({ sp }: { sp: FilterSearchParams }) {
+  const filters = parseLogisticsFilters(sp)
+  const folders = await getLogisticsPhaseFolders(filters, sp.q)
+
+  if (folders.every((f) => f.count === 0)) {
+    return (
+      <EmptyState
+        icon={<Truck size={32} />}
+        title="Sin vehículos con este filtro"
+        description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
+      />
+    )
+  }
+
+  return (
+    <FolderGrid
+      items={folders
+        .filter((f) => f.count > 0)
+        .map((f) => ({
+          href: `/logistica/fase/${f.stateId}${buildLogisticsQueryString(sp)}`,
+          label: f.name,
+          count: f.count,
+          color: f.color,
+        }))}
+    />
   )
 }
 
@@ -83,10 +134,12 @@ async function Lista({
   sp,
   page,
   phases,
+  canOpenLogisticsDetail,
 }: {
   sp: FilterSearchParams
   page: number
   phases: Awaited<ReturnType<typeof getLogisticsFilterOptions>>['phases']
+  canOpenLogisticsDetail: boolean
 }) {
   const { items, total, hasAnyAccessibleVehicle } =
     await getLogisticsVehiclesList(sp, page)
@@ -109,7 +162,11 @@ async function Lista({
 
   return (
     <>
-      <LogisticsVehiclesTable items={items} phases={phases} />
+      <LogisticsListClient
+        items={items}
+        phases={phases}
+        canOpenLogisticsDetail={canOpenLogisticsDetail}
+      />
       <PaginationBar
         page={page}
         pageSize={LOGISTICS_LIST_PAGE_SIZE}
@@ -121,7 +178,13 @@ async function Lista({
   )
 }
 
-async function Tablero({ sp }: { sp: FilterSearchParams }) {
+async function Tablero({
+  sp,
+  canOpenLogisticsDetail,
+}: {
+  sp: FilterSearchParams
+  canOpenLogisticsDetail: boolean
+}) {
   const data = await getOperationsBoardData(sp)
   const totalVehicles = Object.values(data.totalByState).reduce(
     (sum, n) => sum + n,
@@ -154,6 +217,7 @@ async function Tablero({ sp }: { sp: FilterSearchParams }) {
       canDrag={data.canDrag}
       onChangeState={changeVehicleStatePhase}
       verMasBaseHref={buildVerMasBaseHref(sp)}
+      canOpenLogisticsDetail={canOpenLogisticsDetail}
     />
   )
 }

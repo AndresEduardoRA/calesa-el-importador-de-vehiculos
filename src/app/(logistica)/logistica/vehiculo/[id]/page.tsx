@@ -31,13 +31,13 @@ export const dynamic = 'force-dynamic'
  * carpetas: el mismo vehículo se alcanza desde varias carpetas (fase,
  * embarque, declaración), y anidarla multiplicaría URLs para el mismo recurso.
  *
- * **Bajo perspectiva de asesor la página entera responde `notFound()`.** El
- * link que lleva acá ya se oculta, pero la URL sigue siendo tecleable, y el
- * contenido está gateado por `can_access_vehicle_logistics()`, que resuelve
- * contra el rol REAL — sin este corte, un dueño simulando asesor veía la
- * página completa y la simulación mentía. Es fidelidad de simulación, **no** un
- * límite de seguridad: la RLS, el RPC y las actions siguen evaluando el rol
- * real, exactamente como antes.
+ * **El gate de perspectiva (admin/owner, `notFound()` si no) vive en el
+ * layout de `(logistica)`**, no acá — cubre toda la sección de una sola vez.
+ * Antes esta página lo repetía por su cuenta; se sacó cuando el layout pasó a
+ * cubrirlo, para no tener el mismo chequeo en dos lugares. `getPerspective()`
+ * se sigue llamando acá porque `role` alimenta
+ * `getVehicleLogisticsPageData()` (qué destinos de `StateChanger` puede mover
+ * este rol), no por el gate.
  */
 export default async function VehicleLogisticsPage({
   params,
@@ -46,9 +46,6 @@ export default async function VehicleLogisticsPage({
 }) {
   const { id } = await params
   const { role } = await getPerspective()
-  if (role !== 'admin' && role !== 'owner') {
-    notFound()
-  }
 
   const data = await getVehicleLogisticsPageData(id, role)
   if (!data) {

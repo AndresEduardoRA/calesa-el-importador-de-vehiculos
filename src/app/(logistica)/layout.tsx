@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 
 /**
@@ -11,24 +13,34 @@ import { ThemeToggle } from '@/components/layout/theme-toggle'
  *
  * ⚠ El gate de `src/proxy.ts` se salta con un header de prefetch, así que la
  * autorización de verdad la hace `requireProfile()` **acá, en el layout** —
- * igual que en `(editor)`. Ninguna de las tres páginas del group lo llama por
- * su cuenta: heredaban el de `(dashboard)` y ahora heredan este. Sacarlo de
- * acá deja las tres rutas sin autenticación.
+ * igual que en `(editor)`. Ninguna página del group lo llama por su cuenta:
+ * heredaban el de `(dashboard)` y ahora heredan este. Sacarlo de acá deja
+ * todas las rutas sin autenticación.
+ *
+ * **Toda la sección es exclusiva de admin/owner, bajo perspectiva.** Un
+ * asesor —real o simulado— no ve nada de logística: `notFound()` acá cubre
+ * `/logistica`, `/logistica/embarques`, `/logistica/nacionalizacion`,
+ * `/logistica/vehiculo/[id]` y las rutas de carpetas de la Fase 5, todas de
+ * una vez — ninguna página del group repite este chequeo por su cuenta. Es
+ * **fidelidad de simulación, no un límite de seguridad**: RLS, los RPC y las
+ * actions siguen evaluando el rol real, exactamente igual que antes; esto
+ * solo hace que un asesor real, o un owner simulando asesor, no vea la
+ * sección en absoluto, en vez de verla vacía o con partes ocultas.
  *
  * Qué se descartó al salir de `(dashboard)`, y por qué no hace falta:
  * - `LiveProvider` y compañía — logística no usa `useLive` en ningún lado.
  * - `NotificationsProvider` — solo era obligatorio porque `Sidebar` llama
  *   `useNotificationsContext()`, y acá no se monta el `Sidebar`.
- * - `getPerspective()` / `getEffectivePermissions()` / `getDisplayRole()` /
- *   `getHelpLinks()` — alimentaban el chrome. Los permisos que la feature sí
- *   usa los pide ella misma (`getLogisticsPermissions()`), y la perspectiva
- *   simulada se sigue aplicando porque `getEffectivePermissions()` la lee
- *   server-side.
+ * - `getEffectivePermissions()` / `getDisplayRole()` / `getHelpLinks()` —
+ *   alimentaban el chrome. Los permisos que la feature sí usa los pide ella
+ *   misma (`getLogisticsPermissions()`), y la perspectiva simulada se sigue
+ *   aplicando porque `getEffectivePermissions()` la lee server-side.
+ *   `getPerspective()` sí se necesita acá, para el gate de arriba.
  *
  * `ThemeProvider`, `NuqsAdapter` y `Toaster` viven en el layout raíz, así que
  * se heredan igual. El enlace de vuelta al panel no es decorativo: sin
  * `Sidebar` sería la única salida (el `LogisticaSubNav` solo navega entre las
- * tres vistas de logística).
+ * vistas de logística).
  */
 export default async function LogisticaLayout({
   children,
@@ -36,6 +48,10 @@ export default async function LogisticaLayout({
   children: React.ReactNode
 }) {
   await requireProfile()
+  const { role } = await getPerspective()
+  if (role !== 'admin' && role !== 'owner') {
+    notFound()
+  }
 
   return (
     <div className="flex min-h-screen flex-col">

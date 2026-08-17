@@ -25,25 +25,46 @@ export const LOGISTICS_FILTER_PARAMS = {
   fase: 'fase',
   dias: 'dias',
   embarque: 'embarque',
+  declaracion: 'declaracion',
   aforo: 'aforo',
   docs: 'docs',
   sort: 'orden',
 } as const
+
+/**
+ * Params que el explorador de carpetas (Fase 5) codifica en la RUTA, no en la
+ * URL de filtro: `vista` (raíz), `por` (nivel 2) y `page` (paginación). Se
+ * excluyen al construir un link a otro nivel/carpeta para no arrastrar un
+ * estado que ya no aplica — ver `buildLogisticsQueryString`.
+ */
+const ROUTE_ENCODED_PARAMS = ['vista', 'por', 'page'] as const
 
 /** Sentinel de `aforo` para "sin declaración aduanera activa" — no es un
  *  valor de `customs_declarations.aforo_channel`, así que no puede
  *  confundirse con uno real. */
 export const AFORO_NONE = 'none'
 
+/** Sentinels de `embarque`/`declaracion` para "sin embarque activo" / "sin
+ *  declaración activa" — los buckets de `getLogisticsGroupFolders`
+ *  (Fase 5) enlazan acá cuando no hay un id real que poner en la ruta. Ningún
+ *  `shipments.id`/`customs_declarations.id` (uuid) puede colisionar con
+ *  este valor. */
+export const EMBARQUE_NONE = 'none'
+export const DECLARACION_NONE = 'none'
+
 /** Filtros ya normalizados desde la URL (sin `q` ni `orden`: esos los lee
  *  cada query directamente de `searchParams`, igual que en `vehicles-list.ts`). */
 export interface LogisticsFilters {
   /** ids de `vehicle_states` (fase logística). Vacío = todas las fases del
-   *  tablero. */
+   *  tablero. En el explorador de carpetas (Fase 5), los niveles 2 y 3
+   *  fuerzan esto a un único id vía la ruta, no vía este param. */
   fases: string[]
   /** Bucket de "días en la fase actual" (7 / 15 / 30). */
   minDays: number | null
   shipmentId: string | null
+  /** id de `customs_declarations`. Análogo a `shipmentId`: el nivel 3 del
+   *  explorador ("hoja" de una DUI) lo fuerza vía ruta. */
+  declarationId: string | null
   /** `'green' | 'yellow' | 'red' | AFORO_NONE`. */
   aforo: string[]
   pendingDocsOnly: boolean | null
@@ -57,9 +78,43 @@ export function parseLogisticsFilters(
     fases: parseList(sp[P.fase]),
     minDays: parseNumberParam(sp[P.dias]),
     shipmentId: sp[P.embarque] || null,
+    declarationId: sp[P.declaracion] || null,
     aforo: parseList(sp[P.aforo]),
     pendingDocsOnly: parseBoolParam(sp[P.docs]),
   }
+}
+
+/**
+ * Query string del filtro activo para un link a OTRO nivel/carpeta del
+ * explorador (breadcrumb, tarjetas de `FolderGrid`, "Ver todos" del
+ * tablero): conserva `q`/`dias`/`embarque`/`declaracion`/`aforo`/`docs`/`orden`
+ * — el filtro compartido — y descarta lo que la ruta destino ya codifica por
+ * su cuenta (`fase`, `page`, `por`, `vista`, y cualquier override que pase
+ * `overrides`). Devuelve con o sin `?` según haya params (nunca `?` solo).
+ */
+export function buildLogisticsQueryString(
+  sp: FilterSearchParams,
+  overrides?: Record<string, string | null>,
+): string {
+  const params = new URLSearchParams()
+  const routeParams: readonly string[] = [
+    ...ROUTE_ENCODED_PARAMS,
+    LOGISTICS_FILTER_PARAMS.fase,
+  ]
+  for (const [key, value] of Object.entries(sp)) {
+    if (value && !routeParams.includes(key)) {
+      params.set(key, value)
+    }
+  }
+  for (const [key, value] of Object.entries(overrides ?? {})) {
+    if (value) {
+      params.set(key, value)
+    } else {
+      params.delete(key)
+    }
+  }
+  const qs = params.toString()
+  return qs ? `?${qs}` : ''
 }
 
 export const LOGISTICS_SORT: FilterSortConfig = {
@@ -78,31 +133,47 @@ export const LOGISTICS_SORT: FilterSortConfig = {
  * liviano de embarques — ambos los trae la página con
  * `getLogisticsFilterOptions()`.
  */
-export function buildLogisticsFilterGroups(options: {
-  phases: VehicleState[]
-  shipments: { id: string; reference: string | null }[]
-}): FilterGroupDef[] {
+export function buildLogisticsFilterGroups(
+  options: {
+    phases: VehicleState[]
+    shipments: { id: string; reference: string | null }[]
+  },
+  /** El explorador de carpetas (Fase 5) fija la fase —y, en la hoja de un
+   *  embarque, también el embarque— por RUTA: mostrar esos grupos ahí sería
+   *  un control redundante que además no hace nada (la página fuerza el
+   *  valor de la ruta por encima de lo que el filtro diga). `hideFaseGroup`
+   *  se usa en los niveles 2 y 3; `hideEmbarqueGroup`, solo en la hoja
+   *  `/logistica/fase/{stateId}/embarque/{shipmentId}`. */
+  {
+    hideFaseGroup = false,
+    hideEmbarqueGroup = false,
+  }: { hideFaseGroup?: boolean; hideEmbarqueGroup?: boolean } = {},
+): FilterGroupDef[] {
   const P = LOGISTICS_FILTER_PARAMS
 
   const groups: FilterGroupDef[] = [
-    {
-      id: 'fase',
-      label: 'Fase',
-      defaultOpen: true,
-      fields: [
-        {
-          kind: 'multi',
-          label: 'Fase',
-          param: P.fase,
-          options: options.phases.map((s) => ({
-            value: s.id,
-            label: s.name,
-            color: s.color,
-          })),
-          collapseAfter: 8,
-        },
-      ],
-    },
+    ...(hideFaseGroup
+      ? []
+      : [
+          {
+            id: 'fase',
+            label: 'Fase',
+            defaultOpen: true,
+            fields: [
+              {
+                kind: 'multi' as const,
+                label: 'Fase',
+                param: P.fase,
+                options: options.phases.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  color: s.color,
+                })),
+                collapseAfter: 8,
+              },
+            ],
+          },
+        ]),
     {
       id: 'antiguedad',
       label: 'Antigüedad en el estado',
@@ -121,7 +192,7 @@ export function buildLogisticsFilterGroups(options: {
     },
   ]
 
-  if (options.shipments.length > 0) {
+  if (!hideEmbarqueGroup && options.shipments.length > 0) {
     groups.push({
       id: 'embarque',
       label: 'Embarque',
@@ -173,4 +244,19 @@ export function buildLogisticsFilterGroups(options: {
   )
 
   return groups
+}
+
+/**
+ * Fases visibles: si `fases` (del filtro) trae valores, solo esas; si no,
+ * todas las del tablero. Misma regla en tres lugares (tablero, lista, y ahora
+ * el explorador de carpetas) — extraída acá al aparecer el tercer
+ * consumidor, sin cambiar el criterio.
+ */
+export function resolveBoardStates(
+  allBoardStates: VehicleState[],
+  fases: string[],
+): VehicleState[] {
+  return fases.length > 0
+    ? allBoardStates.filter((s) => fases.includes(s.id))
+    : allBoardStates
 }

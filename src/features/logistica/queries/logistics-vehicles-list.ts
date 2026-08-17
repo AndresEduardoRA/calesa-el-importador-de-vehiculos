@@ -7,8 +7,11 @@ import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
 import { getBoardPhaseStates } from './board-states'
 import {
   AFORO_NONE,
+  DECLARACION_NONE,
+  EMBARQUE_NONE,
   LOGISTICS_FILTER_PARAMS,
   parseLogisticsFilters,
+  resolveBoardStates,
 } from '../lib/logistics-filters'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
@@ -73,11 +76,9 @@ export async function getLogisticsVehiclesList(
   // `?fase=` manipulado a mano que no sea una fase de logística queda vacío,
   // no cae a "todas".
   const boardStates = await getBoardPhaseStates()
-  const boardStateIds = boardStates.map((s) => s.id)
-  const stateIds =
-    filters.fases.length > 0
-      ? filters.fases.filter((id) => boardStateIds.includes(id))
-      : boardStateIds
+  const stateIds = resolveBoardStates(boardStates, filters.fases).map(
+    (s) => s.id,
+  )
   if (stateIds.length === 0) {
     return EMPTY
   }
@@ -112,8 +113,15 @@ export async function getLogisticsVehiclesList(
     ).toISOString()
     query = query.lte('state_entered_at', cutoff)
   }
-  if (filters.shipmentId) {
+  if (filters.shipmentId === EMBARQUE_NONE) {
+    query = query.is('active_shipment_id', null)
+  } else if (filters.shipmentId) {
     query = query.eq('active_shipment_id', filters.shipmentId)
+  }
+  if (filters.declarationId === DECLARACION_NONE) {
+    query = query.is('active_declaration_id', null)
+  } else if (filters.declarationId) {
+    query = query.eq('active_declaration_id', filters.declarationId)
   }
   if (filters.aforo.length > 0) {
     const colors = filters.aforo.filter((a) => a !== AFORO_NONE)

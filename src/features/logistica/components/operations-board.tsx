@@ -7,6 +7,7 @@ import { FileWarning, Loader2, Lock, UserRound } from 'lucide-react'
 import { usePrompt } from '@/components/ui/use-confirm'
 import type { VehicleState } from '@/types/database'
 import type { ActionResult, BoardVehicle } from '../types'
+import { LogisticsVehicleDrawer } from './vehicle-drawer'
 
 /** Días en el estado a partir de los cuales una tarjeta se marca "trabada". */
 const STUCK_THRESHOLD_DAYS = 7
@@ -36,6 +37,14 @@ const STUCK_THRESHOLD_DAYS = 7
  * soltado en una columna que ya tiene el tope puede no reaparecer tras el
  * refresh si quedó fuera del corte por antigüedad: sigue existiendo, visible
  * desde "Ver todos".
+ *
+ * **Clic en una tarjeta abre el drawer de logística** (resumen de fase,
+ * custodia, documentos, próximas fases y costos — ver
+ * `vehicle-drawer/`), no navega a `/vehiculos/{id}`: el tablero es superficie
+ * de quien opera logística, y la ficha comercial es otro oficio. El único
+ * camino que sigue llevando ahí es el footer del drawer, "Abrir detalle
+ * logístico", y ese lleva a `/logistica/vehiculo/{id}` (no a la ficha
+ * comercial), solo bajo perspectiva admin/owner.
  */
 export function OperationsBoard({
   states,
@@ -49,6 +58,7 @@ export function OperationsBoard({
    *  "Ver todos" de cada columna. Siempre arranca con `?` (al menos trae
    *  `vista=lista`). */
   verMasBaseHref,
+  canOpenLogisticsDetail,
 }: {
   states: VehicleState[]
   transitions: { from_state_id: string; to_state_id: string }[]
@@ -62,8 +72,14 @@ export function OperationsBoard({
     note: string | null,
   ) => Promise<ActionResult>
   verMasBaseHref: string
+  /** Bajado desde la página (`getPerspective()`, server) hasta el footer del
+   *  drawer — ver `LogisticsVehicleDrawer`. */
+  canOpenLogisticsDetail: boolean
 }) {
   const router = useRouter()
+  const [selectedVehicle, setSelectedVehicle] = useState<BoardVehicle | null>(
+    null,
+  )
   // Espejo optimista de las props del servidor — ver el comentario análogo en
   // OpportunitiesBoard: dos refresh consecutivos pueden coalescerse, así que
   // el estado local es la fuente de verdad visual entre el drop y el refresh.
@@ -253,9 +269,10 @@ export function OperationsBoard({
                     const stuck = vehicle.daysInState >= STUCK_THRESHOLD_DAYS
 
                     return (
-                      <Link
+                      <button
                         key={vehicle.id}
-                        href={`/vehiculos/${vehicle.id}`}
+                        type="button"
+                        onClick={() => setSelectedVehicle(vehicle)}
                         draggable={canDrag}
                         onDragStart={(e) => {
                           if (!canDrag) {
@@ -265,7 +282,7 @@ export function OperationsBoard({
                           setDraggingVehicle(vehicle)
                         }}
                         onDragEnd={() => setDraggingVehicle(null)}
-                        className={`block rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 text-left transition-opacity hover:border-(--color-copper) ${
+                        className={`block w-full rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 text-left transition-opacity hover:border-(--color-copper) ${
                           isDragging ? 'opacity-40' : ''
                         }`}
                       >
@@ -305,7 +322,7 @@ export function OperationsBoard({
                             {vehicle.advisorName}
                           </p>
                         )}
-                      </Link>
+                      </button>
                     )
                   })
                 )}
@@ -314,6 +331,12 @@ export function OperationsBoard({
           )
         })}
       </div>
+
+      <LogisticsVehicleDrawer
+        vehicle={selectedVehicle}
+        onClose={() => setSelectedVehicle(null)}
+        canOpenLogisticsDetail={canOpenLogisticsDetail}
+      />
     </div>
   )
 }
