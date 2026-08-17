@@ -68,6 +68,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['admin', 'owner'],
       },
       {
+        href: '/leads',
+        label: 'Leads',
+        icon: Users,
+        roles: ['admin', 'owner'],
+      },
+      {
         href: '/vehiculos',
         label: 'Vehículos',
         icon: Car,
