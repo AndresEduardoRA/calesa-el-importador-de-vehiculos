@@ -1,4 +1,6 @@
 export { OperationsBoard } from './operations-board'
+export { LogisticsVehiclesTable } from './logistics-vehicles-table'
+export { LogisticsViewSwitch } from './logistics-view-switch'
 export { ShipmentsListClient } from './shipments-list-client'
 export { ShipmentFormModal } from './shipment-form-modal'
 export { NewShipmentButton } from './new-shipment-button'

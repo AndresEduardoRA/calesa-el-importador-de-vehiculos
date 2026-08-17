@@ -25,18 +25,35 @@ const STUCK_THRESHOLD_DAYS = 7
  * `StateChanger`) en vez de dejar que el usuario lo descubra recién al
  * soltar — el rechazo del servidor sigue siendo la fuente de verdad si de
  * todos modos se intenta.
+ *
+ * **Cada columna trae como mucho `BOARD_COLUMN_PAGE_SIZE` tarjetas**
+ * (`operations-board.ts`), ordenadas por más antiguo primero — lo que sirve
+ * al propósito del tablero, ver qué está trabado. `totalByState` es el
+ * conteo real por fase (con los filtros activos); cuando supera lo
+ * renderizado, la cabecera de la columna —que no scrollea, a diferencia del
+ * cuerpo— muestra un link "Ver todos" a la lista paginada filtrada por esa
+ * fase, así que sigue siendo alcanzable sin buscarlo. Un vehículo recién
+ * soltado en una columna que ya tiene el tope puede no reaparecer tras el
+ * refresh si quedó fuera del corte por antigüedad: sigue existiendo, visible
+ * desde "Ver todos".
  */
 export function OperationsBoard({
   states,
   transitions,
   vehiclesByState,
+  totalByState,
   blockedReasons,
   canDrag,
   onChangeState,
+  /** Query string base (filtro activo, sin `page` ni `fase`) para el link
+   *  "Ver todos" de cada columna. Siempre arranca con `?` (al menos trae
+   *  `vista=lista`). */
+  verMasBaseHref,
 }: {
   states: VehicleState[]
   transitions: { from_state_id: string; to_state_id: string }[]
   vehiclesByState: Record<string, BoardVehicle[]>
+  totalByState: Record<string, number>
   blockedReasons: Record<string, Record<string, string>>
   canDrag: boolean
   onChangeState: (
@@ -44,16 +61,19 @@ export function OperationsBoard({
     toStateId: string,
     note: string | null,
   ) => Promise<ActionResult>
+  verMasBaseHref: string
 }) {
   const router = useRouter()
   // Espejo optimista de las props del servidor — ver el comentario análogo en
   // OpportunitiesBoard: dos refresh consecutivos pueden coalescerse, así que
   // el estado local es la fuente de verdad visual entre el drop y el refresh.
   const [byState, setByState] = useState(vehiclesByState)
+  const [totals, setTotals] = useState(totalByState)
   const [prevProps, setPrevProps] = useState(vehiclesByState)
   if (prevProps !== vehiclesByState) {
     setPrevProps(vehiclesByState)
     setByState(vehiclesByState)
+    setTotals(totalByState)
   }
   const [draggingVehicle, setDraggingVehicle] = useState<BoardVehicle | null>(
     null,
@@ -117,11 +137,20 @@ export function OperationsBoard({
         ],
       }
     })
+    // Mismo espejo optimista que las tarjetas, y mismo revert: sin esto el
+    // badge de origen/destino se queda mostrando el total viejo hasta el
+    // refresh, aunque la tarjeta ya se vea movida.
+    setTotals((prev) => ({
+      ...prev,
+      [fromStateId]: Math.max(0, (prev[fromStateId] ?? 0) - 1),
+      [toStateId]: (prev[toStateId] ?? 0) + 1,
+    }))
     const res = await onChangeState(vehicleId, toStateId, note)
     setBusy(null)
     if (res.error) {
       setError(res.error)
       setByState(vehiclesByState) // revertir al valor del servidor
+      setTotals(totalByState)
       return
     }
     router.refresh()
@@ -138,6 +167,8 @@ export function OperationsBoard({
       <div className="flex gap-3 overflow-x-auto pb-4">
         {states.map((state) => {
           const cards = byState[state.id] ?? []
+          const total = totals[state.id] ?? cards.length
+          const hasMore = total > cards.length
           const isOtherColumn =
             draggingVehicle != null &&
             draggingVehicle.currentStateId !== state.id
@@ -191,9 +222,21 @@ export function OperationsBoard({
                   <Lock size={12} className="text-(--color-ink-faint)" />
                 )}
                 <span className="rounded-full bg-(--color-surface) px-1.5 py-0.5 text-[11px] font-medium text-(--color-ink-faint)">
-                  {cards.length}
+                  {total}
                 </span>
               </div>
+
+              {/* "Ver todos" en la cabecera —no en el cuerpo, que scrollea—
+                  para que quede visible sin bajar hasta el fondo de la
+                  columna cuando `total` supera lo renderizado. */}
+              {hasMore && (
+                <Link
+                  href={`${verMasBaseHref}&fase=${state.id}`}
+                  className="border-b border-(--color-line) px-3 py-1.5 text-center text-xs font-medium text-(--color-copper) hover:underline"
+                >
+                  Ver todos ({total})
+                </Link>
+              )}
 
               <div
                 className="flex flex-col gap-2 overflow-y-auto p-2"

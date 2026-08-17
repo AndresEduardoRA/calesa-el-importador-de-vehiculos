@@ -658,6 +658,13 @@ export type Database = {
             foreignKeyName: 'customs_declaration_vehicles_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customs_declaration_vehicles_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -1489,6 +1496,13 @@ export type Database = {
             columns: ['stage_id']
             isOneToOne: false
             referencedRelation: 'pipeline_stages'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'opportunities_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -2351,6 +2365,13 @@ export type Database = {
             foreignKeyName: 'quotes_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -2517,6 +2538,13 @@ export type Database = {
             foreignKeyName: 'sales_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'sales_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -2567,6 +2595,13 @@ export type Database = {
             columns: ['shipment_id']
             isOneToOne: false
             referencedRelation: 'shipments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipment_vehicles_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -3027,6 +3062,13 @@ export type Database = {
             foreignKeyName: 'vehicle_documents_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_documents_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -3133,6 +3175,13 @@ export type Database = {
             foreignKeyName: 'vehicle_expenses_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_expenses_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -3209,6 +3258,13 @@ export type Database = {
             foreignKeyName: 'vehicle_follow_ups_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_follow_ups_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -3272,6 +3328,13 @@ export type Database = {
             columns: ['lead_id']
             isOneToOne: false
             referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_interests_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -3351,6 +3414,13 @@ export type Database = {
             columns: ['unlinked_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_leads_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -3501,6 +3571,13 @@ export type Database = {
             foreignKeyName: 'vehicle_payments_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_payments_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -3627,6 +3704,13 @@ export type Database = {
             foreignKeyName: 'vehicle_reservations_vehicle_id_fkey'
             columns: ['vehicle_id']
             isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_reservations_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
             referencedRelation: 'quote_picker_vehicles'
             referencedColumns: ['id']
           },
@@ -3694,6 +3778,13 @@ export type Database = {
             columns: ['to_state_id']
             isOneToOne: false
             referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -4161,6 +4252,69 @@ export type Database = {
             columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      logistics_vehicles: {
+        Row: {
+          active_declaration_aforo: string | null
+          active_declaration_id: string | null
+          active_shipment_id: string | null
+          created_at: string | null
+          created_by: string | null
+          current_lead_id: string | null
+          current_state_id: string | null
+          deleted_at: string | null
+          id: string | null
+          lot: string | null
+          name: string | null
+          pending_docs_count: number | null
+          state_entered_at: string | null
+          vin: string | null
+          year: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'customs_declaration_vehicles_declaration_id_fkey'
+            columns: ['active_declaration_id']
+            isOneToOne: false
+            referencedRelation: 'customs_declarations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'shipment_vehicles_shipment_id_fkey'
+            columns: ['active_shipment_id']
+            isOneToOne: false
+            referencedRelation: 'shipments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_lead_fk'
+            columns: ['current_lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_lead_fk'
+            columns: ['current_lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_state_fk'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
           },
         ]
