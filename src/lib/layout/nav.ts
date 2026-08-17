@@ -80,6 +80,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['admin', 'owner'],
       },
       {
+        href: '/cotizaciones',
+        label: 'Cotizaciones',
+        icon: Calculator,
+        roles: ['admin', 'owner'],
+      },
+      {
         href: '/usuarios',
         label: 'Usuarios',
         icon: UserCog,
