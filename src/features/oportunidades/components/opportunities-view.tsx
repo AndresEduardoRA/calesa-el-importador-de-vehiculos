@@ -12,15 +12,13 @@ import {
   setTransition,
   clearTransitions,
 } from '@/features/oportunidades/actions/pipeline-actions'
-import {
-  getPipelines,
-  getPipelineBoardData,
-} from '@/features/oportunidades/queries/pipeline-board'
+import { getPipelineBoardData } from '@/features/oportunidades/queries/pipeline-board'
 import {
   hasActiveLeadFilters,
   parseLeadFilters,
   LEAD_FILTER_PARAMS,
 } from '@/features/leads/lib/leads-filter-schema'
+import type { Pipeline } from '@/types/database'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 /**
@@ -35,13 +33,20 @@ import type { FilterSearchParams } from '@/lib/filter-params'
  *
  * El panel de filtros lo monta la página y es el mismo que el de la vista
  * lista: acá solo se consumen los `searchParams` que ese panel escribe.
+ *
+ * Los embudos llegan **ya pedidos** (no se piden acá) para que esa lectura y la
+ * de las opciones del filtro viajen en paralelo: la página lanza las dos antes
+ * de esperar ninguna. El tablero sí se pide acá, porque depende del embudo ya
+ * validado.
  */
 export async function OpportunitiesView({
+  pipelinesPromise,
   searchParams,
   profileId,
   isAdmin,
   advisorScopeId,
 }: {
+  pipelinesPromise: Promise<Pipeline[]>
   /** `searchParams` crudos: filtros compartidos con la vista lista + `pipeline`. */
   searchParams: FilterSearchParams
   profileId: string
@@ -53,7 +58,7 @@ export async function OpportunitiesView({
   // del tablero, no un filtro. Así no aparece como campo muerto en la vista
   // lista y "Limpiar filtros" no lo borra.
   const pipelineId = searchParams.pipeline
-  const allPipelines = await getPipelines(profileId)
+  const allPipelines = await pipelinesPromise
 
   // `?pipeline=` es entrada del usuario y la policy `pipelines: leer
   // autenticado` es USING(true): sin validar, un uuid ajeno renderizaría el

@@ -90,7 +90,7 @@ export function Sidebar({
     <aside
       className={cn(
         'sticky top-0 hidden h-screen shrink-0 flex-col border-r border-(--color-line) bg-(--color-surface) transition-[width] duration-200 ease-in-out lg:flex',
-        collapsed ? 'w-20' : 'w-64',
+        collapsed ? 'w-20' : 'w-60',
       )}
     >
       {!collapsed && (

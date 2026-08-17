@@ -11,6 +11,8 @@ import {
   LEAD_SORT,
 } from '@/features/leads/lib/leads-filter-schema'
 import { getLeadFilterOptions } from '@/features/leads/queries/lead-filter-options'
+import { getLeadsList } from '@/features/leads/queries/leads-list'
+import { getPipelines } from '@/features/oportunidades/queries/pipeline-board'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type { LeadsView } from '@/features/leads/types'
 
@@ -24,9 +26,13 @@ export default async function LeadsPage({
   const sp = await searchParams
   const vista: LeadsView =
     sp.vista === 'oportunidades' ? 'oportunidades' : 'lista'
+  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
 
-  const profile = await requireProfile()
-  const { role } = await getPerspective()
+  // Independientes entre sí: en serie agregaban un viaje de ida y vuelta.
+  const [profile, { role }] = await Promise.all([
+    requireProfile(),
+    getPerspective(),
+  ])
   const isAdmin = role === 'admin' || role === 'owner'
 
   // La RLS acota por el rol REAL, así que la simulación de asesor no llega a
@@ -34,7 +40,39 @@ export default async function LeadsPage({
   // 'advisor'— para que un rol aditivo caiga del lado acotado.
   const advisorScopeId = isAdmin ? null : profile.id
 
-  const filterOptions = await getLeadFilterOptions()
+  // Las lecturas se LANZAN acá, antes de esperar ninguna, y bajan como promesas
+  // ya en vuelo. El panel necesita sus opciones para renderizarse, pero el
+  // contenido de la vista no depende de ellas: si cada vista pidiera lo suyo
+  // recién al renderizarse, no arrancaría hasta que el panel estuviera
+  // resuelto —React solo renderiza los hijos de un Server Component cuando ese
+  // componente ya devolvió—, y sería un viaje de ida y vuelta de más.
+  const filterOptionsPromise = getLeadFilterOptions()
+
+  const content =
+    vista === 'oportunidades' ? (
+      <OpportunitiesView
+        pipelinesPromise={getPipelines(profile.id)}
+        searchParams={sp}
+        profileId={profile.id}
+        isAdmin={isAdmin}
+        advisorScopeId={advisorScopeId}
+      />
+    ) : (
+      <LeadsListView
+        dataPromise={getLeadsList({
+          searchParams: sp,
+          page,
+          isAdmin,
+          advisorScopeId,
+        })}
+        searchParams={sp}
+        page={page}
+        profileId={profile.id}
+        isAdmin={isAdmin}
+      />
+    )
+
+  const filterOptions = await filterOptionsPromise
 
   return (
     <div className="section space-y-6">
@@ -61,21 +99,7 @@ export default async function LeadsPage({
         {...(vista === 'lista' ? { sort: LEAD_SORT } : {})}
         toolbarExtra={<LeadsViewTabs vista={vista} />}
       >
-        {vista === 'oportunidades' ? (
-          <OpportunitiesView
-            searchParams={sp}
-            profileId={profile.id}
-            isAdmin={isAdmin}
-            advisorScopeId={advisorScopeId}
-          />
-        ) : (
-          <LeadsListView
-            searchParams={sp}
-            profileId={profile.id}
-            isAdmin={isAdmin}
-            advisorScopeId={advisorScopeId}
-          />
-        )}
+        {content}
       </FilterShell>
     </div>
   )

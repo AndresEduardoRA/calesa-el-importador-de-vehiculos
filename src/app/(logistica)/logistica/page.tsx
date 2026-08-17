@@ -55,6 +55,13 @@ export default async function LogisticaPage({
   const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
   const vista = sp.vista === 'tablero' ? 'tablero' : 'lista'
 
+  // Las opciones del panel se LANZAN antes de esperar nada más, y las lecturas
+  // de cada rama se lanzan al crear su elemento: si cada rama pidiera lo suyo
+  // recién al renderizarse, no arrancaría hasta que el panel estuviera resuelto
+  // —React solo renderiza los hijos de un Server Component cuando ese
+  // componente ya devolvió—, y sería un viaje de ida y vuelta de más.
+  const filterOptionsPromise = getLogisticsFilterOptions()
+
   // El drawer se abre igual para todos los roles; el botón "Abrir detalle
   // logístico" de su footer, solo bajo perspectiva admin/owner — mismo
   // criterio que la referencia de la ficha de vehículo (Fase 2) y la propia
@@ -62,7 +69,33 @@ export default async function LogisticaPage({
   const { role } = await getPerspective()
   const canOpenLogisticsDetail = role === 'admin' || role === 'owner'
 
-  const filterOptions = await getLogisticsFilterOptions()
+  const content =
+    vista === 'tablero' ? (
+      <Tablero
+        dataPromise={getOperationsBoardData(sp)}
+        sp={sp}
+        canOpenLogisticsDetail={canOpenLogisticsDetail}
+      />
+    ) : sp.q ? (
+      // Buscando: resultados planos, sin carpetas — mismo criterio que un
+      // explorador de archivos, y lo que preserva el deep link
+      // `/logistica?q=<lote>` que ya usa el dashboard
+      // (`admin-alert-display.ts` → `boardHref`).
+      <Lista
+        dataPromise={getLogisticsVehiclesList(sp, page)}
+        optionsPromise={filterOptionsPromise}
+        sp={sp}
+        page={page}
+        canOpenLogisticsDetail={canOpenLogisticsDetail}
+      />
+    ) : (
+      <Carpetas
+        dataPromise={getLogisticsPhaseFolders(parseLogisticsFilters(sp), sp.q)}
+        sp={sp}
+      />
+    )
+
+  const filterOptions = await filterOptionsPromise
   const filterGroups = buildLogisticsFilterGroups(filterOptions)
 
   return (
@@ -81,30 +114,20 @@ export default async function LogisticaPage({
         sort={LOGISTICS_SORT}
         toolbarExtra={<LogisticsViewSwitch vista={vista} />}
       >
-        {vista === 'tablero' ? (
-          <Tablero sp={sp} canOpenLogisticsDetail={canOpenLogisticsDetail} />
-        ) : sp.q ? (
-          // Buscando: resultados planos, sin carpetas — mismo criterio que
-          // un explorador de archivos, y lo que preserva el deep link
-          // `/logistica?q=<lote>` que ya usa el dashboard
-          // (`admin-alert-display.ts` → `boardHref`).
-          <Lista
-            sp={sp}
-            page={page}
-            phases={filterOptions.phases}
-            canOpenLogisticsDetail={canOpenLogisticsDetail}
-          />
-        ) : (
-          <Carpetas sp={sp} />
-        )}
+        {content}
       </FilterShell>
     </section>
   )
 }
 
-async function Carpetas({ sp }: { sp: FilterSearchParams }) {
-  const filters = parseLogisticsFilters(sp)
-  const folders = await getLogisticsPhaseFolders(filters, sp.q)
+async function Carpetas({
+  dataPromise,
+  sp,
+}: {
+  dataPromise: ReturnType<typeof getLogisticsPhaseFolders>
+  sp: FilterSearchParams
+}) {
+  const folders = await dataPromise
 
   if (folders.every((f) => f.count === 0)) {
     return (
@@ -131,18 +154,21 @@ async function Carpetas({ sp }: { sp: FilterSearchParams }) {
 }
 
 async function Lista({
+  dataPromise,
+  optionsPromise,
   sp,
   page,
-  phases,
   canOpenLogisticsDetail,
 }: {
+  dataPromise: ReturnType<typeof getLogisticsVehiclesList>
+  /** Las mismas opciones que ya pidió la página: acá solo se espera el resultado. */
+  optionsPromise: ReturnType<typeof getLogisticsFilterOptions>
   sp: FilterSearchParams
   page: number
-  phases: Awaited<ReturnType<typeof getLogisticsFilterOptions>>['phases']
   canOpenLogisticsDetail: boolean
 }) {
-  const { items, total, hasAnyAccessibleVehicle } =
-    await getLogisticsVehiclesList(sp, page)
+  const [{ items, total, hasAnyAccessibleVehicle }, { phases }] =
+    await Promise.all([dataPromise, optionsPromise])
 
   if (total === 0) {
     return !hasAnyAccessibleVehicle ? (
@@ -179,13 +205,15 @@ async function Lista({
 }
 
 async function Tablero({
+  dataPromise,
   sp,
   canOpenLogisticsDetail,
 }: {
+  dataPromise: ReturnType<typeof getOperationsBoardData>
   sp: FilterSearchParams
   canOpenLogisticsDetail: boolean
 }) {
-  const data = await getOperationsBoardData(sp)
+  const data = await dataPromise
   const totalVehicles = Object.values(data.totalByState).reduce(
     (sum, n) => sum + n,
     0,
