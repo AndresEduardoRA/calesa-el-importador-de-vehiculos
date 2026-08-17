@@ -99,11 +99,12 @@ export type ContactPersonCategory = Tables<'contact_person_categories'>
 // ── Ventas / ficha de cliente ──────────────────────────────────────────────
 export type Sale = Tables<'sales'>
 
-// ── Ayudas estáticas (impuestos / transporte) ──────────────────────────────
+// ── Ayudas estáticas (impuestos / transporte / depreciación) ───────────────
 export type TaxVehicleType = Tables<'tax_vehicle_types'>
 export type TaxIceBracket = Tables<'tax_ice_brackets'>
 export type TransportRoute = Tables<'transport_routes'>
 export type TransportRate = Tables<'transport_rates'>
+export type QuoteDepreciationFactor = Tables<'quote_depreciation_factors'>
 
 // ── Logística ───────────────────────────────────────────────────────────────
 export type DocumentType = Tables<'document_types'>

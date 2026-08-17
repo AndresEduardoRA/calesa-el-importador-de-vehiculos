@@ -1,7 +1,7 @@
 /**
- * Payloads de las ayudas del cotizador (impuestos y transporte). Viven aquí y
- * no junto a sus actions porque un módulo `'use server'` sólo debe exportar
- * funciones async, y los editores inline del cotizador los necesitan.
+ * Payloads de las ayudas del cotizador (impuestos, transporte y depreciación).
+ * Viven aquí y no junto a sus actions porque un módulo `'use server'` sólo debe
+ * exportar funciones async, y los editores inline del cotizador los necesitan.
  *
  * Los porcentajes van en decimal (0.1494 = 14,94%); la conversión desde el
  * entero que escribe el usuario ocurre en la UI.
@@ -39,4 +39,37 @@ export interface TransportRouteInput {
   name: string
   origins: string[]
   note: string | null
+}
+
+/**
+ * Las tres variantes de la tabla de depreciación. Espejo del CHECK
+ * `quote_depreciation_factors_scope_chk`; si se agrega una variante hay que
+ * tocar los dos lados.
+ *
+ * Vive acá y no en `cotizaciones` porque la dependencia entre las dos features
+ * es de un solo sentido (cotizaciones → configuracion) y esta lista la
+ * necesitan tanto la action que valida como el editor que la consume.
+ */
+export const DEPRECIATION_SCOPES = ['usa', 'usa_moto', 'china'] as const
+
+export type DepreciationScope = (typeof DEPRECIATION_SCOPES)[number]
+
+export function isDepreciationScope(v: string): v is DepreciationScope {
+  return (DEPRECIATION_SCOPES as readonly string[]).includes(v)
+}
+
+/**
+ * Un factor de depreciación (`año → factor`).
+ *
+ * `factor` NO es un porcentaje ni una proporción en todas las variantes: en
+ * `usa`/`china` va entre 0.326 y 1.0, pero en `usa_moto` son multiplicadores
+ * entre 5 y 30. Se escribe y se guarda tal cual, sin conversión — a diferencia
+ * de los `Tax*Input`, que sí se guardan en decimal.
+ */
+export interface QuoteDepreciationFactorInput {
+  scope: DepreciationScope
+  year: number
+  factor: number
+  sort_order: number
+  is_active?: boolean
 }

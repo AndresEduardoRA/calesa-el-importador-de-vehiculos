@@ -2075,6 +2075,60 @@ export type Database = {
           },
         ]
       }
+      quote_depreciation_factors: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          factor: number
+          id: string
+          is_active: boolean
+          scope: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          factor: number
+          id?: string
+          is_active?: boolean
+          scope: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+          year: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          factor?: number
+          id?: string
+          is_active?: boolean
+          scope?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_depreciation_factors_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quote_depreciation_factors_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       quote_favorites: {
         Row: {
           created_at: string

@@ -1,3 +1,17 @@
+import type { DepreciationScope } from '@/features/configuracion/types'
+
+/** Una pill de la tabla de depreciación: el año y el factor que aplica. */
+export interface DepreciationEntry {
+  year: number
+  factor: number
+}
+
+/**
+ * Las tres tablas de depreciación ya agrupadas por variante, tal como las
+ * consume el cotizador. Las produce `getDepreciationFactors()`.
+ */
+export type DepreciationTables = Record<DepreciationScope, DepreciationEntry[]>
+
 export const DP_BY_YEAR: { year: number; factor: number }[] = [
   { year: 2026, factor: 1.0 },
   { year: 2025, factor: 0.8 },
