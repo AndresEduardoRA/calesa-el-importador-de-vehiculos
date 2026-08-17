@@ -320,7 +320,7 @@ export async function fetchLogisticsVehicleDrawer(
     : null
 
   return {
-    id: vehicle.id,
+    id: vehicle.id ?? '',
     lot: vehicle.lot ?? '',
     name: vehicle.name ?? '',
     vin: vehicle.vin,
