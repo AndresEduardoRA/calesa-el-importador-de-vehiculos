@@ -2,8 +2,11 @@
  * Esquema del panel de filtros del CRM de leads y su lectura desde la URL.
  *
  * Puro (sin I/O): recibe los catálogos ya cargados por la página
- * (`getLeadFilterOptions`). No sustituye a `buildLeadsFilters`, que sigue
- * alimentando el `FilterBar` compacto del dashboard y del drawer de lead.
+ * (`getLeadFilterOptions`).
+ *
+ * Es el esquema único de `/leads`: lo comparten las dos vistas (`?vista=lista`
+ * y `?vista=oportunidades`), que leen el mismo `searchParams` con
+ * `parseLeadFilters` y aplican las mismas reglas con `buildLeadPredicates`.
  */
 
 import { LEAD_ORIGIN_OPTIONS } from '@/features/leads/lib/lead-origin'
@@ -23,6 +26,7 @@ import type {
 import type { LeadFilterOptions } from '@/features/leads/queries/lead-filter-options'
 
 export const LEAD_FILTER_PARAMS = {
+  search: 'q',
   type: 'tipo',
   origin: 'origen',
   tag: 'etiqueta',
@@ -243,13 +247,95 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
 }
 
 /** Fecha de corte de "sin seguimiento en N días" (ISO), o `null` si no aplica. */
-export function coldCutoff(days: number | null): string | null {
+function coldCutoff(days: number | null): string | null {
   if (days == null || !Number.isFinite(days)) {
     return null
   }
   const cutoff = new Date()
   cutoff.setDate(cutoff.getDate() - days)
   return cutoff.toISOString()
+}
+
+/**
+ * Centinela para un `.in(…)` que no debe matchear ningún lead. Hace falta
+ * porque una lista vacía es sintaxis inválida en PostgREST: sin esto, el filtro
+ * se caería entero y devolvería de más en vez de nada.
+ */
+export const NO_MATCH_LEAD_ID = '00000000-0000-0000-0000-000000000000'
+
+/** Predicado de PostgREST sobre una columna de `leads_safe`, sin prefijo. */
+export type LeadPredicate =
+  | { kind: 'in'; column: string; values: string[] }
+  | { kind: 'gte'; column: string; value: string | number }
+  | { kind: 'lte'; column: string; value: string | number }
+  | { kind: 'or'; expr: string }
+
+/**
+ * Traduce los filtros ya normalizados a predicados de PostgREST, con las
+ * columnas **sin prefijo**.
+ *
+ * Existe para que las dos vistas de `/leads` no puedan divergir: el listado
+ * consulta `leads_safe` directo y el tablero de oportunidades llega al mismo
+ * lead como recurso embebido, así que la regla se escribe una sola vez y cada
+ * consulta decide cómo aplicarla (el tablero antepone `lead.` a las columnas y
+ * le pasa `referencedTable` al `or`).
+ *
+ * No cubre `tags` —vive en `lead_tag_assignments` y necesita I/O, ver
+ * `getLeadIdsByTags`— ni la búsqueda libre `q`, que tiene semántica distinta en
+ * cada vista.
+ */
+export function buildLeadPredicates(f: LeadFilters): LeadPredicate[] {
+  const out: LeadPredicate[] = []
+
+  if (f.types.length > 0) {
+    out.push({ kind: 'in', column: 'type', values: f.types })
+  }
+  if (f.origins.length > 0) {
+    out.push({ kind: 'in', column: 'origin', values: f.origins })
+  }
+  if (f.cities.length > 0) {
+    out.push({ kind: 'in', column: 'city', values: f.cities })
+  }
+  if (f.countries.length > 0) {
+    out.push({ kind: 'in', column: 'country', values: f.countries })
+  }
+  if (f.genders.length > 0) {
+    out.push({ kind: 'in', column: 'gender', values: f.genders })
+  }
+  if (f.ageMin != null) {
+    out.push({ kind: 'gte', column: 'age', value: f.ageMin })
+  }
+  if (f.ageMax != null) {
+    out.push({ kind: 'lte', column: 'age', value: f.ageMax })
+  }
+  if (f.followUpFrom) {
+    out.push({
+      kind: 'gte',
+      column: 'last_follow_up_at',
+      value: f.followUpFrom,
+    })
+  }
+  if (f.followUpTo) {
+    out.push({ kind: 'lte', column: 'last_follow_up_at', value: f.followUpTo })
+  }
+  if (f.createdFrom) {
+    out.push({ kind: 'gte', column: 'created_at', value: f.createdFrom })
+  }
+  if (f.createdTo) {
+    out.push({ kind: 'lte', column: 'created_at', value: f.createdTo })
+  }
+
+  // "Frío" incluye a los que nunca tuvieron seguimiento, así que es un OR y no
+  // un simple `lte` — mismo criterio que `matchesLeadFilters`.
+  const cutoff = coldCutoff(f.cold)
+  if (cutoff) {
+    out.push({
+      kind: 'or',
+      expr: `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff}`,
+    })
+  }
+
+  return out
 }
 
 /**

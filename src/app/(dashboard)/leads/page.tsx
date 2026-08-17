@@ -1,10 +1,16 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader } from '@/components/ui/ui'
+import { FilterShell } from '@/components/ui/filters'
 import { LeadsViewTabs } from '@/features/leads/components/leads-view-tabs'
 import { LeadsListView } from '@/features/leads/components/leads-list-view'
 import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 import { OpportunitiesView } from '@/features/oportunidades/components/opportunities-view'
+import {
+  buildLeadFilterGroups,
+  LEAD_SORT,
+} from '@/features/leads/lib/leads-filter-schema'
+import { getLeadFilterOptions } from '@/features/leads/queries/lead-filter-options'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type { LeadsView } from '@/features/leads/types'
 
@@ -28,6 +34,8 @@ export default async function LeadsPage({
   // 'advisor'— para que un rol aditivo caiga del lado acotado.
   const advisorScopeId = isAdmin ? null : profile.id
 
+  const filterOptions = await getLeadFilterOptions()
+
   return (
     <div className="section space-y-6">
       <PageHeader
@@ -36,23 +44,39 @@ export default async function LeadsPage({
         action={<NewLeadButton />}
       />
 
-      <LeadsViewTabs vista={vista} />
+      {/*
+        Un solo panel de filtros para las dos vistas: ambas leen el mismo `sp`
+        con `parseLeadFilters`, así que el filtro no cambia de forma al
+        conmutar y la URL es compartible en cualquiera de las dos.
 
-      {vista === 'oportunidades' ? (
-        <OpportunitiesView
-          profileId={profile.id}
-          isAdmin={isAdmin}
-          advisorScopeId={advisorScopeId}
-          pipelineId={sp.pipeline}
-        />
-      ) : (
-        <LeadsListView
-          searchParams={sp}
-          profileId={profile.id}
-          isAdmin={isAdmin}
-          advisorScopeId={advisorScopeId}
-        />
-      )}
+        El orden solo se ofrece en la lista: el tablero agrupa por etapa y
+        ordena fijo por última actividad, así que un `<select>` de orden ahí
+        sería un control sin efecto. El valor sigue viajando en la URL y
+        reaparece al volver a la lista.
+      */}
+      <FilterShell
+        storageKey="leads"
+        searchPlaceholder="Buscar por nombre, teléfono…"
+        groups={buildLeadFilterGroups(filterOptions)}
+        {...(vista === 'lista' ? { sort: LEAD_SORT } : {})}
+        toolbarExtra={<LeadsViewTabs vista={vista} />}
+      >
+        {vista === 'oportunidades' ? (
+          <OpportunitiesView
+            searchParams={sp}
+            profileId={profile.id}
+            isAdmin={isAdmin}
+            advisorScopeId={advisorScopeId}
+          />
+        ) : (
+          <LeadsListView
+            searchParams={sp}
+            profileId={profile.id}
+            isAdmin={isAdmin}
+            advisorScopeId={advisorScopeId}
+          />
+        )}
+      </FilterShell>
     </div>
   )
 }

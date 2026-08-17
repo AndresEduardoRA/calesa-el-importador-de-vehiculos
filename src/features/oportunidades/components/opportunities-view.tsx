@@ -16,6 +16,12 @@ import {
   getPipelines,
   getPipelineBoardData,
 } from '@/features/oportunidades/queries/pipeline-board'
+import {
+  hasActiveLeadFilters,
+  parseLeadFilters,
+  LEAD_FILTER_PARAMS,
+} from '@/features/leads/lib/leads-filter-schema'
+import type { FilterSearchParams } from '@/lib/filter-params'
 
 /**
  * Vista de embudo. Ya no tiene ruta propia: se monta dentro de `/leads` bajo
@@ -26,20 +32,27 @@ import {
  *
  * Server Component: hace sus propias lecturas y baja las actions ya bindeadas
  * al pipeline seleccionado.
+ *
+ * El panel de filtros lo monta la página y es el mismo que el de la vista
+ * lista: acá solo se consumen los `searchParams` que ese panel escribe.
  */
 export async function OpportunitiesView({
+  searchParams,
   profileId,
   isAdmin,
   advisorScopeId,
-  pipelineId,
 }: {
+  /** `searchParams` crudos: filtros compartidos con la vista lista + `pipeline`. */
+  searchParams: FilterSearchParams
   profileId: string
   isAdmin: boolean
   /** Id del asesor al que acotar las oportunidades, o `null` (admin/owner). */
   advisorScopeId: string | null
-  /** `?pipeline=` de la URL; si falta, se usa el embudo por defecto. */
-  pipelineId: string | undefined
 }) {
+  // `pipeline` queda fuera del esquema de filtros a propósito: es la identidad
+  // del tablero, no un filtro. Así no aparece como campo muerto en la vista
+  // lista y "Limpiar filtros" no lo borra.
+  const pipelineId = searchParams.pipeline
   const allPipelines = await getPipelines(profileId)
 
   // `?pipeline=` es entrada del usuario y la policy `pipelines: leer
@@ -62,6 +75,7 @@ export async function OpportunitiesView({
         <PipelineSelectorAndConfig
           pipelines={[]}
           selectedPipelineId=""
+          filtering={false}
           stages={[]}
           transitions={[]}
           onCreatePipeline={createPipeline}
@@ -84,12 +98,20 @@ export async function OpportunitiesView({
   const { stages, transitions, opportunities } = await getPipelineBoardData(
     selectedPipelineId,
     advisorScopeId,
+    searchParams,
   )
+
+  // Para no decir "no hay oportunidades en este embudo" cuando en realidad las
+  // escondió el filtro compartido.
+  const filtering =
+    hasActiveLeadFilters(parseLeadFilters(searchParams)) ||
+    !!searchParams[LEAD_FILTER_PARAMS.search]
 
   return (
     <PipelineSelectorAndConfig
       pipelines={allPipelines}
       selectedPipelineId={selectedPipelineId}
+      filtering={filtering}
       stages={stages}
       transitions={transitions}
       onCreatePipeline={createPipeline}

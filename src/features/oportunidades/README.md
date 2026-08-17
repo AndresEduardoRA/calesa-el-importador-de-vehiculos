@@ -24,8 +24,6 @@ Solo se excluyen las canceladas (`BOARD_STATUSES` en `queries/pipeline-board.ts`
 ```
 oportunidades/
 ├── types.ts                        # OppForBoard (tipo que cruza queries/componentes)
-├── lib/
-│   └── routes.ts                   # OPPORTUNITIES_PATH: '/leads?vista=oportunidades'
 ├── actions/
 │   ├── actions.ts                  # changeOpportunityStage, link/unlinkVehicleToOpportunity, addOpportunityFollowUp
 │   └── pipeline-actions.ts         # CRUD de pipelines/stages/transitions + tipo StageInput
@@ -50,11 +48,20 @@ oportunidades/
 
 `components/opportunities-view.tsx` (`OpportunitiesView`, Server Component),
 montado por `src/app/(dashboard)/leads/page.tsx` cuando
-`?vista=oportunidades`. La página aporta el `PageHeader`, el conmutador de
-vista (`LeadsViewTabs`) y le baja
-`profileId`/`isAdmin`/`advisorScopeId`/`pipelineId` (`advisorScopeId` acota el
-board a las oportunidades del asesor cuando se simula ese rol — ver la sección
-homónima en el README de `leads`):
+`?vista=oportunidades`. La página aporta el `PageHeader`, el `FilterShell`
+—compartido con la vista lista, con el conmutador `LeadsViewTabs` como
+`toolbarExtra`— y le baja `searchParams`/`profileId`/`isAdmin`/`advisorScopeId`
+(`advisorScopeId` acota el board cuando se simula el rol de asesor — ver la
+sección homónima en el README de `leads`).
+
+El filtro es **el mismo esquema que el de la lista**
+(`features/leads/lib/leads-filter-schema.ts`): las dos vistas parsean el mismo
+`searchParams` con `parseLeadFilters` y aplican las mismas reglas con
+`buildLeadPredicates`, así que conmutar de vista conserva el filtro y la URL es
+compartible. El orden (`?orden=`) solo se ofrece en la lista: el board agrupa por
+etapa y ordena por última actividad. `?pipeline=` queda **fuera** del esquema a
+propósito (es la identidad del tablero, no un filtro): así no aparece como campo
+muerto en la lista ni lo borra "Limpiar filtros".
 
 1. `requireProfile()` (en la página, de `@/features/auth`) para el `owner_id`.
 2. `getPipelines(profileId)` (`queries/pipeline-board.ts`) trae los embudos
@@ -63,10 +70,16 @@ homónima en el README de `leads`):
    `"pipelines: leer autenticado"` es `USING (true)`, así que un uuid ajeno en
    la URL renderizaría el embudo de otro. Si no está entre los suyos, cae al
    embudo por defecto.
-3. `getPipelineBoardData(pipelineId, advisorScopeId)` trae en paralelo etapas,
-   transiciones y
-   oportunidades del embudo seleccionado (con lead/vehículo embebidos vía join),
-   ya mapeadas a `OppForBoard` (`types.ts`).
+3. `getPipelineBoardData(pipelineId, advisorScopeId, searchParams)` trae en
+   paralelo etapas, transiciones y oportunidades del embudo seleccionado (con
+   lead/vehículo embebidos vía join), ya mapeadas a `OppForBoard` (`types.ts`).
+   Recibe los `searchParams` **crudos** y parsea adentro, para que el board no
+   pueda desincronizarse del listado. El lead se embebe con `!inner` y los
+   predicados se aplican sobre `lead.<columna>`; la etiqueta es la excepción
+   (vive en `lead_tag_assignments`, se resuelve a ids con `getLeadIdsByTags`).
+   El ámbito del asesor es la **unión** `advisor_id = yo OR lead_id ∈
+getOwnedLeadIds(yo)`: la policy `"opportunities: leer"` sin el bypass de
+   admin/owner.
 4. Todo se pasa a `PipelineSelectorAndConfig` (`pipeline-shell.tsx`), que
    renderiza `OpportunitiesBoard` y, al pulsar "Configurar", `PipelineConfig`.
    También baja `isAdmin` (de `getPerspective()`, calculado en la página) y

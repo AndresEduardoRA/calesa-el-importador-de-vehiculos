@@ -9,6 +9,30 @@ export async function getMyLeadTags(): Promise<LeadTag[]> {
   return data ?? []
 }
 
+/**
+ * IDs de los leads que tienen **alguna** de las etiquetas dadas (OR entre
+ * etiquetas). Un fallo se registra y devuelve vacío: el llamador lo convierte
+ * en el centinela que no matchea nada, así el filtro falla cerrado.
+ *
+ * Lo comparten el listado (`getLeadsList`) y el tablero de oportunidades: es la
+ * única parte del filtro de leads que no se puede expresar como predicado sobre
+ * `leads_safe`, porque vive en la tabla puente.
+ */
+export async function getLeadIdsByTags(tagIds: string[]): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('lead_tag_assignments')
+    .select('lead_id')
+    .in('tag_id', tagIds)
+  if (error) {
+    console.error(
+      '[leads] filtro por etiqueta: fallo leyendo lead_tag_assignments',
+      error,
+    )
+  }
+  return [...new Set((data ?? []).map((r) => r.lead_id))]
+}
+
 /** IDs de las etiquetas asignadas a un lead. */
 export async function getLeadTagAssignments(leadId: string): Promise<string[]> {
   const supabase = await createClient()

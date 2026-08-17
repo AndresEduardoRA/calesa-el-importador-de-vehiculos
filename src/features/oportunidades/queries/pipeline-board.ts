@@ -6,6 +6,15 @@ import type {
   PipelineStage,
   PipelineTransition,
 } from '@/types/database'
+import {
+  buildLeadPredicates,
+  parseLeadFilters,
+  LEAD_FILTER_PARAMS,
+  NO_MATCH_LEAD_ID,
+} from '@/features/leads/lib/leads-filter-schema'
+import { getLeadIdsByTags } from '@/features/leads/queries/lead-tags'
+import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
+import type { FilterSearchParams } from '@/lib/filter-params'
 import type { OppForBoard } from '../types'
 
 // El board muestra el ciclo completo: abiertas y también cerradas (ganadas /
@@ -44,6 +53,12 @@ export async function getPipelineBoardData(
    * mismo bypass por rol REAL, así que la perspectiva simulada no la afecta.
    */
   advisorScopeId: string | null,
+  /**
+   * `searchParams` crudos de la página. El parseo vive acá adentro —y no en el
+   * llamador— para que el tablero y el listado de `/leads` no puedan
+   * desincronizarse: los dos leen el mismo esquema.
+   */
+  searchParams: FilterSearchParams,
 ): Promise<{
   stages: PipelineStage[]
   transitions: PipelineTransition[]
@@ -51,16 +66,81 @@ export async function getPipelineBoardData(
 }> {
   const supabase = await createClient()
 
+  const f = parseLeadFilters(searchParams)
+  const q = searchParams[LEAD_FILTER_PARAMS.search]?.trim()
+
+  // `!inner` convierte el lead embebido en un join: filtrar sobre `lead.<col>`
+  // descarta la oportunidad entera, que es lo que queremos. El orden del board
+  // (`orden`) no se aplica: las tarjetas se agrupan por etapa y dentro de cada
+  // columna mandan la última actividad — por eso la página tampoco ofrece el
+  // selector de orden en esta vista.
   let oppsQuery = supabase
     .from('opportunities')
     .select(
-      '*, lead:leads_safe(id, full_name, creator_seq, primary_phone, phone_visible), vehicle:vehicles(id, name)',
+      '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible), vehicle:vehicles(id, name)',
     )
     .eq('pipeline_id', pipelineId)
     .in('status', BOARD_STATUSES)
     .is('deleted_at', null)
+
+  // ── Ámbito del asesor ───────────────────────────────────────────────────
+  // Unión: las oportunidades propias MÁS las de sus leads. Es la policy
+  // `opportunities: leer` sin el bypass de admin/owner — la app tenía un
+  // criterio más angosto (`advisor_id` a secas) que la propia RLS, así que un
+  // asesor no veía en el tablero oportunidades de sus leads asignadas a otro
+  // aunque la base sí se las permitía leer. Mismo criterio que usa el listado
+  // vía `getOwnedLeadIds`.
+  //
+  // ⚠️ Hereda la advertencia de escala de `getOwnedLeadIds`: el set de ids
+  // viaja en la URL de PostgREST y crece con la cantidad de leads del asesor.
   if (advisorScopeId != null) {
-    oppsQuery = oppsQuery.eq('advisor_id', advisorScopeId)
+    const ownedLeadIds = await getOwnedLeadIds(advisorScopeId)
+    oppsQuery =
+      ownedLeadIds.length > 0
+        ? oppsQuery.or(
+            `advisor_id.eq.${advisorScopeId},lead_id.in.(${ownedLeadIds.join(',')})`,
+          )
+        : // Sin leads propios no hay nada que sumar, y un `in.()` vacío es
+          // sintaxis inválida en PostgREST.
+          oppsQuery.eq('advisor_id', advisorScopeId)
+  }
+
+  // ── Filtro por etiqueta ─────────────────────────────────────────────────
+  // Único predicado que no se puede expresar sobre `leads_safe`: vive en la
+  // tabla puente, así que se resuelve a ids.
+  if (f.tags.length > 0) {
+    const tagLeadIds = await getLeadIdsByTags(f.tags)
+    oppsQuery = oppsQuery.in(
+      'lead_id',
+      tagLeadIds.length > 0 ? tagLeadIds : [NO_MATCH_LEAD_ID],
+    )
+  }
+
+  // ── Resto del panel ─────────────────────────────────────────────────────
+  for (const p of buildLeadPredicates(f)) {
+    switch (p.kind) {
+      case 'in':
+        oppsQuery = oppsQuery.in(`lead.${p.column}`, p.values)
+        break
+      case 'gte':
+        oppsQuery = oppsQuery.gte(`lead.${p.column}`, p.value)
+        break
+      case 'lte':
+        oppsQuery = oppsQuery.lte(`lead.${p.column}`, p.value)
+        break
+      case 'or':
+        // Sobre el embebido el OR no lleva prefijo en las columnas: se apunta
+        // con `referencedTable`.
+        oppsQuery = oppsQuery.or(p.expr, { referencedTable: 'lead' })
+        break
+    }
+  }
+
+  // La lista usa el RPC `search_leads` (unaccent, nombre + ciudad), que no
+  // admite filtros extra ni sirve para acotar otra tabla. Acá la búsqueda es
+  // un `ilike` sobre el nombre del lead: misma intención, distinto motor.
+  if (q) {
+    oppsQuery = oppsQuery.ilike('lead.full_name', `%${q}%`)
   }
 
   const [{ data: stages }, { data: transitions }, { data: oppsRaw }] =

@@ -1,8 +1,7 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { OPPORTUNITIES_PATH } from '@/features/oportunidades/lib/routes'
 import type { LeadsView } from '@/features/leads/types'
 
 const VIEW_OPTIONS = [
@@ -12,24 +11,34 @@ const VIEW_OPTIONS = [
 
 /**
  * Conmutador entre las dos vistas de /leads. La vista vive en la URL
- * (`?vista=`) y no en estado local: ambas vistas se renderizan en el servidor
- * y leen sus propios searchParams (filtros y paginación en la lista,
- * `?pipeline=` en el embudo).
+ * (`?vista=`) y no en estado local: es lo que le permite convivir con el
+ * `FilterShell` de la página sin que se pisen — ambos escriben en la misma URL
+ * y el Server Component decide qué renderizar.
  *
- * Cambiar de vista descarta el resto de los params a propósito: los de una
- * vista no significan nada en la otra.
+ * El filtro se preserva al cambiar de vista: las dos leen el mismo esquema, así
+ * que arrastrarlo es lo esperable (y hace que la URL siga siendo compartible).
+ * Solo se borra `page`: la lista pagina de a 20 y el tablero no pagina, así que
+ * el número de página no significa nada del otro lado.
  */
 export function LeadsViewTabs({ vista }: { vista: LeadsView }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+
+  function setVista(value: string) {
+    const next = new URLSearchParams(params.toString())
+    next.set('vista', value)
+    next.delete('page')
+    router.push(`${pathname}?${next.toString()}`)
+  }
 
   return (
     <SegmentedControl
       ariaLabel="Vista de leads"
       options={VIEW_OPTIONS}
       value={vista}
-      onChange={(v) =>
-        router.push(v === 'oportunidades' ? OPPORTUNITIES_PATH : '/leads')
-      }
+      onChange={setVista}
+      size="sm"
     />
   )
 }

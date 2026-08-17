@@ -2,12 +2,16 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { LeadSafe, Profile, LeadTag } from '@/types/database'
 import {
-  coldCutoff,
+  buildLeadPredicates,
   matchesLeadFilters,
   parseLeadFilters,
   LEAD_FILTER_PARAMS,
+  NO_MATCH_LEAD_ID,
 } from '@/features/leads/lib/leads-filter-schema'
-import { getMyLeadTags } from '@/features/leads/queries/lead-tags'
+import {
+  getLeadIdsByTags,
+  getMyLeadTags,
+} from '@/features/leads/queries/lead-tags'
 import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type {
@@ -51,7 +55,7 @@ export async function getLeadsList({
   const from = (page - 1) * LEADS_LIST_PAGE_SIZE
   const to = from + LEADS_LIST_PAGE_SIZE - 1
 
-  const q = searchParams.q
+  const q = searchParams[LEAD_FILTER_PARAMS.search]
   const orden = searchParams[LEAD_FILTER_PARAMS.sort]
   const f = parseLeadFilters(searchParams)
 
@@ -92,20 +96,7 @@ export async function getLeadsList({
     total = leads.length
   } else {
     // ── Filtro: leads con alguna de las etiquetas propias ───────
-    let tagLeadIds: string[] | null = null
-    if (f.tags.length > 0) {
-      const { data: assignRows, error: assignErr } = await supabase
-        .from('lead_tag_assignments')
-        .select('lead_id')
-        .in('tag_id', f.tags)
-      if (assignErr) {
-        console.error(
-          '[leads] filtro por etiqueta: fallo leyendo lead_tag_assignments',
-          assignErr,
-        )
-      }
-      tagLeadIds = [...new Set((assignRows ?? []).map((r) => r.lead_id))]
-    }
+    const tagLeadIds = f.tags.length > 0 ? await getLeadIdsByTags(f.tags) : null
 
     // ── Ámbito del asesor ∩ filtro por etiquetas ────────────────────
     // Los dos acotan por id, así que se intersectan acá y viajan como un
@@ -121,54 +112,33 @@ export async function getLeadsList({
     }
     if (idFilter != null && idFilter.length === 0) {
       // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
-      idFilter = ['00000000-0000-0000-0000-000000000000']
+      idFilter = [NO_MATCH_LEAD_ID]
     }
 
     let query = supabase.from('leads_safe').select('*', { count: 'exact' })
 
-    if (f.types.length > 0) {
-      query = query.in('type', f.types)
-    }
-    if (f.origins.length > 0) {
-      query = query.in('origin', f.origins)
-    }
     if (idFilter) {
       query = query.in('id', idFilter)
     }
-    if (f.cities.length > 0) {
-      query = query.in('city', f.cities)
-    }
-    if (f.countries.length > 0) {
-      query = query.in('country', f.countries)
-    }
-    if (f.genders.length > 0) {
-      query = query.in('gender', f.genders)
-    }
-    if (f.ageMin != null) {
-      query = query.gte('age', f.ageMin)
-    }
-    if (f.ageMax != null) {
-      query = query.lte('age', f.ageMax)
-    }
-    if (f.followUpFrom) {
-      query = query.gte('last_follow_up_at', f.followUpFrom)
-    }
-    if (f.followUpTo) {
-      query = query.lte('last_follow_up_at', f.followUpTo)
-    }
-    if (f.createdFrom) {
-      query = query.gte('created_at', f.createdFrom)
-    }
-    if (f.createdTo) {
-      query = query.lte('created_at', f.createdTo)
-    }
 
-    // ── Filtro: leads fríos (sin contacto en N días) ────────────
-    const cutoff = coldCutoff(f.cold)
-    if (cutoff) {
-      query = query.or(
-        `last_follow_up_at.is.null,last_follow_up_at.lte.${cutoff}`,
-      )
+    // El resto del panel son predicados sobre columnas de `leads_safe`, y los
+    // define el esquema: acá se aplican tal cual, sin prefijo. El tablero de
+    // oportunidades aplica exactamente los mismos sobre el lead embebido.
+    for (const p of buildLeadPredicates(f)) {
+      switch (p.kind) {
+        case 'in':
+          query = query.in(p.column, p.values)
+          break
+        case 'gte':
+          query = query.gte(p.column, p.value)
+          break
+        case 'lte':
+          query = query.lte(p.column, p.value)
+          break
+        case 'or':
+          query = query.or(p.expr)
+          break
+      }
     }
 
     // ── Ordenamiento ─────────────────────────────────────────────

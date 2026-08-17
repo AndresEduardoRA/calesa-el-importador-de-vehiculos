@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { Drawer } from '@/components/ui/drawer'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -11,7 +11,6 @@ import type {
   PipelineTransition,
 } from '@/types/database'
 import { StageInput } from '@/features/oportunidades/actions/pipeline-actions'
-import { OPPORTUNITIES_PATH } from '@/features/oportunidades/lib/routes'
 import { StagesTab } from './pipeline-config/stages-tab'
 import { TransitionsTab } from './pipeline-config/transitions-tab'
 import { PipelinesTab } from './pipeline-config/pipelines-tab'
@@ -62,8 +61,26 @@ export function PipelineConfig({
   onClearTransitions: () => Promise<ActionResult>
 }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
   const [, startTransition] = useTransition()
   const { confirm, dialog } = useConfirm()
+
+  /**
+   * Navega dentro de `/leads?vista=oportunidades` conservando el filtro
+   * compartido con la vista lista. `pipelineId = null` vuelve al embudo por
+   * defecto (quita el param).
+   */
+  function goToPipeline(pipelineId: string | null) {
+    const next = new URLSearchParams(params.toString())
+    if (pipelineId != null) {
+      next.set('pipeline', pipelineId)
+    } else {
+      next.delete('pipeline')
+    }
+    next.delete('page')
+    router.push(`${pathname}?${next.toString()}`)
+  }
 
   const [tab, setTab] = useState<'pipelines' | 'stages' | 'transitions'>(
     'stages',
@@ -123,7 +140,7 @@ export function PipelineConfig({
     toast.success('Embudo creado')
     startTransition(() => router.refresh())
     if (res.id) {
-      router.push(`${OPPORTUNITIES_PATH}&pipeline=${res.id}`)
+      goToPipeline(res.id)
     }
   }
 
@@ -182,7 +199,7 @@ export function PipelineConfig({
     toast.success('Embudo eliminado')
     startTransition(() => router.refresh())
     if (id === selectedPipelineId) {
-      router.push(OPPORTUNITIES_PATH)
+      goToPipeline(null)
     }
   }
 

@@ -208,12 +208,23 @@ export function OpportunitiesBoard({
                     const isBusy = busy === opp.id
                     const isLoading = loadingLead === opp.leadId
                     const isDragging = dragging === opp.id
+                    // La policy `opportunities: editar` sigue exigiendo
+                    // `advisor_id = auth.uid()`, pero la de lectura es más
+                    // amplia: un asesor ve en el tablero oportunidades de sus
+                    // leads asignadas a otro. Arrastrarlas fallaría contra la
+                    // RLS, así que no se dejan arrastrar.
+                    const canDrag =
+                      isAdmin || opp.advisor_id === currentProfileId
 
                     return (
                       <div
                         key={opp.id}
-                        draggable
+                        draggable={canDrag}
                         onDragStart={(e) => {
+                          if (!canDrag) {
+                            e.preventDefault()
+                            return
+                          }
                           e.dataTransfer.setData('oppId', opp.id)
                           setDragging(opp.id)
                         }}

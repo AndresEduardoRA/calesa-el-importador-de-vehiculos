@@ -1,11 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Settings2 } from 'lucide-react'
 import { OpportunitiesBoard } from '@/features/oportunidades/components/opportunities-board'
 import { PipelineConfig } from '@/features/oportunidades/components/pipeline-config'
-import { OPPORTUNITIES_PATH } from '@/features/oportunidades/lib/routes'
 import type {
   Pipeline,
   PipelineStage,
@@ -19,6 +18,7 @@ type ActionResult = { ok?: boolean; error?: string; id?: string }
 export function PipelineSelectorAndConfig({
   pipelines,
   selectedPipelineId,
+  filtering,
   stages,
   transitions,
   onCreatePipeline,
@@ -36,6 +36,8 @@ export function PipelineSelectorAndConfig({
 }: {
   pipelines: Pipeline[]
   selectedPipelineId: string
+  /** Hay filtros activos: cambia el mensaje del tablero vacío. */
+  filtering: boolean
   stages: PipelineStage[]
   transitions: PipelineTransition[]
   onCreatePipeline: (name: string) => Promise<ActionResult>
@@ -66,10 +68,18 @@ export function PipelineSelectorAndConfig({
   currentProfileId: string
 }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
   const [configOpen, setConfigOpen] = useState(false)
 
+  // Se parte de la URL actual en vez de reconstruirla desde cero: el filtro de
+  // `/leads` es compartido entre las dos vistas y cambiar de embudo no debe
+  // descartarlo (además de que reconstruirla perdía el propio `?vista=`).
   function switchPipeline(id: string) {
-    router.push(`${OPPORTUNITIES_PATH}&pipeline=${id}`)
+    const next = new URLSearchParams(params.toString())
+    next.set('pipeline', id)
+    next.delete('page')
+    router.push(`${pathname}?${next.toString()}`)
   }
 
   return (
@@ -118,7 +128,9 @@ export function PipelineSelectorAndConfig({
       ) : opportunities.length === 0 ? (
         <div className="rounded-xl border border-dashed border-(--color-line) py-12 text-center">
           <p className="text-sm text-(--color-ink-faint)">
-            No hay oportunidades en este embudo.
+            {filtering
+              ? 'Ninguna oportunidad de este embudo coincide con el filtro.'
+              : 'No hay oportunidades en este embudo.'}
           </p>
         </div>
       ) : (
