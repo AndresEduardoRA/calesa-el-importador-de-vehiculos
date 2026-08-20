@@ -1,4 +1,10 @@
-import type { AppSettings } from '@/types/database'
+import type {
+  AppSettings,
+  Json,
+  QuoteKind,
+  TablesInsert,
+} from '@/types/database'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
   computeQuote,
   type QuoteComputed,
@@ -217,5 +223,65 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     total_bob,
     total_usd_blue,
     snapshot,
+  }
+}
+
+// ── Fila persistida en public.quotes ────────────────────────────────────────
+
+/** Vínculos/clasificación de una cotización China. */
+export interface ChinaLinks {
+  catalog_vehicle_id?: string | null
+  /** Vehículo del catálogo Oficina, cuando la venta sale de la oficina. */
+  office_vehicle_id?: string | null
+  lead_id?: string | null
+  title?: string | null
+  kind?: QuoteKind | undefined
+  exchange_mode?: ExchangeMode | null
+  show_bob?: boolean
+}
+
+/**
+ * Construye la fila de `public.quotes` para una cotización China.
+ *
+ * LA LISTA DE CAMPOS ES DELIBERADAMENTE CORTA. Todo lo que NO está acá queda en
+ * su DEFAULT (al insertar) o intacto (al actualizar), y eso es correcto:
+ *
+ * - `computed_tax_ga/iva/ice/total`, `computed_cif`, `computed_policy`,
+ *   `computed_total_unified` y `constants_snapshot` se quedan en `NULL`. Esos
+ *   números SÍ existen en China, pero viven dentro de `china_snapshot`
+ *   (`policy_usd`, `constants_used`), no en las columnas planas, que son del
+ *   modelo USA.
+ * - `auction`, `commission`, `documentation`, `fees_percent`,
+ *   `participation_guarantee_percent` y `show_participation_guarantee` se
+ *   quedan en sus defaults, que son valores de USA (500, 700, 0.13…) y en una
+ *   cotización China no significan nada.
+ *
+ * No es un olvido: escribir la fila completa desde el update ROMPERÍA esta
+ * convención sin dar error de tipos ni de lint, y dejaría cotizaciones China
+ * con impuestos USA calculados. Por eso insert y update comparten esta única
+ * función en vez de repetir la lista cada uno.
+ */
+export function chinaQuoteRow(
+  inputs: ChinaInputs,
+  computed: ChinaComputed,
+  links: ChinaLinks = {},
+): Omit<TablesInsert<'quotes'>, 'created_by'> {
+  return {
+    import_source: 'china',
+    kind: links.kind ?? 'preliminary',
+    catalog_vehicle_id: links.catalog_vehicle_id ?? null,
+    office_vehicle_id: links.office_vehicle_id ?? null,
+    lead_id: links.lead_id ?? null,
+    title: links.title ?? null,
+    exchange_mode: links.exchange_mode ?? null,
+    show_bob: links.show_bob ?? false,
+    fob_or_msrp: inputs.fob_or_msrp,
+    transport: inputs.transport,
+    blue_dollar: inputs.blue_dollar,
+    official_dollar: inputs.official_dollar,
+    computed_total_usd: computed.total_usd,
+    computed_total_bob: computed.total_bob,
+    computed_total_usd_blue: computed.total_usd_blue,
+    china_snapshot: computed.snapshot as unknown as Json,
   }
 }

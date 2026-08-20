@@ -219,6 +219,8 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
 /** Vínculos/clasificación de la cotización, además de los montos calculados. */
 export interface QuoteLinks {
   vehicle_id?: string | null
+  /** Vehículo del catálogo Oficina, cuando la venta sale de la oficina. */
+  office_vehicle_id?: string | null
   lead_id?: string | null
   vehicle_type?: string | null
   reference_url?: string | null
@@ -281,6 +283,7 @@ export function quoteInsertRow(
     } as unknown as Json,
     created_by: createdBy,
     vehicle_id: links.vehicle_id ?? null,
+    office_vehicle_id: links.office_vehicle_id ?? null,
     lead_id: links.lead_id ?? null,
     reference_url: links.reference_url ?? null,
     ...(links.kind ? { kind: links.kind } : {}),

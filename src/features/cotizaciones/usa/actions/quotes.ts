@@ -8,6 +8,7 @@ import {
   type QuoteInputs,
   type QuoteLinks,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 // ── Save quote ──────────────────────────────────────────────────────────────
@@ -63,6 +64,73 @@ export async function saveQuote(
   return { id: created.id }
 }
 
+// ── Update quote ────────────────────────────────────────────────────────────
+
+export type UpdateQuoteResult = { ok: true } | { ok?: undefined; error: string }
+
+/**
+ * Edita una cotización USA existente.
+ *
+ * Recalcula en el servidor con `computeQuote` y reutiliza `quoteInsertRow`, la
+ * misma función que usa `saveQuote`, para que crear y editar no puedan escribir
+ * conjuntos de columnas distintos. Se le quita `created_by`: el autor de una
+ * cotización no cambia al editarla.
+ */
+export async function updateQuote(
+  id: string,
+  inputs: QuoteInputs,
+  links: QuoteLinks,
+): Promise<UpdateQuoteResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const invalid = assertFinalVehicleLink(links.kind, 'usa', links)
+  if (invalid) {
+    return { error: invalid }
+  }
+
+  const computed = computeQuote(inputs)
+  const { created_by: _createdBy, ...row } = quoteInsertRow(
+    inputs,
+    computed,
+    user.id,
+    links,
+  )
+
+  // `.select()` + comprobar que volvió una fila NO es decorativo.
+  //
+  // La policy "quotes: editar" filtra por `created_by = auth.uid()`, así que un
+  // asesor que no es el autor produce un UPDATE de CERO FILAS **y sin error**:
+  // PostgREST no distingue "no tenías permiso" de "no había nada que cambiar".
+  // Sin esta comprobación la action devolvería éxito y el usuario vería
+  // "Guardado" sin que se hubiera guardado nada.
+  //
+  // Ojo: el trigger `trg_quotes_enforce_final` cubre un caso DISTINTO — el
+  // autor editando su propia cotización ya marcada como final. Ese sí llega
+  // como excepción y cae en la rama `error`. Las dos defensas son necesarias.
+  const { data, error } = await supabase
+    .from('quotes')
+    .update(row)
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    return { error: 'No tenés permiso para editar esta cotización.' }
+  }
+
+  revalidatePath('/cotizaciones')
+  return { ok: true }
+}
+
 // ── Última cotización entregada de un vehículo ──────────────────────────────
 // "Entregada" = kind='final' AND status='active'. Devuelve la más reciente para
 // avisar/previsualizar antes de cotizar de nuevo el mismo vehículo (USA).
@@ -99,7 +167,7 @@ export async function getDeliveredQuoteForVehicle(
     .from('quotes')
     .select(DELIVERED_QUOTE_SELECT)
     .eq('vehicle_id', clean)
-    // .eq("kind", "final")
+    .eq('kind', 'final')
     .eq('status', 'active')
     .order('created_at', { ascending: false })
     .limit(1)

@@ -1105,6 +1105,24 @@ export type Database = {
           },
         ]
       }
+      invoice_counters: {
+        Row: {
+          last_number: number
+          series: string
+          updated_at: string
+        }
+        Insert: {
+          last_number?: number
+          series: string
+          updated_at?: string
+        }
+        Update: {
+          last_number?: number
+          series?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       lead_advisors: {
         Row: {
           access_type: string
@@ -2373,6 +2391,91 @@ export type Database = {
           },
         ]
       }
+      quote_invoices: {
+        Row: {
+          amount_bob: number | null
+          amount_usd: number
+          created_at: string
+          created_by: string | null
+          customer_name: string
+          customer_tax_id: string | null
+          exchange_rate: number | null
+          id: string
+          issued_at: string
+          notes: string | null
+          number: number
+          quote_id: string
+          series: string
+          storage_path: string | null
+          url: string | null
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        Insert: {
+          amount_bob?: number | null
+          amount_usd: number
+          created_at?: string
+          created_by?: string | null
+          customer_name: string
+          customer_tax_id?: string | null
+          exchange_rate?: number | null
+          id?: string
+          issued_at?: string
+          notes?: string | null
+          number: number
+          quote_id: string
+          series?: string
+          storage_path?: string | null
+          url?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          amount_bob?: number | null
+          amount_usd?: number
+          created_at?: string
+          created_by?: string | null
+          customer_name?: string
+          customer_tax_id?: string | null
+          exchange_rate?: number | null
+          id?: string
+          issued_at?: string
+          notes?: string | null
+          number?: number
+          quote_id?: string
+          series?: string
+          storage_path?: string | null
+          url?: string | null
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_invoices_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quote_invoices_quote_id_fkey'
+            columns: ['quote_id']
+            isOneToOne: false
+            referencedRelation: 'quotes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quote_invoices_voided_by_fkey'
+            columns: ['voided_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       quote_reports: {
         Row: {
           created_at: string
@@ -2408,6 +2511,48 @@ export type Database = {
             columns: ['reporter_id']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      quote_revisions: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          changes: Json
+          id: string
+          note: string | null
+          quote_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          changes: Json
+          id?: string
+          note?: string | null
+          quote_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          changes?: Json
+          id?: string
+          note?: string | null
+          quote_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_revisions_changed_by_fkey'
+            columns: ['changed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quote_revisions_quote_id_fkey'
+            columns: ['quote_id']
+            isOneToOne: false
+            referencedRelation: 'quotes'
             referencedColumns: ['id']
           },
         ]
@@ -2450,6 +2595,7 @@ export type Database = {
           kind: string
           last_viewed_at: string | null
           lead_id: string | null
+          office_vehicle_id: string | null
           official_dollar: number
           participation_guarantee: number
           participation_guarantee_percent: number
@@ -2508,6 +2654,7 @@ export type Database = {
           kind?: string
           last_viewed_at?: string | null
           lead_id?: string | null
+          office_vehicle_id?: string | null
           official_dollar?: number
           participation_guarantee?: number
           participation_guarantee_percent?: number
@@ -2566,6 +2713,7 @@ export type Database = {
           kind?: string
           last_viewed_at?: string | null
           lead_id?: string | null
+          office_vehicle_id?: string | null
           official_dollar?: number
           participation_guarantee?: number
           participation_guarantee_percent?: number
@@ -2614,6 +2762,13 @@ export type Database = {
             columns: ['lead_id']
             isOneToOne: false
             referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_office_vehicle_id_fkey'
+            columns: ['office_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'office_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -4764,6 +4919,7 @@ export type Database = {
           sort_order: number
         }[]
       }
+      next_invoice_number: { Args: { p_series: string }; Returns: number }
       notify_auction_ended: {
         Args: { p_vehicle_id: string }
         Returns: undefined

@@ -1,5 +1,6 @@
 import type { ChinaInputs } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { SelectedLead } from '@/features/cotizaciones/types'
+import type { QuoteKind } from '@/types/database'
 
 export interface ChinaPrefill {
   catalog_vehicle_id: string | null
@@ -11,7 +12,8 @@ export interface ChinaPrefill {
   lead?: SelectedLead | undefined
 }
 
-export type ChinaKind = 'preliminary' | 'final'
+/** Mismo vocabulario que el resto: `quotes.kind` vive en `@/types/database`. */
+export type ChinaKind = QuoteKind
 
 export type ChinaState = ChinaInputs & {
   title: string

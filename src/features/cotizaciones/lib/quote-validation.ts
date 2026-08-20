@@ -1,0 +1,47 @@
+import type { QuoteKind } from '@/types/database'
+
+/** Los tres vínculos posibles a un vehículo concreto. */
+export interface QuoteVehicleLinks {
+  vehicle_id?: string | null | undefined
+  catalog_vehicle_id?: string | null | undefined
+  office_vehicle_id?: string | null | undefined
+}
+
+/**
+ * Una cotización FINAL es una venta real y debe apuntar a un vehículo concreto.
+ * Una PREVENTA no exige nada: cotizar contra un link de Copart o un título
+ * suelto es el caso normal.
+ *
+ * Devuelve el mensaje de error, o `null` si el vínculo es válido.
+ *
+ * ESTO NO ES LA DEFENSA REAL. El CHECK `quotes_final_requires_vehicle`
+ * (20260820130000) es el que garantiza la regla, porque la policy
+ * "quotes: editar" permite escribir por PostgREST directo sin pasar por acá.
+ * Esta función existe para que al asesor le llegue una frase en español en vez
+ * del error de constraint crudo de Postgres. Mismo criterio que
+ * `catalogo/actions/office-actions.ts`: el chequeo en TypeScript es de UX, la
+ * seguridad la aplica la base.
+ */
+export function assertFinalVehicleLink(
+  kind: QuoteKind | string | null | undefined,
+  importSource: 'usa' | 'china' | string,
+  links: QuoteVehicleLinks,
+): string | null {
+  if (kind !== 'final') {
+    return null
+  }
+
+  if (importSource === 'usa') {
+    return links.vehicle_id
+      ? null
+      : 'Una cotización final USA necesita un vehículo del inventario. Vinculá o creá el vehículo antes de marcarla como final.'
+  }
+
+  if (importSource === 'china') {
+    return links.catalog_vehicle_id || links.office_vehicle_id
+      ? null
+      : 'Una cotización final necesita un vehículo del catálogo China o del catálogo Oficina.'
+  }
+
+  return `Origen de cotización desconocido: ${importSource}.`
+}

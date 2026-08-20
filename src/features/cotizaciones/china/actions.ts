@@ -3,25 +3,15 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import type { Json } from '@/types/database'
-import type { ChinaKind } from '@/features/cotizaciones/china/types'
-import type { ExchangeMode } from '@/features/cotizaciones/types'
+import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import {
+  chinaQuoteRow,
   computeChinaQuote,
   type ChinaInputs,
+  type ChinaLinks,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 
-export async function saveChinaQuote(
-  inputs: ChinaInputs,
-  links: {
-    catalog_vehicle_id?: string | null
-    lead_id?: string | null
-    title?: string | null
-    kind?: ChinaKind
-    exchange_mode?: ExchangeMode | null
-    show_bob?: boolean
-  },
-) {
+export async function saveChinaQuote(inputs: ChinaInputs, links: ChinaLinks) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -30,25 +20,16 @@ export async function saveChinaQuote(
     return { error: 'No autenticado' }
   }
 
+  const invalid = assertFinalVehicleLink(links.kind, 'china', links)
+  if (invalid) {
+    return { error: invalid }
+  }
+
   // Recalcula en el servidor (no confía en el cliente).
   const c = computeChinaQuote(inputs)
 
   const { error } = await supabase.from('quotes').insert({
-    import_source: 'china',
-    kind: links.kind ?? 'preliminary',
-    catalog_vehicle_id: links.catalog_vehicle_id ?? null,
-    lead_id: links.lead_id ?? null,
-    title: links.title ?? null,
-    exchange_mode: links.exchange_mode ?? null,
-    show_bob: links.show_bob ?? false,
-    fob_or_msrp: inputs.fob_or_msrp,
-    transport: inputs.transport,
-    blue_dollar: inputs.blue_dollar,
-    official_dollar: inputs.official_dollar,
-    computed_total_usd: c.total_usd,
-    computed_total_bob: c.total_bob,
-    computed_total_usd_blue: c.total_usd_blue,
-    china_snapshot: c.snapshot as unknown as Json,
+    ...chinaQuoteRow(inputs, c, links),
     created_by: user.id,
   })
 
@@ -58,4 +39,65 @@ export async function saveChinaQuote(
 
   revalidatePath('/cotizaciones')
   redirect('/cotizaciones')
+}
+
+export type UpdateChinaQuoteResult =
+  { ok: true } | { ok?: undefined; error: string }
+
+/**
+ * Edita una cotización China existente.
+ *
+ * Comparte `chinaQuoteRow` con `saveChinaQuote` a propósito: esa función define
+ * el subconjunto EXACTO de columnas que una cotización China escribe, y dejar
+ * que el update arme su propia lista sería el camino directo a que las dos se
+ * separen. Ver el comentario largo en `build-quote-china.ts` sobre por qué las
+ * columnas `computed_tax_*` / `constants_snapshot` se quedan en `NULL`.
+ */
+export async function updateChinaQuote(
+  id: string,
+  inputs: ChinaInputs,
+  links: ChinaLinks,
+): Promise<UpdateChinaQuoteResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const invalid = assertFinalVehicleLink(links.kind, 'china', links)
+  if (invalid) {
+    return { error: invalid }
+  }
+
+  const c = computeChinaQuote(inputs)
+
+  // `.select()` + comprobar que volvió una fila NO es decorativo.
+  //
+  // La policy "quotes: editar" filtra por `created_by = auth.uid()`, así que un
+  // asesor que no es el autor produce un UPDATE de CERO FILAS **y sin error**:
+  // PostgREST no distingue "no tenías permiso" de "no había nada que cambiar".
+  // Sin esta comprobación la action devolvería éxito y el usuario vería
+  // "Guardado" sin que se hubiera guardado nada.
+  //
+  // Ojo: el trigger `trg_quotes_enforce_final` cubre un caso DISTINTO — el
+  // autor editando su propia cotización ya marcada como final. Ese sí llega
+  // como excepción y cae en la rama `error`. Las dos defensas son necesarias.
+  const { data, error } = await supabase
+    .from('quotes')
+    .update(chinaQuoteRow(inputs, c, links))
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    return { error: 'No tenés permiso para editar esta cotización.' }
+  }
+
+  revalidatePath('/cotizaciones')
+  return { ok: true }
 }

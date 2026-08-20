@@ -126,6 +126,22 @@ export type Quote = Omit<
   china_snapshot: Record<string, unknown> | null
 }
 
+/**
+ * `quotes.kind` es `text` con CHECK en la BD, así que el tipo generado lo da
+ * como `string`. Este estrechamiento es la única fuente del vocabulario:
+ * `china/types.ts` lo reexporta como `ChinaKind` en vez de repetir la unión.
+ */
+export type QuoteKind = 'preliminary' | 'final'
+
+// QuoteRevision: `changes` es el diff { campo: { from, to } } que escribe el
+// trigger `log_quote_revision`; se recorre con Object.entries en el drawer.
+export type QuoteRevision = Omit<Tables<'quote_revisions'>, 'changes'> & {
+  changes: Record<string, { from: unknown; to: unknown }>
+}
+
+export type QuoteInvoice = Tables<'quote_invoices'>
+export type InvoiceCounter = Tables<'invoice_counters'>
+
 // AuditLog: old_data/new_data se usan como Record (Object.keys, indexación)
 export type AuditLog = Omit<Tables<'audit_logs'>, 'old_data' | 'new_data'> & {
   old_data: Record<string, unknown> | null
