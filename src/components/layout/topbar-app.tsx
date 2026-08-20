@@ -2,7 +2,7 @@
 
 import { useState, useRef } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import {
   Menu,
   LogOut,
@@ -15,7 +15,9 @@ import {
 } from 'lucide-react'
 import { NotificationsBell } from '@/features/notificaciones/components/notifications-bell'
 import { useClickOutside } from '@/hooks/use-click-outside'
-import { visibleNav, liveNav } from '@/lib/layout/nav'
+import { visibleNav, liveNav, isNavItemActive } from '@/lib/layout/nav'
+import { NavAccordion } from '@/components/layout/nav-accordion'
+import { navLinkClass } from '@/components/layout/nav-link-class'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
 import {
   useSidebarCollapsed,
@@ -25,7 +27,7 @@ import { LiveToggle } from '@/features/live/components/live-toggle'
 import { HelpDrawer } from '@/components/layout/help-drawer'
 import { ExchangeRateWidget } from '@/components/layout/exchange-rate-widget'
 import { useTheme } from '@/components/layout/theme-provider'
-import { cn, roleLabelOf } from '@/lib/utils'
+import { roleLabelOf } from '@/lib/utils'
 import type { HelpLink } from '@/types/database'
 import type { LayoutShellProps } from '@/components/layout/types'
 import type { ExchangeRates } from '@/features/configuracion/queries/exchange-rates'
@@ -58,6 +60,8 @@ export function TopbarApp({
   const [helpOpen, setHelpOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
+  // Ver `sidebar.tsx`: los hijos del acordeón se distinguen por la query.
+  const search = useSearchParams().toString()
   const sections = live ? liveNav() : visibleNav(perspective, permissions)
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const sidebarCollapsed = useSidebarCollapsed()
@@ -296,21 +300,32 @@ export function TopbarApp({
 
                   <ul className="space-y-1.5">
                     {section.items.map((item) => {
-                      const active =
-                        pathname === item.href ||
-                        pathname.startsWith(`${item.href}/`)
+                      if (item.children) {
+                        return (
+                          <li key={item.href}>
+                            <NavAccordion
+                              item={item}
+                              subItems={item.children}
+                              pathname={pathname}
+                              search={search}
+                              onNavigate={() => setMobileOpen(false)}
+                            />
+                          </li>
+                        )
+                      }
+
+                      const active = isNavItemActive(
+                        item.href,
+                        pathname,
+                        search,
+                      )
 
                       return (
                         <li key={item.href}>
                           <Link
                             href={item.href}
                             onClick={() => setMobileOpen(false)}
-                            className={cn(
-                              'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                              active
-                                ? 'bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400'
-                                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90',
-                            )}
+                            className={navLinkClass({ active })}
                           >
                             <item.icon size={20} className="shrink-0" />
                             {item.label}

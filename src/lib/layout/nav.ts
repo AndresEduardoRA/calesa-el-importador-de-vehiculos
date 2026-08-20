@@ -10,6 +10,9 @@ import {
   ShieldCheck,
   Settings,
   Truck,
+  Library,
+  Ship,
+  Building2,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -25,7 +28,43 @@ export interface NavItem {
    * rol aditivo que contenga la clave habilita el item sin tocar esta lista.
    */
   permission?: PermissionKey
+  /**
+   * Sub-items del acordeón. Si un hijo no declara `roles`/`permission`, hereda
+   * de hecho el gate del padre: el padre se filtra primero y se lleva a sus
+   * hijos con él.
+   *
+   * El padre conserva `href` —sirve de `key`, de prefijo del estado activo y de
+   * entrada en `LIVE_HREFS`— pero **no se renderiza como link**: es el
+   * `<summary>` del acordeón.
+   */
+  children?: NavItem[]
 }
+
+/**
+ * Item de nav activo. `pathname` no incluye la query, así que los hrefs que la
+ * llevan (`/catalogo?origen=china`) necesitan comparar ambas partes: el path
+ * exacto más todos los params del href presentes con el mismo valor en la URL
+ * actual. Los hrefs sin query mantienen el match por prefijo de siempre, para
+ * que `/leads/[id]` siga marcando "Leads".
+ */
+export function isNavItemActive(
+  href: string,
+  pathname: string,
+  search: string,
+) {
+  const [path = '', query] = href.split('?')
+  if (!query) {
+    return pathname === path || pathname.startsWith(`${path}/`)
+  }
+  const want = new URLSearchParams(query)
+  const have = new URLSearchParams(search)
+  return pathname === path && [...want].every(([k, v]) => have.get(k) === v)
+}
+
+const CATALOGO_CHILDREN: NavItem[] = [
+  { href: '/catalogo?origen=china', label: 'China', icon: Ship },
+  { href: '/catalogo?origen=oficina', label: 'Oficina', icon: Building2 },
+]
 
 export const NAV: { section: string; items: NavItem[] }[] = [
   {
@@ -41,6 +80,13 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
       { href: '/vehiculos', label: 'Vehículos', icon: Car, roles: ['advisor'] },
+      {
+        href: '/catalogo',
+        label: 'Catálogo',
+        icon: Library,
+        roles: ['advisor'],
+        children: CATALOGO_CHILDREN,
+      },
       {
         href: '/cotizaciones',
         label: 'Cotizaciones',
@@ -78,6 +124,13 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         label: 'Vehículos',
         icon: Car,
         roles: ['admin', 'owner'],
+      },
+      {
+        href: '/catalogo',
+        label: 'Catálogo',
+        icon: Library,
+        roles: ['admin', 'owner'],
+        children: CATALOGO_CHILDREN,
       },
       {
         href: '/cotizaciones',
@@ -147,26 +200,58 @@ export const NAV: { section: string; items: NavItem[] }[] = [
  * `getEffectivePermissions()` antes de renderizar, y las RPC lo repiten en la
  * base. Esto solo evita mostrar un link que llevaría a una redirección.
  */
+function itemAllowed(
+  item: NavItem,
+  role: string,
+  permissions: readonly string[],
+) {
+  return (
+    (!item.roles || item.roles.includes(role)) &&
+    (!item.permission || permissions.includes(item.permission))
+  )
+}
+
+/** Filtra un nivel y baja a los `children`. Un padre que se queda sin hijos
+ *  visibles se descarta: es un acordeón vacío, no un link. */
+function filterItems(
+  items: NavItem[],
+  role: string,
+  permissions: readonly string[],
+): NavItem[] {
+  return items
+    .filter((i) => itemAllowed(i, role, permissions))
+    .map((i) =>
+      i.children
+        ? { ...i, children: filterItems(i.children, role, permissions) }
+        : i,
+    )
+    .filter((i) => !i.children || i.children.length > 0)
+}
+
 export function visibleNav(role: string, permissions: readonly string[] = []) {
   return NAV.map((s) => ({
     ...s,
-    items: s.items.filter(
-      (i) =>
-        (!i.roles || i.roles.includes(role)) &&
-        (!i.permission || permissions.includes(i.permission)),
-    ),
+    items: filterItems(s.items, role, permissions),
   })).filter((s) => s.items.length > 0)
 }
 
-// Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones. Ignora a
-// propósito los `roles`/`permission` de cada item —Live tiene su propio gate
-// (`getLiveMode()`/`allowed`, ver perspective.ts)—, así que ambos siguen
+// Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones y Catálogo.
+// Ignora a propósito los `roles`/`permission` de cada item —Live tiene su
+// propio gate (`getLiveMode()`/`allowed`, ver perspective.ts)—, así que siguen
 // disponibles en Live sin importar qué perspectiva esté activa.
-const LIVE_HREFS = ['/vehiculos', '/cotizaciones']
+const LIVE_HREFS = ['/vehiculos', '/cotizaciones', '/catalogo']
 
 export function liveNav() {
-  const items = NAV.flatMap((s) => s.items).filter((i) =>
-    LIVE_HREFS.includes(i.href),
-  )
+  // Dedup por href: estos items están declarados dos veces en `NAV` (una en
+  // "Operación" y otra en "Panel") y aplanar las secciones los traería
+  // repetidos, con la misma `key` de React.
+  const seen = new Set<string>()
+  const items = NAV.flatMap((s) => s.items).filter((i) => {
+    if (!LIVE_HREFS.includes(i.href) || seen.has(i.href)) {
+      return false
+    }
+    seen.add(i.href)
+    return true
+  })
   return [{ section: 'Live', items }]
 }

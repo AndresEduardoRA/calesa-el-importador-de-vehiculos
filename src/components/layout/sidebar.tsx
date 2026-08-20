@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { visibleNav, liveNav } from '@/lib/layout/nav'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { visibleNav, liveNav, isNavItemActive } from '@/lib/layout/nav'
+import { CollapsedTooltip } from '@/components/layout/collapsed-tooltip'
+import { NavAccordion } from '@/components/layout/nav-accordion'
+import { navLinkClass } from '@/components/layout/nav-link-class'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
 import { perspectiveLabel } from '@/lib/layout/perspective-shared'
 import { useNotificationsContext } from '@/features/notificaciones/components/notifications-provider'
@@ -13,62 +14,6 @@ import { cn, roleLabelOf } from '@/lib/utils'
 import type { LayoutShellProps } from '@/components/layout/types'
 import Image from 'next/image'
 import { Plus } from 'lucide-react'
-
-interface TooltipHandlers {
-  onMouseEnter: (event: React.SyntheticEvent<HTMLElement>) => void
-  onMouseLeave: () => void
-  onFocus: (event: React.SyntheticEvent<HTMLElement>) => void
-  onBlur: () => void
-}
-
-/** Tooltip vía portal a `document.body`: evita crecer el ancho del `<nav>`
- * comprimido (un tooltip `absolute` ahí adentro dispara scroll horizontal,
- * ya que un `overflow-y` distinto de `visible` fuerza `overflow-x: auto`).
- * Render-prop en vez de `cloneElement`: soporta tanto elementos nativos
- * (Link, div) como componentes propios (PerspectiveSwitcher) sin depender
- * de que reenvíen props arbitrarias. */
-function CollapsedTooltip({
-  label,
-  children,
-}: {
-  label: string
-  children: (handlers: TooltipHandlers) => ReactNode
-}) {
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
-    null,
-  )
-
-  function show(event: React.SyntheticEvent<HTMLElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    setCoords({ top: rect.top + rect.height / 2, left: rect.right + 8 })
-  }
-
-  function hide() {
-    setCoords(null)
-  }
-
-  return (
-    <>
-      {children({
-        onMouseEnter: show,
-        onMouseLeave: hide,
-        onFocus: show,
-        onBlur: hide,
-      })}
-      {coords &&
-        createPortal(
-          <span
-            role="tooltip"
-            style={{ top: coords.top, left: coords.left }}
-            className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-(--color-ink-faint) px-2 py-1 text-xs font-medium text-white shadow-md"
-          >
-            {label}
-          </span>,
-          document.body,
-        )}
-    </>
-  )
-}
 
 export function Sidebar({
   profile,
@@ -80,6 +25,9 @@ export function Sidebar({
 }: LayoutShellProps) {
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const pathname = usePathname()
+  // Los hrefs del acordeón llevan query (`/catalogo?origen=china`), que
+  // `usePathname()` no incluye: hace falta la búsqueda para marcar el activo.
+  const search = useSearchParams().toString()
   const sections = live ? liveNav() : visibleNav(perspective, permissions)
   const collapsed = useSidebarCollapsed()
   // Mismo estado que la campanita del topbar (ver NotificationsProvider), así
@@ -200,16 +148,23 @@ export function Sidebar({
             )}
             <ul className="space-y-1.5">
               {section.items.map((item) => {
-                const active =
-                  pathname === item.href || pathname.startsWith(`${item.href}/`)
+                if (item.children) {
+                  return (
+                    <li key={item.href}>
+                      <NavAccordion
+                        item={item}
+                        subItems={item.children}
+                        pathname={pathname}
+                        search={search}
+                        collapsed={collapsed}
+                      />
+                    </li>
+                  )
+                }
+
+                const active = isNavItemActive(item.href, pathname, search)
                 const badge = item.href === '/notificaciones' ? unread : 0
-                const linkClassName = cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
-                  collapsed && 'justify-center px-0',
-                  active
-                    ? 'bg-brand-50 text-brand-700 font-medium dark:bg-brand-500/15 dark:text-brand-400'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-white/90',
-                )
+                const linkClassName = navLinkClass({ active, collapsed })
                 return (
                   <li key={item.href}>
                     {collapsed ? (
