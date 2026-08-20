@@ -1,0 +1,157 @@
+# Feature: `catalogo`
+
+## Propósito
+
+La ruta `/catalogo` y el **catálogo Oficina**: vehículos que ya están
+físicamente en la oficina, listos para vender en plaza (foto, precio,
+disponibilidad, ubicación).
+
+La página aloja **dos catálogos** conmutados por `?origen=`:
+
+| `?origen=`          | Qué es                                 | Tabla              | Dónde vive el código                                   |
+| ------------------- | -------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `oficina` (default) | Vehículos en plaza, listos para vender | `office_vehicles`  | **esta feature**                                       |
+| `china`             | Vehículos por importar desde China     | `catalog_vehicles` | `features/cotizaciones/china` (reutilizado, no movido) |
+
+El nav lateral ya apuntaba a ambos (`src/lib/layout/nav.ts`) desde antes de que
+la ruta existiera: los dos enlaces daban 404 hasta esta feature.
+
+**Qué NO es**: el inventario de importación. Eso es `public.vehicles`
+(`features/vehiculos`), que gira alrededor de la subasta de Copart —`lot` es
+NOT NULL— y de la logística. Un auto de oficina no tiene lote de subasta, por
+eso `office_vehicles` es una tabla propia. El puente es opcional:
+`office_vehicles.source_vehicle_id` enlaza al vehículo importado del que salió
+la publicación, o queda NULL si se compró en plaza.
+
+## Estructura de carpetas
+
+```
+features/catalogo/
+├── actions/
+│   └── office-actions.ts              # 'use server' — CRUD + syncOfficeImages + refcount
+├── queries/
+│   ├── office-vehicles.ts             # 'server-only' — listado paginado y fichas
+│   ├── catalog-categories.ts          # 'server-only' — categorías para el tab China
+│   ├── office-vehicle-images.client.ts# browser — fotos + subida comprimida
+│   └── office-vehicle-edit.client.ts  # browser — ficha completa al abrir el editor
+├── lib/
+│   ├── office-images.ts               # bucket `office` + naming por hash
+│   └── office-vehicle-draft.ts        # draft del formulario ⇄ payload
+├── components/
+│   ├── catalogo-tabs.tsx              # conmutador China / Oficina (enlaces `?origen=`)
+│   ├── office-catalog-client.tsx      # grid + los tres diálogos
+│   ├── office-vehicle-card.tsx        # card del grid
+│   ├── office-vehicle-detail.tsx      # ficha de solo lectura + PhotoSwipe
+│   ├── office-vehicle-modal.tsx       # editor CRUD con commit diferido
+│   └── china-catalog-client.tsx       # tab China sobre los componentes de cotizaciones
+└── types.ts
+```
+
+## Flujo de datos
+
+Una sola ruta, `src/app/(dashboard)/catalogo/page.tsx`, Server Component delgado
+(`dynamic = 'force-dynamic'`): `requireProfile()` + `getPerspective()` para
+derivar `canManage`, lee `?origen=`, `?q=`, `?estado=` y `?page=`, y baja todo
+por props. No consulta Supabase directamente.
+
+- **Oficina** — `getOfficeVehicles({ q, status, page, includeInactive })` resuelve
+  la página en el servidor (`count: 'exact'` + `.range()`), con la portada en el
+  mismo viaje (`.limit(1, { referencedTable: 'office_vehicle_images' })`, sin
+  N+1). `includeInactive` va atado a `canManage`: admin/owner ven también las
+  fichas despublicadas. `OfficeCatalogClient` recibe las filas ya resueltas y
+  solo pide al browser lo que es on-demand: las fotos al abrir el detalle y la
+  ficha completa al abrir el editor.
+- **China** — la lista la pide el browser con `fetchCatalogVehicles`, el fetcher
+  paginado que ya existe en `features/cotizaciones/china`. Reescribirlo como
+  query `server-only` solo para esta página sería duplicarlo.
+
+Mutar: las actions hacen `revalidatePath('/catalogo')` y el cliente
+`router.refresh()` tras el `toast`.
+
+### Campos internos
+
+`note` (observaciones) y `min_price_usd` (piso de negociación) **nunca** salen
+en una lectura del catálogo: la ficha se abre delante del cliente. La regla la
+sostiene el **tipo**, no la disciplina — `OfficeVehicleCard` deriva de
+`Omit<OfficeVehicle, 'note' | 'min_price_usd'>`, así que cambiar el `SELECT` a
+`*` y leer esos campos no compila. La única lectura que los trae es
+`fetchOfficeVehicleForEdit`, on-demand al pulsar Editar.
+
+⚠️ Es ocultamiento en la app, **no** un límite de seguridad: la política
+`"office_vehicles: leer autenticado"` es `USING (true)`, así que cualquier
+usuario autenticado puede leer esas columnas llamando a PostgREST directamente.
+Es el mismo modelo que ya rige `vehicles` y `catalog_vehicles` en este repo
+(usuario interno autenticado = confiable; `is_blocked` es la barrera real).
+Cerrarlo de verdad sería trabajo de RLS —una vista sin esas columnas para quien
+no sea admin/owner—, no de las queries.
+
+### Imágenes y huérfanos
+
+Bucket **`office`**: público, 5 MB, solo `webp/jpeg/png`. Público porque son
+fotos de venta que se mandan por WhatsApp y pasan por el editor Konva de
+`share`; una signed URL de 1 h se rompe al reabrir el mensaje al día siguiente.
+Sin HEIC a propósito: se sirven en un `<img>` y Chrome no lo muestra.
+
+Los objetos se nombran por **hash de contenido** (`@/lib/images/uploads`), así
+que dos vehículos con la misma foto comparten objeto. Las cuatro capas que
+evitan huérfanos, todas activas aquí:
+
+1. **Commit diferido** — los `File` viven en el estado de `OfficeVehicleModal` y
+   solo se suben al pulsar Guardar. Cancelar el formulario no deja **nada** en
+   Storage; por eso no hace falta ni TTL ni un job de barrido.
+2. **Compresión previa** — `compressImage` (WebP, 1280 px de lado mayor,
+   calidad 0.72) deja una foto de celular en ~150 KB. Si el navegador no sabe
+   decodificar el archivo (HEIC en Chrome), lanza con mensaje legible y no sube
+   nada.
+3. **Refcount al reemplazar/quitar** — `syncOfficeImages` borra del bucket solo
+   los objetos que ya no referencia ninguna fila. Obligatorio con naming por
+   hash.
+4. **Cascada al borrar** — `deleteOfficeVehicle` lee las URLs **antes** del
+   `DELETE` (el FK es `ON DELETE CASCADE`) y pasa esas URLs por el refcount
+   después.
+
+## Componentes y hooks principales
+
+| Componente            | Rol                                                                                                                                                                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CatalogoTabs`        | Conmutador China/Oficina. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos.                                                                                 |
+| `OfficeCatalogClient` | Dueño del estado del tab Oficina: grid, ficha, editor y confirmación de borrado (`useConfirm`). Recibe las filas resueltas por la página.                                                                                                                                   |
+| `OfficeVehicleCard`   | Card del grid: portada, título, precio, pill de estado, badge "Sin publicar", y acciones de gestión en hover si `canManage`.                                                                                                                                                |
+| `OfficeVehicleDetail` | Ficha de solo lectura: galería con `PhotoSwipeViewer`, precios y tabla de specs + campos personalizados. Solo acepta un `OfficeVehicleCard`, así que no puede filtrar campos internos.                                                                                      |
+| `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft. |
+| `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles`, `CatalogDetailBody` y `CatalogVehicleModal`.                                                                                                                                                                      |
+
+**Por qué el tab China no reutiliza `CatalogPickerList`**: ese componente es un
+_picker_ del cotizador — vive dentro de `QuotePickerListShell` y su API gira
+alrededor de `selectedVehicle` / `onSelect` / `onUnlink`, es decir "vincular este
+vehículo a la cotización". Fuera de una cotización esos controles no significan
+nada, así que la grilla de navegación es propia (~40 líneas). Lo que sí se
+reutiliza tal cual es el fetcher, la ficha y el editor completo.
+
+## Dependencias
+
+- `@/lib/images/compress` y `@/lib/images/uploads` — helpers compartidos de
+  compresión y subida content-addressed (los usa también el catálogo China).
+- `@/features/auth/lib/auth` — `requireProfile`, `checkAdminOrOwner`.
+- `@/lib/layout/perspective` — `getPerspective()` para `canManage`.
+- `@/features/cotizaciones/china` — fetcher, ficha y editor del catálogo China.
+- UI compartida: `Modal`, `Card`, `Field`, `SegmentedControl`, `Switch`,
+  `FilterBar`, `PaginationBar`, `SimplePagination`, `EmptyState`,
+  `PhotoSwipeViewer`, `useReorderableList`, `useConfirm`.
+- Migración: `supabase/migrations/20260820120000_office_vehicles.sql`.
+
+## Puntos de extensión
+
+- **Vender de verdad**: hoy `status`/`sold_at`/`sold_price_usd` se editan a
+  mano. El paso natural es enlazar con `leads` (`reserved_for_lead_id` ya
+  existe) y con `sales`.
+- **Publicar hacia afuera**: `published_at` y `is_active` están en el schema
+  pero no hay portal público. Las fotos ya son URLs públicas estables, así que
+  el trabajo es la vista, no el storage.
+- **Compartir**: `features/share` podría generar imagen/texto de una ficha de
+  oficina como ya lo hace con cotizaciones y vehículos.
+- **`source_vehicle_id`**: no hay UI que lo setee. Lo natural es un botón
+  "Publicar en oficina" desde la ficha del vehículo importado.
+- **Barrido de red**: no hay `office-gc`. Con las cuatro capas de arriba no
+  queda huérfano que barrer; si aparece deriva, el precedente es
+  `supabase/functions/avatar-gc`.

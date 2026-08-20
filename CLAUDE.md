@@ -23,7 +23,7 @@ propósito: los detalles de cada dominio están en el `README.md` de su feature
 
 ## Arquitectura por features
 
-Todo el dominio vive en `src/features/<nombre>/`. Convención (uniforme en las 13
+Todo el dominio vive en `src/features/<nombre>/`. Convención (uniforme en las 14
 features):
 
 ```
@@ -66,7 +66,8 @@ features/<nombre>/
   server/client/admin/session), `dates.ts`, `utils.ts`, `filter-params.ts`
   (codificación de filtros en la URL, compartida servidor/cliente), `layout/`
   (live, perspective, nav — con sus `*-actions.ts` `'use server'` y
-  `*-shared.ts`).
+  `*-shared.ts`), `images/` (`compress.ts` + `uploads.ts`, ver
+  [Imágenes subidas](#imágenes-subidas-por-el-usuario)).
 - **`src/hooks/`** — hooks genéricos compartidos (`use-click-outside`,
   `use-push-subscription`).
 - **`src/types/`** — tipos de BD generados + alias (ver abajo).
@@ -121,6 +122,47 @@ interface` (para tipos-objeto simples), `consistent-type-imports`,
   `no-explicit-any`, `no-import-type-side-effects`. (Ampliar este glob al resto
   de features requiere corregir ~42 hallazgos auto-fixables primero.)
 
+## Imágenes subidas por el usuario
+
+Todo upload va **desde el browser** (`bodySizeLimit` de server actions es 2 MB).
+Hay cuatro buckets (`supabase/migrations/20260812012811_storage_buckets.sql` y
+`…20260820120000_office_vehicles.sql`): `avatars`, `catalog` y `office` son
+**públicos**; `quote-files` y `vehicle-files` son **privados** y se sirven con
+`createSignedUrl()`.
+
+El criterio de público vs. privado no es "imagen vs. documento" sino a quién
+tiene que llegar el archivo: las fotos de catálogo son **material de venta** que
+se manda por WhatsApp y pasa por el editor Konva de `share`, así que necesitan
+URL pública estable. Un DUI o un título escaneado es **evidencia** y va privado.
+
+- **Comprimir**: `compressImage()` de `@/lib/images/compress` (WebP, 1280 px de
+  lado mayor, calidad 0.72; sin dependencias, solo canvas). Aplícalo a **fotos**.
+  **No** a documentos: comprimir un título escaneado destruye evidencia legal de
+  forma irreversible. El avatar tiene su propio recorte cuadrado en
+  `@/lib/supabase/avatar`.
+- **Subir**: `uploadImageByHash()` de `@/lib/images/uploads` nombra el objeto por
+  hash de contenido (dedupe). Consecuencia: **dos registros pueden compartir un
+  objeto**, así que borrar sin contar referencias antes rompe la ficha del otro.
+
+### Las cuatro capas contra archivos huérfanos
+
+Son la referencia para cualquier upload nuevo. El catálogo Oficina
+(`features/catalogo`) las implementa las cuatro; ver su README.
+
+1. **Commit diferido** — los `File` viven en el estado del cliente y se suben al
+   confirmar. Cancelar el formulario no deja nada en el bucket, y por eso **no
+   hace falta un TTL** sobre no-confirmados.
+2. **Rollback** — si la fila falla tras subir, `remove([path])`.
+3. **Refcount al reemplazar/quitar** — borrar el objeto solo si ninguna fila lo
+   referencia (`cleanupOrphan*Objects`).
+4. **Cascada al borrar el registro** — leer las URLs **antes** del `DELETE` (los
+   FK de imágenes son `ON DELETE CASCADE`) y pasarlas por el refcount después.
+
+Red de seguridad para lo que se escapa: `supabase/functions/avatar-gc` (barrido
+con gracia de 24 h). `vehicle_documents` es borrado **suave** y a propósito no
+toca Storage (un objeto puede estar compartido por N filas): limpiar los suyos
+sigue siendo una tarea de mantenimiento pendiente.
+
 ## Errores comunes a evitar
 
 - **No hacer barrels de server actions.** Importar cada archivo `'use server'`
@@ -142,18 +184,19 @@ interface` (para tipos-objeto simples), `consistent-type-imports`,
 Cada feature tiene su `README.md` con propósito, estructura, flujo de datos,
 componentes principales, dependencias y puntos de extensión.
 
-| Feature                                                   | Qué resuelve                                                   |
-| --------------------------------------------------------- | -------------------------------------------------------------- |
-| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador de importación USA/China + listado/detalle           |
-| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                    |
-| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos          |
-| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                 |
-| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva) |
-| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos    |
-| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                            |
-| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                      |
-| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                          |
-| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                          |
-| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                      |
-| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)           |
-| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                     |
+| Feature                                                   | Qué resuelve                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------- |
+| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador de importación USA/China + listado/detalle            |
+| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                     |
+| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos           |
+| [`catalogo`](src/features/catalogo/README.md)             | Ruta `/catalogo`: catálogo Oficina (venta en plaza) + tab China |
+| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                  |
+| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)  |
+| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos     |
+| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                             |
+| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                       |
+| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                           |
+| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                           |
+| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                       |
+| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)            |
+| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                      |
