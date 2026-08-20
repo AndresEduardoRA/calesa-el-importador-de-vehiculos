@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { QUOTE_LINKS_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import { normalizeSearch } from '@/lib/utils'
 import { parseVehicleFilters } from '@/features/vehiculos/lib/vehicles-filters'
 import type { FilterSearchParams } from '@/lib/filter-params'
@@ -218,21 +219,10 @@ export async function getVehiclesListData({
       supabase
         .from('quotes')
         .select(
-          [
-            'id, vehicle_id, created_at, created_by',
-            'auction, fob_or_msrp, crane, transport, commission, documentation, hybrid_export_cost',
-            'special_usa_account_enabled, special_usa_account',
-            'blue_dollar, official_dollar, fees_percent, transfer_percent',
-            'computed_fees, computed_transfer_usa, computed_cif',
-            'computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total',
-            'computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified',
-            'participation_guarantee, show_participation_guarantee, constants_snapshot, import_source, china_snapshot, catalog_vehicle_id',
-            'status, kind, reference_url, title',
-            'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
-            'exchange_mode, show_bob, unified_dollar, favorites_count, reports_count',
-            'creator:profiles!quotes_created_by_fkey(full_name, handle)',
-            'lead:leads_safe(id, full_name)',
-          ].join(', '),
+          // `vehicle_id` se suma para agrupar las cotizaciones por vehículo;
+          // el resto es la forma corriente (`QuoteWithLinks`), sin el embed del
+          // vehículo —que acá ya tenemos por contexto— ni la moderación.
+          [QUOTE_LINKS_SELECT, 'vehicle_id'].join(', '),
         )
         .in('vehicle_id', vehicleIds)
         // Ascendente: la card del inventario muestra la PRIMERA cotización del

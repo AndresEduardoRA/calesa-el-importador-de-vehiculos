@@ -71,6 +71,13 @@ export function buildWizardPrefillFromParams(
     policy_gas_and_sao: num(sp.policy_gas_and_sao),
     policy_sales_invoice: num(sp.policy_sales_invoice),
     policy_storage: num(sp.policy_storage),
+    participation_guarantee_percent: num(sp.participation_guarantee_percent),
+    ...(sp.show_participation_guarantee != null
+      ? {
+          showParticipationGuarantee:
+            sp.show_participation_guarantee === 'true',
+        }
+      : {}),
     ...(sp.vehicle_id && sp.vehicle_name && sp.vehicle_lot
       ? {
           linkedVehicle: {

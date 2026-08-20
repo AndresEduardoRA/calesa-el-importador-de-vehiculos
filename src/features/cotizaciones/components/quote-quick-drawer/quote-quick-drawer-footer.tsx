@@ -1,7 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { Copy, Flag, Heart, Loader2, Share2, Trash2 } from 'lucide-react'
+import {
+  Copy,
+  Flag,
+  Heart,
+  Loader2,
+  Pencil,
+  Share2,
+  Trash2,
+} from 'lucide-react'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
 import {
   buildChinaPrefillParams,
@@ -27,6 +35,7 @@ export function QuoteQuickDrawerFooter({
   hideShare,
   onShare,
   onRequote,
+  canEdit = false,
   canDelete = false,
   onDelete,
   canReport = false,
@@ -41,6 +50,11 @@ export function QuoteQuickDrawerFooter({
   resolvedExchangeMode: ExchangeMode
   hideShare: boolean
   onShare: () => void
+  /**
+   * Preventa: autor o admin/owner. Final: sólo admin/owner. Lo decide el body,
+   * espejando la policy `"quotes: editar"` y el trigger de inmutabilidad.
+   */
+  canEdit?: boolean | undefined
   /** Espeja la RPC `delete_quote`: creador de la cotización o admin/owner. */
   canDelete?: boolean | undefined
   onDelete?: (() => void) | undefined
@@ -70,6 +84,16 @@ export function QuoteQuickDrawerFooter({
           >
             <Share2 size={16} /> Compartir
           </button>
+        )}
+
+        {canEdit && (
+          <Link
+            href={`/cotizaciones/${quote.id}/editar`}
+            title="Editar cotización"
+            className="btn btn-secondary gap-1"
+          >
+            <Pencil size={16} /> Editar
+          </Link>
         )}
 
         {onRequote ? (

@@ -3,7 +3,10 @@
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { saveQuote } from '@/features/cotizaciones/usa/actions/quotes'
+import {
+  saveQuote,
+  updateQuote,
+} from '@/features/cotizaciones/usa/actions/quotes'
 import { uploadQuoteAttachment } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
@@ -155,6 +158,8 @@ export function useQuoteSave(
   state: WizardState,
   quoteMeta: { exchangeMode: ExchangeMode; showBob: boolean },
   pendingAttachments: PendingAttachment[],
+  /** Si viene, se EDITA esa cotización en vez de crear una nueva. */
+  editQuoteId?: string | undefined,
 ) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
@@ -171,7 +176,7 @@ export function useQuoteSave(
         ? state.lotOrUrl
         : null
 
-    const res = await saveQuote(toQuoteInputs(state), {
+    const links = {
       vehicle_id: vehicleId,
       lead_id: state.leadId || null,
       vehicle_type: state.vehicleType,
@@ -193,7 +198,32 @@ export function useQuoteSave(
       show_participation_guarantee: state.showParticipationGuarantee,
       exchange_mode: quoteMeta.exchangeMode,
       show_bob: quoteMeta.showBob,
-    }).catch((e: unknown) => ({
+    }
+
+    const inputs = toQuoteInputs(state)
+
+    // ── Editar ────────────────────────────────────────────────────────────
+    // Sale por acá: los adjuntos de una cotización que ya existe se gestionan
+    // desde su propia pestaña del drawer, no desde el wizard.
+    if (editQuoteId) {
+      const upd = await updateQuote(editQuoteId, inputs, links).catch(
+        (e: unknown) => ({
+          ok: undefined,
+          error: e instanceof Error ? e.message : 'Error al guardar.',
+        }),
+      )
+      if (upd.error != null) {
+        setSaveError(upd.error)
+        setSaving(false)
+        return
+      }
+      toast.success('Cotización actualizada.')
+      router.push(`/cotizaciones?quote=${editQuoteId}`)
+      return
+    }
+
+    // ── Crear ─────────────────────────────────────────────────────────────
+    const res = await saveQuote(inputs, links).catch((e: unknown) => ({
       id: undefined,
       error: e instanceof Error ? e.message : 'Error al guardar.',
     }))
@@ -232,7 +262,7 @@ export function useQuoteSave(
     // `saving` sigue activo hasta la navegación para no permitir un segundo
     // guardado (crearía una cotización duplicada).
     router.push(`/cotizaciones?quote=${quoteId}&qtab=adjuntos`)
-  }, [state, quoteMeta, pendingAttachments, router])
+  }, [state, quoteMeta, pendingAttachments, router, editQuoteId])
 
   return { saving, saveError, handleSave }
 }

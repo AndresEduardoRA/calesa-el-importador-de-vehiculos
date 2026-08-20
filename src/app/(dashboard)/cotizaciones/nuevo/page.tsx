@@ -5,6 +5,10 @@ import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
+import {
+  CHINA_CONSTANT_KEYS,
+  type ChinaConstantField,
+} from '@/features/cotizaciones/china/lib/build-quote-china'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
 
@@ -52,10 +56,26 @@ export default async function NuevoPage({
   const initialShowBob =
     sp.show_bob != null ? sp.show_bob === 'true' : undefined
 
+  // Constantes congeladas que llegan de «Cotizar de nuevo». Se leen por el
+  // nombre del campo del motor (`export_docs`, `crane`…), no por la clave del
+  // snapshot: `CHINA_CONSTANT_KEYS` traduce entre las dos.
+  const chinaConstants: Partial<Record<ChinaConstantField, number>> = {}
+  for (const field of Object.keys(
+    CHINA_CONSTANT_KEYS,
+  ) as ChinaConstantField[]) {
+    const v = num(sp[field])
+    if (v !== undefined) {
+      chinaConstants[field] = v
+    }
+  }
+
   const chinaPrefill: ChinaPrefill | undefined =
     sp.source === 'china'
       ? {
           catalog_vehicle_id: sp.catalog_vehicle_id ?? null,
+          ...(Object.keys(chinaConstants).length
+            ? { constants: chinaConstants }
+            : {}),
           title: sp.title ?? sp.vehicle_name ?? undefined,
           purchase_china: num(sp.purchase_china ?? sp.fob_or_msrp),
           transport: num(sp.transport),

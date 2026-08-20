@@ -9,6 +9,7 @@ import {
   type QuoteLinks,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 // ── Save quote ──────────────────────────────────────────────────────────────
@@ -66,7 +67,8 @@ export async function saveQuote(
 
 // ── Update quote ────────────────────────────────────────────────────────────
 
-export type UpdateQuoteResult = { ok: true } | { ok?: undefined; error: string }
+export type UpdateQuoteResult =
+  { ok: true; error?: undefined } | { ok?: undefined; error: string }
 
 /**
  * Edita una cotización USA existente.
@@ -135,26 +137,6 @@ export async function updateQuote(
 // "Entregada" = kind='final' AND status='active'. Devuelve la más reciente para
 // avisar/previsualizar antes de cotizar de nuevo el mismo vehículo (USA).
 
-const DELIVERED_QUOTE_SELECT = [
-  'id, created_at, created_by',
-  'auction, fob_or_msrp, crane, transport, commission, documentation',
-  'blue_dollar, official_dollar, fees_percent, transfer_percent',
-  'computed_fees, computed_transfer_usa, computed_cif',
-  'computed_tax_ga, computed_tax_iva, computed_tax_ice, computed_tax_total',
-  'computed_policy, computed_total_usd, computed_total_bob, computed_total_usd_blue, computed_total_unified',
-  'participation_guarantee, participation_guarantee_percent, show_participation_guarantee',
-  'unified_dollar, favorites_count, reports_count, reported_by, reported_at, report_reason',
-  'hybrid_export_cost, special_usa_account_enabled, special_usa_account, constants_snapshot',
-  'import_source, china_snapshot, catalog_vehicle_id',
-  'status, kind, reference_url, title',
-  'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
-  'exchange_mode, show_bob',
-  'vehicle:vehicles(id, name, lot, year, vin, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code)',
-  'lead:leads_safe(id, full_name)',
-  'creator:profiles!quotes_created_by_fkey(handle, full_name)',
-  'reporter:profiles!quotes_reported_by_fkey(full_name)',
-].join(', ')
-
 export async function getDeliveredQuoteForVehicle(
   vehicleId: string,
 ): Promise<QuoteDetail | null> {
@@ -165,7 +147,7 @@ export async function getDeliveredQuoteForVehicle(
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('quotes')
-    .select(DELIVERED_QUOTE_SELECT)
+    .select(QUOTE_DETAIL_SELECT)
     .eq('vehicle_id', clean)
     .eq('kind', 'final')
     .eq('status', 'active')

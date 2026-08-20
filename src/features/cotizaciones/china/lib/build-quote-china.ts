@@ -145,6 +145,64 @@ function toPolizaInputs(i: ChinaInputs): QuoteInputs {
   }
 }
 
+/**
+ * Constante del motor China ↔ la clave con la que se congela en
+ * `china_snapshot.constants_used`.
+ *
+ * Es la ÚNICA fuente: el snapshot se escribe recorriendo este mapa y
+ * `chinaInputsFromSnapshot` lo lee al revés. Antes la lista existía sólo en el
+ * literal del snapshot, y "Cotizar de nuevo" no tenía de dónde recuperarla —
+ * por eso recotizar una cotización vieja usaba las constantes de hoy.
+ *
+ * Los nombres del snapshot llevan el prefijo `quote_` porque espejan las claves
+ * de `app_settings` de donde salieron.
+ */
+export const CHINA_CONSTANT_KEYS = {
+  export_docs: 'quote_china_export_docs',
+  crane: 'quote_china_crane',
+  logistics_commission: 'quote_china_logistics_commission',
+  entry_docs: 'quote_china_entry_docs',
+  transfer_percent: 'quote_transfer_percent',
+  gasoline_dp_factor: 'quote_gasoline_dp_factor',
+  sure_percent: 'quote_sure_percent',
+  flete: 'quote_flete',
+  gto_pto: 'quote_gto_pto',
+  gto_garage: 'quote_gto_garage',
+  utility: 'quote_utility',
+  ga_percent: 'quote_china_ga_percent',
+  iva_percent: 'quote_china_iva_percent',
+  ice_percent: 'quote_china_ice_percent',
+  policy_garage_invoice: 'quote_policy_garage_invoice',
+  policy_agencia: 'quote_policy_agencia',
+  policy_gas_and_sao: 'quote_policy_gas_and_sao',
+  policy_sales_invoice: 'quote_policy_sales_invoice',
+  policy_storage: 'quote_policy_storage',
+} as const
+
+/** Las constantes del motor China (todo `ChinaInputs` menos precio y TC). */
+export type ChinaConstantField = keyof typeof CHINA_CONSTANT_KEYS
+
+/**
+ * Recupera del snapshot las constantes con las que se calculó la cotización.
+ * Devuelve sólo las que estén presentes: una cotización vieja puede no tener
+ * todas, y las que falten caen en el default global.
+ */
+export function chinaInputsFromSnapshot(
+  constantsUsed: Record<string, unknown> | null | undefined,
+): Partial<Record<ChinaConstantField, number>> {
+  if (!constantsUsed) {
+    return {}
+  }
+  const out: Partial<Record<ChinaConstantField, number>> = {}
+  for (const [field, snapKey] of Object.entries(CHINA_CONSTANT_KEYS)) {
+    const v = constantsUsed[snapKey]
+    if (typeof v === 'number' && !isNaN(v)) {
+      out[field as ChinaConstantField] = v
+    }
+  }
+  return out
+}
+
 export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
   const poliza = computeQuote(toPolizaInputs(i))
 
@@ -191,27 +249,14 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     tc_oficial: i.official_dollar,
     total_usd,
     total_bob,
-    constants_used: {
-      quote_china_export_docs: i.export_docs,
-      quote_china_crane: i.crane,
-      quote_china_logistics_commission: i.logistics_commission,
-      quote_china_entry_docs: i.entry_docs,
-      quote_transfer_percent: i.transfer_percent,
-      quote_gasoline_dp_factor: i.gasoline_dp_factor,
-      quote_sure_percent: i.sure_percent,
-      quote_flete: i.flete,
-      quote_gto_pto: i.gto_pto,
-      quote_gto_garage: i.gto_garage,
-      quote_utility: i.utility,
-      quote_china_ga_percent: i.ga_percent,
-      quote_china_iva_percent: i.iva_percent,
-      quote_china_ice_percent: i.ice_percent,
-      quote_policy_garage_invoice: i.policy_garage_invoice,
-      quote_policy_agencia: i.policy_agencia,
-      quote_policy_gas_and_sao: i.policy_gas_and_sao,
-      quote_policy_sales_invoice: i.policy_sales_invoice,
-      quote_policy_storage: i.policy_storage,
-    },
+    // Derivado de CHINA_CONSTANT_KEYS, no de una lista aparte: así lo que se
+    // congela y lo que "Cotizar de nuevo" recupera no pueden divergir.
+    constants_used: Object.fromEntries(
+      Object.entries(CHINA_CONSTANT_KEYS).map(([field, snapKey]) => [
+        snapKey,
+        i[field as ChinaConstantField],
+      ]),
+    ),
   }
 
   return {
@@ -238,6 +283,12 @@ export interface ChinaLinks {
   kind?: QuoteKind | undefined
   exchange_mode?: ExchangeMode | null
   show_bob?: boolean
+  // Factura del proveedor. Se ignoran si la cotización no es final, igual
+  // que hace el wizard USA.
+  invoice_number?: string | null
+  invoice_url?: string | null
+  invoice_amount_usd?: number | null
+  invoice_date?: string | null
 }
 
 /**
@@ -266,6 +317,7 @@ export function chinaQuoteRow(
   computed: ChinaComputed,
   links: ChinaLinks = {},
 ): Omit<TablesInsert<'quotes'>, 'created_by'> {
+  const isFinal = (links.kind ?? 'preliminary') === 'final'
   return {
     import_source: 'china',
     kind: links.kind ?? 'preliminary',
@@ -283,5 +335,11 @@ export function chinaQuoteRow(
     computed_total_bob: computed.total_bob,
     computed_total_usd_blue: computed.total_usd_blue,
     china_snapshot: computed.snapshot as unknown as Json,
+    // Sólo una cotización final lleva invoice. Pasar a preventa lo limpia,
+    // que es lo mismo que hace el wizard USA al guardar.
+    invoice_number: isFinal ? (links.invoice_number ?? null) : null,
+    invoice_url: isFinal ? (links.invoice_url ?? null) : null,
+    invoice_amount_usd: isFinal ? (links.invoice_amount_usd ?? null) : null,
+    invoice_date: isFinal ? (links.invoice_date ?? null) : null,
   }
 }

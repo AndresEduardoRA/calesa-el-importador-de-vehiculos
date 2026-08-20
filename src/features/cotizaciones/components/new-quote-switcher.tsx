@@ -28,6 +28,7 @@ export function NewQuoteSwitcher({
   currentUserRole,
   initialExchangeMode,
   initialShowBob,
+  editQuoteId,
 }: {
   settings: AppSettings
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
@@ -44,6 +45,13 @@ export function NewQuoteSwitcher({
   /** Preset al "cotizar de nuevo" desde una cotización existente; si no viene, se usa el default de app_settings. */
   initialExchangeMode?: ExchangeMode | undefined
   initialShowBob?: boolean | undefined
+  /**
+   * Si viene, se está EDITANDO esa cotización: los wizards guardan con
+   * `updateQuote`/`updateChinaQuote` y el selector USA↔China queda fijo, porque
+   * `import_source` no se cambia sobre una cotización ya guardada (el motor y
+   * el snapshot son otros).
+   */
+  editQuoteId?: string | undefined
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -58,8 +66,12 @@ export function NewQuoteSwitcher({
     initialShowBob ?? settings.quote_show_bob ?? false,
   )
 
-  // Refleja el tab en ?source= para que persista al recargar.
+  // Refleja el tab en ?source= para que persista al recargar. Editando no se
+  // cambia de origen: sería otra cotización, no la misma editada.
   const selectSource = (next: ImportSource) => {
+    if (editQuoteId) {
+      return
+    }
     setSource(next)
     const params = new URLSearchParams(Array.from(searchParams.entries()))
     params.set('source', next)
@@ -79,6 +91,9 @@ export function NewQuoteSwitcher({
     >
       {source === 'usa' ? (
         <UsaQuote
+          // Remonta al cambiar de cotización: `prefill` sólo se lee en el
+          // inicializador lazy del `useState` del wizard.
+          key={editQuoteId ?? 'new'}
           settings={settings}
           vehicles={vehicles}
           prefill={usaPrefill}
@@ -91,9 +106,11 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
+          editQuoteId={editQuoteId}
         />
       ) : (
         <ChinaQuote
+          key={editQuoteId ?? 'new'}
           settings={settings}
           categories={categories}
           prefill={chinaPrefill}
@@ -107,6 +124,7 @@ export function NewQuoteSwitcher({
           onExchangeModeChange={setExchangeMode}
           showBob={showBob}
           onShowBobChange={setShowBob}
+          editQuoteId={editQuoteId}
         />
       )}
     </QuoteDefaultsProvider>

@@ -21,7 +21,9 @@ cotizaciones/
 │   ├── new-quote.ts             #   getNewQuoteData (settings + rutas + tax + depreciación para el wizard)
 │   ├── depreciation.ts          #   getDepreciationFactors (pills del wizard) · getDepreciationFactorRows (con id, para el editor)
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
+│   ├── quote-select.ts          #   QUOTE_LINKS_SELECT · QUOTE_DETAIL_SELECT · QUOTE_SHARE_SELECT (ver abajo)
 │   ├── quote-for-share.ts       #   getQuoteForShare (QuoteDetail + catálogo China) para /compartir/[id]
+│   ├── quote-revisions.client.ts #  fetchQuoteRevisions (historial de ediciones, tab «Cambios»)
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
@@ -92,6 +94,47 @@ guardar, `saveQuote`/`saveChinaQuote` (`'use server'`) persisten la `quote` +
 snapshot de constantes y hacen `revalidatePath`. Comentarios y adjuntos usan
 clientes realtime (`*.client.ts`) suscritos vía Supabase channels; la moderación
 (`actions.ts`) revalida y el cliente hace `router.refresh()`.
+
+## Los tres SELECT de `quotes`
+
+`queries/quote-select.ts` es el único lugar donde vive la lista de columnas.
+Son **tres** y no uno porque hay dos formas de cotización, que espejan los tipos
+de `types.ts`:
+
+| Constante             | Produce          | La usan                                                                                      |
+| --------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| `QUOTE_LINKS_SELECT`  | `QuoteWithLinks` | `vehiculos/queries/vehicles-list.ts` (+ `vehicle_id`) y `vehicle-quotes.client.ts`           |
+| `QUOTE_DETAIL_SELECT` | `QuoteDetail`    | listado, historial del lead y «última cotización entregada» — las tres abren el mismo drawer |
+| `QUOTE_SHARE_SELECT`  | `QuoteForShare`  | `/compartir/[id]` (detalle + catálogo China con fotos)                                       |
+
+La diferencia no es cosmética: `QUOTE_LINKS_SELECT` **omite a propósito** el
+embed `vehicle:vehicles(...)`, la moderación y `participation_guarantee_percent`.
+Las superficies de `vehiculos` ya están en el contexto de un vehículo, así que
+traer sus 25 columnas por cada cotización de cada fila del inventario sería
+repetir el mismo objeto N veces para nada. Si hace falta una columna nueva en
+todas, va en `QUOTE_BASE_COLUMNS`; si sólo la usa el drawer, en el bloque de
+`QUOTE_DETAIL_SELECT`.
+
+## Cotizar de nuevo: qué se hereda y qué no
+
+`list/lib/prefill-params.ts` serializa una cotización guardada a los inputs del
+wizard, y `usa/utils/prefill.ts` la hidrata de vuelta.
+
+- **Se heredan** los montos, los tipos de cambio y **todas las constantes del
+  cálculo** — incluidas las de China, que se recuperan de
+  `china_snapshot.constants_used` vía `CHINA_CONSTANT_KEYS`. Sin eso el wizard
+  caería en `defaultChinaInputs(settings)` (los valores globales de hoy) y
+  recotizar una cotización vieja daría otro total sin avisar, que es justo lo
+  que el snapshot existe para impedir.
+- **No** se heredan `kind` ni `invoice_*`. «Cotizar de nuevo» crea una
+  cotización NUEVA: arrastrar el estado `final` y el número de factura
+  duplicaría un documento fiscal en dos cotizaciones distintas. El **editor**
+  (`/cotizaciones/[id]/editar`) sí los recibe, por props.
+
+`CHINA_CONSTANT_KEYS` (en `china/lib/build-quote-china.ts`) es la única fuente
+del vocabulario: el snapshot se escribe recorriéndolo y `chinaInputsFromSnapshot`
+lo lee al revés, así que lo que se congela y lo que se recupera no pueden
+divergir.
 
 ## Componentes/hooks principales
 

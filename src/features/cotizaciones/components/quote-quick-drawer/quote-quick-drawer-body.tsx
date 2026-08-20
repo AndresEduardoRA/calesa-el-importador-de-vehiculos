@@ -180,6 +180,15 @@ export function QuoteQuickDrawerBody({
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
   const canDelete = currentUserId === quote.created_by || isAdminOrOwner
+
+  // Espeja lo que la BD deja hacer, para no ofrecer un botón que va a fallar:
+  // una PREVENTA la edita su autor o admin/owner (policy "quotes: editar"); una
+  // FINAL sólo admin/owner (trigger `trg_quotes_enforce_final`). En modo
+  // presentación no se edita nada.
+  const canEdit =
+    !live &&
+    localStatus !== 'invalid' &&
+    (quote.kind === 'final' ? isAdminOrOwner : canDelete)
   const canReport = !!currentUserId && currentUserId !== quote.created_by
   const showModeration =
     (quote.reports_count ?? 0) > 0 ||
@@ -314,6 +323,7 @@ export function QuoteQuickDrawerBody({
             hideShare={hideShare}
             onShare={() => setShareOpen(true)}
             {...(onRequote ? { onRequote } : {})}
+            canEdit={canEdit}
             canDelete={canDelete}
             onDelete={() => openConfirm('delete')}
             canReport={canReport && localStatus !== 'invalid'}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Eye, Loader2, Save, UserRound } from 'lucide-react'
+import { Eye, FileText, Loader2, Save, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
@@ -22,6 +22,10 @@ import {
   type ImportSource,
 } from '@/features/cotizaciones/components/quote-config-header'
 import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
+import {
+  InvoiceTab,
+  isInvoiceComplete,
+} from '@/features/cotizaciones/components/invoice-tab'
 import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import type {
@@ -51,6 +55,7 @@ export function ChinaQuote({
   onExchangeModeChange,
   showBob,
   onShowBobChange,
+  editQuoteId,
 }: {
   settings: AppSettings
   categories: CatalogCategory[]
@@ -65,6 +70,8 @@ export function ChinaQuote({
   onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
   onShowBobChange: (v: boolean) => void
+  /** Si viene, el wizard EDITA esa cotización en vez de crear una. */
+  editQuoteId?: string | undefined
 }) {
   const live = useLive()
   // Igual que en USA: las tablas de depreciación son un dato global del
@@ -101,9 +108,11 @@ export function ChinaQuote({
     asesor,
     exchangeMode: effExchangeMode,
     showBob: effShowBob,
+    editQuoteId,
   })
 
   const [showPreview, setShowPreview] = useState(false)
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
@@ -233,6 +242,13 @@ export function ChinaQuote({
         complete={selectedLead != null}
         valueLabel={selectedLead?.name}
         onClick={() => setClientModalOpen(true)}
+      />
+      <QuoteSectionButton
+        icon={<FileText size={14} />}
+        label="Invoice"
+        complete={isInvoiceComplete(state)}
+        valueLabel={state.kind === 'final' ? 'Final' : 'Preventa'}
+        onClick={() => setInvoiceModalOpen(true)}
       />
       <QuoteSectionButton
         icon={<Eye size={14} />}
@@ -558,6 +574,15 @@ export function ChinaQuote({
             }
           }}
         />
+      </Drawer>
+
+      <Drawer
+        open={invoiceModalOpen}
+        onClose={() => setInvoiceModalOpen(false)}
+        title="Invoice"
+        size="lg"
+      >
+        <InvoiceTab state={state} update={update} live={live} />
       </Drawer>
 
       <Drawer

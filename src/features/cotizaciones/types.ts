@@ -116,6 +116,7 @@ export type QuoteWithLinks = Omit<
     | 'import_source'
     | 'china_snapshot'
     | 'catalog_vehicle_id'
+    | 'office_vehicle_id'
     | 'status'
     | 'kind'
     | 'reference_url'
@@ -146,6 +147,16 @@ export type QuoteDetail = QuoteWithLinks & {
   reported_at: string | null
   report_reason: string | null
   reporter: { full_name: string | null } | null
+  /** Vehículo del catálogo Oficina, cuando la venta sale de la oficina. */
+  office: {
+    id: string
+    title: string
+    brand: string
+    model: string | null
+    year: number | null
+    price_usd: number | null
+    status: string
+  } | null
   vehicle:
     | (QuoteWithLinks['vehicle'] & {
         vin?: string | null

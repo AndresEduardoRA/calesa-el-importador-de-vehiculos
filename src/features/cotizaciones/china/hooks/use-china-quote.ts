@@ -1,13 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLive } from '@/features/live/components/live-provider'
 import {
   computeChinaQuote,
   defaultChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
-import { saveChinaQuote } from '@/features/cotizaciones/china/actions'
+import {
+  saveChinaQuote,
+  updateChinaQuote,
+} from '@/features/cotizaciones/china/actions'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
 import type { AppSettings } from '@/types/database'
 import type {
@@ -33,12 +37,15 @@ export function useChinaQuote({
   asesor,
   exchangeMode,
   showBob,
+  editQuoteId,
 }: {
   settings: AppSettings
   prefill?: ChinaPrefill | undefined
   asesor: string
   exchangeMode: ExchangeMode
   showBob: boolean
+  /** Si viene, se EDITA esa cotización en vez de crear una nueva. */
+  editQuoteId?: string | undefined
 }) {
   const defaults = useMemo(() => defaultChinaInputs(settings), [settings])
   const live = useLive()
@@ -48,11 +55,17 @@ export function useChinaQuote({
   const searchParams = useSearchParams()
 
   // Tab preventa/final reflejada en ?tab= (persiste al recargar).
+  // Editando manda el `kind` guardado; creando, el tab de la URL.
   const initialKind: ChinaKind =
-    searchParams.get('tab') === 'final' ? 'final' : 'preliminary'
+    prefill?.kind ??
+    (searchParams.get('tab') === 'final' ? 'final' : 'preliminary')
 
   const [state, setState] = useState<ChinaState>(() => ({
     ...defaults,
+    // Las constantes de la cotización de origen pisan a los defaults globales:
+    // recotizar tiene que reproducir el número viejo, no recalcularlo con la
+    // configuración de hoy. Si la cotización no las trae, quedan los defaults.
+    ...(prefill?.constants ?? {}),
     title: prefill?.title ?? '',
     catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
     kind: initialKind,
@@ -62,6 +75,10 @@ export function useChinaQuote({
     transport: prefill?.transport ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
+    invoice_number: prefill?.invoice?.invoice_number ?? '',
+    invoice_url: prefill?.invoice?.invoice_url ?? '',
+    invoice_amount_usd: prefill?.invoice?.invoice_amount_usd ?? null,
+    invoice_date: prefill?.invoice?.invoice_date ?? '',
   }))
 
   const update = useCallback(
@@ -199,6 +216,10 @@ export function useChinaQuote({
       kind: _k,
       negotiated_price: _np,
       negotiated_linked: _nl,
+      invoice_number: _in,
+      invoice_url: _iu,
+      invoice_amount_usd: _ia,
+      invoice_date: _id,
       ...inputs
     } = state
     void _t
@@ -206,28 +227,57 @@ export function useChinaQuote({
     void _k
     void _np
     void _nl
+    void _in
+    void _iu
+    void _ia
+    void _id
     // Usa la compra efectiva (negociado si está desvinculado) en el cálculo.
-    await saveChinaQuote(
-      { ...inputs, fob_or_msrp: effectivePurchase },
-      {
-        catalog_vehicle_id: state.catalog_vehicle_id,
-        lead_id: selectedLead?.id ?? null,
-        title: state.title.trim() || null,
-        kind: state.kind,
-        exchange_mode: exchangeMode,
-        show_bob: showBob,
-      },
-    ).catch((e: unknown) => {
-      // redirect() lanza este error a propósito — debe seguir burbujeando para
-      // que Next.js complete la navegación (ver AppRouter's unhandledrejection).
-      if (e instanceof Error && e.message === 'NEXT_REDIRECT') {
-        throw e
-      }
-      if (e instanceof Error) {
-        setSaveError(e.message)
-      }
-    })
-    setSaving(false)
+    const engineInputs = { ...inputs, fob_or_msrp: effectivePurchase }
+    const links = {
+      catalog_vehicle_id: state.catalog_vehicle_id,
+      lead_id: selectedLead?.id ?? null,
+      title: state.title.trim() || null,
+      kind: state.kind,
+      exchange_mode: exchangeMode,
+      show_bob: showBob,
+      invoice_number: state.invoice_number || null,
+      invoice_url: state.invoice_url || null,
+      invoice_amount_usd: state.invoice_amount_usd,
+      invoice_date: state.invoice_date || null,
+    }
+
+    // Ya no hay `redirect()` dentro de la action, así que tampoco hace falta
+    // dejar burbujear el NEXT_REDIRECT: la navegación se decide acá, y editar
+    // vuelve al drawer de la cotización en vez de al listado pelado.
+    const res = editQuoteId
+      ? await updateChinaQuote(editQuoteId, engineInputs, links).catch(
+          (e: unknown) => ({
+            error: e instanceof Error ? e.message : 'Error al guardar.',
+          }),
+        )
+      : await saveChinaQuote(engineInputs, links).catch((e: unknown) => ({
+          error: e instanceof Error ? e.message : 'Error al guardar.',
+        }))
+
+    if (res.error != null) {
+      setSaveError(res.error)
+      setSaving(false)
+      return
+    }
+
+    const quoteId = editQuoteId ?? ('id' in res ? res.id : undefined)
+    if (!quoteId) {
+      setSaveError('No se pudo guardar la cotización.')
+      setSaving(false)
+      return
+    }
+
+    toast.success(
+      editQuoteId ? 'Cotización actualizada.' : 'Cotización creada.',
+    )
+    // `saving` sigue activo hasta la navegación: un segundo click crearía
+    // una cotización duplicada.
+    router.push(`/cotizaciones?quote=${quoteId}`)
   }
 
   // ── Config avanzada modificada ──────────────────────────────────────────

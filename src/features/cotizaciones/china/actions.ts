@@ -1,6 +1,5 @@
 'use server'
 
-import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
@@ -11,7 +10,13 @@ import {
   type ChinaLinks,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 
-export async function saveChinaQuote(inputs: ChinaInputs, links: ChinaLinks) {
+export type SaveChinaQuoteResult =
+  { id: string; error?: undefined } | { id?: undefined; error: string }
+
+export async function saveChinaQuote(
+  inputs: ChinaInputs,
+  links: ChinaLinks,
+): Promise<SaveChinaQuoteResult> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -28,21 +33,29 @@ export async function saveChinaQuote(inputs: ChinaInputs, links: ChinaLinks) {
   // Recalcula en el servidor (no confía en el cliente).
   const c = computeChinaQuote(inputs)
 
-  const { error } = await supabase.from('quotes').insert({
-    ...chinaQuoteRow(inputs, c, links),
-    created_by: user.id,
-  })
+  // Se pide el id de vuelta y se devuelve, en vez de `redirect()` acá dentro:
+  // el wizard necesita decidir a dónde ir (y el modo edición va a otro lado),
+  // y un `redirect()` en la action obliga al cliente a filtrar el
+  // NEXT_REDIRECT de sus `catch`. Espeja lo que ya hacía `saveQuote` (USA).
+  const { data: created, error } = await supabase
+    .from('quotes')
+    .insert({ ...chinaQuoteRow(inputs, c, links), created_by: user.id })
+    .select('id')
+    .single()
 
   if (error) {
     return { error: error.message }
   }
+  if (!created) {
+    return { error: 'No se pudo guardar la cotización.' }
+  }
 
   revalidatePath('/cotizaciones')
-  redirect('/cotizaciones')
+  return { id: created.id }
 }
 
 export type UpdateChinaQuoteResult =
-  { ok: true } | { ok?: undefined; error: string }
+  { ok: true; error?: undefined } | { ok?: undefined; error: string }
 
 /**
  * Edita una cotización China existente.

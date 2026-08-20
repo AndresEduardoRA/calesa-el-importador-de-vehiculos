@@ -113,6 +113,7 @@ export function UsaQuote({
   onExchangeModeChange,
   showBob,
   onShowBobChange,
+  editQuoteId,
 }: {
   settings: AppSettings
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
@@ -126,6 +127,8 @@ export function UsaQuote({
   onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
   onShowBobChange: (v: boolean) => void
+  /** Si viene, el wizard EDITA esa cotización en vez de crear una. */
+  editQuoteId?: string | undefined
 }) {
   const defaults = useMemo(() => makeDefaults(settings), [settings])
   const live = useLive()
@@ -191,6 +194,7 @@ export function UsaQuote({
     state,
     { exchangeMode: effExchangeMode, showBob: effShowBob },
     pendingAttachments,
+    editQuoteId,
   )
   const { advancedModified, resetAdvanced } = useAdvancedConfig({
     state,

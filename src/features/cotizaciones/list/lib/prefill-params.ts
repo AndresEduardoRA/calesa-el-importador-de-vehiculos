@@ -6,13 +6,20 @@ import {
   snapNum,
   snapStr,
 } from '@/features/cotizaciones/list/components/quote-item/utils'
+import { CHINA_CONSTANT_KEYS } from '@/features/cotizaciones/china/lib/build-quote-china'
 
 /**
  * Construye los parámetros de "Cotizar de nuevo" para una cotización USA a
  * partir de la cotización y su `constants_snapshot`.
  */
 export function buildUsaPrefillParams(
-  quote: QuoteWithLinks,
+  /**
+   * `participation_guarantee_percent` es opcional porque vive en `QuoteDetail`
+   * y no en `QuoteWithLinks`: las superficies de `vehiculos` no lo traen. Los
+   * dos llamadores de hoy (drawer y ficha de lead) sí lo tienen, y cuando falta
+   * el wizard cae en el default global.
+   */
+  quote: QuoteWithLinks & { participation_guarantee_percent?: number },
   resolvedExchangeMode: ExchangeMode,
 ): URLSearchParams {
   const snap = quote.constants_snapshot
@@ -34,7 +41,20 @@ export function buildUsaPrefillParams(
     ),
     exchange_mode: resolvedExchangeMode,
     show_bob: String(quote.show_bob),
+    show_participation_guarantee: String(quote.show_participation_guarantee),
   })
+  // `kind` e `invoice_*` NO viajan a propósito: estos params alimentan
+  // «Cotizar de nuevo», que crea una cotización NUEVA. Heredar ahí el estado
+  // `final` y el número de factura duplicaría un documento fiscal en dos
+  // cotizaciones distintas (y el CHECK `quotes_final_requires_vehicle`
+  // rechazaría una final recién nacida sin vehículo). El editor los recibe
+  // por props, que es donde sí corresponden.
+  if (quote.participation_guarantee_percent != null) {
+    prefillParams.set(
+      'participation_guarantee_percent',
+      String(quote.participation_guarantee_percent),
+    )
+  }
   if (quote.special_usa_account != null) {
     prefillParams.set('special_usa_account', String(quote.special_usa_account))
   }
@@ -110,6 +130,20 @@ export function buildChinaPrefillParams(
   setNum('transport', 'transport')
   setNum('blue_dollar', 'tc_paralelo')
   setNum('official_dollar', 'tc_oficial')
+
+  // Las constantes congeladas al crear la cotización. Sin ellas el wizard cae
+  // en `defaultChinaInputs(settings)` —los valores globales de HOY— y recotizar
+  // una cotización vieja da otro total sin avisar, que es justo lo que el
+  // snapshot existe para impedir.
+  const used = (cs as Record<string, unknown> | null)?.['constants_used']
+  if (used && typeof used === 'object') {
+    for (const [field, snapKey] of Object.entries(CHINA_CONSTANT_KEYS)) {
+      const v = (used as Record<string, unknown>)[snapKey]
+      if (typeof v === 'number' && !isNaN(v)) {
+        chinaParams.set(field, String(v))
+      }
+    }
+  }
 
   const titleForPrefill = quote.title ?? quote.vehicle?.name
   if (titleForPrefill) {
