@@ -1406,6 +1406,214 @@ export type Database = {
           },
         ]
       }
+      office_vehicle_images: {
+        Row: {
+          created_at: string
+          id: string
+          office_vehicle_id: string
+          sort_order: number
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          office_vehicle_id: string
+          sort_order?: number
+          url: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          office_vehicle_id?: string
+          sort_order?: number
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'office_vehicle_images_office_vehicle_id_fkey'
+            columns: ['office_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'office_vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      office_vehicles: {
+        Row: {
+          accepts_trade_in: boolean
+          body_style: string | null
+          brand: string
+          color: string | null
+          condition: string | null
+          created_at: string
+          created_by: string | null
+          custom_fields: Json
+          description: string | null
+          doors: number | null
+          drivetrain: string | null
+          engine_type: string | null
+          fuel_type: Database['public']['Enums']['catalog_fuel_type'] | null
+          has_plates: boolean | null
+          id: string
+          is_active: boolean
+          is_negotiable: boolean
+          location: string | null
+          mileage_km: number | null
+          min_price_usd: number | null
+          model: string | null
+          note: string | null
+          passengers: number | null
+          plate: string | null
+          price_bob: number | null
+          price_usd: number | null
+          published_at: string | null
+          reserved_for_lead_id: string | null
+          sold_at: string | null
+          sold_price_usd: number | null
+          sort_order: number
+          source_vehicle_id: string | null
+          status: string
+          title: string
+          transmission: Database['public']['Enums']['transmission_type'] | null
+          updated_at: string
+          updated_by: string | null
+          vin: string | null
+          year: number | null
+        }
+        Insert: {
+          accepts_trade_in?: boolean
+          body_style?: string | null
+          brand: string
+          color?: string | null
+          condition?: string | null
+          created_at?: string
+          created_by?: string | null
+          custom_fields?: Json
+          description?: string | null
+          doors?: number | null
+          drivetrain?: string | null
+          engine_type?: string | null
+          fuel_type?: Database['public']['Enums']['catalog_fuel_type'] | null
+          has_plates?: boolean | null
+          id?: string
+          is_active?: boolean
+          is_negotiable?: boolean
+          location?: string | null
+          mileage_km?: number | null
+          min_price_usd?: number | null
+          model?: string | null
+          note?: string | null
+          passengers?: number | null
+          plate?: string | null
+          price_bob?: number | null
+          price_usd?: number | null
+          published_at?: string | null
+          reserved_for_lead_id?: string | null
+          sold_at?: string | null
+          sold_price_usd?: number | null
+          sort_order?: number
+          source_vehicle_id?: string | null
+          status?: string
+          title: string
+          transmission?: Database['public']['Enums']['transmission_type'] | null
+          updated_at?: string
+          updated_by?: string | null
+          vin?: string | null
+          year?: number | null
+        }
+        Update: {
+          accepts_trade_in?: boolean
+          body_style?: string | null
+          brand?: string
+          color?: string | null
+          condition?: string | null
+          created_at?: string
+          created_by?: string | null
+          custom_fields?: Json
+          description?: string | null
+          doors?: number | null
+          drivetrain?: string | null
+          engine_type?: string | null
+          fuel_type?: Database['public']['Enums']['catalog_fuel_type'] | null
+          has_plates?: boolean | null
+          id?: string
+          is_active?: boolean
+          is_negotiable?: boolean
+          location?: string | null
+          mileage_km?: number | null
+          min_price_usd?: number | null
+          model?: string | null
+          note?: string | null
+          passengers?: number | null
+          plate?: string | null
+          price_bob?: number | null
+          price_usd?: number | null
+          published_at?: string | null
+          reserved_for_lead_id?: string | null
+          sold_at?: string | null
+          sold_price_usd?: number | null
+          sort_order?: number
+          source_vehicle_id?: string | null
+          status?: string
+          title?: string
+          transmission?: Database['public']['Enums']['transmission_type'] | null
+          updated_at?: string
+          updated_by?: string | null
+          vin?: string | null
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'office_vehicles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_reserved_for_lead_id_fkey'
+            columns: ['reserved_for_lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_reserved_for_lead_id_fkey'
+            columns: ['reserved_for_lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_source_vehicle_id_fkey'
+            columns: ['source_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_source_vehicle_id_fkey'
+            columns: ['source_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_source_vehicle_id_fkey'
+            columns: ['source_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'office_vehicles_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       opportunities: {
         Row: {
           advisor_id: string

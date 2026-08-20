@@ -191,6 +191,15 @@ export async function deleteVehicle(id: string) {
   await requireRole('admin', 'owner')
   const supabase = await createClient()
 
+  // Las URLs se leen ANTES del delete: el FK de `catalog_vehicle_images` es
+  // ON DELETE CASCADE, así que después ya no hay a quién preguntarle qué
+  // objetos tenía este vehículo y quedarían huérfanos en el bucket para
+  // siempre. El refcount corre DESPUÉS, cuando las filas ya no existen.
+  const { data: images } = await supabase
+    .from('catalog_vehicle_images')
+    .select('url')
+    .eq('catalog_vehicle_id', id)
+
   const { error } = await supabase
     .from('catalog_vehicles')
     .delete()
@@ -198,6 +207,14 @@ export async function deleteVehicle(id: string) {
   if (error) {
     return { error: error.message }
   }
+
+  if (images && images.length > 0) {
+    await cleanupOrphanCatalogObjects(
+      supabase,
+      images.map((r) => r.url),
+    )
+  }
+
   return { ok: true }
 }
 
