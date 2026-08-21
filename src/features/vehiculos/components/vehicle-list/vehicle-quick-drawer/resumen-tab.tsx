@@ -2,7 +2,7 @@
 
 import { Pencil, User } from 'lucide-react'
 import { AccordionSection } from '@/components/ui/accordion-section'
-import { fmtDateTime } from '@/lib/dates'
+import { fmtDate, fmtDateTime } from '@/lib/dates'
 import type { Vehicle } from '@/types/database'
 import { AuctionTimeValue } from '@/features/vehiculos/components/auction-time-value'
 import { vehicleImageUrls } from '@/features/vehiculos/lib/vehicle-images'
@@ -93,6 +93,10 @@ export function ResumenTab({
                 </span>
               ) : null
             }
+          />
+          <Row
+            label="Fecha de subasta"
+            value={vehicle.auction_date ? fmtDate(vehicle.auction_date) : null}
           />
           <Row label="Creado el" value={fmtDateTime(vehicle.created_at)} />
           <Row label="Actualizado el" value={fmtDateTime(vehicle.updated_at)} />
