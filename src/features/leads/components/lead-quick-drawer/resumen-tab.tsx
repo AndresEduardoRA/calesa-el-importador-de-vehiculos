@@ -5,7 +5,7 @@ import { Phone, PhoneOff } from 'lucide-react'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { LeadTypeBadge } from '@/components/ui/ui'
 import { TagPill } from '@/components/ui/tag-pill'
-import { relativeTime } from '@/lib/utils'
+import { fmtDateTime, relativeTime } from '@/lib/utils'
 import { GENDER_LABEL } from '@/features/leads/lib/gender-label'
 import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 import { fetchLeadPhones } from '@/features/leads/queries/lead-phones.client'
@@ -101,6 +101,16 @@ export function ResumenTab({
         <span className="font-mono text-(--color-ink-faint)">
           {lead.id.slice(0, 8)}
         </span>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <span className="text-(--color-ink-soft)">Creado el</span>
+        <span>{fmtDateTime(lead.created_at)}</span>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <span className="text-(--color-ink-soft)">Actualizado el</span>
+        <span>{fmtDateTime(lead.updated_at)}</span>
       </div>
 
       <div className="border-t border-(--color-line) pt-3">

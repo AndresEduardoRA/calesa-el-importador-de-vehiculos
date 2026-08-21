@@ -1,5 +1,6 @@
 import { LeadTypeBadge } from '@/components/ui/ui'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
+import { fmtDateTime } from '@/lib/dates'
 import type { LeadDetail } from '@/features/leads/queries/lead-detail'
 
 /** Fragmento para el acordeón "Metadatos" — sin wrapper propio. */
@@ -44,6 +45,16 @@ export function LeadMeta({
         <span className="font-mono text-(--color-ink-faint)">
           {lead.id.slice(0, 8)}
         </span>
+      </div>
+
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-(--color-ink-soft)">Creado el</span>
+        <span>{fmtDateTime(lead.created_at)}</span>
+      </div>
+
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-(--color-ink-soft)">Actualizado el</span>
+        <span>{fmtDateTime(lead.updated_at)}</span>
       </div>
     </div>
   )
