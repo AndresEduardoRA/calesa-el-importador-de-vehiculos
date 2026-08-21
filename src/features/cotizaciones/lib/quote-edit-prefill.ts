@@ -1,5 +1,6 @@
 import {
   buildChinaPrefillParams,
+  buildOfficePrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
@@ -8,6 +9,7 @@ import {
   type ChinaConstantField,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
+import type { OfficePrefill } from '@/features/cotizaciones/office/types'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type { QuoteKind } from '@/types/database'
@@ -108,6 +110,44 @@ export function buildChinaEditPrefill(
     ...(quote.title ? { title: quote.title } : {}),
     ...(purchase !== undefined ? { purchase_china: purchase } : {}),
     ...(transport !== undefined ? { transport } : {}),
+    ...(blue !== undefined ? { blue_dollar: blue } : {}),
+    ...(official !== undefined ? { official_dollar: official } : {}),
+    lead: quote.lead ? { id: quote.lead.id, name: quote.lead.full_name } : null,
+  }
+}
+
+/** Ídem para Oficina: suma `kind` e `invoice_*` sobre «Cotizar de nuevo». */
+export function buildOfficeEditPrefill(
+  quote: QuoteDetail,
+  exchangeMode: ExchangeMode,
+): OfficePrefill {
+  const p = buildOfficePrefillParams(quote, exchangeMode)
+  const num = (k: string) => {
+    const v = p.get(k)
+    if (v == null) {
+      return undefined
+    }
+    const n = Number(v)
+    return isNaN(n) ? undefined : n
+  }
+
+  const agreed = num('agreed_price_usd')
+  const discount = num('discount_usd')
+  const blue = num('blue_dollar')
+  const official = num('official_dollar')
+
+  return {
+    office_vehicle_id: quote.office_vehicle_id,
+    kind: asQuoteKind(quote.kind),
+    invoice: {
+      invoice_number: quote.invoice_number ?? '',
+      invoice_url: quote.invoice_url ?? '',
+      invoice_amount_usd: quote.invoice_amount_usd,
+      invoice_date: quote.invoice_date ?? '',
+    },
+    ...(quote.title ? { title: quote.title } : {}),
+    ...(agreed !== undefined ? { agreed_price_usd: agreed } : {}),
+    ...(discount !== undefined ? { discount_usd: discount } : {}),
     ...(blue !== undefined ? { blue_dollar: blue } : {}),
     ...(official !== undefined ? { official_dollar: official } : {}),
     lead: quote.lead ? { id: quote.lead.id, name: quote.lead.full_name } : null,

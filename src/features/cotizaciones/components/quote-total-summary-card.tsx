@@ -3,7 +3,15 @@
 import { fmtBob, fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 
-export function ChinaTotalCard({
+/**
+ * Resumen de totales del cotizador (USD + Bs aproximado).
+ *
+ * Nació como `ChinaTotalCard` dentro de `china/`, pero nunca tuvo nada de
+ * China: se movió acá al necesitarlo también el wizard Oficina, en vez de
+ * dejar un tercer casi-duplicado. Compartido entre subdominios de la feature
+ * ⇒ vive en `cotizaciones/components/`.
+ */
+export function QuoteTotalSummaryCard({
   totalUsd,
   totalBob,
   showBob = true,

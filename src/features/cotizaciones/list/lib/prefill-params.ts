@@ -158,3 +158,39 @@ export function buildChinaPrefillParams(
   }
   return chinaParams
 }
+
+/**
+ * Construye los parámetros de "Cotizar de nuevo" para una cotización de
+ * OFICINA. Lee columnas planas: este origen no tiene snapshot (ver
+ * `build-quote-office.ts`), así que tampoco hay constantes que recuperar.
+ *
+ * Igual que los otros dos, NO emite `kind` ni `invoice_*` — ver el comentario
+ * en `buildUsaPrefillParams`.
+ */
+export function buildOfficePrefillParams(
+  quote: QuoteWithLinks,
+  resolvedExchangeMode: ExchangeMode,
+): URLSearchParams {
+  const officeParams = new URLSearchParams({
+    source: 'office',
+    exchange_mode: resolvedExchangeMode,
+    show_bob: String(quote.show_bob),
+    agreed_price_usd: String(quote.fob_or_msrp),
+    discount_usd: String(quote.discount_usd ?? 0),
+    blue_dollar: String(quote.blue_dollar),
+    official_dollar: String(quote.official_dollar),
+  })
+
+  const titleForPrefill = quote.title ?? quote.vehicle?.name
+  if (titleForPrefill) {
+    officeParams.set('title', titleForPrefill)
+  }
+  if (quote.office_vehicle_id) {
+    officeParams.set('office_vehicle_id', quote.office_vehicle_id)
+  }
+  if (quote.lead) {
+    officeParams.set('lead_id', quote.lead.id)
+    officeParams.set('lead_name', quote.lead.full_name)
+  }
+  return officeParams
+}

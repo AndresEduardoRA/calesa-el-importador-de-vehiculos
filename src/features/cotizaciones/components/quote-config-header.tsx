@@ -21,6 +21,10 @@ const SOURCE_OPTIONS = [
     value: 'china',
     label: <span className="flex items-center gap-1.5">China</span>,
   },
+  {
+    value: 'office',
+    label: <span className="flex items-center gap-1.5">Oficina</span>,
+  },
 ] as const
 
 const EXCHANGE_OPTIONS = [
@@ -30,10 +34,9 @@ const EXCHANGE_OPTIONS = [
 
 /**
  * Controles de nivel superior de la cotización (encabezado de la zona
- * central): modo USA/China, tipo de cambio paralelo/oficial (solo USA; China
- * no tiene selector de tipo de cambio) y total en bolivianos. En modo live
- * los dos últimos se ocultan (la cotización va siempre en paralelo, sin
- * bolivianos).
+ * central): modo USA/China/Oficina, tipo de cambio paralelo/oficial (China no
+ * tiene selector) y total en bolivianos. En modo live los dos últimos se
+ * ocultan (la cotización va siempre en paralelo, sin bolivianos).
  */
 export function QuoteConfigHeader({
   source,
@@ -66,6 +69,9 @@ export function QuoteConfigHeader({
         />
       </div>
 
+      {/* China no tiene selector de tipo de cambio. En Oficina el selector es
+          SOLO de presentación: cambia el TC y el Bs que se imprimen, nunca la
+          columna `computed_total_bob` — ver `officeDisplayRate`. */}
       {!live && source !== 'china' && (
         <div>
           <SegmentedControl

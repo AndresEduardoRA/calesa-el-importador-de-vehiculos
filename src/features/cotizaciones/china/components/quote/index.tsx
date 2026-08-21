@@ -20,7 +20,7 @@ import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/q
 import { ChinaQuoteExportCard } from '@/features/cotizaciones/china/components/quote/client-quote-result-image'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
 import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catalog-tab'
-import { ChinaTotalCard } from '@/features/cotizaciones/china/components/quote/china-total-card'
+import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-total-summary-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
@@ -360,7 +360,7 @@ export function ChinaQuote({
 
             {/* Total */}
             <div className="hidden xl:block mt-auto pt-3">
-              <ChinaTotalCard
+              <QuoteTotalSummaryCard
                 totalUsd={computed.total_usd}
                 totalBob={computed.total_bob}
                 showBob={effShowBob}
@@ -532,7 +532,7 @@ export function ChinaQuote({
 
         {/* Total */}
         <div className="xl:hidden">
-          <ChinaTotalCard
+          <QuoteTotalSummaryCard
             totalUsd={computed.total_usd}
             totalBob={computed.total_bob}
             showBob={effShowBob}

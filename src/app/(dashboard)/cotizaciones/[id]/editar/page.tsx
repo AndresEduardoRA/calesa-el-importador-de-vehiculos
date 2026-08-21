@@ -8,9 +8,11 @@ import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
 import { getQuoteForEdit } from '@/features/cotizaciones/queries/quote-for-edit'
 import {
   buildChinaEditPrefill,
+  buildOfficeEditPrefill,
   buildUsaEditPrefill,
 } from '@/features/cotizaciones/lib/quote-edit-prefill'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,7 +62,12 @@ export default async function EditarCotizacionPage({
     await getNewQuoteData()
 
   const exchangeMode = (quote.exchange_mode ?? 'both') as ExchangeMode
-  const isChina = quote.import_source === 'china'
+  // `import_source` no se cambia al editar, así que el origen guardado manda:
+  // cada rama monta su wizard con su prefill.
+  const editSource: ImportSource =
+    quote.import_source === 'china' || quote.import_source === 'office'
+      ? quote.import_source
+      : 'usa'
 
   return (
     <div className="section space-y-6">
@@ -95,12 +102,14 @@ export default async function EditarCotizacionPage({
           asesor={profile.full_name ?? '—'}
           currentUserId={profile.id}
           currentUserRole={profile.role}
-          initialSource={isChina ? 'china' : 'usa'}
+          initialSource={editSource}
           initialExchangeMode={exchangeMode}
           initialShowBob={quote.show_bob}
-          {...(isChina
+          {...(editSource === 'china'
             ? { chinaPrefill: buildChinaEditPrefill(quote, exchangeMode) }
-            : { usaPrefill: buildUsaEditPrefill(quote, exchangeMode) })}
+            : editSource === 'office'
+              ? { officePrefill: buildOfficeEditPrefill(quote, exchangeMode) }
+              : { usaPrefill: buildUsaEditPrefill(quote, exchangeMode) })}
         />
       ) : (
         <Card>No se pudieron cargar los ajustes del cotizador.</Card>

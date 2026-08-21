@@ -104,6 +104,34 @@ export function computeOfficeQuote(i: OfficeInputs): OfficeComputed {
   }
 }
 
+// ── Tipo de cambio de PRESENTACIÓN ──────────────────────────────────────────
+
+/**
+ * El TC que se MUESTRA, según el selector del wizard.
+ *
+ * OJO: esto NO es lo que se guarda. `quotes.computed_total_bob` es canónica y
+ * está SIEMPRE al paralelo (ver `computeOfficeQuote`), porque una venta en plaza
+ * se cobra al paralelo y porque un control de presentación no debe reescribir
+ * una columna calculada — el historial (`quote_revisions`) difiende columnas y
+ * registraría un cambio de precio que nunca ocurrió.
+ *
+ * En modo `official` el boliviano mostrado DIFIERE a propósito del de la
+ * columna. Esa divergencia es una decisión tomada, y vive acá y solo acá: todas
+ * las superficies de display (tarjeta de exportación, tasación del drawer,
+ * listado) pasan por estas dos funciones en vez de multiplicar por su cuenta.
+ */
+export function officeDisplayRate(
+  exchangeMode: ExchangeMode | null | undefined,
+  i: Pick<OfficeInputs, 'blue_dollar' | 'official_dollar'>,
+): number {
+  return exchangeMode === 'official' ? i.official_dollar : i.blue_dollar
+}
+
+/** El total en Bs que se MUESTRA, al TC elegido. Ver `officeDisplayRate`. */
+export function officeDisplayBob(totalUsd: number, rate: number): number {
+  return round(totalUsd * rate)
+}
+
 // ── Fila persistida en public.quotes ────────────────────────────────────────
 
 /**

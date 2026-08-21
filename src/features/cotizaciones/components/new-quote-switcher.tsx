@@ -7,6 +7,10 @@ import {
   ChinaQuote,
   type ChinaPrefill,
 } from '@/features/cotizaciones/china/components/quote'
+import {
+  OfficeQuote,
+  type OfficePrefill,
+} from '@/features/cotizaciones/office/components/quote'
 import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
@@ -21,6 +25,7 @@ export function NewQuoteSwitcher({
   usaPrefill,
   categories,
   chinaPrefill,
+  officePrefill,
   depreciation,
   canManageCatalog = false,
   initialSource = 'usa',
@@ -36,6 +41,7 @@ export function NewQuoteSwitcher({
   usaPrefill?: WizardPrefill | undefined
   categories: CatalogCategory[]
   chinaPrefill?: ChinaPrefill | undefined
+  officePrefill?: OfficePrefill | undefined
   /** Requerida: sin ella el cotizador se queda sin pills de depreciación. */
   depreciation: DepreciationTables
   canManageCatalog?: boolean
@@ -47,9 +53,9 @@ export function NewQuoteSwitcher({
   initialShowBob?: boolean | undefined
   /**
    * Si viene, se está EDITANDO esa cotización: los wizards guardan con
-   * `updateQuote`/`updateChinaQuote` y el selector USA↔China queda fijo, porque
-   * `import_source` no se cambia sobre una cotización ya guardada (el motor y
-   * el snapshot son otros).
+   * `updateQuote`/`updateChinaQuote`/`updateOfficeQuote` y el selector de origen
+   * queda fijo, porque `import_source` no se cambia sobre una cotización ya
+   * guardada (el motor y las columnas que escribe son otros).
    */
   editQuoteId?: string | undefined
 }) {
@@ -89,7 +95,23 @@ export function NewQuoteSwitcher({
       settings={settings}
       depreciation={depreciation}
     >
-      {source === 'usa' ? (
+      {source === 'office' ? (
+        <OfficeQuote
+          key={editQuoteId ?? 'new'}
+          settings={settings}
+          prefill={officePrefill}
+          asesor={asesor}
+          currentUserId={currentUserId}
+          currentUserRole={currentUserRole}
+          source={source}
+          onSourceChange={selectSource}
+          exchangeMode={exchangeMode}
+          onExchangeModeChange={setExchangeMode}
+          showBob={showBob}
+          onShowBobChange={setShowBob}
+          editQuoteId={editQuoteId}
+        />
+      ) : source === 'usa' ? (
         <UsaQuote
           // Remonta al cambiar de cotización: `prefill` sólo se lee en el
           // inicializador lazy del `useState` del wizard.

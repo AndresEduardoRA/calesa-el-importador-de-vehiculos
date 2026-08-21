@@ -5,12 +5,14 @@ import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
+import type { OfficePrefill } from '@/features/cotizaciones/office/components/quote'
 import {
   CHINA_CONSTANT_KEYS,
   type ChinaConstantField,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
+import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,7 +47,8 @@ export default async function NuevoPage({
 
   const prefill = buildWizardPrefillFromParams(sp)
 
-  const initialSource = sp.source === 'china' ? 'china' : 'usa'
+  const initialSource: ImportSource =
+    sp.source === 'china' || sp.source === 'office' ? sp.source : 'usa'
 
   const EXCHANGE_MODES = ['official', 'blue', 'both'] as const
   const initialExchangeMode = EXCHANGE_MODES.includes(
@@ -88,6 +91,22 @@ export default async function NuevoPage({
         }
       : undefined
 
+  const officePrefill: OfficePrefill | undefined =
+    sp.source === 'office'
+      ? {
+          office_vehicle_id: sp.office_vehicle_id ?? null,
+          title: sp.title ?? sp.vehicle_name ?? undefined,
+          agreed_price_usd: num(sp.agreed_price_usd),
+          discount_usd: num(sp.discount_usd),
+          blue_dollar: num(sp.blue_dollar),
+          official_dollar: num(sp.official_dollar),
+          lead:
+            sp.lead_id && sp.lead_name
+              ? { id: sp.lead_id, name: sp.lead_name }
+              : null,
+        }
+      : undefined
+
   return (
     <div className="section space-y-6">
       <PageHeader
@@ -114,6 +133,7 @@ export default async function NuevoPage({
           usaPrefill={prefill}
           categories={categories}
           chinaPrefill={chinaPrefill}
+          officePrefill={officePrefill}
           depreciation={depreciation}
           canManageCatalog={role === 'admin' || role === 'owner'}
           initialSource={initialSource}

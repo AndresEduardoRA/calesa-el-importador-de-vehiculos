@@ -4,6 +4,7 @@ import type {
   QuoteLineItem,
 } from '@/features/share/quote-export'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import { officeDisplayBob, officeDisplayRate } from './build-quote-office'
 import { formatAdvisorName } from '../../utils'
 
 /**
@@ -48,12 +49,21 @@ export function buildOfficeExportData(params: {
   agreedPriceUsd: number
   discountUsd: number
   blueDollar: number
+  officialDollar: number
   totalUsd: number
-  totalBob: number
   exchangeMode?: ExchangeMode | undefined
   showBob?: boolean | undefined
   hideCurrency?: boolean | undefined
 }): QuoteExportData {
+  // TC y bolivianos de PRESENTACIÓN: los decide el selector del wizard, no el
+  // motor. `quotes.computed_total_bob` sigue al paralelo — ver el docblock de
+  // `officeDisplayRate`, que es el único lugar donde vive esta regla.
+  const rate = officeDisplayRate(params.exchangeMode, {
+    blue_dollar: params.blueDollar,
+    official_dollar: params.officialDollar,
+  })
+  const totalBob = officeDisplayBob(params.totalUsd, rate)
+
   const items: QuoteLineItem[] = [
     {
       label: COPY.priceLabel,
@@ -78,7 +88,7 @@ export function buildOfficeExportData(params: {
     {
       items,
       tipoCambio: 'Paralelo',
-      rate: params.blueDollar,
+      rate,
       plazo: COPY.plazo,
       accent: 'parallel',
       defaultValueAccent: 'green',
@@ -93,7 +103,7 @@ export function buildOfficeExportData(params: {
     asesor: formatAdvisorName(params.asesor, 'first-two-initials'),
     groups,
     totalUsd: params.totalUsd,
-    totalBob: params.totalBob,
+    totalBob,
     exchangeMode: params.exchangeMode,
     showBob: params.showBob,
     hideCurrency: params.hideCurrency,
