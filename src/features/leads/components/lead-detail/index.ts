@@ -1,5 +1,6 @@
 export { AddFollowUp } from './add-follow-up'
 export { EditFollowUpButton } from './edit-follow-up-button'
+export { FollowUpDetail } from './follow-up-detail'
 export { ShareManager } from './share-manager'
 export { AcquireButton } from './acquire-button'
 export { OpportunitiesPanel } from './opportunities-panel'

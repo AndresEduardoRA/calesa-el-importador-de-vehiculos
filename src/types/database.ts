@@ -14,6 +14,7 @@ export type CatalogFuelType = Enums<'catalog_fuel_type'>
 export type FollowUpType = Enums<'follow_up_type'>
 export type FollowUpVisibility = Enums<'follow_up_visibility'>
 export type FollowUpStatus = Enums<'follow_up_status'>
+export type FollowUpDetailFormat = Enums<'follow_up_detail_format'>
 export type PaymentMethod = Enums<'payment_method'>
 export type NotificationType = Enums<'notification_type'>
 export type LogAction = Enums<'log_action'>

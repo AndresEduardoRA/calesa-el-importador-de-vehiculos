@@ -37,8 +37,8 @@ leads/
     ├── lead-form.tsx + lead-form/   # form plano (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-fields, aux-phones, details-fields, form-section, pill, types
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
     ├── lead-origin-badge.tsx · lead-tags-panel.tsx
-    ├── lead-detail/                 # 6 componentes interactivos ('use client') + index.ts (barrel)
-    │   ├── acquire-button · add-follow-up · edit-follow-up-button
+    ├── lead-detail/                 # 6 componentes interactivos ('use client') + follow-up-detail (render puro) + index.ts (barrel)
+    │   ├── acquire-button · add-follow-up · edit-follow-up-button · follow-up-detail
     │   ├── opportunities-panel · vehicle-interests-panel
     │   ├── share-manager · transfer-ownership-button
     └── lead-detail-sections/        # 7 piezas server de solo lectura + index.ts (barrel) — página completa /leads/{id}
@@ -141,7 +141,9 @@ propia carpeta con el mismo patrón que `vehiculos/vehicle-list/vehicle-quick-dr
   paginación (`SimplePagination`) real vía `fetchLeadFollowUps({ leadId, page,
 q })` (`queries/lead-follow-ups.client.ts`, fetch on-demand al abrir el tab,
   espeja `getLeadFollowUps`), botón **`AddFollowUp`** para crear y
-  `EditFollowUpButton` por ítem si corresponde permiso.
+  `EditFollowUpButton` por ítem si corresponde permiso. Muestra `summary` y,
+  debajo, el `detail` vía `FollowUpDetail` (antes el detalle no se veía en este
+  tab).
 - **Cotizaciones** (`cotizaciones-tab.tsx`) — búsqueda + paginación real vía
   `fetchLeadQuoteHistory({ leadId, page, q })`
   (`queries/lead-quote-history.client.ts`, espeja `getLeadQuoteHistory`),
@@ -185,6 +187,47 @@ llama `discardDraft()` y resetea todo. El **modo editar nunca lee ni escribe** e
 store: se inicializa desde `initial`/`initialPhones` y al cerrar sin guardar
 descarta los cambios (el `Modal` desmonta el formulario). Así ninguna secuencia
 crear↔editar filtra datos entre modos.
+
+### Detalle del seguimiento: texto enriquecido
+
+`follow_ups.detail` puede contener **HTML saneado**. La columna
+`follow_ups.detail_format` (`'text' | 'html'`, migración
+`20260821140000_follow_up_detail_format.sql`) dice cuál de los dos es:
+
+- **`'text'`** — todo lo escrito antes del editor rico, más cualquier writer que
+  siga mandando texto plano (p. ej. `addOpportunityFollowUp` de
+  `oportunidades`). El `DEFAULT` de la columna es `'text'`, así que esos writers
+  siguen siendo correctos sin tocarlos y **no hubo que transformar ninguna fila
+  existente**.
+- **`'html'`** — lo que produce `RichTextEditor` (Tiptap) desde
+  `add-follow-up.tsx` / `edit-follow-up-button.tsx`.
+
+Reglas del flujo:
+
+- **Sanear al guardar, en el servidor.** `sanitizeRichText`
+  (`@/lib/rich-text.server.ts`, `import 'server-only'` + `sanitize-html`) corre
+  dentro de `addFollowUp`/`updateFollowUp`. El HTML que manda el browser no es
+  de fiar; el allowlist está alineado 1:1 con los botones del editor.
+- **`@/lib/rich-text.ts` es puro y sin dependencias** a propósito
+  (`plainTextToHtml`, `richTextToPlainText`, `isRichTextEmpty`): lo importan
+  componentes de cliente y `sanitize-html` no debe entrar en el bundle del
+  browser.
+- **Abrir un seguimiento legacy no pierde contenido**: `plainTextToHtml` escapa
+  el texto antes de meterlo en el editor, así que un detalle con `<` o con
+  saltos de línea sobrevive literal. Al guardar pasa a `'html'`.
+- **Mostrar**: `FollowUpDetail` (`lead-detail/follow-up-detail.tsx`) elige rama
+  según `detail_format`. Es el único `dangerouslySetInnerHTML` con datos de
+  usuario del repo.
+- **Previews sin formato**: la tarjeta del dashboard (`AdvisorReminders` →
+  `EventCard`, compartida con agenda y con `vehicle_follow_ups`) aplana el HTML
+  con `richTextToPlainText` en vez de renderizarlo.
+- **La búsqueda no cambió**: `getLeadFollowUps`/`fetchLeadFollowUps` hacen
+  `ilike` sobre `summary`, que sigue siendo texto plano de una línea. Por eso
+  `summary` **no** pasó a rico.
+- ProseMirror pesa ~122 KB gz: el editor se importa con `next/dynamic` +
+  `ssr: false` desde los modales, fuera del bundle inicial.
+
+⚠️ Deuda: `vehicle_follow_ups` (feature `vehiculos`) sigue 100% en texto plano.
 
 ## Componentes/hooks principales
 
@@ -254,6 +297,11 @@ crear↔editar filtra datos entre modos.
   `lead-meta.tsx` según corresponda.
 - **Nuevo tipo de follow-up**: enum en BD → `lib/follow-up-format.tsx`
   (`FOLLOW_UP_ICON`) → `lead-detail/add-follow-up.tsx`.
+- **Nuevo formato en el detalle del seguimiento**: el allowlist del sanitizador
+  (`src/lib/rich-text.server.ts`) y los botones del editor
+  (`@/components/ui/rich-text-editor`) tienen que moverse juntos — un formato
+  sin botón no se puede escribir, y uno sin entrada en el allowlist se descarta
+  al guardar. Sumar también su estilo a `.rich-text` en `globals.css`.
 - **Nuevo filtro del listado**: `lib/leads-filter-schema.ts` (grupo/campo del
   panel + `parseLeadFilters` + `matchesLeadFilters` para la rama de búsqueda) y,
   si necesita catálogo dinámico, `queries/lead-filter-options.ts`. La query

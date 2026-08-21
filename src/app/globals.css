@@ -289,6 +289,84 @@
     @apply border-gray-800 bg-gray-dark text-white/90;
   }
 
+  /* ── Texto enriquecido (Tiptap) ────────────────────────────────────────── */
+  /* Render de HTML saneado guardado en `follow_ups.detail`. No hay plugin de
+     typography de Tailwind, así que los estilos van explícitos. */
+  .rich-text {
+    @apply text-sm leading-relaxed;
+  }
+
+  .rich-text p {
+    @apply my-1;
+  }
+
+  .rich-text p:first-child {
+    @apply mt-0;
+  }
+
+  .rich-text p:last-child {
+    @apply mb-0;
+  }
+
+  .rich-text strong {
+    @apply font-semibold;
+  }
+
+  .rich-text em {
+    @apply italic;
+  }
+
+  .rich-text u {
+    @apply underline;
+  }
+
+  .rich-text s {
+    @apply line-through;
+  }
+
+  .rich-text ul {
+    @apply my-1 list-disc pl-5;
+  }
+
+  .rich-text ol {
+    @apply my-1 list-decimal pl-5;
+  }
+
+  .rich-text li p {
+    @apply my-0;
+  }
+
+  .rich-text a {
+    color: var(--color-brand-500);
+    @apply underline underline-offset-2;
+  }
+
+  .rich-text blockquote {
+    border-left: 2px solid var(--color-line);
+    @apply my-1 pl-3 italic;
+  }
+
+  .rich-text code {
+    background: var(--color-surface-3);
+    @apply rounded px-1 py-0.5 font-mono text-xs;
+  }
+
+  /* Superficie editable del editor: mismo aspecto que `.textarea`. */
+  .rich-text-editor-content {
+    @apply min-h-20 w-full px-3 py-2 text-sm text-gray-900 outline-none;
+  }
+
+  .dark .rich-text-editor-content {
+    @apply text-white/90;
+  }
+
+  /* Placeholder de `@tiptap/extensions`. */
+  .rich-text-editor-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: var(--color-gray-400);
+    @apply pointer-events-none float-left h-0;
+  }
+
   /* Input color variants — combined selector wins over .input specificity */
   .input.input-yellow,
   .select.input-yellow {

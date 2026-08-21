@@ -19,6 +19,7 @@ export type LeadFollowUpPreview = Pick<
   | 'type'
   | 'summary'
   | 'detail'
+  | 'detail_format'
   | 'happened_at'
   | 'is_reminder'
   | 'reminder_at'

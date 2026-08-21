@@ -9,6 +9,7 @@ import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
 import {
   AddFollowUp,
   EditFollowUpButton,
+  FollowUpDetail,
 } from '@/features/leads/components/lead-detail'
 import { addFollowUp, updateFollowUp } from '@/features/leads/actions'
 import {
@@ -121,6 +122,11 @@ export function SeguimientosTab({
               {fu.summary && (
                 <p className="mt-1.5 text-sm leading-snug">{fu.summary}</p>
               )}
+              <FollowUpDetail
+                detail={fu.detail}
+                format={fu.detail_format}
+                className="mt-1 text-sm text-(--color-ink-soft)"
+              />
             </div>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { fmtDateTime, followUpTypeLabel } from '@/lib/utils'
 import {
   AddFollowUp,
   EditFollowUpButton,
+  FollowUpDetail,
 } from '@/features/leads/components/lead-detail'
 import type { ActionResult } from '@/features/leads/types'
 import type { FollowUp } from '@/types/database'
@@ -69,11 +70,11 @@ export function FollowUpsCard({
                 )}
               </div>
               <p className="mt-2 text-sm font-medium">{f.summary}</p>
-              {f.detail && (
-                <p className="mt-1 text-sm text-(--color-ink-soft)">
-                  {f.detail}
-                </p>
-              )}
+              <FollowUpDetail
+                detail={f.detail}
+                format={f.detail_format}
+                className="mt-1 text-sm text-(--color-ink-soft)"
+              />
               {f.is_reminder && f.reminder_at && (
                 <p className="mt-2 text-xs text-(--color-copper)">
                   ⏰ Recordatorio: {fmtDateTime(f.reminder_at)}

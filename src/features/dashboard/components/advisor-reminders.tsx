@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { CalendarDays, User, Car } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/ui/ui'
+import { richTextToPlainText } from '@/lib/rich-text'
 import { EventCard } from '@/features/agenda/components/event-card'
 import { EventQuickDrawer } from '@/features/agenda/components/event-quick-drawer'
 import { NewEventForm } from '@/features/agenda/components/agenda-parts'
@@ -75,6 +76,29 @@ function reminderHref(reminder: AdvisorReminder): string | null {
 }
 
 /**
+ * Nota del preview de la tarjeta. `EventCard` la pinta como texto plano con
+ * `line-clamp-2` y es compartida con agenda y con los seguimientos de
+ * vehículos, así que el detalle de un lead en HTML se aplana en vez de
+ * renderizarse con formato.
+ */
+function reminderNote(reminder: AdvisorReminder): { note: string } | null {
+  if (reminder.origin === 'event') {
+    return null
+  }
+  const detail = reminder.followUp.detail
+  if (!detail) {
+    return null
+  }
+  if (
+    reminder.origin === 'lead_follow_up' &&
+    reminder.followUp.detail_format === 'html'
+  ) {
+    return { note: richTextToPlainText(detail) }
+  }
+  return { note: detail }
+}
+
+/**
  * Feed de recordatorios del inicio del asesor: mezcla eventos de agenda con
  * follow_ups de leads y vehículos (`getAdvisorReminders`). Los eventos abren
  * el `EventQuickDrawer` de agenda tal cual (reusado); los follow_ups
@@ -115,9 +139,7 @@ export function AdvisorReminders({
             ? { originLabel: 'Lead', originIcon: <User size={12} /> }
             : { originLabel: 'Vehículo', originIcon: <Car size={12} /> })}
         {...(subtitle ? { subtitle } : {})}
-        {...(reminder.origin !== 'event' && reminder.followUp.detail
-          ? { note: reminder.followUp.detail }
-          : {})}
+        {...(reminderNote(reminder) ?? {})}
         onOpen={() => {
           if (href) {
             router.push(href)

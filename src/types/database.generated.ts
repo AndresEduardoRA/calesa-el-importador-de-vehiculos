@@ -963,6 +963,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           detail: string | null
+          detail_format: Database['public']['Enums']['follow_up_detail_format']
           happened_at: string
           id: string
           is_reminder: boolean
@@ -980,6 +981,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           detail?: string | null
+          detail_format?: Database['public']['Enums']['follow_up_detail_format']
           happened_at?: string
           id?: string
           is_reminder?: boolean
@@ -997,6 +999,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           detail?: string | null
+          detail_format?: Database['public']['Enums']['follow_up_detail_format']
           happened_at?: string
           id?: string
           is_reminder?: boolean
@@ -5135,6 +5138,7 @@ export type Database = {
         | 'electric'
         | 'other'
       event_visibility: 'private' | 'public' | 'selected'
+      follow_up_detail_format: 'text' | 'html'
       follow_up_status: 'pending' | 'completed' | 'cancelled'
       follow_up_type:
         'meeting' | 'call' | 'whatsapp' | 'email' | 'visit' | 'note' | 'other'
@@ -5358,6 +5362,7 @@ export const Constants = {
         'other',
       ],
       event_visibility: ['private', 'public', 'selected'],
+      follow_up_detail_format: ['text', 'html'],
       follow_up_status: ['pending', 'completed', 'cancelled'],
       follow_up_type: [
         'meeting',

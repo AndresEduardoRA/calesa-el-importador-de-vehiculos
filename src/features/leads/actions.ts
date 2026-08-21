@@ -3,12 +3,39 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import type { LeadSafe } from '@/types/database'
+import { isRichTextEmpty } from '@/lib/rich-text'
+import { sanitizeRichText } from '@/lib/rich-text.server'
+import type { FollowUpDetailFormat, LeadSafe } from '@/types/database'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
   return t ? t : null
 }
+/**
+ * Normaliza el detalle de un seguimiento. Los modales mandan
+ * `detail_format = 'html'` desde el editor rico; cualquier otro writer (o un
+ * cliente viejo) cae en la rama de texto plano y guarda `'text'`.
+ *
+ * La sanitización se hace **acá**, en el servidor: el HTML que llega del
+ * browser no es de fiar.
+ */
+function followUpDetail(formData: FormData): {
+  detail: string | null
+  detail_format: FollowUpDetailFormat
+} {
+  const raw = s(formData.get('detail'))
+  if (raw == null) {
+    return { detail: null, detail_format: 'text' }
+  }
+  if (formData.get('detail_format') !== 'html') {
+    return { detail: raw, detail_format: 'text' }
+  }
+  const clean = sanitizeRichText(raw)
+  return isRichTextEmpty(clean)
+    ? { detail: null, detail_format: 'text' }
+    : { detail: clean, detail_format: 'html' }
+}
+
 function n(v: FormDataEntryValue | null): number | null {
   const t = s(v)
   if (t == null) {
@@ -228,13 +255,15 @@ export async function addFollowUp(leadId: string, formData: FormData) {
   }
 
   const isReminder = formData.get('is_reminder') === 'on'
+  const { detail, detail_format } = followUpDetail(formData)
   const { error } = await supabase.from('follow_ups').insert({
     lead_id: leadId,
     advisor_id: user.id,
     type: (s(formData.get('type')) ?? 'note') as never,
     visibility: (s(formData.get('visibility')) ?? 'private') as never,
     summary: s(formData.get('summary')) ?? '',
-    detail: s(formData.get('detail')),
+    detail,
+    detail_format,
     is_reminder: isReminder,
     reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
   })
@@ -365,12 +394,14 @@ export async function updateFollowUp(
 ) {
   const supabase = await createClient()
   const isReminder = formData.get('is_reminder') === 'on'
+  const { detail, detail_format } = followUpDetail(formData)
   const { error } = await supabase
     .from('follow_ups')
     .update({
       type: (s(formData.get('type')) ?? 'note') as never,
       summary: s(formData.get('summary')) ?? '',
-      detail: s(formData.get('detail')),
+      detail,
+      detail_format,
       is_reminder: isReminder,
       reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
     })

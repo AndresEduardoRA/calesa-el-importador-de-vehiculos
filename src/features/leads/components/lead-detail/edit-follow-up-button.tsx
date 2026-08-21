@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, Pencil } from 'lucide-react'
@@ -8,14 +9,46 @@ import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { followUpTypeLabel } from '@/lib/utils'
 import { localInputToISO, instantToLocalInput } from '@/lib/dates'
+import { isRichTextEmpty, plainTextToHtml } from '@/lib/rich-text'
 import type { FollowUp, FollowUpType } from '@/types/database'
 import type { ActionResult } from '@/features/leads/types'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
 
 type EditableFollowUp = Pick<
   FollowUp,
-  'type' | 'summary' | 'detail' | 'is_reminder' | 'reminder_at'
+  | 'type'
+  | 'summary'
+  | 'detail'
+  | 'detail_format'
+  | 'is_reminder'
+  | 'reminder_at'
 >
+
+// ProseMirror pesa: fuera del bundle inicial, se carga al abrir el modal.
+const RichTextEditor = dynamic(
+  () =>
+    import('@/components/ui/rich-text-editor').then((m) => m.RichTextEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-28 animate-pulse rounded-lg bg-(--color-surface-2)" />
+    ),
+  },
+)
+
+/**
+ * Un seguimiento guardado antes del editor rico (`detail_format = 'text'`)
+ * entra al editor convertido a HTML: `plainTextToHtml` escapa el contenido, así
+ * que un detalle con `<` o con saltos de línea se conserva tal cual.
+ */
+function initialDetailHtml(followUp: EditableFollowUp): string {
+  if (followUp.detail == null) {
+    return ''
+  }
+  return followUp.detail_format === 'html'
+    ? followUp.detail
+    : plainTextToHtml(followUp.detail)
+}
 
 export function EditFollowUpButton({
   followUp,
@@ -31,11 +64,15 @@ export function EditFollowUpButton({
   const [selectedType, setSelectedType] = useState<FollowUpType>(
     followUp.type as FollowUpType,
   )
+  const [detailHtml, setDetailHtml] = useState(() =>
+    initialDetailHtml(followUp),
+  )
 
   function close() {
     setOpen(false)
     setReminder(followUp.is_reminder ?? false)
     setSelectedType(followUp.type as FollowUpType)
+    setDetailHtml(initialDetailHtml(followUp))
   }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -43,6 +80,8 @@ export function EditFollowUpButton({
     setSaving(true)
     const fd = new FormData(e.currentTarget)
     fd.set('type', selectedType)
+    fd.set('detail', isRichTextEmpty(detailHtml) ? '' : detailHtml)
+    fd.set('detail_format', 'html')
     if (reminder) {
       fd.set('is_reminder', 'on')
     }
@@ -114,12 +153,11 @@ export function EditFollowUpButton({
           </Field>
 
           <Field label="Detalle (opcional)">
-            <textarea
-              name="detail"
-              className="textarea"
-              rows={3}
-              defaultValue={followUp.detail ?? ''}
+            <RichTextEditor
+              value={detailHtml}
+              onChange={setDetailHtml}
               placeholder="Detalles adicionales…"
+              ariaLabel="Detalle del seguimiento"
             />
           </Field>
 

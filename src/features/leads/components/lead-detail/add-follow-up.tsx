@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Loader2 } from 'lucide-react'
@@ -8,9 +9,22 @@ import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { followUpTypeLabel } from '@/lib/utils'
 import { localInputToISO } from '@/lib/dates'
+import { isRichTextEmpty } from '@/lib/rich-text'
 import type { FollowUpType } from '@/types/database'
 import type { ActionResult } from '@/features/leads/types'
 import { FOLLOW_UP_ICON } from '@/features/leads/lib/follow-up-format'
+
+// ProseMirror pesa: fuera del bundle inicial, se carga al abrir el modal.
+const RichTextEditor = dynamic(
+  () =>
+    import('@/components/ui/rich-text-editor').then((m) => m.RichTextEditor),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-28 animate-pulse rounded-lg bg-(--color-surface-2)" />
+    ),
+  },
+)
 
 export function AddFollowUp({
   action,
@@ -22,11 +36,13 @@ export function AddFollowUp({
   const [saving, setSaving] = useState(false)
   const [reminder, setReminder] = useState(false)
   const [selectedType, setSelectedType] = useState<FollowUpType>('call')
+  const [detailHtml, setDetailHtml] = useState('')
 
   function close() {
     setOpen(false)
     setReminder(false)
     setSelectedType('call')
+    setDetailHtml('')
   }
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -34,6 +50,8 @@ export function AddFollowUp({
     setSaving(true)
     const fd = new FormData(e.currentTarget)
     fd.set('type', selectedType)
+    fd.set('detail', isRichTextEmpty(detailHtml) ? '' : detailHtml)
+    fd.set('detail_format', 'html')
     const ra = fd.get('reminder_at')
     if (typeof ra === 'string' && ra) {
       fd.set('reminder_at', localInputToISO(ra) ?? ra)
@@ -91,11 +109,11 @@ export function AddFollowUp({
           </Field>
 
           <Field label="Detalle (opcional)">
-            <textarea
-              name="detail"
-              rows={2}
-              className="textarea"
+            <RichTextEditor
+              value={detailHtml}
+              onChange={setDetailHtml}
               placeholder="Información adicional, compromisos, próximos pasos…"
+              ariaLabel="Detalle del contacto"
             />
           </Field>
 
