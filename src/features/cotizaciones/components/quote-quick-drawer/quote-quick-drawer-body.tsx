@@ -9,6 +9,7 @@ import {
   Info,
   MessageSquare,
   Paperclip,
+  ReceiptText,
   ShieldAlert,
 } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
@@ -39,6 +40,7 @@ import { ResumenTab } from './resumen-tab'
 import { HistorialTab } from './historial-tab'
 import { AdjuntosTab } from './adjuntos-tab'
 import { CambiosTab } from './cambios-tab'
+import { ComprobantesTab } from './comprobantes-tab'
 import { ModeracionTab } from './moderacion-tab'
 import { QuoteQuickDrawerFooter } from './quote-quick-drawer-footer'
 
@@ -280,6 +282,27 @@ export function QuoteQuickDrawerBody({
         />
       ),
     },
+    // Sólo sobre una venta cerrada: una preventa no se factura. En modo
+    // presentación se oculta, como los comentarios — muestra montos y datos del
+    // cliente.
+    ...(quote.kind === 'final' && !live
+      ? [
+          {
+            key: 'comprobantes',
+            label: 'Comprobantes',
+            showLabel: false,
+            icon: <ReceiptText size={14} />,
+            content: (
+              <ComprobantesTab
+                quote={quote}
+                resolvedExchangeMode={resolvedExchangeMode}
+                canIssue={canDelete}
+                canVoid={isAdminOrOwner}
+              />
+            ),
+          },
+        ]
+      : []),
     // Sólo para quien puede leer `quote_revisions` (autor + admin/owner): a los
     // demás la query les vuelve vacía y verían una tab que siempre dice "sin
     // cambios", que es peor que no tenerla.
