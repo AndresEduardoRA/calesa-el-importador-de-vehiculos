@@ -12,6 +12,10 @@ export type Database = {
     Tables: {
       app_settings: {
         Row: {
+          company_address: string | null
+          company_legal_name: string | null
+          company_phone: string | null
+          company_tax_id: string | null
           id: number
           importer_profile_id: string | null
           logistics_eta_warn_days: number
@@ -55,6 +59,10 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          company_address?: string | null
+          company_legal_name?: string | null
+          company_phone?: string | null
+          company_tax_id?: string | null
           id?: number
           importer_profile_id?: string | null
           logistics_eta_warn_days?: number
@@ -98,6 +106,10 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          company_address?: string | null
+          company_legal_name?: string | null
+          company_phone?: string | null
+          company_tax_id?: string | null
           id?: number
           importer_profile_id?: string | null
           logistics_eta_warn_days?: number

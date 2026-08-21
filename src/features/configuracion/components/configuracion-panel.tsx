@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Card } from '@/components/ui/ui'
 import { RegistrationToggle } from '@/features/configuracion/components/subs/settings/registration-toggle'
+import { CompanyInfoForm } from '@/features/configuracion/components/subs/settings/company-info-form'
 import { StatesManager } from '@/features/configuracion/components/subs/settings/states-manager'
 import { HelpLinksManager } from '@/features/configuracion/components/subs/settings/help-links-manager'
 import {
@@ -58,6 +59,16 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
               onRemoveTransition={removeTransition.bind(null, 'vehicle')}
             />
           </div>
+        </section>
+      )}
+
+      {/* Owner-only igual que el resto de lo que escribe `app_settings`: su
+          policy de UPDATE es `get_my_role() = 'owner'`, así que mostrárselo a
+          un admin sería ofrecerle un formulario que la RLS va a rechazar. */}
+      {isOwner && settings && (
+        <section className="space-y-4">
+          <h2 className="kicker">Datos del negocio</h2>
+          <CompanyInfoForm settings={settings} />
         </section>
       )}
 
