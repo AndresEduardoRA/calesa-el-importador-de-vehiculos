@@ -47,6 +47,7 @@ export function buildUsaEditPrefill(
     state: {
       ...base.state,
       kind: asQuoteKind(quote.kind),
+      officeVehicleId: quote.office_vehicle_id,
       ...(quote.invoice_number != null
         ? { invoice_number: quote.invoice_number }
         : {}),
@@ -95,6 +96,7 @@ export function buildChinaEditPrefill(
 
   return {
     catalog_vehicle_id: quote.catalog_vehicle_id,
+    office_vehicle_id: quote.office_vehicle_id,
     kind: asQuoteKind(quote.kind),
     invoice: {
       invoice_number: quote.invoice_number ?? '',

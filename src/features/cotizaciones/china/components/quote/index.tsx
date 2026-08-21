@@ -1,7 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Eye, FileText, Loader2, Save, UserRound } from 'lucide-react'
+import {
+  Building2,
+  Eye,
+  FileText,
+  Loader2,
+  Save,
+  UserRound,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
@@ -26,6 +33,7 @@ import {
   InvoiceTab,
   isInvoiceComplete,
 } from '@/features/cotizaciones/components/invoice-tab'
+import { OfficeVehiclePicker } from '@/features/cotizaciones/components/office-vehicle-picker'
 import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import type {
@@ -113,6 +121,7 @@ export function ChinaQuote({
 
   const [showPreview, setShowPreview] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
+  const [officeModalOpen, setOfficeModalOpen] = useState(false)
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
@@ -242,6 +251,12 @@ export function ChinaQuote({
         complete={selectedLead != null}
         valueLabel={selectedLead?.name}
         onClick={() => setClientModalOpen(true)}
+      />
+      <QuoteSectionButton
+        icon={<Building2 size={14} />}
+        label="Oficina"
+        complete={state.office_vehicle_id != null}
+        onClick={() => setOfficeModalOpen(true)}
       />
       <QuoteSectionButton
         icon={<FileText size={14} />}
@@ -573,6 +588,24 @@ export function ChinaQuote({
               setVehicleModal({ open: true, vehicle: selectedVehicle })
             }
           }}
+        />
+      </Drawer>
+
+      <Drawer
+        open={officeModalOpen}
+        onClose={() => setOfficeModalOpen(false)}
+        title="Vehículo de Oficina"
+        size="lg"
+      >
+        <OfficeVehiclePicker
+          selectedId={state.office_vehicle_id}
+          live={live}
+          onSelect={(v) =>
+            update({
+              office_vehicle_id: v?.id ?? null,
+              ...(v && !state.title.trim() ? { title: v.title } : {}),
+            })
+          }
         />
       </Drawer>
 

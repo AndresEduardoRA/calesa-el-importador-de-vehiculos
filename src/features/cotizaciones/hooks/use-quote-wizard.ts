@@ -178,6 +178,7 @@ export function useQuoteSave(
 
     const links = {
       vehicle_id: vehicleId,
+      office_vehicle_id: state.officeVehicleId,
       lead_id: state.leadId || null,
       vehicle_type: state.vehicleType,
       reference_url: referenceUrl,

@@ -1,9 +1,11 @@
 'use client'
 
-import { Car, Heart, Layers, User2 } from 'lucide-react'
+import { BadgeCheck, Car, Heart, Layers, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
+import { KIND_LABEL } from '@/features/cotizaciones/constants'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 
 const STATUS_BORDER: Record<string, string> = {
   active: '3px solid var(--color-pine)',
@@ -21,6 +23,7 @@ export function QuoteCard({
   exchangeMode,
   live,
   siblingCount,
+  soldElsewhere,
   onOpen,
 }: {
   quote: QuoteDetail
@@ -36,9 +39,15 @@ export function QuoteCard({
    * más reciente, así que con más de una se avisa de que hay historial.
    */
   siblingCount?: number | undefined
+  /**
+   * La venta que cerró este vehículo, cuando la cerró OTRA cotización. Sólo
+   * informa: esta preventa se queda como está.
+   */
+  soldElsewhere?: SoldVehicleInfo | null | undefined
   onOpen: () => void
 }) {
   const isChina = quote.import_source === 'china'
+  const isFinal = quote.kind === 'final'
   const titleText = quote.title ?? quote.vehicle?.name
 
   return (
@@ -91,13 +100,34 @@ export function QuoteCard({
               )}
             </div>
 
-            <span
-              className={`badge shrink-0 text-[11px] ${
-                isChina ? 'badge-pine' : 'badge-copper'
-              }`}
-            >
-              {isChina ? 'China' : 'USA'}
-            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              {/* Preventa vs. venta cerrada: es la distinción que más pesa al
+                  mirar el listado, y hasta ahora sólo se veía abriendo el
+                  detalle.
+
+                  Se pinta con las variables del tema y no con una clase
+                  `badge-*`: `badge-pine`/`badge-copper`/`badge-rust` se usan en
+                  varios sitios del repo pero NO están definidas en
+                  `globals.css`, así que hoy no cambian nada. Inventar otra
+                  clase muerta dejaría los dos badges idénticos. */}
+              <span
+                className={
+                  isFinal
+                    ? 'badge border-(--color-pine)/40 bg-(--color-pine-soft) text-(--color-pine) text-[11px]'
+                    : 'badge text-[11px]'
+                }
+              >
+                {KIND_LABEL[quote.kind] ?? quote.kind}
+              </span>
+
+              <span
+                className={`badge text-[11px] ${
+                  isChina ? 'badge-pine' : 'badge-copper'
+                }`}
+              >
+                {isChina ? 'China' : 'USA'}
+              </span>
+            </div>
           </div>
 
           {quote.lead && (
@@ -119,6 +149,13 @@ export function QuoteCard({
           </p>
         </div>
       </div>
+
+      {soldElsewhere && (
+        <p className="flex items-center gap-1.5 rounded-md bg-(--color-pine-soft) px-2 py-1 text-xs text-(--color-pine)">
+          <BadgeCheck size={12} className="shrink-0" />
+          Este vehículo ya se vendió {relativeTime(soldElsewhere.soldAt)}
+        </p>
+      )}
 
       {/* Separador visual */}
       <div className="h-px bg-(--color-border)" />

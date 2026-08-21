@@ -7,6 +7,7 @@ import type { QuoteKind } from '@/types/database'
 
 export interface ChinaPrefill {
   catalog_vehicle_id: string | null
+  office_vehicle_id?: string | null | undefined
   title?: string | undefined
   purchase_china?: number | undefined
   transport?: number | undefined
@@ -38,6 +39,8 @@ export type ChinaKind = QuoteKind
 export type ChinaState = ChinaInputs & {
   title: string
   catalog_vehicle_id: string | null
+  /** Vehículo del catálogo Oficina vinculado (venta en plaza). */
+  office_vehicle_id: string | null
   kind: ChinaKind
   /** Precio negociado: cuando está desvinculado reemplaza al MSRP en el cálculo. */
   negotiated_price: number

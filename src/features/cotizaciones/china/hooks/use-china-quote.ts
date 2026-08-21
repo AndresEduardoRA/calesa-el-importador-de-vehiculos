@@ -68,6 +68,7 @@ export function useChinaQuote({
     ...(prefill?.constants ?? {}),
     title: prefill?.title ?? '',
     catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
+    office_vehicle_id: prefill?.office_vehicle_id ?? null,
     kind: initialKind,
     fob_or_msrp: prefill?.purchase_china ?? 0,
     negotiated_price: prefill?.purchase_china ?? 0,
@@ -213,6 +214,7 @@ export function useChinaQuote({
     const {
       title: _t,
       catalog_vehicle_id: _c,
+      office_vehicle_id: _ov,
       kind: _k,
       negotiated_price: _np,
       negotiated_linked: _nl,
@@ -224,6 +226,7 @@ export function useChinaQuote({
     } = state
     void _t
     void _c
+    void _ov
     void _k
     void _np
     void _nl
@@ -235,6 +238,7 @@ export function useChinaQuote({
     const engineInputs = { ...inputs, fob_or_msrp: effectivePurchase }
     const links = {
       catalog_vehicle_id: state.catalog_vehicle_id,
+      office_vehicle_id: state.office_vehicle_id,
       lead_id: selectedLead?.id ?? null,
       title: state.title.trim() || null,
       kind: state.kind,

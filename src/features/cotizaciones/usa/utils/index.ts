@@ -72,6 +72,7 @@ export function initState(s: AppSettings): WizardState {
     showParticipationGuarantee: true,
     leadId: '',
     kind: 'preliminary',
+    officeVehicleId: null,
     invoice_number: '',
     invoice_url: '',
     invoice_amount_usd: null,

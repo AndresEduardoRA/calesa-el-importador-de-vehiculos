@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Eye, Loader2, Receipt, Save, UserRound } from 'lucide-react'
+import { Building2, Eye, Loader2, Receipt, Save, UserRound } from 'lucide-react'
 import {
   computeQuote,
   type QuoteComputed,
@@ -39,6 +39,7 @@ import {
   type ImportSource,
 } from '@/features/cotizaciones/components/quote-config-header'
 import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
+import { OfficeVehiclePicker } from '@/features/cotizaciones/components/office-vehicle-picker'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import { mapFactorAcrossTables } from '@/features/cotizaciones/depreciation'
@@ -224,6 +225,7 @@ export function UsaQuote({
   const [vehicleModalOpen, setVehicleModalOpen] = useState(false)
   const [clientModalOpen, setClientModalOpen] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
+  const [officeModalOpen, setOfficeModalOpen] = useState(false)
 
   // ── Cotización entregada previa del vehículo vinculado ──────────────────
   const linkedVehicleId = state.linkedVehicle?.id
@@ -579,6 +581,12 @@ export function UsaQuote({
         complete={isInvoiceComplete(state)}
         valueLabel={state.kind === 'final' ? 'Final' : 'Preventa'}
         onClick={() => setInvoiceModalOpen(true)}
+      />
+      <QuoteSectionButton
+        icon={<Building2 size={14} />}
+        label="Oficina"
+        complete={state.officeVehicleId != null}
+        onClick={() => setOfficeModalOpen(true)}
       />
       <QuoteSectionButton
         icon={<UserRound size={14} />}
@@ -943,6 +951,24 @@ export function UsaQuote({
                   onPreview: () => setShowPrevPreview(true),
                 }
               : null
+          }
+        />
+      </Drawer>
+
+      <Drawer
+        open={officeModalOpen}
+        onClose={() => setOfficeModalOpen(false)}
+        title="Vehículo de Oficina"
+        size="lg"
+      >
+        <OfficeVehiclePicker
+          selectedId={state.officeVehicleId}
+          live={live}
+          onSelect={(v) =>
+            update({
+              officeVehicleId: v?.id ?? null,
+              ...(v && !state.title.trim() ? { title: v.title } : {}),
+            })
           }
         />
       </Drawer>

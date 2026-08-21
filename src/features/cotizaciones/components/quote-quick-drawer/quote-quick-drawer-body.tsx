@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { relativeTime } from '@/lib/utils'
 import {
+  BadgeCheck,
+  FileClock,
   History,
   Info,
   MessageSquare,
@@ -31,15 +34,19 @@ import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quot
 import { ReportQuoteModal } from '@/features/cotizaciones/list/components/quote-item/report-quote-modal'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import { ResumenTab } from './resumen-tab'
 import { HistorialTab } from './historial-tab'
 import { AdjuntosTab } from './adjuntos-tab'
+import { CambiosTab } from './cambios-tab'
 import { ModeracionTab } from './moderacion-tab'
 import { QuoteQuickDrawerFooter } from './quote-quick-drawer-footer'
 
 export interface QuoteQuickDrawerBodyProps {
   quote: QuoteDetail
   currentUserId?: string | undefined
+  /** Venta que cerró este vehículo, cuando la cerró otra cotización. */
+  soldElsewhere?: SoldVehicleInfo | null | undefined
   currentUserRole?: string | undefined
   /** Fallback cuando la cotización no trae `exchange_mode` propio (las antiguas). */
   exchangeMode?: ExchangeMode | undefined
@@ -76,6 +83,7 @@ export interface QuoteQuickDrawerBodyProps {
 export function QuoteQuickDrawerBody({
   quote,
   currentUserId,
+  soldElsewhere,
   currentUserRole,
   exchangeMode,
   showBob,
@@ -185,6 +193,9 @@ export function QuoteQuickDrawerBody({
   // una PREVENTA la edita su autor o admin/owner (policy "quotes: editar"); una
   // FINAL sólo admin/owner (trigger `trg_quotes_enforce_final`). En modo
   // presentación no se edita nada.
+  // Espeja la policy "quote_revisions: leer autor y admin".
+  const canSeeRevisions = isAdminOrOwner || currentUserId === quote.created_by
+
   const canEdit =
     !live &&
     localStatus !== 'invalid' &&
@@ -269,6 +280,20 @@ export function QuoteQuickDrawerBody({
         />
       ),
     },
+    // Sólo para quien puede leer `quote_revisions` (autor + admin/owner): a los
+    // demás la query les vuelve vacía y verían una tab que siempre dice "sin
+    // cambios", que es peor que no tenerla.
+    ...(canSeeRevisions
+      ? [
+          {
+            key: 'cambios',
+            label: 'Cambios',
+            showLabel: false,
+            icon: <FileClock size={14} />,
+            content: <CambiosTab quoteId={quote.id} />,
+          },
+        ]
+      : []),
     ...(showModeration
       ? [
           {
@@ -306,6 +331,22 @@ export function QuoteQuickDrawerBody({
         que scrollea es el propio `Drawer` (`overflow-y-auto`), no este árbol.
       */}
       <div className="flex min-h-full flex-col">
+        {/* Aviso, no acción: la venta la cerró otra cotización y ésta se queda
+            exactamente como está. Se muestra arriba de las tabs para que se vea
+            sin importar en cuál esté el usuario. */}
+        {soldElsewhere && (
+          <a
+            href={`/cotizaciones?quote=${soldElsewhere.quoteId}`}
+            className="mb-3 flex items-center gap-2 rounded-lg border border-(--color-pine)/40 bg-(--color-pine-soft) px-3 py-2 text-sm text-(--color-pine) transition-opacity hover:opacity-80"
+          >
+            <BadgeCheck size={15} className="shrink-0" />
+            <span>
+              Este vehículo ya se vendió {relativeTime(soldElsewhere.soldAt)} —
+              ver la cotización final
+            </span>
+          </a>
+        )}
+
         <div className="flex-1">
           <DetailTabs
             key={quote.id}

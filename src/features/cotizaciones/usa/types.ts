@@ -54,6 +54,8 @@ export interface WizardState {
   leadId: string
   kind: 'preliminary' | 'final'
   // Invoice (visible when kind === "final")
+  /** Vehículo del catálogo Oficina vinculado (venta en plaza). */
+  officeVehicleId: string | null
   invoice_number: string
   invoice_url: string
   invoice_amount_usd: number | null

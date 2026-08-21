@@ -9,6 +9,7 @@ import { QuotesListClient } from '@/features/cotizaciones/components/quotes-list
 import { normalizeSearch } from '@/lib/utils'
 import { buildQuoteFilterGroups } from '@/features/cotizaciones/lib/quotes-filters'
 import { getQuoteFilterOptions } from '@/features/cotizaciones/queries/quote-filter-options'
+import { getSoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import {
   getQuoteDisplaySettings,
   getQuotesList,
@@ -64,6 +65,25 @@ export default async function CotizacionesPage({
     // queda a un clic, en la tab "Historial del vehículo" del drawer.
     collapseByVehicle: true,
   })
+
+  // Qué vehículos de esta página ya se vendieron: una sola consulta para todas
+  // las cards, no una por card. Las preventas hermanas NO se tocan — sólo se
+  // avisa, con link a la cotización que cerró la venta.
+  const { byVehicle: soldByVehicle, byOfficeVehicle: soldByOfficeVehicle } =
+    await getSoldVehicleInfo({
+      vehicleIds: [
+        ...new Set(
+          (quotes ?? []).flatMap((q) => (q.vehicle ? [q.vehicle.id] : [])),
+        ),
+      ],
+      officeVehicleIds: [
+        ...new Set(
+          (quotes ?? []).flatMap((q) =>
+            q.office_vehicle_id ? [q.office_vehicle_id] : [],
+          ),
+        ),
+      ],
+    })
 
   return (
     <div className="section space-y-6">
@@ -126,6 +146,8 @@ export default async function CotizacionesPage({
             <QuotesListClient
               quotes={quotes}
               quoteCountByVehicle={quoteCountByVehicle}
+              soldByVehicle={soldByVehicle}
+              soldByOfficeVehicle={soldByOfficeVehicle}
               currentUserId={profile.id}
               currentUserRole={role}
               exchangeMode={exchangeMode}

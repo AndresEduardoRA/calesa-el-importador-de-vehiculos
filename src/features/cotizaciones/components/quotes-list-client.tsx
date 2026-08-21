@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useLive } from '@/features/live/components/live-provider'
 import { useUrlState } from '@/hooks/use-url-state'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import { QuoteCard } from './quote-card'
 import { QuoteQuickDrawer } from './quote-quick-drawer'
 
@@ -19,6 +20,8 @@ import { QuoteQuickDrawer } from './quote-quick-drawer'
 export function QuotesListClient({
   quotes,
   quoteCountByVehicle,
+  soldByVehicle,
+  soldByOfficeVehicle,
   currentUserId,
   currentUserRole,
   exchangeMode,
@@ -29,6 +32,12 @@ export function QuotesListClient({
   quotes: QuoteDetail[]
   /** Cotizaciones totales por vehículo (el listado colapsa a la más reciente). */
   quoteCountByVehicle?: Map<string, number> | undefined
+  /**
+   * Vehículos de esta página que ya se vendieron, con la cotización que cerró
+   * la venta. Sólo alimenta un aviso: las preventas hermanas no se modifican.
+   */
+  soldByVehicle?: Map<string, SoldVehicleInfo> | undefined
+  soldByOfficeVehicle?: Map<string, SoldVehicleInfo> | undefined
   currentUserId: string
   currentUserRole: string
   /** Default de la app — solo aplica a cotizaciones sin `exchange_mode` propio. */
@@ -43,6 +52,17 @@ export function QuotesListClient({
   const favSet = new Set(favIds)
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
+
+  /** La venta que cerró este vehículo, si no fue esta misma cotización. */
+  const soldInfoFor = (qt: QuoteDetail): SoldVehicleInfo | null => {
+    const info =
+      (qt.vehicle?.id ? soldByVehicle?.get(qt.vehicle.id) : undefined) ??
+      (qt.office_vehicle_id
+        ? soldByOfficeVehicle?.get(qt.office_vehicle_id)
+        : undefined)
+    // Si la venta ES esta cotización no hay nada que avisar.
+    return info && info.quoteId !== qt.id ? info : null
+  }
 
   const selected = selectedId
     ? (quotes.find((qt) => qt.id === selectedId) ?? null)
@@ -72,6 +92,7 @@ export function QuotesListClient({
                 ? quoteCountByVehicle?.get(qt.vehicle.id)
                 : undefined
             }
+            soldElsewhere={soldInfoFor(qt)}
             onOpen={() => setSelectedId(qt.id)}
           />
         ))}
@@ -88,6 +109,7 @@ export function QuotesListClient({
         showBob={showBob}
         advisor={advisor}
         initialIsFav={selected ? favSet.has(selected.id) : false}
+        soldElsewhere={selected ? soldInfoFor(selected) : null}
       />
     </>
   )
