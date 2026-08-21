@@ -14,12 +14,16 @@ import {
 } from '@/features/leads/queries/lead-tags'
 import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
-import type {
-  LeadFollowUpPreview,
-  LeadQuotePreview,
-} from '@/features/leads/types'
 
+/** Tamaño de lote de la carga progresiva del listado. */
 export const LEADS_LIST_PAGE_SIZE = 20
+
+/**
+ * Techo de la rama de búsqueda. `search_leads` recorta `p_limit` a 100
+ * (`least(coalesce(p_limit, 20), 100)`), así que pedir más no trae más:
+ * subirlo de verdad exige tocar el RPC en una migración.
+ */
+const SEARCH_MAX_RESULTS = 100
 
 export interface LeadsListFilters {
   /** searchParams crudos de la página: la URL es la fuente de verdad. */
@@ -38,9 +42,9 @@ export interface LeadsListFilters {
 export interface LeadsListResult {
   leads: LeadSafe[]
   total: number
+  /** Si queda al menos un lote más después de éste. */
+  hasMore: boolean
   oppCountMap: Map<string, number>
-  followUpsByLead: Map<string, LeadFollowUpPreview[]>
-  quotesByLead: Map<string, LeadQuotePreview[]>
   creatorNames: Map<string, string>
   myTags: LeadTag[]
   tagsByLead: Map<string, LeadTag[]>
@@ -52,7 +56,10 @@ export async function getLeadsList({
   isAdmin,
   advisorScopeId,
 }: LeadsListFilters): Promise<LeadsListResult> {
-  const from = (page - 1) * LEADS_LIST_PAGE_SIZE
+  // `page` puede venir de un estado de cliente; saneamos como el resto de las
+  // lecturas paginadas del repo para no armar un offset negativo.
+  const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
+  const from = (safePage - 1) * LEADS_LIST_PAGE_SIZE
   const to = from + LEADS_LIST_PAGE_SIZE - 1
 
   const q = searchParams[LEAD_FILTER_PARAMS.search]
@@ -68,10 +75,12 @@ export async function getLeadsList({
   let total = 0
 
   if (q) {
-    // Usa RPC search_leads para búsqueda sin acento y con acceso respetado
+    // Usa RPC search_leads para búsqueda sin acento y con acceso respetado.
+    // Se pide de una sola vez el techo del RPC y se pagina en memoria: el
+    // RPC no acepta offset, así que un segundo viaje devolvería lo mismo.
     const { data } = await supabase.rpc('search_leads', {
       p_q: q.trim(),
-      p_limit: LEADS_LIST_PAGE_SIZE,
+      p_limit: SEARCH_MAX_RESULTS,
     })
     const found = (data as LeadSafe[] | null) ?? []
 
@@ -86,14 +95,15 @@ export async function getLeadsList({
         : new Map<string, string[]>()
     // El ámbito del asesor se aplica acá, en el mismo `.filter()` que las
     // etiquetas y ANTES de calcular `total`: si se contara sobre `found`, la
-    // paginación quedaría inflada y con páginas vacías.
+    // paginación quedaría inflada y con lotes vacíos.
     const scoped = scopedIds != null ? new Set(scopedIds) : null
-    leads = found.filter(
+    const matched = found.filter(
       (lead) =>
         (scoped == null || scoped.has(lead.id)) &&
         matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
     )
-    total = leads.length
+    total = matched.length
+    leads = matched.slice(from, from + LEADS_LIST_PAGE_SIZE)
   } else {
     // ── Filtro: leads con alguna de las etiquetas propias ───────
     const tagLeadIds = f.tags.length > 0 ? await getLeadIdsByTags(f.tags) : null
@@ -168,71 +178,46 @@ export async function getLeadsList({
         query = query.order('created_at', { ascending: false })
     }
 
+    // Desempate estable: imprescindible al paginar por offset. Ninguna de las
+    // columnas de arriba es única (`creator_seq` lo es solo por `created_by`),
+    // así que sin esto dos leads empatados pueden repetirse en un lote y
+    // faltar en el siguiente — invisible al cambiar de página, evidente al
+    // acumular lotes en pantalla.
+    query = query.order('id', { ascending: true })
+
     const { data, count } = await query.range(from, to).returns<LeadSafe[]>()
     leads = data ?? []
     total = count ?? 0
   }
 
-  // Batch fetches for drawer previews
-  const leadIds = (leads ?? []).map((l) => l.id)
+  const hasMore = from + leads.length < total
+
+  // Batch fetches de la card
+  const leadIds = leads.map((l) => l.id)
   const oppCountMap: Map<string, number> = new Map()
-  const followUpsByLead: Map<string, LeadFollowUpPreview[]> = new Map()
-  const quotesByLead: Map<string, LeadQuotePreview[]> = new Map()
 
   if (leadIds.length > 0) {
-    const [oppResult, fuResult, quotesResult] = await Promise.all([
-      supabase
-        .from('opportunities')
-        .select('lead_id')
-        .in('lead_id', leadIds)
-        .eq('status', 'open')
-        .is('deleted_at', null),
-      supabase
-        .from('follow_ups')
-        .select(
-          'id, lead_id, advisor_id, type, summary, detail, detail_format, happened_at, is_reminder, reminder_at',
-        )
-        .in('lead_id', leadIds)
-        .is('deleted_at', null)
-        .order('happened_at', { ascending: false })
-        .returns<LeadFollowUpPreview[]>(),
-      supabase
-        .from('quotes')
-        .select(
-          'id, lead_id, created_at, computed_total_usd, computed_total_bob, kind, status, title, vehicle:vehicles(id, name, lot)',
-        )
-        .in('lead_id', leadIds)
-        .order('created_at', { ascending: false })
-        .returns<LeadQuotePreview[]>(),
-    ])
+    const { data: oppRows } = await supabase
+      .from('opportunities')
+      .select('lead_id')
+      .in('lead_id', leadIds)
+      .eq('status', 'open')
+      .is('deleted_at', null)
 
-    for (const row of oppResult.data ?? []) {
+    for (const row of oppRows ?? []) {
       oppCountMap.set(row.lead_id, (oppCountMap.get(row.lead_id) ?? 0) + 1)
-    }
-    for (const fu of fuResult.data ?? []) {
-      const arr = followUpsByLead.get(fu.lead_id) ?? []
-      if (arr.length < 3) {
-        arr.push(fu)
-        followUpsByLead.set(fu.lead_id, arr)
-      }
-    }
-    for (const quote of quotesResult.data ?? []) {
-      if (!quote.lead_id) {
-        continue
-      }
-      const arr = quotesByLead.get(quote.lead_id) ?? []
-      if (arr.length < 3) {
-        arr.push(quote)
-        quotesByLead.set(quote.lead_id, arr)
-      }
     }
   }
 
+  // Solo los creadores del lote: con carga progresiva, traer la tabla entera
+  // de perfiles se pagaría una vez por lote.
   let creatorNames: Map<string, string> = new Map()
-  if (isAdmin) {
+  const creatorIds = isAdmin ? [...new Set(leads.map((l) => l.created_by))] : []
+  if (creatorIds.length > 0) {
     const { data: profs } = await supabase
       .from('profiles')
       .select('id, full_name')
+      .in('id', creatorIds)
       .returns<Pick<Profile, 'id' | 'full_name'>[]>()
     creatorNames = new Map((profs ?? []).map((p) => [p.id, p.full_name]))
   }
@@ -259,11 +244,10 @@ export async function getLeadsList({
   }
 
   return {
-    leads: leads ?? [],
+    leads,
     total,
+    hasMore,
     oppCountMap,
-    followUpsByLead,
-    quotesByLead,
     creatorNames,
     myTags,
     tagsByLead,

@@ -12,10 +12,10 @@ transferir su propiedad. Es el CRM central; se conecta con `vehiculos`,
 
 ```
 leads/
-├── types.ts                         # LeadsView, ActionResult, LeadFollowUpPreview, LeadQuotePreview (previews de getLeadsList — ya no consumidos por la UI, ver Flujo de datos), OppWithPipelineStage, PipelineOption
-├── actions.ts                       # todas las mutaciones ('use server'): createLead, updateLead, addFollowUp, createOpportunity, changeOpportunityState, tags, share/transfer, searchLeads…
+├── types.ts                         # LeadsView, ActionResult, OppWithPipelineStage, PipelineOption
+├── actions.ts                       # todas las mutaciones ('use server'): createLead, updateLead, addFollowUp, createOpportunity, changeOpportunityState, tags, share/transfer + dos lecturas (searchLeads, loadMoreLeads)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
-│   ├── leads-list.ts                #   getLeadsList (paginado + filtros; sigue devolviendo previews follow-ups/quotes tope 3, no usadas hoy por la UI)
+│   ├── leads-list.ts                #   getLeadsList (un lote de 20 + filtros) — lo llaman la página (lote 1) y loadMoreLeads (resto)
 │   ├── lead-detail.ts               #   getLeadDetail (lead + opps + interests + tags + leadPhones…; YA NO incluye follow-ups ni cotizaciones) → tipo LeadDetail
 │   ├── lead-follow-ups.ts           #   getLeadFollowUps (paginado + búsqueda, server) — tab "Actividad" del detalle
 │   ├── lead-follow-ups.client.ts    #   fetchLeadFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer del listado
@@ -31,8 +31,8 @@ leads/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
     ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
     ├── leads-view-tabs.tsx          # LeadsViewTabs: conmutador ?vista=lista|oportunidades (SegmentedControl)
-    ├── leads-list-view.tsx          # LeadsListView: vista "lista" (FilterShell + listado + paginación), Server Component
-    ├── leads-list.tsx               # LeadsListClient: grid de cards + lead-quick-drawer/ (ver abajo)
+    ├── leads-list-view.tsx          # LeadsListView: vista "lista" (sirve el primer lote), Server Component
+    ├── leads-list.tsx               # LeadsListClient: grid de cards con carga progresiva + lead-quick-drawer/ (ver abajo)
     ├── lead-quick-drawer/           # drawer con tabs: lead-quick-drawer.tsx (dueño del estado) + resumen-tab, seguimientos-tab, cotizaciones-tab + index.ts (barrel)
     ├── lead-form.tsx + lead-form/   # form plano (entry delgado) + partes: use-lead-form (hook dueño del estado), contact-fields, aux-phones, details-fields, form-section, pill, types
     ├── lead-combobox.tsx            # LeadCombobox (buscar lead; usado también por cotizaciones)
@@ -63,12 +63,34 @@ delegan en `queries/`. Alta y edición no son rutas propias: son modales
     (`@/features/oportunidades/components/opportunities-view`), el embudo
     kanban, que ya no tiene ruta propia. Lee su `?pipeline=` de la misma URL.
 
-  `LeadsListView`: `getLeadsList({...})` (paginado + filtros de
-  `lib/leads-filters.ts`) → `leads-list.tsx`. `getLeadsList` también devuelve
-  `oppCountMap` y `tagsByLead` (usados en la card) y, por compatibilidad,
-  `followUpsByLead`/`quotesByLead` (previews tope 3 por lead) — estos dos ya
-  no se pasan a `LeadsListClient`, que ahora pagina bajo demanda (ver abajo);
-  se dejó la query sin tocar. El botón "Nuevo lead" abre `new-lead-button.tsx`.
+  `LeadsListView`: `getLeadsList({ page: 1, ... })` (filtros de
+  `lib/leads-filter-schema.ts`) → `leads-list.tsx`. `getLeadsList` también
+  devuelve `oppCountMap`, `creatorNames` y `tagsByLead` (usados en la card),
+  acotados al lote. El botón "Nuevo lead" abre `new-lead-button.tsx`.
+
+  **Carga progresiva (esta vista ya no tiene `?page=`).** La página sirve solo
+  el primer lote de 20; `LeadsListClient` es el dueño del acumulado y pide los
+  siguientes con la server action `loadMoreLeads(searchParams, page)`,
+  disparada por un `IntersectionObserver` sobre un centinela con 600 px de
+  margen (más un botón "Cargar más" de respaldo, para teclado y para cuando la
+  lista no llega a llenar el viewport). Lo que hay que saber:
+
+  - **El ámbito no viaja del cliente.** `loadMoreLeads` lo deriva con
+    `getLeadsListScope()` (`queries/lead-scope.ts`), el mismo helper que usa la
+    página. El browser manda un número de lote y los filtros, nada más — ver
+    "Ámbito por asesor" abajo.
+  - **Desempate por `id`** en el `.order()` de la query: ninguna de las cinco
+    columnas de orden es única, y sin desempate el offset repite y saltea filas
+    entre lotes. El cliente además deduplica por id al concatenar.
+  - **Reset**: un `initialLeads` nuevo (cambio de filtro/orden/búsqueda, o el
+    `router.refresh()` de una mutación) descarta el acumulado durante el
+    render. Un contador de generación descarta el lote en vuelo que llegue
+    después de ese reset (mismo recurso que `SearchCombobox`).
+  - **Con `?q=`**: `search_leads` no acepta offset y recorta `p_limit` a 100,
+    así que se pide ese techo de una vez y los lotes se cortan en memoria.
+    Pasar de 100 coincidencias exige tocar el RPC en una migración.
+
+  `PaginationBar` ya **no** se usa en esta vista (sí en el detalle de lead).
 
 - **`[id]/page.tsx` (detalle)**: tres fetches en paralelo vía `Promise.all`:
   `getLeadDetail({...})` (lead + relaciones, sin follow-ups/cotizaciones),
@@ -100,6 +122,10 @@ el mismo predicado que la policy sin su bypass— y:
   único `.in('id', …)`; el centinela de "sin coincidencias" se aplica
   **después** de intersectar. Con `?q=`, se filtra en memoria sobre el
   resultado del RPC, antes de calcular `total`.
+- **listado, lotes 2+** → `loadMoreLeads` vuelve a derivar el ámbito con
+  `getLeadsListScope()` en el servidor. Si `isAdmin`/`advisorScopeId` viajaran
+  desde el browser, bastaría con editar la llamada para pedirse el listado
+  completo: la RLS no lo frenaría, porque su bypass mira el rol REAL.
 - **detalle** → mismo helper acotado a un solo lead; si no pertenece,
   `getLeadDetail` devuelve `null` y la ruta responde `notFound()` (sin
   distinguir "ajeno" de "inexistente").

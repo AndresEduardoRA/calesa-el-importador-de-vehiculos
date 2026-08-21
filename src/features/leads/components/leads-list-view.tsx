@@ -1,17 +1,13 @@
 import { Users } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
-import { PaginationBar } from '@/components/ui/pagination'
-import {
-  LEADS_LIST_PAGE_SIZE,
-  type LeadsListResult,
-} from '@/features/leads/queries/leads-list'
+import type { LeadsListResult } from '@/features/leads/queries/leads-list'
 import { LeadsListClient } from '@/features/leads/components/leads-list'
 import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 /**
- * Vista "lista" de /leads: listado paginado. Es la vista por defecto; la
- * alternativa (`?vista=oportunidades`) la sirve `OpportunitiesView`.
+ * Vista "lista" de /leads: listado de carga progresiva. Es la vista por
+ * defecto; la alternativa (`?vista=oportunidades`) la sirve `OpportunitiesView`.
  *
  * El panel de filtros no vive acá sino en la página, que lo comparte con la
  * otra vista; esta solo consume los `searchParams` que ese panel escribe.
@@ -21,21 +17,23 @@ import type { FilterSearchParams } from '@/lib/filter-params'
  * así viajan en paralelo. Si se llamara a `getLeadsList` acá adentro, no
  * empezaría hasta que la página terminara de resolver el panel — un viaje de
  * ida y vuelta de más.
+ *
+ * Solo sirve el **primer lote**: los siguientes los pide `LeadsListClient` al
+ * acercarse el usuario al final, vía `loadMoreLeads`. Por eso ya no hay
+ * `PaginationBar` ni `?page=` en la URL de esta vista.
  */
 export async function LeadsListView({
   dataPromise,
   searchParams,
-  page,
   profileId,
   isAdmin,
 }: {
   dataPromise: Promise<LeadsListResult>
   searchParams: FilterSearchParams
-  page: number
   profileId: string
   isAdmin: boolean
 }) {
-  const { leads, total, oppCountMap, creatorNames, tagsByLead } =
+  const { leads, total, hasMore, oppCountMap, creatorNames, tagsByLead } =
     await dataPromise
 
   if (leads.length === 0) {
@@ -50,22 +48,16 @@ export async function LeadsListView({
   }
 
   return (
-    <>
-      <LeadsListClient
-        leads={leads}
-        oppCountMap={oppCountMap}
-        creatorNames={creatorNames}
-        isAdmin={isAdmin}
-        currentProfileId={profileId}
-        tagsByLead={tagsByLead}
-      />
-      <PaginationBar
-        page={page}
-        pageSize={LEADS_LIST_PAGE_SIZE}
-        total={total}
-        searchParams={searchParams}
-        basePath="/leads"
-      />
-    </>
+    <LeadsListClient
+      initialLeads={leads}
+      initialTotal={total}
+      initialHasMore={hasMore}
+      initialOppCounts={oppCountMap}
+      initialCreatorNames={creatorNames}
+      initialTagsByLead={tagsByLead}
+      searchParams={searchParams}
+      isAdmin={isAdmin}
+      currentProfileId={profileId}
+    />
   )
 }

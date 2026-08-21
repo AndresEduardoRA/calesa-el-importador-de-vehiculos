@@ -1,5 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
 
 /**
  * Tamaño de bloque de la paginación defensiva. Coincide con el `max-rows` por
@@ -111,4 +113,36 @@ export async function getOwnedLeadIds(
   ])
 
   return [...ids]
+}
+
+/** Ámbito de lectura del listado de leads, derivado siempre en el servidor. */
+export interface LeadsListScope {
+  profileId: string
+  isAdmin: boolean
+  advisorScopeId: string | null
+}
+
+/**
+ * Quién consulta y hasta dónde llega, para el listado de `/leads`.
+ *
+ * Lo comparten la página y la server action que trae los lotes siguientes:
+ * el cliente pide un número de lote y nada más. Si `isAdmin`/`advisorScopeId`
+ * viajaran desde el browser, un asesor podría pedirse el listado completo — la
+ * RLS no lo frenaría, porque su bypass mira el rol REAL (`get_my_role()`) y la
+ * perspectiva simulada ni siquiera llega a la BD.
+ */
+export async function getLeadsListScope(): Promise<LeadsListScope> {
+  // Independientes entre sí: en serie agregaban un viaje de ida y vuelta.
+  const [profile, { role }] = await Promise.all([
+    requireProfile(),
+    getPerspective(),
+  ])
+  const isAdmin = role === 'admin' || role === 'owner'
+  return {
+    profileId: profile.id,
+    isAdmin,
+    // Se compara contra admin/owner —y no contra 'advisor'— para que un rol
+    // aditivo caiga del lado acotado.
+    advisorScopeId: isAdmin ? null : profile.id,
+  }
 }

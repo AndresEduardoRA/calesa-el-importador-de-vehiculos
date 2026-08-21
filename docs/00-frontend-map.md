@@ -278,23 +278,33 @@ vínculo a lead e historial de estado (exclusivos de la página completa).
 
 ### Página: listado (`/leads`)
 
-**Ruta**: `src/app/(dashboard)/leads/page.tsx`. Query: `getLeadsList({ q,
+**Ruta**: `src/app/(dashboard)/leads/page.tsx`. Query:
 
-tipo, origen, orden, frio, etiqueta, page, isAdmin })`.
+`getLeadsList({ searchParams, page: 1, isAdmin, advisorScopeId })` — solo el
+
+primer lote; los siguientes van por la server action `loadMoreLeads`.
 
 - `PageHeader` ("Gestión de Leads") con acción `NewLeadButton` (botón "Nuevo
 
 lead" que abre un `Modal size="2xl"` con `LeadForm` en modo `create`).
 
-- `FilterBar` con filtros extra construidos por `buildLeadsFilters(myTags)`
+- `FilterShell` (`ui/filters/`) con los grupos que arma
 
-(tipo, origen, orden, frío, etiqueta — incluye las etiquetas propias del
+`buildLeadFilterGroups(filterOptions)` (tipo, origen, orden, frío, etiqueta,
 
-usuario).
+ciudad/país, género, edad, rangos de fecha), compartido con la vista
+
+`?vista=oportunidades`.
 
 - Lista (no grid de cards en columnas — `grid gap-3`, una fila por lead) de
 
-`LeadsListClient` → `PaginationBar`.
+`LeadsListClient`, con **carga progresiva**: la página sirve el primer lote de
+
+20 y `LeadsListClient` pide los siguientes con la server action
+
+`loadMoreLeads`, disparada por un `IntersectionObserver` (más botón "Cargar
+
+más" de respaldo). Esta vista no usa `PaginationBar` ni `?page=`.
 
 - Vacío: `EmptyState` "Sin leads" con botón "Nuevo lead".
 
@@ -1092,15 +1102,15 @@ clicable con ícono + valor grande + label, `grid-cols-2` en mobile →
 
 `role` (nunca dos a la vez).
 
-**`AdvisorDashboard`** — reutiliza `getLeadsList` + `FilterBar`
+**`AdvisorDashboard`** (`dashboard/views/advisor-view.tsx`) — hoy es solo
 
-(`buildLeadsFilters`) + `LeadsListClient` + `PaginationBar` de la feature
+`getAdvisorReminders(profile.id, status)` → `AdvisorReminders` (recordatorios
 
-`leads` **tal cual** (mismos filtros/orden/paginación que `/leads`, con
+de agenda + seguimientos, filtrados por `?estado=`). **Ya no reutiliza**
 
-`basePath="/dashboard"`), más `NewLeadButton` y link "Ver todos" → `/leads`.
+`getLeadsList`/`LeadsListClient`/`PaginationBar` de `leads`, como decía esta
 
-No tiene query propia — es la única de las 3 vistas que no la tiene.
+nota antes.
 
 **`AdminDashboard`** — `grid lg:grid-cols-3`: `PortsMap` (2/3, ver
 
@@ -1704,9 +1714,9 @@ y `AgendaTabs` (Próximos/Pasados, atado a `?tab=` en vez de estado local).
 
 - **`filter-bar.tsx`** (`FilterBar`) — usado además por `actividad`
 
-(buscador simple sin filtros extra) y `AdvisorDashboard` (mismos
+(buscador simple sin filtros extra) y por el drawer de lead. `/leads` ya no
 
-`buildLeadsFilters` que `/leads`).
+lo usa: su panel es `FilterShell` (`ui/filters/`).
 
 - **`table.tsx`** (`TableContainer`, `Table`, `TableHeader`/`TableBody`/
 

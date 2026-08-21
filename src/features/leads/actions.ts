@@ -5,7 +5,10 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { isRichTextEmpty } from '@/lib/rich-text'
 import { sanitizeRichText } from '@/lib/rich-text.server'
-import type { FollowUpDetailFormat, LeadSafe } from '@/types/database'
+import type { FollowUpDetailFormat, LeadSafe, LeadTag } from '@/types/database'
+import { getLeadsList } from '@/features/leads/queries/leads-list'
+import { getLeadsListScope } from '@/features/leads/queries/lead-scope'
+import type { FilterSearchParams } from '@/lib/filter-params'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -544,4 +547,53 @@ export async function searchLeads(
       l.id != null && l.full_name != null,
   )
   return { leads, hasMore: leads.length === LEAD_PAGE }
+}
+
+// ── Lotes del listado de /leads (carga progresiva) ──────────────────────────
+
+/**
+ * Un lote del listado. Los mapas viajan como arrays de entradas: es lo que el
+ * cliente necesita para fusionarlos con lo ya acumulado, y no depende de cómo
+ * se serialice un `Map` en el payload de una server action.
+ */
+export interface LeadsBatch {
+  leads: LeadSafe[]
+  oppCounts: [string, number][]
+  creatorNames: [string, string][]
+  tagsByLead: [string, LeadTag[]][]
+  total: number
+  hasMore: boolean
+}
+
+/**
+ * Trae el lote `page` del listado, para el scroll infinito de `LeadsListClient`.
+ *
+ * Es una lectura, no una mutación, pero va como server action y no como
+ * `*.client.ts` a propósito: el ámbito (`isAdmin`/`advisorScopeId`) lo deriva
+ * `getLeadsListScope()` de la cookie de perspectiva, que solo existe en el
+ * servidor. Una variante de browser tendría que aceptar el ámbito del cliente
+ * y la perspectiva simulada de asesor dejaría de acotar.
+ *
+ * `searchParams` sí llega del cliente, pero es el mismo input no confiable que
+ * la URL y lo normaliza `parseLeadFilters` igual que en el primer lote.
+ */
+export async function loadMoreLeads(
+  searchParams: FilterSearchParams,
+  page: number,
+): Promise<LeadsBatch> {
+  const { isAdmin, advisorScopeId } = await getLeadsListScope()
+  const result = await getLeadsList({
+    searchParams,
+    page,
+    isAdmin,
+    advisorScopeId,
+  })
+  return {
+    leads: result.leads,
+    oppCounts: [...result.oppCountMap],
+    creatorNames: [...result.creatorNames],
+    tagsByLead: [...result.tagsByLead],
+    total: result.total,
+    hasMore: result.hasMore,
+  }
 }

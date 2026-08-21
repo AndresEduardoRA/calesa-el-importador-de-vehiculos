@@ -1,38 +1,174 @@
 'use client'
 
-import { useEffect } from 'react'
-import { Phone, PhoneOff } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loader2, Phone, PhoneOff } from 'lucide-react'
 import { useUrlState } from '@/hooks/use-url-state'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { relativeTime } from '@/lib/utils'
 import { TagPill } from '@/components/ui/tag-pill'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
+import { loadMoreLeads } from '@/features/leads/actions'
+import type { FilterSearchParams } from '@/lib/filter-params'
 import type { LeadSafe, LeadTag } from '@/types/database'
 
+/**
+ * Distancia a la que se pide el lote siguiente. Con un margen generoso el lote
+ * suele estar en pantalla antes de que el usuario llegue al fondo, que es lo
+ * que separa una carga progresiva de un "cargar más" disfrazado.
+ */
+const PRELOAD_MARGIN = '600px'
+
+/** Todo lo que se acumula lote a lote. */
+interface Accumulated {
+  leads: LeadSafe[]
+  oppCounts: Map<string, number>
+  creatorNames: Map<string, string>
+  tagsByLead: Map<string, LeadTag[]>
+  page: number
+  total: number
+  hasMore: boolean
+}
+
 export function LeadsListClient({
-  leads,
-  oppCountMap,
-  creatorNames,
+  initialLeads,
+  initialTotal,
+  initialHasMore,
+  initialOppCounts,
+  initialCreatorNames,
+  initialTagsByLead,
+  searchParams,
   isAdmin,
   currentProfileId,
-  tagsByLead,
 }: {
-  leads: LeadSafe[]
-  oppCountMap: Map<string, number>
-  creatorNames: Map<string, string>
+  initialLeads: LeadSafe[]
+  initialTotal: number
+  initialHasMore: boolean
+  initialOppCounts: Map<string, number>
+  initialCreatorNames: Map<string, string>
+  initialTagsByLead: Map<string, LeadTag[]>
+  /** searchParams crudos: viajan de vuelta al servidor por cada lote. */
+  searchParams: FilterSearchParams
   isAdmin: boolean
   currentProfileId: string
-  tagsByLead: Map<string, LeadTag[]>
 }) {
+  const first = useCallback(
+    (): Accumulated => ({
+      leads: initialLeads,
+      oppCounts: initialOppCounts,
+      creatorNames: initialCreatorNames,
+      tagsByLead: initialTagsByLead,
+      page: 1,
+      total: initialTotal,
+      hasMore: initialHasMore,
+    }),
+    [
+      initialLeads,
+      initialOppCounts,
+      initialCreatorNames,
+      initialTagsByLead,
+      initialTotal,
+      initialHasMore,
+    ],
+  )
+
+  const [acc, setAcc] = useState<Accumulated>(first)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  // Cada render del servidor (cambio de filtro/orden/búsqueda, o el
+  // `router.refresh()` de una mutación) entrega un `initialLeads` nuevo: es la
+  // señal de que lo acumulado ya no corresponde. El reset va **durante el
+  // render** —no en un efecto— para no pintar un fotograma con la lista vieja.
+  const [prevInitial, setPrevInitial] = useState(initialLeads)
+  if (initialLeads !== prevInitial) {
+    setPrevInitial(initialLeads)
+    setAcc(first())
+    setLoading(false)
+    setFailed(false)
+  }
+
+  // Contador de generación: descarta la respuesta de un lote que salió antes
+  // de un reset y volvió después. Mismo recurso que `SearchCombobox`.
+  const genRef = useRef(0)
+  useEffect(() => {
+    genRef.current++
+  }, [prevInitial])
+
+  const nextPage = acc.page + 1
+  const loadMore = useCallback(() => {
+    setFailed(false)
+    setLoading(true)
+    const gen = genRef.current
+    void loadMoreLeads(searchParams, nextPage)
+      .then((batch) => {
+        if (gen !== genRef.current) {
+          return
+        }
+        setAcc((prev) => {
+          // Con paginación por offset una fila insertada entre lotes puede
+          // repetirse: se descarta por id en vez de duplicar la card.
+          const seen = new Set(prev.leads.map((l) => l.id))
+          return {
+            leads: [
+              ...prev.leads,
+              ...batch.leads.filter((l) => !seen.has(l.id)),
+            ],
+            oppCounts: new Map([...prev.oppCounts, ...batch.oppCounts]),
+            creatorNames: new Map([
+              ...prev.creatorNames,
+              ...batch.creatorNames,
+            ]),
+            tagsByLead: new Map([...prev.tagsByLead, ...batch.tagsByLead]),
+            page: nextPage,
+            total: batch.total,
+            hasMore: batch.hasMore,
+          }
+        })
+      })
+      .catch(() => {
+        if (gen === genRef.current) {
+          // Sin esto, un fallo de red o de RLS se vería igual que "no hay más".
+          setFailed(true)
+        }
+      })
+      .finally(() => {
+        if (gen === genRef.current) {
+          setLoading(false)
+        }
+      })
+  }, [searchParams, nextPage])
+
+  // El centinela dispara el lote siguiente al entrar en el margen de precarga.
+  // Se observa un elemento (y no el scroll de un contenedor, como hace
+  // `SearchCombobox`) porque este listado scrollea con la ventana.
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const armed = acc.hasMore && !loading && !failed
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el || !armed) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadMore()
+        }
+      },
+      { rootMargin: `${PRELOAD_MARGIN} 0px` },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [armed, loadMore])
+
   // Qué lead está abierto vive en la URL (`?lead=`): volver desde el menú o
   // recargar reabre el mismo detalle.
   const [selectedId, setSelectedId] = useUrlState('lead', { history: 'push' })
   const selected = selectedId
-    ? (leads.find((l) => l.id === selectedId) ?? null)
+    ? (acc.leads.find((l) => l.id === selectedId) ?? null)
     : null
 
-  // El id puede quedar huérfano al cambiar de filtro o de página.
+  // El id puede quedar huérfano al cambiar de filtro.
   useEffect(() => {
     if (selectedId && !selected) {
       setSelectedId(null)
@@ -42,9 +178,9 @@ export function LeadsListClient({
   return (
     <>
       <div className="grid gap-3">
-        {leads.map((lead) => {
-          const openOpps = oppCountMap.get(lead.id) ?? 0
-          const leadTags = tagsByLead.get(lead.id) ?? []
+        {acc.leads.map((lead) => {
+          const openOpps = acc.oppCounts.get(lead.id) ?? 0
+          const leadTags = acc.tagsByLead.get(lead.id) ?? []
           return (
             <button
               key={lead.id}
@@ -69,7 +205,7 @@ export function LeadsListClient({
                     {lead.creator_seq != null && (
                       <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                         {isAdmin && lead.created_by !== currentProfileId
-                          ? `${creatorNames.get(lead.created_by) ?? '?'} #${lead.creator_seq}`
+                          ? `${acc.creatorNames.get(lead.created_by) ?? '?'} #${lead.creator_seq}`
                           : `#${lead.creator_seq}`}
                       </span>
                     )}
@@ -114,11 +250,42 @@ export function LeadsListClient({
         })}
       </div>
 
+      {/* Centinela: fuera del grid para que no cuente como una card más. */}
+      <div ref={sentinelRef} aria-hidden className="h-px" />
+
+      <div className="flex flex-col items-center gap-2 py-4 text-sm">
+        <p className="text-(--color-ink-faint)">
+          {acc.leads.length} de {acc.total}
+        </p>
+        {failed && (
+          <p className="text-(--color-rust)">
+            No se pudieron cargar más leads.
+          </p>
+        )}
+        {loading && (
+          <span className="flex items-center gap-2 text-(--color-ink-faint)">
+            <Loader2 size={14} className="animate-spin" /> Cargando…
+          </span>
+        )}
+        {/* Respaldo del centinela: sirve al teclado y a cualquier caso en que
+            el observador no llegue a dispararse (lista más corta que el
+            viewport, scroll dentro de un contenedor, etc.). */}
+        {acc.hasMore && !loading && (
+          <button
+            type="button"
+            onClick={loadMore}
+            className="btn btn-ghost btn-sm"
+          >
+            {failed ? 'Reintentar' : 'Cargar más'}
+          </button>
+        )}
+      </div>
+
       <LeadQuickDrawer
         lead={selected}
-        tags={selected ? (tagsByLead.get(selected.id) ?? []) : []}
+        tags={selected ? (acc.tagsByLead.get(selected.id) ?? []) : []}
         creatorName={
-          selected ? creatorNames.get(selected.created_by) : undefined
+          selected ? acc.creatorNames.get(selected.created_by) : undefined
         }
         isAdmin={isAdmin}
         currentProfileId={currentProfileId}
