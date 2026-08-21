@@ -1,0 +1,114 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { createClient } from '@/lib/supabase/server'
+import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import {
+  computeOfficeQuote,
+  officeQuoteRow,
+  type OfficeInputs,
+  type OfficeLinks,
+} from '@/features/cotizaciones/office/lib/build-quote-office'
+
+export type SaveOfficeQuoteResult =
+  { id: string; error?: undefined } | { id?: undefined; error: string }
+
+export async function saveOfficeQuote(
+  inputs: OfficeInputs,
+  links: OfficeLinks,
+): Promise<SaveOfficeQuoteResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const invalid = assertFinalVehicleLink(links.kind, 'office', links)
+  if (invalid) {
+    return { error: invalid }
+  }
+
+  // Recalcula en el servidor (no confía en el cliente).
+  const c = computeOfficeQuote(inputs)
+
+  // Se pide el id de vuelta y se devuelve, en vez de `redirect()` acá dentro:
+  // el wizard necesita decidir a dónde ir (y el modo edición va a otro lado).
+  // Espeja lo que ya hacen `saveQuote` (USA) y `saveChinaQuote`.
+  const { data: created, error } = await supabase
+    .from('quotes')
+    .insert({ ...officeQuoteRow(inputs, c, links), created_by: user.id })
+    .select('id')
+    .single()
+
+  if (error) {
+    return { error: error.message }
+  }
+  if (!created) {
+    return { error: 'No se pudo guardar la cotización.' }
+  }
+
+  revalidatePath('/cotizaciones')
+  return { id: created.id }
+}
+
+export type UpdateOfficeQuoteResult =
+  { ok: true; error?: undefined } | { ok?: undefined; error: string }
+
+/**
+ * Edita una cotización de oficina existente.
+ *
+ * Comparte `officeQuoteRow` con `saveOfficeQuote` a propósito: esa función
+ * define el subconjunto EXACTO de columnas que una cotización de oficina
+ * escribe, y dejar que el update arme su propia lista sería el camino directo a
+ * que las dos se separen.
+ */
+export async function updateOfficeQuote(
+  id: string,
+  inputs: OfficeInputs,
+  links: OfficeLinks,
+): Promise<UpdateOfficeQuoteResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const invalid = assertFinalVehicleLink(links.kind, 'office', links)
+  if (invalid) {
+    return { error: invalid }
+  }
+
+  const c = computeOfficeQuote(inputs)
+
+  // `.select()` + comprobar que volvió una fila NO es decorativo.
+  //
+  // La policy "quotes: editar" filtra por `created_by = auth.uid()`, así que un
+  // asesor que no es el autor produce un UPDATE de CERO FILAS **y sin error**:
+  // PostgREST no distingue "no tenías permiso" de "no había nada que cambiar".
+  // Sin esta comprobación la action devolvería éxito y el usuario vería
+  // "Guardado" sin que se hubiera guardado nada.
+  //
+  // Ojo: el trigger `trg_quotes_enforce_final` cubre un caso DISTINTO — el
+  // autor editando su propia cotización ya marcada como final. Ese sí llega
+  // como excepción y cae en la rama `error`. Las dos defensas son necesarias.
+  const { data, error } = await supabase
+    .from('quotes')
+    .update(officeQuoteRow(inputs, c, links))
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data) {
+    return { error: 'No tenés permiso para editar esta cotización.' }
+  }
+
+  revalidatePath('/cotizaciones')
+  return { ok: true }
+}

@@ -43,5 +43,13 @@ export function assertFinalVehicleLink(
       : 'Una cotización final necesita un vehículo del catálogo China o del catálogo Oficina.'
   }
 
+  // Venta en plaza: el vehículo está publicado en el catálogo Oficina y no hay
+  // otro vínculo válido. El CHECK (20260821120000) tampoco acepta otro.
+  if (importSource === 'office') {
+    return links.office_vehicle_id
+      ? null
+      : 'Una cotización final de oficina necesita un vehículo del catálogo Oficina.'
+  }
+
   return `Origen de cotización desconocido: ${importSource}.`
 }
