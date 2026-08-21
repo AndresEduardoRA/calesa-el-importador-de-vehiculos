@@ -50,7 +50,6 @@ export type QuoteAppraisalVehicle = {
 
 export type QuoteAppraisalData = {
   quoteId: string
-  isChina: boolean
   title: string
   vehicleTypeLabel: string | null
   kindLabel: string
@@ -72,7 +71,13 @@ export type QuoteAppraisalData = {
   sections: AppraisalSection[]
 
   totalUsdBlue: number
-  /** null cuando no aplica un total "oficial" separado (p.ej. China). */
+  /**
+   * `null` cuando el origen NO tiene un total "oficial" separado (China y
+   * Oficina). Es además la única señal que la tarjeta necesita para decidir
+   * qué totales pinta: antes había un `isChina: boolean` al lado que decía
+   * exactamente lo mismo con nombre de país, y se borró al aparecer un tercer
+   * origen que también carece de total oficial.
+   */
   totalUsdOfficial: number | null
   totalUnified: number | null
   totalBob: number

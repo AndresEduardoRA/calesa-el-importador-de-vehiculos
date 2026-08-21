@@ -8,6 +8,7 @@ import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-dat
 import {
   buildAppraisalData,
   buildChinaAppraisalData,
+  buildOfficeAppraisalData,
 } from '@/features/cotizaciones/lib/quote-appraisal'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
 import {
@@ -159,19 +160,18 @@ function QuoteItemActionsPanelLoaded({
 
   const resolvedExchangeMode = quote.exchange_mode ?? exchangeMode ?? 'both'
   const resolvedShowBob = quote.show_bob ?? true
-  const isChina = quote.import_source === 'china'
 
-  const appraisal = isChina
-    ? buildChinaAppraisalData(quote, {
-        exchangeMode: resolvedExchangeMode,
-        showBob: resolvedShowBob,
-        attachments,
-      })
-    : buildAppraisalData(quote, {
-        exchangeMode: resolvedExchangeMode,
-        showBob: resolvedShowBob,
-        attachments,
-      })
+  const appraisalOpts = {
+    exchangeMode: resolvedExchangeMode,
+    showBob: resolvedShowBob,
+    attachments,
+  }
+  const appraisal =
+    quote.import_source === 'china'
+      ? buildChinaAppraisalData(quote, appraisalOpts)
+      : quote.import_source === 'office'
+        ? buildOfficeAppraisalData(quote, appraisalOpts)
+        : buildAppraisalData(quote, appraisalOpts)
 
   const exportData = buildAccordionExportData(quote, {
     resolvedExchangeMode,

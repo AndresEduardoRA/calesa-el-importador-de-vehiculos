@@ -13,6 +13,7 @@ import {
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
 import {
   buildChinaPrefillParams,
+  buildOfficePrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
@@ -70,7 +71,9 @@ export function QuoteQuickDrawerFooter({
   const prefillParams =
     quote.import_source === 'china'
       ? buildChinaPrefillParams(quote, resolvedExchangeMode)
-      : buildUsaPrefillParams(quote, resolvedExchangeMode)
+      : quote.import_source === 'office'
+        ? buildOfficePrefillParams(quote, resolvedExchangeMode)
+        : buildUsaPrefillParams(quote, resolvedExchangeMode)
 
   return (
     <div className="flex flex-wrap items-center gap-2">

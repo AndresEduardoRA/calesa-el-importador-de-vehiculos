@@ -9,6 +9,7 @@ import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { QuoteQuickDrawer } from '@/features/cotizaciones/components/quote-quick-drawer'
 import {
   buildChinaPrefillParams,
+  buildOfficePrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -85,7 +86,9 @@ export function QuoteHistoryCard({
             const prefillParams =
               q.import_source === 'china'
                 ? buildChinaPrefillParams(q, resolvedExchangeMode)
-                : buildUsaPrefillParams(q, resolvedExchangeMode)
+                : q.import_source === 'office'
+                  ? buildOfficePrefillParams(q, resolvedExchangeMode)
+                  : buildUsaPrefillParams(q, resolvedExchangeMode)
 
             return (
               <li key={q.id} className="flex items-stretch gap-2">

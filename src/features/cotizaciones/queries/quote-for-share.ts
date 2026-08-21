@@ -14,12 +14,14 @@ export type QuoteForShareCatalog = CatalogVehicle & {
  * Una cotización con todo lo que necesita el editor de compartir (`/compartir/[id]`).
  *
  * Es el `SELECT` de `QuoteDetail` (para que `buildAccordionExportData` funcione
- * sin tocarlo) más el vehículo del catálogo China: `import_source` decide de
- * dónde salen las fotos — `vehicle.image_url…image_url_5` en USA,
- * `catalog.images[]` en China.
+ * sin tocarlo) más las fotos de los otros dos orígenes: `import_source` decide
+ * de dónde salen — `vehicle.image_url…image_url_5` en USA, `catalog.images[]`
+ * en China y `officeImages.images[]` en Oficina.
  */
 export type QuoteForShare = QuoteDetail & {
   catalog: QuoteForShareCatalog | null
+  /** Fotos del vehículo de Oficina, sin ordenar (se ordenan en JS). */
+  officeImages: { images: { url: string; sort_order: number }[] } | null
 }
 
 /**

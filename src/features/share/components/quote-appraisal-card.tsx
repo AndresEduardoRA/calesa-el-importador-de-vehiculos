@@ -49,10 +49,14 @@ function fmtRateNum(n: number) {
 }
 
 export function QuoteAppraisalCard({ data: d }: { data: QuoteAppraisalData }) {
+  // `totalUsdOfficial == null` = este origen no tiene un total al cambio
+  // oficial (China, Oficina), así que solo se muestra el paralelo.
+  const hasOfficialTotal = d.totalUsdOfficial != null
   const showBlue =
-    d.exchangeMode === 'blue' || d.exchangeMode === 'both' || d.isChina
+    d.exchangeMode === 'blue' || d.exchangeMode === 'both' || !hasOfficialTotal
   const showOfficial =
-    !d.isChina && (d.exchangeMode === 'official' || d.exchangeMode === 'both')
+    hasOfficialTotal &&
+    (d.exchangeMode === 'official' || d.exchangeMode === 'both')
 
   return (
     <div

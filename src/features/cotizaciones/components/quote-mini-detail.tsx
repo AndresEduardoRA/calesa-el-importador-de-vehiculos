@@ -3,6 +3,8 @@
 import { User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import {
+  IMPORT_SOURCE_BADGE,
+  IMPORT_SOURCE_LABEL,
   KIND_LABEL,
   STATUS_CLASS,
   STATUS_LABEL,
@@ -66,11 +68,12 @@ export function QuoteMiniDetail({
             {STATUS_LABEL[quote.status] ?? quote.status}
           </span>
           <span
-            className={`badge text-[10px] ${
-              quote.import_source === 'china' ? 'badge-pine' : 'badge-copper'
+            className={`text-[10px] ${
+              IMPORT_SOURCE_BADGE[quote.import_source ?? ''] ?? 'badge'
             }`}
           >
-            {quote.import_source === 'china' ? 'China' : 'USA'}
+            {IMPORT_SOURCE_LABEL[quote.import_source ?? ''] ??
+              quote.import_source}
           </span>
         </div>
         <p className="mt-1 text-xs text-(--color-ink-faint)">

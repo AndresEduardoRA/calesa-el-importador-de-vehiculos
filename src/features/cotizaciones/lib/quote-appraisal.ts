@@ -1,5 +1,9 @@
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import {
+  officeDisplayBob,
+  officeDisplayRate,
+} from '@/features/cotizaciones/office/lib/build-quote-office'
+import {
   snapNum,
   snapStr,
 } from '@/features/cotizaciones/list/components/quote-item/utils'
@@ -169,7 +173,6 @@ export function buildAppraisalData(
 
   return {
     quoteId: quote.id,
-    isChina: false,
     title: (quote.title ?? quote.vehicle?.name ?? 'Cotización').toUpperCase(),
     vehicleTypeLabel: vehicleType
       ? (VEHICLE_TYPE_LABELS[vehicleType] ?? vehicleType)
@@ -256,7 +259,6 @@ export function buildChinaAppraisalData(
 
   return {
     quoteId: quote.id,
-    isChina: true,
     title: (quote.title ?? quote.vehicle?.name ?? 'Cotización').toUpperCase(),
     vehicleTypeLabel: 'China',
     kindLabel: KIND_LABEL[quote.kind] ?? quote.kind,
@@ -278,6 +280,76 @@ export function buildChinaAppraisalData(
     totalUsdOfficial: null,
     totalUnified: null,
     totalBob: snapNum(cs, 'total_bob') ?? quote.computed_total_bob ?? 0,
+    showBob: opts.showBob,
+    participationGuarantee: 0,
+    showParticipationGuarantee: false,
+    attachments: opts.attachments,
+    reportsCount: quote.reports_count ?? 0,
+    reportReason: quote.report_reason ?? null,
+    reportedAtLabel: quote.reported_at ? fmtDateEs(quote.reported_at) : null,
+  }
+}
+
+/**
+ * Cotización de OFICINA — desde las columnas planas (no hay snapshot).
+ *
+ * Una sola sección: no hay importación que desglosar, solo el precio acordado y
+ * la rebaja. `totalUsdOfficial: null` porque una venta a precio cerrado no tiene
+ * un total al cambio oficial distinto del acordado — la misma señal que usa
+ * China, y lo que la tarjeta lee para decidir qué totales pinta.
+ */
+export function buildOfficeAppraisalData(
+  quote: QuoteDetail,
+  opts: BuildOpts,
+): QuoteAppraisalData {
+  const discount = quote.discount_usd ?? 0
+  const agreed = quote.fob_or_msrp
+  const totalUsd = quote.computed_total_usd ?? 0
+
+  const sections: AppraisalSection[] = [
+    {
+      title: 'Venta en oficina',
+      items: [
+        { label: 'Precio acordado', value: agreed },
+        ...(discount > 0 ? [{ label: 'Descuento', value: -discount }] : []),
+      ],
+    },
+  ]
+
+  // El boliviano va al TC del selector, igual que la tarjeta de exportación: si
+  // se leyera `computed_total_bob` (canónica, siempre al paralelo), en modo
+  // oficial la tasación y la tarjeta mostrarían números distintos. Ver el
+  // docblock de `officeDisplayRate`.
+  const totalBob = officeDisplayBob(
+    totalUsd,
+    officeDisplayRate(opts.exchangeMode, {
+      blue_dollar: quote.blue_dollar,
+      official_dollar: quote.official_dollar,
+    }),
+  )
+
+  return {
+    quoteId: quote.id,
+    title: (quote.title ?? quote.vehicle?.name ?? 'Cotización').toUpperCase(),
+    vehicleTypeLabel: 'Oficina',
+    kindLabel: KIND_LABEL[quote.kind] ?? quote.kind,
+    statusLabel: STATUS_LABEL[quote.status] ?? quote.status,
+    statusClass: STATUS_CLASS[quote.status] ?? 'badge',
+    createdAtLabel: fmtDateEs(quote.created_at),
+    generatedAtLabel: fmtDateEs(new Date().toISOString()),
+    asesor: quote.creator?.full_name ?? quote.creator?.handle ?? '—',
+    logoUrl: opts.logoUrl,
+    vehicle: buildVehicle(quote),
+    leadName: quote.lead?.full_name ?? null,
+    officialDollar: quote.official_dollar,
+    blueDollar: quote.blue_dollar,
+    unifiedDollar: null,
+    exchangeMode: opts.exchangeMode,
+    sections,
+    totalUsdBlue: totalUsd,
+    totalUsdOfficial: null,
+    totalUnified: null,
+    totalBob,
     showBob: opts.showBob,
     participationGuarantee: 0,
     showParticipationGuarantee: false,

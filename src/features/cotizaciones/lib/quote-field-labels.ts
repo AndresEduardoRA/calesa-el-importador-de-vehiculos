@@ -1,4 +1,8 @@
-import { KIND_LABEL, STATUS_LABEL } from '@/features/cotizaciones/constants'
+import {
+  IMPORT_SOURCE_LABEL,
+  KIND_LABEL,
+  STATUS_LABEL,
+} from '@/features/cotizaciones/constants'
 
 /**
  * Nombre legible de cada columna de `quotes` que puede aparecer en el historial.
@@ -105,7 +109,7 @@ export function quoteFieldValue(field: string, value: unknown): string {
     return EXCHANGE_MODE_LABEL[s] ?? s
   }
   if (field === 'import_source') {
-    return s === 'china' ? 'China' : s === 'usa' ? 'USA' : s
+    return IMPORT_SOURCE_LABEL[s] ?? s
   }
   // Los ids no se resuelven a nombre: haría falta una query por fila del
   // historial. Se muestra un fragmento, que alcanza para reconocer un cambio.

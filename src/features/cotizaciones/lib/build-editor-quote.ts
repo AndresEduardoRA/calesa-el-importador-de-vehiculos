@@ -1,42 +1,71 @@
 import type { EditorQuote } from '@/features/share/editor/types'
 import type { QuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
+import type { ImportSource } from '@/types/database'
+
+/** El orden lo define el usuario en el catálogo; PostgREST no ordena embeds
+ *  anidados a dos niveles de forma fiable, así que se hace acá. */
+function sortedUrls(
+  images: { url: string | null; sort_order: number }[] | undefined,
+): string[] {
+  return [...(images ?? [])]
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((img) => img.url)
+    .filter((url): url is string => typeof url === 'string' && url !== '')
+}
 
 /**
  * Aplana una cotización de la BD a la forma neutra que consume el editor.
  *
- * Aquí es donde se resuelve la diferencia USA/China: las fotos de un vehículo de
- * subasta viven en 5 columnas planas de `vehicles`, y las del catálogo China en
- * la tabla `catalog_vehicle_images`. El editor no debe saber nada de eso — igual
- * que `ShareableQuote` aísla al `ShareModal`.
+ * Aquí es donde se resuelve la diferencia entre los tres orígenes: las fotos de
+ * un vehículo de subasta viven en 5 columnas planas de `vehicles`, las del
+ * catálogo China en `catalog_vehicle_images` y las de una venta en plaza en
+ * `office_vehicle_images`. El editor no debe saber nada de eso — igual que
+ * `ShareableQuote` aísla al `ShareModal`.
  */
 export function buildEditorQuote(quote: QuoteForShare): EditorQuote {
-  const isChina = quote.import_source === 'china'
+  const source = quote.import_source as ImportSource
   const vehicle = quote.vehicle
   const catalog = quote.catalog
+  const office = quote.office
 
-  const photos = isChina
-    ? [...(catalog?.images ?? [])]
-        // El orden lo define el usuario en el catálogo; PostgREST no ordena
-        // embeds anidados a dos niveles de forma fiable, así que se hace aquí.
-        .sort((a, b) => a.sort_order - b.sort_order)
-        .map((img) => img.url)
-        .filter((url): url is string => typeof url === 'string' && url !== '')
-    : [
-        vehicle?.image_url,
-        vehicle?.image_url_2,
-        vehicle?.image_url_3,
-        vehicle?.image_url_4,
-        vehicle?.image_url_5,
-      ].filter((url): url is string => typeof url === 'string' && url !== '')
+  const photos =
+    source === 'china'
+      ? sortedUrls(catalog?.images)
+      : source === 'office'
+        ? sortedUrls(quote.officeImages?.images)
+        : [
+            vehicle?.image_url,
+            vehicle?.image_url_2,
+            vehicle?.image_url_3,
+            vehicle?.image_url_4,
+            vehicle?.image_url_5,
+          ].filter(
+            (url): url is string => typeof url === 'string' && url !== '',
+          )
 
   // En el catálogo China el nombre visible es `description` (así lo pintan
   // quote-catalog-card y catalog-detail-body); `model` es un dato secundario.
-  const vehicleName = isChina
-    ? (catalog?.description ?? null)
-    : (vehicle?.name ?? null)
+  // En Oficina el nombre visible es `title`, que es lo que muestra el selector.
+  const vehicleName =
+    source === 'china'
+      ? (catalog?.description ?? null)
+      : source === 'office'
+        ? (office?.title ?? null)
+        : (vehicle?.name ?? null)
+
+  const year =
+    (source === 'china'
+      ? catalog?.year
+      : source === 'office'
+        ? office?.year
+        : vehicle?.year) ?? null
+
+  // Sólo la subasta USA tiene lote.
+  const lot = source === 'usa' ? (vehicle?.lot ?? null) : null
 
   // Mismo criterio que el arte social y las listas: solo el modo "official"
   // muestra el total al cambio oficial; "blue" y "both" usan el paralelo.
+  // En Oficina los dos son el mismo número (ver `computeOfficeQuote`).
   const totalUsd =
     (quote.exchange_mode ?? 'both') === 'official'
       ? quote.computed_total_usd
@@ -46,13 +75,13 @@ export function buildEditorQuote(quote: QuoteForShare): EditorQuote {
     id: quote.id,
     title: quote.title ?? vehicleName ?? 'Cotización',
     vehicleName,
-    year: (isChina ? catalog?.year : vehicle?.year) ?? null,
-    lot: isChina ? null : (vehicle?.lot ?? null),
+    year,
+    lot,
     photos,
     auctionDate: vehicle?.auction_date ?? null,
     auctionEndAt: vehicle?.auction_end_at ?? null,
     yardTz: vehicle?.yard_time_zone ?? null,
     totalUsd,
-    importSource: isChina ? 'china' : 'usa',
+    importSource: source,
   }
 }

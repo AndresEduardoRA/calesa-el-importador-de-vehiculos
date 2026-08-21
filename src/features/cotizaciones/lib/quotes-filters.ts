@@ -3,7 +3,10 @@
  * Puro: recibe los catálogos ya cargados por la página.
  */
 
-import { KIND_LABEL } from '@/features/cotizaciones/constants'
+import {
+  IMPORT_SOURCE_LABEL,
+  KIND_LABEL,
+} from '@/features/cotizaciones/constants'
 import {
   parseBoolParam,
   parseDateFrom,
@@ -31,7 +34,7 @@ export const QUOTE_FILTER_PARAMS = {
 /** `quotes.status` es `text`, pero la app solo escribe estos dos valores. */
 export const QUOTE_STATUS_VALUES = ['active', 'invalid'] as const
 export const QUOTE_KIND_VALUES = ['preliminary', 'final'] as const
-export const QUOTE_IMPORT_SOURCES = ['usa', 'china'] as const
+export const QUOTE_IMPORT_SOURCES = ['usa', 'china', 'office'] as const
 
 export function buildQuoteFilterGroups(
   options: QuoteFilterOptions,
@@ -96,10 +99,10 @@ export function buildQuoteFilterGroups(
           kind: 'multi',
           label: 'Origen de importación',
           param: P.importSource,
-          options: [
-            { value: 'usa', label: 'USA' },
-            { value: 'china', label: 'China' },
-          ],
+          options: QUOTE_IMPORT_SOURCES.map((v) => ({
+            value: v,
+            label: IMPORT_SOURCE_LABEL[v] ?? v,
+          })),
         },
       ],
     },

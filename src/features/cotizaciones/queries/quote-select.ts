@@ -65,4 +65,10 @@ export const QUOTE_DETAIL_SELECT = [
 export const QUOTE_SHARE_SELECT = [
   QUOTE_DETAIL_SELECT,
   'catalog:catalog_vehicles(*, images:catalog_vehicle_images(url, sort_order))',
+  // Segundo embed sobre la MISMA FK que `office:`, con otro alias, para traer
+  // las fotos del vehículo de oficina solo acá. No se suman al embed `office:`
+  // de `QUOTE_DETAIL_SELECT` porque ese lo usa el listado, y cargaría las fotos
+  // de cada fila para nada. Verificado contra PostgREST: el alias alcanza, no
+  // hace falta desambiguar la FK con `!fk`.
+  'officeImages:office_vehicles(images:office_vehicle_images(url, sort_order))',
 ].join(', ')

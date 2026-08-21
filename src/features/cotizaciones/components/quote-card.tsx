@@ -3,7 +3,11 @@
 import { BadgeCheck, Car, Heart, Layers, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
-import { KIND_LABEL } from '@/features/cotizaciones/constants'
+import {
+  IMPORT_SOURCE_BADGE,
+  IMPORT_SOURCE_LABEL,
+  KIND_LABEL,
+} from '@/features/cotizaciones/constants'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 
@@ -46,7 +50,6 @@ export function QuoteCard({
   soldElsewhere?: SoldVehicleInfo | null | undefined
   onOpen: () => void
 }) {
-  const isChina = quote.import_source === 'china'
   const isFinal = quote.kind === 'final'
   const titleText = quote.title ?? quote.vehicle?.name
 
@@ -121,11 +124,12 @@ export function QuoteCard({
               </span>
 
               <span
-                className={`badge text-[11px] ${
-                  isChina ? 'badge-pine' : 'badge-copper'
+                className={`text-[11px] ${
+                  IMPORT_SOURCE_BADGE[quote.import_source] ?? 'badge'
                 }`}
               >
-                {isChina ? 'China' : 'USA'}
+                {IMPORT_SOURCE_LABEL[quote.import_source] ??
+                  quote.import_source}
               </span>
             </div>
           </div>

@@ -21,6 +21,7 @@ import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-dat
 import {
   buildAppraisalData,
   buildChinaAppraisalData,
+  buildOfficeAppraisalData,
 } from '@/features/cotizaciones/lib/quote-appraisal'
 import {
   fetchQuoteInvoices,
@@ -191,26 +192,31 @@ export function QuoteQuickDrawerBody({
   // La cotización manda; las props solo cubren las que no tienen valor propio.
   const resolvedExchangeMode = quote.exchange_mode ?? exchangeMode ?? 'both'
   const resolvedShowBob = quote.show_bob ?? showBob ?? true
-  const isChina = quote.import_source === 'china'
 
-  const appraisal = isChina
-    ? buildChinaAppraisalData(quote, {
-        exchangeMode: resolvedExchangeMode,
-        showBob: resolvedShowBob,
-        attachments,
-      })
-    : buildAppraisalData(quote, {
-        exchangeMode: resolvedExchangeMode,
-        showBob: resolvedShowBob,
-        attachments,
-      })
+  const appraisalOpts = {
+    exchangeMode: resolvedExchangeMode,
+    showBob: resolvedShowBob,
+    attachments,
+  }
+  const appraisal =
+    quote.import_source === 'china'
+      ? buildChinaAppraisalData(quote, appraisalOpts)
+      : quote.import_source === 'office'
+        ? buildOfficeAppraisalData(quote, appraisalOpts)
+        : buildAppraisalData(quote, appraisalOpts)
 
+  // Misma señal que usa la tarjeta de tasación: `totalUsdOfficial == null`
+  // significa que este origen no tiene un total al cambio oficial (China y
+  // Oficina), así que solo se muestra el paralelo. Se deriva del appraisal ya
+  // construido en vez de volver a mirar `import_source`, para que las dos
+  // superficies no puedan discrepar.
+  const hasOfficialTotal = appraisal.totalUsdOfficial != null
   const showBlue =
     resolvedExchangeMode === 'blue' ||
     resolvedExchangeMode === 'both' ||
-    isChina
+    !hasOfficialTotal
   const showOfficial =
-    !isChina &&
+    hasOfficialTotal &&
     (resolvedExchangeMode === 'official' || resolvedExchangeMode === 'both')
 
   const exportData = buildAccordionExportData(quote, {
