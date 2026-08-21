@@ -17,7 +17,7 @@ import { useUrlState } from '@/hooks/use-url-state'
 import { useLive } from '@/features/live/components/live-provider'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
-import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import {
   buildAppraisalData,
   buildChinaAppraisalData,

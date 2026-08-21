@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
-import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import {
   buildAppraisalData,
   buildChinaAppraisalData,

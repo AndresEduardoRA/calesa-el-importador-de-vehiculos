@@ -4,7 +4,7 @@ import { getLiveMode } from '@/lib/layout/live'
 import { getQuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
 import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
 import { buildEditorQuote } from '@/features/cotizaciones/lib/build-editor-quote'
-import { buildAccordionExportData } from '@/features/cotizaciones/usa/lib/export-data'
+import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import { QuoteShareEditor } from '@/features/cotizaciones/components/quote-share-editor'
 
 export const dynamic = 'force-dynamic'

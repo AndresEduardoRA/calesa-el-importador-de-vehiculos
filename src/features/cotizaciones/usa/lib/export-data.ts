@@ -1,4 +1,3 @@
-import { buildChinaExportData } from '@/features/cotizaciones/china/lib/build-quote-china-export-data'
 import { buildQuoteExportData } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import type { QuoteExportData } from '@/features/share/quote-export'
 import type {
@@ -58,47 +57,4 @@ export function buildExportData(
     garantiaValue: quote.participation_guarantee ?? 0,
     showParticipationGuarantee: quote.show_participation_guarantee ?? true,
   })
-}
-
-/**
- * Ensambla el `QuoteExportData` de una cotización del listado, eligiendo el
- * builder USA o China según `import_source` y aplicando `hideCurrency` (live).
- */
-export function buildAccordionExportData(
-  quote: QuoteWithLinks,
-  {
-    resolvedExchangeMode,
-    advisorName,
-    live,
-  }: {
-    resolvedExchangeMode: ExchangeMode
-    advisorName?: string | null | undefined
-    live: boolean
-  },
-): QuoteExportData {
-  const isChina = quote.import_source === 'china'
-  return {
-    ...(isChina
-      ? buildChinaExportData({
-          quoteId: quote.id,
-          date: new Date(quote.created_at).toLocaleDateString('es-BO', {
-            timeZone: 'America/La_Paz',
-            weekday: 'long',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          }),
-          title: (quote.title ?? quote.vehicle?.name ?? '‎').toUpperCase(),
-          asesor:
-            advisorName ??
-            quote.creator?.full_name ??
-            quote.creator?.handle ??
-            '—',
-          snapshot: quote.china_snapshot,
-          exchangeMode: resolvedExchangeMode,
-          showBob: quote.show_bob,
-        })
-      : buildExportData(quote, resolvedExchangeMode, advisorName)),
-    hideCurrency: live,
-  }
 }
