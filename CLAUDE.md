@@ -178,25 +178,34 @@ sigue siendo una tarea de mantenimiento pendiente.
   contradice el código, el código probablemente está mal.
 - **No consultar la BD desde un componente/hook** (ver capa de datos).
 - **No dividir un archivo por tamaño** si es un solo concern cohesivo.
+- **Las clases `badge-pine` / `badge-copper` / `badge-rust` NO EXISTEN** (deuda
+  conocida). Se usan en más de diez archivos de `cotizaciones`, `vehiculos`,
+  `leads` y `oportunidades`, pero `globals.css` solo define `.badge`: hoy no
+  pintan nada y todos esos badges se ven iguales. Mientras no se definan, el
+  patrón correcto para un badge con color es **variables del tema**
+  (`badge border-(--color-pine)/40 bg-(--color-pine-soft) text-(--color-pine)`),
+  como ya hacen el badge preventa/final y el de origen de cotización
+  (`IMPORT_SOURCE_BADGE` en `cotizaciones/constants.ts`). Definir las clases de
+  una vez es un pase aparte: revive badges en features que habría que revisar.
 
 ## Índice de features
 
 Cada feature tiene su `README.md` con propósito, estructura, flujo de datos,
 componentes principales, dependencias y puntos de extensión.
 
-| Feature                                                   | Qué resuelve                                                    |
-| --------------------------------------------------------- | --------------------------------------------------------------- |
-| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador de importación USA/China + listado/detalle            |
-| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                     |
-| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos           |
-| [`catalogo`](src/features/catalogo/README.md)             | Ruta `/catalogo`: catálogo Oficina (venta en plaza) + tab China |
-| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                  |
-| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)  |
-| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos     |
-| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                             |
-| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                       |
-| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                           |
-| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                           |
-| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                       |
-| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)            |
-| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                      |
+| Feature                                                   | Qué resuelve                                                               |
+| --------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador con 3 orígenes: importación USA/China + venta en plaza (Oficina) |
+| [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                                |
+| [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos                      |
+| [`catalogo`](src/features/catalogo/README.md)             | Ruta `/catalogo`: catálogo Oficina (venta en plaza) + tab China            |
+| [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                             |
+| [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)             |
+| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos                |
+| [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                        |
+| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                                  |
+| [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                      |
+| [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                      |
+| [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                                  |
+| [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)                       |
+| [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                                 |

@@ -81,9 +81,9 @@ share/
   rangos de IP privados (anti-SSRF).
 
 `ShareModal` recibe `quote` (`ShareableQuote`), `exportData`
-(`QuoteExportData`) y `exportTemplate` (el componente de tarjeta concreto,
-inyectado por quien lo abre — `cotizaciones`/`vehiculos` — porque el diseño de
-la tarjeta vive en el dominio que la usa, no aquí). Todo el estado vive en
+(`QuoteExportData`) y `exportTemplate` (el componente de tarjeta concreto —uno de
+los tres orígenes—, inyectado por quien lo abre — `cotizaciones`/`vehiculos` —
+porque el diseño de la tarjeta vive en el dominio que la usa, no aquí). Todo el estado vive en
 `ShareModal`; los 4 archivos de `components/share-modal/` son de solo
 presentación (mismo patrón que `oportunidades/pipeline-config`).
 
@@ -112,8 +112,8 @@ Copiar/Pegar JSON del panel Diseño ya cierra ese círculo.
 Reglas duras del doc: coordenadas y tamaños **siempre en px lógicos del
 formato** (el Stage escala, el doc no); la `PhotoNode` guarda la URL **remota**
 original, no la proxeada; y `QuoteCardNode` **no guarda** qué tarjeta usar — se
-resuelve por `import_source` en runtime, que es donde murió el bug de que China
-exportaba con la tarjeta de USA.
+resuelve por `import_source` en runtime (uno de los tres orígenes), que es donde
+murió el bug de que China exportaba con la tarjeta de USA.
 
 ### Konva + React Compiler
 
@@ -161,19 +161,31 @@ miniaturas, así que solo se monta el que toca.
 ## Dependencias
 
 - Consumida por **`cotizaciones`** (`quote-attachments-section`,
-  `quote-quick-drawer`, `client-quote-result-image` de USA y China,
+  `quote-quick-drawer`, `client-quote-result-image` de USA, China y Oficina,
   `build-quote-*-export-data`, `lib/quote-appraisal.ts`, y el puente
   `quote-share-editor.tsx`) y por **`vehiculos`**
   (`vehicle-list/vehicles-list-client.tsx`).
 - La dirección es siempre **`cotizaciones` → `share`**, nunca al revés: las
   tarjetas de export viven en `cotizaciones` y entran aquí **inyectadas por
   props**. `cotizaciones/components/quote-export-template.ts`
-  (`resolveExportTemplate`) es el único punto que decide USA vs China, y lo usan
-  los 3 sitios que exportan.
+  (`resolveExportTemplate`) decide **cuál de las tres** tarjetas se usa
+  (`usa`/`china`/`office`), y lo usan los 3 sitios que exportan.
+- Ojo: `resolveExportTemplate` **no es el único punto de decisión por origen**.
+  Su hermano `cotizaciones/lib/export-data.ts` (`buildAccordionExportData`) elige
+  el **builder de datos**. Uno decide con qué se pinta y el otro qué se pinta, y
+  los dos tienen que estar de acuerdo — si divergen, sale una tarjeta correcta
+  rellena con los datos de otro origen. Están documentados juntos en el README de
+  `cotizaciones`.
 - **`share/lib/quote-appraisal.ts`** define el tipo `QuoteAppraisalData` (y
   afines) que **`cotizaciones/lib/quote-appraisal.ts`** implementa: productor en
   `cotizaciones`, definidor de tipo/consumidor de render aquí. Dos archivos con
   nombre parecido en dos features distintas a propósito, no duplicación.
+  Detalle del contrato: **no hay un flag por origen**. `QuoteAppraisalData` tuvo
+  un `isChina: boolean` que solo servía para decidir qué totales pinta la
+  tarjeta; se borró al aparecer un tercer origen que también carece de total
+  oficial. La señal es **`totalUsdOfficial == null`** — "este origen no tiene un
+  total al cambio oficial separado", cierto para China y para Oficina. Así el
+  vocabulario de `cotizaciones` no se filtra dentro de `share`.
 - **`@/components/ui/`**: `modal`, `date-time-picker`, `color-picker`,
   `segmented-control`.
 - `konva` + `react-konva`, `html-to-image`, `date-fns-tz` — únicas dependencias

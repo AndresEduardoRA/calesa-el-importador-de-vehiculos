@@ -2,12 +2,25 @@
 
 ## Propósito
 
-Cotizador de importación de vehículos: calcula el costo total de traer un
-vehículo desde **USA** o **China** (subasta/FOB, transporte, comisión,
-impuestos GA/IVA/ICE, póliza, etc.), lo guarda como una `quote`, y lo lista con
-historial, comentarios/moderación, favoritos y adjuntos. Es la feature más
-grande del proyecto; está partida en dos subdominios (`usa/`, `china/`) que
-comparten la raíz.
+Cotizador de vehículos con **tres orígenes** (`quotes.import_source`):
+
+- **`usa`** — importación desde subasta USA (subasta/FOB, transporte, comisión,
+  impuestos GA/IVA/ICE, póliza).
+- **`china`** — importación desde China; reutiliza el motor de USA para la
+  póliza y le suma sus propios componentes.
+- **`office`** — **venta en plaza a precio cerrado**: el vehículo ya está en
+  Bolivia, publicado en el catálogo Oficina. Precio acordado − descuento, y
+  nada más. Sin FOB, sin flete, sin CIF, sin GA/IVA/ICE, sin póliza.
+
+Lo guarda como una `quote` y lo lista con historial, comentarios/moderación,
+favoritos y adjuntos. Es la feature más grande del proyecto; está partida en
+**tres subdominios** (`usa/`, `china/`, `office/`) que comparten la raíz.
+
+Antes de que existiera `office`, un vehículo de oficina se vendía con
+`import_source='china'|'usa'`, mostrándole al cliente el desglose de la
+importación original del vehículo — costos internos que no le corresponden a
+quien compra en plaza. Ese modo **sigue siendo válido** (el CHECK lo permite) y
+es útil cuando se quiere justificar el precio; `office` es el otro modo.
 
 ## Estructura de carpetas
 
@@ -22,19 +35,21 @@ cotizaciones/
 │   ├── depreciation.ts          #   getDepreciationFactors (pills del wizard) · getDepreciationFactorRows (con id, para el editor)
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
 │   ├── quote-select.ts          #   QUOTE_LINKS_SELECT · QUOTE_DETAIL_SELECT · QUOTE_SHARE_SELECT (ver abajo)
-│   ├── quote-for-share.ts       #   getQuoteForShare (QuoteDetail + catálogo China) para /compartir/[id]
+│   ├── quote-for-share.ts       #   getQuoteForShare (QuoteDetail + fotos de catálogo China y de Oficina) para /compartir/[id]
 │   ├── quote-revisions.client.ts #  fetchQuoteRevisions (historial de ediciones, tab «Cambios»)
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
 ├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias), quotes-filters.ts (panel del listado)
-│   └── build-editor-quote.ts    #   aplana USA (columnas planas) y China (catálogo) al EditorQuote de share
+│   ├── build-editor-quote.ts    #   aplana los tres orígenes al EditorQuote de share (fotos: columnas de vehicles / catalog_vehicle_images / office_vehicle_images)
+│   └── export-data.ts           #   buildAccordionExportData: elige el BUILDER de datos por origen (hermano de resolveExportTemplate)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
 ├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell)
 │   ├── quotes-list-client.tsx · quote-card.tsx   #   listado clicable
 │   ├── quote-quick-drawer/           #   detalle en drawer: cascarón + body (tabs) + footer + una tab por archivo
-│   ├── quote-export-template.ts      #   resolveExportTemplate(import_source): USA vs China, único punto
+│   ├── quote-export-template.ts      #   resolveExportTemplate(import_source): elige la TARJETA (usa/china/office)
+│   ├── quote-total-summary-card.tsx  #   resumen USD + Bs del wizard (compartido por los tres subdominios)
 │   ├── quote-share-editor.tsx        #   puente 'use client' hacia el editor de share (le inyecta la tarjeta)
 │   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
@@ -52,14 +67,24 @@ cotizaciones/
 │   ├── lib/                     #   build-quote-usa(.export-data), export-data
 │   ├── utils/                   #   prefill, url helpers
 │   └── types.ts
-└── china/                       # subdominio China (misma forma que usa/)
+├── china/                       # subdominio China (misma forma que usa/)
     ├── actions.ts               #   saveChinaQuote
     ├── components/quote/         #   index + advanced-config + catalog-picker/vehicle modals + total/transport/commission
     ├── hooks/use-china-quote.ts
     ├── lib/                      #   build-quote-china(.export-data), catalog-vehicle-draft
-    ├── queries/catalog-vehicle-images.client.ts
-    └── types.ts
+│   ├── queries/catalog-vehicle-images.client.ts
+│   └── types.ts
+└── office/                      # subdominio Oficina (venta en plaza)
+    ├── actions.ts               #   saveOfficeQuote, updateOfficeQuote
+    ├── components/quote/        #   index (wizard) + client-quote-result-image (tarjeta verde)
+    ├── hooks/use-office-quote.ts
+    ├── lib/                     #   build-quote-office(.export-data)
+    └── types.ts                 #   OfficePrefill, OfficeState
 ```
+
+`office/` es deliberadamente más chico que sus hermanos: no tiene `queries/`
+(el selector de vehículos reusa `catalogo/queries/office-vehicles.client.ts`),
+ni configuración avanzada, ni constantes congeladas, ni modales de costo.
 
 ## Flujo de datos
 
@@ -105,7 +130,7 @@ de `types.ts`:
 | --------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
 | `QUOTE_LINKS_SELECT`  | `QuoteWithLinks` | `vehiculos/queries/vehicles-list.ts` (+ `vehicle_id`) y `vehicle-quotes.client.ts`           |
 | `QUOTE_DETAIL_SELECT` | `QuoteDetail`    | listado, historial del lead y «última cotización entregada» — las tres abren el mismo drawer |
-| `QUOTE_SHARE_SELECT`  | `QuoteForShare`  | `/compartir/[id]` (detalle + catálogo China con fotos)                                       |
+| `QUOTE_SHARE_SELECT`  | `QuoteForShare`  | `/compartir/[id]` (detalle + fotos del catálogo China y del catálogo Oficina)                |
 
 La diferencia no es cosmética: `QUOTE_LINKS_SELECT` **omite a propósito** el
 embed `vehicle:vehicles(...)`, la moderación y `participation_guarantee_percent`.
@@ -114,6 +139,22 @@ traer sus 25 columnas por cada cotización de cada fila del inventario sería
 repetir el mismo objeto N veces para nada. Si hace falta una columna nueva en
 todas, va en `QUOTE_BASE_COLUMNS`; si sólo la usa el drawer, en el bloque de
 `QUOTE_DETAIL_SELECT`.
+
+**Por qué `QUOTE_SHARE_SELECT` embebe `office_vehicles` DOS veces.** El embed
+`office:` (que vive en `QUOTE_DETAIL_SELECT`, y por lo tanto lo carga el listado
+entero) trae solo los campos de identificación. Las **fotos** las necesita
+únicamente el editor de compartir, así que entran por un segundo embed con otro
+alias sobre **la misma FK**:
+
+```
+officeImages:office_vehicles(images:office_vehicle_images(url, sort_order))
+```
+
+Sumarlas al embed `office:` habría cargado las fotos de cada fila del listado
+para nada. Verificado contra PostgREST: **el alias alcanza, no hace falta
+desambiguar la FK con `!fk`**. Y las imágenes **vuelven desordenadas** —igual que
+las del catálogo China—, por eso `buildEditorQuote` las ordena por `sort_order`
+en JS y no en la query.
 
 ## Cotizar de nuevo: qué se hereda y qué no
 
@@ -136,9 +177,15 @@ del vocabulario: el snapshot se escribe recorriéndolo y `chinaInputsFromSnapsho
 lo lee al revés, así que lo que se congela y lo que se recupera no pueden
 divergir.
 
+**Oficina no tiene snapshot ni constantes que congelar**: sus cuatro números
+(precio acordado, descuento y los dos tipos de cambio) son columnas planas, así
+que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
+`invoice_*` vale igual para los tres orígenes.
+
 ## Componentes/hooks principales
 
-- **`new-quote-switcher.tsx`** — elige entre wizard USA y China según el modo.
+- **`new-quote-switcher.tsx`** — elige entre los wizards USA, China y Oficina
+  según el modo.
 - **`usa/components/quote/index.tsx` · `china/components/quote/index.tsx`** —
   los dos wizards; dueños del estado del formulario, orquestan secciones/modales
   y el resultado exportable (`client-quote-result-image.tsx`).
@@ -158,8 +205,8 @@ divergir.
 - **`@/features/share`** (solo lectura): `ShareModal`, `ShareEditor`,
   `QuoteAppraisalButton`, tipos `ShareableQuote`/`QuoteExportData`/`EditorQuote`.
   La dirección es siempre `cotizaciones → share`: las tarjetas de export
-  (`QuoteExportCard`, `ChinaQuoteExportCard`) viven aquí y entran allá
-  **inyectadas por props**, resueltas por `resolveExportTemplate`.
+  (`QuoteExportCard`, `ChinaQuoteExportCard`, `OfficeQuoteExportCard`) viven aquí
+  y entran allá **inyectadas por props**, resueltas por `resolveExportTemplate`.
   `cotizaciones/lib/quote-appraisal.ts` **implementa** el contrato de tipo
   `QuoteAppraisalData` **definido en** `share/lib/quote-appraisal.ts` (productor
   aquí, definidor de tipo/render en `share`) — dos archivos homónimos a
@@ -174,12 +221,88 @@ divergir.
 - **`@/components/ui`** (Modal, FilterBar, PaginationBar, use-confirm,
   use-reorderable-list) y **`@/lib`** (supabase, dates, utils).
 
+## Exportar: DOS puntos de decisión por origen, no uno
+
+Es fácil creer que `resolveExportTemplate` es el único lugar que ramifica por
+`import_source`. **No lo es**, y confundirlos produce el peor bug posible: una
+tarjeta correcta rellena con los datos de otro origen.
+
+| Función                                                         | Decide                                             |
+| --------------------------------------------------------------- | -------------------------------------------------- |
+| `components/quote-export-template.ts` → `resolveExportTemplate` | **con qué** se pinta (el componente de tarjeta)    |
+| `lib/export-data.ts` → `buildAccordionExportData`               | **qué** se pinta (el builder de `QuoteExportData`) |
+
+Los dos tienen que estar de acuerdo. Al agregar un origen hay que tocar los dos:
+el primero es un `Record<ImportSource, QuoteExportTemplate>` con default USA; el
+segundo despacha al builder del subdominio. `buildAccordionExportData` vivió en
+`usa/lib/` mientras hubo dos orígenes —ya siendo China-aware— y se mudó a `lib/`
+al aparecer el tercero: un despachador por origen no es del subdominio USA. El
+adaptador puramente USA (`buildExportData`) sí se quedó en `usa/lib/`.
+
+## Oficina: el tipo de cambio de presentación
+
+La única parte de la feature donde **lo mostrado y lo guardado difieren a
+propósito**.
+
+`quotes.computed_total_bob` es **canónica** y para una cotización de oficina
+está **siempre al paralelo**: una venta en plaza se cobra al paralelo, y un
+control de presentación no debe reescribir una columna calculada — el historial
+(`quote_revisions`) difiende columnas y registraría un cambio de precio que nunca
+ocurrió.
+
+Pero el wizard Oficina **sí muestra** el selector de tipo de cambio, y ahí es
+solo presentación: `officeDisplayRate` / `officeDisplayBob`
+(`office/lib/build-quote-office.ts`) calculan el TC y el Bs que se muestran. **En
+modo `official` ese número no coincide con la columna**, y es correcto que no
+coincida.
+
+Las tres superficies de display pasan por esos helpers para no discrepar entre
+sí: la tarjeta de exportación (`buildOfficeExportData`), la tasación del drawer
+(`buildOfficeAppraisalData`) y el total del wizard. `quote-card.tsx` **no los
+necesita**: solo pinta bolivianos en modo `both`, y ahí el TC de display ya es el
+paralelo, o sea la columna.
+
 ## Puntos de extensión
 
-- **Nuevo campo del cálculo USA/China**: `usa|china/lib/build-quote-*.ts`
-  (fórmula pura) → sección/modal en `components/quote/` → columna en `quotes`
-  (BD) → `pnpm gen:types`. Añadirlo también al snapshot y al export-data si debe
-  verse en la imagen compartible.
+- **Nuevo campo del cálculo**: `usa|china|office/lib/build-quote-*.ts` (fórmula
+  pura) → sección/modal en `components/quote/` → columna en `quotes` (BD) →
+  `pnpm gen:types`. Añadirlo también al snapshot y al export-data si debe verse
+  en la imagen compartible.
+- **Nuevo origen de cotización** (el checklist que destiló agregar `office`; se
+  escribe acá porque descubrirlo a mano costó una fase entera de exploración):
+
+  1. **BD**: ampliar `quotes_import_source_check` (vive inline en el `CREATE
+TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
+     CHECK `quotes_final_requires_vehicle`. Columnas nuevas si hacen falta.
+  2. **Tipo**: el valor a `ImportSource` en `@/types/database` — es la única
+     fuente del vocabulario, igual que `QuoteKind`.
+  3. **Lecturas**: columnas nuevas a `QUOTE_BASE_COLUMNS`
+     (`queries/quote-select.ts`) y al `Pick<>` de `QuoteWithLinks` (`types.ts`).
+  4. **Motor**: subdominio nuevo con las cuatro piezas —
+     `default*Inputs(settings)` → `compute*(inputs)` →
+     `*QuoteRow(inputs, computed, links)` → actions `save*`/`update*`. Las
+     actions recalculan en el servidor y usan
+     `.update(...).select('id').maybeSingle()` (ver `china/actions.ts`).
+  5. **Validación**: rama en `assertFinalVehicleLink`
+     (`lib/quote-validation.ts`) **antes** del fallback, con mensaje en español.
+  6. **Export**: builder de `QuoteExportData` + tarjeta, y **los dos** puntos de
+     decisión de la sección anterior.
+  7. **Tasación**: `build*AppraisalData` en `lib/quote-appraisal.ts` + las 2
+     ramas que lo eligen (`quote-quick-drawer-body`, `quote-item-actions-panel`).
+  8. **Editor de compartir**: rama en `lib/build-editor-quote.ts` (de dónde
+     salen las fotos) y el embed correspondiente en `QUOTE_SHARE_SELECT`.
+  9. **Prefills**: `build*PrefillParams` (`list/lib/prefill-params.ts`) y
+     `build*EditPrefill` (`lib/quote-edit-prefill.ts`), más las 2 ramas de
+     «Cotizar de nuevo» (drawer y ficha de lead).
+  10. **UI**: `SOURCE_OPTIONS` en `quote-config-header.tsx`, rama en
+      `new-quote-switcher.tsx`, y `initialSource`/prefill en
+      `/cotizaciones/nuevo` y `/cotizaciones/[id]/editar`.
+  11. **Vocabulario**: `IMPORT_SOURCE_LABEL` e `IMPORT_SOURCE_BADGE`
+      (`constants.ts`) — de ahí salen el badge del listado, el mini-detalle, el
+      historial y las opciones del filtro.
+  12. **Filtro**: el valor a `QUOTE_IMPORT_SOURCES` (`lib/quotes-filters.ts`);
+      las opciones del panel se derivan solas del mapa.
+
 - **Nuevo filtro del listado**: `lib/quotes-filters.ts` (esquema del panel +
   `parseQuoteFilters`) y `queries/quotes-list.ts` (`getQuotesList`, que aplica
   los filtros una sola vez para las dos ramas: búsqueda y paginada). Catálogos

@@ -262,7 +262,7 @@ vehicle tab).
 
 ### Variantes / estructuras paralelas en vehiculos
 
-No hay un split USA/China como en cotizaciones. La única bifurcación notable
+No hay un split por origen como en cotizaciones. La única bifurcación notable
 
 es **página completa (`/vehiculos/[id]`) vs. drawer rápido (listado)**: ambos
 
@@ -450,7 +450,7 @@ guardar (el `Modal` desmonta el form).
 
 ### Variantes / estructuras paralelas en leads
 
-Igual que vehiculos, no hay bifurcación USA/China. El patrón repetido es
+Igual que vehiculos, no hay bifurcación por origen. El patrón repetido es
 
 **página completa con paginación en `searchParams` (2 pares independientes)
 
@@ -506,9 +506,13 @@ no paginar sobre resultados truncados).
 
 ámbar=reportada, rojo=inválida) + `StatusSemaphore` (ícono semáforo);
 
-thumbnail del vehículo; título + badge "USA"/"China" (`badge-copper`/
+thumbnail del vehículo; título + badge de origen ("USA"/"China"/"Oficina",
 
-`badge-pine`) + nombre del lead si está vinculado + tiempo relativo de
+desde `IMPORT_SOURCE_LABEL`/`IMPORT_SOURCE_BADGE` de `cotizaciones/constants.ts`,
+
+pintado con variables del tema — ver la deuda de las clases `badge-*` en
+
+CLAUDE.md) + nombre del lead si está vinculado + tiempo relativo de
 
 creación; a la derecha, total (según `exchangeMode`: oficial/paralelo, + Bs
 
@@ -606,11 +610,11 @@ para admin/owner) y monta **uno de los dos wizards** (`UsaQuote` o
 
 sobrevive a un refresh).
 
-### `QuoteConfigHeader` (cabecera común a ambos wizards)
+### `QuoteConfigHeader` (cabecera común a los tres wizards)
 
-`SegmentedControl` "Modo de cotización" (USA/China) — cambiarlo cambia todo
+`SegmentedControl` "Modo de cotización" (USA/China/Oficina) — cambiarlo cambia
 
-el wizard renderizado debajo. Si no es China y no es modo "live":
+todo el wizard renderizado debajo. Si no es China y no es modo "live":
 
 `SegmentedControl` "Tipo de cambio" (Oficial/Paralelo) + checkbox "Ver total
 
@@ -622,7 +626,7 @@ en vivo). Botón ⚙ (solo admin/owner) abre `QuoteModeDefaultModal` para fijar
 
 el modo por defecto global.
 
-### La celda `XCell` — patrón de interacción central de ambos wizards
+### La celda `XCell` — patrón de interacción central de los tres wizards
 
 Cada valor editable del cotizador (subasta, fees, transporte, impuestos…) es
 
@@ -794,31 +798,37 @@ del `ShareModal` — abre directo la cotización por id. Renderiza
 
 `share`, inyectándole la tarjeta de export resuelta por
 
-`resolveExportTemplate(import_source)` — USA vs. China es el único punto de
+`resolveExportTemplate(import_source)` — es el único punto que decide QUÉ
 
-esa resolución). No documentado en detalle por ser territorio de la feature
+TARJETA se usa entre los tres orígenes, pero no el único que ramifica por
+
+origen: `cotizaciones/lib/export-data.ts` (`buildAccordionExportData`) elige el
+
+builder de DATOS). No documentado en detalle por ser territorio de la feature
 
 `share` (fuera de alcance de este pase).
 
-### Variantes / resumen USA vs. China
+### Variantes / resumen por origen
 
-| Aspecto | USA | China |
+| Aspecto | USA | China | Oficina |
 
-|---|---|---|
+|---|---|---|---|
 
-| Selector tipo de cambio en header | Sí (Oficial/Paralelo) | No |
+| Selector tipo de cambio en header | Sí (Oficial/Paralelo) | No | Sí, pero **solo presentación** (ver README de cotizaciones) |
 
-| Origen del vehículo | Scraping Copart / vinculación a `vehiculos` | Catálogo interno China (CRUD propio) |
+| Origen del vehículo | Scraping Copart / vinculación a `vehiculos` | Catálogo interno China (CRUD propio) | Catálogo Oficina (`OfficeVehiclePicker`) |
 
-| Drawer de "vehículo" | `VehicleTab` (búsqueda+scrape+detalle) | `CatalogTab` (buscador+picker+CRUD) |
+| Drawer de "vehículo" | `VehicleTab` (búsqueda+scrape+detalle) | `CatalogTab` (buscador+picker+CRUD) | `OfficeVehiclePicker` (buscador) |
 
-| Campos únicos | Cuenta especial USA, Garantía de participación, Invoice (preventa/final) | Compra en China (desvinculable del MSRP), Documentos de exportación/ingreso |
+| Campos únicos | Cuenta especial USA, Garantía de participación, Invoice (preventa/final) | Compra en China (desvinculable del MSRP), Documentos de exportación/ingreso | Precio acordado, Descuento |
 
-| Modales de ayuda | Transporte, FOB, Impuestos | Transporte China, Comisión China, Impuestos (compartido) |
+| Modales de ayuda | Transporte, FOB, Impuestos | Transporte China, Comisión China, Impuestos (compartido) | Ninguno |
 
-| Acción de guardado | `saveQuote` | `saveChinaQuote` |
+| Acción de guardado | `saveQuote` | `saveChinaQuote` | `saveOfficeQuote` |
 
-| Tarjeta exportable | `QuoteExportCard` | `ChinaQuoteExportCard` |
+| Tarjeta exportable | `QuoteExportCard` | `ChinaQuoteExportCard` | `OfficeQuoteExportCard` |
+
+| Snapshot de constantes | `constants_snapshot` | `china_snapshot` | Ninguno (columnas planas) |
 
 ---
 
@@ -1566,7 +1576,7 @@ Cada tipo de nodo (`PhotoCanvasNode`, `TextCanvasNode`, `ShapeCanvasNode`,
 
 `QuoteCardCanvasNode`, `LogoCanvasNode`) es un componente Konva propio;
 
-`QuoteCardCanvasNode` resuelve USA vs. China en runtime por `import_source`,
+`QuoteCardCanvasNode` resuelve el origen en runtime por `import_source`,
 
 nunca se guarda en el documento qué tarjeta usar. Las fotos remotas pasan
 
@@ -1604,9 +1614,11 @@ libre (mover/escribir/recomponer cualquier elemento). No comparten estado —
 
 solo el modal enlaza al editor. Dentro del editor, la única variante de
 
-datos es **USA vs. China** en `QuoteCardCanvasNode`/`resolveExportTemplate`
+datos es el **origen** (`usa`/`china`/`office`) en
 
-(mismo criterio que en `cotizaciones`).
+`QuoteCardCanvasNode`/`resolveExportTemplate` (mismo criterio que en
+
+`cotizaciones`).
 
 ---
 
