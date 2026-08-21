@@ -1,14 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
-import { Ban, Loader2, Plus, ReceiptText } from 'lucide-react'
+import { Ban, Eye, Loader2, Plus, ReceiptText } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
+import { InvoicePreviewModal } from '@/features/cotizaciones/components/invoice-preview-modal'
 import { fmtBob, fmtUsd } from '@/lib/utils'
-import {
-  fetchQuoteInvoices,
-  type QuoteInvoiceRow,
-} from '@/features/cotizaciones/queries/quote-invoices.client'
+import type { QuoteInvoiceRow } from '@/features/cotizaciones/queries/quote-invoices.client'
 import {
   issueInvoice,
   voidInvoice,
@@ -27,58 +25,32 @@ import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
  */
 export function ComprobantesTab({
   quote,
+  invoices,
+  onChanged,
   resolvedExchangeMode,
   canIssue,
   canVoid,
 }: {
   quote: QuoteDetail
+  /** Los trae el body: la línea de Adjuntos usa la misma lista. */
+  invoices: QuoteInvoiceRow[]
+  /** Pide al body que recargue tras emitir o anular. */
+  onChanged: () => void
   resolvedExchangeMode: ExchangeMode
   /** Autor de la cotización o admin/owner. */
   canIssue: boolean
   /** Sólo admin/owner. */
   canVoid: boolean
 }) {
-  const [rows, setRows] = useState<QuoteInvoiceRow[] | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [voiding, setVoiding] = useState<QuoteInvoiceRow | null>(null)
-
-  const reload = useCallback(() => {
-    fetchQuoteInvoices(quote.id)
-      .then(setRows)
-      .catch(() => setRows([]))
-  }, [quote.id])
-
-  useEffect(() => {
-    let alive = true
-    fetchQuoteInvoices(quote.id)
-      .then((r) => {
-        if (alive) {
-          setRows(r)
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setRows([])
-        }
-      })
-    return () => {
-      alive = false
-    }
-  }, [quote.id])
+  const [previewing, setPreviewing] = useState<QuoteInvoiceRow | null>(null)
 
   // Un solo comprobante vigente por cotización. Es un gate de INTERFAZ: el
   // esquema no tiene UNIQUE sobre `quote_id`, así que emitir otro sigue siendo
   // posible por la BD. Para reemplazarlo hay que anular el anterior, que es
   // justo para lo que existe la anulación.
-  const vigente = rows?.find((r) => r.voided_at == null) ?? null
-
-  if (rows === null) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-10 text-sm text-(--color-ink-soft)">
-        <Loader2 size={14} className="animate-spin" /> Cargando comprobantes…
-      </div>
-    )
-  }
+  const vigente = invoices.find((r) => r.voided_at == null) ?? null
 
   return (
     <div className="space-y-4">
@@ -111,13 +83,13 @@ export function ComprobantesTab({
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {invoices.length === 0 ? (
         <p className="rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3 py-8 text-center text-sm text-(--color-ink-soft)">
           Todavía no se emitió ningún comprobante para esta venta.
         </p>
       ) : (
         <ul className="space-y-2">
-          {rows.map((inv) => {
+          {invoices.map((inv) => {
             const anulado = inv.voided_at != null
             return (
               <li
@@ -155,15 +127,27 @@ export function ComprobantesTab({
                     </p>
                   </div>
 
-                  {canVoid && !anulado && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {/* También los anulados: la anulación invalida el
+                        documento, no lo borra. El PDF sale con el sello. */}
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm gap-1"
-                      onClick={() => setVoiding(inv)}
+                      onClick={() => setPreviewing(inv)}
                     >
-                      <Ban size={14} /> Anular
+                      <Eye size={14} /> Ver
                     </button>
-                  )}
+
+                    {canVoid && !anulado && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm gap-1"
+                        onClick={() => setVoiding(inv)}
+                      >
+                        <Ban size={14} /> Anular
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {anulado && (
@@ -188,8 +172,16 @@ export function ComprobantesTab({
           onClose={() => setIssuing(false)}
           onDone={() => {
             setIssuing(false)
-            reload()
+            onChanged()
           }}
+        />
+      )}
+
+      {previewing && (
+        <InvoicePreviewModal
+          invoice={previewing}
+          quote={quote}
+          onClose={() => setPreviewing(null)}
         />
       )}
 
@@ -199,7 +191,7 @@ export function ComprobantesTab({
           onClose={() => setVoiding(null)}
           onDone={() => {
             setVoiding(null)
-            reload()
+            onChanged()
           }}
         />
       )}

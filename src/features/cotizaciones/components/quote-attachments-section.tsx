@@ -1,8 +1,16 @@
 'use client'
 
-import { Loader2, Paperclip, Trash2, Upload } from 'lucide-react'
+import {
+  ChevronRight,
+  Loader2,
+  Paperclip,
+  ReceiptText,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import { useQuoteAttachments } from '@/features/cotizaciones/hooks/use-quote-attachments'
+import type { QuoteInvoiceRow } from '@/features/cotizaciones/queries/quote-invoices.client'
 
 const KIND_LABEL: Record<string, string> = { invoice: 'Factura', other: 'Otro' }
 
@@ -12,6 +20,8 @@ export function QuoteAttachmentsSection({
   canManage,
   onChanged,
   invoiceUrl,
+  invoices,
+  onOpenInvoices,
 }: {
   quoteId: string
   attachments: QuoteAppraisalAttachment[]
@@ -24,6 +34,13 @@ export function QuoteAttachmentsSection({
    * solo lugar; no se borra desde aquí porque no vive en `quote_attachments`.
    */
   invoiceUrl?: string | null | undefined
+  /**
+   * Comprobantes de venta EMITIDOS por el negocio. No son archivos: el PDF se
+   * genera al descargarlo, así que acá sólo se nombran y se manda al usuario a
+   * su propia tab, donde vive la vista previa y la anulación.
+   */
+  invoices?: QuoteInvoiceRow[] | undefined
+  onOpenInvoices?: (() => void) | undefined
 }) {
   const {
     fileRef,
@@ -40,6 +57,28 @@ export function QuoteAttachmentsSection({
     <div className="card p-5">
       {dialog}
       <h3 className="mb-3 font-semibold">Adjuntos</h3>
+
+      {(invoices?.length ?? 0) > 0 && onOpenInvoices && (
+        <ul className="mb-3 space-y-1.5 border-b border-(--color-line) pb-3 text-sm">
+          {invoices?.map((inv) => (
+            <li key={inv.id}>
+              <button
+                type="button"
+                onClick={onOpenInvoices}
+                className="flex w-full items-center gap-1.5 text-left text-(--color-copper) hover:underline"
+              >
+                <ReceiptText size={12} className="shrink-0" />
+                <span
+                  className={`truncate ${inv.voided_at ? 'line-through opacity-70' : ''}`}
+                >
+                  Comprobante {inv.series}-{inv.number}
+                </span>
+                <ChevronRight size={12} className="ml-auto shrink-0" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {attachments.length === 0 && !invoiceUrl ? (
         <p className="text-sm text-(--color-ink-faint)">Sin adjuntos.</p>

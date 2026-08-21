@@ -13,6 +13,7 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
+import { useUrlState } from '@/hooks/use-url-state'
 import { useLive } from '@/features/live/components/live-provider'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
@@ -21,6 +22,10 @@ import {
   buildAppraisalData,
   buildChinaAppraisalData,
 } from '@/features/cotizaciones/lib/quote-appraisal'
+import {
+  fetchQuoteInvoices,
+  type QuoteInvoiceRow,
+} from '@/features/cotizaciones/queries/quote-invoices.client'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
 import {
   deleteQuote,
@@ -98,9 +103,15 @@ export function QuoteQuickDrawerBody({
   historyParam,
 }: QuoteQuickDrawerBodyProps) {
   const live = useLive()
+  // Escribe el mismo param que gobierna `DetailTabs`, para poder saltar de
+  // Adjuntos a Comprobantes. `DetailTabs` no expone `onChange`: comparte estado
+  // por la clave de nuqs.
+  const [, setActiveTab] = useUrlState(tabParam ?? null)
   const [shareOpen, setShareOpen] = useState(false)
   const [attachments, setAttachments] = useState<QuoteAppraisalAttachment[]>([])
   const [attachmentsLoaded, setAttachmentsLoaded] = useState(false)
+  const [invoices, setInvoices] = useState<QuoteInvoiceRow[]>([])
+  const [invoicesNonce, setInvoicesNonce] = useState(0)
   const [attachmentsNonce, setAttachmentsNonce] = useState(0)
 
   const {
@@ -130,6 +141,27 @@ export function QuoteQuickDrawerBody({
     onDelete: deleteQuote,
     onToggleFavorite: toggleQuoteFavorite,
   })
+
+  // Un solo fetch de comprobantes para las DOS superficies que los usan (la tab
+  // Comprobantes y la línea de Adjuntos). Si cada una pidiera lo suyo, abrir el
+  // drawer haría la misma consulta dos veces y podrían desincronizarse tras
+  // emitir o anular.
+  useEffect(() => {
+    let canceled = false
+    if (quote.kind !== 'final') {
+      return
+    }
+    fetchQuoteInvoices(quote.id)
+      .then((rows) => {
+        if (!canceled) {
+          setInvoices(rows)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      canceled = true
+    }
+  }, [quote.id, quote.kind, invoicesNonce])
 
   useEffect(() => {
     let canceled = false
@@ -279,6 +311,10 @@ export function QuoteQuickDrawerBody({
           canManage={isAdminOrOwner || currentUserId === quote.created_by}
           onChanged={reloadAttachments}
           invoiceUrl={quote.invoice_url}
+          invoices={invoices}
+          {...(tabParam
+            ? { onOpenInvoices: () => setActiveTab('comprobantes') }
+            : {})}
         />
       ),
     },
@@ -295,6 +331,8 @@ export function QuoteQuickDrawerBody({
             content: (
               <ComprobantesTab
                 quote={quote}
+                invoices={invoices}
+                onChanged={() => setInvoicesNonce((n) => n + 1)}
                 resolvedExchangeMode={resolvedExchangeMode}
                 canIssue={canDelete}
                 canVoid={isAdminOrOwner}
