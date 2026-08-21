@@ -2592,6 +2592,7 @@ export type Database = {
           crane: number
           created_at: string
           created_by: string
+          discount_usd: number | null
           documentation: number
           exchange_mode: string | null
           favorites_count: number
@@ -2651,6 +2652,7 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by: string
+          discount_usd?: number | null
           documentation?: number
           exchange_mode?: string | null
           favorites_count?: number
@@ -2710,6 +2712,7 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by?: string
+          discount_usd?: number | null
           documentation?: number
           exchange_mode?: string | null
           favorites_count?: number

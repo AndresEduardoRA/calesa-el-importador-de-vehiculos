@@ -88,6 +88,7 @@ export type QuoteWithLinks = Omit<
     | 'transport'
     | 'commission'
     | 'documentation'
+    | 'discount_usd'
     | 'hybrid_export_cost'
     | 'special_usa_account_enabled'
     | 'special_usa_account'

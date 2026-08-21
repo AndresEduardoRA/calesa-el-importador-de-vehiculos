@@ -6,8 +6,11 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { QuoteModeDefaultModal } from '@/features/cotizaciones/components/quote-mode-default-modal'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type { ImportSource } from '@/types/database'
 
-export type ImportSource = 'usa' | 'china'
+// Reexportado desde acá porque es de donde lo importan ~20 archivos de la
+// feature; la unión vive en `@/types/database` junto a `QuoteKind`.
+export type { ImportSource }
 
 const SOURCE_OPTIONS = [
   {

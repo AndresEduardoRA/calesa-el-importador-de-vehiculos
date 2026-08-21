@@ -1,4 +1,4 @@
-import type { QuoteKind } from '@/types/database'
+import type { ImportSource, QuoteKind } from '@/types/database'
 
 /** Los tres vínculos posibles a un vehículo concreto. */
 export interface QuoteVehicleLinks {
@@ -24,7 +24,7 @@ export interface QuoteVehicleLinks {
  */
 export function assertFinalVehicleLink(
   kind: QuoteKind | string | null | undefined,
-  importSource: 'usa' | 'china' | string,
+  importSource: ImportSource | string,
   links: QuoteVehicleLinks,
 ): string | null {
   if (kind !== 'final') {

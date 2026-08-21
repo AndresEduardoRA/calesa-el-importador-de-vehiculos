@@ -1,4 +1,5 @@
 import type { ArtFormat } from '../types'
+import type { ImportSource } from '@/types/database'
 
 /**
  * La cotización tal como la ve el editor: forma neutra, ya resuelta por quien la
@@ -19,7 +20,7 @@ export interface EditorQuote {
   yardTz: string | null
   /** Total en la moneda que corresponda al `exchange_mode` de la cotización. */
   totalUsd: number | null
-  importSource: 'usa' | 'china'
+  importSource: ImportSource
 }
 
 // ── Documento del lienzo ─────────────────────────────────────────────────────
