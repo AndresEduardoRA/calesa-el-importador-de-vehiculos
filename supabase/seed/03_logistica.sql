@@ -129,6 +129,17 @@ BEGIN
     ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000006', true, 'DUI para la nacionalización.', v_creator)
   ON CONFLICT (state_id, document_type_id) DO NOTHING;
 
+  -- 3.d Requisitos documentales esperados, NO bloqueantes (F3 del rediseño,
+  -- docs/logistica-redesign.md 2.4.4). Espejo de la migración
+  -- 20260822130000_logistics_expected_requirements.sql — mismas 4 filas.
+  -- No modifica ni reordena las 6 filas de 3.c.
+  INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by) VALUES
+    ('b0000000-0000-0000-0000-000000000003', 'e1000000-0000-0000-0000-000000000008', false, 'Factura de compra (subasta): sustento del costo de adquisición, esperada desde que se gana la subasta.', v_creator),
+    ('b0000000-0000-0000-0000-000000000018', 'e1000000-0000-0000-0000-000000000009', false, 'Póliza de seguro de transporte: cubre el tramo marítimo, esperada desde que se embarca.', v_creator),
+    ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000010', false, 'Comprobante de pago de tributos aduaneros: respalda el gasto de nacionalización.', v_creator),
+    ('b0000000-0000-0000-0000-000000000024', 'e1000000-0000-0000-0000-000000000007', false, 'RUAT: empadronamiento y placa, en trámite en esta fase.', v_creator)
+  ON CONFLICT (state_id, document_type_id) DO NOTHING;
+
   -- 4. Jubilar los 3 estados que el ciclo granular reemplaza. No se borran:
   -- vehicle_state_history los referencia y auction_auto_state_id es RESTRICT.
   -- Siguen siendo legibles y válidos como estado ACTUAL de vehículos históricos;
