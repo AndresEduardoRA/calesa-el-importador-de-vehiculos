@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
 import type { Vehicle } from '@/types/database'
@@ -9,12 +9,12 @@ import { updateVehicle } from '@/features/vehiculos/actions/actions'
 
 /**
  * Reutiliza el mismo `VehicleForm`/`updateVehicle` de la edición de página
- * completa, solo que dentro de un Modal. `updateVehicle` hace
- * `redirect(/vehiculos/{id})`; cuando este modal se abre desde la propia
- * página de detalle esa redirección apunta a la URL actual y React no
- * resetea el estado de los client components ya montados, por lo que el
- * modal no se cerraría solo — el efecto de abajo lo cierra al detectar que
- * `vehicle.updated_at` cambió mientras estaba abierto.
+ * completa, solo que dentro de un Modal.
+ *
+ * `updateVehicle` no navega: revalida y devuelve el resultado. Por eso el
+ * modal cierra por su cuenta al guardar y se queda donde está — el detalle
+ * conserva su tab, el drawer del listado sigue abierto sobre sus filtros, y el
+ * cotizador no pierde el wizard a medio llenar.
  */
 export function EditVehicleModal({
   open,
@@ -25,15 +25,7 @@ export function EditVehicleModal({
   onClose: () => void
   vehicle: Vehicle
 }) {
-  const prevUpdatedAt = useRef(vehicle.updated_at)
-
-  useEffect(() => {
-    if (open && vehicle.updated_at !== prevUpdatedAt.current) {
-      toast.success('Vehículo actualizado')
-      onClose()
-    }
-    prevUpdatedAt.current = vehicle.updated_at
-  }, [open, vehicle.updated_at, onClose])
+  const router = useRouter()
 
   return (
     <Modal
@@ -45,6 +37,12 @@ export function EditVehicleModal({
       <VehicleForm
         action={updateVehicle.bind(null, vehicle.id)}
         defaults={vehicle}
+        onSuccess={() => {
+          toast.success('Vehículo actualizado')
+          onClose()
+          router.refresh()
+        }}
+        onCancel={onClose}
       />
     </Modal>
   )

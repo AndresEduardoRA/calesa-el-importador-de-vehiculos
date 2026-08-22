@@ -16,6 +16,8 @@ import {
   buildOfficePrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
+import { withReturnTo } from '@/lib/return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 
@@ -75,6 +77,12 @@ export function QuoteQuickDrawerFooter({
         ? buildOfficePrefillParams(quote, resolvedExchangeMode)
         : buildUsaPrefillParams(quote, resolvedExchangeMode)
 
+  // Este footer se monta en cinco superficies (listado, ficha de lead, panel de
+  // acciones, tab Historial y detalle de vehículo). En vez de que cada una
+  // pase su destino, se anota la URL de la pantalla actual: al guardar, el
+  // cotizador vuelve exactamente aquí, con su drawer y sus filtros.
+  const returnTo = useCurrentReturnTo()
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -91,7 +99,7 @@ export function QuoteQuickDrawerFooter({
 
         {canEdit && (
           <Link
-            href={`/cotizaciones/${quote.id}/editar`}
+            href={withReturnTo(`/cotizaciones/${quote.id}/editar`, returnTo)}
             title="Editar cotización"
             className="btn btn-secondary gap-1"
           >
@@ -116,7 +124,10 @@ export function QuoteQuickDrawerFooter({
           // queda en la entrada anterior del historial: volver con Back reabre
           // la cotización donde estaba.
           <Link
-            href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
+            href={withReturnTo(
+              `/cotizaciones/nuevo?${prefillParams.toString()}`,
+              returnTo,
+            )}
             className="btn btn-secondary gap-1"
             title="Cotizar de nuevo"
           >

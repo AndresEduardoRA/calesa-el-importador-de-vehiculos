@@ -16,6 +16,7 @@ import {
   updateOfficeQuote,
 } from '@/features/cotizaciones/office/actions'
 import { buildOfficeExportData } from '@/features/cotizaciones/office/lib/build-quote-office-export-data'
+import { useReturnTo } from '@/hooks/use-return-to'
 import type { OfficeVehicleOption } from '@/features/catalogo/queries/office-vehicles.client'
 import type { AppSettings, QuoteKind } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -53,6 +54,7 @@ export function useOfficeQuote({
   const live = useLive()
 
   const router = useRouter()
+  const returnTo = useReturnTo()
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
@@ -224,7 +226,7 @@ export function useOfficeQuote({
     )
     // `saving` sigue activo hasta la navegación: un segundo click crearía una
     // cotización duplicada.
-    router.push(`/cotizaciones?quote=${quoteId}`)
+    router.push(returnTo ?? `/cotizaciones?quote=${quoteId}`)
   }
 
   return {

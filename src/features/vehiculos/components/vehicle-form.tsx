@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Save } from 'lucide-react'
 import type { Vehicle } from '@/types/database'
+import type { ActionResult } from '@/features/vehiculos/types'
 import { VehicleFormCards } from '@/features/vehiculos/components/vehicle-form/vehicle-form-cards'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
 
@@ -44,11 +44,15 @@ function toDefaults(v?: Partial<Vehicle>): VehicleFormDefaults {
 export function VehicleForm({
   action,
   defaults,
+  onSuccess,
+  onCancel,
 }: {
-  action: (fd: FormData) => Promise<void>
+  action: (fd: FormData) => Promise<ActionResult>
   defaults?: Partial<Vehicle>
+  /** La action ya no navega: quien monta el formulario decide qué sigue. */
+  onSuccess?: (() => void) | undefined
+  onCancel?: (() => void) | undefined
 }) {
-  const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,7 +60,14 @@ export function VehicleForm({
     setSaving(true)
     setError(null)
     try {
-      await action(fd)
+      const res = await action(fd)
+      if (res.error) {
+        setError(res.error)
+        setSaving(false)
+        return
+      }
+      onSuccess?.()
+      setSaving(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al guardar')
       setSaving(false)
@@ -76,13 +87,11 @@ export function VehicleForm({
       </div>
 
       <div className="mt-2 -mx-4 flex justify-end gap-2 border-t border-(--color-line) px-4 pt-3">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="btn btn-ghost"
-        >
-          Cancelar
-        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} className="btn btn-ghost">
+            Cancelar
+          </button>
+        )}
         <button type="submit" disabled={saving} className="btn btn-copper">
           {saving ? (
             <Loader2 size={16} className="animate-spin" />

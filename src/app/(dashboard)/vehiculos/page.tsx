@@ -1,5 +1,4 @@
-import Link from 'next/link'
-import { Car, Plus } from 'lucide-react'
+import { Car } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
@@ -60,12 +59,7 @@ export default async function VehiclesPage({
           <EmptyState
             icon={<Car size={32} />}
             title="No hay vehículos"
-            description="Ajusta los filtros o registra un nuevo vehículo."
-            action={
-              <Link href="/vehiculos/nuevo" className="btn btn-primary">
-                <Plus size={16} /> Registrar vehículo
-              </Link>
-            }
+            description="Ajusta los filtros; los vehículos se registran desde el cotizador."
           />
         ) : (
           <>

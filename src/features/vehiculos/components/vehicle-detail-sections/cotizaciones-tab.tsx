@@ -21,6 +21,7 @@ import {
   VEHICLE_QUOTES_PAGE_SIZE,
 } from '@/features/vehiculos/queries/vehicle-quotes.client'
 import { newQuoteHref } from '@/features/vehiculos/components/vehicle-list/lib/list-helpers'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
 
 const STATUS_CLASS: Record<string, string> = {
   active: 'badge',
@@ -100,10 +101,14 @@ export function CotizacionesTab({
     Math.ceil(result.total / VEHICLE_QUOTES_PAGE_SIZE),
   )
 
+  // Sirve tanto al detalle (`/vehiculos/{id}?vtab=`) como al drawer del
+  // listado (`/vehiculos?vehiculo=`): cada uno vuelve a su propia URL.
+  const returnTo = useCurrentReturnTo()
+
   const list = (
     <div className="space-y-3">
       <Link
-        href={newQuoteHref(vehicle)}
+        href={newQuoteHref(vehicle, returnTo)}
         {...(onClose ? { onClick: onClose } : {})}
         className="btn btn-primary btn-sm w-full justify-center gap-1"
       >

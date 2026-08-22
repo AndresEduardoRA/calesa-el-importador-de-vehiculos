@@ -64,12 +64,13 @@ features/<nombre>/
   feature.
 - **`src/lib/`** — infraestructura sin dominio: `supabase/` (clientes
   server/client/admin/session), `dates.ts`, `utils.ts`, `filter-params.ts`
-  (codificación de filtros en la URL, compartida servidor/cliente), `layout/`
-  (live, perspective, nav — con sus `*-actions.ts` `'use server'` y
+  (codificación de filtros en la URL, compartida servidor/cliente),
+  `return-to.ts` (ver [Volver al contexto](#volver-al-contexto-anterior-returnto)),
+  `layout/` (live, perspective, nav — con sus `*-actions.ts` `'use server'` y
   `*-shared.ts`), `images/` (`compress.ts` + `uploads.ts`, ver
   [Imágenes subidas](#imágenes-subidas-por-el-usuario)).
 - **`src/hooks/`** — hooks genéricos compartidos (`use-click-outside`,
-  `use-push-subscription`).
+  `use-push-subscription`, `use-url-state`, `use-return-to`).
 - **`src/types/`** — tipos de BD generados + alias (ver abajo).
 - **`src/app/`** — solo rutas (App Router). Las páginas son Server Components
   delgados que llaman a `queries/` y pasan datos a los componentes de la feature.
@@ -162,6 +163,29 @@ Red de seguridad para lo que se escapa: `supabase/functions/avatar-gc` (barrido
 con gracia de 24 h). `vehicle_documents` es borrado **suave** y a propósito no
 toca Storage (un objeto puede estar compartido por N filas): limpiar los suyos
 sigue siendo una tarea de mantenimiento pendiente.
+
+## Volver al contexto anterior (`returnTo`)
+
+El cotizador se abre desde media docena de sitios (ficha de un lead, drawer del
+listado, detalle de un vehículo, sidebar…). Para que al guardar el usuario
+vuelva **de donde salió** y no al listado genérico, el punto de entrada anota su
+propia URL en `?returnTo=` y quien guarda la respeta.
+
+- `@/lib/return-to` — `sanitizeReturnTo()` (solo rutas internas: filtra
+  `https://`, `//host` y `/\host`; es el único punto de lectura del param) y
+  `withReturnTo(href, returnTo)` para componer el enlace.
+- `@/hooks/use-return-to` — `useReturnTo()` lo lee en quien guarda;
+  `useCurrentReturnTo()` captura la URL de la pantalla actual en quien enlaza.
+  Como el tab, el drawer y los filtros ya viven en la query (nuqs), volver a esa
+  URL restaura la pantalla tal cual estaba.
+- Quien guarda usa siempre `returnTo ?? <destino de siempre>`: los puntos de
+  entrada sin contexto (sidebar, topbar, listado) no cambian de comportamiento.
+- **No se usa `router.back()`** para esto: los wizards hacen `router.replace()`
+  para reflejar origen y preventa/final, así que el historial no apunta a la
+  pantalla anterior sino a un estado intermedio del propio wizard.
+- Excepción viva: al crear una cotización USA con adjuntos que fallaron, el
+  destino de adjuntos **gana** sobre `returnTo` (hay que reintentar la subida
+  ahí).
 
 ## Errores comunes a evitar
 

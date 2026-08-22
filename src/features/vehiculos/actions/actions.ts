@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { boliviaToday } from '@/lib/dates'
 import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
+import type { ActionResult } from '@/features/vehiculos/types'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -47,7 +48,19 @@ function flags(formData: FormData, key: string): string[] {
 
 // ─── Vehicle CRUD ─────────────────────────────────────────────────────────────
 
-export async function updateVehicle(id: string, formData: FormData) {
+/**
+ * No redirige: devuelve el resultado y deja que el llamador decida.
+ *
+ * Antes hacía `redirect('/vehiculos/{id}')` acá dentro, y eso arrastraba a los
+ * tres sitios que montan el formulario — el detalle (que perdía `?vtab=` y
+ * `?vcot=`), el drawer del listado (que perdía filtros y página) y el
+ * cotizador USA (que expulsaba al asesor del wizard a medio cotizar). Es el
+ * mismo criterio ya documentado en `cotizaciones/china/actions.ts`.
+ */
+export async function updateVehicle(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -98,10 +111,13 @@ export async function updateVehicle(id: string, formData: FormData) {
     .eq('id', id)
 
   if (error) {
-    throw new Error(error.message)
+    return { error: error.message }
   }
   revalidatePath(`/vehiculos/${id}`)
-  redirect(`/vehiculos/${id}`)
+  // El listado también: ahora que nadie navega, la fila detrás del drawer
+  // tiene que reflejar el cambio.
+  revalidatePath('/vehiculos')
+  return { ok: true }
 }
 
 export async function updateVehicleImages(vehicleId: string, urls: string[]) {

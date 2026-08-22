@@ -9,6 +9,7 @@ import {
 } from '@/features/cotizaciones/usa/actions/quotes'
 import { uploadQuoteAttachment } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
+import { useReturnTo } from '@/hooks/use-return-to'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
 import { toQuoteInputs } from '../usa/utils'
 import type { ImportedPayload } from '../usa/components/quote/vehicle-section/vehicle-quick-find'
@@ -162,6 +163,7 @@ export function useQuoteSave(
   editQuoteId?: string | undefined,
 ) {
   const router = useRouter()
+  const returnTo = useReturnTo()
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -219,7 +221,7 @@ export function useQuoteSave(
         return
       }
       toast.success('Cotización actualizada.')
-      router.push(`/cotizaciones?quote=${editQuoteId}`)
+      router.push(returnTo ?? `/cotizaciones?quote=${editQuoteId}`)
       return
     }
 
@@ -254,16 +256,21 @@ export function useQuoteSave(
 
     // La cotización ya existe y es válida: nunca se revierte por un adjunto.
     // Se avisa y se aterriza en su pestaña de adjuntos para reintentar ahí.
+    //
+    // Este es el único caso donde el destino le gana a `returnTo`: devolver al
+    // usuario a la ficha del lead escondería los archivos que faltan por subir.
     if (failed > 0) {
       toast.error(
         `La cotización se creó, pero ${failed} de ${pendingAttachments.length} archivo(s) no se subieron. Adjúntalos desde el detalle.`,
       )
+      router.push(`/cotizaciones?quote=${quoteId}&qtab=adjuntos`)
+      return
     }
 
     // `saving` sigue activo hasta la navegación para no permitir un segundo
     // guardado (crearía una cotización duplicada).
-    router.push(`/cotizaciones?quote=${quoteId}&qtab=adjuntos`)
-  }, [state, quoteMeta, pendingAttachments, router, editQuoteId])
+    router.push(returnTo ?? `/cotizaciones?quote=${quoteId}&qtab=adjuntos`)
+  }, [state, quoteMeta, pendingAttachments, router, returnTo, editQuoteId])
 
   return { saving, saveError, handleSave }
 }

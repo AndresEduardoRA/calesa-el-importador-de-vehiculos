@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { FileText, Pencil, Plus } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { useUrlState } from '@/hooks/use-url-state'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
+import { withReturnTo } from '@/lib/return-to'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { QuoteQuickDrawer } from '@/features/cotizaciones/components/quote-quick-drawer'
 import {
@@ -44,6 +46,8 @@ export function QuoteHistoryCard({
   advisor: { name: string | null; phone: string | null }
 }) {
   const [selectedId, setSelectedId] = useUrlState('cot', { history: 'push' })
+  // Vuelve a esta ficha con el tab y la cotización abierta tal como estaban.
+  const returnTo = useCurrentReturnTo()
 
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
@@ -123,7 +127,10 @@ export function QuoteHistoryCard({
 
                 {canEdit && (
                   <Link
-                    href={`/cotizaciones/nuevo?${prefillParams.toString()}`}
+                    href={withReturnTo(
+                      `/cotizaciones/nuevo?${prefillParams.toString()}`,
+                      returnTo,
+                    )}
                     title="Editar (abre el cotizador con estos valores)"
                     className="btn btn-secondary btn-sm shrink-0"
                   >

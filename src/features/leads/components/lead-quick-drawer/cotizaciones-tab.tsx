@@ -6,6 +6,8 @@ import { Copy, Loader2, Plus } from 'lucide-react'
 import { ListSearch } from '@/components/ui/list-search'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
+import { withReturnTo } from '@/lib/return-to'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import {
   fetchLeadQuoteHistory,
   LEAD_QUOTE_HISTORY_PAGE_SIZE,
@@ -29,6 +31,8 @@ const STATUS_LABEL: Record<string, string> = {
 function newQuoteHref(
   lead: LeadSafe,
   vehicle?: { id: string; name: string; lot: string } | null,
+  /** URL del listado con este drawer abierto, para volver al guardar. */
+  returnTo?: string,
 ) {
   const params = new URLSearchParams({
     lead_id: lead.id,
@@ -39,7 +43,7 @@ function newQuoteHref(
     params.set('vehicle_name', vehicle.name)
     params.set('vehicle_lot', vehicle.lot)
   }
-  return `/cotizaciones/nuevo?${params.toString()}`
+  return withReturnTo(`/cotizaciones/nuevo?${params.toString()}`, returnTo)
 }
 
 export function CotizacionesTab({
@@ -52,6 +56,9 @@ export function CotizacionesTab({
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
+  // El drawer vive en la URL (`?lead=`, `?ltab=`), así que volver aquí lo
+  // reabre tal cual, con los filtros y la página del listado intactos.
+  const returnTo = useCurrentReturnTo()
   const [result, setResult] = useState<{
     items: LeadQuoteHistoryItem[]
     total: number
@@ -78,7 +85,7 @@ export function CotizacionesTab({
   return (
     <div className="space-y-3">
       <Link
-        href={newQuoteHref(lead)}
+        href={newQuoteHref(lead, null, returnTo)}
         onClick={onClose}
         className="btn btn-primary btn-sm w-full justify-center gap-1"
       >
@@ -148,7 +155,7 @@ export function CotizacionesTab({
                     </p>
                   </div>
                   <Link
-                    href={newQuoteHref(lead, vehicle)}
+                    href={newQuoteHref(lead, vehicle, returnTo)}
                     onClick={onClose}
                     className="btn btn-ghost btn-sm gap-1 text-xs"
                   >

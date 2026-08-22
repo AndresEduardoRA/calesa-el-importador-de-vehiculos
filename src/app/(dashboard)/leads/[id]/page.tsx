@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
+import { withReturnTo } from '@/lib/return-to'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
@@ -148,7 +149,12 @@ export default async function LeadDetailPage({
     lead_id: id,
     lead_name: lead.full_name,
   })
-  const newQuoteHref = `/cotizaciones/nuevo?${newQuoteParams.toString()}`
+  // Al terminar de cotizar, el asesor vuelve a esta ficha y a la tab desde la
+  // que salió, en vez de aterrizar en el listado global de cotizaciones.
+  const newQuoteHref = withReturnTo(
+    `/cotizaciones/nuevo?${newQuoteParams.toString()}`,
+    `/leads/${id}?tab=cotizaciones`,
+  )
   const buildUpdateFollowUpAction = (followUpId: string) =>
     updateFollowUp.bind(null, id, followUpId)
 

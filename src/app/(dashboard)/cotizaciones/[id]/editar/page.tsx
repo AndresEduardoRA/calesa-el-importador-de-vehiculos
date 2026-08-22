@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { requireProfile, requireRole } from '@/features/auth/lib/auth'
+import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
@@ -37,10 +38,16 @@ export const dynamic = 'force-dynamic'
  */
 export default async function EditarCotizacionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const { id } = await params
+  const sp = await searchParams
+  // De dónde vino el usuario (la ficha de un lead, el detalle de un vehículo).
+  // Sin contexto se cae al detalle de la cotización, como siempre.
+  const returnTo = sanitizeReturnTo(sp[RETURN_TO_PARAM])
 
   const profile = await requireProfile()
   const quote = await getQuoteForEdit(id)
@@ -76,10 +83,10 @@ export default async function EditarCotizacionPage({
         title={quote.title ?? quote.vehicle?.name ?? 'Editar cotización'}
         action={
           <Link
-            href={`/cotizaciones?quote=${quote.id}`}
+            href={returnTo ?? `/cotizaciones?quote=${quote.id}`}
             className="btn btn-secondary btn-sm"
           >
-            <ArrowLeft size={14} /> Volver al detalle
+            <ArrowLeft size={14} /> {returnTo ? 'Volver' : 'Volver al detalle'}
           </Link>
         }
       />

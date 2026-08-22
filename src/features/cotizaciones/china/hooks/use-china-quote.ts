@@ -13,6 +13,7 @@ import {
   updateChinaQuote,
 } from '@/features/cotizaciones/china/actions'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
+import { useReturnTo } from '@/hooks/use-return-to'
 import type { AppSettings } from '@/types/database'
 import type {
   CatalogVehicleCard,
@@ -51,6 +52,7 @@ export function useChinaQuote({
   const live = useLive()
 
   const router = useRouter()
+  const returnTo = useReturnTo()
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
@@ -281,7 +283,7 @@ export function useChinaQuote({
     )
     // `saving` sigue activo hasta la navegación: un segundo click crearía
     // una cotización duplicada.
-    router.push(`/cotizaciones?quote=${quoteId}`)
+    router.push(returnTo ?? `/cotizaciones?quote=${quoteId}`)
   }
 
   // ── Config avanzada modificada ──────────────────────────────────────────
