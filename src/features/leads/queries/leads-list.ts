@@ -13,6 +13,7 @@ import {
   getMyLeadTags,
 } from '@/features/leads/queries/lead-tags'
 import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
+import { getMyFavoriteLeadIds } from '@/features/leads/queries/lead-favorites'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 /** Tamaño de lote de la carga progresiva del listado. */
@@ -68,8 +69,12 @@ export async function getLeadsList({
 
   const supabase = await createClient()
 
-  const scopedIds =
-    advisorScopeId != null ? await getOwnedLeadIds(advisorScopeId) : null
+  // Ámbito del asesor y «solo favoritos» acotan los dos por id y son
+  // independientes entre sí: se piden en paralelo y se intersectan más abajo.
+  const [scopedIds, favoriteIds] = await Promise.all([
+    advisorScopeId != null ? getOwnedLeadIds(advisorScopeId) : null,
+    f.favoritesOnly ? getMyFavoriteLeadIds() : null,
+  ])
 
   let leads: LeadSafe[] | null = null
   let total = 0
@@ -97,9 +102,14 @@ export async function getLeadsList({
     // etiquetas y ANTES de calcular `total`: si se contara sobre `found`, la
     // paginación quedaría inflada y con lotes vacíos.
     const scoped = scopedIds != null ? new Set(scopedIds) : null
+    // Los favoritos entran en el mismo `.filter()` y no en `matchesLeadFilters`
+    // por el mismo motivo que el ámbito: viven en otra tabla y ya vienen
+    // resueltos a ids, así que el matcher sigue siendo puro y sin I/O.
+    const favorites = favoriteIds != null ? new Set(favoriteIds) : null
     const matched = found.filter(
       (lead) =>
         (scoped == null || scoped.has(lead.id)) &&
+        (favorites == null || favorites.has(lead.id)) &&
         matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
     )
     total = matched.length
@@ -108,18 +118,21 @@ export async function getLeadsList({
     // ── Filtro: leads con alguna de las etiquetas propias ───────
     const tagLeadIds = f.tags.length > 0 ? await getLeadIdsByTags(f.tags) : null
 
-    // ── Ámbito del asesor ∩ filtro por etiquetas ────────────────────
-    // Los dos acotan por id, así que se intersectan acá y viajan como un
+    // ── Ámbito del asesor ∩ etiquetas ∩ favoritos ───────────────────
+    // Los tres acotan por id, así que se intersectan acá y viajan como un
     // único `.in('id', …)`. El centinela se aplica una sola vez y DESPUÉS de
     // intersectar: aplicado antes, la intersección lo descartaría y el filtro
     // se caería entero.
-    let idFilter: string[] | null
-    if (scopedIds != null && tagLeadIds != null) {
-      const scoped = new Set(scopedIds)
-      idFilter = tagLeadIds.filter((id) => scoped.has(id))
-    } else {
-      idFilter = scopedIds ?? tagLeadIds
-    }
+    const idSources = [scopedIds, tagLeadIds, favoriteIds].filter(
+      (ids): ids is string[] => ids != null,
+    )
+    let idFilter: string[] | null =
+      idSources.length === 0
+        ? null
+        : idSources.reduce((acc, ids) => {
+            const set = new Set(ids)
+            return acc.filter((id) => set.has(id))
+          })
     if (idFilter != null && idFilter.length === 0) {
       // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
       idFilter = [NO_MATCH_LEAD_ID]

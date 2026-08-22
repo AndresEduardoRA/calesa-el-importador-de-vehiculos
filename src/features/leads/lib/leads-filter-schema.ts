@@ -27,6 +27,7 @@ import type { LeadFilterOptions } from '@/features/leads/queries/lead-filter-opt
 
 export const LEAD_FILTER_PARAMS = {
   search: 'q',
+  favorite: 'favoritos',
   type: 'tipo',
   origin: 'origen',
   tag: 'etiqueta',
@@ -65,37 +66,65 @@ export const LEAD_SORT: FilterSortConfig = {
 const toOptions = (values: string[]) =>
   values.map((v) => ({ value: v, label: v }))
 
+/**
+ * Construye el panel de filtros de `/leads`.
+ *
+ * `includeFavorites` existe porque este esquema lo comparten las dos vistas de
+ * la ruta y sólo el listado resuelve el filtro de favoritos: mostrarlo en el
+ * tablero de oportunidades sería un control que no hace nada. Mismo criterio
+ * con el que `page.tsx` ya condiciona `LEAD_SORT`.
+ */
 export function buildLeadFilterGroups(
   options: LeadFilterOptions,
+  { includeFavorites = false }: { includeFavorites?: boolean } = {},
 ): FilterGroupDef[] {
   const P = LEAD_FILTER_PARAMS
 
-  const groups: FilterGroupDef[] = [
-    {
-      id: 'clasificacion',
-      label: 'Clasificación',
+  const groups: FilterGroupDef[] = []
+
+  if (includeFavorites) {
+    // Un `single` de una sola opción ya es un toggle: `SingleField` limpia el
+    // param al volver a pulsar la opción activa. No hace falta un `kind` nuevo
+    // y `buildActiveChips` lo pinta como chip sin tocar nada.
+    groups.push({
+      id: 'vista',
+      label: 'Vista',
       defaultOpen: true,
       fields: [
         {
-          kind: 'multi',
-          label: 'Tipo',
-          param: P.type,
-          options: LEAD_TYPE_OPTIONS,
-        },
-        {
-          kind: 'multi',
-          label: 'Origen',
-          param: P.origin,
-          options: LEAD_ORIGIN_OPTIONS.map((o) => ({
-            value: o.value,
-            label: o.label,
-            color: o.color,
-          })),
-          collapseAfter: 6,
+          kind: 'single',
+          label: 'Ver',
+          param: P.favorite,
+          options: [{ value: '1', label: 'Solo favoritos' }],
         },
       ],
-    },
-  ]
+    })
+  }
+
+  groups.push({
+    id: 'clasificacion',
+    label: 'Clasificación',
+    defaultOpen: true,
+    fields: [
+      {
+        kind: 'multi',
+        label: 'Tipo',
+        param: P.type,
+        options: LEAD_TYPE_OPTIONS,
+      },
+      {
+        kind: 'multi',
+        label: 'Origen',
+        param: P.origin,
+        options: LEAD_ORIGIN_OPTIONS.map((o) => ({
+          value: o.value,
+          label: o.label,
+          color: o.color,
+        })),
+        collapseAfter: 6,
+      },
+    ],
+  })
 
   if (options.tags.length > 0) {
     groups.push({
@@ -209,6 +238,8 @@ export function buildLeadFilterGroups(
 
 /** Filtros de leads ya normalizados desde la URL. */
 export interface LeadFilters {
+  /** «Solo mis favoritos». Se resuelve a lista de ids, no a un predicado. */
+  favoritesOnly: boolean
   types: LeadType[]
   origins: LeadOrigin[]
   tags: string[]
@@ -230,6 +261,7 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
     values.filter((v): v is T => (allowed as readonly string[]).includes(v))
 
   return {
+    favoritesOnly: sp[P.favorite] === '1',
     types: keep(parseList(sp[P.type]), Constants.public.Enums.lead_type),
     origins: keep(parseList(sp[P.origin]), Constants.public.Enums.lead_origin),
     tags: parseList(sp[P.tag]),
@@ -281,8 +313,9 @@ export type LeadPredicate =
  * le pasa `referencedTable` al `or`).
  *
  * No cubre `tags` —vive en `lead_tag_assignments` y necesita I/O, ver
- * `getLeadIdsByTags`— ni la búsqueda libre `q`, que tiene semántica distinta en
- * cada vista.
+ * `getLeadIdsByTags`—, ni `favoritesOnly` —ídem, en `lead_favorites`, ver
+ * `getMyFavoriteLeadIds`—, ni la búsqueda libre `q`, que tiene semántica
+ * distinta en cada vista.
  */
 export function buildLeadPredicates(f: LeadFilters): LeadPredicate[] {
   const out: LeadPredicate[] = []
@@ -431,6 +464,7 @@ function withinRange(
 /** `true` si algún filtro del panel está activo (no cuenta búsqueda ni orden). */
 export function hasActiveLeadFilters(f: LeadFilters): boolean {
   return (
+    f.favoritesOnly ||
     f.types.length > 0 ||
     f.origins.length > 0 ||
     f.tags.length > 0 ||

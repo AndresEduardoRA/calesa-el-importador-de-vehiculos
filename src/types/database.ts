@@ -62,6 +62,7 @@ export type VehicleState = Tables<'vehicle_states'>
 export type VehicleStateTransition = Tables<'vehicle_state_transitions'>
 export type VehicleStateHistory = Tables<'vehicle_state_history'>
 export type Lead = Tables<'leads'>
+export type LeadFavorite = Tables<'lead_favorites'>
 export type LeadAdvisor = Tables<'lead_advisors'>
 export type LeadPhone = Tables<'lead_phones'>
 export type LeadTag = Tables<'lead_tags'>

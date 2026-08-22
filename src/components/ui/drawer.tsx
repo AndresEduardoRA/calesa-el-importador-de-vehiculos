@@ -19,6 +19,7 @@ export function Drawer({
   open,
   onClose,
   title,
+  headerExtra,
   children,
   footer,
   side = 'right',
@@ -27,6 +28,8 @@ export function Drawer({
   open: boolean
   onClose: () => void
   title: string
+  /** Acciones a la derecha del título, antes del botón de cerrar. */
+  headerExtra?: React.ReactNode | undefined
   children: React.ReactNode
   footer?: React.ReactNode
   side?: DrawerSide
@@ -120,14 +123,17 @@ export function Drawer({
       >
         <div className="flex shrink-0 items-center justify-between border-b border-(--color-line) p-4">
           <h2 className="truncate font-semibold">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn btn-ghost btn-sm"
-            aria-label="Cerrar"
-          >
-            <X size={14} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {headerExtra}
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn btn-ghost btn-sm"
+              aria-label="Cerrar"
+            >
+              <X size={14} />
+            </button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         {footer && (

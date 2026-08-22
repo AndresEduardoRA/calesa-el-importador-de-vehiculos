@@ -85,7 +85,9 @@ export default async function LeadsPage({
       <FilterShell
         storageKey="leads"
         searchPlaceholder="Buscar por nombre, ciudad o número…"
-        groups={buildLeadFilterGroups(filterOptions)}
+        groups={buildLeadFilterGroups(filterOptions, {
+          includeFavorites: vista === 'lista',
+        })}
         {...(vista === 'lista' ? { sort: LEAD_SORT } : {})}
         toolbarExtra={<LeadsViewTabs vista={vista} />}
       >

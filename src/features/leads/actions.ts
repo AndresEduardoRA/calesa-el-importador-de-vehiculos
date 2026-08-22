@@ -549,6 +549,38 @@ export async function searchLeads(
   return { leads, hasMore: leads.length === LEAD_PAGE }
 }
 
+// ── Favoritos ───────────────────────────────────────────────────────────────
+
+/**
+ * Marca/desmarca el lead como favorito del usuario actual.
+ *
+ * El RPC hace el toggle en un solo viaje y devuelve el estado resultante, así
+ * que el cliente no tiene que leer antes de escribir.
+ *
+ * **Solo se revalida el detalle, nunca `/leads`.** `LeadsListClient` resetea su
+ * acumulador en cuanto cambia la identidad de `initialLeads`, así que
+ * revalidar el listado tiraría todos los lotes cargados y la posición de
+ * scroll por un cambio que la card ni siquiera muestra. La estrella es
+ * optimista y se basta sola; por lo mismo, quien la use no debe llamar a
+ * `router.refresh()`.
+ */
+export async function toggleLeadFavorite(
+  leadId: string,
+): Promise<{ ok?: boolean; error?: string; favorited?: boolean }> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('toggle_lead_favorite', {
+    p_lead_id: leadId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    favorited: boolean
+  } | null
+  revalidatePath(`/leads/${leadId}`)
+  return { ok: true, favorited: row?.favorited ?? false }
+}
+
 // ── Lotes del listado de /leads (carga progresiva) ──────────────────────────
 
 /**

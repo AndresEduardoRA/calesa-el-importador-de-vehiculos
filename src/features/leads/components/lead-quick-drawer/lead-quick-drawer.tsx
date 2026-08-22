@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
+import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
 import type { LeadSafe, LeadTag } from '@/types/database'
 import { LeadQuickDrawerBody } from './lead-quick-drawer-body'
 
@@ -30,6 +31,12 @@ export function LeadQuickDrawer({
       open={lead !== null}
       onClose={onClose}
       title={lead?.full_name ?? 'Lead'}
+      headerExtra={
+        // `key` para que al saltar de un lead a otro sin cerrar el drawer el
+        // botón se remonte y vuelva a leer el estado, en vez de mostrar el del
+        // lead anterior mientras llega la respuesta.
+        lead ? <LeadFavoriteButton key={lead.id} leadId={lead.id} /> : undefined
+      }
       side="right"
       size="md"
       footer={

@@ -24,12 +24,15 @@ leads/
 │   ├── lead-phones.ts               #   getLeadPhones (server-only)
 │   ├── lead-phones.client.ts        #   fetchLeadPhones (mismo RPC vía cliente browser; fetch on-demand desde el drawer del listado)
 │   ├── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
+│   ├── lead-favorites.ts            #   getMyFavoriteLeadIds (filtro del listado), isLeadFavorite (detalle)
+│   ├── lead-favorites.client.ts     #   fetchLeadFavoriteStatus (la estrella del drawer se autoabastece)
 │   └── lead-scope.ts                #   getOwnedLeadIds: leads propios del asesor (RLS "leads: leer" SIN el bypass admin/owner)
 ├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado), lead-draft.ts, gender-label.ts (puros)
 ├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
     ├── edit-lead-button.tsx         # botón + Modal, edición (lead-form.tsx en modo edit)
+    ├── lead-favorite-button.tsx     # LeadFavoriteButton: estrella de favorito (privado por usuario); drawer y detalle
     ├── leads-view-tabs.tsx          # LeadsViewTabs: conmutador ?vista=lista|oportunidades (SegmentedControl)
     ├── leads-list-view.tsx          # LeadsListView: vista "lista" (sirve el primer lote), Server Component
     ├── leads-list.tsx               # LeadsListClient: grid de cards con carga progresiva + lead-quick-drawer/ (ver abajo)
@@ -144,6 +147,38 @@ borrador, cerrar el modal, `toast.success` y `router.push(/leads/{id})`.
 cerrar el modal + `toast.success` + `router.refresh()` (mismo patrón dual que el
 resto del proyecto). Los follow-ups y oportunidades del detalle se editan inline
 sin salir de la página.
+
+### Favoritos (privados, por usuario)
+
+Un favorito es del **usuario**, no del lead: vive en la tabla puente
+`lead_favorites (lead_id, user_id)` (migración `20260821150000`), y sus tres
+policies «propias» (`user_id = auth.uid()`) hacen que nadie más lo vea —
+tampoco un admin. Es a propósito, y es el motivo por el que **no** es una
+columna `leads.is_favorite`: los leads se comparten (`lead_advisors`), así que
+una columna sería un flag común a todos los que ven el lead. Calca
+`quote_favorites` de `cotizaciones`, sin el contador denormalizado (acá no se
+muestra ningún total).
+
+- **Toggle**: RPC `toggle_lead_favorite(p_lead_id)` → `{ favorited }`, envuelto
+  en la server action `toggleLeadFavorite`. Es `SECURITY DEFINER` y por eso
+  valida el acceso al lead replicando la policy `"leads: leer"`.
+- **UI**: `LeadFavoriteButton`, en la cabecera del `Drawer` (vía el prop
+  `headerExtra`, que se agregó al componente compartido para esto) y en la
+  cabecera fija de `[id]/page.tsx`. El detalle le precarga `initialFavorite`;
+  el drawer no se lo pasa y el botón lo resuelve solo con
+  `fetchLeadFavoriteStatus` — así el estado de favorito no tiene que viajar por
+  los lotes del listado ni por su acumulador, y funciona igual cuando el drawer
+  lo abre el tablero de oportunidades.
+- **No refresca la ruta.** `toggleLeadFavorite` revalida solo `/leads/{id}`, y
+  quien use el botón no debe llamar a `router.refresh()`: `LeadsListClient`
+  resetea su acumulador en cuanto cambia la identidad de `initialLeads`, así
+  que refrescar tiraría los lotes cargados y el scroll.
+- **Filtro «Solo favoritos»** (`?favoritos=1`): un `single` de una sola opción
+  en el grupo «Vista» del panel. Solo se muestra en `?vista=lista` — el tablero
+  de oportunidades no lo resuelve (ver `includeFavorites` en
+  `buildLeadFilterGroups`). Igual que las etiquetas, **no** es un predicado de
+  `buildLeadPredicates`: se resuelve a lista de ids y se intersecta con el
+  ámbito del asesor y las etiquetas en `getLeadsList`.
 
 ### Vista rápida en el listado (Drawer)
 
@@ -332,6 +367,12 @@ Reglas del flujo:
   panel + `parseLeadFilters` + `matchesLeadFilters` para la rama de búsqueda) y,
   si necesita catálogo dinámico, `queries/lead-filter-options.ts`. La query
   (`queries/leads-list.ts`) consume `parseLeadFilters`.
+  Si el filtro vive **fuera de `leads_safe`** (etiquetas, favoritos) no va en
+  `buildLeadPredicates`: se resuelve a lista de ids y se suma a la intersección
+  de `getLeadsList` — y, en la rama `?q=`, al `.filter()` en memoria **antes**
+  de calcular `total`, no a `matchesLeadFilters` (que se mantiene puro).
+  Si además solo aplica a una de las dos vistas, condicionar el grupo como
+  `includeFavorites`.
   `lib/leads-filters.ts` sigue siendo el del `FilterBar` compacto del dashboard
   y del drawer de lead — no se toca.
 - **Nueva sección del detalle**: nuevo archivo en `lead-detail-sections/`

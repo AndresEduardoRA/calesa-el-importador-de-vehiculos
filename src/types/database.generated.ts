@@ -1207,6 +1207,49 @@ export type Database = {
           },
         ]
       }
+      lead_favorites: {
+        Row: {
+          created_at: string
+          id: string
+          lead_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lead_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lead_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'lead_favorites_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_favorites_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_favorites_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       lead_phones: {
         Row: {
           created_at: string
@@ -5102,6 +5145,7 @@ export type Database = {
         Args: { p_advisor_id: string; p_lead_id: string }
         Returns: undefined
       }
+      toggle_lead_favorite: { Args: { p_lead_id: string }; Returns: Json }
       toggle_quote_favorite: { Args: { p_quote_id: string }; Returns: Json }
       transfer_lead_ownership: {
         Args: { p_lead_id: string; p_to_advisor_id: string }
