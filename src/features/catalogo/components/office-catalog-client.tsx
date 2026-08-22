@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Plus, Building2 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { deleteOfficeVehicle } from '@/features/catalogo/actions/office-actions'
 import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
 import type { OfficeVehicleCard as Card } from '@/features/catalogo/types'
@@ -33,6 +34,7 @@ export function OfficeCatalogClient({
   const { confirm, dialog } = useConfirm()
 
   const [detail, setDetail] = useState<Card | null>(null)
+  const visited = useVisitedSnapshot()
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<OfficeVehicle | null>(null)
   const [busy, setBusy] = useState(false)
@@ -121,7 +123,11 @@ export function OfficeCatalogClient({
               key={v.id}
               vehicle={v}
               canManage={canManage}
-              onOpen={() => setDetail(v)}
+              visitedAt={visited.at('catalog-office', v.id)}
+              onOpen={() => {
+                markVisited('catalog-office', v.id)
+                setDetail(v)
+              }}
               onEdit={() => void openEdit(v.id)}
               onDelete={() => void remove(v)}
             />

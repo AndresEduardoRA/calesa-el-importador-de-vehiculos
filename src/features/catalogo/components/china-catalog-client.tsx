@@ -13,6 +13,13 @@ import {
 import { CatalogDetailBody } from '@/features/cotizaciones/china/components/quote/catalog-detail-body'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
 import { Modal } from '@/components/ui/modal'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type { CatalogCategory } from '@/types/database'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
@@ -52,6 +59,7 @@ export function ChinaCatalogClient({
   const [refreshToken, setRefreshToken] = useState(0)
 
   const [detail, setDetail] = useState<CatalogVehicleCard | null>(null)
+  const visited = useVisitedSnapshot()
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<CatalogVehicleCard | null>(null)
 
@@ -173,58 +181,76 @@ export function ChinaCatalogClient({
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {rows.map((v) => (
-              <div
-                key={v.id}
-                className="group overflow-hidden rounded-lg border border-(--color-line) bg-(--color-surface) transition-shadow hover:shadow-md"
-              >
-                <button
-                  type="button"
-                  onClick={() => setDetail(v)}
-                  className="block w-full text-left"
+            {rows.map((v) => {
+              const visitedAt = visited.at('catalog-china', v.id)
+              return (
+                <div
+                  key={v.id}
+                  className={cn(
+                    'group overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
+                    visitedAt != null
+                      ? visitedCardClass(true)
+                      : 'border-(--color-line) bg-(--color-surface)',
+                  )}
                 >
-                  <div className="aspect-[4/3] w-full bg-(--color-surface-2)">
-                    {v.images[0]?.url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={v.images[0].url}
-                        alt={v.description}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-full w-full items-center justify-center text-(--color-ink-faint)">
-                        <ImageOff size={28} />
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1 p-3">
-                    <p className="truncate text-sm font-semibold">
-                      {v.description}
-                    </p>
-                    <p className="truncate text-xs text-(--color-ink-faint)">
-                      {[v.model, v.year].filter(Boolean).join(' · ') || '—'}
-                    </p>
-                    <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
-                      {fmtUsd(v.fob_usd)}
-                    </p>
-                  </div>
-                </button>
-                {canManage && (
-                  <div className="border-t border-(--color-line) px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(v)
-                        setEditorOpen(true)
-                      }}
-                      className="btn btn-ghost btn-sm"
-                    >
-                      Editar
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markVisited('catalog-china', v.id)
+                      setDetail(v)
+                    }}
+                    className="block w-full text-left"
+                  >
+                    <div className="aspect-[4/3] w-full bg-(--color-surface-2)">
+                      {v.images[0]?.url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={v.images[0].url}
+                          alt={v.description}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center text-(--color-ink-faint)">
+                          <ImageOff size={28} />
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1 p-3">
+                      <p
+                        className={cn(
+                          'flex min-w-0 items-center gap-1.5 text-sm font-semibold',
+                          visitedTitleClass(visitedAt != null),
+                        )}
+                      >
+                        {visitedAt != null && <VisitedDot />}
+                        <span className="truncate">{v.description}</span>
+                      </p>
+                      {visitedAt != null && <VisitedBadge at={visitedAt} />}
+                      <p className="truncate text-xs text-(--color-ink-faint)">
+                        {[v.model, v.year].filter(Boolean).join(' · ') || '—'}
+                      </p>
+                      <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
+                        {fmtUsd(v.fob_usd)}
+                      </p>
+                    </div>
+                  </button>
+                  {canManage && (
+                    <div className="border-t border-(--color-line) px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditing(v)
+                          setEditorOpen(true)
+                        }}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Editar
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
 
           <SimplePagination

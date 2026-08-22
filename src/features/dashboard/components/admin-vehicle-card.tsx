@@ -1,3 +1,5 @@
+'use client'
+
 import Link from 'next/link'
 import {
   AlertTriangle,
@@ -8,6 +10,13 @@ import {
   Ship,
 } from 'lucide-react'
 import { Card, StatePill } from '@/components/ui/ui'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import { useVisitedAt } from '@/lib/visited-store'
 import {
   boardHref,
   customsHref,
@@ -58,10 +67,17 @@ export function AdminVehicleCard({
 }) {
   const urgent = row.signals.some(isSignalUrgent)
 
+  // Solo lee: la card navega con <Link>, así que el marcado lo hace
+  // `MarkVisited` al llegar a la ficha del vehículo. Mismo `kind` que el
+  // inventario y que logística.
+  const visitedAt = useVisitedAt('vehicle', row.vehicleId)
+
   return (
     <Card
       className={`p-4 ${
-        urgent ? 'border-(--color-rust)/40 bg-(--color-rust-soft)' : ''
+        urgent
+          ? 'border-(--color-rust)/40 bg-(--color-rust-soft)'
+          : visitedCardClass(visitedAt != null)
       }`}
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -79,13 +95,15 @@ export function AdminVehicleCard({
             <Bell size={11} /> {notifCount}
           </span>
         )}
+        {visitedAt != null && <VisitedBadge at={visitedAt} />}
       </div>
 
       <Link
         href={vehicleHref(row.vehicleId)}
-        className="block truncate font-semibold hover:text-(--color-copper)"
+        className={`flex min-w-0 items-center gap-1.5 font-semibold hover:text-(--color-copper) ${visitedTitleClass(visitedAt != null)}`}
       >
-        {row.name}
+        {visitedAt != null && <VisitedDot />}
+        <span className="truncate">{row.name}</span>
       </Link>
 
       <ul className="mt-2 space-y-1">

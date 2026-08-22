@@ -95,6 +95,12 @@
   --color-rust: #f04438;
   --color-rust-soft: #fef3f2;
 
+  /* Historial de "visitado" en los listados. Púrpura al estilo de un enlace ya
+     visitado del navegador; el token propio existe porque
+     --color-theme-purple-500 no tiene override en .dark. */
+  --color-visited: #7a5af8;
+  --color-visited-soft: rgba(122, 90, 248, 0.07);
+
   /* Jerarquía de fondos (dashboard): canvas (body) < section < card */
   --color-paper-soft: #fafbfc;
   --color-section-bg: var(--color-paper-soft);
@@ -144,6 +150,8 @@
     --color-copper-soft: rgba(70, 95, 255, 0.2);
     --color-pine-soft: rgba(2, 122, 72, 0.15);
     --color-rust-soft: rgba(240, 68, 56, 0.15);
+    --color-visited: #a78bfa;
+    --color-visited-soft: rgba(167, 139, 250, 0.1);
 
     --color-section-bg: var(--color-paper-soft);
     --color-section-line: var(--color-line);

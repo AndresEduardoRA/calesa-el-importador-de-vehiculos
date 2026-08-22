@@ -5,6 +5,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { FileWarning, Loader2, Lock, UserRound } from 'lucide-react'
 import { usePrompt } from '@/components/ui/use-confirm'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
 import type { ActionResult, BoardVehicle } from '../types'
 import { LogisticsVehicleDrawer } from './vehicle-drawer'
@@ -95,6 +102,7 @@ export function OperationsBoard({
     null,
   )
   const [busy, setBusy] = useState<string | null>(null)
+  const visited = useVisitedSnapshot()
   const [error, setError] = useState<string | null>(null)
   const { promptText, dialog } = usePrompt()
 
@@ -267,12 +275,16 @@ export function OperationsBoard({
                     const isBusy = busy === vehicle.id
                     const isDragging = draggingVehicle?.id === vehicle.id
                     const stuck = vehicle.daysInState >= STUCK_THRESHOLD_DAYS
+                    const visitedAt = visited.at('vehicle', vehicle.id)
 
                     return (
                       <button
                         key={vehicle.id}
                         type="button"
-                        onClick={() => setSelectedVehicle(vehicle)}
+                        onClick={() => {
+                          markVisited('vehicle', vehicle.id)
+                          setSelectedVehicle(vehicle)
+                        }}
                         draggable={canDrag}
                         onDragStart={(e) => {
                           if (!canDrag) {
@@ -282,12 +294,19 @@ export function OperationsBoard({
                           setDraggingVehicle(vehicle)
                         }}
                         onDragEnd={() => setDraggingVehicle(null)}
-                        className={`block w-full rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 text-left transition-opacity hover:border-(--color-copper) ${
-                          isDragging ? 'opacity-40' : ''
-                        }`}
+                        className={`block w-full rounded-lg border p-2.5 text-left transition-opacity hover:border-(--color-copper) ${
+                          visitedAt != null
+                            ? visitedCardClass(true)
+                            : 'border-(--color-line) bg-(--color-surface)'
+                        } ${isDragging ? 'opacity-40' : ''}`}
                       >
                         <div className="flex min-w-0 items-center gap-1 text-sm font-medium">
-                          <span className="truncate">{vehicle.name}</span>
+                          {visitedAt != null && <VisitedDot />}
+                          <span
+                            className={`truncate ${visitedTitleClass(visitedAt != null)}`}
+                          >
+                            {vehicle.name}
+                          </span>
                           {isBusy && (
                             <Loader2
                               size={12}
@@ -298,6 +317,11 @@ export function OperationsBoard({
                         <p className="mt-0.5 font-mono text-xs text-(--color-ink-faint)">
                           Lote {vehicle.lot}
                         </p>
+                        {visitedAt != null && (
+                          <div className="mt-1">
+                            <VisitedBadge at={visitedAt} />
+                          </div>
+                        )}
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                           <span
                             className={

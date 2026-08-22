@@ -7,6 +7,7 @@ import type {
   ExpenseCategory,
   VehicleState,
 } from '@/types/database'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { ShipmentCard } from './shipment-card'
 import { ShipmentDrawer } from './shipment-drawer'
 
@@ -34,6 +35,7 @@ export function ShipmentsListClient({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialSelectedId ?? null,
   )
+  const visited = useVisitedSnapshot()
   // El drawer necesita el ítem "vivo" de `list` (no una copia congelada en el
   // momento del clic): tras editar el embarque, `router.refresh()` trae una
   // `list` nueva con nombres de naviera/puerto actualizados, y esto la
@@ -47,7 +49,11 @@ export function ShipmentsListClient({
           <ShipmentCard
             key={shipment.id}
             shipment={shipment}
-            onOpen={() => setSelectedId(shipment.id)}
+            visitedAt={visited.at('shipment', shipment.id)}
+            onOpen={() => {
+              markVisited('shipment', shipment.id)
+              setSelectedId(shipment.id)
+            }}
           />
         ))}
       </div>

@@ -14,6 +14,7 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { BackLink } from '@/components/ui/back-link'
+import { MarkVisited } from '@/components/ui/mark-visited'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { PaginationBar } from '@/components/ui/pagination'
 import { AccordionSection } from '@/components/ui/accordion-section'
@@ -268,6 +269,7 @@ export default async function LeadDetailPage({
   return (
     <div className="section space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
+        <MarkVisited kind="lead" id={id} />
         <BackLink href="/leads" label="Leads" />
         <NewLeadButton />
       </div>

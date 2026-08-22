@@ -1,5 +1,11 @@
 import { AlertTriangle, FileStack, UserRound } from 'lucide-react'
 import { boliviaToday, fmtDate } from '@/lib/dates'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
 import type { CustomsDeclarationListItem } from '../types'
 
 const AFORO_LABEL: Record<string, string> = {
@@ -84,32 +90,42 @@ export function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
 /** Card mínima de una declaración: DUI, canal de aforo, vehículos, despachante, plazo de pago. */
 export function CustomsCard({
   declaration,
+  visitedAt,
   onOpen,
 }: {
   declaration: CustomsDeclarationListItem
+  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
+  visitedAt: number | null
   onOpen: () => void
 }) {
+  const visited = visitedAt != null
+
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper)"
+      className={`card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper) ${visitedCardClass(visited)}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 font-semibold">
           <FileStack size={15} className="shrink-0 text-(--color-copper)" />
-          <span className="truncate">
+          {visited && <VisitedDot />}
+          <span className={`truncate ${visitedTitleClass(visited)}`}>
             {declaration.duiNumber ?? 'Sin número de DUI'}
           </span>
         </div>
-        {declaration.aforoChannel && (
-          <span
-            className="badge shrink-0"
-            style={AFORO_STYLE[declaration.aforoChannel]}
-          >
-            {AFORO_LABEL[declaration.aforoChannel] ?? declaration.aforoChannel}
-          </span>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {visitedAt != null && <VisitedBadge at={visitedAt} />}
+          {declaration.aforoChannel && (
+            <span
+              className="badge"
+              style={AFORO_STYLE[declaration.aforoChannel]}
+            >
+              {AFORO_LABEL[declaration.aforoChannel] ??
+                declaration.aforoChannel}
+            </span>
+          )}
+        </div>
       </div>
 
       {declaration.brokerName && (

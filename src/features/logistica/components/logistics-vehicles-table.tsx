@@ -3,6 +3,12 @@
 import { FileStack, FileWarning, Ship, UserRound } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { DataTable, type Column } from '@/components/ui/table'
+import {
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import { useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
 import type { LogisticsVehicleRow } from '../queries/logistics-vehicles-list'
 
@@ -36,6 +42,10 @@ export function LogisticsVehiclesTable({
 }) {
   const phaseById = new Map(phases.map((p) => [p.id, p]))
 
+  // Mismo `kind` que el inventario: un vehículo abierto en /vehiculos ya sale
+  // marcado acá. La tabla es densa, así que sin chip — solo punto, color y fila.
+  const visited = useVisitedSnapshot()
+
   const columns: Column<LogisticsVehicleRow>[] = [
     {
       key: 'lot',
@@ -47,7 +57,17 @@ export function LogisticsVehiclesTable({
     {
       key: 'name',
       header: 'Vehículo',
-      cell: (row) => row.name,
+      cell: (row) => {
+        const isVisited = visited.at('vehicle', row.id) != null
+        return (
+          <span
+            className={`flex min-w-0 items-center gap-1.5 ${visitedTitleClass(isVisited)}`}
+          >
+            {isVisited && <VisitedDot />}
+            <span className="truncate">{row.name}</span>
+          </span>
+        )
+      },
       truncate: true,
     },
     {
@@ -133,6 +153,9 @@ export function LogisticsVehiclesTable({
       rows={items}
       rowKey={(row) => row.id}
       onRowClick={onOpen}
+      rowClassName={(row) =>
+        visitedCardClass(visited.at('vehicle', row.id) != null)
+      }
     />
   )
 }

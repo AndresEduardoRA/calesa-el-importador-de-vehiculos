@@ -11,6 +11,13 @@ import type {
 } from '@/types/database'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
+import {
   fetchLeadFull,
   fetchLeadTags,
 } from '@/features/leads/queries/lead-detail.client'
@@ -61,6 +68,7 @@ export function OpportunitiesBoard({
   const [selectedLead, setSelectedLead] = useState<LeadSafe | null>(null)
   const [leadTags, setLeadTags] = useState<LeadTag[]>([])
   const [loadingLead, setLoadingLead] = useState<string | null>(null)
+  const visited = useVisitedSnapshot()
 
   const freeMovement = transitions.length === 0
 
@@ -95,6 +103,7 @@ export function OpportunitiesBoard({
   }
 
   async function openLead(leadId: string) {
+    markVisited('lead', leadId)
     setLoadingLead(leadId)
     setError(null)
     const [lead, tags] = await Promise.all([
@@ -216,6 +225,8 @@ export function OpportunitiesBoard({
                     const canDrag =
                       isAdmin || opp.advisor_id === currentProfileId
 
+                    const visitedAt = visited.at('lead', opp.leadId)
+
                     return (
                       <div
                         key={opp.id}
@@ -238,7 +249,7 @@ export function OpportunitiesBoard({
                             openLead(opp.leadId)
                           }
                         }}
-                        className={`cursor-pointer rounded-lg border border-(--color-line) bg-(--color-surface) p-2.5 text-left transition-opacity hover:border-(--color-copper) ${isDragging ? 'opacity-40' : ''}`}
+                        className={`cursor-pointer rounded-lg border p-2.5 text-left transition-opacity hover:border-(--color-copper) ${visitedAt != null ? visitedCardClass(true) : 'border-(--color-line) bg-(--color-surface)'} ${isDragging ? 'opacity-40' : ''}`}
                       >
                         {/* Lead: nombre + número */}
                         <div className="flex min-w-0 items-center gap-1 text-sm font-medium">
@@ -246,7 +257,12 @@ export function OpportunitiesBoard({
                             size={12}
                             className="shrink-0 text-(--color-ink-faint)"
                           />
-                          <span className="truncate">{opp.leadName}</span>
+                          {visitedAt != null && <VisitedDot />}
+                          <span
+                            className={`truncate ${visitedTitleClass(visitedAt != null)}`}
+                          >
+                            {opp.leadName}
+                          </span>
                           {opp.leadSeq != null && (
                             <span className="ml-auto shrink-0 font-mono text-xs text-(--color-ink-faint)">
                               #{opp.leadSeq}
@@ -259,6 +275,12 @@ export function OpportunitiesBoard({
                             />
                           )}
                         </div>
+
+                        {visitedAt != null && (
+                          <div className="mt-1">
+                            <VisitedBadge at={visitedAt} />
+                          </div>
+                        )}
 
                         {opp.leadPhone && (
                           <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-(--color-ink-soft)">

@@ -214,6 +214,8 @@ interface DataTableProps<T> {
   rowKey: (row: T) => string | number
   /** Se dispara al hacer click en una fila (la vuelve interactiva). */
   onRowClick?: (row: T) => void
+  /** Clases extra por fila, para pintar el estado de la fila entera. */
+  rowClassName?: (row: T) => string | undefined
   className?: string
 }
 
@@ -222,6 +224,7 @@ export function DataTable<T>({
   rows,
   rowKey,
   onRowClick,
+  rowClassName,
   className,
 }: DataTableProps<T>) {
   return (
@@ -242,7 +245,10 @@ export function DataTable<T>({
               key={rowKey(row)}
               interactive={!!onRowClick}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
-              className={onRowClick ? 'cursor-pointer' : undefined}
+              className={cx(
+                onRowClick && 'cursor-pointer',
+                rowClassName?.(row),
+              )}
             >
               {columns.map((col) => (
                 <TableCell

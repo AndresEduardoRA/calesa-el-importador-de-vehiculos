@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useUrlState } from '@/hooks/use-url-state'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type {
   ExchangeMode,
   QuoteWithLinks,
@@ -43,6 +44,7 @@ export function VehiclesListClient({
     index: number
   } | null>(null)
 
+  const visited = useVisitedSnapshot()
   const selected = selectedId
     ? (list.find((v) => v.id === selectedId) ?? null)
     : null
@@ -76,7 +78,11 @@ export function VehiclesListClient({
               res={res}
               firstQuote={firstQuote}
               exchangeMode={exchangeMode}
-              onOpenDetail={() => setSelectedId(v.id)}
+              visitedAt={visited.at('vehicle', v.id)}
+              onOpenDetail={() => {
+                markVisited('vehicle', v.id)
+                setSelectedId(v.id)
+              }}
             />
           )
         })}

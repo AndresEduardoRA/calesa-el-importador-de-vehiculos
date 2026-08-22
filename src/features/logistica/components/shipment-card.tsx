@@ -1,5 +1,11 @@
 import { Anchor, Ship } from 'lucide-react'
 import { fmtDate } from '@/lib/utils'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
 import type { ShipmentListItem } from '../types'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -35,27 +41,36 @@ const STATUS_STYLE: Record<string, React.CSSProperties> = {
 /** Card mínima de un embarque: referencia, ruta, cantidad de vehículos, ETA y estado. */
 export function ShipmentCard({
   shipment,
+  visitedAt,
   onOpen,
 }: {
   shipment: ShipmentListItem
+  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
+  visitedAt: number | null
   onOpen: () => void
 }) {
+  const visited = visitedAt != null
+
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper)"
+      className={`card flex flex-col gap-2 p-4 text-left transition-colors hover:border-(--color-copper) ${visitedCardClass(visited)}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 font-semibold">
           <Ship size={15} className="shrink-0 text-(--color-copper)" />
-          <span className="truncate">
+          {visited && <VisitedDot />}
+          <span className={`truncate ${visitedTitleClass(visited)}`}>
             {shipment.reference ?? 'Sin referencia'}
           </span>
         </div>
-        <span className="badge shrink-0" style={STATUS_STYLE[shipment.status]}>
-          {STATUS_LABEL[shipment.status] ?? shipment.status}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {visitedAt != null && <VisitedBadge at={visitedAt} />}
+          <span className="badge" style={STATUS_STYLE[shipment.status]}>
+            {STATUS_LABEL[shipment.status] ?? shipment.status}
+          </span>
+        </div>
       </div>
 
       {(shipment.originPortName || shipment.destinationPortName) && (

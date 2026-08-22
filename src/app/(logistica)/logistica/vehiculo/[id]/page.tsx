@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getPerspective } from '@/lib/layout/perspective'
 import { BackLink } from '@/components/ui/back-link'
+import { MarkVisited } from '@/components/ui/mark-visited'
 import { StateChanger } from '@/features/vehiculos/components/state-changer'
 import { VehicleLogisticsDetail } from '@/features/vehiculos/components/vehicle-detail'
 import { getVehicleLogisticsPageData } from '@/features/vehiculos/queries/vehicle-logistics-page'
@@ -83,6 +84,7 @@ export default async function VehicleLogisticsPage({
 
   return (
     <section className="section space-y-6">
+      <MarkVisited kind="vehicle" id={id} />
       <BackLink href="/logistica" label="Logística" />
 
       {/* Cabecera: identidad + avance de fase, el par que se mira junto */}

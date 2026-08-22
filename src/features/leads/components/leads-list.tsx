@@ -7,6 +7,13 @@ import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { relativeTime } from '@/lib/utils'
 import { TagPill } from '@/components/ui/tag-pill'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import { loadMoreLeads } from '@/features/leads/actions'
 import type { FilterSearchParams } from '@/lib/filter-params'
@@ -164,6 +171,7 @@ export function LeadsListClient({
   // Qué lead está abierto vive en la URL (`?lead=`): volver desde el menú o
   // recargar reabre el mismo detalle.
   const [selectedId, setSelectedId] = useUrlState('lead', { history: 'push' })
+  const visited = useVisitedSnapshot()
   const selected = selectedId
     ? (acc.leads.find((l) => l.id === selectedId) ?? null)
     : null
@@ -181,17 +189,28 @@ export function LeadsListClient({
         {acc.leads.map((lead) => {
           const openOpps = acc.oppCounts.get(lead.id) ?? 0
           const leadTags = acc.tagsByLead.get(lead.id) ?? []
+          const visitedAt = visited.at('lead', lead.id)
           return (
             <button
               key={lead.id}
               type="button"
-              onClick={() => setSelectedId(lead.id)}
+              onClick={() => {
+                markVisited('lead', lead.id)
+                setSelectedId(lead.id)
+              }}
               className="w-full text-left"
             >
-              <Card className="flex flex-col gap-3 p-4 transition-colors hover:border-(--color-copper) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+              <Card
+                className={`flex flex-col gap-3 p-4 transition-colors hover:border-(--color-copper) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 ${visitedCardClass(visitedAt != null)}`}
+              >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate font-semibold">{lead.full_name}</p>
+                    {visitedAt != null && <VisitedDot />}
+                    <p
+                      className={`truncate font-semibold ${visitedTitleClass(visitedAt != null)}`}
+                    >
+                      {lead.full_name}
+                    </p>
                     <LeadTypeBadge type={lead.type} />
                     <LeadOriginBadge origin={lead.origin} compact />
                     {leadTags.map((tag) => (
@@ -212,6 +231,7 @@ export function LeadsListClient({
                     <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                       {lead.id.slice(0, 8)}
                     </span>
+                    {visitedAt != null && <VisitedBadge at={visitedAt} />}
                   </div>
                   <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-(--color-ink-soft)">
                     {lead.phone_visible ? (

@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { useLive } from '@/features/live/components/live-provider'
 import { useUrlState } from '@/hooks/use-url-state'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import { QuoteCard } from './quote-card'
@@ -74,6 +75,8 @@ export function QuotesListClient({
     }
   }, [selectedId, selected, setSelectedId])
 
+  const visited = useVisitedSnapshot()
+
   return (
     <>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
@@ -93,7 +96,11 @@ export function QuotesListClient({
                 : undefined
             }
             soldElsewhere={soldInfoFor(qt)}
-            onOpen={() => setSelectedId(qt.id)}
+            visitedAt={visited.at('quote', qt.id)}
+            onOpen={() => {
+              markVisited('quote', qt.id)
+              setSelectedId(qt.id)
+            }}
           />
         ))}
       </div>

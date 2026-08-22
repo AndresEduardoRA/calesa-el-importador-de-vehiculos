@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { EventRow } from '@/types/database'
 import type { ActionResult } from '@/features/agenda/types'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { EventCard } from './event-card'
 import { EventQuickDrawer } from './event-quick-drawer'
 
@@ -27,6 +28,7 @@ export function AgendaListClient({
   dim?: boolean
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const visited = useVisitedSnapshot()
   const selected = events.find((e) => e.id === selectedId) ?? null
 
   return (
@@ -37,7 +39,11 @@ export function AgendaListClient({
             key={event.id}
             title={event.title}
             date={event.starts_at}
-            onOpen={() => setSelectedId(event.id)}
+            visitedAt={visited.at('event', event.id)}
+            onOpen={() => {
+              markVisited('event', event.id)
+              setSelectedId(event.id)
+            }}
             {...(dim ? { dim } : {})}
           />
         ))}

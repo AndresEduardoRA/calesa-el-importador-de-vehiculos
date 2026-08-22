@@ -11,6 +11,7 @@ import { LiveParticles } from '@/features/live/components/live-particles'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopbarApp } from '@/components/layout/topbar-app'
 import { NotificationsProvider } from '@/features/notificaciones/components/notifications-provider'
+import { ProfileProvider } from '@/features/auth/components/profile-provider'
 import { cn } from '@/lib/utils'
 
 export default async function AppLayout({
@@ -42,53 +43,55 @@ export default async function AppLayout({
   const exchangeRates = await getExchangeRates()
 
   return (
-    <LiveProvider initialLive={live}>
-      <NotificationsProvider userId={profile.id}>
-        <div className={cn('flex min-h-screen', live && 'live-cursor')}>
-          <Sidebar
-            profile={profile}
-            perspective={perspective}
-            allowed={allowed}
-            displayRole={displayRole}
-            permissions={permissions}
-            live={live}
-          />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <TopbarApp
+    <ProfileProvider profileId={profile.id}>
+      <LiveProvider initialLive={live}>
+        <NotificationsProvider userId={profile.id}>
+          <div className={cn('flex min-h-screen', live && 'live-cursor')}>
+            <Sidebar
               profile={profile}
               perspective={perspective}
               allowed={allowed}
               displayRole={displayRole}
               permissions={permissions}
               live={live}
-              helpLinks={helpLinks}
-              hiddenLinkIds={hiddenLinkIds}
-              exchangeRates={exchangeRates}
             />
-            <main className="flex-1 px-4 py-6 sm:px-6">
-              <div className="mx-auto w-full space-y-6">{children}</div>
-            </main>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <TopbarApp
+                profile={profile}
+                perspective={perspective}
+                allowed={allowed}
+                displayRole={displayRole}
+                permissions={permissions}
+                live={live}
+                helpLinks={helpLinks}
+                hiddenLinkIds={hiddenLinkIds}
+                exchangeRates={exchangeRates}
+              />
+              <main className="flex-1 px-4 py-6 sm:px-6">
+                <div className="mx-auto w-full space-y-6">{children}</div>
+              </main>
+            </div>
           </div>
-        </div>
-      </NotificationsProvider>
-      {live && <LiveParticles />}
-      {live && <div className="live-frame" aria-hidden />}
-      {live && (
-        <LiveCameraOverlay
-          advisor={{
-            fullName: profile.full_name,
-            phone: profile.phone,
-            website: profile.website,
-            handle: profile.handle,
-            ig: profile.social_ig,
-            tiktok: profile.social_tiktok,
-            wa: profile.social_wa,
-            x: profile.social_x,
-            fb: profile.social_fb,
-            yt: profile.social_yt,
-          }}
-        />
-      )}
-    </LiveProvider>
+        </NotificationsProvider>
+        {live && <LiveParticles />}
+        {live && <div className="live-frame" aria-hidden />}
+        {live && (
+          <LiveCameraOverlay
+            advisor={{
+              fullName: profile.full_name,
+              phone: profile.phone,
+              website: profile.website,
+              handle: profile.handle,
+              ig: profile.social_ig,
+              tiktok: profile.social_tiktok,
+              wa: profile.social_wa,
+              x: profile.social_x,
+              fb: profile.social_fb,
+              yt: profile.social_yt,
+            }}
+          />
+        )}
+      </LiveProvider>
+    </ProfileProvider>
   )
 }

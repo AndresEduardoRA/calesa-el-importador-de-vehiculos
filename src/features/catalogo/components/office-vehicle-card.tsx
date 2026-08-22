@@ -2,6 +2,12 @@
 
 import { ImageOff, MapPin, Gauge, Pencil, Trash2 } from 'lucide-react'
 import { cn, fmtUsd } from '@/lib/utils'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
 import type {
   OfficeStatus,
   OfficeVehicleCard as Card,
@@ -25,21 +31,32 @@ const STATUS_CLASS: Record<OfficeStatus, string> = {
 export function OfficeVehicleCard({
   vehicle: v,
   canManage,
+  visitedAt,
   onOpen,
   onEdit,
   onDelete,
 }: {
   vehicle: Card
   canManage: boolean
+  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
+  visitedAt: number | null
   onOpen: () => void
   onEdit: () => void
   onDelete: () => void
 }) {
   const cover = v.images[0]?.url
   const status = (v.status as OfficeStatus) ?? 'available'
+  const visited = visitedAt != null
 
   return (
-    <div className="group relative overflow-hidden rounded-lg border border-(--color-line) bg-(--color-surface) transition-shadow hover:shadow-md">
+    <div
+      className={cn(
+        'group relative overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
+        visited
+          ? visitedCardClass(true)
+          : 'border-(--color-line) bg-(--color-surface)',
+      )}
+    >
       <button
         type="button"
         onClick={onOpen}
@@ -75,7 +92,16 @@ export function OfficeVehicleCard({
         </div>
 
         <div className="space-y-1 p-3">
-          <p className="truncate text-sm font-semibold">{v.title}</p>
+          <p
+            className={cn(
+              'flex min-w-0 items-center gap-1.5 text-sm font-semibold',
+              visitedTitleClass(visited),
+            )}
+          >
+            {visited && <VisitedDot />}
+            <span className="truncate">{v.title}</span>
+          </p>
+          {visitedAt != null && <VisitedBadge at={visitedAt} />}
           <p className="truncate text-xs text-(--color-ink-faint)">
             {[v.brand, v.model, v.year].filter(Boolean).join(' · ')}
           </p>

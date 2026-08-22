@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { VehicleState } from '@/types/database'
 import type { LogisticsVehicleRow } from '../queries/logistics-vehicles-list'
+import { markVisited } from '@/lib/visited-store'
 import { LogisticsVehiclesTable } from './logistics-vehicles-table'
 import { LogisticsVehicleDrawer } from './vehicle-drawer'
 
@@ -31,7 +32,10 @@ export function LogisticsListClient({
       <LogisticsVehiclesTable
         items={items}
         phases={phases}
-        onOpen={setSelected}
+        onOpen={(row) => {
+          markVisited('vehicle', row.id)
+          setSelected(row)
+        }}
       />
       <LogisticsVehicleDrawer
         vehicle={selected}

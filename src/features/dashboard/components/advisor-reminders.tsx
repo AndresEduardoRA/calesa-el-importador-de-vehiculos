@@ -6,6 +6,11 @@ import { CalendarDays, User, Car } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { EmptyState } from '@/components/ui/ui'
 import { richTextToPlainText } from '@/lib/rich-text'
+import {
+  markVisited,
+  useVisitedSnapshot,
+  type VisitedKind,
+} from '@/lib/visited-store'
 import { EventCard } from '@/features/agenda/components/event-card'
 import { EventQuickDrawer } from '@/features/agenda/components/event-quick-drawer'
 import { NewEventForm } from '@/features/agenda/components/agenda-parts'
@@ -81,6 +86,24 @@ function reminderHref(reminder: AdvisorReminder): string | null {
  * vehículos, así que el detalle de un lead en HTML se aplana en vez de
  * renderizarse con formato.
  */
+/**
+ * A qué entidad apunta el recordatorio, para el historial de "visitado". Un
+ * follow-up no es una entidad propia: abre el lead o el vehículo, así que
+ * comparte marca con `/leads` y `/vehiculos`.
+ */
+function reminderVisitedRef(reminder: AdvisorReminder): {
+  kind: VisitedKind
+  id: string
+} {
+  if (reminder.origin === 'lead_follow_up') {
+    return { kind: 'lead', id: reminder.leadId }
+  }
+  if (reminder.origin === 'vehicle_follow_up') {
+    return { kind: 'vehicle', id: reminder.vehicleId }
+  }
+  return { kind: 'event', id: reminder.id }
+}
+
 function reminderNote(reminder: AdvisorReminder): { note: string } | null {
   if (reminder.origin === 'event') {
     return null
@@ -116,6 +139,7 @@ export function AdvisorReminders({
 }) {
   const router = useRouter()
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
+  const visited = useVisitedSnapshot()
   const selectedEventReminder = reminders.find(
     (r): r is Extract<AdvisorReminder, { origin: 'event' }> =>
       r.origin === 'event' && r.id === selectedEventId,
@@ -125,6 +149,7 @@ export function AdvisorReminders({
   function renderCard(reminder: AdvisorReminder, urgent = false) {
     const href = reminderHref(reminder)
     const subtitle = reminderSubtitle(reminder)
+    const ref = reminderVisitedRef(reminder)
     return (
       <EventCard
         key={`${reminder.origin}-${reminder.id}`}
@@ -140,7 +165,9 @@ export function AdvisorReminders({
             : { originLabel: 'Vehículo', originIcon: <Car size={12} /> })}
         {...(subtitle ? { subtitle } : {})}
         {...(reminderNote(reminder) ?? {})}
+        visitedAt={visited.at(ref.kind, ref.id)}
         onOpen={() => {
+          markVisited(ref.kind, ref.id)
           if (href) {
             router.push(href)
           } else {

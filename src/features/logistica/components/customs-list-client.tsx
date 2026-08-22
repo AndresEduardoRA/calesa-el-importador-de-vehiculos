@@ -7,6 +7,7 @@ import type {
   ExpenseCategory,
   VehicleState,
 } from '@/types/database'
+import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { CustomsCard } from './customs-card'
 import { CustomsDrawer } from './customs-drawer'
 
@@ -31,6 +32,7 @@ export function CustomsListClient({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialSelectedId ?? null,
   )
+  const visited = useVisitedSnapshot()
   const selected = list.find((d) => d.id === selectedId) ?? null
 
   return (
@@ -40,7 +42,11 @@ export function CustomsListClient({
           <CustomsCard
             key={declaration.id}
             declaration={declaration}
-            onOpen={() => setSelectedId(declaration.id)}
+            visitedAt={visited.at('customs', declaration.id)}
+            onOpen={() => {
+              markVisited('customs', declaration.id)
+              setSelectedId(declaration.id)
+            }}
           />
         ))}
       </div>

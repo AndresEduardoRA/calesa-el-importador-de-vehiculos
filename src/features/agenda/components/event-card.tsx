@@ -1,5 +1,11 @@
 import { CalendarClock, ArrowUpRight } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
 import { fmtDateTime } from '@/lib/utils'
 
 /**
@@ -25,6 +31,7 @@ export function EventCard({
   note,
   external,
   urgent,
+  visitedAt,
 }: {
   title: string
   date: string
@@ -36,29 +43,50 @@ export function EventCard({
   note?: string
   external?: boolean
   urgent?: boolean
+  /**
+   * Timestamp de la última vez que se abrió, o `null`. Opcional porque
+   * `AdvisorReminders` reusa esta card para follow-ups, que no son eventos.
+   */
+  visitedAt?: number | null | undefined
 }) {
+  const visited = visitedAt != null
+
+  // `urgent` sigue mandando sobre el fondo: un recordatorio vencido pesa más
+  // que saber si ya lo abriste.
+  const titleNode = (
+    <p
+      className={`flex min-w-0 items-center gap-1.5 font-semibold ${visitedTitleClass(visited)}`}
+    >
+      {visited && <VisitedDot />}
+      <span className="truncate">{title}</span>
+    </p>
+  )
+
   return (
     <button type="button" onClick={onOpen} className="w-full text-left">
       <Card
-        className={`p-4 transition-colors hover:border-(--color-copper) ${dim ? 'opacity-70' : ''} ${urgent ? 'border-(--color-rust)/40 bg-(--color-rust-soft)' : ''}`}
+        className={`p-4 transition-colors hover:border-(--color-copper) ${dim ? 'opacity-70' : ''} ${urgent ? 'border-(--color-rust)/40 bg-(--color-rust-soft)' : visitedCardClass(visited)}`}
       >
-        {originLabel && (
-          <span className="badge mb-2">
-            {originIcon}
-            {originLabel}
-          </span>
-        )}
+        <div className="mb-2 flex flex-wrap items-center gap-2 empty:mb-0">
+          {originLabel && (
+            <span className="badge">
+              {originIcon}
+              {originLabel}
+            </span>
+          )}
+          {visitedAt != null && <VisitedBadge at={visitedAt} />}
+        </div>
 
         {external ? (
           <div className="flex items-start justify-between gap-2">
-            <p className="truncate font-semibold">{title}</p>
+            {titleNode}
             <ArrowUpRight
               size={14}
               className="mt-0.5 shrink-0 text-(--color-ink-faint)"
             />
           </div>
         ) : (
-          <p className="truncate font-semibold">{title}</p>
+          titleNode
         )}
 
         {subtitle && (

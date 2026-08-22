@@ -2,6 +2,12 @@
 
 import { Car, Clock } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
 import { fmtUsd, fmtBob } from '@/lib/utils'
 import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
 import type {
@@ -22,6 +28,7 @@ export function VehicleCard({
   res,
   firstQuote,
   exchangeMode,
+  visitedAt,
   onOpenDetail,
 }: {
   vehicle: Vehicle
@@ -30,8 +37,11 @@ export function VehicleCard({
   /** La primera cotización del vehículo (la más antigua), no la más reciente. */
   firstQuote: QuoteWithLinks | undefined
   exchangeMode: ExchangeMode
+  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
+  visitedAt: number | null
   onOpenDetail: () => void
 }) {
+  const visited = visitedAt != null
   const auctionLive =
     v.auction_end_at != null && new Date(v.auction_end_at) > new Date()
   const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ
@@ -61,7 +71,9 @@ export function VehicleCard({
       }}
       className="group flex h-full cursor-pointer flex-col text-left"
     >
-      <div className="card flex h-full flex-col overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md">
+      <div
+        className={`card flex h-full flex-col overflow-hidden transition-all group-hover:border-(--color-line-strong) group-hover:shadow-md ${visitedCardClass(visited)}`}
+      >
         <div
           className={`relative aspect-16/10 shrink-0 bg-(--color-surface-2)`}
         >
@@ -81,12 +93,21 @@ export function VehicleCard({
           <span className="absolute right-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[0.65rem] font-medium text-white">
             Lote {v.lot}
           </span>
+
+          {visitedAt != null && (
+            <span className="absolute left-2 top-2">
+              <VisitedBadge at={visitedAt} />
+            </span>
+          )}
         </div>
 
         <div className="flex h-[168px] flex-col gap-2 overflow-hidden p-4">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-1 font-semibold leading-tight">
-              {v.name}
+            <h3
+              className={`flex min-w-0 items-center gap-1.5 font-semibold leading-tight ${visitedTitleClass(visited)}`}
+            >
+              {visited && <VisitedDot />}
+              <span className="line-clamp-1">{v.name}</span>
             </h3>
 
             <div className="flex shrink-0 items-center gap-1.5">

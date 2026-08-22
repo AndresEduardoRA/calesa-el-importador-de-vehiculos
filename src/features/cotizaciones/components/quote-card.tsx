@@ -4,6 +4,12 @@ import { BadgeCheck, Car, Heart, Layers, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import {
   IMPORT_SOURCE_BADGE,
   IMPORT_SOURCE_LABEL,
   KIND_LABEL,
@@ -28,6 +34,7 @@ export function QuoteCard({
   live,
   siblingCount,
   soldElsewhere,
+  visitedAt,
   onOpen,
 }: {
   quote: QuoteDetail
@@ -48,16 +55,19 @@ export function QuoteCard({
    * informa: esta preventa se queda como está.
    */
   soldElsewhere?: SoldVehicleInfo | null | undefined
+  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
+  visitedAt: number | null
   onOpen: () => void
 }) {
   const isFinal = quote.kind === 'final'
   const titleText = quote.title ?? quote.vehicle?.name
+  const visited = visitedAt != null
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="
+      className={`
         card
         @container
         flex
@@ -69,7 +79,8 @@ export function QuoteCard({
         transition-colors
         hover:border-(--color-copper)
         hover:bg-(--color-surface-2)
-      "
+        ${visitedCardClass(visited)}
+      `}
       style={{ borderLeft: STATUS_BORDER[status] }}
     >
       {/* Información principal */}
@@ -93,7 +104,10 @@ export function QuoteCard({
           <div className="flex min-w-0 flex-wrap items-start gap-2">
             <div className="min-w-0 flex-1">
               {titleText ? (
-                <span className="block line-clamp-2 leading-snug font-semibold">
+                <span
+                  className={`block leading-snug font-semibold ${visited ? 'line-clamp-2 inline-flex items-baseline gap-1.5' : 'line-clamp-2'} ${visitedTitleClass(visited)}`}
+                >
+                  {visited && <VisitedDot />}
                   {titleText}
                 </span>
               ) : (
@@ -104,6 +118,7 @@ export function QuoteCard({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
+              {visitedAt != null && <VisitedBadge at={visitedAt} />}
               {/* Preventa vs. venta cerrada: es la distinción que más pesa al
                   mirar el listado, y hasta ahora sólo se veía abriendo el
                   detalle.

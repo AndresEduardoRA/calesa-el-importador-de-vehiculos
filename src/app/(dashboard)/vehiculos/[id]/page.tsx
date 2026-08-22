@@ -14,6 +14,7 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { BackLink } from '@/components/ui/back-link'
+import { MarkVisited } from '@/components/ui/mark-visited'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { fmtDateTime } from '@/lib/dates'
@@ -164,6 +165,7 @@ export default async function VehicleDetailPage({
 
   return (
     <div className="section space-y-6">
+      <MarkVisited kind="vehicle" id={id} />
       <BackLink href="/vehiculos" label="Inventario" />
 
       {/* Cabecera fija: identidad + acciones principales */}
