@@ -16,6 +16,7 @@ export function LeadQuickDrawer({
   currentProfileId,
   onClose,
   tabParam,
+  onNavigateFull,
 }: {
   lead: LeadSafe | null
   tags: LeadTag[]
@@ -25,6 +26,8 @@ export function LeadQuickDrawer({
   onClose: () => void
   /** Param de la URL donde guardar el tab activo. */
   tabParam?: string | undefined
+  /** Se dispara al navegar a la página completa, antes de salir del listado. */
+  onNavigateFull?: (() => void) | undefined
 }) {
   return (
     <Drawer
@@ -43,6 +46,7 @@ export function LeadQuickDrawer({
         lead && (
           <Link
             href={`/leads/${lead.id}`}
+            {...(onNavigateFull ? { onClick: onNavigateFull } : {})}
             className="btn btn-copper w-full justify-center gap-2"
           >
             <ExternalLink size={14} /> Ver página completa

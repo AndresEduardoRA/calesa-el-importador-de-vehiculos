@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Phone, PhoneOff } from 'lucide-react'
 import { useUrlState } from '@/hooks/use-url-state'
 import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
@@ -16,6 +16,11 @@ import {
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import { loadMoreLeads } from '@/features/leads/actions'
+import {
+  saveListPosition,
+  takeListPosition,
+  type SavedListPosition,
+} from '@/features/leads/lib/list-scroll-restore'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type { LeadSafe, LeadTag } from '@/types/database'
 
@@ -183,6 +188,48 @@ export function LeadsListClient({
     }
   }, [selectedId, selected, setSelectedId])
 
+  // Identifica la vista (filtros/orden/búsqueda) para no restaurar una
+  // posición guardada bajo otra combinación de filtros.
+  const filterKey = useMemo(() => JSON.stringify(searchParams), [searchParams])
+
+  // Al volver de "Ver página completa" (ver `lead-quick-drawer`), restaura el
+  // lote y el scroll donde el usuario los dejó. Se lee una sola vez, durante
+  // el primer render (mismo recurso que el reset de `acc` más arriba), y vive
+  // en un ref: es un evento que se consume una vez, no estado que deba
+  // disparar un render propio.
+  const restoreTargetRef = useRef<SavedListPosition | null | undefined>(
+    undefined,
+  )
+  if (restoreTargetRef.current === undefined) {
+    restoreTargetRef.current = takeListPosition(filterKey)
+  }
+  useEffect(() => {
+    const restoreTarget = restoreTargetRef.current
+    if (!restoreTarget) {
+      return
+    }
+    const target = acc.leads.find((l) => l.id === restoreTarget.leadId)
+    if (target) {
+      const leadId = target.id
+      requestAnimationFrame(() => {
+        document
+          .querySelector(`[data-lead-id="${CSS.escape(leadId)}"]`)
+          ?.scrollIntoView({ block: 'center' })
+      })
+      restoreTargetRef.current = null
+      return
+    }
+    if (acc.page < restoreTarget.page && acc.hasMore && !loading && !failed) {
+      loadMore()
+      return
+    }
+    // Ya no hay más lotes o falló la carga: no insistir con una posición que
+    // puede no existir más.
+    if (!acc.hasMore || failed) {
+      restoreTargetRef.current = null
+    }
+  }, [acc, loading, failed, loadMore])
+
   return (
     <>
       <div className="grid gap-3">
@@ -194,6 +241,7 @@ export function LeadsListClient({
             <button
               key={lead.id}
               type="button"
+              data-lead-id={lead.id}
               onClick={() => {
                 markVisited('lead', lead.id)
                 setSelectedId(lead.id)
@@ -311,6 +359,16 @@ export function LeadsListClient({
         currentProfileId={currentProfileId}
         onClose={() => setSelectedId(null)}
         tabParam="ltab"
+        onNavigateFull={
+          selected
+            ? () =>
+                saveListPosition({
+                  leadId: selected.id,
+                  page: acc.page,
+                  filterKey,
+                })
+            : undefined
+        }
       />
     </>
   )
