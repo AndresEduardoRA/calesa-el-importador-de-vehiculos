@@ -123,6 +123,8 @@ export default async function VehicleLogisticsPage({
         hasAccess={logistics.hasAccess}
         history={history}
         allStates={allStates}
+        currentState={currentState}
+        blockedReasons={blockedReasons}
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
         expenses={logistics.expenses}

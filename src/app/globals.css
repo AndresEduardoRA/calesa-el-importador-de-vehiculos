@@ -412,6 +412,18 @@
     @apply border-white/10 text-gray-300;
   }
 
+  .badge-pine {
+    @apply border-(--color-pine)/40 bg-(--color-pine-soft) text-(--color-pine);
+  }
+
+  .badge-copper {
+    @apply border-(--color-copper)/40 bg-(--color-copper-soft) text-(--color-copper);
+  }
+
+  .badge-rust {
+    @apply border-(--color-rust)/40 bg-(--color-rust-soft) text-(--color-rust);
+  }
+
   .kicker {
     @apply text-xs font-semibold uppercase tracking-[0.16em] text-brand-500;
   }

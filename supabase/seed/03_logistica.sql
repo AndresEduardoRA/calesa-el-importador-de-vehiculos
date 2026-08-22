@@ -101,7 +101,7 @@ BEGIN
     ('b0000000-0000-0000-0000-000000000021', 'Chapería finalizada / control de calidad','Reparación terminada, pendiente de control de calidad con evidencia fotográfica post-reparación.', '#14b8a6', 'checkup-list', false, false, ARRAY[]::public.user_role[], 44, v_creator),
     ('b0000000-0000-0000-0000-000000000022', 'En tránsito terrestre a Bolivia',         'El vehículo viaja por tierra desde la chapería hacia la frontera boliviana.', '#f59e0b', 'truck', false, false, ARRAY[]::public.user_role[], 46, v_creator),
     ('b0000000-0000-0000-0000-000000000023', 'En nacionalización (aduana Bolivia)',     'Trámite aduanero boliviano en curso: MIC/DTA y DUI.', '#eab308', 'building-bank', false, false, ARRAY[]::public.user_role[], 52, v_creator),
-    ('b0000000-0000-0000-0000-000000000024', 'RUAT en trámite',                         'Empadronamiento y placa en trámite. Al cerrarse, el vehículo pasa a patio.', '#a3a3a3', 'license', false, false, ARRAY[]::public.user_role[], 54, v_creator)
+    ('b0000000-0000-0000-0000-000000000024', 'RUAT en trámite',                         'Empadronamiento y placa en trámite. Al cerrarse, el vehículo pasa a patio.', '#6366f1', 'license', false, false, ARRAY[]::public.user_role[], 54, v_creator)
   ON CONFLICT (id) DO NOTHING;
 
   -- 3.b Cadena lineal 003 -> 016 -> ... -> 024 -> 009.
@@ -152,6 +152,7 @@ BEGIN
          name        = 'Alistamiento / preparación final',
          description = 'El vehículo ya está en Bolivia y pasa por taller/detailing antes de entregarse: ajustes, limpieza o algo detectado al llegar. NO es la chapería de Chile (esa es reparación estructural previa al cruce de frontera, estados "En chapería (Chile)" y "Chapería finalizada / control de calidad").',
          sort_order  = 85,
+         color       = '#8b5cf6',
          updated_by  = v_creator
    WHERE id = 'b0000000-0000-0000-0000-000000000008';
 

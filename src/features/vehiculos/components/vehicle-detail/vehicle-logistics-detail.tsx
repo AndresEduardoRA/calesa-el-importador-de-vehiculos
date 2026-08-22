@@ -14,13 +14,15 @@ import type {
   VehicleStateHistory,
 } from '@/types/database'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
+import { LogisticsStepper } from '@/features/logistica/components'
 import { DocumentsPanel } from './documents-panel'
 import { ExpensesPanel } from './expenses-panel'
 import { MarginCard } from './margin-card'
 
 /**
- * Cuerpo del detalle logístico de un vehículo: timeline
- * (`vehicle_state_history` — se reusa `VehicleStateHistoryCard` tal cual) +
+ * Cuerpo del detalle logístico de un vehículo: `LogisticsStepper` (los 12
+ * pasos de la cadena, presentacional) + timeline (`vehicle_state_history` —
+ * se reusa `VehicleStateHistoryCard` tal cual, debajo del stepper) +
  * embarque/declaración activos + margen real + documentos + gastos. Todo carga
  * en el bundle inicial de la página, no on-demand: son listas acotadas por
  * vehículo, no paginan.
@@ -46,6 +48,8 @@ export function VehicleLogisticsDetail({
   hasAccess,
   history,
   allStates,
+  currentState,
+  blockedReasons,
   documents,
   documentTypes,
   expenses,
@@ -64,6 +68,8 @@ export function VehicleLogisticsDetail({
   hasAccess: boolean
   history: VehicleStateHistory[]
   allStates: VehicleState[]
+  currentState: VehicleState | null
+  blockedReasons: Record<string, string>
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
   expenses: VehicleExpenseRow[]
@@ -121,6 +127,12 @@ export function VehicleLogisticsDetail({
           </span>
         </Link>
       )}
+      <LogisticsStepper
+        allStates={allStates}
+        currentState={currentState}
+        blockedReasons={blockedReasons}
+        history={history}
+      />
       <VehicleStateHistoryCard history={history} allStates={allStates} />
       {margin && (
         <div className="card p-5">
