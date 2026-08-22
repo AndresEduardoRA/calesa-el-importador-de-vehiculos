@@ -4,8 +4,7 @@ import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { StateChanger } from '@/features/vehiculos/components/state-changer'
 import { VehicleLogisticsDetail } from '@/features/vehiculos/components/vehicle-detail'
-import { getVehicleLogisticsPageData } from '@/features/vehiculos/queries/vehicle-logistics-page'
-import { getVehicleLogisticsData } from '@/features/vehiculos/queries/vehicle-logistics'
+import { getVehicleFlow } from '@/features/vehiculos/queries/vehicle-flow'
 import { getVehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
 import {
   addVehicleExpense,
@@ -36,9 +35,13 @@ export const dynamic = 'force-dynamic'
  * layout de `(logistica)`**, no acá — cubre toda la sección de una sola vez.
  * Antes esta página lo repetía por su cuenta; se sacó cuando el layout pasó a
  * cubrirlo, para no tener el mismo chequeo en dos lugares. `getPerspective()`
- * se sigue llamando acá porque `role` alimenta
- * `getVehicleLogisticsPageData()` (qué destinos de `StateChanger` puede mover
- * este rol), no por el gate.
+ * se sigue llamando acá porque `role` alimenta `getVehicleFlow()` (qué
+ * destinos de `StateChanger` puede mover este rol), no por el gate.
+ *
+ * `getVehicleFlow()` es la fuente única del flujo (F2 del rediseño): envuelve
+ * `getVehicleLogisticsPageData` + `getVehicleLogisticsData`, arma
+ * `blockedReasons` (compartido por `StateChanger` y `LogisticsStepper`) y
+ * devuelve los `steps` ya resueltos — esta página no ensambla nada de eso.
  */
 export default async function VehicleLogisticsPage({
   params,
@@ -48,32 +51,24 @@ export default async function VehicleLogisticsPage({
   const { id } = await params
   const { role } = await getPerspective()
 
-  const data = await getVehicleLogisticsPageData(id, role)
-  if (!data) {
-    notFound()
-  }
-
-  const { vehicle, allStates, currentState, targets, history } = data
-
   // `getLogisticsPermissions()` ya intersecta el rol real con la perspectiva
   // simulada (permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva)),
   // así que no hace falta repetir esa lógica acá.
-  const [logistics, permissions] = await Promise.all([
-    getVehicleLogisticsData(id),
+  const [flow, permissions] = await Promise.all([
+    getVehicleFlow(id, role),
     getLogisticsPermissions(),
   ])
+  if (!flow) {
+    notFound()
+  }
+
+  const { pageData, logistics, blockedReasons, steps } = flow
+  const { vehicle, allStates, currentState, targets, history } = pageData
+
   // Depende de `permissions.canReadMargin`, así que no puede ir en el mismo
   // Promise.all — `getVehicleMargin` ya corta antes de llamar al RPC cuando es
   // falso, así que esto no le agrega una llamada de red a un asesor.
   const margin = await getVehicleMargin(id, permissions.canReadMargin)
-
-  const blockedReasons: Record<string, string> = {}
-  for (const t of targets) {
-    const missing = logistics.missingRequirementsByState[t.id]
-    if (missing?.length) {
-      blockedReasons[t.id] = `Falta: ${missing.join(', ')}`
-    }
-  }
 
   const subtitle = [
     vehicle.year != null ? String(vehicle.year) : null,
@@ -123,8 +118,7 @@ export default async function VehicleLogisticsPage({
         hasAccess={logistics.hasAccess}
         history={history}
         allStates={allStates}
-        currentState={currentState}
-        blockedReasons={blockedReasons}
+        steps={steps}
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
         expenses={logistics.expenses}

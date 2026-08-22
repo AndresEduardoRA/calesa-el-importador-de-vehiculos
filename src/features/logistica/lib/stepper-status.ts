@@ -14,9 +14,11 @@ export interface LogisticsStep {
 }
 
 /**
- * Deriva los 12 pasos del `LogisticsStepper` a partir de lo que la página de
- * detalle ya tiene — sin queries nuevas. Mismo criterio de "fase" que las
- * columnas del tablero (`isBoardPhaseState`), en orden de `sort_order`.
+ * Deriva los 12 pasos del `LogisticsStepper` a partir de datos ya resueltos
+ * (sin I/O propio). La llama `vehiculos/queries/vehicle-flow.ts`, fuente
+ * única del flujo (F2 del rediseño) — el componente solo renderiza el
+ * resultado. Mismo criterio de "fase" que las columnas del tablero
+ * (`isBoardPhaseState`), en orden de `sort_order`.
  *
  * Cuatro estados, no cinco: el modelo completo del rediseño distingue
  * "pendiente" (posterior al actual, sin historial) de "omitido" (anterior,

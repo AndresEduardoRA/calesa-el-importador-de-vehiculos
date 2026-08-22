@@ -13,6 +13,7 @@ import type {
   VehicleState,
   VehicleStateHistory,
 } from '@/types/database'
+import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
 import { LogisticsStepper } from '@/features/logistica/components'
 import { DocumentsPanel } from './documents-panel'
@@ -48,8 +49,7 @@ export function VehicleLogisticsDetail({
   hasAccess,
   history,
   allStates,
-  currentState,
-  blockedReasons,
+  steps,
   documents,
   documentTypes,
   expenses,
@@ -68,8 +68,7 @@ export function VehicleLogisticsDetail({
   hasAccess: boolean
   history: VehicleStateHistory[]
   allStates: VehicleState[]
-  currentState: VehicleState | null
-  blockedReasons: Record<string, string>
+  steps: LogisticsStep[]
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
   expenses: VehicleExpenseRow[]
@@ -127,12 +126,7 @@ export function VehicleLogisticsDetail({
           </span>
         </Link>
       )}
-      <LogisticsStepper
-        allStates={allStates}
-        currentState={currentState}
-        blockedReasons={blockedReasons}
-        history={history}
-      />
+      <LogisticsStepper steps={steps} />
       <VehicleStateHistoryCard history={history} allStates={allStates} />
       {margin && (
         <div className="card p-5">
