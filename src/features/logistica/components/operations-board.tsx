@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { FileWarning, Loader2, Lock, UserRound } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import {
+  ChevronDown,
+  FileWarning,
+  Loader2,
+  Lock,
+  UserRound,
+} from 'lucide-react'
 import { usePrompt } from '@/components/ui/use-confirm'
 import {
   VisitedBadge,
@@ -15,6 +21,14 @@ import { useUrlState } from '@/hooks/use-url-state'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
 import type { ActionResult, BoardVehicle } from '../types'
+import {
+  BOARD_COLUMN_MAX,
+  BOARD_COLUMN_PAGE_SIZE,
+  mergeColumnCards,
+  pruneLoadedPages,
+} from '../lib/board-pagination'
+import { buildLogisticsQueryString } from '../lib/logistics-filters'
+import { fetchBoardColumnPage } from '../queries/board-column.client'
 import type { LogisticsDrawerContext } from '../queries/logistics-drawer-context'
 import { LogisticsVehicleDrawer } from './vehicle-drawer'
 
@@ -36,16 +50,21 @@ const STUCK_THRESHOLD_DAYS = 7
  * soltar — el rechazo del servidor sigue siendo la fuente de verdad si de
  * todos modos se intenta.
  *
- * **Cada columna trae como mucho `BOARD_COLUMN_PAGE_SIZE` tarjetas**
- * (`operations-board.ts`), ordenadas por más antiguo primero — lo que sirve
- * al propósito del tablero, ver qué está trabado. `totalByState` es el
- * conteo real por fase (con los filtros activos); cuando supera lo
- * renderizado, la cabecera de la columna —que no scrollea, a diferencia del
- * cuerpo— muestra un link "Ver todos" a la lista paginada filtrada por esa
- * fase, así que sigue siendo alcanzable sin buscarlo. Un vehículo recién
- * soltado en una columna que ya tiene el tope puede no reaparecer tras el
- * refresh si quedó fuera del corte por antigüedad: sigue existiendo, visible
- * desde "Ver todos".
+ * **Paginación por columna.** El servidor trae la página 0 de cada fase
+ * (`BOARD_COLUMN_PAGE_SIZE`) y el resto lo pide esta pantalla, de a una
+ * columna por vez, con "Cargar más" (`fetchBoardColumnPage` →
+ * `/api/logistica/board-column`). Cargar más en una columna no toca a las
+ * otras: no hay `router.refresh()` en ese camino, y el estado —páginas
+ * cargadas, carga en curso, error— está keyeado por `stateId`. El tope es
+ * `BOARD_COLUMN_MAX`; al llegar, el botón desaparece y queda el link "Ver
+ * todos" a la lista paginada, que no tiene techo.
+ *
+ * **El conteo nunca miente.** `totalByState` es el `count: 'exact'` real de
+ * la fase con los filtros activos, agregado en BD. Cuando supera lo
+ * renderizado, la cabecera dice "25 de 312" —no "312"— y el pie de la columna
+ * dice si lo que falta está detrás de "Cargar más" o del tope del tablero.
+ * Un conteo truncado en silencio es exactamente el bug que rompió esta
+ * pantalla antes (ver `20260816120000_logistics_vehicles_view.sql`).
  *
  * **Clic en una tarjeta abre el drawer de logística** (resumen de fase,
  * custodia, documentos, próximas fases y costos — ver
@@ -85,23 +104,52 @@ export function OperationsBoard({
   context: LogisticsDrawerContext
 }) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   // Qué vehículo está abierto vive en la URL (`?v=`), igual que en la lista:
   // el enlace es compartible y sobrevive a un refresh. Se guarda el id y la
-  // tarjeta se resuelve contra la página cargada de su columna — un deep link
-  // a un vehículo que ya no está en ella se limpia solo, mismo criterio que
-  // `VehiclesListClient`.
+  // tarjeta se resuelve contra las páginas cargadas de su columna — un deep
+  // link a un vehículo que ya no está en ellas se limpia solo, mismo criterio
+  // que `VehiclesListClient`.
   const [selectedId, setSelectedId] = useUrlState('v', { history: 'push' })
   // Espejo optimista de las props del servidor — ver el comentario análogo en
   // OpportunitiesBoard: dos refresh consecutivos pueden coalescerse, así que
   // el estado local es la fuente de verdad visual entre el drop y el refresh.
   const [byState, setByState] = useState(vehiclesByState)
   const [totals, setTotals] = useState(totalByState)
+  // Páginas 1..N que el usuario cargó, por columna. Separadas del espejo de
+  // la página 0 para que un refresh del servidor pueda resincronizar esa
+  // primera página sin tirar lo que el usuario venía cargando.
+  const [loadedByState, setLoadedByState] = useState<
+    Record<string, BoardVehicle[]>
+  >({})
+  const [loadedBlocked, setLoadedBlocked] = useState<
+    Record<string, Record<string, string>>
+  >({})
+  const [pageByState, setPageByState] = useState<Record<string, number>>({})
+  const [loadingByState, setLoadingByState] = useState<Record<string, boolean>>(
+    {},
+  )
+  const [errorByState, setErrorByState] = useState<Record<string, string>>({})
+
   const [prevProps, setPrevProps] = useState(vehiclesByState)
   if (prevProps !== vehiclesByState) {
     setPrevProps(vehiclesByState)
     setByState(vehiclesByState)
     setTotals(totalByState)
+    setLoadedByState((prev) => pruneLoadedPages(prev, vehiclesByState))
   }
+  // Otro filtro es otro universo: las páginas cargadas con el filtro anterior
+  // no describen a este. `verMasBaseHref` ya codifica el filtro activo, así
+  // que sirve de firma sin tener que compararlo campo por campo.
+  const [prevFilter, setPrevFilter] = useState(verMasBaseHref)
+  if (prevFilter !== verMasBaseHref) {
+    setPrevFilter(verMasBaseHref)
+    setLoadedByState({})
+    setLoadedBlocked({})
+    setPageByState({})
+    setErrorByState({})
+  }
+
   const [draggingVehicle, setDraggingVehicle] = useState<BoardVehicle | null>(
     null,
   )
@@ -110,16 +158,26 @@ export function OperationsBoard({
   const [error, setError] = useState<string | null>(null)
   const { promptText, dialog } = usePrompt()
 
+  // Lo que se ve en cada columna: página 0 + páginas cargadas, sin duplicados.
+  const cardsByState: Record<string, BoardVehicle[]> = {}
+  for (const state of states) {
+    cardsByState[state.id] = mergeColumnCards(
+      byState[state.id],
+      loadedByState[state.id],
+    )
+  }
+
   // Se resuelve contra el espejo optimista, no contra las props: tras arrastrar
   // una tarjeta con el drawer abierto, la fila sigue encontrándose en su columna
-  // nueva sin esperar al refresh.
+  // nueva sin esperar al refresh. Y una tarjeta de la página 3 se encuentra
+  // igual que una de la 0 — el drawer no distingue de dónde salió.
   const selectedVehicle = selectedId
-    ? (Object.values(byState)
+    ? (Object.values(cardsByState)
         .flat()
         .find((v) => v.id === selectedId) ?? null)
     : null
 
-  // El id queda huérfano al cambiar de filtro o al paginar una columna.
+  // El id queda huérfano al cambiar de filtro.
   useEffect(() => {
     if (selectedId && !selectedVehicle) {
       setSelectedId(null)
@@ -134,7 +192,7 @@ export function OperationsBoard({
   }
 
   function findFromStateId(vehicleId: string): string | null {
-    for (const [stateId, list] of Object.entries(byState)) {
+    for (const [stateId, list] of Object.entries(cardsByState)) {
       if (list.some((v) => v.id === vehicleId)) {
         return stateId
       }
@@ -145,7 +203,9 @@ export function OperationsBoard({
   /** Motivo por el que `vehicle` no puede soltarse en `toStateId`, o null si
    *  el movimiento es válido. Combina la transición configurada (grafo de
    *  `vehicle_state_transitions`) con los requisitos documentales
-   *  bloqueantes ya resueltos en el servidor (`blockedReasons`). */
+   *  bloqueantes ya resueltos en el servidor — los de la página 0 llegan por
+   *  props, los de las páginas cargadas vienen con su propia respuesta, y se
+   *  calculan con el mismo `computeTransitionBlock`. */
   function dropBlockReason(
     vehicle: BoardVehicle,
     toStateId: string,
@@ -156,7 +216,47 @@ export function OperationsBoard({
     if (!transitionsFrom.get(vehicle.currentStateId)?.has(toStateId)) {
       return 'Sin transición configurada entre esos estados.'
     }
-    return blockedReasons[vehicle.id]?.[toStateId] ?? null
+    const reasons =
+      blockedReasons[vehicle.id] ?? loadedBlocked[vehicle.id] ?? null
+    return reasons?.[toStateId] ?? null
+  }
+
+  /** Siguiente página de UNA columna. No refresca el resto del tablero ni
+   *  toca el estado de las otras columnas. */
+  async function loadMore(stateId: string) {
+    const nextPage = (pageByState[stateId] ?? 0) + 1
+    setLoadingByState((prev) => ({ ...prev, [stateId]: true }))
+    setErrorByState((prev) => {
+      const { [stateId]: _dropped, ...rest } = prev
+      return rest
+    })
+    try {
+      const result = await fetchBoardColumnPage({
+        stateId,
+        page: nextPage,
+        filterQuery: buildLogisticsQueryString(
+          Object.fromEntries(searchParams),
+          { v: null },
+        ),
+      })
+      setLoadedByState((prev) => ({
+        ...prev,
+        [stateId]: [...(prev[stateId] ?? []), ...result.vehicles],
+      }))
+      setLoadedBlocked((prev) => ({ ...prev, ...result.blockedReasons }))
+      setPageByState((prev) => ({ ...prev, [stateId]: nextPage }))
+      // El total viene fresco de BD en cada página: si la fase creció o se
+      // encogió mientras tanto, la cabecera lo dice.
+      setTotals((prev) => ({ ...prev, [stateId]: result.total }))
+    } catch (e) {
+      setErrorByState((prev) => ({
+        ...prev,
+        [stateId]:
+          e instanceof Error ? e.message : 'No se pudo cargar más vehículos.',
+      }))
+    } finally {
+      setLoadingByState((prev) => ({ ...prev, [stateId]: false }))
+    }
   }
 
   async function moveTo(
@@ -167,20 +267,28 @@ export function OperationsBoard({
     setBusy(vehicleId)
     setError(null)
     const note = await promptText('Nota para el cambio de estado (opcional):')
-    setByState((prev) => {
-      const vehicle = prev[fromStateId]?.find((v) => v.id === vehicleId)
-      if (!vehicle) {
-        return prev
-      }
-      return {
-        ...prev,
-        [fromStateId]: prev[fromStateId]!.filter((v) => v.id !== vehicleId),
-        [toStateId]: [
-          ...(prev[toStateId] ?? []),
-          { ...vehicle, currentStateId: toStateId, daysInState: 0 },
-        ],
-      }
-    })
+    const vehicle = cardsByState[fromStateId]?.find((v) => v.id === vehicleId)
+    if (!vehicle) {
+      setBusy(null)
+      return
+    }
+    const movedCard = { ...vehicle, currentStateId: toStateId, daysInState: 0 }
+    // La tarjeta puede venir de la página 0 o de una cargada después: se la
+    // saca de las dos y siempre entra al espejo de la página 0 del destino.
+    const prevLoaded = loadedByState
+    setByState((prev) => ({
+      ...prev,
+      [fromStateId]: (prev[fromStateId] ?? []).filter(
+        (v) => v.id !== vehicleId,
+      ),
+      [toStateId]: [...(prev[toStateId] ?? []), movedCard],
+    }))
+    setLoadedByState((prev) => ({
+      ...prev,
+      [fromStateId]: (prev[fromStateId] ?? []).filter(
+        (v) => v.id !== vehicleId,
+      ),
+    }))
     // Mismo espejo optimista que las tarjetas, y mismo revert: sin esto el
     // badge de origen/destino se queda mostrando el total viejo hasta el
     // refresh, aunque la tarjeta ya se vea movida.
@@ -194,6 +302,7 @@ export function OperationsBoard({
     if (res.error) {
       setError(res.error)
       setByState(vehiclesByState) // revertir al valor del servidor
+      setLoadedByState(prevLoaded)
       setTotals(totalByState)
       return
     }
@@ -210,9 +319,18 @@ export function OperationsBoard({
       )}
       <div className="flex gap-3 overflow-x-auto pb-4">
         {states.map((state) => {
-          const cards = byState[state.id] ?? []
-          const total = totals[state.id] ?? cards.length
+          const cards = cardsByState[state.id] ?? []
+          const total = Math.max(totals[state.id] ?? cards.length, cards.length)
           const hasMore = total > cards.length
+          const atCeiling = cards.length >= BOARD_COLUMN_MAX
+          const canLoadMore = hasMore && !atCeiling
+          const nextChunk = Math.min(
+            BOARD_COLUMN_PAGE_SIZE,
+            total - cards.length,
+            BOARD_COLUMN_MAX - cards.length,
+          )
+          const isLoading = loadingByState[state.id] === true
+          const columnError = errorByState[state.id]
           const isOtherColumn =
             draggingVehicle != null &&
             draggingVehicle.currentStateId !== state.id
@@ -265,8 +383,18 @@ export function OperationsBoard({
                 {isOtherColumn && !isValidTarget && (
                   <Lock size={12} className="text-(--color-ink-faint)" />
                 )}
-                <span className="rounded-full bg-(--color-surface) px-1.5 py-0.5 text-[11px] font-medium text-(--color-ink-faint)">
-                  {total}
+                {/* "N de M" mientras falte algo por ver. Mostrar solo el
+                    total con menos tarjetas renderizadas es el conteo
+                    truncado en silencio que hay que evitar. */}
+                <span
+                  title={
+                    hasMore
+                      ? `${cards.length} de ${total} en esta fase`
+                      : undefined
+                  }
+                  className="rounded-full bg-(--color-surface) px-1.5 py-0.5 text-[11px] font-medium text-(--color-ink-faint)"
+                >
+                  {hasMore ? `${cards.length} de ${total}` : total}
                 </span>
               </div>
 
@@ -369,6 +497,44 @@ export function OperationsBoard({
                       </button>
                     )
                   })
+                )}
+
+                {columnError && (
+                  <p className="rounded border border-(--color-rust)/40 bg-(--color-rust)/5 px-2 py-1.5 text-xs text-(--color-rust)">
+                    {columnError}
+                  </p>
+                )}
+
+                {canLoadMore && (
+                  <button
+                    type="button"
+                    onClick={() => loadMore(state.id)}
+                    disabled={isLoading}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-(--color-line) px-2 py-2 text-xs font-medium text-(--color-copper) transition-colors hover:border-(--color-copper) disabled:opacity-60"
+                  >
+                    {isLoading ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <ChevronDown size={12} />
+                    )}
+                    {isLoading
+                      ? 'Cargando…'
+                      : `Cargar ${nextChunk} más${columnError ? ' (reintentar)' : ''}`}
+                  </button>
+                )}
+
+                {/* Tocar el techo se dice, no se esconde: el botón desaparece
+                    pero el usuario ve cuántos quedan y por dónde alcanzarlos. */}
+                {atCeiling && hasMore && (
+                  <p className="px-1 py-1 text-center text-[11px] leading-snug text-(--color-ink-faint)">
+                    Tope del tablero: {cards.length} de {total}.{' '}
+                    <Link
+                      href={`${verMasBaseHref}&fase=${state.id}`}
+                      className="font-medium text-(--color-copper) hover:underline"
+                    >
+                      Ver todos en la lista
+                    </Link>
+                  </p>
                 )}
               </div>
             </div>
