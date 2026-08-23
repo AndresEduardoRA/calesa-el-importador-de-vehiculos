@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { useConfirm } from '@/components/ui/use-confirm'
+import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
 import {
   deleteVehicleDocument,
   setVehicleDocumentStatus,
@@ -24,10 +24,11 @@ export function useVehicleDocuments(
   onChanged?: (() => void) | undefined,
 ) {
   const router = useRouter()
-  const [uploading, setUploading] = useState(false)
+  const [uploadingTypeId, setUploadingTypeId] = useState<string | null>(null)
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog: confirmDialog } = useConfirm()
+  const { promptText, dialog: promptDialog } = usePrompt()
 
   function afterChange() {
     if (onChanged) {
@@ -38,9 +39,9 @@ export function useVehicleDocuments(
   }
 
   async function handleUpload(documentTypeId: string, file: File) {
-    setUploading(true)
+    setUploadingTypeId(documentTypeId)
     const res = await uploadVehicleDocument({ vehicleId, documentTypeId, file })
-    setUploading(false)
+    setUploadingTypeId(null)
     if (res.error) {
       toast.error(res.error)
       return res
@@ -50,9 +51,26 @@ export function useVehicleDocuments(
     return res
   }
 
+  /**
+   * Al rechazar, pide el motivo antes de mutar (2.4.3 del rediseño de
+   * logística) — un `notes` vacío se guarda como `undefined`, no como cadena
+   * vacía, y cancelar el prompt no llama a la mutación.
+   */
   async function handleReview(id: string, status: 'approved' | 'rejected') {
+    let notes: string | undefined
+    if (status === 'rejected') {
+      const reason = await promptText('Motivo del rechazo', {
+        title: 'Rechazar documento',
+        placeholder: 'Ej: DUI ilegible',
+        confirmLabel: 'Rechazar',
+      })
+      if (reason == null) {
+        return
+      }
+      notes = reason
+    }
     setReviewingId(id)
-    const res = await setVehicleDocumentStatus(id, status)
+    const res = await setVehicleDocumentStatus(id, status, notes)
     setReviewingId(null)
     if (res.error) {
       toast.error(res.error)
@@ -80,12 +98,17 @@ export function useVehicleDocuments(
   }
 
   return {
-    uploading,
+    uploadingTypeId,
     reviewingId,
     deletingId,
     handleUpload,
     handleReview,
     handleDelete,
-    dialog,
+    dialog: (
+      <>
+        {confirmDialog}
+        {promptDialog}
+      </>
+    ),
   }
 }

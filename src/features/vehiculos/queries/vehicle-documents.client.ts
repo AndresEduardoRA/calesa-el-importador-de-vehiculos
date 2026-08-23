@@ -74,10 +74,11 @@ export async function uploadVehicleDocument({
   return {}
 }
 
-/** Aprueba o rechaza un documento ya subido. */
+/** Aprueba o rechaza un documento ya subido. `notes` es el motivo de rechazo. */
 export async function setVehicleDocumentStatus(
   id: string,
   status: 'approved' | 'rejected',
+  notes?: string,
 ): Promise<{ error?: string }> {
   const supabase = createClient()
   const {
@@ -89,6 +90,7 @@ export async function setVehicleDocumentStatus(
       status,
       reviewed_by: user?.id ?? null,
       reviewed_at: new Date().toISOString(),
+      ...(notes != null ? { notes } : {}),
     })
     .eq('id', id)
   return error ? { error: error.message } : {}

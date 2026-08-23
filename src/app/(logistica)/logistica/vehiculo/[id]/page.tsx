@@ -118,9 +118,11 @@ export default async function VehicleLogisticsPage({
         hasAccess={logistics.hasAccess}
         history={history}
         allStates={allStates}
+        currentState={currentState}
         steps={steps}
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
+        requirementsByState={logistics.requirementsByState}
         expenses={logistics.expenses}
         expenseCategories={logistics.expenseCategories}
         contactCompanies={logistics.contactCompanies}

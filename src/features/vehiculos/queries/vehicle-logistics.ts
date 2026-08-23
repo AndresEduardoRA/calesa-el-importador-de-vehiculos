@@ -20,8 +20,15 @@ export interface VehicleDocumentRow {
   issued_at: string | null
   received_at: string | null
   reviewed_at: string | null
+  notes: string | null
   created_at: string
   signedUrl: string | null
+}
+
+export interface VehicleDocumentRequirement {
+  documentTypeId: string
+  documentTypeName: string
+  isBlocking: boolean
 }
 
 export interface VehicleExpenseRow {
@@ -49,6 +56,10 @@ export interface VehicleLogisticsData {
   contactCompanies: { id: string; name: string }[]
   /** stateId -> nombres de documento_type que faltan (solo requisitos bloqueantes). */
   missingRequirementsByState: Record<string, string[]>
+  /** stateId -> tipos esperados en esa etapa (bloqueantes y no bloqueantes),
+   *  aprobados o no. Alimenta el checklist (`DocumentChecklistPanel`); a
+   *  diferencia de `missingRequirementsByState` no filtra por `is_blocking`. */
+  requirementsByState: Record<string, VehicleDocumentRequirement[]>
   /** Documentos con status = 'uploaded', esperando aprobar o rechazar. */
   pendingReviewCount: number
   /** Embarque activo al que consolida este vehículo, si hay (ver `logistica`). */
@@ -65,6 +76,7 @@ const EMPTY: VehicleLogisticsData = {
   expenseCategories: [],
   contactCompanies: [],
   missingRequirementsByState: {},
+  requirementsByState: {},
   pendingReviewCount: 0,
   activeShipment: null,
   activeCustomsDeclaration: null,
@@ -108,7 +120,7 @@ export async function getVehicleLogisticsData(
     supabase
       .from('vehicle_documents')
       .select(
-        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, created_at, document_type:document_types(name)',
+        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, notes, created_at, document_type:document_types(name)',
       )
       .eq('vehicle_id', vehicleId)
       .is('deleted_at', null)
@@ -136,8 +148,9 @@ export async function getVehicleLogisticsData(
     supabase.from('contact_companies').select('id, name').order('name'),
     supabase
       .from('vehicle_state_requirements')
-      .select('state_id, document_type_id, document_type:document_types(name)')
-      .eq('is_blocking', true),
+      .select(
+        'state_id, document_type_id, is_blocking, document_type:document_types(name)',
+      ),
     getVehicleActiveShipment(vehicleId),
     getVehicleActiveCustomsDeclaration(vehicleId),
   ])
@@ -168,6 +181,7 @@ export async function getVehicleLogisticsData(
         issued_at: d.issued_at,
         received_at: d.received_at,
         reviewed_at: d.reviewed_at,
+        notes: d.notes,
         created_at: d.created_at,
         signedUrl,
       }
@@ -180,9 +194,12 @@ export async function getVehicleLogisticsData(
       .map((d) => d.document_type_id),
   )
 
+  // `missingRequirementsByState` alimenta `blockedReasons` (StateChanger,
+  // LogisticsStepper): solo requisitos bloqueantes, mismo criterio de siempre
+  // — un requisito no bloqueante nunca debe leerse como motivo de bloqueo real.
   const missingRequirementsByState: Record<string, string[]> = {}
   for (const req of requirements ?? []) {
-    if (approvedTypeIds.has(req.document_type_id)) {
+    if (!req.is_blocking || approvedTypeIds.has(req.document_type_id)) {
       continue
     }
     const docType = Array.isArray(req.document_type)
@@ -192,6 +209,23 @@ export async function getVehicleLogisticsData(
     const list = missingRequirementsByState[req.state_id] ?? []
     list.push(name)
     missingRequirementsByState[req.state_id] = list
+  }
+
+  // `requirementsByState`: todos los requisitos (bloqueantes y no), aprobados
+  // o no — el checklist decide el estado de cada fila cruzando esto con
+  // `documents`.
+  const requirementsByState: Record<string, VehicleDocumentRequirement[]> = {}
+  for (const req of requirements ?? []) {
+    const docType = Array.isArray(req.document_type)
+      ? req.document_type[0]
+      : req.document_type
+    const list = requirementsByState[req.state_id] ?? []
+    list.push({
+      documentTypeId: req.document_type_id,
+      documentTypeName: docType?.name ?? 'Documento',
+      isBlocking: req.is_blocking,
+    })
+    requirementsByState[req.state_id] = list
   }
 
   const expensesResolved: VehicleExpenseRow[] = (expenses ?? []).map((e) => {
@@ -225,6 +259,7 @@ export async function getVehicleLogisticsData(
     expenseCategories: expenseCategories ?? [],
     contactCompanies: contactCompanies ?? [],
     missingRequirementsByState,
+    requirementsByState,
     pendingReviewCount: docsRaw.filter((d) => d.status === 'uploaded').length,
     activeShipment,
     activeCustomsDeclaration,

@@ -3,6 +3,7 @@ import { FileStack, Lock, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import type { ActionResult } from '@/features/vehiculos/types'
 import type {
+  VehicleDocumentRequirement,
   VehicleDocumentRow,
   VehicleExpenseRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
@@ -16,7 +17,8 @@ import type {
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
 import { LogisticsStepper } from '@/features/logistica/components'
-import { DocumentsPanel } from './documents-panel'
+import { DocumentChecklistPanel } from './document-checklist'
+import { DocumentHistoryPanel } from './document-history-panel'
 import { ExpensesPanel } from './expenses-panel'
 import { MarginCard } from './margin-card'
 
@@ -30,9 +32,10 @@ import { MarginCard } from './margin-card'
  *
  * Era `LogisticaTab`, la cuarta tab de `/vehiculos/{id}`. Cuando ese detalle se
  * mudó a su propia página (`/logistica/vehiculo/{id}`) dejó de ser una tab, así
- * que se renombró y se movió junto a los tres paneles que compone
- * (`DocumentsPanel`, `ExpensesPanel`, `MarginCard`), que ya vivían acá. **El
- * componente en sí no cambió**: mismas props, mismo render.
+ * que se renombró y se movió junto a los paneles que compone
+ * (`DocumentChecklistPanel`, `DocumentHistoryPanel` — antes `DocumentsPanel`,
+ * dividido en F4 del rediseño de logística —, `ExpensesPanel`, `MarginCard`),
+ * que ya vivían acá.
  *
  * Sigue en `features/vehiculos` y no en `features/logistica` aunque solo lo use
  * una página de logística: la dirección de dependencia entre las dos features
@@ -49,9 +52,11 @@ export function VehicleLogisticsDetail({
   hasAccess,
   history,
   allStates,
+  currentState,
   steps,
   documents,
   documentTypes,
+  requirementsByState,
   expenses,
   expenseCategories,
   contactCompanies,
@@ -68,9 +73,11 @@ export function VehicleLogisticsDetail({
   hasAccess: boolean
   history: VehicleStateHistory[]
   allStates: VehicleState[]
+  currentState: VehicleState | null
   steps: LogisticsStep[]
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
+  requirementsByState: Record<string, VehicleDocumentRequirement[]>
   expenses: VehicleExpenseRow[]
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
@@ -134,7 +141,17 @@ export function VehicleLogisticsDetail({
         </div>
       )}
       <div className="card p-5">
-        <DocumentsPanel
+        <DocumentChecklistPanel
+          vehicleId={vehicleId}
+          documents={documents}
+          requirementsByState={requirementsByState}
+          steps={steps}
+          currentState={currentState}
+          canWrite={canWriteDocuments}
+        />
+      </div>
+      <div className="card p-5">
+        <DocumentHistoryPanel
           vehicleId={vehicleId}
           documents={documents}
           documentTypes={documentTypes}

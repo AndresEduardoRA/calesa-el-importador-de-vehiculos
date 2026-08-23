@@ -14,27 +14,21 @@ const STATUS_LABEL: Record<string, string> = {
   approved: 'Aprobado',
   rejected: 'Rechazado',
 }
-// No hay clases badge-* de color en globals.css (solo .badge, gris neutro):
-// mismo criterio que StatePill, color inline sobre las custom properties.
-const STATUS_STYLE: Record<string, React.CSSProperties> = {
-  uploaded: {
-    color: 'var(--color-copper-dark)',
-    background: 'var(--color-copper-soft)',
-    borderColor: 'transparent',
-  },
-  approved: {
-    color: 'var(--color-pine)',
-    background: 'var(--color-pine-soft)',
-    borderColor: 'transparent',
-  },
-  rejected: {
-    color: 'var(--color-rust)',
-    background: 'var(--color-rust-soft)',
-    borderColor: 'transparent',
-  },
+const STATUS_BADGE_CLASS: Record<string, string> = {
+  uploaded: 'badge-copper',
+  approved: 'badge-pine',
+  rejected: 'badge-rust',
 }
 
-export function DocumentsPanel({
+/**
+ * Historial completo de documentos subidos (todos los estados, todos los
+ * tipos, incluso los que ningún requisito de etapa pide) — el panel original
+ * de logística, conservado como respaldo mientras `DocumentChecklistPanel`
+ * (la superficie principal de subida) se asienta. Sigue siendo la única
+ * manera de subir un tipo de documento que ningún `vehicle_state_requirements`
+ * pide todavía.
+ */
+export function DocumentHistoryPanel({
   vehicleId,
   documents,
   documentTypes,
@@ -50,7 +44,7 @@ export function DocumentsPanel({
     documentTypes[0]?.id ?? '',
   )
   const {
-    uploading,
+    uploadingTypeId,
     reviewingId,
     deletingId,
     handleUpload,
@@ -58,13 +52,15 @@ export function DocumentsPanel({
     handleDelete,
     dialog,
   } = useVehicleDocuments(vehicleId)
+  const uploading = uploadingTypeId != null
 
   return (
     <div className="space-y-4">
       {dialog}
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 font-semibold">
-          <FileText size={16} className="text-(--color-copper)" /> Documentos
+          <FileText size={16} className="text-(--color-copper)" /> Historial de
+          documentos
         </h2>
       </div>
 
@@ -89,7 +85,9 @@ export function DocumentsPanel({
                 <tr key={d.id} className="border-b border-(--color-line)/60">
                   <td className="py-2 pr-3">{d.document_type_name}</td>
                   <td className="py-2 pr-3">
-                    <span className="badge" style={STATUS_STYLE[d.status]}>
+                    <span
+                      className={`badge ${STATUS_BADGE_CLASS[d.status] ?? ''}`}
+                    >
                       {STATUS_LABEL[d.status] ?? d.status}
                     </span>
                   </td>
