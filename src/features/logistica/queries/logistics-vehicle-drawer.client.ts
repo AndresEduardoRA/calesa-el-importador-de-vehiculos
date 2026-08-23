@@ -1,5 +1,10 @@
 import { createClient } from '@/lib/supabase/client'
 import { computeTransitionBlock } from '../lib/state-transition'
+import { isBoardPhaseState } from '../lib/board-phases'
+import {
+  computeDocumentProgress,
+  type DocumentProgress,
+} from '../lib/document-progress'
 import type { VehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
 import type { VehicleState } from '@/types/database'
 
@@ -65,6 +70,9 @@ export interface LogisticsVehicleDrawerData {
     name: string
     status: DocumentChecklistStatus
   }[]
+  /** Aprobados/esperados hasta la etapa actual inclusive (§2.4.5) — mismo
+   *  número que el header de `DocumentChecklistPanel` en el detalle completo. */
+  docsProgress: DocumentProgress
   /** Destinos válidos desde el estado actual, con el motivo si están
    *  bloqueados (`computeTransitionBlock`, mismo criterio que el tablero). */
   nextPhases: {
@@ -90,26 +98,37 @@ export async function fetchLogisticsVehicleDrawer(
 ): Promise<LogisticsVehicleDrawerData | null> {
   const supabase = createClient()
 
-  const [{ data: vehicle }, { data: allStates }, { data: settings }] =
-    await Promise.all([
-      supabase
-        .from('logistics_vehicles')
-        .select(
-          'id, lot, name, vin, year, current_state_id, current_lead_id, state_entered_at, active_shipment_id, active_declaration_id',
-        )
-        .eq('id', vehicleId)
-        .maybeSingle(),
-      supabase
-        .from('vehicle_states')
-        .select('*')
-        .order('sort_order')
-        .returns<VehicleState[]>(),
-      supabase
-        .from('app_settings')
-        .select('logistics_stale_days_default')
-        .eq('id', 1)
-        .maybeSingle(),
-    ])
+  const [
+    { data: vehicle },
+    { data: allStates },
+    { data: settings },
+    { data: allRequirementsRaw },
+  ] = await Promise.all([
+    supabase
+      .from('logistics_vehicles')
+      .select(
+        'id, lot, name, vin, year, current_state_id, current_lead_id, state_entered_at, active_shipment_id, active_declaration_id',
+      )
+      .eq('id', vehicleId)
+      .maybeSingle(),
+    supabase
+      .from('vehicle_states')
+      .select('*')
+      .order('sort_order')
+      .returns<VehicleState[]>(),
+    supabase
+      .from('app_settings')
+      .select('logistics_stale_days_default')
+      .eq('id', 1)
+      .maybeSingle(),
+    // Catálogo completo (bloqueantes y no) para el progreso de §2.4.5 — tabla
+    // chica, sin scope de vehículo ni de estado; distinto de `requirementsRaw`
+    // más abajo, que va acotado a actual+próximas fases y solo bloqueantes
+    // para el checklist "Documentos" que ya mostraba este drawer.
+    supabase
+      .from('vehicle_state_requirements')
+      .select('state_id, document_type_id'),
+  ])
   if (!vehicle) {
     return null
   }
@@ -256,6 +275,19 @@ export async function fetchLogisticsVehicleDrawer(
       .filter((d) => d.status === 'approved')
       .map((d) => d.document_type_id),
   )
+
+  const stateSortOrder = new Map(
+    states.filter(isBoardPhaseState).map((s) => [s.id, s.sort_order]),
+  )
+  const docsProgress = computeDocumentProgress({
+    requirements: allRequirementsRaw ?? [],
+    approvedTypeIds,
+    stateSortOrder,
+    currentSortOrder: vehicle.current_state_id
+      ? (stateSortOrder.get(vehicle.current_state_id) ?? null)
+      : null,
+  })
+
   const nextPhases = nextStateIds.flatMap((stateId) => {
     const target = stateById.get(stateId)
     if (!target || !vehicle.current_state_id) {
@@ -357,6 +389,7 @@ export async function fetchLogisticsVehicleDrawer(
         }
       : null,
     documentChecklist,
+    docsProgress,
     nextPhases,
     margin,
   }

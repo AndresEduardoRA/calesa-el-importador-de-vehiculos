@@ -11,6 +11,7 @@ import {
 import { useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
 import type { LogisticsVehicleRow } from '../queries/logistics-vehicles-list'
+import { DocumentsProgressMeter } from './documents-progress-meter'
 
 const AFORO_LABEL: Record<string, string> = {
   green: 'Verde',
@@ -97,6 +98,17 @@ export function LogisticsVehiclesTable({
         ) : (
           <span className="text-(--color-ink-faint)">—</span>
         ),
+      nowrap: true,
+    },
+    {
+      key: 'progreso',
+      header: 'Documentación',
+      cell: (row) => (
+        <DocumentsProgressMeter
+          approved={row.docsProgress.approved}
+          expected={row.docsProgress.expected}
+        />
+      ),
       nowrap: true,
     },
     {

@@ -13,6 +13,7 @@ import type {
   LogisticsVehicleDrawerData,
 } from '../../queries/logistics-vehicle-drawer.client'
 import { TaxDueBadge } from '../customs-card'
+import { DocumentsProgressMeter } from '../documents-progress-meter'
 
 /** Mismos tres colores que `customs-card.tsx` (canal de aforo) — ver esa
  *  nota en `logistics-vehicles-table.tsx`, mismo criterio de duplicación. */
@@ -202,7 +203,13 @@ export function LogisticsDrawerResumenTab({
 
       {detail.documentChecklist.length > 0 && (
         <div>
-          <h3 className="mb-1.5 text-sm font-semibold">Documentos</h3>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Documentos</h3>
+            <DocumentsProgressMeter
+              approved={detail.docsProgress.approved}
+              expected={detail.docsProgress.expected}
+            />
+          </div>
           <ul className="divide-y divide-(--color-line)">
             {detail.documentChecklist.map((doc) => (
               <li

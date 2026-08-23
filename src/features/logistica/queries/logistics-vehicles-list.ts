@@ -6,6 +6,10 @@ import { normalizeSearch } from '@/lib/utils'
 import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
 import { getBoardPhaseStates } from './board-states'
 import {
+  computeDocumentProgress,
+  type DocumentProgress,
+} from '../lib/document-progress'
+import {
   AFORO_NONE,
   DECLARACION_NONE,
   EMBARQUE_NONE,
@@ -31,6 +35,7 @@ export interface LogisticsVehicleRow {
   activeDeclarationId: string | null
   activeDeclarationAforo: string | null
   advisorName: string | null
+  docsProgress: DocumentProgress
 }
 
 export interface LogisticsVehiclesListData {
@@ -200,6 +205,33 @@ export async function getLogisticsVehiclesList(
     }
   }
 
+  // Progreso documental (§2.4.5): igual criterio que el asesor arriba —
+  // `vehicle_state_requirements` es un catálogo chico (no escala con la
+  // cantidad de vehículos, se trae completo), pero `vehicle_documents` sí es
+  // por vehículo, así que va acotado a `vehicleIds` (≤20, ya paginado).
+  const vehicleIds = rows.map((r) => r.id)
+  const [{ data: requirementsRaw }, { data: approvedDocs }] = await Promise.all(
+    [
+      supabase
+        .from('vehicle_state_requirements')
+        .select('state_id, document_type_id'),
+      supabase
+        .from('vehicle_documents')
+        .select('vehicle_id, document_type_id')
+        .in('vehicle_id', vehicleIds)
+        .eq('status', 'approved')
+        .is('deleted_at', null),
+    ],
+  )
+
+  const stateSortOrder = new Map(boardStates.map((s) => [s.id, s.sort_order]))
+  const approvedByVehicle = new Map<string, Set<string>>()
+  for (const d of approvedDocs ?? []) {
+    const set = approvedByVehicle.get(d.vehicle_id) ?? new Set<string>()
+    set.add(d.document_type_id)
+    approvedByVehicle.set(d.vehicle_id, set)
+  }
+
   const now = Date.now()
   const items: LogisticsVehicleRow[] = rows.map((r) => ({
     id: r.id,
@@ -217,6 +249,12 @@ export async function getLogisticsVehiclesList(
     advisorName: r.current_lead_id
       ? (advisorByLead.get(r.current_lead_id) ?? null)
       : null,
+    docsProgress: computeDocumentProgress({
+      requirements: requirementsRaw ?? [],
+      approvedTypeIds: approvedByVehicle.get(r.id) ?? new Set<string>(),
+      stateSortOrder,
+      currentSortOrder: stateSortOrder.get(r.current_state_id) ?? null,
+    }),
   }))
 
   return { items, total: count ?? 0, hasAnyAccessibleVehicle }
