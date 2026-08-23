@@ -4,17 +4,51 @@ export interface DocumentProgress {
 }
 
 /**
+ * Los tipos de documento que cuentan como cubiertos: existe al menos un
+ * `vehicle_document` aprobado y no borrado de ese tipo.
+ *
+ * Es el predicado ÚNICO del progreso documental. La alternativa que se
+ * consideró —mirar solo el documento vigente de cada tipo (el más reciente) y
+ * exigir que *ese* esté aprobado— se descartó: una re-subida encima de un
+ * aprobado no des-aprueba lo ya revisado, y además obligaría a que la lista y
+ * el panel trajeran todos los documentos en vez de solo los aprobados (el
+ * panel escanea hasta 500 vehículos).
+ *
+ * Quien recibe las filas ya filtradas por `status = 'approved'` desde SQL —la
+ * lista y `getDocumentCoverage`— no necesita esta función: ya tiene el
+ * conjunto. La usan las superficies que trabajan con los documentos completos
+ * (el checklist y el drawer), para no re-derivar el predicado a mano.
+ */
+export function approvedDocumentTypeIds(
+  documents: { document_type_id: string; status: string }[],
+): Set<string> {
+  const ids = new Set<string>()
+  for (const doc of documents) {
+    if (doc.status === 'approved') {
+      ids.add(doc.document_type_id)
+    }
+  }
+  return ids
+}
+
+/**
  * Aprobados/esperados sobre los requisitos de todas las etapas hasta la
- * actual inclusive (§2.4.5 del rediseño de logística) — mismo criterio que
- * `DocumentChecklistPanel` (F4, `vehiculos/components/vehicle-detail`),
- * reimplementado acá como dato puro: la lista y el drawer trabajan sobre
- * filas de Supabase, no sobre las props ya resueltas del panel, así que no
- * hay `LogisticsStep[]` para reusar — y no hace falta: el "candado" de F4
- * tampoco depende de `step.status`, solo compara `sort_order`.
+ * actual inclusive (§2.4.5 del rediseño de logística).
+ *
+ * **Fuente única**: la consumen las cuatro superficies que muestran el dato —
+ * el header de `DocumentChecklistPanel` (detalle y tab Documentos del drawer),
+ * la columna de la lista y el tab Resumen del drawer. Si la regla cambia,
+ * cambia acá y en ningún otro lado.
  *
  * `requirements` es el catálogo completo (bloqueantes y no), sin filtrar por
- * `is_blocking` — igual que `requirementsByState` de F4, lo esperado incluye
- * los no bloqueantes.
+ * `is_blocking`: lo esperado incluye los no bloqueantes.
+ *
+ * `stateSortOrder` debe cubrir solo las fases del tablero
+ * (`isBoardPhaseState`). Un vehículo cuyo estado actual NO es una fase
+ * logística —"Reservado", "Entregado", "Subasta perdida"— no tiene ninguna
+ * etapa "hasta la actual" que medir: `currentSortOrder` llega en `null` y el
+ * resultado es `0/0`, que la UI pinta como "—". Contarle los requisitos de
+ * las 12 fases sería inventarle un checklist que nadie le pidió.
  */
 export function computeDocumentProgress({
   requirements,

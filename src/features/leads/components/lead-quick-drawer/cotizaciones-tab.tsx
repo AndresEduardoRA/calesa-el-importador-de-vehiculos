@@ -14,19 +14,9 @@ import {
 } from '@/features/leads/queries/lead-quote-history.client'
 import type { LeadQuoteHistoryItem } from '@/features/leads/queries/lead-quote-history'
 import type { LeadSafe } from '@/types/database'
-
-const STATUS_CLASS: Record<string, string> = {
-  active: 'badge',
-  reported: 'badge badge-rust',
-  hidden: 'badge',
-  invalid: 'badge badge-rust',
-}
-const STATUS_LABEL: Record<string, string> = {
-  active: 'Activa',
-  reported: 'Reportada',
-  hidden: 'Oculta',
-  invalid: 'Inválida',
-}
+import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
+import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle-phase-line'
+import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
 
 function newQuoteHref(
   lead: LeadSafe,
@@ -82,6 +72,15 @@ export function CotizacionesTab({
     Math.ceil(result.total / LEAD_QUOTE_HISTORY_PAGE_SIZE),
   )
 
+  // Una sola lectura por página de resultados, no una por fila.
+  const phases = useVehiclePhases(
+    result.items.map((quote) =>
+      Array.isArray(quote.vehicle)
+        ? (quote.vehicle[0]?.id ?? null)
+        : (quote.vehicle?.id ?? null),
+    ),
+  )
+
   return (
     <div className="space-y-3">
       <Link
@@ -118,6 +117,7 @@ export function CotizacionesTab({
             const vehicle = Array.isArray(quote.vehicle)
               ? (quote.vehicle[0] ?? null)
               : quote.vehicle
+            const phase = vehicle ? phases.get(vehicle.id) : undefined
             return (
               <div
                 key={quote.id}
@@ -137,6 +137,11 @@ export function CotizacionesTab({
                       <p className="text-xs text-(--color-ink-faint)">
                         Lote {vehicle.lot}
                       </p>
+                    )}
+                    {/* "¿Dónde está mi auto?" sin salir de leads: la fase del
+                        vehículo cotizado, con el mismo pill que logística. */}
+                    {phase && (
+                      <VehiclePhaseLine phase={phase} className="mt-1.5" />
                     )}
                   </div>
                   <span

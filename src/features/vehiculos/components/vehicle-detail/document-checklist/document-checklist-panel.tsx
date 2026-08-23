@@ -2,11 +2,16 @@
 
 import { Check, FileCheck2 } from 'lucide-react'
 import { AccordionSection } from '@/components/ui/accordion-section'
+import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
 import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
 import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
+import {
+  approvedDocumentTypeIds,
+  computeDocumentProgress,
+} from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { VehicleState } from '@/types/database'
 import { DocumentChecklistRow } from './document-checklist-row'
@@ -52,6 +57,10 @@ export function DocumentChecklistPanel({
   const { uploadingTypeId, reviewingId, handleUpload, handleReview, dialog } =
     useVehicleDocuments(vehicleId, onChanged)
 
+  // `Infinity` a propósito y SOLO para el candado de las filas: un vehículo
+  // fuera de la cadena logística ("Reservado", "Entregado") no debe quedarse
+  // sin poder subir un documento. El conteo de abajo NO usa este valor —
+  // ahí "sin fase" sí significa "nada que medir", ver `computeDocumentProgress`.
   const currentSortOrder = currentState?.sort_order ?? Infinity
 
   const groups: ChecklistGroup[] = steps
@@ -73,21 +82,31 @@ export function DocumentChecklistPanel({
     }
   }
 
-  let expectedTotal = 0
-  let approvedTotal = 0
-  for (const group of groups) {
-    if (group.locked) {
-      continue
-    }
-    for (const req of group.requirements) {
-      expectedTotal += 1
-      if (latestByType.get(req.documentTypeId)?.status === 'approved') {
-        approvedTotal += 1
-      }
-    }
-  }
-  const pct =
-    expectedTotal > 0 ? Math.round((approvedTotal / expectedTotal) * 100) : 0
+  // El total NO se cuenta acá: sale de `computeDocumentProgress`, la misma
+  // función que alimenta la columna de la lista y el tab Resumen del drawer.
+  // Antes este panel llevaba su propia cuenta y daba otro número que el resto
+  // — el drawer llegaba a mostrar las dos versiones en dos pestañas.
+  const approvedTypeIds = approvedDocumentTypeIds(documents)
+  // "Fase actual" = la del vehículo SI es una fase del tablero. `steps` ya son
+  // solo fases (`isBoardPhaseState`), así que no encontrarla es la respuesta:
+  // el vehículo está fuera de la cadena y no hay etapas "hasta la actual".
+  const currentPhase =
+    steps.find((step) => step.state.id === currentState?.id)?.state ?? null
+  const isInPhase = currentPhase != null
+  const progress = computeDocumentProgress({
+    requirements: Object.entries(requirementsByState).flatMap(
+      ([stateId, reqs]) =>
+        reqs.map((r) => ({
+          state_id: stateId,
+          document_type_id: r.documentTypeId,
+        })),
+    ),
+    approvedTypeIds,
+    stateSortOrder: new Map(
+      steps.map((step) => [step.state.id, step.state.sort_order]),
+    ),
+    currentSortOrder: currentPhase?.sort_order ?? null,
+  })
 
   return (
     <div className="space-y-4">
@@ -97,29 +116,16 @@ export function DocumentChecklistPanel({
           <FileCheck2 size={16} className="text-(--color-copper)" />{' '}
           Documentación
         </h2>
-        {expectedTotal > 0 ? (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="font-medium">
-              {approvedTotal} de {expectedTotal}
-            </span>
-            <div
-              role="progressbar"
-              aria-valuenow={pct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="h-1.5 w-28 overflow-hidden rounded-full bg-(--color-line)"
-            >
-              <div
-                className="h-full rounded-full bg-(--color-pine)"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          </div>
-        ) : (
-          <span className="text-sm text-(--color-ink-faint)">
-            Sin documentos esperados todavía
-          </span>
-        )}
+        <DocumentsProgressMeter
+          approved={progress.approved}
+          expected={progress.expected}
+          variant="header"
+          emptyLabel={
+            isInPhase
+              ? 'Sin documentos esperados todavía'
+              : 'Sin fase logística: nada que medir'
+          }
+        />
       </div>
 
       {groups.length === 0 ? (
@@ -129,8 +135,10 @@ export function DocumentChecklistPanel({
       ) : (
         <div className="space-y-2">
           {groups.map((group) => {
-            const approved = group.requirements.filter(
-              (r) => latestByType.get(r.documentTypeId)?.status === 'approved',
+            // Mismo predicado que el total, para que los parciales sumen lo
+            // que dice el header.
+            const approved = group.requirements.filter((r) =>
+              approvedTypeIds.has(r.documentTypeId),
             ).length
             return (
               <AccordionSection

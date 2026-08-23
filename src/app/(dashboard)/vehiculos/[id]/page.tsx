@@ -51,6 +51,7 @@ import {
 } from '@/features/vehiculos/actions/actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
+import { deriveLogisticsSteps } from '@/features/logistica/lib/stepper-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -72,6 +73,7 @@ export default async function VehicleDetailPage({
 
   const {
     vehicle,
+    allStates,
     currentState,
     targets,
     leads,
@@ -98,6 +100,16 @@ export default async function VehicleDetailPage({
       blockedReasons[t.id] = `Falta: ${missing.join(', ')}`
     }
   }
+
+  // Mismo flujo que el detalle logístico, derivado con la misma función pura:
+  // la ficha ya tenía las cuatro entradas en el scope, así que el mini-stepper
+  // del sidebar no cuesta ninguna lectura extra.
+  const logisticsSteps = deriveLogisticsSteps({
+    allStates,
+    currentState,
+    blockedReasons,
+    history,
+  })
 
   const canManageDelete =
     isOwner || role === 'admin' || profile.id === vehicle.created_by
@@ -226,6 +238,7 @@ export default async function VehicleDetailPage({
               currentState={currentState}
               history={history}
               createdAt={vehicle.created_at}
+              steps={logisticsSteps}
               reference={logistics}
               canOpenLogistics={isAdminOrOwner}
             />

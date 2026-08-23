@@ -202,15 +202,21 @@ propia URL en `?returnTo=` y quien guarda la respeta.
   contradice el código, el código probablemente está mal.
 - **No consultar la BD desde un componente/hook** (ver capa de datos).
 - **No dividir un archivo por tamaño** si es un solo concern cohesivo.
-- **Las clases `badge-pine` / `badge-copper` / `badge-rust` NO EXISTEN** (deuda
-  conocida). Se usan en más de diez archivos de `cotizaciones`, `vehiculos`,
-  `leads` y `oportunidades`, pero `globals.css` solo define `.badge`: hoy no
-  pintan nada y todos esos badges se ven iguales. Mientras no se definan, el
-  patrón correcto para un badge con color es **variables del tema**
-  (`badge border-(--color-pine)/40 bg-(--color-pine-soft) text-(--color-pine)`),
-  como ya hacen el badge preventa/final y el de origen de cotización
-  (`IMPORT_SOURCE_BADGE` en `cotizaciones/constants.ts`). Definir las clases de
-  una vez es un pase aparte: revive badges en features que habría que revisar.
+- **Un badge con color usa `badge badge-pine` / `badge-copper` / `badge-rust`**
+  (definidas en `globals.css`), no las variables del tema escritas a mano.
+  Escribirlas a mano era el patrón correcto mientras las clases no existían;
+  ya existen, y encima resuelven el modo oscuro. Verde = positivo o cerrado
+  bien · azul = informativo · rojo = negativo o alerta; el estado por defecto
+  va **sin** color (si todo es verde, el verde no dice nada).
+- **Un hue del tema como color de TEXTO va con su token `-ink`**
+  (`--color-pine-ink`, `--color-copper-ink`, `--color-rust-ink`), no con el hue
+  base. Los `-ink` conmutan con el tema; los hues base no, y como texto se caen
+  por debajo de 4.5:1 sobre fondo oscuro. El hue base sigue mandando en
+  rellenos, puntos de color y bordes decorativos.
+- **Una regla `.dark .foo` le gana a `.foo-variante`** por especificidad. Es lo
+  que tenía muertas a las clases de badge en oscuro; si agregás un variante de
+  un componente que tiene override en `.dark`, calificalo con dos clases
+  (`.badge.badge-pine`).
 
 ## Índice de features
 

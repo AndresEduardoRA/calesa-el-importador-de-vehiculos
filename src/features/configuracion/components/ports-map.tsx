@@ -642,14 +642,6 @@ export default function PortsMap({
               <div>
                 <span
                   className={`badge text-xs ${selectedPort.is_available ? 'badge-pine' : ''}`}
-                  style={
-                    selectedPort.is_available
-                      ? {}
-                      : {
-                          background: 'var(--color-surface-2)',
-                          color: 'var(--color-ink-soft)',
-                        }
-                  }
                 >
                   {selectedPort.is_available ? 'Disponible' : 'No disponible'}
                 </span>

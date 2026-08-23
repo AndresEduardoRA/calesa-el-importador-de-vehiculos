@@ -22,19 +22,7 @@ import {
 } from '@/features/vehiculos/queries/vehicle-quotes.client'
 import { newQuoteHref } from '@/features/vehiculos/components/vehicle-list/lib/list-helpers'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
-
-const STATUS_CLASS: Record<string, string> = {
-  active: 'badge',
-  reported: 'badge badge-rust',
-  hidden: 'badge',
-  invalid: 'badge badge-rust',
-}
-const STATUS_LABEL: Record<string, string> = {
-  active: 'Activa',
-  reported: 'Reportada',
-  hidden: 'Oculta',
-  invalid: 'Inválida',
-}
+import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
 
 export function CotizacionesTab({
   vehicle,

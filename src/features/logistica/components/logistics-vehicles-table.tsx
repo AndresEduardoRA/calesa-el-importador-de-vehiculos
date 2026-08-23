@@ -11,7 +11,7 @@ import {
 import { useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
 import type { LogisticsVehicleRow } from '../queries/logistics-vehicles-list'
-import { DocumentsProgressMeter } from './documents-progress-meter'
+import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
 
 const AFORO_LABEL: Record<string, string> = {
   green: 'Verde',

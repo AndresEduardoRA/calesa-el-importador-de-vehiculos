@@ -95,6 +95,20 @@
   --color-rust: #f04438;
   --color-rust-soft: #fef3f2;
 
+  /* Los mismos tres hues, pero como color de TEXTO sobre su propio `-soft`.
+     Existen porque el hue de marca no siempre llega a 4.5:1 leído como texto:
+     --color-rust sobre --color-rust-soft mide 3.5:1 en claro, y ninguno de los
+     tres pasa sobre superficie oscura (los `-soft` conmutan con el tema, los
+     hues no). Es el mismo ajuste que ya documenta --viz-status-warn, que en
+     claro usa warning-600 en vez de --color-amber por esta razón exacta.
+     Los valores oscuros salen de las rampas ya validadas del proyecto
+     (brand-300 para copper; success/error-300/400 para pine y rust).
+     Úsalos para texto e iconos; para rellenos y puntos de color sigue
+     mandando el hue base. */
+  --color-pine-ink: #027a48;
+  --color-copper-ink: #3641f5;
+  --color-rust-ink: #b42318;
+
   /* Historial de "visitado" en los listados. Púrpura al estilo de un enlace ya
      visitado del navegador; el token propio existe porque
      --color-theme-purple-500 no tiene override en .dark. */
@@ -207,6 +221,9 @@
     --color-copper-soft: rgba(70, 95, 255, 0.2);
     --color-pine-soft: rgba(2, 122, 72, 0.15);
     --color-rust-soft: rgba(240, 68, 56, 0.15);
+    --color-pine-ink: #32d583;
+    --color-copper-ink: #9cb9ff;
+    --color-rust-ink: #fda29b;
     --color-visited: #a78bfa;
     --color-visited-soft: rgba(167, 139, 250, 0.1);
 
@@ -479,16 +496,20 @@
     @apply border-white/10 text-gray-300;
   }
 
-  .badge-pine {
-    @apply border-(--color-pine)/40 bg-(--color-pine-soft) text-(--color-pine);
+  /* `.badge.badge-*` y no `.badge-*` a secas: `.dark .badge` de arriba tiene
+     dos clases de especificidad y le ganaba a una sola, así que en oscuro los
+     tres variantes rendían el mismo gris de `.badge` y solo cambiaba el fondo.
+     Con dos clases empatan y gana el que va después — este. */
+  .badge.badge-pine {
+    @apply border-(--color-pine-ink)/40 bg-(--color-pine-soft) text-(--color-pine-ink);
   }
 
-  .badge-copper {
-    @apply border-(--color-copper)/40 bg-(--color-copper-soft) text-(--color-copper);
+  .badge.badge-copper {
+    @apply border-(--color-copper-ink)/40 bg-(--color-copper-soft) text-(--color-copper-ink);
   }
 
-  .badge-rust {
-    @apply border-(--color-rust)/40 bg-(--color-rust-soft) text-(--color-rust);
+  .badge.badge-rust {
+    @apply border-(--color-rust-ink)/40 bg-(--color-rust-soft) text-(--color-rust-ink);
   }
 
   .kicker {

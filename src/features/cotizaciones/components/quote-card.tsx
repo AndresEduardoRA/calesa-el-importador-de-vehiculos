@@ -121,18 +121,11 @@ export function QuoteCard({
               {visitedAt != null && <VisitedBadge at={visitedAt} />}
               {/* Preventa vs. venta cerrada: es la distinción que más pesa al
                   mirar el listado, y hasta ahora sólo se veía abriendo el
-                  detalle.
-
-                  Se pinta con las variables del tema y no con una clase
-                  `badge-*`: `badge-pine`/`badge-copper`/`badge-rust` se usan en
-                  varios sitios del repo pero NO están definidas en
-                  `globals.css`, así que hoy no cambian nada. Inventar otra
-                  clase muerta dejaría los dos badges idénticos. */}
+                  detalle. Este bloque escribía las variables del tema a mano
+                  porque `badge-pine` no estaba definida; ya lo está. */}
               <span
                 className={
-                  isFinal
-                    ? 'badge border-(--color-pine)/40 bg-(--color-pine-soft) text-(--color-pine) text-[11px]'
-                    : 'badge text-[11px]'
+                  isFinal ? 'badge badge-pine text-[11px]' : 'badge text-[11px]'
                 }
               >
                 {KIND_LABEL[quote.kind] ?? quote.kind}

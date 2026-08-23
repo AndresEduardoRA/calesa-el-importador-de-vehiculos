@@ -3,7 +3,7 @@ import { StatePill } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/dates'
 import type { LogisticsVehicleDrawerData } from '../../queries/logistics-vehicle-drawer.client'
 import { TaxDueBadge } from '../customs-card'
-import { DocumentsProgressMeter } from '../documents-progress-meter'
+import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
 
 /** Mismos tres colores que `customs-card.tsx` (canal de aforo) — ver esa
  *  nota en `logistics-vehicles-table.tsx`, mismo criterio de duplicación. */

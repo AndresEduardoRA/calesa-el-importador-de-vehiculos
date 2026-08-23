@@ -399,11 +399,14 @@ export interface DocumentCoverageData {
  * Aprobados vs. esperados de documentación, agregado por etapa (§2.2.2,
  * métrica #5). Una razón contra un límite → meter, no torta.
  *
- * **Qué cuenta como "esperado"**: un requisito de la etapa S cuenta para el
- * vehículo V si `S.sort_order <= sort_order del estado actual de V`. Es la
- * misma regla que `computeDocumentProgress` de `lib/document-progress.ts` y que
- * el `DocumentChecklistPanel`, pero agrupada por etapa en vez de por vehículo.
- * Incluye los requisitos NO bloqueantes: lo esperado es el checklist completo.
+ * **Qué cuenta como "esperado"**: la regla vive en `computeDocumentProgress`
+ * (`lib/document-progress.ts`) — un requisito de la etapa S cuenta para el
+ * vehículo V si `S.sort_order <= sort_order del estado actual de V`, y un tipo
+ * cuenta como aprobado si existe algún documento aprobado de ese tipo. Acá no
+ * se puede llamar a la función porque el agregado es por etapa y no por
+ * vehículo, pero el predicado es el mismo y se mueve con ella: si cambia allá,
+ * cambia acá. Incluye los requisitos NO bloqueantes: lo esperado es el
+ * checklist completo.
  *
  * **Por qué escanea en vez de agregar en SQL**: cruzar requisitos por etapa con
  * documentos por vehículo necesitaría una vista nueva, y esta pasada es solo

@@ -11,27 +11,16 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 /**
- * Colores por estado con variables del tema, no con `badge-pine`/`badge-copper`
- * /`badge-rust`: esas clases NO existen en `globals.css` (deuda conocida del
- * proyecto) y hoy no pintan nada. Mismo patrón que `ShipmentCard` y
- * `CustomsCard`.
+ * Mismo estado de documento, mismo color que `DocumentHistoryPanel` en
+ * `vehiculos`: las clases de `globals.css`. Este objeto escribía las variables
+ * a mano —como `ShipmentCard` y `CustomsCard`, que sí siguen con `style` porque
+ * pintan otros enums— mientras las clases no existían. Ya existen, y además
+ * resuelven el contraste en oscuro, que el inline no hacía.
  */
-const STATUS_STYLE: Record<string, React.CSSProperties> = {
-  uploaded: {
-    color: 'var(--color-copper-dark)',
-    background: 'var(--color-copper-soft)',
-    borderColor: 'transparent',
-  },
-  approved: {
-    color: 'var(--color-pine)',
-    background: 'var(--color-pine-soft)',
-    borderColor: 'transparent',
-  },
-  rejected: {
-    color: 'var(--color-rust)',
-    background: 'var(--color-rust-soft)',
-    borderColor: 'transparent',
-  },
+const STATUS_BADGE_CLASS: Record<string, string> = {
+  uploaded: 'badge-copper',
+  approved: 'badge-pine',
+  rejected: 'badge-rust',
 }
 
 /**
@@ -96,8 +85,7 @@ export function FileCard({
             {label}
           </p>
           <span
-            className="badge shrink-0"
-            style={STATUS_STYLE[file.status] ?? {}}
+            className={`badge shrink-0 ${STATUS_BADGE_CLASS[file.status] ?? ''}`}
           >
             {STATUS_LABEL[file.status] ?? file.status}
           </span>

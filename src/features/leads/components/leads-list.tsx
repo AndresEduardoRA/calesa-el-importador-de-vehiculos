@@ -264,10 +264,11 @@ export function LeadsListClient({
                     {leadTags.map((tag) => (
                       <TagPill key={tag.id} tag={tag} className="px-2 py-0.5" />
                     ))}
+                    {/* Neutro: es un contador, no un estado. El azul de marca
+                        es el acento más pesado del tema y esta fila ya lleva
+                        tipo, origen y etiquetas de color libre. */}
                     {openOpps > 0 && (
-                      <span className="badge badge-copper shrink-0">
-                        {openOpps} oport.
-                      </span>
+                      <span className="badge shrink-0">{openOpps} oport.</span>
                     )}
                     {lead.creator_seq != null && (
                       <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">

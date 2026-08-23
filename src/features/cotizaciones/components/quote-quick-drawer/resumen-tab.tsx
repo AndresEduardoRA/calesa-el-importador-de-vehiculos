@@ -4,6 +4,9 @@ import { Card, Stat } from '@/components/ui/ui'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
+import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle-phase-line'
+import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
 
 /**
@@ -20,6 +23,8 @@ export function ResumenTab({
   showBlue,
   showOfficial,
   live,
+  vehicleId,
+  canOpenLogistics,
 }: {
   appraisal: QuoteAppraisalData
   status: string
@@ -28,7 +33,18 @@ export function ResumenTab({
   showBlue: boolean
   showOfficial: boolean
   live: boolean
+  /** Vehículo vinculado, si la cotización tiene uno. */
+  vehicleId: string | null
+  /** Solo admin/dueño pueden abrir `/logistica/vehiculo/[id]`; para el resto la
+   *  fase se muestra igual, sin enlace. */
+  canOpenLogistics: boolean
 }) {
+  // El drawer vive en la URL (`?quote=`, `?qtab=`), así que volver acá lo
+  // reabre tal cual — con los filtros y la página del listado intactos.
+  const returnTo = useCurrentReturnTo()
+  const phases = useVehiclePhases([vehicleId])
+  const phase = vehicleId ? phases.get(vehicleId) : undefined
+
   return (
     <div className="space-y-4">
       {/* ── Identificación: vehículo, cliente y estado ── */}
@@ -73,6 +89,22 @@ export function ResumenTab({
                     .join(' · ') || '—'}
                 </p>
               </>
+            )}
+
+            {/* Cierra el circuito cotización → vehículo → logística: dónde
+                está el auto de esta cotización, y un salto al detalle
+                logístico que sabe volver acá. */}
+            {phase && (
+              <VehiclePhaseLine
+                phase={phase}
+                href={
+                  canOpenLogistics && vehicleId
+                    ? `/logistica/vehiculo/${vehicleId}`
+                    : undefined
+                }
+                returnTo={returnTo}
+                className="pt-0.5"
+              />
             )}
 
             <p className="text-(--color-ink-soft)">

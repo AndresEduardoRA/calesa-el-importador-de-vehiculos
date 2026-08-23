@@ -25,10 +25,11 @@ export function coverageTone(approved: number, expected: number): VizTone {
  * esperada por etapa). Una razón contra un tope es un meter, no una torta —
  * con 12 etapas, una torta serían 12 gajos ilegibles.
  *
- * No sustituye a `DocumentsProgressMeter`: aquel es la celda inline de la
- * tabla y del drawer (barra de 12 px, `—` cuando no hay nada esperado). Este
- * es el bloque etiquetado de la fila de KPIs del panel, con su propia
- * densidad. Comparten criterio, no markup.
+ * No sustituye a `DocumentsProgressMeter` (`@/components/ui`), que es el
+ * medidor único del dato por vehículo en la lista, el drawer y el checklist.
+ * Este es el bloque etiquetado de la fila de KPIs del panel: agregado por
+ * etapa, con tono, icono y porcentaje. Comparten el criterio de qué cuenta
+ * como aprobado (`document-progress.ts`), no el markup.
  *
  * **Identidad nunca por color solo**: cada meter lleva icono + etiqueta +
  * la razón `aprobados/esperados` y el porcentaje en texto. El color es la

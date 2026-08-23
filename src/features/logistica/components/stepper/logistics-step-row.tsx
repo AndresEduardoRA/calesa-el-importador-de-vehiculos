@@ -7,7 +7,9 @@ import type {
   LogisticsStepStatus,
 } from '@/features/logistica/lib/stepper-status'
 
-const STATUS_LABEL: Record<LogisticsStepStatus, string> = {
+/** Vocabulario del paso. Exportado porque `LogisticsMiniStepper` lo comparte:
+ *  el estado de una fase se llama igual en el detalle y en la ficha comercial. */
+export const STEP_STATUS_LABEL: Record<LogisticsStepStatus, string> = {
   completo: 'Completo',
   en_curso: 'En curso',
   bloqueado: 'Bloqueado',
@@ -15,7 +17,7 @@ const STATUS_LABEL: Record<LogisticsStepStatus, string> = {
 }
 
 /** Los iconos llevan forma además de color: la identidad del paso nunca depende solo del color. */
-function StepIcon({ status }: { status: LogisticsStepStatus }) {
+export function StepIcon({ status }: { status: LogisticsStepStatus }) {
   switch (status) {
     case 'completo':
       return <Check size={14} className="text-(--color-pine)" />
@@ -32,7 +34,7 @@ export function LogisticsStepRow({ step }: { step: LogisticsStep }) {
   const { state, status, completedAt, blockedReason } = step
   const dateSuffix =
     status === 'completo' && completedAt ? ` · ${fmtDate(completedAt)}` : ''
-  const title = `${state.name} — ${STATUS_LABEL[status]}${dateSuffix}`
+  const title = `${state.name} — ${STEP_STATUS_LABEL[status]}${dateSuffix}`
 
   return (
     <AccordionSection

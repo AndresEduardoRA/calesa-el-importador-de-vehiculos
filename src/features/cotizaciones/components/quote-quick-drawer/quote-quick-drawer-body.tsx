@@ -263,6 +263,8 @@ export function QuoteQuickDrawerBody({
           showBlue={showBlue}
           showOfficial={showOfficial}
           live={live}
+          vehicleId={quote.vehicle?.id ?? null}
+          canOpenLogistics={isAdminOrOwner}
         />
       ),
     },

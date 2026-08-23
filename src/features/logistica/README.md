@@ -28,6 +28,8 @@ logistica/
 │   ├── logistics-drawer-context.ts # getLogisticsDrawerContext — sesión, permisos y tipo de
 │   │                             #   cambio que el drawer operativo baja por props
 │   ├── logistics-vehicle-drawer.client.ts # fetchLogisticsVehicleDrawer (fetch on demand al abrir)
+│   ├── vehicle-phase.client.ts  #   fetchVehiclePhases — la fase de N vehículos para los drawers de
+│   │                             #   leads y cotizaciones (lee `vehicles`, no la vista con permisos)
 │   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
 │   ├── logistics-files.ts       #   el explorador de archivos: carpetas, hojas paginadas y
 │   │                             #   getLogisticsFileUrl (firma on-demand) — ver sección de abajo
@@ -51,9 +53,13 @@ logistica/
 │   │                             #   prorateShipmentFreight, preview/applyShipmentTransition
 │   └── customs-actions.ts       #   create/updateCustomsDeclaration, add/removeVehicleFromCustomsDeclaration,
 │                                 #   allocateCustomsExpense, preview/applyCustomsTransition
+├── hooks/
+│   └── use-vehicle-phases.ts    #   useVehiclePhases — una lectura por lote de ids, no una por fila
 ├── lib/
 │   ├── board-phases.ts          #   isBoardPhaseState — qué estados son columnas del tablero
-│   ├── document-progress.ts     #   computeDocumentProgress — aprobados/esperados hasta la fase actual
+│   ├── document-progress.ts     #   computeDocumentProgress + approvedDocumentTypeIds — REGLA ÚNICA
+│   │                             #   de aprobados/esperados hasta la fase actual (detalle, lista, drawer)
+│   ├── days-in-state.ts         #   daysInCurrentState/daysSince/formatDaysInState — días en la fase actual
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
 │   ├── files-filters.ts         #   esquema de filtros del explorador de archivos + FILES_PAGE_SIZE
 │   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
@@ -62,7 +68,8 @@ logistica/
     ├── logistics-list-client.tsx #   lista + drawer, con la selección en la URL (`?v=`)
     ├── vehicle-drawer/           #   LogisticsVehicleDrawer: el drawer operativo, ver sección de abajo
     │                             #   resumen/flujo/documentos/costos/relaciones + relations/
-    ├── stepper/                  #   LogisticsStepper — presentacional, sobre deriveLogisticsSteps
+    ├── stepper/                  #   LogisticsStepper (detalle) + LogisticsMiniStepper (ficha comercial)
+    │                             #   — presentacionales, sobre deriveLogisticsSteps
     ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Archivos ⇄ Panel
     ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
     │                             #   el explorador de archivos, ver sección de abajo
@@ -74,6 +81,7 @@ logistica/
     ├── customs-drawer/           #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), allocate-expense-modal
     ├── shared/                   #   BulkStateChangeModal, CommonDocumentModal, EntityVehiclesPanel —
     │                             #   usados por shipment-drawer/ Y customs-drawer/, ver sección de abajo
+    │                             #   + VehiclePhaseLine — fase + días, que consumen leads y cotizaciones
     └── index.ts
 ```
 
@@ -182,6 +190,41 @@ rehace el ensamblado, nunca la derivación.
 
 Sesión y permisos llegan por props desde `getLogisticsDrawerContext()` — ningún
 componente del drawer consulta permisos ni compara `role` por su cuenta.
+
+## Progreso documental: una regla, un medidor
+
+`aprobados/esperados` aparece en cuatro superficies —el header de
+`DocumentChecklistPanel` (detalle logístico y tab Documentos del drawer), la
+columna "Documentación" de la lista, el tab Resumen del drawer y el meter por
+etapa del panel—. Hasta F12 había **dos implementaciones** de la regla y **dos
+medidores**, y el drawer llegaba a mostrar dos números distintos para el mismo
+vehículo en dos pestañas.
+
+- **La regla** vive en `lib/document-progress.ts` y en ningún otro lado:
+  `computeDocumentProgress` (qué se espera) + `approvedDocumentTypeIds` (qué
+  cuenta como aprobado). `vehiculos` la importa desde acá, igual que ya
+  importaba `deriveLogisticsSteps`.
+- **El medidor** es `@/components/ui/documents-progress-meter`, con dos
+  densidades (`inline` para celda y fila, `header` para encabezado de sección).
+  Está en `@/components/ui` porque lo consumen dos features.
+- `getDocumentCoverage` (panel) no puede llamar a la función —agrega por etapa,
+  no por vehículo— pero usa el mismo predicado y su comentario apunta acá.
+
+Dos decisiones que estaban implícitas y ahora son explícitas:
+
+1. **"Aprobado" = existe algún `vehicle_document` aprobado y no borrado de ese
+   tipo**, no "el documento más reciente de ese tipo está aprobado". Una
+   re-subida encima de un aprobado no des-aprueba lo ya revisado. La variante
+   descartada además obligaría a la lista y al panel a traer todos los
+   documentos en vez de solo los aprobados (el panel escanea 500 vehículos).
+2. **Un vehículo cuyo estado actual no es una fase del tablero** ("Reservado",
+   "Entregado") da `0/0`, que la UI pinta como "—" o "Sin fase logística: nada
+   que medir". No tiene etapas "hasta la actual" que medir; contarle los
+   requisitos de las 12 fases era un bug del medidor viejo del checklist.
+
+El **candado** de cada fila del checklist es aparte y sigue usando el
+`sort_order` real del estado: un vehículo fuera de la cadena tiene que poder
+subir documentos igual.
 
 ## El tablero de operaciones
 

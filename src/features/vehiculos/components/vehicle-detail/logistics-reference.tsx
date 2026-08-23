@@ -1,30 +1,13 @@
 import Link from 'next/link'
 import { ExternalLink, FileStack, Ship } from 'lucide-react'
-import { StatePill } from '@/components/ui/ui'
+import { LogisticsMiniStepper } from '@/features/logistica/components'
+import {
+  daysInCurrentState,
+  formatDaysInState,
+} from '@/features/logistica/lib/days-in-state'
+import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { VehicleLogisticsReferenceData } from '@/features/vehiculos/queries/vehicle-logistics-reference'
 import type { VehicleState, VehicleStateHistory } from '@/types/database'
-
-const MS_PER_DAY = 1000 * 60 * 60 * 24
-
-/**
- * Días desde la última entrada al estado ACTUAL. Mismo criterio que el tablero
- * de operaciones: no alcanza con la fila más reciente del historial sin más —
- * si `current_state_id` se reasignó alguna vez por fuera de
- * `change_vehicle_state()` (pasó al jubilar estados), esa fila puede apuntar a
- * un estado que ya no es el actual. Se filtra por `to_state_id` y se cae a
- * `created_at` si ninguna fila coincide (estado inicial asignado al crear).
- */
-function daysInCurrentState(
-  history: VehicleStateHistory[],
-  currentStateId: string | null,
-  createdAt: string,
-): number {
-  const entry = currentStateId
-    ? history.find((h) => h.to_state_id === currentStateId)
-    : undefined
-  const since = entry?.changed_at ?? createdAt
-  return Math.floor((Date.now() - new Date(since).getTime()) / MS_PER_DAY)
-}
 
 /**
  * Referencia de solo lectura al avance logístico del vehículo, en la ficha
@@ -37,14 +20,23 @@ function daysInCurrentState(
  * contra el rol real.
  *
  * Cuando `hasAccess` es falso (asesor sin alcance sobre este vehículo) solo se
- * muestra el estado: el resto son datos que la RLS ya le oculta, y renderizar
+ * muestra el avance: el resto son datos que la RLS ya le oculta, y renderizar
  * filas vacías haría parecer que no hay embarque cuando en realidad no se ve.
+ *
+ * El avance se pinta con `LogisticsMiniStepper` y no con un `StatePill` suelto:
+ * el pill decía en qué fase está pero no si eso es el principio o el final del
+ * camino, que es lo que el asesor viene a preguntar. Es el mismo componente de
+ * flujo del detalle logístico, en su variante angosta — mismo lenguaje visual
+ * en las dos features. Los `steps` llegan ya derivados desde la página, que
+ * tiene `allStates`, `history` y `blockedReasons` a mano: este componente sigue
+ * sin consultar ni derivar nada.
  */
 export function VehicleLogisticsReference({
   vehicleId,
   currentState,
   history,
   createdAt,
+  steps,
   reference,
   canOpenLogistics,
 }: {
@@ -52,6 +44,8 @@ export function VehicleLogisticsReference({
   currentState: VehicleState | null
   history: VehicleStateHistory[]
   createdAt: string
+  /** Los 12 pasos ya resueltos por `deriveLogisticsSteps`. */
+  steps: LogisticsStep[]
   reference: VehicleLogisticsReferenceData
   canOpenLogistics: boolean
 }) {
@@ -59,17 +53,10 @@ export function VehicleLogisticsReference({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <StatePill
-          name={currentState?.name ?? null}
-          color={currentState?.color}
-        />
-        <span className="text-xs text-(--color-ink-faint)">
-          {days === 0
-            ? 'Desde hoy'
-            : `Hace ${days} día${days === 1 ? '' : 's'} en este estado`}
-        </span>
-      </div>
+      <LogisticsMiniStepper steps={steps} />
+      <p className="text-xs text-(--color-ink-faint)">
+        {formatDaysInState(days)} en esta fase
+      </p>
 
       {reference.hasAccess && (
         <div className="divide-y divide-(--color-line)">
