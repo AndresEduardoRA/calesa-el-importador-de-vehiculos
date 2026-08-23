@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { requireProfile } from '@/features/auth/lib/auth'
 import { normalizeSearch } from '@/lib/utils'
 import {
   AFORO_NONE,
@@ -8,6 +9,10 @@ import {
   type LogisticsFilters,
 } from '../lib/logistics-filters'
 import { getBoardPhaseStates } from './board-states'
+import {
+  logisticsRelationFor,
+  type LogisticsVehiclesRelation,
+} from '../lib/vehicle-scope'
 import type { VehicleState } from '@/types/database'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
@@ -34,12 +39,15 @@ export async function getLogisticsPhaseFolders(
   q: string | undefined,
 ): Promise<PhaseFolder[]> {
   const supabase = await createClient()
+  const profile = await requireProfile()
+  const relation = logisticsRelationFor(profile.role)
   const allBoardStates = await getBoardPhaseStates()
   const states = resolveBoardStates(allBoardStates, filters.fases)
 
   const counts = await Promise.all(
     states.map((state) =>
       countLogisticsVehicles(supabase, {
+        relation,
         stateId: state.id,
         filters,
         q,
@@ -88,6 +96,8 @@ export async function getLogisticsGroupFolders({
   q: string | undefined
 }): Promise<GroupFolder[]> {
   const supabase = await createClient()
+  const profile = await requireProfile()
+  const relation = logisticsRelationFor(profile.role)
 
   const candidates: { id: string; label: string }[] =
     groupBy === 'embarque'
@@ -115,6 +125,7 @@ export async function getLogisticsGroupFolders({
     Promise.all(
       candidates.map((c) =>
         countLogisticsVehicles(supabase, {
+          relation,
           stateId,
           filters,
           q,
@@ -124,6 +135,7 @@ export async function getLogisticsGroupFolders({
       ),
     ),
     countLogisticsVehicles(supabase, {
+      relation,
       stateId,
       filters,
       q,
@@ -202,12 +214,19 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 async function countLogisticsVehicles(
   supabase: SupabaseServerClient,
   {
+    relation,
     stateId,
     filters,
     q,
     groupColumn,
     groupValue,
   }: {
+    /** Misma relación que usan el tablero y la lista, para que los conteos de
+     *  las carpetas no cuenten vehículos que las filas de adentro no muestran
+     *  (`logisticsRelationFor`). Hoy no hay diferencia visible porque el layout
+     *  de `(logistica)` no deja entrar a ningún asesor; cuando ese gate se
+     *  relaje, el número y la lista ya coinciden. */
+    relation: LogisticsVehiclesRelation
     stateId: string
     filters: LogisticsFilters
     q: string | undefined
@@ -216,7 +235,7 @@ async function countLogisticsVehicles(
   },
 ): Promise<number> {
   let query = supabase
-    .from('logistics_vehicles')
+    .from(relation)
     .select('id', { count: 'exact', head: true })
     .is('deleted_at', null)
     .eq('current_state_id', stateId)

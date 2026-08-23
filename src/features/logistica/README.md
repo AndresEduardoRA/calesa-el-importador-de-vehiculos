@@ -304,10 +304,25 @@ perspectiva — ver más abajo).
 ### Alcance por vehículo (vista del asesor)
 
 Un asesor solo ve vehículos de leads a los que tiene acceso o que él mismo
-registró — mismo criterio que `can_access_vehicle_logistics()`, pero
-resuelto sin llamar esa función una vez por vehículo: se lee `leads` (RLS ya
-lo filtra por el rol REAL) y se cruza con `vehicle_leads`/`created_by`. Esto
-es deliberadamente **perspective-blind**, igual que
+registró. El recorte NO es RLS: la policy de `vehicles` es
+`vehicles: leer todos autenticado`. Lo que recorta es **de qué relación se
+lee** — `logistics_vehicles_scoped` en vez de `logistics_vehicles`
+(migración `20260823120000`) —, y esa vista aplica el mismo predicado en SQL:
+lee `leads` y `vehicle_leads` bajo la RLS del que consulta y los cruza con
+`created_by`. La decisión de rol vive en `lib/vehicle-scope.ts`
+(`logisticsRelationFor`), no en la vista.
+
+Hasta esa migración, el recorte era un `.or()` armado en TypeScript con todos
+los ids de los leads y vínculos del asesor. Sin cota: a partir de 218 uuids
+PostgREST devolvía `414 URI Too Long` (o sea, tablero vacío, no lista corta),
+y por encima de `db-max-rows` las lecturas que lo alimentaban truncaban en
+silencio. Era el último rincón del módulo con ese patrón.
+
+No se reusa `can_access_vehicle_logistics()` a propósito: define **otro
+conjunto** (usa `can_access_lead()`, que no tiene la rama
+`created_by = auth.uid()` de la policy `leads: leer`).
+
+El criterio es deliberadamente **perspective-blind**, igual que
 `can_access_vehicle_logistics()` en sí: un owner en perspectiva "asesor" ve
 igual el tablero completo, porque la función que esto reemplaza tampoco mira
 la perspectiva. Solo los **permisos de escritura** (`getLogisticsPermissions`)

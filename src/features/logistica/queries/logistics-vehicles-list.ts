@@ -88,19 +88,20 @@ export async function getLogisticsVehiclesList(
     return EMPTY
   }
 
-  let advisorOrFilter: string | null = null
-  let hasAnyAccessibleVehicle = true
-  if (profile.role === 'advisor') {
-    const scope = await getAdvisorVehicleScope(supabase, profile.id)
-    advisorOrFilter = scope.orFilter
-    hasAnyAccessibleVehicle = scope.hasAnyAccessibleVehicle
-  }
+  // El recorte por asesor es de qué relación se lee, no un filtro armado acá:
+  // la vista `logistics_vehicles_scoped` (`20260823120000`) aplica el mismo
+  // predicado en SQL. Antes esto era un `.or()` con todos los ids de sus leads
+  // y vínculos, que a partir de ~217 uuids devolvía 414.
+  const { relation, hasAnyAccessibleVehicle } = await getAdvisorVehicleScope(
+    supabase,
+    profile.role,
+  )
 
   const from = (page - 1) * LOGISTICS_LIST_PAGE_SIZE
   const to = from + LOGISTICS_LIST_PAGE_SIZE - 1
 
   let query = supabase
-    .from('logistics_vehicles')
+    .from(relation)
     .select(
       'id, lot, name, vin, current_state_id, current_lead_id, state_entered_at, pending_docs_count, active_shipment_id, active_declaration_id, active_declaration_aforo',
       { count: 'exact' },
@@ -145,9 +146,6 @@ export async function getLogisticsVehiclesList(
     query = query.gt('pending_docs_count', 0)
   } else if (filters.pendingDocsOnly === false) {
     query = query.eq('pending_docs_count', 0)
-  }
-  if (advisorOrFilter) {
-    query = query.or(advisorOrFilter)
   }
 
   switch (sort) {

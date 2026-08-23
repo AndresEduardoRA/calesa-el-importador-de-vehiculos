@@ -6,7 +6,10 @@ import { normalizeSearch } from '@/lib/utils'
 import type { VehicleState } from '@/types/database'
 import { BOARD_COLUMN_PAGE_SIZE } from '../lib/board-pagination'
 import { computeTransitionBlock } from '../lib/state-transition'
-import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
+import {
+  getAdvisorVehicleScope,
+  type LogisticsVehiclesRelation,
+} from '../lib/vehicle-scope'
 import { getBoardPhaseStates } from './board-states'
 import {
   AFORO_NONE,
@@ -152,7 +155,7 @@ export async function fetchBoardColumn(
     page,
     filters,
     q,
-    advisorOrFilter,
+    relation,
     transitionsFrom,
     requirementsByState,
   }: {
@@ -161,15 +164,15 @@ export async function fetchBoardColumn(
     page: number
     filters: LogisticsFilters
     q: string | undefined
-    /** Recorte por asesor ya resuelto (`getAdvisorVehicleScope`), o null para
-     *  admin/owner. Se queda del lado del servidor a propósito: contiene un
-     *  `id.in.(…)` sin cota, y mandarlo al browser sería reexportar el mismo
-     *  414 desde el cliente. */
-    advisorOrFilter: string | null
+    /** Relación a leer, ya resuelta por `getBoardVehicleScope`: la vista
+     *  acotada para un asesor, la base para admin/owner. El recorte vive en
+     *  SQL (`20260823120000`) y no en un `.or()` armado acá, que era lo que
+     *  reventaba con 414 al pasar los ~217 uuids. */
+    relation: LogisticsVehiclesRelation
   } & Pick<BoardTransitionContext, 'transitionsFrom' | 'requirementsByState'>,
 ): Promise<BoardColumnPage> {
   let query = supabase
-    .from('logistics_vehicles')
+    .from(relation)
     .select(
       'id, lot, name, vin, current_state_id, current_lead_id, state_entered_at, pending_docs_count',
       { count: 'exact' },
@@ -215,10 +218,6 @@ export async function fetchBoardColumn(
   } else if (filters.pendingDocsOnly === false) {
     query = query.eq('pending_docs_count', 0)
   }
-  if (advisorOrFilter) {
-    query = query.or(advisorOrFilter)
-  }
-
   const from = page * BOARD_COLUMN_PAGE_SIZE
   query = query
     .order('state_entered_at', { ascending: true, nullsFirst: true })
@@ -322,24 +321,17 @@ export async function fetchBoardColumn(
  * Alcance del caller sobre vehículos de logística, para las queries del
  * tablero. Compartido por la carga inicial y por el route handler del
  * "Cargar más": ambos tienen que recortar igual, porque la RLS de `vehicles`
- * NO recorta por asesor (`vehicles: leer todos autenticado`) — este filtro es
- * lo único que lo hace.
+ * NO recorta por asesor (`vehicles: leer todos autenticado`) — elegir la
+ * relación es lo único que lo hace.
  */
 export async function getBoardVehicleScope(
   supabase: SupabaseServerClient,
-  profile: { id: string; role: string },
+  profile: { role: string },
 ): Promise<{
-  advisorOrFilter: string | null
+  relation: LogisticsVehiclesRelation
   hasAnyAccessibleVehicle: boolean
 }> {
-  if (profile.role !== 'advisor') {
-    return { advisorOrFilter: null, hasAnyAccessibleVehicle: true }
-  }
-  const scope = await getAdvisorVehicleScope(supabase, profile.id)
-  return {
-    advisorOrFilter: scope.orFilter,
-    hasAnyAccessibleVehicle: scope.hasAnyAccessibleVehicle,
-  }
+  return getAdvisorVehicleScope(supabase, profile.role)
 }
 
 /**
@@ -354,7 +346,7 @@ export async function getBoardVehicleScope(
  * en JSON, no el `redirect()` de `requireProfile()`.
  */
 export async function getBoardColumnPage(
-  profile: { id: string; role: string },
+  profile: { role: string },
   {
     stateId,
     page,
@@ -386,7 +378,7 @@ export async function getBoardColumnPage(
     page,
     filters,
     q,
-    advisorOrFilter: scope.advisorOrFilter,
+    relation: scope.relation,
     transitionsFrom: context.transitionsFrom,
     requirementsByState: context.requirementsByState,
   })
@@ -452,7 +444,7 @@ export async function getOperationsBoardData(
         page: 0,
         filters,
         q,
-        advisorOrFilter: scope.advisorOrFilter,
+        relation: scope.relation,
         transitionsFrom: context.transitionsFrom,
         requirementsByState: context.requirementsByState,
       }),

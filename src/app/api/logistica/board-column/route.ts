@@ -16,15 +16,16 @@ export const dynamic = 'force-dynamic'
  *
  * **Por qué existe esta ruta en vez de un fetch directo a PostgREST desde el
  * browser** (que es el patrón normal de los `*.client.ts` de esta feature):
- * el recorte por asesor NO es RLS. La política de `vehicles` es
- * `vehicles: leer todos autenticado` → `USING (deleted_at IS NULL)`, y lo
- * único que limita a un asesor a sus vehículos es el `.or()` de
- * `getAdvisorVehicleScope`, que contiene un `id.in.(…)` sin cota. Mandarlo al
- * cliente sería a la vez filtrar del lado inseguro y reexportar al browser el
- * mismo `in` de cientos de ids que hizo estallar el tablero con `414 URI Too
- * Long` (ver `20260816120000_logistics_vehicles_view.sql`). Resolviéndolo acá,
- * la request del browser lleva un uuid de fase y un número de página, y nada
- * más.
+ * el recorte por asesor NO es RLS de `vehicles`. Esa política es
+ * `vehicles: leer todos autenticado` → `USING (deleted_at IS NULL)`; lo que
+ * limita a un asesor es de qué relación se lee — `logistics_vehicles_scoped`
+ * en vez de `logistics_vehicles` (`20260823120000`) —, y esa decisión se toma
+ * contra el rol REAL del caller. Dejársela al browser sería dejar que el
+ * cliente elija su propio alcance. Resolviéndolo acá, la request lleva un uuid
+ * de fase y un número de página, y nada más.
+ *
+ * (Antes había una segunda razón, ya muerta: el recorte era un `.or()` con
+ * cientos de uuids que ni siquiera entraba en una URL. Ver esa migración.)
  *
  *   Response: { vehicles, total, blockedReasons }  |  { error: string }
  */

@@ -17,9 +17,10 @@ export interface BoardColumnPageResult {
  * PostgREST con `@/lib/supabase/client` sino contra
  * `/api/logistica/board-column`. La razón está en el comentario de ese route
  * handler y es de alcance, no de comodidad: el recorte por asesor no lo hace
- * la RLS sino un `.or()` con un `id.in.(…)` sin cota, que no puede salir del
- * servidor — ni por seguridad ni por el `414 URI Too Long` que ese `in` ya
- * provocó una vez. Acá la request lleva un uuid de fase, un número de página
+ * la RLS de `vehicles` sino la elección de relación
+ * (`logistics_vehicles_scoped` vs. `logistics_vehicles`, `20260823120000`), y
+ * esa decisión se toma contra el rol real en el servidor — no puede quedar del
+ * lado del cliente. Acá la request lleva un uuid de fase, un número de página
  * y los filtros activos; su tamaño no depende de cuántos vehículos haya.
  *
  * Devuelve el error como excepción para que la columna que la pidió pueda
