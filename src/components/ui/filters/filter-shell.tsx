@@ -128,6 +128,12 @@ export function FilterShell({
     />
   )
 
+  // Una pantalla puede montar el shell solo por el buscador, el orden y el
+  // `toolbarExtra` y no tener nada que filtrar (la raíz por tipo del explorador
+  // de archivos lista un catálogo). Sin esto, las tres puertas al panel
+  // —sidebar, botón de desplegarlo y botón de mobile— abren un panel vacío.
+  const hasFilters = groups.length > 0
+
   return (
     <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
       {/* Desktop: sidebar plegable. Sin `overflow` propio, para que el popover
@@ -135,10 +141,10 @@ export function FilterShell({
       <aside
         className={cn(
           'hidden shrink-0 lg:block',
-          sidebarOpen ? 'lg:w-64' : 'lg:w-0',
+          sidebarOpen && hasFilters ? 'lg:w-64' : 'lg:w-0',
         )}
       >
-        {sidebarOpen && (
+        {sidebarOpen && hasFilters && (
           // `z-10`: sin esto, cualquier `position: relative` dentro del
           // listado (p.ej. el contenedor de imagen de cada card) pinta por
           // encima de este panel — ambos quedan en el mismo "stack level 0"
@@ -170,7 +176,7 @@ export function FilterShell({
 
       <div className="min-w-0 flex-1 space-y-4">
         <div className="flex items-center gap-2">
-          {!sidebarOpen && (
+          {!sidebarOpen && hasFilters && (
             <button
               type="button"
               onClick={toggleSidebar}
@@ -220,23 +226,25 @@ export function FilterShell({
           )}
 
           {/* Mobile: abre el bottom-sheet */}
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className={cn(
-              'btn btn-secondary relative h-11 shrink-0 px-3.5 lg:hidden',
-              chips.length > 0 &&
-                'border-(--color-copper) text-(--color-copper)',
-            )}
-          >
-            <SlidersHorizontal size={16} />
-            <span className="hidden sm:inline">Filtros</span>
-            {chips.length > 0 && (
-              <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-copper) px-1 text-xs font-semibold text-white">
-                {chips.length}
-              </span>
-            )}
-          </button>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className={cn(
+                'btn btn-secondary relative h-11 shrink-0 px-3.5 lg:hidden',
+                chips.length > 0 &&
+                  'border-(--color-copper) text-(--color-copper)',
+              )}
+            >
+              <SlidersHorizontal size={16} />
+              <span className="hidden sm:inline">Filtros</span>
+              {chips.length > 0 && (
+                <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-copper) px-1 text-xs font-semibold text-white">
+                  {chips.length}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {sort && (

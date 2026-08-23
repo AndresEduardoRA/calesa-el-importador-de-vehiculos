@@ -29,6 +29,9 @@ logistica/
 │   │                             #   cambio que el drawer operativo baja por props
 │   ├── logistics-vehicle-drawer.client.ts # fetchLogisticsVehicleDrawer (fetch on demand al abrir)
 │   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
+│   ├── logistics-files.ts       #   el explorador de archivos: carpetas, hojas paginadas y
+│   │                             #   getLogisticsFileUrl (firma on-demand) — ver sección de abajo
+│   ├── logistics-file-url.client.ts # fetchLogisticsFileUrl — pide la firma a /api/logistica/file-url
 │   ├── board-states.ts          #   getBoardPhaseStates — compartida por tablero y cambio de fase en lote
 │   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
 │   │                             #   getDocumentCoverage/getUpcomingDeadlines/getThroughputByMonth — el panel
@@ -52,6 +55,7 @@ logistica/
 │   ├── board-phases.ts          #   isBoardPhaseState — qué estados son columnas del tablero
 │   ├── document-progress.ts     #   computeDocumentProgress — aprobados/esperados hasta la fase actual
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
+│   ├── files-filters.ts         #   esquema de filtros del explorador de archivos + FILES_PAGE_SIZE
 │   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
 └── components/
     ├── operations-board.tsx     #   OperationsBoard: kanban drag&drop
@@ -59,7 +63,9 @@ logistica/
     ├── vehicle-drawer/           #   LogisticsVehicleDrawer: el drawer operativo, ver sección de abajo
     │                             #   resumen/flujo/documentos/costos/relaciones + relations/
     ├── stepper/                  #   LogisticsStepper — presentacional, sobre deriveLogisticsSteps
-    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Panel
+    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Archivos ⇄ Panel
+    ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
+    │                             #   el explorador de archivos, ver sección de abajo
     ├── panel/                    #   primitivas de gráfico (StatTile, BarChart, LineChart, Meter)
     │                             #   + las tarjetas del panel, ver sección de abajo
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
@@ -799,6 +805,110 @@ decisión del dueño del producto. La cabecera de esa migración trae la query
 para medir el backlog y el `cron.alter_job(..., active := true)` para
 activarlas. Ver también `supabase/migrations/README.md`.
 
+## El explorador de archivos (`/logistica/archivos`)
+
+Segunda superficie tipo explorador de la sección: la primera recorre
+**vehículos** por fase, esta recorre **archivos**. Solo lectura — la subida
+sigue viviendo en el checklist de documentos del vehículo y en el documento
+común de embarque/declaración.
+
+Su índice es **`vehicle_documents`, nunca `storage.objects`**: listar Storage
+directamente saltearía la RLS de la tabla, que es lo único que recorta los
+documentos por vehículo.
+
+### Rutas
+
+```
+/logistica/archivos                          raíz — ?por=vehiculo (default) | tipo
+/logistica/archivos/vehiculo/[vehicleId]     hoja — agrupada por tipo de documento
+/logistica/archivos/tipo/[documentTypeId]    hoja — cruza vehículos, paginada
+```
+
+Mismo vocabulario de URL que `/logistica/fase/[stateId]` (`?por=` el criterio,
+`?page=` la página): un solo nivel de carpeta, hoja = grilla. La ubicación vive
+entera en la URL, así que un enlace profundo se comparte y se refresca.
+
+**Embarque y DUI no son criterios.** `vehicle_documents` no tiene `shipment_id`
+ni `declaration_id`: el vínculo es el prefijo de `storage_path`
+(`shipments/{id}/…`, `customs/{id}/…`) y un documento común inserta **N filas
+que apuntan al mismo objeto**, una por vehículo — contar filas no es contar
+archivos. Agregarlos pide decidir primero cómo se deduplica sin mentirle a la
+paginación.
+
+### Dos filtros, no uno
+
+La raíz por vehículo filtra **vehículos**: reusa `getLogisticsVehiclesList` y el
+mismo esquema y `storageKey` que el resto de `/logistica`. Las hojas filtran
+**archivos**: esquema propio en `lib/files-filters.ts` (estado, tipo, rango de
+fecha), `storageKey="logistica-archivos"`, y nombres de param que no colisionan
+con los de vehículos (`archivo` en vez de `q`, `ordenar` en vez de `orden`) para
+que un enlace que cruza de una pantalla a la otra arrastre los dos juegos sin
+pisarse.
+
+La raíz por tipo no filtra nada: es un catálogo de decenas de filas al que solo
+le aplica el buscador. Monta el shell igualmente por el buscador y el selector
+de criterio, y por eso `FilterShell` con `groups: []` ya no ofrece el panel — un
+botón que abre un panel vacío es peor que no tenerlo.
+
+### Nada de conteos sobre el universo
+
+- Carpetas por vehículo: un `count: 'exact', head: true` por cada vehículo **de
+  la página** (≤20 en paralelo, ninguno trae filas), sobre la lista que ya
+  pagina `getLogisticsVehiclesList`. Un vehículo sin archivos se muestra igual,
+  con "Sin archivos": descartarlo después de contar dejaría páginas de tres
+  tarjetas y un total que miente.
+- Carpetas por tipo: **sin conteo**, a propósito. Serían N `count: 'exact'`
+  sobre toda la tabla, y el único índice es `(vehicle_id, document_type_id)` —
+  no hay uno por `document_type_id` solo. La cifra aparece dentro de la carpeta,
+  donde es un solo `count` de una query ya acotada, y la pantalla lo dice.
+- Hoja por tipo: es la única vista sin cota natural (un "todos los DUI" cruza
+  vehículos). `.eq()` + `.range()` + `count: 'exact'` desde el primer día, con
+  desempate por `id` — misma lección que `fetchBoardColumn`: sin orden total,
+  dos filas con el mismo `created_at` alternan de página y la paginación duplica
+  o saltea. El vehículo de cada tarjeta viene por **embed en la misma query**,
+  nunca por un `.in('id', …)` con los ids de la página.
+- **Límite conocido**: sin índice por `document_type_id`, esa hoja es un scan
+  filtrado con la tabla muy grande. Es el primer candidato a índice si se pone
+  lenta; F11 fue sin migración.
+
+### La firma de URLs
+
+`vehicle-files` es privado y las URLs firmadas caducan. Tres reglas:
+
+1. **Se firma al abrir la previsualización, no al renderizar la grilla.** Una
+   página de 24 tarjetas hace **cero** requests de firma; por eso la tarjeta
+   lleva un icono por tipo MIME y no una miniatura.
+2. **El `storage_path` no sale al servidor.** La policy del bucket
+   (`vehicle_files_select_auth`) es `bucket_id = 'vehicle-files'` a secas: con
+   un path en la mano, cualquier autenticado firma cualquier objeto del bucket.
+   El único recorte por vehículo lo hace la RLS de `vehicle_documents`, de donde
+   sale el path. Por eso `LogisticsFileRow` no lo lleva y la firma se pide por
+   `id` a `/api/logistica/file-url` — el mismo motivo de alcance por el que
+   existe `/api/logistica/board-column`.
+3. **Una preview caducada se recupera sola.** TTL de 1 h (el mismo que
+   `getVehicleLogisticsData` y el checklist del drawer) y tres capas:
+   `fetchLogisticsFileUrl` solo reusa una URL cacheada si le quedan más de 5
+   minutos; mientras el modal está abierto, un temporizador al 90 % del tiempo
+   restante refirma y actualiza el `src`; y si aun así el navegador falla al
+   cargar, `onError` invalida el caché, refirma y reintenta una vez, con error
+   visible y botón de reintento si vuelve a fallar.
+
+`FilePreviewModal` **no** usa `PhotoSwipeViewer` (que sí abre las fotos de
+catálogo): su `useEffect` tiene deps `[]` y no expone hook de error, así que no
+puede cambiar de `src` ni recuperarse de una URL vencida. Renderiza imágenes en
+un `<img>`, PDF en un `<iframe>`, y para cualquier otro formato —el bucket
+admite `image/heic` y `heif`, que Chrome y Firefox no pintan— una tarjeta con el
+nombre, el tipo, el tamaño y "abrir en pestaña nueva", en vez de una pantalla en
+blanco.
+
+### Borrado suave
+
+Las dos hojas y los conteos llevan `deleted_at IS NULL` **y**
+`storage_path NOT NULL`. Lo primero es redundante con la policy de SELECT y
+deliberado (el borrado suave no debería depender de una sola capa); lo segundo
+es lo que separa "documento" de "archivo": una fila `pending` existe como
+requisito, pero no hay nada que abrir.
+
 ## Dependencias
 
 - **`@/features/vehiculos`**: `changeVehicleStatePhase` llama al mismo RPC
@@ -846,8 +956,15 @@ activarlas. Ver también `supabase/migrations/README.md`.
   comparar `role`**. Ya no hay `CASE` ni `ROLE_GATE` que tocar. **Todos los
   pasos o ninguno**: una política que use una clave que ningún rol tiene
   deniega a todos —incluido `owner`— sin ningún error visible.
-- **Filtro nuevo del tablero** (ej. por asesor): `OperationsBoardFilters` en
-  `queries/operations-board.ts` → `FilterBar` en la página.
+- **Filtro nuevo del tablero** (ej. por asesor): el esquema vive en
+  `lib/logistics-filters.ts` (`LOGISTICS_FILTER_PARAMS` +
+  `parseLogisticsFilters` + `buildLogisticsFilterGroups`), compartido por el
+  tablero, la lista y el explorador de carpetas → se consume con `FilterShell`
+  en la página. (`OperationsBoardFilters` ya no existe.)
+- **Criterio `embarque`/`dui` en el explorador de archivos**: primero hay que
+  decidir cómo se deduplica un documento común —N filas, un solo objeto— sin
+  que `count: 'exact'` mienta sobre cuántos archivos hay. Ver la sección del
+  explorador.
 - **Borrado seguro de documento común de embarque/declaración**: ver el
   aviso de riesgo en "Documento común" (sección Embarques) — pendiente de
   decisión, no de implementación (las tres opciones ya están descritas).

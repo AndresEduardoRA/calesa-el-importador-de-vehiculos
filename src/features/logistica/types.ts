@@ -148,3 +148,44 @@ export interface CustomsDeclarationDetail {
   notes: string | null
   vehicles: EntityVehicleRow[]
 }
+
+// ── Explorador de archivos (`/logistica/archivos`) ──────────────────────────
+
+/**
+ * Un archivo del ciclo logístico, tal como lo consume el explorador.
+ *
+ * Deliberadamente **sin `storage_path` ni URL**: la policy del bucket
+ * (`vehicle_files_select_auth`) es `bucket_id = 'vehicle-files'` a secas, así
+ * que cualquier autenticado que conozca un path puede firmarlo. El único
+ * recorte por vehículo lo hace la RLS de `vehicle_documents`, de donde sale el
+ * path — por eso el path no viaja al browser y la firma se pide por
+ * `id` a `/api/logistica/file-url`.
+ *
+ * Vive acá y no junto a su query porque lo comparten el Server Component que
+ * lo produce, los componentes de cliente que lo pintan y el client query que
+ * firma: un componente de cliente no puede importar de un módulo `server-only`.
+ */
+export interface LogisticsFileRow {
+  /** `vehicle_documents.id` — la llave con la que se pide la URL firmada. */
+  id: string
+  documentTypeId: string
+  documentTypeName: string
+  /** `uploaded` | `approved` | `rejected` (nunca `pending`: no tiene archivo). */
+  status: string
+  filename: string | null
+  mimeType: string | null
+  sizeBytes: number | null
+  createdAt: string
+  /** Solo en la hoja por tipo, donde la grilla cruza vehículos. */
+  vehicle: { id: string; lot: string; name: string } | null
+}
+
+/** URL firmada de un archivo, con su caducidad ya resuelta por el servidor. */
+export interface SignedLogisticsFile {
+  url: string
+  /** Epoch en ms. Lo calcula el servidor (`Date.now() + TTL`); no se parsea el
+   *  token de la URL. */
+  expiresAt: number
+  filename: string | null
+  mimeType: string | null
+}

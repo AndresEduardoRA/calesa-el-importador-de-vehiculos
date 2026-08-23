@@ -8,33 +8,37 @@ const TABS = [
     href: '/logistica/nacionalizacion',
     label: 'Nacionalización',
   },
+  { key: 'archivos', href: '/logistica/archivos', label: 'Archivos' },
   { key: 'panel', href: '/logistica/panel', label: 'Panel' },
 ] as const
 
 /**
- * Sub-navegación entre las cuatro vistas de `logistica` (tablero por fase,
- * embarques, nacionalización, panel). No se agregó un ítem por vista al
- * sidebar para no duplicar "Logística" cuatro veces ahí — son superficies de
+ * Sub-navegación entre las cinco vistas de `logistica` (tablero por fase,
+ * embarques, nacionalización, archivos, panel). No se agregó un ítem por vista
+ * al sidebar para no duplicar "Logística" cinco veces ahí — son superficies de
  * la misma feature, no features distintas. Nacionalización reusa el patrón
  * card+drawer de embarques (no es un tablero kanban nuevo, ver README,
  * sección "Nacionalización"): gestiona `customs_declarations`, una entidad
  * propia con sus propios campos (DUI, aforo, plazos, despachante), no un
- * filtro sobre `vehicle_states` como el tablero de operaciones. El panel va
- * último a propósito: es lectura agregada sobre lo que las otras tres operan,
- * así que se lee después de ellas y no antes.
+ * filtro sobre `vehicle_states` como el tablero de operaciones. Archivos y
+ * panel van al final a propósito: son las dos superficies de sola lectura
+ * sobre lo que las otras tres operan —los documentos que dejan y las métricas
+ * que producen—, así que se leen después de ellas y no antes.
  */
 export function LogisticaSubNav({
   active,
 }: {
-  active: 'tablero' | 'embarques' | 'nacionalizacion' | 'panel'
+  active: 'tablero' | 'embarques' | 'nacionalizacion' | 'archivos' | 'panel'
 }) {
   return (
-    <div className="flex gap-1 border-b border-(--color-line)">
+    // `overflow-x-auto`: con cinco pestañas la fila no entra en un móvil
+    // angosto, y scrollear es preferible a que se apretujen o se corten.
+    <div className="flex gap-1 overflow-x-auto border-b border-(--color-line)">
       {TABS.map((t) => (
         <Link
           key={t.key}
           href={t.href}
-          className={`px-3 py-2 text-sm font-medium ${
+          className={`shrink-0 px-3 py-2 text-sm font-medium whitespace-nowrap ${
             active === t.key
               ? 'border-b-2 border-(--color-copper) text-(--color-copper)'
               : 'text-(--color-ink-faint) hover:text-(--color-ink)'
