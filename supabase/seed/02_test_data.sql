@@ -493,18 +493,40 @@ INSERT INTO public.vehicle_follow_ups (
 -- -----------------------------------------------------------------------------
 -- 11. HISTORIAL DE ESTADOS — VEHÍCULOS
 -- -----------------------------------------------------------------------------
-INSERT INTO public.vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, note) VALUES
-  ('d0000000-0000-0000-0000-000000000001', NULL, 'b0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'Ingresado a subasta'),
-  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'Subasta ganada en COPART'),
-  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'Pagado. En tránsito marítimo.'),
-  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000001', 'Llegó a Desaguadero. En aduana.'),
-  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000006', 'b0000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001', 'Despacho de aduana completado.'),
-  ('d0000000-0000-0000-0000-000000000004', NULL, 'b0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', NULL),
-  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', NULL),
-  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', NULL),
-  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000001', NULL),
-  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000006', 'b0000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001', NULL),
-  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', 'Venta completa al contado. Entregado.');
+-- `changed_at` va EXPLÍCITO y escalonado. Sin él la columna cae en su default
+-- `now()`, las 11 filas comparten timestamp y toda estadía mide 0 días: la
+-- vista `logistics_state_durations` (migración 20260822140000) devuelve
+-- promedios en cero y el panel de `/logistica/panel` no se puede verificar en
+-- local. Los tramos de abajo son las duraciones que ese panel grafica.
+--
+-- Los dos últimos tránsitos de cada vehículo se alinean con el `updated_at`
+-- que la sección 4 ya les puso (−5 d y −30 d), para que `state_entered_at` no
+-- contradiga a la propia fila del vehículo.
+--
+-- Los estados jubilados ...005 (En tránsito) y ...006 (En aduana) se reemplazan
+-- por sus equivalentes de la cadena granular, ...018 (Embarcado (naviera)) y
+-- ...023 (En nacionalización) — el mismo repunte que la sección 4 ya hace en
+-- `vehicles.current_state_id`. `03_logistica.sql` los desactiva, y un estado
+-- inactivo no es fase logística: dejarlos acá tiraría a la basura 4 de las 8
+-- estadías cerradas del seed.
+--
+-- OJO: esta tabla es un LOG, no valida contra `vehicle_state_transitions`.
+-- 003→018 y 023→009 saltan estados intermedios de la cadena granular a
+-- propósito: se redistribuyen las filas que ya había, no se inventan nuevas.
+INSERT INTO public.vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, changed_at, note) VALUES
+  -- RAV4 (creado hace 55 d, hoy en "En patio"): 001 8 d · 003 12 d · 018 18 d · 023 12 d · 009 abierta
+  ('d0000000-0000-0000-0000-000000000001', NULL,                                   'b0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', now() - interval '55 days', 'Ingresado a subasta'),
+  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', now() - interval '47 days', 'Subasta ganada en COPART'),
+  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000018', '00000000-0000-0000-0000-000000000001', now() - interval '35 days', 'Pagado. Embarcado, BL emitido.'),
+  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000018', 'b0000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000001', now() - interval '17 days', 'Llegó a Desaguadero. Nacionalización en curso.'),
+  ('d0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000023', 'b0000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001', now() - interval '5 days',  'Despacho de aduana completado.'),
+  -- GLE (creado hace 180 d, hoy "Entregado"): 001 6 d · 003 21 d · 018 26 d · 023 44 d · 009 53 d · 014 abierta
+  ('d0000000-0000-0000-0000-000000000004', NULL,                                   'b0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() - interval '180 days', NULL),
+  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', now() - interval '174 days', NULL),
+  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000018', '00000000-0000-0000-0000-000000000001', now() - interval '153 days', NULL),
+  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000018', 'b0000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000001', now() - interval '127 days', NULL),
+  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000023', 'b0000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001', now() - interval '83 days',  NULL),
+  ('d0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', now() - interval '30 days',  'Venta completa al contado. Entregado.');
 
 -- -----------------------------------------------------------------------------
 -- 12. PAGOS DE VEHÍCULOS
