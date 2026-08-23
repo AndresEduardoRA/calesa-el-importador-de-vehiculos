@@ -8,22 +8,25 @@ const TABS = [
     href: '/logistica/nacionalizacion',
     label: 'Nacionalización',
   },
+  { key: 'panel', href: '/logistica/panel', label: 'Panel' },
 ] as const
 
 /**
- * Sub-navegación entre las tres vistas de `logistica` (tablero por fase,
- * embarques, nacionalización). No se agregó un ítem por vista al sidebar
- * para no duplicar "Logística" tres veces ahí — son superficies de la misma
- * feature, no features distintas. Nacionalización reusa el patrón
+ * Sub-navegación entre las cuatro vistas de `logistica` (tablero por fase,
+ * embarques, nacionalización, panel). No se agregó un ítem por vista al
+ * sidebar para no duplicar "Logística" cuatro veces ahí — son superficies de
+ * la misma feature, no features distintas. Nacionalización reusa el patrón
  * card+drawer de embarques (no es un tablero kanban nuevo, ver README,
  * sección "Nacionalización"): gestiona `customs_declarations`, una entidad
  * propia con sus propios campos (DUI, aforo, plazos, despachante), no un
- * filtro sobre `vehicle_states` como el tablero de operaciones.
+ * filtro sobre `vehicle_states` como el tablero de operaciones. El panel va
+ * último a propósito: es lectura agregada sobre lo que las otras tres operan,
+ * así que se lee después de ellas y no antes.
  */
 export function LogisticaSubNav({
   active,
 }: {
-  active: 'tablero' | 'embarques' | 'nacionalizacion'
+  active: 'tablero' | 'embarques' | 'nacionalizacion' | 'panel'
 }) {
   return (
     <div className="flex gap-1 border-b border-(--color-line)">

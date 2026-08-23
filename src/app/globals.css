@@ -134,6 +134,63 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* ── Gráficos (--viz-*) ────────────────────────────────────────────────────
+     Tokens de DATO, separados de los de UI a propósito. Dos motivos duros,
+     los dos medidos con el validador de la skill `dataviz`
+     (docs/logistica-redesign.md 2.2.3), no estimados a ojo:
+
+     1. Los colores de `vehicle_states` NO sirven como paleta de gráfico: "En
+        tránsito terrestre" (#f59e0b) y "En nacionalización" (#eab308) son
+        indistinguibles incluso con visión normal (ΔE 5.3) y "RUAT en trámite"
+        (#a3a3a3) no tiene croma. En los gráficos el color de estado se usa
+        solo como punto de identidad JUNTO a la etiqueta (el `StatePill` que ya
+        existe), nunca como relleno de la marca.
+     2. La banda de luminosidad del modo oscuro (OKLCH L 0.48–0.67) es más
+        angosta que la del claro (0.43–0.77): voltear los tokens de UI no
+        alcanza, el oscuro necesita sus propios pasos.
+
+     Van acá y NO en `@theme` porque Tailwind 4 tree-shakea las variables de
+     tema que ningún archivo referencia: `--viz-series-2/-3` no tienen todavía
+     consumidor, y desde `@theme` desaparecían del scope claro mientras el
+     bloque `.dark` —CSS común— sí las emitía. El resultado era un token con
+     valor solo en oscuro. Acá los dos scopes emiten lo mismo siempre.
+
+     TOPE DE 3 SERIES CATEGÓRICAS. Es una restricción medida, no una omisión:
+     con más de tres, ninguna combinación de los hues del proyecto pasa el piso
+     de separación CVD en los dos modos. Un cuarto grupo se pliega en "Otros" o
+     se factoriza en gráficos chicos. Los tres slots salen de la paleta del
+     proyecto (brand-500 = --color-copper, orange-500, theme-pink-500); en
+     oscuro, los dos últimos bajan un paso de su mismo hue.
+
+     Los tokens de estado (--viz-status-*) están RESERVADOS para
+     bien/atención/crítico y nunca hacen de "serie 4"; van siempre con icono +
+     etiqueta.
+
+     No hay rampa secuencial: ningún gráfico del panel codifica magnitud por
+     color (las barras la codifican por largo). Cuando haga falta —un heatmap,
+     una coropleta— la rampa validada es la del propio `brand`, un solo hue:
+     claro 400/500/700/950 (#7592ff #465fff #2a31d8 #161950) y oscuro
+     100/300/500/600 (#dde9ff #9cb9ff #465fff #3641f5). Las dos pasan
+     `--ordinal` contra su superficie; queda anotado para no re-derivarlo. */
+  :root {
+    --viz-series-1: #465fff;
+    --viz-series-2: #fb6514;
+    --viz-series-3: #ee46bc;
+
+    /* Estado. En claro `warn` usa warning-600 y no --color-amber (#f79009):
+       el ámbar mide 2.31:1 sobre --color-surface, bajo el piso de 3:1 de marca. */
+    --viz-status-good: #027a48;
+    --viz-status-warn: #dc6803;
+    --viz-status-critical: #f04438;
+
+    /* Roles neutros — alias de tokens que ya conmutan solos con el tema. */
+    --viz-emphasis: var(--color-copper);
+    --viz-muted: var(--color-ink-faint);
+    --viz-grid: var(--color-line);
+    --viz-track: var(--color-line);
+    --viz-reference: var(--color-ink-faint);
+  }
+
   /* Dark mode: override all semantic tokens on <html> */
   .dark {
     --color-paper: #151922;
@@ -156,6 +213,16 @@
     --color-section-bg: var(--color-paper-soft);
     --color-section-line: var(--color-line);
     --color-card-bg: var(--color-surface);
+
+    /* Gráficos: pasos propios del oscuro, no un volteo de los de arriba. Solo
+       se redefine lo que cambia — `--viz-series-1` y `--viz-status-critical`
+       validan igual en los dos modos, y los roles neutros apuntan a tokens que
+       este mismo bloque ya redefinió más arriba. */
+    --viz-series-2: #d95926;
+    --viz-series-3: #d63ba8;
+
+    --viz-status-good: #12b76a;
+    --viz-status-warn: #f79009;
   }
 
   body {

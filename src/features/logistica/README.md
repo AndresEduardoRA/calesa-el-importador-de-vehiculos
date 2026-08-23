@@ -27,6 +27,8 @@ logistica/
 │   ├── logistics-permissions.ts #   getLogisticsPermissions (proyecta getEffectivePermissions)
 │   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
 │   ├── board-states.ts          #   getBoardPhaseStates — compartida por tablero y cambio de fase en lote
+│   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
+│   │                             #   getDocumentCoverage/getUpcomingDeadlines/getThroughputByMonth — el panel
 │   ├── catalogs.ts              #   getLogisticsCatalogs (document_types/expense_categories/contact_companies)
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
 │   ├── shipments.ts             #   getShipmentsListData/getShipmentDetail/getShipmentFormCatalogs/getVehicleActiveShipment
@@ -48,7 +50,9 @@ logistica/
 │   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
 └── components/
     ├── operations-board.tsx     #   OperationsBoard: kanban drag&drop
-    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización
+    ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Panel
+    ├── panel/                    #   primitivas de gráfico (StatTile, BarChart, LineChart, Meter)
+    │                             #   + las tarjetas del panel, ver sección de abajo
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
     ├── shipment-drawer/          #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), prorate-freight-modal
     ├── customs-card.tsx · customs-list-client.tsx · customs-form-modal.tsx · new-customs-button.tsx
@@ -517,6 +521,83 @@ del módulo (3 días hábiles desde la aceptación; vencerla cuesta multas y
 almacenaje) y ya tiene índice para eso — es lo que pinta `TaxDueBadge` en la
 card. Se guarda como fecha, no se deriva de `accepted_at`, porque los días
 hábiles dependen de feriados que el sistema no modela.
+
+## El panel (`/logistica/panel`)
+
+Cuarta pestaña del `LogisticaSubNav`. Es la única superficie del módulo que **no
+opera sobre objetos**: agrega. Siete tarjetas que responden siete preguntas, sin
+ninguna acción de escritura — lo más parecido a una acción son las filas de
+vencimientos, que enlazan al drawer que ya existe con `?open=<id>`.
+
+### Sin librería de gráficos
+
+Cuatro primitivas propias en `components/panel/`, HTML/CSS y un SVG:
+
+| Primitiva   | Forma                  | Por qué                                                             |
+| ----------- | ---------------------- | ------------------------------------------------------------------- |
+| `StatTile`  | cifra hero             | cuando la historia ES un número, un gráfico la diluye               |
+| `BarChart`  | barras horizontales    | 12 categorías con nombres largos; en vertical se rotan o se truncan |
+| `LineChart` | línea de una serie     | tendencia; sin leyenda, el título nombra la serie                   |
+| `Meter`     | razón contra un límite | una razón no es una torta                                           |
+
+`BarChart` y `Meter` son HTML/CSS a propósito: la etiqueta y la cifra quedan
+como texto real, así que no hay colisión de labels que resolver, el gráfico ya
+es su propia tabla accesible y se puede copiar y pegar. Solo `LineChart` es SVG,
+y su tooltip es un `<title>` nativo — cero JavaScript en el cliente, todo
+renderiza en el servidor.
+
+### Color: `--viz-*`, y por qué no los de `vehicle_states`
+
+Los colores del catálogo de estados **no pasan el validador como paleta de
+gráfico**: "En tránsito terrestre" (`#f59e0b`) y "En nacionalización"
+(`#eab308`) son indistinguibles incluso con visión normal, y "RUAT en trámite"
+(`#a3a3a3`) no tiene croma. En el panel el color de estado se usa solo como
+punto de identidad junto a la etiqueta; el relleno de la marca lo pone su ROL
+(magnitud, énfasis o estado), con los tokens `--viz-*` de `globals.css`.
+
+Tope de **3 series categóricas**, medido: con más, ninguna combinación de los
+hues del proyecto pasa el piso de separación CVD en los dos modos. El detalle,
+con los números del validador, está en el comentario de `--viz-*`.
+
+Regla dura en las cuatro primitivas: **la identidad nunca depende del color**.
+Cada barra, punto y meter lleva etiqueta y cifra en texto, y el cuello de
+botella se marca además con la palabra "Cuello de botella".
+
+### Qué puede y qué no puede recortar el filtro
+
+El panel monta el mismo `FilterShell` de la lista (con su `storageKey`, así que
+el filtro viaja entre pestañas). Cinco tarjetas honran todos los filtros. Dos no:
+
+- **Días promedio por etapa** lee `logistics_state_durations`, que viene
+  pre-agregada por estado. Recortarla por embarque, aforo o documentos exigiría
+  consultar `logistics_state_spans` desde la app —que la migración prohíbe,
+  porque devuelve el historial entero— o una vista nueva.
+- **Avances en la cadena** agrega `vehicle_state_history`, que no proyecta
+  ninguna columna del vehículo.
+
+Las dos honran `fase` y **lo dicen en la tarjeta** cuando hay algún filtro de
+vehículo activo. Se prefirió decirlo a esconder los controles: esconderlos daría
+a entender que el filtro no aplica a nada, y sí aplica a las otras cinco.
+
+### Cero no es lo mismo que "no sé"
+
+Una fase sin estadías cerradas **no dibuja una barra en cero**: cero afirmaría
+que la etapa es instantánea. Va con "Sin datos suficientes" y una pista punteada
+vacía, que se distingue a simple vista de una barra corta. Lo mismo con la
+cobertura documental: "ningún vehículo entra en este filtro" y "esta etapa no
+pide documentos" son mensajes distintos.
+
+Junto al promedio se muestran **mediana y p90**, no de adorno: el promedio de una
+duración es justo el estadístico que un outlier destruye, y esta tarjeta es la
+que decide cuál es el cuello de botella. El cuello se elige por Δ contra el
+umbral, no por magnitud pura.
+
+### Umbrales
+
+`vehicle_states.stale_after_days` está en NULL en las 12 fases, así que hoy todo
+cae en `app_settings.logistics_stale_days_default`. La UI lo dice con esas
+palabras —"el valor por defecto de configuración, no un umbral propio de cada
+fase"— y el texto cambia solo el día que alguna fase defina el suyo.
 
 ## Alertas
 
