@@ -4248,8 +4248,22 @@ export type Database = {
             foreignKeyName: 'vehicle_state_history_from_state_id_fkey'
             columns: ['from_state_id']
             isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_from_state_id_fkey'
+            columns: ['from_state_id']
+            isOneToOne: false
             referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_to_state_id_fkey'
+            columns: ['to_state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
           },
           {
             foreignKeyName: 'vehicle_state_history_to_state_id_fkey'
@@ -4328,6 +4342,13 @@ export type Database = {
             foreignKeyName: 'vehicle_state_requirements_state_id_fkey'
             columns: ['state_id']
             isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_requirements_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
             referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
           },
@@ -4370,8 +4391,22 @@ export type Database = {
             foreignKeyName: 'vehicle_state_transitions_from_state_id_fkey'
             columns: ['from_state_id']
             isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_transitions_from_state_id_fkey'
+            columns: ['from_state_id']
+            isOneToOne: false
             referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_transitions_to_state_id_fkey'
+            columns: ['to_state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
           },
           {
             foreignKeyName: 'vehicle_state_transitions_to_state_id_fkey'
@@ -4610,6 +4645,13 @@ export type Database = {
             foreignKeyName: 'vehicles_auction_auto_state_fk'
             columns: ['auction_auto_state_id']
             isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicles_auction_auto_state_fk'
+            columns: ['auction_auto_state_id']
+            isOneToOne: false
             referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
           },
@@ -4633,6 +4675,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'leads_safe'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_state_fk'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
           },
           {
             foreignKeyName: 'vehicles_current_state_fk'
@@ -4734,6 +4783,71 @@ export type Database = {
           },
         ]
       }
+      logistics_state_durations: {
+        Row: {
+          avg_days: number | null
+          closed_spans: number | null
+          color: string | null
+          is_active: boolean | null
+          is_logistics_phase: boolean | null
+          max_days: number | null
+          median_days: number | null
+          open_spans: number | null
+          p90_days: number | null
+          sort_order: number | null
+          stale_after_days: number | null
+          state_id: string | null
+          state_name: string | null
+        }
+        Relationships: []
+      }
+      logistics_state_spans: {
+        Row: {
+          duration_days: number | null
+          entered_at: string | null
+          exited_at: string | null
+          is_open: boolean | null
+          state_id: string | null
+          vehicle_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_state_history_to_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_to_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_state_history_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       logistics_vehicles: {
         Row: {
           active_declaration_aforo: string | null
@@ -4792,6 +4906,13 @@ export type Database = {
             foreignKeyName: 'vehicles_current_state_fk'
             columns: ['current_state_id']
             isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_state_fk'
+            columns: ['current_state_id']
+            isOneToOne: false
             referencedRelation: 'vehicle_states'
             referencedColumns: ['id']
           },
@@ -4841,6 +4962,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'leads_safe'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicles_current_state_fk'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
           },
           {
             foreignKeyName: 'vehicles_current_state_fk'
