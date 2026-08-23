@@ -30,7 +30,15 @@ logistica/
 │   ├── logistics-vehicle-drawer.client.ts # fetchLogisticsVehicleDrawer (fetch on demand al abrir)
 │   ├── vehicle-phase.client.ts  #   fetchVehiclePhases — la fase de N vehículos para los drawers de
 │   │                             #   leads y cotizaciones (lee `vehicles`, no la vista con permisos)
-│   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
+│   ├── operations-board.ts      #   getOperationsBoardData/getBoardColumnPage/fetchBoardColumn/
+│   │                             #   getBoardTransitionContext/getBoardVehicleScope — datos del tablero
+│   ├── board-column.client.ts   #   fetchBoardColumnPage — "Cargar más" de una columna, vía
+│   │                             #   /api/logistica/board-column (no PostgREST directo, ver Tablero)
+│   ├── logistics-vehicles-list.ts # getLogisticsVehiclesList — lista paginada, mismo esquema de
+│   │                             #   filtros que el tablero (parseLogisticsFilters)
+│   ├── logistics-folders.ts     #   el explorador por fase/embarque/DUI (`/logistica/fase/[stateId]`):
+│   │                             #   getLogisticsPhaseFolders/getLogisticsGroupFolders + metadata de breadcrumb
+│   ├── logistics-filter-options.ts # getLogisticsFilterOptions — catálogos (fases + embarques) del panel de filtros
 │   ├── logistics-files.ts       #   el explorador de archivos: carpetas, hojas paginadas y
 │   │                             #   getLogisticsFileUrl (firma on-demand) — ver sección de abajo
 │   ├── logistics-file-url.client.ts # fetchLogisticsFileUrl — pide la firma a /api/logistica/file-url
@@ -56,25 +64,35 @@ logistica/
 ├── hooks/
 │   └── use-vehicle-phases.ts    #   useVehiclePhases — una lectura por lote de ids, no una por fila
 ├── lib/
+│   ├── board-pagination.ts      #   BOARD_COLUMN_PAGE_SIZE (25) / BOARD_COLUMN_MAX (100) / BOARD_COLUMN_LAST_PAGE
 │   ├── board-phases.ts          #   isBoardPhaseState — qué estados son columnas del tablero
 │   ├── document-progress.ts     #   computeDocumentProgress + approvedDocumentTypeIds — REGLA ÚNICA
 │   │                             #   de aprobados/esperados hasta la fase actual (detalle, lista, drawer)
 │   ├── days-in-state.ts         #   daysInCurrentState/daysSince/formatDaysInState — días en la fase actual
-│   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
 │   ├── files-filters.ts         #   esquema de filtros del explorador de archivos + FILES_PAGE_SIZE
-│   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
+│   ├── logistics-filters.ts     #   LOGISTICS_FILTER_PARAMS/parseLogisticsFilters/resolveBoardStates/
+│   │                             #   buildLogisticsFilterGroups — esquema compartido por tablero, lista y carpetas
+│   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
+│   ├── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
+│   └── vehicle-scope.ts         #   logisticsRelationFor/getAdvisorVehicleScope — elige entre
+│                                 #   `logistics_vehicles` y `logistics_vehicles_scoped` según el rol real
 └── components/
     ├── operations-board.tsx     #   OperationsBoard: kanban drag&drop
     ├── logistics-list-client.tsx #   lista + drawer, con la selección en la URL (`?v=`)
+    ├── logistics-vehicles-table.tsx # tabla de la lista (usada por logistics-list-client)
+    ├── logistics-view-switch.tsx #  tablero ⇄ lista dentro de una misma fase
+    ├── logistics-groupby-switch.tsx # agrupar por embarque/DUI en el explorador de carpetas
+    ├── folder-grid.tsx · logistics-breadcrumb.tsx # el explorador por fase/embarque/DUI
     ├── vehicle-drawer/           #   LogisticsVehicleDrawer: el drawer operativo, ver sección de abajo
-    │                             #   resumen/flujo/documentos/costos/relaciones + relations/
+    │                             #   resumen-tab/relaciones-tab + relations/(lead-view, quote-view)
     ├── stepper/                  #   LogisticsStepper (detalle) + LogisticsMiniStepper (ficha comercial)
     │                             #   — presentacionales, sobre deriveLogisticsSteps
     ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Archivos ⇄ Panel
     ├── file-card.tsx · files-grid-client.tsx · file-preview-modal.tsx · files-groupby-switch.tsx
     │                             #   el explorador de archivos, ver sección de abajo
-    ├── panel/                    #   primitivas de gráfico (StatTile, BarChart, LineChart, Meter)
-    │                             #   + las tarjetas del panel, ver sección de abajo
+    ├── panel/                    #   primitivas (StatTile, BarChart, LineChart, Meter, PanelCard, viz-tone) +
+    │                             #   las 6 tarjetas (Stalled/PhaseCount/PhaseDuration/DocumentCoverage/
+    │                             #   Deadlines/Throughput) — ver sección de abajo
     ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
     ├── shipment-drawer/          #   resumen-tab, vehiculos-tab (sobre EntityVehiclesPanel), prorate-freight-modal
     ├── customs-card.tsx · customs-list-client.tsx · customs-form-modal.tsx · new-customs-button.tsx
@@ -83,6 +101,32 @@ logistica/
     │                             #   usados por shipment-drawer/ Y customs-drawer/, ver sección de abajo
     │                             #   + VehiclePhaseLine — fase + días, que consumen leads y cotizaciones
     └── index.ts
+```
+
+### Rutas
+
+Grupo propio **`(logistica)`**, no `(dashboard)`: `layout.tsx` no monta
+`Sidebar`/`TopbarApp`, solo un header mínimo "Volver al panel" + tema, y hace
+`notFound()` salvo que la perspectiva **efectiva** (real ∩ simulada, ver
+abajo) sea `admin`/`owner` — un asesor no ve esta sección ni siquiera
+simulando otro rol.
+
+```
+(logistica)/layout.tsx                                          gate + chrome mínimo
+(logistica)/logistica/page.tsx                                  tablero
+(logistica)/logistica/panel/page.tsx                             panel de métricas
+(logistica)/logistica/embarques/page.tsx                         lista de embarques
+(logistica)/logistica/nacionalizacion/page.tsx                   lista de declaraciones
+(logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo
+(logistica)/logistica/fase/[stateId]/page.tsx                    carpeta nivel 2 (drill-down del tablero)
+(logistica)/logistica/fase/[stateId]/embarque/[shipmentId]/page.tsx  hoja nivel 3, por embarque
+(logistica)/logistica/fase/[stateId]/dui/[declarationId]/page.tsx    hoja nivel 3, por declaración
+(logistica)/logistica/archivos/page.tsx                          explorador de archivos, raíz
+(logistica)/logistica/archivos/vehiculo/[vehicleId]/page.tsx     hoja por vehículo
+(logistica)/logistica/archivos/tipo/[documentTypeId]/page.tsx    hoja por tipo de documento
+
+api/logistica/board-column/route.ts   GET — pagina una columna del tablero ("Cargar más")
+api/logistica/file-url/route.ts       GET — firma un documento del explorador de archivos on-demand
 ```
 
 ## Permisos × perspectiva
@@ -228,10 +272,32 @@ subir documentos igual.
 
 ## El tablero de operaciones
 
-`src/app/(dashboard)/logistica/page.tsx` → `getOperationsBoardData(filters)`
+`src/app/(logistica)/logistica/page.tsx` → `getOperationsBoardData(filters)`
 → `OperationsBoard` (mismo patrón que
 `oportunidades/components/opportunities-board.tsx`: drag & drop nativo
 HTML5 sin librería, espejo optimista que revierte si la action falla).
+
+### Paginación por columna (F10)
+
+Cada columna trae su primera página con `getOperationsBoardData` (todas en
+paralelo). `fetchBoardColumn` —compartida por la carga inicial y "Cargar
+más"— ordena por `state_entered_at, created_at, id` (orden determinístico
+completo: sin desempate por `id`, dos filas con el mismo `created_at`
+alternarían de página y `.range()` duplicaría o saltearía filas), pagina con
+`.range()` y `count: 'exact'`, `BOARD_COLUMN_PAGE_SIZE = 25`
+(`lib/board-pagination.ts`), y recién ahí batch-resuelve documentos
+aprobados y asesor dueño **solo para los ids de esa página** (nunca del
+universo completo) para calcular `blockedReasons` (ver "Drag & drop con
+requisitos" abajo).
+
+"Cargar más" es la única llamada de `*.client.ts` de esta feature que **no**
+pega directo a PostgREST desde el browser: `board-column.client.ts` llama a
+`GET /api/logistica/board-column`, porque la elección de relación
+(`logistics_vehicles` vs. `logistics_vehicles_scoped`) tiene que resolverse
+en servidor contra el rol real, no dejarse al cliente. El handler valida
+`1 ≤ page ≤ BOARD_COLUMN_LAST_PAGE` (`BOARD_COLUMN_MAX = 100`, es decir 4
+páginas por columna); pasado ese tope el tablero deja de crecer y remite a
+la lista paginada (`Ver todos`) — un techo de diseño, no una optimización.
 
 ### Qué columnas se muestran
 
@@ -409,7 +475,7 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 ## Embarques
 
-`src/app/(dashboard)/logistica/embarques/page.tsx` → `getShipmentsListData` →
+`src/app/(logistica)/logistica/embarques/page.tsx` → `getShipmentsListData` →
 `ShipmentsListClient` (grid de `ShipmentCard` + un único `ShipmentDrawer`
 fuera del `.map()`, con `selected` — mismo esqueleto que
 `vehicle-list/vehicles-list-client.tsx`). El drawer usa `DetailTabs`
@@ -539,7 +605,7 @@ en la ficha del vehículo.
 
 ## Nacionalización
 
-`src/app/(dashboard)/logistica/nacionalizacion/page.tsx` →
+`src/app/(logistica)/logistica/nacionalizacion/page.tsx` →
 `getCustomsDeclarationsListData` → `CustomsListClient` (grid de
 `CustomsCard` + un único `CustomsDrawer` fuera del `.map()`, con `selected`
 — mismo esqueleto que embarques, sobre `components/shared/`, ver sección de
@@ -999,6 +1065,43 @@ requisito, pero no hay nada que abrir.
   (`get_vehicle_margin()`) vive del lado de `vehiculos`
   (`queries/vehicle-margin.ts`), no acá: es un dato _del vehículo_, no de
   ninguna entidad de agrupación — ver README de `vehiculos`.
+
+## Pendientes conocidos
+
+Tres límites aceptados a propósito, no descuidos — ninguno se implementa acá,
+quedan anotados para quien decida atacarlos:
+
+- **Índice de `document_type_id` (F11)**: la hoja "por tipo" del explorador
+  de archivos (`/logistica/archivos/tipo/[id]`) es un scan filtrado sobre
+  `vehicle_documents` — los índices existentes son compuestos
+  (`vehicle_id, document_type_id`), no hay uno standalone por tipo. F11 se
+  entregó sin migración a propósito (ver "Nada de conteos sobre el
+  universo" arriba); es el primer candidato a índice si esa hoja se pone
+  lenta con la tabla más grande.
+- **8 de las 12 fases logísticas sin documento esperado (F3/F4)**: F3 solo
+  agregó `vehicle_state_requirements` para las 4 fases de los tipos de
+  documento huérfanos (RUAT, factura de compra, póliza de transporte,
+  comprobante de tributos), todas `is_blocking = false`. El resto del flujo
+  sigue sin un requisito documental definido — es la pregunta de negocio que
+  el plan original (`docs/logistica-redesign.md`) dejó abierta y nunca se
+  resolvió más allá del default no-bloqueante. Sin eso, `computeDocumentProgress`
+  da `0/0` ("nada que medir") en esas 8 fases, no porque el vehículo esté al
+  día sino porque nadie definió qué se espera ahí.
+- **Techo de escala del scan RLS de `leads` (F13)**: `logistics_vehicles_scoped`
+  (migración `20260823120000`) resolvió el límite duro de uuids del `.or()`
+  viejo, pero el predicado sigue evaluando la RLS de `leads` por cada fila
+  visible del asesor — medido en ~10µs por lead visible por sentencia (con
+  40k leads, ~410ms de 433ms en una columna del tablero es ese scan). No es
+  indexable (`= ANY (hashed SubPlan)`): si se vuelve cuello de botella real,
+  la vía es optimizar `can_access_lead()` en sí, no un índice acá.
+- **Bug menor encontrado al documentar, sin corregir acá**:
+  `customs-card.tsx`'s `AFORO_STYLE` pinta el texto del canal de aforo con
+  el hue base del tema (`var(--color-pine)`, `var(--color-rust)`, etc.) en
+  vez del token `-ink` correspondiente. Es una violación de la regla de
+  contraste de `CLAUDE.md` ("un hue del tema como color de TEXTO va con su
+  token `-ink`") — el hue base no conmuta con el modo oscuro y cae por
+  debajo de 4.5:1 de contraste ahí. `shipment-card.tsx` no tiene este
+  problema.
 
 ## Puntos de extensión
 

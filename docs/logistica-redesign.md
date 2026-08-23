@@ -1074,3 +1074,99 @@ motivo de rechazo).
 8. **Embarques y nacionalización.** ¿Entran en el rediseño de "flujo por pasos"
    —un embarque también tiene ciclo `planned → in_transit → arrived → closed`—
    o quedan como están en esta ronda? El plan de arriba **no los toca**.
+
+---
+
+# Estado de implementación (cierre)
+
+Todas las fases quedaron implementadas, F0–F13. Lo que sigue es el registro
+de qué pasó realmente contra lo que decía el plan de arriba — las preguntas
+abiertas de la sección anterior se resolvieron en el camino (marcadas abajo)
+y quedan como registro histórico de por qué se decidió así, no como pendientes.
+Los desvíos importan más que las confirmaciones: son los que explican por qué
+el código de hoy no calca 1:1 este documento. Detalle completo de cada fase
+en `src/features/logistica/README.md`.
+
+**F0 · Higiene de colores** — según plan. Nota de proceso: se commiteó junto
+con F1 pese a la regla de "una fase, un commit" de este mismo documento; sin
+impacto funcional.
+
+**F1 · `LogisticsStepper` presentacional** — según plan, sin desvíos.
+
+**F2 · Query del flujo — desvío deliberado.** El modelo de 5 estados de este
+plan (completo/en curso/bloqueado/**omitido**/**pendiente**) se colapsó a 4 en
+`lib/stepper-status.ts`: "omitido" y "pendiente" se fusionan a propósito en un
+solo `sin_registro`. El comentario en el código lo señala explícitamente para
+que no se lea como un olvido. Esto va más allá de lo que pedía la pregunta
+abierta #3 (que solo pedía cambiar el copy de "omitido", no fusionar dos
+categorías) — la simplificación se tomó al construir F1, no se validó
+primero con negocio.
+
+**F3 · Requisitos documentales — parcial, y sigue así.** Se implementó
+exactamente el mapeo que este documento proponía como respuesta por defecto a
+la pregunta abierta #2 (los 4 tipos huérfanos → 4 fases, todo
+`is_blocking = false`). Lo que **no** se resolvió es la pregunta abierta #1
+(qué documento espera cada una de las 12 fases): quedan 8 fases sin ningún
+requisito definido. Ver "Pendientes conocidos" en el README de logística.
+
+**F4 · `DocumentChecklistPanel`** — según plan (split checklist/historial,
+`notes` opcional en `setVehicleDocumentStatus`).
+
+**F5 → F12 · Progreso documental — bug no anticipado.** Entre F5 (se agregó
+"aprobados/esperados" a lista y drawer) y F9 convivieron **dos
+implementaciones distintas** de esa regla, al punto de mostrar dos números
+distintos para el mismo vehículo en dos tabs del mismo drawer. Ningún punto
+de este plan lo previó; lo detectó y resolvió la limpieza de F12,
+consolidando todo en `lib/document-progress.ts` +
+`@/components/ui/documents-progress-meter`. Es el desvío más significativo de
+todo el cierre: una fase "de coherencia transversal" terminó cargando con un
+bug real de una fase anterior.
+
+**F6 · Métricas agregadas — desvío medido, no descuido.** El diseño de este
+plan daba por hecho un índice nuevo
+(`(vehicle_id, changed_at) INCLUDE (to_state_id)`) para el `LAG`/`LEAD` sobre
+`vehicle_state_history`. Se benchmarkeó con datos sintéticos (5k y 50k
+vehículos) y **no se creó**: el planner de Postgres ya elegía el mismo plan
+de ejecución sin él. Documentado en el comentario de la migración
+`20260822140000_logistics_state_durations.sql`.
+
+**F7 · Primitivas de gráfico** y **F8 · `/logistica/panel`** — según plan,
+implementadas en un mismo commit. `viz-tone.ts` no estaba nombrado
+explícitamente en este documento pero es consistente con el rol "Emphasis"
+que sí describía. Pregunta abierta #6 (alcance del panel) se resolvió a favor
+de **owner/admin únicamente**, sin variante recortada para asesor.
+
+**F9 · Drawer operativo** — según la alternativa que este plan ya prefería
+(extender `LogisticsVehicleDrawer` in place, no construir un
+`LogisticsVehicleWorkDrawer` nuevo). El drawer terminó con 5 tabs
+(Resumen/Flujo/Documentos/Costos/Relaciones) en vez de las 4 que esbozaba
+este documento — Resumen ya existía y se mantuvo.
+
+**F10 · Paginación por columna** — según plan; `BOARD_COLUMN_MAX = 100`
+(techo de 4 páginas por columna) es una elaboración sobre este documento, que
+solo daba `25` como ejemplo de tamaño de página, no una contradicción.
+
+**F11 · Explorador de archivos** — según plan, incluyendo el límite que este
+documento ya preveía y aceptaba explícitamente: sin índice por
+`document_type_id`, la hoja "por tipo" es un scan filtrado. Sigue así hoy
+(ver "Pendientes conocidos" en el README de logística) — el gap no se cerró,
+se documentó donde corresponde.
+
+**F12 · Coherencia transversal** — según plan (clases `badge-pine/copper/rust`
+definidas en `globals.css`, `FolderGrid`/breadcrumb promovidos a 2do
+consumidor, vocabulario unificado). Hizo doble función: además del trabajo
+planeado, absorbió el arreglo del bug de F5.
+
+**F13 · Alcance de asesor en `logistics_vehicles` — fase entera fuera del
+plan.** Este documento termina en F12; F13 no existe en ningún punto de
+arriba. Es un hallazgo posterior a F10: el mismo patrón de bug que F10 ya
+había expuesto en el tablero (`.or()` con uuids sin cota → `414 URI Too Long`,
+o peor, truncamiento silencioso) seguía vivo en el "último rincón" del
+módulo que todavía lo usaba — el scope de asesor del tablero y las carpetas.
+Migración `20260823120000_logistics_vehicles_scoped.sql`: reemplaza el
+`.or()` por una vista `security_invoker`, `logistics_vehicles_scoped`, con el
+mismo predicado evaluado en SQL. No se agregó índice (el predicado resultante
+no es indexable, `= ANY (hashed SubPlan)`); en su lugar la migración deja
+documentado un costo medido (~10µs por lead visible del asesor por
+sentencia) como techo de escala aceptado, no resuelto — ver "Pendientes
+conocidos" en el README de logística.

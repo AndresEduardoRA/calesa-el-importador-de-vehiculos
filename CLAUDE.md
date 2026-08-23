@@ -45,6 +45,36 @@ features/<nombre>/
 - **Criterio de split = responsabilidad, no tamaño.** Un archivo grande pero
   cohesivo (un solo concern) se deja intacto.
 
+### Dirección de dependencia entre features
+
+Una feature puede depender de otra, pero en un solo sentido por tipo de
+cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
+
+- **Lo que una feature expone a propósito para que otras importen**:
+  utilidades de `lib/` sin estado y funciones puntuales de `queries/` (ej.
+  `logistica/lib/stepper-status`, `logistica/lib/document-progress`,
+  `logistica/queries/shipments#getVehicleActiveShipment` — todas
+  consumidas desde `vehiculos`). Esa dirección es la real y no se invierte
+  copiando o reimportando desde el otro lado: si dos features necesitan la
+  misma constante de validación, se define una vez del lado que la expone a
+  propósito y se importa desde ahí, aunque eso signifique duplicar unas
+  líneas (`vehiculos/queries/vehicle-documents.client.ts` mantiene su propia
+  copia de `MAX_FILE_BYTES`/`ALLOWED_MIME_TYPES` en vez de importarlas de
+  `logistica`, precisamente para no invertir el sentido: `vehiculos` depende
+  de `logistica` para lo compartido, no al revés).
+- **Import prohibido: el barrel `index.ts` raíz de otra feature.** Importar
+  submódulos concretos (`lib/x`, `components/shared/x`, `queries/x`) está
+  bien; importar `@/features/otra` (el barrel) puede formar un ciclo entre
+  dos barrels sin que ningún archivo individual parezca culpable — ya pasó
+  entre `logistica` y `vehiculos` (un componente de `logistica` importa el
+  barrel de `vehiculos/components/vehicle-detail`, y ese barrel exporta un
+  componente que a su vez importa el barrel de `logistica/components`).
+- Cuando una feature solo necesita **componer** la vista de otra (mostrar el
+  detalle de un lead o una cotización dentro de un drawer ajeno), eso no es
+  una dependencia de datos — es composición de UI y puede ir en cualquier
+  sentido; documentarla igual en la sección "Dependencias" del README de la
+  feature que importa.
+
 ### Qué vive fuera de features
 
 - **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
@@ -85,6 +115,33 @@ features/<nombre>/
 - Las páginas de `src/app/` obtienen todo vía `queries/` y lo bajan por props.
 - Patrón de refresh tras mutar: `revalidatePath(...)` en el servidor **+**
   `router.refresh()` en el cliente tras el `toast`.
+
+### Acotar una query de seguimiento a los ids de una página ya paginada
+
+Cuando una query trae una página de filas (`.range()`, o un `.eq()` ya
+acotado a un subconjunto chico) y necesita datos relacionados de otra tabla
+para esas mismas filas, la segunda query se acota **con los ids de la
+página**, nunca con un filtro sin cota:
+
+```ts
+const { data: rows } = await query.range(from, to) // página ya acotada
+const ids = rows.map((r) => r.id)
+await supabase.from('otra_tabla').select('*').in('fk_id', ids) // acotado a la página
+```
+
+Es la lección de un incidente real (`logistica`, ver su README): un `.or()`
+armado en TypeScript con todos los ids accesibles de un usuario, sin cota,
+devolvía `414 URI Too Long` pasado cierto tamaño — y por debajo de ese
+límite, las lecturas que lo alimentaban truncaban en silencio en el máximo
+de filas del cliente. La regla no es "paginar la query principal" (eso ya se
+hace), es no construir un `.in()`/`.or()` de seguimiento a partir de una
+lista de ids que nunca se acotó.
+
+**No aplica a datos agregados.** Una vista pre-agregada (una fila por
+categoría, no por entidad — ej. `logistics_state_durations`, una fila por
+fase) se consulta entera, sin acotar por ids: acotarla en TypeScript
+obligaría a traer la tabla grande de origen a la app para agregarla ahí. La
+agregación se empuja a SQL una vez, no se recalcula por página.
 
 ## Tipos de BD
 
@@ -207,7 +264,15 @@ propia URL en `?returnTo=` y quien guarda la respeta.
   Escribirlas a mano era el patrón correcto mientras las clases no existían;
   ya existen, y encima resuelven el modo oscuro. Verde = positivo o cerrado
   bien · azul = informativo · rojo = negativo o alerta; el estado por defecto
-  va **sin** color (si todo es verde, el verde no dice nada).
+  va **sin** color (si todo es verde, el verde no dice nada). **Alcance**:
+  es para enums chicos (hasta 3-4 valores + default) que mapean limpio a ese
+  semántico y se renderizan como píldora. Un enum con más estados, o que
+  necesita otro tratamiento visual (relleno de fondo en vez de píldora),
+  sigue con `style` inline sobre las variables del tema — no es una
+  excepción a corregir, son dos sistemas a propósito (ver `shipment-card.tsx`
+  y `customs-card.tsx` en `logistica` para ejemplos de cada uno). Si ese
+  `style` inline pinta texto, igual aplica la regla `-ink` de abajo — pintar
+  texto con el hue base ahí es un bug, no una excepción.
 - **Un hue del tema como color de TEXTO va con su token `-ink`**
   (`--color-pine-ink`, `--color-copper-ink`, `--color-rust-ink`), no con el hue
   base. Los `-ink` conmutan con el tema; los hues base no, y como texto se caen
