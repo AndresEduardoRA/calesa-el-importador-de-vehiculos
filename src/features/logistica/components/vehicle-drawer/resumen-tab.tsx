@@ -1,17 +1,7 @@
-import {
-  AlertTriangle,
-  Check,
-  FileStack,
-  Lock,
-  Ship,
-  UserRound,
-} from 'lucide-react'
+import { AlertTriangle, FileStack, Lock, Ship, UserRound } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/dates'
-import type {
-  DocumentChecklistStatus,
-  LogisticsVehicleDrawerData,
-} from '../../queries/logistics-vehicle-drawer.client'
+import type { LogisticsVehicleDrawerData } from '../../queries/logistics-vehicle-drawer.client'
 import { TaxDueBadge } from '../customs-card'
 import { DocumentsProgressMeter } from '../documents-progress-meter'
 
@@ -26,17 +16,6 @@ const AFORO_COLOR: Record<string, string> = {
   green: 'var(--color-pine)',
   yellow: 'var(--color-copper-dark)',
   red: 'var(--color-rust)',
-}
-
-const CHECKLIST_LABEL: Record<DocumentChecklistStatus, string> = {
-  missing: 'Falta',
-  pending_review: 'Por revisar',
-  approved: 'Aprobado',
-}
-const CHECKLIST_STYLE: Record<DocumentChecklistStatus, React.CSSProperties> = {
-  missing: { color: 'var(--color-rust)' },
-  pending_review: { color: 'var(--color-copper-dark)' },
-  approved: { color: 'var(--color-pine)' },
 }
 
 function Row({
@@ -70,9 +49,9 @@ function Row({
 /**
  * Resumen del drawer de logística: fase + antigüedad, cadena de custodia
  * (embarque/declaración activos), semáforo documental y próximas fases
- * posibles. Todo de solo lectura — las acciones (cambiar de fase, cargar
- * documentos, editar embarque/DUI) viven en sus páginas propias; el footer
- * del drawer lleva al detalle logístico completo.
+ * posibles. Esta tab en particular sigue siendo de solo lectura: las acciones
+ * del drawer viven en sus tabs propias (Documentos sube y revisa, Relaciones
+ * abre lead y cotización) y el footer lleva al detalle logístico completo.
  */
 export function LogisticsDrawerResumenTab({
   detail,
@@ -201,35 +180,16 @@ export function LogisticsDrawerResumenTab({
         </div>
       )}
 
-      {detail.documentChecklist.length > 0 && (
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Documentos</h3>
-            <DocumentsProgressMeter
-              approved={detail.docsProgress.approved}
-              expected={detail.docsProgress.expected}
-            />
-          </div>
-          <ul className="divide-y divide-(--color-line)">
-            {detail.documentChecklist.map((doc) => (
-              <li
-                key={doc.documentTypeId}
-                className="flex items-center justify-between py-1.5 text-sm"
-              >
-                <span>{doc.name}</span>
-                <span
-                  className="flex items-center gap-1 text-xs font-medium"
-                  style={CHECKLIST_STYLE[doc.status]}
-                >
-                  {doc.status === 'approved' && <Check size={11} />}
-                  {doc.status === 'missing' && <Lock size={11} />}
-                  {CHECKLIST_LABEL[doc.status]}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {/* Solo el semáforo: la lista tipo por tipo, con subida y revisión, vive
+          en la tab "Documentos". Antes era una segunda lista de solo lectura
+          que decía casi lo mismo con otro vocabulario. */}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Documentos</h3>
+        <DocumentsProgressMeter
+          approved={detail.docsProgress.approved}
+          expected={detail.docsProgress.expected}
+        />
+      </div>
 
       {detail.nextPhases.length > 0 && (
         <div>

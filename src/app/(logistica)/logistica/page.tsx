@@ -1,5 +1,4 @@
 import { Lock, Truck } from 'lucide-react'
-import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
@@ -16,6 +15,10 @@ import {
   LOGISTICS_SORT,
   parseLogisticsFilters,
 } from '@/features/logistica/lib/logistics-filters'
+import {
+  getLogisticsDrawerContext,
+  type LogisticsDrawerContext,
+} from '@/features/logistica/queries/logistics-drawer-context'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import { getOperationsBoardData } from '@/features/logistica/queries/operations-board'
 import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
@@ -66,15 +69,16 @@ export default async function LogisticaPage({
   // logístico" de su footer, solo bajo perspectiva admin/owner — mismo
   // criterio que la referencia de la ficha de vehículo (Fase 2) y la propia
   // página de detalle logístico (Fase 1), que corta por lo mismo.
-  const { role } = await getPerspective()
-  const canOpenLogisticsDetail = role === 'admin' || role === 'owner'
+  // Todo lo que necesita el drawer operativo (sesión, permisos y tipo de
+  // cambio) en una sola llamada — ver `getLogisticsDrawerContext`.
+  const drawerContext = await getLogisticsDrawerContext()
 
   const content =
     vista === 'tablero' ? (
       <Tablero
         dataPromise={getOperationsBoardData(sp)}
         sp={sp}
-        canOpenLogisticsDetail={canOpenLogisticsDetail}
+        context={drawerContext}
       />
     ) : sp.q ? (
       // Buscando: resultados planos, sin carpetas — mismo criterio que un
@@ -86,7 +90,7 @@ export default async function LogisticaPage({
         optionsPromise={filterOptionsPromise}
         sp={sp}
         page={page}
-        canOpenLogisticsDetail={canOpenLogisticsDetail}
+        context={drawerContext}
       />
     ) : (
       <Carpetas
@@ -158,14 +162,14 @@ async function Lista({
   optionsPromise,
   sp,
   page,
-  canOpenLogisticsDetail,
+  context,
 }: {
   dataPromise: ReturnType<typeof getLogisticsVehiclesList>
   /** Las mismas opciones que ya pidió la página: acá solo se espera el resultado. */
   optionsPromise: ReturnType<typeof getLogisticsFilterOptions>
   sp: FilterSearchParams
   page: number
-  canOpenLogisticsDetail: boolean
+  context: LogisticsDrawerContext
 }) {
   const [{ items, total, hasAnyAccessibleVehicle }, { phases }] =
     await Promise.all([dataPromise, optionsPromise])
@@ -188,11 +192,7 @@ async function Lista({
 
   return (
     <>
-      <LogisticsListClient
-        items={items}
-        phases={phases}
-        canOpenLogisticsDetail={canOpenLogisticsDetail}
-      />
+      <LogisticsListClient items={items} phases={phases} context={context} />
       <PaginationBar
         page={page}
         pageSize={LOGISTICS_LIST_PAGE_SIZE}
@@ -207,11 +207,11 @@ async function Lista({
 async function Tablero({
   dataPromise,
   sp,
-  canOpenLogisticsDetail,
+  context,
 }: {
   dataPromise: ReturnType<typeof getOperationsBoardData>
   sp: FilterSearchParams
-  canOpenLogisticsDetail: boolean
+  context: LogisticsDrawerContext
 }) {
   const data = await dataPromise
   const totalVehicles = Object.values(data.totalByState).reduce(
@@ -245,7 +245,7 @@ async function Tablero({
       canDrag={data.canDrag}
       onChangeState={changeVehicleStatePhase}
       verMasBaseHref={buildVerMasBaseHref(sp)}
-      canOpenLogisticsDetail={canOpenLogisticsDetail}
+      context={context}
     />
   )
 }

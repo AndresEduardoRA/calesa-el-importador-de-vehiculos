@@ -35,6 +35,7 @@ export function DocumentChecklistPanel({
   steps,
   currentState,
   canWrite,
+  onChanged,
 }: {
   vehicleId: string
   documents: VehicleDocumentRow[]
@@ -42,9 +43,14 @@ export function DocumentChecklistPanel({
   steps: LogisticsStep[]
   currentState: VehicleState | null
   canWrite: boolean
+  /** Qué hacer tras subir o revisar. Sin esto el hook cae a `router.refresh()`,
+   *  que es lo correcto en la página de detalle (los datos vienen del Server
+   *  Component) pero no en el drawer de logística, que se alimenta de un fetch
+   *  cliente propio y no se enteraría del cambio. */
+  onChanged?: (() => void) | undefined
 }) {
   const { uploadingTypeId, reviewingId, handleUpload, handleReview, dialog } =
-    useVehicleDocuments(vehicleId)
+    useVehicleDocuments(vehicleId, onChanged)
 
   const currentSortOrder = currentState?.sort_order ?? Infinity
 

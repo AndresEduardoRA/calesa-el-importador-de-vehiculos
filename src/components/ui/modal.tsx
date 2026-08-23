@@ -9,6 +9,15 @@ import { X } from 'lucide-react'
 // vez de disparar el onClose de todas las instancias montadas.
 const openModalIds: string[] = []
 
+/**
+ * ¿Hay algún `Modal` abierto? Lo consulta `Drawer`, que escucha Escape sobre
+ * `document` y no participa de esta pila: sin esta señal, un Escape con una
+ * confirmación abierta encima del drawer cerraba las dos cosas a la vez.
+ */
+export function hasOpenModal(): boolean {
+  return openModalIds.length > 0
+}
+
 const SIZE_MAX_WIDTH: Record<
   'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full',
   string

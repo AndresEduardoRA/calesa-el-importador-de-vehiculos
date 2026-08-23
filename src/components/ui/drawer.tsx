@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { hasOpenModal } from './modal'
 
 export type DrawerSide = 'left' | 'right' | 'top' | 'bottom'
 type DrawerSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl'
@@ -13,6 +14,37 @@ const SIDE_WIDTHS: Record<DrawerSize, string> = {
   lg: 'max-w-lg',
   xl: 'max-w-xl',
   '2xl': 'max-w-2xl',
+}
+
+// Scroll del body: contador compartido en vez de un guardado por instancia.
+// El cotizador monta cuatro `Drawer` hermanos y son excluyentes por convención,
+// no por construcción: si dos coinciden abiertos, el segundo guardaría
+// `'hidden'` como valor previo y al cerrar dejaría la página bloqueada.
+let scrollLockCount = 0
+let previousBodyOverflow = ''
+let previousBodyPaddingRight = ''
+
+function lockBodyScroll(): () => void {
+  if (scrollLockCount === 0) {
+    previousBodyOverflow = document.body.style.overflow
+    previousBodyPaddingRight = document.body.style.paddingRight
+    // Compensa el ancho de la barra de scroll que desaparece al bloquear, para
+    // que el contenido de abajo no salte hacia la derecha al abrir el drawer.
+    const gap = window.innerWidth - document.documentElement.clientWidth
+    document.body.style.overflow = 'hidden'
+    if (gap > 0) {
+      document.body.style.paddingRight = `${gap}px`
+    }
+  }
+  scrollLockCount += 1
+
+  return () => {
+    scrollLockCount -= 1
+    if (scrollLockCount === 0) {
+      document.body.style.overflow = previousBodyOverflow
+      document.body.style.paddingRight = previousBodyPaddingRight
+    }
+  }
 }
 
 export function Drawer({
@@ -37,6 +69,8 @@ export function Drawer({
 }) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
+  const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (open) {
@@ -64,14 +98,47 @@ export function Drawer({
     }
   }, [open])
 
+  /**
+   * Foco y scroll. El `Drawer` es el único que sabe qué elemento tenía el foco
+   * cuando se abrió, así que también es el único que puede devolvérselo al
+   * cerrar — mismo patrón que `components/layout/info-button.tsx`.
+   *
+   * Depende de `mounted`, no de `open`: en el commit donde `open` pasa a `true`
+   * el panel todavía no existe en el DOM (lo monta el efecto de arriba), así
+   * que `panelRef` sería `null`. Al cerrar, la restauración cae con el
+   * desmontaje — después de la animación de salida, que es cuando corresponde.
+   */
+  useEffect(() => {
+    if (!mounted) {
+      return
+    }
+    const trigger = document.activeElement as HTMLElement | null
+    const unlockScroll = lockBodyScroll()
+    // Sin esto el foco se queda en el disparador, detrás del backdrop: Tab
+    // recorrería la página de abajo en vez del contenido del drawer.
+    panelRef.current?.focus()
+
+    return () => {
+      unlockScroll()
+      trigger?.focus()
+    }
+  }, [mounted])
+
   useEffect(() => {
     if (!open) {
       return
     }
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
+      if (e.key !== 'Escape') {
+        return
       }
+      // Un `Modal` encima (confirmar, formulario, prompt) se cierra solo con su
+      // propia pila. Sin esta guarda el mismo Escape disparaba su `onClose` y
+      // el del drawer de abajo, y el usuario perdía las dos capas de un golpe.
+      if (hasOpenModal()) {
+        return
+      }
+      onClose()
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
@@ -118,11 +185,18 @@ export function Drawer({
         onClick={onClose}
       />
       <div
-        className={`${cfg.panel} ${visible ? '' : cfg.closed}`}
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={`${cfg.panel} ${visible ? '' : cfg.closed} outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-(--color-line) p-4">
-          <h2 className="truncate font-semibold">{title}</h2>
+          <h2 id={titleId} className="truncate font-semibold">
+            {title}
+          </h2>
           <div className="flex shrink-0 items-center gap-1">
             {headerExtra}
             <button

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { FileWarning, Loader2, Lock, UserRound } from 'lucide-react'
@@ -11,9 +11,11 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import { useUrlState } from '@/hooks/use-url-state'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type { VehicleState } from '@/types/database'
 import type { ActionResult, BoardVehicle } from '../types'
+import type { LogisticsDrawerContext } from '../queries/logistics-drawer-context'
 import { LogisticsVehicleDrawer } from './vehicle-drawer'
 
 /** Días en el estado a partir de los cuales una tarjeta se marca "trabada". */
@@ -65,7 +67,7 @@ export function OperationsBoard({
    *  "Ver todos" de cada columna. Siempre arranca con `?` (al menos trae
    *  `vista=lista`). */
   verMasBaseHref,
-  canOpenLogisticsDetail,
+  context,
 }: {
   states: VehicleState[]
   transitions: { from_state_id: string; to_state_id: string }[]
@@ -79,14 +81,16 @@ export function OperationsBoard({
     note: string | null,
   ) => Promise<ActionResult>
   verMasBaseHref: string
-  /** Bajado desde la página (`getPerspective()`, server) hasta el footer del
-   *  drawer — ver `LogisticsVehicleDrawer`. */
-  canOpenLogisticsDetail: boolean
+  /** Sesión y permisos del drawer — resueltos server-side por la página. */
+  context: LogisticsDrawerContext
 }) {
   const router = useRouter()
-  const [selectedVehicle, setSelectedVehicle] = useState<BoardVehicle | null>(
-    null,
-  )
+  // Qué vehículo está abierto vive en la URL (`?v=`), igual que en la lista:
+  // el enlace es compartible y sobrevive a un refresh. Se guarda el id y la
+  // tarjeta se resuelve contra la página cargada de su columna — un deep link
+  // a un vehículo que ya no está en ella se limpia solo, mismo criterio que
+  // `VehiclesListClient`.
+  const [selectedId, setSelectedId] = useUrlState('v', { history: 'push' })
   // Espejo optimista de las props del servidor — ver el comentario análogo en
   // OpportunitiesBoard: dos refresh consecutivos pueden coalescerse, así que
   // el estado local es la fuente de verdad visual entre el drop y el refresh.
@@ -105,6 +109,22 @@ export function OperationsBoard({
   const visited = useVisitedSnapshot()
   const [error, setError] = useState<string | null>(null)
   const { promptText, dialog } = usePrompt()
+
+  // Se resuelve contra el espejo optimista, no contra las props: tras arrastrar
+  // una tarjeta con el drawer abierto, la fila sigue encontrándose en su columna
+  // nueva sin esperar al refresh.
+  const selectedVehicle = selectedId
+    ? (Object.values(byState)
+        .flat()
+        .find((v) => v.id === selectedId) ?? null)
+    : null
+
+  // El id queda huérfano al cambiar de filtro o al paginar una columna.
+  useEffect(() => {
+    if (selectedId && !selectedVehicle) {
+      setSelectedId(null)
+    }
+  }, [selectedId, selectedVehicle, setSelectedId])
 
   const transitionsFrom = new Map<string, Set<string>>()
   for (const t of transitions) {
@@ -283,7 +303,7 @@ export function OperationsBoard({
                         type="button"
                         onClick={() => {
                           markVisited('vehicle', vehicle.id)
-                          setSelectedVehicle(vehicle)
+                          setSelectedId(vehicle.id)
                         }}
                         draggable={canDrag}
                         onDragStart={(e) => {
@@ -358,8 +378,9 @@ export function OperationsBoard({
 
       <LogisticsVehicleDrawer
         vehicle={selectedVehicle}
-        onClose={() => setSelectedVehicle(null)}
-        canOpenLogisticsDetail={canOpenLogisticsDetail}
+        onClose={() => setSelectedId(null)}
+        context={context}
+        paramPrefix="v"
       />
     </div>
   )

@@ -25,6 +25,9 @@ logistica/
 │                                 #   BulkTransition*, Shipment*, CustomsDeclaration*, ActionResult
 ├── queries/
 │   ├── logistics-permissions.ts #   getLogisticsPermissions (proyecta getEffectivePermissions)
+│   ├── logistics-drawer-context.ts # getLogisticsDrawerContext — sesión, permisos y tipo de
+│   │                             #   cambio que el drawer operativo baja por props
+│   ├── logistics-vehicle-drawer.client.ts # fetchLogisticsVehicleDrawer (fetch on demand al abrir)
 │   ├── operations-board.ts      #   getOperationsBoardData (vehículos por fase + bloqueos)
 │   ├── board-states.ts          #   getBoardPhaseStates — compartida por tablero y cambio de fase en lote
 │   ├── logistics-metrics.ts     #   getAvgDaysByPhase (vistas de F6) + getStalledCount/
@@ -47,9 +50,15 @@ logistica/
 │                                 #   allocateCustomsExpense, preview/applyCustomsTransition
 ├── lib/
 │   ├── board-phases.ts          #   isBoardPhaseState — qué estados son columnas del tablero
+│   ├── document-progress.ts     #   computeDocumentProgress — aprobados/esperados hasta la fase actual
+│   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
 │   └── state-transition.ts      #   computeTransitionBlock — compartido por tablero, embarques y nacionalización
 └── components/
     ├── operations-board.tsx     #   OperationsBoard: kanban drag&drop
+    ├── logistics-list-client.tsx #   lista + drawer, con la selección en la URL (`?v=`)
+    ├── vehicle-drawer/           #   LogisticsVehicleDrawer: el drawer operativo, ver sección de abajo
+    │                             #   resumen/flujo/documentos/costos/relaciones + relations/
+    ├── stepper/                  #   LogisticsStepper — presentacional, sobre deriveLogisticsSteps
     ├── sub-nav.tsx               #   LogisticaSubNav: Tablero ⇄ Embarques ⇄ Nacionalización ⇄ Panel
     ├── panel/                    #   primitivas de gráfico (StatTile, BarChart, LineChart, Meter)
     │                             #   + las tarjetas del panel, ver sección de abajo
@@ -95,6 +104,78 @@ podría escribir igual llamando el RPC directo (`change_vehicle_state`,
 `has_permission`-gated inserts, etc.). Es aceptable y deliberado: la
 perspectiva existe para _ver_ lo que ve otro rol, no para _restringir_ al
 usuario real.
+
+## El drawer operativo del vehículo
+
+`components/vehicle-drawer/` — lo montan la lista y el tablero, una sola vez
+fuera del `.map()`. Cinco tabs: **Resumen** (fase, antigüedad, embarque/DUI
+activos, semáforo documental, próximas fases) · **Flujo** (`LogisticsStepper`)
+· **Documentos** (`DocumentChecklistPanel`, con subida y revisión) ·
+**Costos** (`MarginCard`, solo si el RPC de margen devolvió algo) ·
+**Relaciones**.
+
+Hasta F9 era **de solo lectura** y mandaba fuera del módulo para cualquier
+acción. Hoy lo único que navega afuera es **editar una cotización**.
+
+### Nada se apila
+
+Un solo `Drawer`. Las sub-vistas de Relaciones (ficha comercial, cliente,
+cotización) **reemplazan el contenido** con `QuoteMasterDetail` y su botón
+"Volver". Es la regla del repo: `Drawer` no tiene pila de z-index ni foco
+anidado, así que dos drawers superpuestos romperían Escape y el foco de los
+dos. Lo que sí se apila son `Modal`es (confirmar, editar vehículo, fotos), que
+tienen su propia pila de Escape.
+
+Se montan los `*Body` de `VehicleQuickDrawer`, `LeadQuickDrawer` y
+`QuoteQuickDrawer` —que ya vienen separados de su cascarón justamente para
+esto— sin extenderlos.
+
+### Estado en la URL
+
+`useUrlState` (nuqs, `shallow: true`) con prefijo `v`:
+
+| param              | qué guarda                                                 |
+| ------------------ | ---------------------------------------------------------- |
+| `v`                | vehículo abierto                                           |
+| `vtab`             | tab del drawer                                             |
+| `vrel`             | sub-vista de Relaciones (`vehiculo` \| `lead` \| `q:<id>`) |
+| `vftab` · `vfcot`  | tabs internas de la ficha comercial                        |
+| `vltab`            | tab interna del lead                                       |
+| `vqtab` · `vqhist` | tabs internas de la cotización                             |
+
+Siete niveles, así que se derivan de un prefijo en vez de pasarse uno por uno.
+Todo con `clearOnDefault`, de modo que la URL solo lleva lo que está en uso.
+
+Esto es lo que hace que la única salida sea de ida y vuelta:
+`QuoteQuickDrawerFooter` calcula su `returnTo` con `useCurrentReturnTo()`, y
+como el drawer entero vive en la query, "Editar" vuelve a la misma tab y la
+misma sub-vista. No hizo falta ninguna prop nueva.
+
+### Por qué una cotización China no aparece por vehículo
+
+`logistics_vehicles` es una proyección de `vehicles`, y las cotizaciones China
+y Oficina se ligan por `catalog_vehicle_id` / `office_vehicle_id`, nunca por
+`vehicle_id` (ni `ChinaLinks` ni `OfficeLinks` lo declaran siquiera). Así que
+"Cotizaciones del vehículo" (`fetchVehicleQuotes`, `.eq('vehicle_id')`) es USA
+**por construcción**, no por un filtro.
+
+La vía a los otros dos orígenes es el **cliente**: la tab Cotizaciones de
+`LeadQuickDrawerBody` usa `fetchLeadQuoteHistory`, que filtra solo por
+`lead_id`. Nada de esto bifurca acá: `quotes` es una sola tabla,
+`fetchQuoteDetailById` una sola consulta y `QuoteDetail` un producto plano. El
+render sí cambia por origen, pero adentro de `QuoteQuickDrawerBody`, que se
+monta verbatim — hay un solo camino, no tres.
+
+### De dónde salen los datos
+
+Todo de `fetchLogisticsVehicleDrawer`, que además de fase/embarque/DUI/margen
+devuelve `steps` (con `deriveLogisticsSteps`, la **misma** función que alimenta
+el detalle completo), `documents` con URL firmada y `requirementsByState`.
+`getVehicleFlow` es `server-only` y no se puede importar desde el browser: se
+rehace el ensamblado, nunca la derivación.
+
+Sesión y permisos llegan por props desde `getLogisticsDrawerContext()` — ningún
+componente del drawer consulta permisos ni compara `role` por su cuenta.
 
 ## El tablero de operaciones
 
@@ -147,12 +228,8 @@ Mínima, como en `oportunidades`: lote + nombre, **días en el estado actual**
 (la señal operativa — de qué vehículo hay que ocuparse), documentos
 pendientes de revisión si los hay, asesor responsable si el vehículo tiene
 un lead vinculado con un asesor "owner" (`lead_advisors.access_type =
-'owner'`). Clic **linkea a `/vehiculos/{id}`** en vez de reusar
-`VehicleQuickDrawer`: el drawer necesita la fila `Vehicle` completa,
-`creatorName`, `exchangeMode` y el estado de `ShareModal`/`PhotoSwipeViewer`
-que hoy solo administra `vehicles-list-client.tsx` — replicar ese estado acá
-para una tarjeta que ya es deliberadamente mínima no valía el costo. La
-página completa ya tiene la tab Logística, `StateChanger` y todo lo demás.
+'owner'`). Clic **abre el drawer operativo**, no navega a `/vehiculos/{id}`:
+la ficha comercial completa está adentro, en la tab Relaciones.
 
 ### Drag & drop con requisitos
 

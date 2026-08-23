@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 import { Lock, Truck } from 'lucide-react'
-import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
@@ -14,6 +13,7 @@ import {
   buildLogisticsQueryString,
   LOGISTICS_SORT,
 } from '@/features/logistica/lib/logistics-filters'
+import { getLogisticsDrawerContext } from '@/features/logistica/queries/logistics-drawer-context'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import {
   getPhaseFolderMeta,
@@ -51,8 +51,9 @@ export default async function LogisticsPhaseShipmentPage({
     notFound()
   }
 
-  const { role } = await getPerspective()
-  const canOpenLogisticsDetail = role === 'admin' || role === 'owner'
+  // Todo lo que necesita el drawer operativo (sesión, permisos y tipo de
+  // cambio) en una sola llamada — ver `getLogisticsDrawerContext`.
+  const drawerContext = await getLogisticsDrawerContext()
 
   const filterOptions = await getLogisticsFilterOptions()
   const filterGroups = buildLogisticsFilterGroups(filterOptions, {
@@ -119,7 +120,7 @@ export default async function LogisticsPhaseShipmentPage({
             <LogisticsListClient
               items={items}
               phases={filterOptions.phases}
-              canOpenLogisticsDetail={canOpenLogisticsDetail}
+              context={drawerContext}
             />
             <PaginationBar
               page={page}

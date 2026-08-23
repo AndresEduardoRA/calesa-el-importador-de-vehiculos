@@ -5,8 +5,18 @@ import {
   computeDocumentProgress,
   type DocumentProgress,
 } from '../lib/document-progress'
+import { deriveLogisticsSteps, type LogisticsStep } from '../lib/stepper-status'
 import type { VehicleMargin } from '@/features/vehiculos/queries/vehicle-margin'
-import type { VehicleState } from '@/types/database'
+import type {
+  VehicleDocumentRequirement,
+  VehicleDocumentRow,
+} from '@/features/vehiculos/queries/vehicle-logistics'
+import type { VehicleState, VehicleStateHistory } from '@/types/database'
+
+/** Mismo bucket y TTL que `getVehicleLogisticsData` server-side: el checklist
+ *  del drawer y el del detalle abren exactamente el mismo archivo firmado. */
+const BUCKET = 'vehicle-files'
+const SIGNED_URL_TTL_SECONDS = 60 * 60
 
 /** Espejo del default de `app_settings.logistics_stale_days_default` — mismo
  *  fallback que usa `dashboard/queries/admin-operations.ts` para el caso raro
@@ -31,15 +41,16 @@ interface VehicleMarginRpcResult {
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
 
-export type DocumentChecklistStatus = 'missing' | 'pending_review' | 'approved'
-
 export interface LogisticsVehicleDrawerData {
   id: string
   lot: string
   name: string
   vin: string | null
   year: number | null
-  currentState: { id: string; name: string; color: string } | null
+  /** Fila completa de `vehicle_states`, no una proyección: la consumen
+   *  `DocumentChecklistPanel` (`currentState`) y el mini-stepper, que necesitan
+   *  `sort_order` para saber qué etapas están todavía bloqueadas. */
+  currentState: VehicleState | null
   daysInState: number
   /** Umbral de "trabado" efectivo para el estado actual
    *  (`vehicle_states.stale_after_days` ?? el default global). `0` = opt-out
@@ -63,13 +74,18 @@ export interface LogisticsVehicleDrawerData {
     taxDueDate: string | null
     brokerName: string | null
   } | null
-  /** Requisitos bloqueantes del estado actual UNION los de cada destino
-   *  posible, sin duplicar por tipo de documento. */
-  documentChecklist: {
-    documentTypeId: string
-    name: string
-    status: DocumentChecklistStatus
-  }[]
+  /** Los pasos del flujo ya derivados con `deriveLogisticsSteps` — la MISMA
+   *  función que usa `getVehicleFlow` para el detalle. Ese ensamblador es
+   *  `server-only` y no se puede importar acá, pero la derivación en sí es
+   *  pura: se rehace el ensamblado, no la lógica. */
+  steps: LogisticsStep[]
+  /** Documentos del vehículo con su URL firmada, en la misma forma que
+   *  `getVehicleLogisticsData` — `DocumentChecklistPanel` asume `created_at`
+   *  descendente para resolver cuál es el vigente por tipo. */
+  documents: VehicleDocumentRow[]
+  /** stateId -> tipos esperados en esa etapa (bloqueantes y no). Alimenta el
+   *  checklist; mismo contrato que el campo homónimo de `VehicleLogisticsData`. */
+  requirementsByState: Record<string, VehicleDocumentRequirement[]>
   /** Aprobados/esperados hasta la etapa actual inclusive (§2.4.5) — mismo
    *  número que el header de `DocumentChecklistPanel` en el detalle completo. */
   docsProgress: DocumentProgress
@@ -121,13 +137,16 @@ export async function fetchLogisticsVehicleDrawer(
       .select('logistics_stale_days_default')
       .eq('id', 1)
       .maybeSingle(),
-    // Catálogo completo (bloqueantes y no) para el progreso de §2.4.5 — tabla
-    // chica, sin scope de vehículo ni de estado; distinto de `requirementsRaw`
-    // más abajo, que va acotado a actual+próximas fases y solo bloqueantes
-    // para el checklist "Documentos" que ya mostraba este drawer.
+    // Catálogo completo (todos los estados, bloqueantes y no) — tabla chica, sin
+    // scope de vehículo. Sirve a las tres cosas a la vez: el progreso de §2.4.5,
+    // el checklist por etapa y, filtrando `is_blocking`, los motivos de bloqueo
+    // de las próximas fases. Antes había además una consulta acotada a
+    // actual+destinos; con el nombre del tipo acá, esa quedó redundante.
     supabase
       .from('vehicle_state_requirements')
-      .select('state_id, document_type_id'),
+      .select(
+        'state_id, document_type_id, is_blocking, document_type:document_types(name)',
+      ),
   ])
   if (!vehicle) {
     return null
@@ -171,35 +190,36 @@ export async function fetchLogisticsVehicleDrawer(
       : leadOwner.advisor
     : null
 
-  const requirementStateIds = [
-    ...new Set(
-      [vehicle.current_state_id, ...nextStateIds].filter(
-        (id): id is string => id != null,
-      ),
-    ),
-  ]
-
   const [
-    { data: requirementsRaw },
-    { data: documents },
+    { data: documentsRaw },
+    { data: history },
     { data: shipment },
     { data: declaration },
     marginResult,
   ] = await Promise.all([
-    requirementStateIds.length > 0
-      ? supabase
-          .from('vehicle_state_requirements')
-          .select(
-            'state_id, document_type_id, document_type:document_types(name)',
-          )
-          .in('state_id', requirementStateIds)
-          .eq('is_blocking', true)
-      : Promise.resolve({ data: [] as never[] }),
+    // Las 14 columnas de `VehicleDocumentRow`, no dos: el checklist necesita
+    // nombre, notas, revisión y archivo para pintar cada fila y abrirla.
     supabase
       .from('vehicle_documents')
-      .select('document_type_id, status')
+      .select(
+        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, notes, created_at, document_type:document_types(name)',
+      )
       .eq('vehicle_id', vehicleId)
-      .is('deleted_at', null),
+      .is('deleted_at', null)
+      // `DocumentChecklistPanel` resuelve "el documento vigente de este tipo"
+      // tomando el primer match del array: el orden es parte del contrato, no
+      // una preferencia de presentación.
+      .order('created_at', { ascending: false }),
+    // El único dato que este drawer no tenía. Sin él `deriveLogisticsSteps`
+    // nunca produce `completo` y el stepper se lee como si el vehículo jamás
+    // hubiera avanzado. DESC igual que `getVehicleLogisticsPageData`, porque
+    // la derivación toma el primer match por estado = el más reciente.
+    supabase
+      .from('vehicle_state_history')
+      .select('*')
+      .eq('vehicle_id', vehicleId)
+      .order('changed_at', { ascending: false })
+      .returns<VehicleStateHistory[]>(),
     vehicle.active_shipment_id
       ? supabase
           .from('shipments')
@@ -221,32 +241,70 @@ export async function fetchLogisticsVehicleDrawer(
     supabase.rpc('get_vehicle_margin', { p_vehicle_id: vehicleId }),
   ])
 
-  // Checklist de documentos: unión de requisitos bloqueantes del estado
-  // actual y de cada destino posible, sin duplicar por tipo de documento.
-  const docTypeNames = new Map<string, string>()
-  for (const req of requirementsRaw ?? []) {
+  const docsRaw = documentsRaw ?? []
+
+  // Mismo mapeo que `getVehicleLogisticsData`, acá contra el bucket desde el
+  // browser: RLS resuelve la visibilidad igual que server-side.
+  const documents: VehicleDocumentRow[] = await Promise.all(
+    docsRaw.map(async (d) => {
+      let signedUrl: string | null = null
+      if (d.storage_path) {
+        const { data } = await supabase.storage
+          .from(BUCKET)
+          .createSignedUrl(d.storage_path, SIGNED_URL_TTL_SECONDS)
+        signedUrl = data?.signedUrl ?? null
+      }
+      const docType = Array.isArray(d.document_type)
+        ? d.document_type[0]
+        : d.document_type
+      return {
+        id: d.id,
+        document_type_id: d.document_type_id,
+        document_type_name: docType?.name ?? 'Documento',
+        status: d.status,
+        storage_path: d.storage_path,
+        filename: d.filename,
+        mime_type: d.mime_type,
+        size_bytes: d.size_bytes,
+        issued_at: d.issued_at,
+        received_at: d.received_at,
+        reviewed_at: d.reviewed_at,
+        notes: d.notes,
+        created_at: d.created_at,
+        signedUrl,
+      }
+    }),
+  )
+
+  // Dos vistas del mismo catálogo. `requirementsByState` va entero al checklist
+  // (bloqueantes y no); `blockingRequirementsByState` filtra `is_blocking`
+  // porque un requisito no bloqueante nunca debe leerse como motivo de bloqueo
+  // — mismo criterio que `missingRequirementsByState` server-side.
+  const requirementsByState: Record<string, VehicleDocumentRequirement[]> = {}
+  const blockingRequirementsByState = new Map<
+    string,
+    { document_type_id: string; name: string }[]
+  >()
+  for (const req of allRequirementsRaw ?? []) {
     const docType = Array.isArray(req.document_type)
       ? req.document_type[0]
       : req.document_type
-    docTypeNames.set(req.document_type_id, docType?.name ?? 'Documento')
+    const name = docType?.name ?? 'Documento'
+
+    const list = requirementsByState[req.state_id] ?? []
+    list.push({
+      documentTypeId: req.document_type_id,
+      documentTypeName: name,
+      isBlocking: req.is_blocking,
+    })
+    requirementsByState[req.state_id] = list
+
+    if (req.is_blocking) {
+      const blocking = blockingRequirementsByState.get(req.state_id) ?? []
+      blocking.push({ document_type_id: req.document_type_id, name })
+      blockingRequirementsByState.set(req.state_id, blocking)
+    }
   }
-  const statusesByType = new Map<string, string[]>()
-  for (const doc of documents ?? []) {
-    const list = statusesByType.get(doc.document_type_id) ?? []
-    list.push(doc.status)
-    statusesByType.set(doc.document_type_id, list)
-  }
-  const documentChecklist = [...docTypeNames.entries()].map(
-    ([documentTypeId, name]) => {
-      const statuses = statusesByType.get(documentTypeId) ?? []
-      const status: DocumentChecklistStatus = statuses.includes('approved')
-        ? 'approved'
-        : statuses.some((s) => s === 'uploaded' || s === 'pending')
-          ? 'pending_review'
-          : 'missing'
-      return { documentTypeId, name, status }
-    },
-  )
 
   // Próximas fases posibles: mismo cálculo que el tablero
   // (`computeTransitionBlock`), acá con un solo origen (el estado actual).
@@ -255,23 +313,8 @@ export async function fetchLogisticsVehicleDrawer(
       ? [[vehicle.current_state_id, new Set(nextStateIds)]]
       : [],
   )
-  const requirementsByState = new Map<
-    string,
-    { document_type_id: string; name: string }[]
-  >()
-  for (const req of requirementsRaw ?? []) {
-    const docType = Array.isArray(req.document_type)
-      ? req.document_type[0]
-      : req.document_type
-    const list = requirementsByState.get(req.state_id) ?? []
-    list.push({
-      document_type_id: req.document_type_id,
-      name: docType?.name ?? 'Documento',
-    })
-    requirementsByState.set(req.state_id, list)
-  }
   const approvedTypeIds = new Set(
-    (documents ?? [])
+    docsRaw
       .filter((d) => d.status === 'approved')
       .map((d) => d.document_type_id),
   )
@@ -302,11 +345,26 @@ export async function fetchLogisticsVehicleDrawer(
           fromStateId: vehicle.current_state_id,
           toStateId: stateId,
           transitionsFrom,
-          requirementsByState,
+          requirementsByState: blockingRequirementsByState,
           approvedTypeIds,
         }),
       },
     ]
+  })
+
+  // El stepper reusa `deriveLogisticsSteps` verbatim; lo único que se rehace es
+  // el ensamblado de sus entradas. `blockedReasons` sale de aplanar las fases
+  // ya calculadas, así que el motivo que muestra el paso es literalmente el
+  // mismo string que muestra "Próximas fases".
+  const steps = deriveLogisticsSteps({
+    allStates: states,
+    currentState,
+    blockedReasons: Object.fromEntries(
+      nextPhases.flatMap((phase) =>
+        phase.blockedReason ? [[phase.stateId, phase.blockedReason]] : [],
+      ),
+    ),
+    history: history ?? [],
   })
 
   const shipmentRow = shipment
@@ -357,13 +415,7 @@ export async function fetchLogisticsVehicleDrawer(
     name: vehicle.name ?? '',
     vin: vehicle.vin,
     year: vehicle.year,
-    currentState: currentState
-      ? {
-          id: currentState.id,
-          name: currentState.name,
-          color: currentState.color,
-        }
-      : null,
+    currentState,
     daysInState,
     staleThresholdDays,
     advisorName: advisor?.full_name ?? null,
@@ -388,7 +440,9 @@ export async function fetchLogisticsVehicleDrawer(
           brokerName: broker?.name ?? null,
         }
       : null,
-    documentChecklist,
+    steps,
+    documents,
+    requirementsByState,
     docsProgress,
     nextPhases,
     margin,

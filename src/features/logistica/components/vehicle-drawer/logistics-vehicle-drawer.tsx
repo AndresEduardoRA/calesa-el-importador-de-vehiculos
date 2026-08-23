@@ -1,16 +1,30 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ExternalLink, Info, Loader2, Wallet } from 'lucide-react'
+import {
+  ExternalLink,
+  FileStack,
+  Info,
+  Link2,
+  Loader2,
+  Route,
+  Wallet,
+} from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
-import { MarginCard } from '@/features/vehiculos/components/vehicle-detail'
+import {
+  DocumentChecklistPanel,
+  MarginCard,
+} from '@/features/vehiculos/components/vehicle-detail'
+import { LogisticsStepper } from '../stepper'
+import type { LogisticsDrawerContext } from '../../queries/logistics-drawer-context'
 import {
   fetchLogisticsVehicleDrawer,
   type LogisticsVehicleDrawerData,
 } from '../../queries/logistics-vehicle-drawer.client'
 import { LogisticsDrawerResumenTab } from './resumen-tab'
+import { LogisticsDrawerRelacionesTab } from './relaciones-tab'
 
 /** Identidad mínima para el título del drawer mientras carga el detalle —
  *  la lista y el tablero pasan sus propias filas, que ya traen estos tres
@@ -22,12 +36,21 @@ export interface LogisticsDrawerVehicle {
 }
 
 /**
- * Drawer de logística: resumen del avance de UN vehículo (fase, cadena de
- * custodia, semáforo documental, próximas fases, costos), no la ficha
- * comercial completa — es la superficie de "ver rápido" de quien opera
- * logística, deliberadamente distinta de `VehicleQuickDrawer`
- * (`vehiculos`), que es la del asesor y arrastra cotizaciones, seguimientos y
- * fotos que acá no pintan nada.
+ * Drawer de logística: el centro de operación de UN vehículo. Cinco tabs —
+ * Resumen (fase, cadena de custodia, semáforo), Flujo (mini-stepper),
+ * Documentos (checklist por etapa, con subida y revisión), Costos (margen) y
+ * Relaciones (ficha comercial, cliente y cotizaciones).
+ *
+ * **Hasta F9 era deliberadamente de solo lectura** y mandaba a quien opera
+ * logística fuera del módulo para cualquier acción. El rediseño invierte esa
+ * premisa: lo único que sigue navegando afuera es **editar** una cotización, y
+ * eso vuelve solo porque el drawer vive en la URL y `useCurrentReturnTo()` lo
+ * captura entero (tab y sub-vista incluidas).
+ *
+ * Sigue sin ser `VehicleQuickDrawer`: aquella es la superficie del asesor y
+ * esta la de quien opera. La diferencia ahora es de encuadre, no de permisos —
+ * la ficha comercial completa está a un clic, dentro de Relaciones, sin apilar
+ * un segundo `Drawer`.
  *
  * Montado UNA vez fuera del `.map()`, con `selected` — mismo esqueleto que
  * `ShipmentDrawer`/`CustomsDrawer`. El detalle se trae on-demand al abrir
@@ -36,15 +59,26 @@ export interface LogisticsDrawerVehicle {
 export function LogisticsVehicleDrawer({
   vehicle,
   onClose,
-  canOpenLogisticsDetail,
+  context,
+  paramPrefix,
 }: {
   vehicle: LogisticsDrawerVehicle | null
   onClose: () => void
-  /** Solo bajo perspectiva admin/owner — la página lo resuelve con
-   *  `getPerspective()` (server) y lo baja por prop, mismo criterio que el
-   *  link de la ficha de vehículo (Fase 2) y que la página de detalle
-   *  logístico (Fase 1) en la que este botón entra. */
-  canOpenLogisticsDetail: boolean
+  /** Sesión y permisos que necesitan las superficies prestadas de otras
+   *  features (ficha, lead, cotización) y el checklist. Lo resuelve la página
+   *  con `getLogisticsDrawerContext()` y baja por props — ningún componente
+   *  consulta permisos ni compara `role` por su cuenta. */
+  context: LogisticsDrawerContext
+  /**
+   * Prefijo de los params de URL de este drawer; sin él, todo es estado local.
+   *
+   * Son siete niveles anidados (tab · sub-vista · y las tabs internas de la
+   * ficha, el lead y la cotización), así que se derivan de un prefijo en vez de
+   * pasarse uno por uno como hacen `QuoteQuickDrawer` y compañía: con dos son
+   * props legibles, con siete son ruido. Con `'v'` la URL queda
+   * `?v=…&vtab=relaciones&vrel=lead&vltab=cotizaciones`.
+   */
+  paramPrefix?: string | undefined
 }) {
   const [detail, setDetail] = useState<LogisticsVehicleDrawerData | null>(null)
 
@@ -74,6 +108,19 @@ export function LogisticsVehicleDrawer({
     }
   }, [vehicle])
 
+  // El checklist sube y revisa documentos, y eso cambia el progreso, los
+  // motivos de bloqueo y las próximas fases. Su hook cae a `router.refresh()`
+  // si no le pasan nada, que refresca el Server Component de la lista pero no
+  // este estado: sin este refetch el checklist quedaría desactualizado hasta
+  // cerrar y reabrir.
+  const vehicleId = vehicle?.id ?? null
+  const refetch = useCallback(() => {
+    if (!vehicleId) {
+      return
+    }
+    void fetchLogisticsVehicleDrawer(vehicleId).then(setDetail)
+  }, [vehicleId])
+
   const tabs: DetailTabItem[] = detail
     ? [
         {
@@ -82,6 +129,39 @@ export function LogisticsVehicleDrawer({
           showLabel: false,
           icon: <Info size={14} />,
           content: <LogisticsDrawerResumenTab detail={detail} />,
+        },
+        {
+          key: 'flujo',
+          label: 'Flujo',
+          showLabel: false,
+          icon: <Route size={14} />,
+          // Los pasos vienen ya derivados de la query con la MISMA
+          // `deriveLogisticsSteps` que alimenta el detalle completo: el
+          // stepper es presentacional y acá tampoco deriva nada.
+          content: <LogisticsStepper steps={detail.steps} />,
+        },
+        {
+          key: 'documentos',
+          label: 'Documentos',
+          showLabel: false,
+          icon: <FileStack size={14} />,
+          complete:
+            detail.docsProgress.expected > 0 &&
+            detail.docsProgress.approved >= detail.docsProgress.expected,
+          // El mismo panel del detalle de vehículo, no una segunda versión
+          // "de drawer": subir, aprobar y rechazar son sus acciones de
+          // siempre, con el permiso resuelto server-side.
+          content: (
+            <DocumentChecklistPanel
+              vehicleId={detail.id}
+              documents={detail.documents}
+              requirementsByState={detail.requirementsByState}
+              steps={detail.steps}
+              currentState={detail.currentState}
+              canWrite={context.canWriteDocuments}
+              onChanged={refetch}
+            />
+          ),
         },
         // Sin tab de costos si `margin` es null: mismo criterio que el bloque
         // condicional de `VehicleLogisticsDetail` (RPC gateado por
@@ -101,6 +181,29 @@ export function LogisticsVehicleDrawer({
               },
             ]
           : []),
+        {
+          key: 'relaciones',
+          label: 'Relaciones',
+          showLabel: false,
+          icon: <Link2 size={14} />,
+          content: (
+            <LogisticsDrawerRelacionesTab
+              vehicleId={detail.id}
+              context={context}
+              onCloseDrawer={onClose}
+              {...(paramPrefix
+                ? {
+                    relParam: `${paramPrefix}rel`,
+                    vehicleTabParam: `${paramPrefix}ftab`,
+                    vehicleQuoteParam: `${paramPrefix}fcot`,
+                    leadTabParam: `${paramPrefix}ltab`,
+                    quoteTabParam: `${paramPrefix}qtab`,
+                    quoteHistoryParam: `${paramPrefix}qhist`,
+                  }
+                : {})}
+            />
+          ),
+        },
       ]
     : []
 
@@ -111,7 +214,7 @@ export function LogisticsVehicleDrawer({
       title={vehicle ? `${vehicle.name} · Lote ${vehicle.lot}` : 'Vehículo'}
       size="lg"
       footer={
-        vehicle && canOpenLogisticsDetail ? (
+        vehicle && context.canOpenLogisticsDetail ? (
           <Link
             href={`/logistica/vehiculo/${vehicle.id}`}
             className="btn btn-primary w-full justify-center gap-2"
@@ -129,7 +232,12 @@ export function LogisticsVehicleDrawer({
           />
         </div>
       ) : (
-        <DetailTabs tabs={tabs} ariaLabel="Detalle logístico del vehículo" />
+        <DetailTabs
+          key={detail.id}
+          tabs={tabs}
+          ariaLabel="Detalle logístico del vehículo"
+          {...(paramPrefix ? { urlParam: `${paramPrefix}tab` } : {})}
+        />
       )}
     </Drawer>
   )

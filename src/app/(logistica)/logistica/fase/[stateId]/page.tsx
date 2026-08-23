@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation'
 import { Lock, Truck } from 'lucide-react'
-import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
@@ -17,6 +16,10 @@ import {
   LOGISTICS_SORT,
   parseLogisticsFilters,
 } from '@/features/logistica/lib/logistics-filters'
+import {
+  getLogisticsDrawerContext,
+  type LogisticsDrawerContext,
+} from '@/features/logistica/queries/logistics-drawer-context'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import {
   getLogisticsGroupFolders,
@@ -56,8 +59,9 @@ export default async function LogisticsPhasePage({
     notFound()
   }
 
-  const { role } = await getPerspective()
-  const canOpenLogisticsDetail = role === 'admin' || role === 'owner'
+  // Todo lo que necesita el drawer operativo (sesión, permisos y tipo de
+  // cambio) en una sola llamada — ver `getLogisticsDrawerContext`.
+  const drawerContext = await getLogisticsDrawerContext()
 
   const filterOptions = await getLogisticsFilterOptions()
   const filterGroups = buildLogisticsFilterGroups(filterOptions, {
@@ -98,7 +102,7 @@ export default async function LogisticsPhasePage({
             rawSp={sp}
             page={page}
             phases={filterOptions.phases}
-            canOpenLogisticsDetail={canOpenLogisticsDetail}
+            context={drawerContext}
           />
         ) : (
           <Carpetas stateId={stateId} groupBy={por} sp={scopedSp} rawSp={sp} />
@@ -114,14 +118,14 @@ async function Lista({
   rawSp,
   page,
   phases,
-  canOpenLogisticsDetail,
+  context,
 }: {
   stateId: string
   sp: FilterSearchParams
   rawSp: FilterSearchParams
   page: number
   phases: Awaited<ReturnType<typeof getLogisticsFilterOptions>>['phases']
-  canOpenLogisticsDetail: boolean
+  context: LogisticsDrawerContext
 }) {
   const { items, total, hasAnyAccessibleVehicle } =
     await getLogisticsVehiclesList(sp, page)
@@ -144,11 +148,7 @@ async function Lista({
 
   return (
     <>
-      <LogisticsListClient
-        items={items}
-        phases={phases}
-        canOpenLogisticsDetail={canOpenLogisticsDetail}
-      />
+      <LogisticsListClient items={items} phases={phases} context={context} />
       <PaginationBar
         page={page}
         pageSize={LOGISTICS_LIST_PAGE_SIZE}
