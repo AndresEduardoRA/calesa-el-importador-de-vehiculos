@@ -183,10 +183,15 @@ interface` (para tipos-objeto simples), `consistent-type-imports`,
 ## Imágenes subidas por el usuario
 
 Todo upload va **desde el browser** (`bodySizeLimit` de server actions es 2 MB).
-Hay cuatro buckets (`supabase/migrations/20260812012811_storage_buckets.sql` y
-`…20260820120000_office_vehicles.sql`): `avatars`, `catalog` y `office` son
-**públicos**; `quote-files` y `vehicle-files` son **privados** y se sirven con
-`createSignedUrl()`.
+Hay cinco buckets (`supabase/migrations/20260824040744_storage_buckets.sql`):
+`avatars`, `catalog` y `office` son **públicos**; `quote-files` y
+`vehicle-files` son **privados** y se sirven con `createSignedUrl()`.
+
+Las **políticas** de `storage.objects` viajan en el dump del schema, pero las
+**filas** de `storage.buckets` no (el dump es solo del schema `public`): por eso
+los buckets se crean en su propia migración. Sin ella las políticas quedan
+apuntando a buckets inexistentes y no se puede subir nada, aunque se lean
+perfectas.
 
 El criterio de público vs. privado no es "imagen vs. documento" sino a quién
 tiene que llegar el archivo: las fotos de catálogo son **material de venta** que

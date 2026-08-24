@@ -334,7 +334,7 @@ heurística mostraba, así que el cambio fue invisible para el usuario.
 **Ojo con el seed**: `01_base.sql` hace `TRUNCATE` de `vehicle_states` y las
 reinserta sin esta columna, y los seeds corren **después** de las
 migraciones. El backfill tiene su espejo obligatorio en el bloque 6 de
-`supabase/seed/03_logistica.sql`; sin él, un `supabase db reset` deja el
+`supabase/seed/02_catalogos.sql`; sin él, un `supabase db reset` deja el
 tablero sin ninguna columna.
 
 ### La tarjeta
@@ -1107,7 +1107,7 @@ quedan anotados para quien decida atacarlos:
 
 - **Agregar/quitar una fase del tablero**: marcar
   `vehicle_states.is_logistics_phase`. Nada de código. Si el estado es nuevo,
-  acordarse del espejo en `supabase/seed/03_logistica.sql` para que sobreviva
+  acordarse del espejo en `supabase/seed/02_catalogos.sql` para que sobreviva
   a un `db reset` (ver "Ojo con el seed" arriba).
 - **Nuevo permiso de logística** (desde la Fase 3 del RBAC): sembrar la clave
   en `public.permissions` y asignarla a los roles que la reciben en

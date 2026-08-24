@@ -1,9 +1,9 @@
 -- =============================================================================
--- 20260812012810 — Catálogo RBAC (permissions + roles + role_permissions)
+-- 20260824040743 — Catálogo RBAC (permissions + roles + role_permissions)
 -- -----------------------------------------------------------------------------
 -- POR QUÉ EXISTE ESTA MIGRACIÓN
 --
--- `20260812012809_remote_schema.sql` es un dump SCHEMA-ONLY: 0 INSERT, 0 COPY.
+-- `20260824040742_remote_schema.sql` es un dump SCHEMA-ONLY: 0 INSERT, 0 COPY.
 -- Las filas de las tres tablas de catálogo del RBAC se sembraron en producción
 -- por las migraciones de las Fases 1 y 2 (20260804190000 / 20260804200000), que
 -- nunca se commitearon al repo. En una base recién creada quedan vacías, y el

@@ -153,7 +153,7 @@ SQL, y `lib/vehicle-scope.ts` lo espeja en TS para las queries que leen
 
 **No hay enum.** `document_types` es una tabla-catálogo editable
 (`logistics.catalog.write` = admin/owner). Seedeada en
-[`supabase/seed/03_logistica.sql`](../supabase/seed/03_logistica.sql) con **10
+[`supabase/seed/02_catalogos.sql`](../supabase/seed/02_catalogos.sql) con **10
 filas** (espejo de la migración original, hoy dentro del dump):
 
 | #   | Tipo                                      | `sort_order` | ¿Requisito de alguna etapa?                   |
@@ -463,7 +463,7 @@ son anti-patrones documentados.
 ### 2.2.3 Color — validado, no estimado
 
 Ejecuté el validador de la skill contra los **colores reales de las 12 fases**
-tal como los siembra `03_logistica.sql`:
+tal como los siembra `02_catalogos.sql`:
 
 ```
 $ node scripts/validate_palette.js "#059669,#f97316,#fb923c,#0ea5e9,#38bdf8,\
@@ -889,7 +889,7 @@ cambio de contrato**.
 
 ### F0 · 🟢 Higiene previa — colores de estado y badges muertas
 
-- **Toca**: `supabase/seed/03_logistica.sql` + migración espejo; `src/app/globals.css`.
+- **Toca**: `supabase/seed/02_catalogos.sql` + migración espejo; `src/app/globals.css`.
 - **Datos**: `UPDATE vehicle_states SET color = …` en 2 filas. 🔴 **Es migración**
   (dato, no esquema), y por la regla del repo exige espejo migración + seed.
 - **Riesgo**: bajo. Cambio visible pero trivialmente reversible.
@@ -914,7 +914,7 @@ cambio de contrato**.
 
 ### F3 · 🔴 Datos: requisitos documentales completos
 
-- **Toca**: migración nueva + espejo en `supabase/seed/03_logistica.sql`.
+- **Toca**: migración nueva + espejo en `supabase/seed/02_catalogos.sql`.
 - **Datos**: **INSERT** en `vehicle_state_requirements`, incluyendo filas con
   `is_blocking = false` (las primeras del proyecto): RUAT, Factura de compra,
   Póliza de seguro, Comprobante de tributos, y los faltantes por etapa.

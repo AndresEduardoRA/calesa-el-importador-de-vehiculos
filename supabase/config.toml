@@ -1,8 +1,22 @@
 [db.seed]
 enabled = true
-# OJO: el orden NO sigue la numeración de los archivos. 03_logistica.sql corre
-# ANTES que 02_test_data.sql porque siembra los estados logísticos granulares
-# (b0000000-...-016 a -024) y los datos de prueba ya apuntan a dos de ellos:
-# vehicles.current_state_id tiene FK a vehicle_states, así que al revés falla.
-# 03_logistica.sql no depende de 02_test_data.sql (solo de 01_base.sql).
-sql_paths = ["./seed/01_base.sql", "./seed/03_logistica.sql", "./seed/02_test_data.sql"]
+# El número de cada archivo ES su orden de ejecución: cada uno solo depende de
+# los anteriores. El TRUNCATE completo vive en 01_base.sql; ningún otro trunca.
+#
+# Por qué 02_catalogos.sql repone catálogos que ya siembran las migraciones
+# (document_types, expense_categories, quote_depreciation_factors, los estados
+# logísticos): `supabase db reset` aplica primero las migraciones y DESPUÉS los
+# seeds, y 01_base.sql arranca con `TRUNCATE ... public.vehicle_states,
+# public.profiles ... CASCADE`. TRUNCATE CASCADE arrastra a toda tabla que las
+# referencie por FK sin mirar el ON DELETE, así que se lleva por delante todo lo
+# que tenga created_by → profiles. En producción no corre ningún seed: allá el
+# trabajo lo hacen las migraciones y nada las trunca.
+sql_paths = [
+  "./seed/01_base.sql",
+  "./seed/02_catalogos.sql",
+  "./seed/03_inventario.sql",
+  "./seed/04_crm.sql",
+  "./seed/05_logistica_ops.sql",
+  "./seed/06_comercial.sql",
+  "./seed/07_actividad.sql",
+]

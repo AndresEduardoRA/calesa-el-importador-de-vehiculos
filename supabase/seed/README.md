@@ -1,0 +1,84 @@
+# Seeds
+
+Datos de prueba para desarrollo local. **No corren en producción**: `supabase db
+reset` los aplica sólo contra la base local, después de las migraciones.
+
+```bash
+pnpm supabase db reset   # migraciones + los 7 seeds, en orden
+```
+
+Usuarios: `owner@`, `admin@`, `admin2@`, `asesor1@` … `asesor5@` y `bloqueado@`,
+todos `@importadora.bo` con contraseña **`password123`**.
+
+## El número del archivo ES el orden
+
+`supabase/config.toml` los lista en orden numérico y cada uno sólo depende de los
+anteriores. No reordenar sin revisar las dependencias de FK.
+
+| Archivo                | Qué siembra                                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01_base.sql`          | El **único que trunca**. Ajustes, 9 usuarios, estados de vehículo y transiciones                                                                  |
+| `02_catalogos.sql`     | Tipos de documento, categorías de gasto, estados logísticos, depreciación, puertos, contactos, impuestos, transporte, etiquetas, enlaces de ayuda |
+| `03_inventario.sql`    | 70 vehículos USA, 12 modelos del catálogo China, 20 unidades del catálogo Oficina                                                                 |
+| `04_crm.sql`           | 60 leads, accesos, etiquetas, transiciones del embudo, oportunidades, seguimientos, enlaces vehículo↔lead                                         |
+| `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                     |
+| `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                |
+| `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                |
+
+## Dos cosas que hay que saber antes de tocarlos
+
+**1. Los seeds duplican datos de algunas migraciones, y tiene que ser así.**
+`01_base.sql` arranca con `TRUNCATE … public.vehicle_states, public.profiles …
+CASCADE`, y `TRUNCATE CASCADE` arrastra a toda tabla que las referencie por FK
+sin mirar el `ON DELETE`. O sea: se lleva por delante todo lo que tenga
+`created_by → profiles`, incluido lo que sembraron las migraciones
+(`document_types`, `expense_categories`, `quote_depreciation_factors`, los
+estados logísticos granulares). `02_catalogos.sql` los repone. **Si cambiás una
+de esas migraciones, cambiá también su espejo en `02_catalogos.sql`.**
+
+La excepción son `permissions`, `roles` y `role_permissions`: se dejaron sin FK
+hacia `profiles` justamente para que el `CASCADE` no las toque, así que viven
+sólo en la migración `20260824040743_rbac_catalog_seed.sql` y sobreviven al
+reset. No truncarlas — sin ellas el primer `INSERT INTO auth.users` aborta,
+porque `rbac_sync_user_primary_role()` busca el rol por `key` y no lo encuentra.
+
+**2. Algunos triggers se desactivan y otros no.** La regla es una sola: se
+desactiva el que resuelve el actor con `auth.uid()`, que desde el seed es `NULL`.
+
+| Trigger                    | Archivo | Por qué                                                                    |
+| -------------------------- | ------- | -------------------------------------------------------------------------- |
+| `trg_log_leads`            | 04      | Escribe `audit_logs` con `auth.uid()`                                      |
+| `trg_log_vehicles`         | 04      | Ídem                                                                       |
+| `trg_log_quotes`           | 06      | Ídem                                                                       |
+| `trg_quotes_enforce_final` | 06      | Bloquea editar una cotización `final` si `get_my_role()` no es admin/owner |
+
+Los que **sí** corren, y de los que dependen los seeds para no sembrar a mano:
+`handle_new_user` (crea el perfil), `rbac_sync_user_primary_role` (asigna el rol
+primario), `trg_seed_pipeline_on_profile` (crea el embudo con sus 5 etapas),
+`trg_create_lead_owner_advisor` y `trg_create_lead_opportunity` — estos dos
+resuelven todo con `new.created_by`, no con `auth.uid()`, así que funcionan.
+
+## Casos borde que el seed cubre a propósito
+
+Están puestos para poder probarlos, no son ruido: usuario bloqueado y usuario
+inactivo · leads borrados (soft delete) y leads sin seguimiento hace >30 días
+(los que puede reclamar `acquire_inactive_lead`) · vehículos borrados · los 4
+estados de documento, con algunos borrados suaves · gastos internos (sin empresa)
+y externos (con empresa) · una declaración de aduana con tributos vencidos y un
+embarque con ETA dentro de la ventana de aviso · una cotización reportada y otra
+inválida · un comprobante anulado · un pago devuelto · una venta anulada · un
+acceso compartido revocado.
+
+Y volumen por encima de los page size reales, para poder probar "cargar más":
+26 unidades en una sola columna del tablero (`BOARD_COLUMN_PAGE_SIZE` = 25),
+33 archivos en un mismo vehículo (`FILES_PAGE_SIZE` = 24), 60 leads
+(`LEADS_LIST_PAGE_SIZE` = 20) y 13 cotizaciones sobre un mismo vehículo
+(`VEHICLE_QUOTES_PAGE_SIZE` = 10).
+
+## Imágenes
+
+Las URLs apuntan a `picsum.photos` (`next.config.ts` permite cualquier host
+https). **Necesitan internet para verse.** Los archivos de Storage —documentos y
+adjuntos— tienen fila en la base pero **el objeto no existe en el bucket**: la
+ficha los lista y sólo falla al abrirlos. Subir binarios de verdad desde un seed
+no es viable.

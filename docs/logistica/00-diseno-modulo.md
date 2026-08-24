@@ -7,7 +7,7 @@
 
 - **Schema real**: no hay `supabase/schema.sql` ni migraciones versionadas; el
   estado de la BD vive en `remote_schema.sql` (7731 líneas, dump declarativo) +
-  `supabase/seed/{01_base,02_test_data}.sql`. Todo el diseño de abajo se basa
+  `supabase/seed/*.sql` (siete archivos, ver `supabase/config.toml`). Todo el diseño de abajo se basa
   en ese dump.
 - **`user_role`** es un enum de 3 valores: `owner`, `admin`, `advisor`. No hay
   tabla de roles dinámicos ni de permisos hoy.
@@ -763,7 +763,7 @@ opcional degrada la señal de las alertas que sí importan.
    `is_active = false` (migración `20260731090007`), sin borrarse. Los dos
    vehículos del seed de prueba que sí estaban en `…005`/`…006` se reapuntaron
    a `…018` Embarcado (naviera) y `…023` En nacionalización, respectivamente
-   (migración `20260731100002` + `02_test_data.sql`).
+   (migración `20260731100002` + los seeds de `supabase/seed/`).
 3. **¿Un vehículo puede tener más de un documento `approved` vigente por
    tipo, o el nuevo reemplaza al viejo?** El modelo actual (§3.3) permite
    historial de reintentos sin marcar cuál es "el vigente" más allá de "el

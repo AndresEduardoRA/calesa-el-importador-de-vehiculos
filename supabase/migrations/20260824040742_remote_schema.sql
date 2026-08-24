@@ -96,6 +96,15 @@ CREATE TYPE "public"."event_visibility" AS ENUM (
 ALTER TYPE "public"."event_visibility" OWNER TO "postgres";
 
 
+CREATE TYPE "public"."follow_up_detail_format" AS ENUM (
+    'text',
+    'html'
+);
+
+
+ALTER TYPE "public"."follow_up_detail_format" OWNER TO "postgres";
+
+
 CREATE TYPE "public"."follow_up_status" AS ENUM (
     'pending',
     'completed',
@@ -1020,8 +1029,9 @@ DECLARE
   v_role  text;
   v_owner uuid;
 BEGIN
-  perform public.assert_authenticated();
-  perform public.assert_not_blocked();
+  PERFORM public.assert_authenticated();
+  PERFORM public.assert_not_blocked();
+
   SELECT created_by INTO v_owner FROM quotes WHERE id = p_quote_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'cotización no encontrada';
@@ -1033,12 +1043,26 @@ BEGIN
     RAISE EXCEPTION 'sin permiso para eliminar esta cotización';
   END IF;
 
+  -- SIN filtrar por `voided_at`, a propósito: el FK es ON DELETE RESTRICT sobre
+  -- TODAS las filas. Filtrar por vigentes dejaría pasar el caso «todos anulados»
+  -- y el usuario vería el error de FK en crudo. No lo "arregles" de vuelta.
+  IF EXISTS (
+    SELECT 1 FROM public.quote_invoices WHERE quote_id = p_quote_id
+  ) THEN
+    RAISE EXCEPTION
+      'No se puede eliminar una cotización con comprobantes emitidos.';
+  END IF;
+
   DELETE FROM quotes WHERE id = p_quote_id;
 END;
 $$;
 
 
 ALTER FUNCTION "public"."delete_quote"("p_quote_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."delete_quote"("p_quote_id" "uuid") IS 'Borra una cotización si el llamante es su autor o admin/owner Y no tiene ningún comprobante emitido (vigente o anulado): el FK de quote_invoices es RESTRICT y un comprobante anulado sigue siendo un documento con número entregado.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."delete_quote_comment"("p_comment_id" "uuid") RETURNS "void"
@@ -1097,6 +1121,50 @@ end; $$;
 
 
 ALTER FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."enforce_final_quote_edit"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  -- Ruido: contadores y campos legacy de moderación que escriben triggers de
+  -- otras tablas, más el `updated_at` que pisa `trg_quotes_upd`.
+  v_ignored text[] := ARRAY[
+    'favorites_count', 'reports_count', 'view_count', 'last_viewed_at',
+    'updated_at', 'reported_by', 'reported_at', 'report_reason'
+  ];
+  v_old jsonb := to_jsonb(OLD);
+  v_new jsonb := to_jsonb(NEW);
+  k text;
+BEGIN
+  FOREACH k IN ARRAY v_ignored LOOP
+    v_old := v_old - k;
+    v_new := v_new - k;
+  END LOOP;
+
+  -- Diff vacío = sólo cambiaron contadores/moderación. Pasa sin mirar el rol.
+  IF v_old = v_new THEN
+    RETURN NEW;
+  END IF;
+
+  IF OLD.kind = 'final'
+     AND COALESCE(public.get_my_role()::text, '') NOT IN ('admin', 'owner') THEN
+    RAISE EXCEPTION
+      'Una cotización final sólo puede editarla un administrador'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."enforce_final_quote_edit"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."enforce_final_quote_edit"() IS 'Bloquea la edición de una cotización final salvo admin/owner. Calcula el diff ANTES de mirar el rol y deja pasar los cambios que sólo tocan contadores/moderación, para no romper favoritos ni reportes sobre cotizaciones finales.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."f_unaccent"("text") RETURNS "text"
@@ -1604,6 +1672,46 @@ $$;
 ALTER FUNCTION "public"."log_quote_changes"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."log_quote_revision"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_ignored text[] := ARRAY[
+    'updated_at', 'view_count', 'last_viewed_at',
+    'favorites_count', 'reports_count'
+  ];
+  v_old  jsonb := to_jsonb(OLD);
+  v_new  jsonb := to_jsonb(NEW);
+  v_diff jsonb := '{}'::jsonb;
+  k text;
+BEGIN
+  FOR k IN SELECT jsonb_object_keys(v_new) LOOP
+    IF NOT (k = ANY (v_ignored))
+       AND (v_old -> k) IS DISTINCT FROM (v_new -> k) THEN
+      v_diff := v_diff || jsonb_build_object(
+        k, jsonb_build_object('from', v_old -> k, 'to', v_new -> k)
+      );
+    END IF;
+  END LOOP;
+
+  IF v_diff <> '{}'::jsonb THEN
+    INSERT INTO public.quote_revisions (quote_id, changed_by, changes)
+    VALUES (NEW.id, auth.uid(), v_diff);
+  END IF;
+
+  RETURN NULL;  -- AFTER trigger: el valor de retorno se ignora.
+END;
+$$;
+
+
+ALTER FUNCTION "public"."log_quote_revision"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."log_quote_revision"() IS 'Escribe una fila en quote_revisions con el diff de cada UPDATE a quotes. Excluye contadores para que dar favorito o reportar no genere revisiones.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."log_tag_assignment_changes"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1852,6 +1960,32 @@ Alimenta dos cosas del layout con una sola llamada: la insignia de rol (el rol a
 Orden: sort_order ascendente, el mismo bajo→alto que tenía ALLOWED. Devuelve cero filas solo si el catálogo de roles está vacío; para un llamante sin sesión devuelve el catálogo entero con is_assigned/is_primary en false e is_selectable solo en los roles sin permisos.
 
 Rendimiento: invoca my_permissions() exactamente UNA vez (variable local en plpgsql), no una por rol.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."next_invoice_number"("p_series" "text") RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_number integer;
+BEGIN
+  INSERT INTO public.invoice_counters (series, last_number)
+  VALUES (p_series, 1)
+  ON CONFLICT (series) DO UPDATE
+    SET last_number = public.invoice_counters.last_number + 1,
+        updated_at  = now()
+  RETURNING last_number INTO v_number;
+
+  RETURN v_number;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."next_invoice_number"("p_series" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."next_invoice_number"("p_series" "text") IS 'Reserva y devuelve el siguiente número correlativo de una serie de facturación. Atómico vía ON CONFLICT DO UPDATE.';
 
 
 
@@ -3869,17 +4003,21 @@ ALTER VIEW "public"."leads_safe" OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer DEFAULT 20) RETURNS SETOF "public"."leads_safe"
     LANGUAGE "sql" STABLE
-    AS $$
+    AS $_$
   select *
   from public.leads_safe
   where p_q is not null and btrim(p_q) <> ''
     and (
       public.f_unaccent(lower("full_name"))            like '%' || public.f_unaccent(lower(p_q)) || '%'
       or public.f_unaccent(lower(coalesce("city",''))) like '%' || public.f_unaccent(lower(p_q)) || '%'
+      or (
+        btrim(p_q) ~ '^#?[0-9]+$'
+        and "creator_seq" = ltrim(btrim(p_q), '#')::integer
+      )
     )
   order by "full_name"
   limit greatest(1, least(coalesce(p_limit, 20), 100));
-$$;
+$_$;
 
 
 ALTER FUNCTION "public"."search_leads"("p_q" "text", "p_limit" integer) OWNER TO "postgres";
@@ -4208,6 +4346,60 @@ $$;
 
 
 ALTER FUNCTION "public"."tg_quote_reports_apply"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_uid    uuid := auth.uid();
+  v_owner  uuid;
+  v_exists boolean;
+BEGIN
+  PERFORM public.assert_authenticated();
+  PERFORM public.assert_not_blocked();
+
+  SELECT created_by INTO v_owner
+  FROM public.leads
+  WHERE id = p_lead_id AND deleted_at IS NULL;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Lead no encontrado';
+  END IF;
+
+  IF NOT (
+    public.get_my_role() = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
+    OR v_owner = v_uid
+    OR public.can_access_lead(p_lead_id)
+  ) THEN
+    RAISE EXCEPTION 'sin permiso para marcar este lead';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.lead_favorites
+    WHERE lead_id = p_lead_id AND user_id = v_uid
+  ) INTO v_exists;
+
+  IF v_exists THEN
+    DELETE FROM public.lead_favorites
+    WHERE lead_id = p_lead_id AND user_id = v_uid;
+  ELSE
+    INSERT INTO public.lead_favorites (lead_id, user_id)
+    VALUES (p_lead_id, v_uid)
+    ON CONFLICT (lead_id, user_id) DO NOTHING;
+  END IF;
+
+  RETURN jsonb_build_object('favorited', NOT v_exists);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") IS 'Marca/desmarca el lead como favorito DEL LLAMANTE y devuelve {"favorited": bool} con el estado resultante. SECURITY DEFINER: valida el acceso al lead replicando la policy "leads: leer" antes de tocar nada.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") RETURNS "jsonb"
@@ -4642,6 +4834,10 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "logistics_tax_due_warn_days" integer DEFAULT 2 NOT NULL,
     "logistics_eta_warn_days" integer DEFAULT 3 NOT NULL,
     "logistics_stale_days_default" integer DEFAULT 15 NOT NULL,
+    "company_legal_name" "text",
+    "company_tax_id" "text",
+    "company_address" "text",
+    "company_phone" "text",
     CONSTRAINT "app_settings_exchange_mode_chk" CHECK (("quote_exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"]))),
     CONSTRAINT "app_settings_logistics_alert_days_chk" CHECK ((("logistics_tax_due_warn_days" >= 0) AND ("logistics_eta_warn_days" >= 0) AND ("logistics_stale_days_default" >= 0))),
     CONSTRAINT "singleton" CHECK (("id" = 1))
@@ -4720,6 +4916,22 @@ COMMENT ON COLUMN "public"."app_settings"."logistics_eta_warn_days" IS 'Días de
 
 
 COMMENT ON COLUMN "public"."app_settings"."logistics_stale_days_default" IS 'Días que un vehículo puede pasar en una fase logística antes de considerarse trabado, cuando vehicle_states.stale_after_days de ese estado es NULL. Default 15, deliberadamente conservador para que la alerta no sea ruido el primer día. Se ajusta con el uso.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."company_legal_name" IS 'Razón social del negocio, para la cabecera de los comprobantes de venta.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."company_tax_id" IS 'NIT del negocio. Es el del EMISOR; el del cliente se copia en quote_invoices.customer_tax_id al emitir.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."company_address" IS 'Dirección que se imprime en el comprobante.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."company_phone" IS 'Teléfono de contacto que se imprime en el comprobante.';
 
 
 
@@ -5111,6 +5323,7 @@ CREATE TABLE IF NOT EXISTS "public"."follow_ups" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
+    "detail_format" "public"."follow_up_detail_format" DEFAULT 'text'::"public"."follow_up_detail_format" NOT NULL,
     CONSTRAINT "reminder_needs_date" CHECK (((NOT "is_reminder") OR ("reminder_at" IS NOT NULL)))
 );
 
@@ -5119,6 +5332,10 @@ ALTER TABLE "public"."follow_ups" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."follow_ups" IS 'Seguimientos y recordatorios de leads';
+
+
+
+COMMENT ON COLUMN "public"."follow_ups"."detail_format" IS 'Formato de `detail`: text = texto plano (legacy), html = HTML saneado del editor rico';
 
 
 
@@ -5155,6 +5372,45 @@ ALTER TABLE "public"."help_links" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."help_links" IS 'Links de ayuda. owner_id NULL = link global por defecto (gestiona admin/owner). owner_id = link personal de ese usuario, mostrado encima de los globales.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."invoice_counters" (
+    "series" "text" NOT NULL,
+    "last_number" integer DEFAULT 0 NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "invoice_counters_last_number_chk" CHECK (("last_number" >= 0)),
+    CONSTRAINT "invoice_counters_series_not_empty" CHECK (("btrim"("series") <> ''::"text"))
+);
+
+
+ALTER TABLE "public"."invoice_counters" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."invoice_counters" IS 'Último número emitido por serie de facturación. Tabla y no sequence: una sequence deja huecos al hacer rollback, y en una numeración fiscal un hueco es un problema.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."lead_favorites" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."lead_favorites" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."lead_favorites" IS 'Favoritos de leads POR USUARIO. Es privado: la RLS sólo deja ver las filas propias, así que el favorito de un asesor no lo ve nadie más aunque compartan el lead. A diferencia de quote_favorites NO tiene contador denormalizado, porque no se muestra ningún total.';
+
+
+
+COMMENT ON COLUMN "public"."lead_favorites"."lead_id" IS 'ON DELETE CASCADE: borrar el lead se lleva los favoritos. Ojo, el borrado de leads es SUAVE (deleted_at), así que en la práctica esto sólo actúa en un borrado duro.';
+
+
+
+COMMENT ON COLUMN "public"."lead_favorites"."user_id" IS 'Dueño del favorito. Lo fija toggle_lead_favorite() con auth.uid(); la policy de INSERT impide escribir el de otro.';
 
 
 
@@ -5207,6 +5463,391 @@ COMMENT ON TABLE "public"."lead_tags" IS 'Etiquetas personales de cada asesor (o
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."vehicle_state_history" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "vehicle_id" "uuid" NOT NULL,
+    "from_state_id" "uuid",
+    "to_state_id" "uuid" NOT NULL,
+    "changed_by" "uuid",
+    "note" "text",
+    "changed_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."vehicle_state_history" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."vehicle_state_history" IS 'Historial de cambios de estado de cada vehículo';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."vehicles" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "lot" "text" NOT NULL,
+    "name" "text" NOT NULL,
+    "year" integer,
+    "transmission" "public"."transmission_type",
+    "color" "text",
+    "location" "text",
+    "auction_note" "text",
+    "image_url" "text",
+    "auction_date" "date",
+    "auction_end_at" timestamp with time zone,
+    "auction_auto_state_id" "uuid",
+    "auction_processed_at" timestamp with time zone,
+    "current_state_id" "uuid",
+    "current_lead_id" "uuid",
+    "created_by" "uuid" NOT NULL,
+    "updated_by" "uuid",
+    "deleted_at" timestamp with time zone,
+    "deleted_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "image_url_2" "text",
+    "image_url_3" "text",
+    "image_url_4" "text",
+    "image_url_5" "text",
+    "mileage" integer,
+    "source_url" "text",
+    "engine_type" "text",
+    "drivetrain" "text",
+    "fuel_type" "text",
+    "title_code" "text",
+    "run_and_drive" boolean,
+    "primary_damage" "text",
+    "secondary_damage" "text",
+    "estimated_retail_value" numeric(14,2),
+    "cylinders" "text",
+    "has_key" boolean,
+    "vehicle_type" "text",
+    "body_style" "text",
+    "buy_now_price" numeric(14,2),
+    "port_id" "uuid",
+    "sale_status" "public"."sale_status" DEFAULT 'UNKNOWN'::"public"."sale_status" NOT NULL,
+    "sale_flags" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "yard_time_zone" "text",
+    "auction_instant_utc" timestamp with time zone,
+    "auction_end_utc" timestamp with time zone,
+    "last_scraped_at" timestamp with time zone,
+    "vin" "text",
+    CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0))),
+    CONSTRAINT "vehicles_sale_flags_check" CHECK (("sale_flags" <@ ARRAY['BUY_NOW'::"text", 'PRE_BID_OPEN'::"text", 'HAS_RESERVE'::"text", 'PURE_SALE'::"text"]))
+);
+
+
+ALTER TABLE "public"."vehicles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."vehicles" IS 'Inventario de vehículos importados';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."auction_end_at" IS 'Fecha y hora exacta del fin de la subasta. Monitorada por cron job.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."auction_auto_state_id" IS 'Estado al que pasar automáticamente cuando auction_end_at llegue. Opcional.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."auction_processed_at" IS 'Timestamp en que el cron procesó el fin de esta subasta. Evita reprocesamiento.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."source_url" IS 'Link del listado de origen (ej. Copart)';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."engine_type" IS 'Engine description, e.g. "3.5L V-6 DOHC VVT"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."drivetrain" IS 'Drive type, e.g. "AWD", "FWD", "RWD", "4WD"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."fuel_type" IS 'Fuel type, e.g. "Gasoline", "Hybrid", "Electric"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."title_code" IS 'Auction title code / document type, e.g. "SC", "BILL OF SALE"';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."run_and_drive" IS 'Whether the vehicle runs and drives per auction listing';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."port_id" IS 'Puerto asociado al vehículo (opcional). FK a public.ports; ON DELETE SET NULL.';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."sale_status" IS 'Estado del ciclo de venta de Copart (uno solo): FUTURE, PRE_BID, LIVE, SOLD, NO_SALE, PENDING, CANCELLED, UNKNOWN';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."sale_flags" IS 'Modalidades de venta de Copart que pueden coexistir: BUY_NOW, PRE_BID_OPEN, HAS_RESERVE, PURE_SALE';
+
+
+
+COMMENT ON COLUMN "public"."vehicles"."vin" IS 'VIN / número de chasis del vehículo (opcional). Texto libre, sin restricción de unicidad.';
+
+
+
+CREATE OR REPLACE VIEW "public"."logistics_state_spans" WITH ("security_invoker"='on') AS
+ SELECT "h"."vehicle_id",
+    "h"."to_state_id" AS "state_id",
+    "h"."changed_at" AS "entered_at",
+    "lead"("h"."changed_at") OVER "w" AS "exited_at",
+    ("lead"("h"."changed_at") OVER "w" IS NULL) AS "is_open",
+    (EXTRACT(epoch FROM (COALESCE("lead"("h"."changed_at") OVER "w", "now"()) - "h"."changed_at")) / 86400.0) AS "duration_days"
+   FROM ("public"."vehicle_state_history" "h"
+     JOIN "public"."vehicles" "v" ON (("v"."id" = "h"."vehicle_id")))
+  WHERE ("v"."deleted_at" IS NULL)
+  WINDOW "w" AS (PARTITION BY "h"."vehicle_id" ORDER BY "h"."changed_at", "h"."id");
+
+
+ALTER VIEW "public"."logistics_state_spans" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."logistics_state_spans" IS 'Una fila por ESTADÍA: cada tránsito de vehicle_state_history emparejado con el siguiente del mismo vehículo (LEAD). El último tramo de cada vehículo queda abierto (is_open) y se mide contra now(). Excluye vehículos con deleted_at. Paso intermedio de logistics_state_durations — no consultar desde la app: devuelve el historial entero.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."vehicle_states" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "name" "text" NOT NULL,
+    "description" "text",
+    "color" "text" DEFAULT '#6b7280'::"text" NOT NULL,
+    "icon" "text",
+    "is_initial" boolean DEFAULT false NOT NULL,
+    "is_final" boolean DEFAULT false NOT NULL,
+    "allowed_roles" "public"."user_role"[] DEFAULT ARRAY['owner'::"public"."user_role"] NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_by" "uuid" NOT NULL,
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "is_logistics_phase" boolean DEFAULT false NOT NULL,
+    "stale_after_days" integer,
+    CONSTRAINT "vehicle_states_stale_after_days_chk" CHECK ((("stale_after_days" IS NULL) OR ("stale_after_days" >= 0)))
+);
+
+
+ALTER TABLE "public"."vehicle_states" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."vehicle_states" IS 'Estados del ciclo de vida de vehículos, configurables por el dueño';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."is_active" IS 'false = estado jubilado: no puede elegirse como destino de una transición (ni en change_vehicle_state() ni en la UI), pero sigue siendo legible y sigue siendo válido como estado actual de vehículos históricos.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."is_logistics_phase" IS 'true = el estado es una fase del proceso de importación (origen → marítimo → Chile → nacionalización → patio), y por lo tanto una columna candidata del tablero de operaciones. NO responde "¿se muestra hoy?": el tablero combina esta bandera con is_active (estado vigente) y not is_final (todavía hay algo que destrabar). Los estados comerciales posteriores a la entrega física (Reservado → Entregado), los finales (Subasta perdida, Cancelado) y los previos al remate (En subasta, Pendiente de resultado) van en false.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_states"."stale_after_days" IS 'Días que un vehículo puede permanecer en ESTE estado antes de que notify_stalled_logistics_vehicles() lo reporte como trabado. NULL = usar app_settings.logistics_stale_days_default (caso normal). 0 = nunca alertar por este estado (opt-out explícito). N > 0 = umbral propio. Solo tiene efecto sobre estados con is_logistics_phase = true, is_active = true y is_final = false: la alerta no mira los demás.';
+
+
+
+CREATE OR REPLACE VIEW "public"."logistics_state_durations" WITH ("security_invoker"='on') AS
+ WITH "agg" AS (
+         SELECT "sp"."state_id",
+            "count"(*) FILTER (WHERE (NOT "sp"."is_open")) AS "closed_spans",
+            "count"(*) FILTER (WHERE "sp"."is_open") AS "open_spans",
+            "avg"("sp"."duration_days") FILTER (WHERE (NOT "sp"."is_open")) AS "avg_days",
+            "percentile_cont"((0.5)::double precision) WITHIN GROUP (ORDER BY (("sp"."duration_days")::double precision)) FILTER (WHERE (NOT "sp"."is_open")) AS "median_days",
+            "percentile_cont"((0.9)::double precision) WITHIN GROUP (ORDER BY (("sp"."duration_days")::double precision)) FILTER (WHERE (NOT "sp"."is_open")) AS "p90_days",
+            "max"("sp"."duration_days") FILTER (WHERE (NOT "sp"."is_open")) AS "max_days"
+           FROM "public"."logistics_state_spans" "sp"
+          GROUP BY "sp"."state_id"
+        )
+ SELECT "s"."id" AS "state_id",
+    "s"."name" AS "state_name",
+    "s"."sort_order",
+    "s"."color",
+    "s"."stale_after_days",
+    "s"."is_logistics_phase",
+    "s"."is_active",
+    COALESCE("a"."closed_spans", (0)::bigint) AS "closed_spans",
+    COALESCE("a"."open_spans", (0)::bigint) AS "open_spans",
+    "round"("a"."avg_days", 2) AS "avg_days",
+    "round"(("a"."median_days")::numeric, 2) AS "median_days",
+    "round"(("a"."p90_days")::numeric, 2) AS "p90_days",
+    "round"("a"."max_days", 2) AS "max_days"
+   FROM ("public"."vehicle_states" "s"
+     LEFT JOIN "agg" "a" ON (("a"."state_id" = "s"."id")));
+
+
+ALTER VIEW "public"."logistics_state_durations" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."logistics_state_durations" IS 'Métrica #3 del panel de logística: duración por etapa. Una fila por estado de vehicle_states (cardinalidad fija, no crece con los vehículos). Los estadísticos (avg/median/p90/max en DÍAS) cubren solo estadías CERRADAS; las abiertas se cuentan en open_spans. stale_after_days viene del estado y es la marca de referencia contra la que se lee el promedio. Excluye vehículos con deleted_at y vehículos sin ninguna fila de historial.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."shipment_vehicles" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "shipment_id" "uuid" NOT NULL,
+    "vehicle_id" "uuid" NOT NULL,
+    "added_by" "uuid",
+    "added_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "removed_at" timestamp with time zone
+);
+
+
+ALTER TABLE "public"."shipment_vehicles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."shipment_vehicles" IS 'Vehículos consolidados en un embarque. removed_at = soft-removal: sacar un vehículo del embarque sin perder el historial de que estuvo ahí.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."vehicle_documents" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "vehicle_id" "uuid" NOT NULL,
+    "document_type_id" "uuid" NOT NULL,
+    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "storage_path" "text",
+    "url" "text",
+    "filename" "text",
+    "mime_type" "text",
+    "size_bytes" bigint,
+    "issued_at" "date",
+    "received_at" "date",
+    "notes" "text",
+    "uploaded_by" "uuid",
+    "reviewed_by" "uuid",
+    "reviewed_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    "deleted_by" "uuid",
+    CONSTRAINT "vehicle_documents_status_chk" CHECK (("status" = ANY (ARRAY['pending'::"text", 'uploaded'::"text", 'approved'::"text", 'rejected'::"text"])))
+);
+
+
+ALTER TABLE "public"."vehicle_documents" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."vehicle_documents" IS 'Documentos del ciclo logístico de un vehículo. Sin índice único por (vehicle_id, document_type_id): un mismo tipo puede recargarse tras un rechazo y se conserva el historial de intentos. El "vigente" es el approved más reciente.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_documents"."status" IS 'pending (esperado, sin archivo) | uploaded (cargado, sin revisar) | approved (aprobado; es el único estado que satisface un requisito bloqueante) | rejected.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_documents"."storage_path" IS 'Ruta en el bucket privado vehicle-files. Null mientras status = pending.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_documents"."deleted_at" IS 'Soft delete, mismo patrón que vehicle_expenses/vehicle_payments. Una fila borrada no se lista y NO satisface requisitos bloqueantes en change_vehicle_state(). El objeto de Storage referenciado por storage_path NUNCA se borra: puede estar compartido por varios vehículos (documento común de embarque). Limpiar huérfanos es una tarea de mantenimiento aparte.';
+
+
+
+COMMENT ON COLUMN "public"."vehicle_documents"."deleted_by" IS 'Quién borró la fila. Existe porque vehicle_documents no tiene updated_by donde registrar al actor (uploaded_by y reviewed_by son otros dos), a diferencia de vehicle_expenses.';
+
+
+
+CREATE OR REPLACE VIEW "public"."logistics_vehicles" WITH ("security_invoker"='on') AS
+ SELECT "v"."id",
+    "v"."lot",
+    "v"."name",
+    "v"."vin",
+    "v"."year",
+    "v"."current_state_id",
+    "v"."current_lead_id",
+    "v"."created_by",
+    "v"."created_at",
+    "v"."deleted_at",
+    COALESCE("h"."changed_at", "v"."created_at") AS "state_entered_at",
+    "sv"."shipment_id" AS "active_shipment_id",
+    "cv"."declaration_id" AS "active_declaration_id",
+    "cd"."aforo_channel" AS "active_declaration_aforo",
+    COALESCE("pd"."pending_docs_count", (0)::bigint) AS "pending_docs_count"
+   FROM ((((("public"."vehicles" "v"
+     LEFT JOIN LATERAL ( SELECT "hh"."changed_at"
+           FROM "public"."vehicle_state_history" "hh"
+          WHERE (("hh"."vehicle_id" = "v"."id") AND ("hh"."to_state_id" = "v"."current_state_id"))
+          ORDER BY "hh"."changed_at" DESC
+         LIMIT 1) "h" ON (true))
+     LEFT JOIN LATERAL ( SELECT "ssv"."shipment_id"
+           FROM "public"."shipment_vehicles" "ssv"
+          WHERE (("ssv"."vehicle_id" = "v"."id") AND ("ssv"."removed_at" IS NULL))
+         LIMIT 1) "sv" ON (true))
+     LEFT JOIN LATERAL ( SELECT "ccv"."declaration_id"
+           FROM "public"."customs_declaration_vehicles" "ccv"
+          WHERE (("ccv"."vehicle_id" = "v"."id") AND ("ccv"."removed_at" IS NULL))
+         LIMIT 1) "cv" ON (true))
+     LEFT JOIN "public"."customs_declarations" "cd" ON (("cd"."id" = "cv"."declaration_id")))
+     LEFT JOIN LATERAL ( SELECT "count"(*) AS "pending_docs_count"
+           FROM "public"."vehicle_documents" "vd"
+          WHERE (("vd"."vehicle_id" = "v"."id") AND ("vd"."status" = 'uploaded'::"text") AND ("vd"."deleted_at" IS NULL))) "pd" ON (true));
+
+
+ALTER VIEW "public"."logistics_vehicles" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."logistics_vehicles" IS 'Proyección de vehículos para la lista paginada y el tablero de /logistica: columnas del vehículo mas state_entered_at (última entrada al estado actual, con fallback a created_at), embarque y declaración activos, canal de aforo y conteo de documentos por revisar. Sin filtros: eso lo hace la query layer. security_invoker: respeta la RLS del usuario.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."vehicle_leads" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "vehicle_id" "uuid" NOT NULL,
+    "lead_id" "uuid" NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "linked_by" "uuid" NOT NULL,
+    "unlinked_by" "uuid",
+    "linked_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "unlinked_at" timestamp with time zone,
+    "notes" "text"
+);
+
+
+ALTER TABLE "public"."vehicle_leads" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."vehicle_leads" IS 'Historial de vinculación vehículo ↔ lead/cliente';
+
+
+
+CREATE OR REPLACE VIEW "public"."logistics_vehicles_scoped" WITH ("security_invoker"='on') AS
+ SELECT "id",
+    "lot",
+    "name",
+    "vin",
+    "year",
+    "current_state_id",
+    "current_lead_id",
+    "created_by",
+    "created_at",
+    "deleted_at",
+    "state_entered_at",
+    "active_shipment_id",
+    "active_declaration_id",
+    "active_declaration_aforo",
+    "pending_docs_count"
+   FROM "public"."logistics_vehicles" "lv"
+  WHERE (("created_by" = "auth"."uid"()) OR ("current_lead_id" IN ( SELECT "leads"."id"
+           FROM "public"."leads")) OR (EXISTS ( SELECT 1
+           FROM "public"."vehicle_leads" "vl"
+          WHERE (("vl"."vehicle_id" = "lv"."id") AND "vl"."is_active" AND ("vl"."lead_id" IN ( SELECT "leads"."id"
+                   FROM "public"."leads"))))));
+
+
+ALTER VIEW "public"."logistics_vehicles_scoped" OWNER TO "postgres";
+
+
+COMMENT ON VIEW "public"."logistics_vehicles_scoped" IS 'Subconjunto de logistics_vehicles accesible al asesor que consulta: los que él registró, los de sus leads, y los vinculados a sus leads. Reemplaza el `.or()` sin cota que armaba features/logistica/lib/vehicle-scope.ts y que daba 414 URI Too Long a partir de 218 uuids. NO decide el rol: admin/owner leen logistics_vehicles directo, y esa decisión vive en TypeScript contra el rol real. ⚠ Recorta solo mientras esta vista Y logistics_vehicles sean security_invoker. ⚠ NO leerla con service_role (BYPASSRLS y auth.uid() NULL: degenera en "todo vehículo con lead vivo"). ⚠ Sus 15 columnas tienen que ser siempre las mismas que logistics_vehicles.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."notifications" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "recipient_id" "uuid" NOT NULL,
@@ -5225,6 +5866,121 @@ ALTER TABLE "public"."notifications" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."notifications" IS 'Notificaciones en tiempo real para usuarios internos.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."office_vehicle_images" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "office_vehicle_id" "uuid" NOT NULL,
+    "url" "text" NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."office_vehicle_images" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."office_vehicle_images" IS 'Imágenes (múltiples, ordenadas) de cada vehículo del catálogo Oficina. sort_order = 0 es la portada. Los objetos viven en el bucket público `office`, nombrados por hash de contenido.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicle_images"."url" IS 'URL pública del objeto en el bucket `office`. El ON DELETE CASCADE se lleva la fila, pero NO el objeto de Storage: eso lo hace deleteOfficeVehicle leyendo las URLs antes del DELETE.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."office_vehicles" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "source_vehicle_id" "uuid",
+    "brand" "text" NOT NULL,
+    "model" "text",
+    "year" integer,
+    "vin" "text",
+    "plate" "text",
+    "color" "text",
+    "title" "text" NOT NULL,
+    "description" "text",
+    "note" "text",
+    "condition" "text",
+    "mileage_km" integer,
+    "transmission" "public"."transmission_type",
+    "fuel_type" "public"."catalog_fuel_type",
+    "engine_type" "text",
+    "drivetrain" "text",
+    "body_style" "text",
+    "doors" integer,
+    "passengers" integer,
+    "price_usd" numeric(14,2),
+    "price_bob" numeric(14,2),
+    "min_price_usd" numeric(14,2),
+    "is_negotiable" boolean DEFAULT false NOT NULL,
+    "accepts_trade_in" boolean DEFAULT false NOT NULL,
+    "status" "text" DEFAULT 'available'::"text" NOT NULL,
+    "reserved_for_lead_id" "uuid",
+    "sold_at" timestamp with time zone,
+    "sold_price_usd" numeric(14,2),
+    "location" "text",
+    "has_plates" boolean,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "published_at" timestamp with time zone,
+    "custom_fields" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "created_by" "uuid",
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "office_vehicles_brand_not_empty" CHECK (("btrim"("brand") <> ''::"text")),
+    CONSTRAINT "office_vehicles_condition_chk" CHECK ((("condition" IS NULL) OR ("condition" = ANY (ARRAY['new'::"text", 'used'::"text"])))),
+    CONSTRAINT "office_vehicles_doors_chk" CHECK ((("doors" IS NULL) OR ("doors" > 0))),
+    CONSTRAINT "office_vehicles_mileage_chk" CHECK ((("mileage_km" IS NULL) OR ("mileage_km" >= 0))),
+    CONSTRAINT "office_vehicles_passengers_chk" CHECK ((("passengers" IS NULL) OR ("passengers" > 0))),
+    CONSTRAINT "office_vehicles_prices_chk" CHECK (((("price_usd" IS NULL) OR ("price_usd" >= (0)::numeric)) AND (("price_bob" IS NULL) OR ("price_bob" >= (0)::numeric)) AND (("min_price_usd" IS NULL) OR ("min_price_usd" >= (0)::numeric)) AND (("sold_price_usd" IS NULL) OR ("sold_price_usd" >= (0)::numeric)))),
+    CONSTRAINT "office_vehicles_status_chk" CHECK (("status" = ANY (ARRAY['available'::"text", 'reserved'::"text", 'sold'::"text", 'withdrawn'::"text"]))),
+    CONSTRAINT "office_vehicles_title_not_empty" CHECK (("btrim"("title") <> ''::"text")),
+    CONSTRAINT "office_vehicles_year_chk" CHECK ((("year" IS NULL) OR (("year" >= 1900) AND ("year" <= 2100))))
+);
+
+
+ALTER TABLE "public"."office_vehicles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."office_vehicles" IS 'Catálogo Oficina: vehículos que ya están físicamente en la oficina y se venden en plaza. Independiente de public.vehicles (inventario de importación por subasta), con vínculo opcional vía source_vehicle_id. Gestiona admin/owner; asesores solo leen.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."source_vehicle_id" IS 'Vehículo de importación del que salió esta publicación, si lo hubo. NULL = comprado en plaza. ON DELETE SET NULL: borrar el registro de importación no borra la publicación de venta.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."title" IS 'Nombre comercial que se publica (ej. "Toyota RAV4 2022 4x4"). `description` es el texto largo.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."note" IS 'INTERNO — nunca se publica. Las queries de lectura del catálogo no seleccionan esta columna.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."condition" IS 'new | used (nuevo | usado). NULL = sin especificar. Mismo vocabulario que catalog_vehicles.condition.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."min_price_usd" IS 'INTERNO — piso de negociación, nunca se publica. Las queries de lectura del catálogo no seleccionan esta columna.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."status" IS 'Estado COMERCIAL: available | reserved | sold | withdrawn. Distinto de is_active, que es si la ficha se publica. Texto con CHECK y no enum: el ciclo de venta local todavía va a crecer.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."has_plates" IS 'Si el vehículo ya está placado/nacionalizado en Bolivia.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."is_active" IS 'Baja lógica / despublicar. El catálogo solo lee is_active = true; el editor las ve todas.';
+
+
+
+COMMENT ON COLUMN "public"."office_vehicles"."custom_fields" IS 'Campos personalizados libres { etiqueta: valor }. Mismo contrato que catalog_vehicles.custom_fields.';
 
 
 
@@ -5492,6 +6248,36 @@ COMMENT ON TABLE "public"."quote_comments" IS 'Comentarios de cotizaciones con a
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."quote_depreciation_factors" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "scope" "text" NOT NULL,
+    "year" integer NOT NULL,
+    "factor" numeric(10,6) NOT NULL,
+    "sort_order" integer DEFAULT 0 NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
+    "created_by" "uuid",
+    "updated_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "quote_depreciation_factors_scope_chk" CHECK (("scope" = ANY (ARRAY['usa'::"text", 'usa_moto'::"text", 'china'::"text"])))
+);
+
+
+ALTER TABLE "public"."quote_depreciation_factors" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_depreciation_factors" IS 'Factores de depreciación por año y variante (usa / usa_moto / china) que alimentan las pills del cotizador. Gestionable por admin/owner. NO afecta cotizaciones guardadas: el factor usado queda congelado en quotes.constants_snapshot / quotes.china_snapshot.';
+
+
+
+COMMENT ON COLUMN "public"."quote_depreciation_factors"."scope" IS 'usa = auto/híbrido/USA→Chile · usa_moto = motos (multiplicadores 5-30, no proporciones) · china = cotizador China.';
+
+
+
+COMMENT ON COLUMN "public"."quote_depreciation_factors"."is_active" IS 'Baja lógica. El cotizador solo lee is_active = true; el editor las ve todas. Nunca se borra una fila: se pierde la trazabilidad de qué factores existieron.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."quote_favorites" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "quote_id" "uuid" NOT NULL,
@@ -5504,6 +6290,44 @@ ALTER TABLE "public"."quote_favorites" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."quote_favorites" IS 'Favoritos de cotizaciones por usuario interno. El conteo vive en quotes.favorites_count.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."quote_invoices" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "quote_id" "uuid" NOT NULL,
+    "series" "text" DEFAULT 'A'::"text" NOT NULL,
+    "number" integer NOT NULL,
+    "issued_at" "date" DEFAULT CURRENT_DATE NOT NULL,
+    "customer_name" "text" NOT NULL,
+    "customer_tax_id" "text",
+    "amount_usd" numeric(14,2) NOT NULL,
+    "amount_bob" numeric(14,2),
+    "exchange_rate" numeric(10,4),
+    "notes" "text",
+    "storage_path" "text",
+    "url" "text",
+    "voided_at" timestamp with time zone,
+    "voided_by" "uuid",
+    "void_reason" "text",
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "quote_invoices_amounts_chk" CHECK ((("amount_usd" >= (0)::numeric) AND (("amount_bob" IS NULL) OR ("amount_bob" >= (0)::numeric)) AND (("exchange_rate" IS NULL) OR ("exchange_rate" > (0)::numeric)))),
+    CONSTRAINT "quote_invoices_customer_not_empty" CHECK (("btrim"("customer_name") <> ''::"text")),
+    CONSTRAINT "quote_invoices_number_chk" CHECK (("number" > 0)),
+    CONSTRAINT "quote_invoices_series_not_empty" CHECK (("btrim"("series") <> ''::"text")),
+    CONSTRAINT "quote_invoices_void_chk" CHECK (((("voided_at" IS NULL) AND ("voided_by" IS NULL) AND ("void_reason" IS NULL)) OR (("voided_at" IS NOT NULL) AND ("voided_by" IS NOT NULL) AND ("btrim"("void_reason") <> ''::"text"))))
+);
+
+
+ALTER TABLE "public"."quote_invoices" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_invoices" IS 'COMPROBANTE DE VENTA interno emitido al cliente: numeración propia (invoice_counters), no es el documento fiscal del SIN. NO confundir con quotes.invoice_* , que son los datos de la factura del PROVEEDOR (costo de importación). Se anula, nunca se borra.';
+
+
+
+COMMENT ON COLUMN "public"."quote_invoices"."customer_name" IS 'Copiado del lead al emitir, no leído por FK: los datos con los que se facturó son parte del documento y no deben cambiar si después se corrige la ficha del cliente.';
 
 
 
@@ -5564,8 +6388,11 @@ CREATE TABLE IF NOT EXISTS "public"."quotes" (
     "exchange_mode" "text",
     "special_usa_account_enabled" boolean,
     "special_usa_account" numeric(14,2),
+    "office_vehicle_id" "uuid",
+    "discount_usd" numeric(14,2),
     CONSTRAINT "quotes_exchange_mode_chk" CHECK ((("exchange_mode" IS NULL) OR ("exchange_mode" = ANY (ARRAY['official'::"text", 'blue'::"text", 'both'::"text"])))),
-    CONSTRAINT "quotes_import_source_check" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text"]))),
+    CONSTRAINT "quotes_final_requires_vehicle" CHECK ((("kind" <> 'final'::"text") OR ((("import_source" = 'usa'::"text") AND ("vehicle_id" IS NOT NULL)) OR (("import_source" = 'china'::"text") AND (("catalog_vehicle_id" IS NOT NULL) OR ("office_vehicle_id" IS NOT NULL))) OR (("import_source" = 'office'::"text") AND ("office_vehicle_id" IS NOT NULL))))),
+    CONSTRAINT "quotes_import_source_check" CHECK (("import_source" = ANY (ARRAY['usa'::"text", 'china'::"text", 'office'::"text"]))),
     CONSTRAINT "quotes_kind_check" CHECK (("kind" = ANY (ARRAY['preliminary'::"text", 'final'::"text"]))),
     CONSTRAINT "quotes_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'reported'::"text", 'invalid'::"text"])))
 );
@@ -5602,7 +6429,7 @@ COMMENT ON COLUMN "public"."quotes"."title" IS 'Título del vehículo/cotizació
 
 
 
-COMMENT ON COLUMN "public"."quotes"."import_source" IS 'usa | china. Diferencia el origen/motor de la cotización. Existentes = usa.';
+COMMENT ON COLUMN "public"."quotes"."import_source" IS 'usa | china | office. Diferencia el origen/motor de la cotización. office = venta en plaza a precio cerrado (sin GA/IVA/ICE/flete). Existentes = usa.';
 
 
 
@@ -5654,116 +6481,11 @@ COMMENT ON COLUMN "public"."quotes"."special_usa_account" IS 'Monto (USD) de la 
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."vehicles" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "lot" "text" NOT NULL,
-    "name" "text" NOT NULL,
-    "year" integer,
-    "transmission" "public"."transmission_type",
-    "color" "text",
-    "location" "text",
-    "auction_note" "text",
-    "image_url" "text",
-    "auction_date" "date",
-    "auction_end_at" timestamp with time zone,
-    "auction_auto_state_id" "uuid",
-    "auction_processed_at" timestamp with time zone,
-    "current_state_id" "uuid",
-    "current_lead_id" "uuid",
-    "created_by" "uuid" NOT NULL,
-    "updated_by" "uuid",
-    "deleted_at" timestamp with time zone,
-    "deleted_by" "uuid",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "image_url_2" "text",
-    "image_url_3" "text",
-    "image_url_4" "text",
-    "image_url_5" "text",
-    "mileage" integer,
-    "source_url" "text",
-    "engine_type" "text",
-    "drivetrain" "text",
-    "fuel_type" "text",
-    "title_code" "text",
-    "run_and_drive" boolean,
-    "primary_damage" "text",
-    "secondary_damage" "text",
-    "estimated_retail_value" numeric(14,2),
-    "cylinders" "text",
-    "has_key" boolean,
-    "vehicle_type" "text",
-    "body_style" "text",
-    "buy_now_price" numeric(14,2),
-    "port_id" "uuid",
-    "sale_status" "public"."sale_status" DEFAULT 'UNKNOWN'::"public"."sale_status" NOT NULL,
-    "sale_flags" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
-    "yard_time_zone" "text",
-    "auction_instant_utc" timestamp with time zone,
-    "auction_end_utc" timestamp with time zone,
-    "last_scraped_at" timestamp with time zone,
-    "vin" "text",
-    CONSTRAINT "vehicles_mileage_chk" CHECK ((("mileage" IS NULL) OR ("mileage" >= 0))),
-    CONSTRAINT "vehicles_sale_flags_check" CHECK (("sale_flags" <@ ARRAY['BUY_NOW'::"text", 'PRE_BID_OPEN'::"text", 'HAS_RESERVE'::"text", 'PURE_SALE'::"text"]))
-);
-
-
-ALTER TABLE "public"."vehicles" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."vehicles" IS 'Inventario de vehículos importados';
+COMMENT ON COLUMN "public"."quotes"."office_vehicle_id" IS 'Vehículo del catálogo Oficina que se vende en esta cotización (opcional). Tercera FK separada y no un par polimórfico: mantiene integridad referencial real y los embeds de PostgREST. ON DELETE SET NULL.';
 
 
 
-COMMENT ON COLUMN "public"."vehicles"."auction_end_at" IS 'Fecha y hora exacta del fin de la subasta. Monitorada por cron job.';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."auction_auto_state_id" IS 'Estado al que pasar automáticamente cuando auction_end_at llegue. Opcional.';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."auction_processed_at" IS 'Timestamp en que el cron procesó el fin de esta subasta. Evita reprocesamiento.';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."source_url" IS 'Link del listado de origen (ej. Copart)';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."engine_type" IS 'Engine description, e.g. "3.5L V-6 DOHC VVT"';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."drivetrain" IS 'Drive type, e.g. "AWD", "FWD", "RWD", "4WD"';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."fuel_type" IS 'Fuel type, e.g. "Gasoline", "Hybrid", "Electric"';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."title_code" IS 'Auction title code / document type, e.g. "SC", "BILL OF SALE"';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."run_and_drive" IS 'Whether the vehicle runs and drives per auction listing';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."port_id" IS 'Puerto asociado al vehículo (opcional). FK a public.ports; ON DELETE SET NULL.';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."sale_status" IS 'Estado del ciclo de venta de Copart (uno solo): FUTURE, PRE_BID, LIVE, SOLD, NO_SALE, PENDING, CANCELLED, UNKNOWN';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."sale_flags" IS 'Modalidades de venta de Copart que pueden coexistir: BUY_NOW, PRE_BID_OPEN, HAS_RESERVE, PURE_SALE';
-
-
-
-COMMENT ON COLUMN "public"."vehicles"."vin" IS 'VIN / número de chasis del vehículo (opcional). Texto libre, sin restricción de unicidad.';
+COMMENT ON COLUMN "public"."quotes"."discount_usd" IS 'Descuento en USD sobre el precio acordado (`fob_or_msrp`). Solo lo escribe import_source=office; NULL en los otros orígenes.';
 
 
 
@@ -5821,6 +6543,28 @@ ALTER TABLE "public"."quote_reports" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."quote_reports" IS 'Reportes únicos por usuario. 3 reportes => quotes.status = invalid (vía trigger).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."quote_revisions" (
+    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
+    "quote_id" "uuid" NOT NULL,
+    "changed_by" "uuid",
+    "changed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "changes" "jsonb" NOT NULL,
+    "note" "text",
+    CONSTRAINT "quote_revisions_changes_not_empty" CHECK (("changes" <> '{}'::"jsonb"))
+);
+
+
+ALTER TABLE "public"."quote_revisions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."quote_revisions" IS 'Historial de ediciones de una cotización. Una fila por UPDATE con contenido real, guardando sólo el diff {campo: {from, to}} — la fila viva de quotes ya es el snapshot completo del cálculo.';
+
+
+
+COMMENT ON COLUMN "public"."quote_revisions"."changes" IS 'Diff del UPDATE: { campo: { from: <valor viejo>, to: <valor nuevo> } }. Excluye contadores (favorites_count, reports_count, view_count, last_viewed_at) y updated_at.';
 
 
 
@@ -5896,23 +6640,6 @@ ALTER TABLE "public"."sales" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."sales" IS 'Ventas registradas por admin/owner. Vincula el cliente (lead), el vehículo y el asesor vendedor (advisor_id). Base de la "ficha de cliente".';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."shipment_vehicles" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "shipment_id" "uuid" NOT NULL,
-    "vehicle_id" "uuid" NOT NULL,
-    "added_by" "uuid",
-    "added_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "removed_at" timestamp with time zone
-);
-
-
-ALTER TABLE "public"."shipment_vehicles" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."shipment_vehicles" IS 'Vehículos consolidados en un embarque. removed_at = soft-removal: sacar un vehículo del embarque sin perder el historial de que estuvo ahí.';
 
 
 
@@ -6047,53 +6774,6 @@ COMMENT ON COLUMN "public"."user_roles"."is_primary" IS 'Rol base de la persona.
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."vehicle_documents" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "vehicle_id" "uuid" NOT NULL,
-    "document_type_id" "uuid" NOT NULL,
-    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
-    "storage_path" "text",
-    "url" "text",
-    "filename" "text",
-    "mime_type" "text",
-    "size_bytes" bigint,
-    "issued_at" "date",
-    "received_at" "date",
-    "notes" "text",
-    "uploaded_by" "uuid",
-    "reviewed_by" "uuid",
-    "reviewed_at" timestamp with time zone,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "deleted_at" timestamp with time zone,
-    "deleted_by" "uuid",
-    CONSTRAINT "vehicle_documents_status_chk" CHECK (("status" = ANY (ARRAY['pending'::"text", 'uploaded'::"text", 'approved'::"text", 'rejected'::"text"])))
-);
-
-
-ALTER TABLE "public"."vehicle_documents" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."vehicle_documents" IS 'Documentos del ciclo logístico de un vehículo. Sin índice único por (vehicle_id, document_type_id): un mismo tipo puede recargarse tras un rechazo y se conserva el historial de intentos. El "vigente" es el approved más reciente.';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_documents"."status" IS 'pending (esperado, sin archivo) | uploaded (cargado, sin revisar) | approved (aprobado; es el único estado que satisface un requisito bloqueante) | rejected.';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_documents"."storage_path" IS 'Ruta en el bucket privado vehicle-files. Null mientras status = pending.';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_documents"."deleted_at" IS 'Soft delete, mismo patrón que vehicle_expenses/vehicle_payments. Una fila borrada no se lista y NO satisface requisitos bloqueantes en change_vehicle_state(). El objeto de Storage referenciado por storage_path NUNCA se borra: puede estar compartido por varios vehículos (documento común de embarque). Limpiar huérfanos es una tarea de mantenimiento aparte.';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_documents"."deleted_by" IS 'Quién borró la fila. Existe porque vehicle_documents no tiene updated_by donde registrar al actor (uploaded_by y reviewed_by son otros dos), a diferencia de vehicle_expenses.';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."vehicle_expenses" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "vehicle_id" "uuid" NOT NULL,
@@ -6186,26 +6866,6 @@ COMMENT ON TABLE "public"."vehicle_interests" IS 'Leads interesados en un vehíc
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."vehicle_leads" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "vehicle_id" "uuid" NOT NULL,
-    "lead_id" "uuid" NOT NULL,
-    "is_active" boolean DEFAULT true NOT NULL,
-    "linked_by" "uuid" NOT NULL,
-    "unlinked_by" "uuid",
-    "linked_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "unlinked_at" timestamp with time zone,
-    "notes" "text"
-);
-
-
-ALTER TABLE "public"."vehicle_leads" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."vehicle_leads" IS 'Historial de vinculación vehículo ↔ lead/cliente';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."vehicle_payments" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "vehicle_id" "uuid" NOT NULL,
@@ -6281,24 +6941,6 @@ COMMENT ON TABLE "public"."vehicle_reservations" IS 'Reservas en competencia por
 
 
 
-CREATE TABLE IF NOT EXISTS "public"."vehicle_state_history" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "vehicle_id" "uuid" NOT NULL,
-    "from_state_id" "uuid",
-    "to_state_id" "uuid" NOT NULL,
-    "changed_by" "uuid",
-    "note" "text",
-    "changed_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."vehicle_state_history" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."vehicle_state_history" IS 'Historial de cambios de estado de cada vehículo';
-
-
-
 CREATE TABLE IF NOT EXISTS "public"."vehicle_state_requirements" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "state_id" "uuid" NOT NULL,
@@ -6332,46 +6974,6 @@ ALTER TABLE "public"."vehicle_state_transitions" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."vehicle_state_transitions" IS 'Transiciones permitidas entre estados de vehículo';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."vehicle_states" (
-    "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
-    "name" "text" NOT NULL,
-    "description" "text",
-    "color" "text" DEFAULT '#6b7280'::"text" NOT NULL,
-    "icon" "text",
-    "is_initial" boolean DEFAULT false NOT NULL,
-    "is_final" boolean DEFAULT false NOT NULL,
-    "allowed_roles" "public"."user_role"[] DEFAULT ARRAY['owner'::"public"."user_role"] NOT NULL,
-    "sort_order" integer DEFAULT 0 NOT NULL,
-    "created_by" "uuid" NOT NULL,
-    "updated_by" "uuid",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "is_active" boolean DEFAULT true NOT NULL,
-    "is_logistics_phase" boolean DEFAULT false NOT NULL,
-    "stale_after_days" integer,
-    CONSTRAINT "vehicle_states_stale_after_days_chk" CHECK ((("stale_after_days" IS NULL) OR ("stale_after_days" >= 0)))
-);
-
-
-ALTER TABLE "public"."vehicle_states" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."vehicle_states" IS 'Estados del ciclo de vida de vehículos, configurables por el dueño';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_states"."is_active" IS 'false = estado jubilado: no puede elegirse como destino de una transición (ni en change_vehicle_state() ni en la UI), pero sigue siendo legible y sigue siendo válido como estado actual de vehículos históricos.';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_states"."is_logistics_phase" IS 'true = el estado es una fase del proceso de importación (origen → marítimo → Chile → nacionalización → patio), y por lo tanto una columna candidata del tablero de operaciones. NO responde "¿se muestra hoy?": el tablero combina esta bandera con is_active (estado vigente) y not is_final (todavía hay algo que destrabar). Los estados comerciales posteriores a la entrega física (Reservado → Entregado), los finales (Subasta perdida, Cancelado) y los previos al remate (En subasta, Pendiente de resultado) van en false.';
-
-
-
-COMMENT ON COLUMN "public"."vehicle_states"."stale_after_days" IS 'Días que un vehículo puede permanecer en ESTE estado antes de que notify_stalled_logistics_vehicles() lo reporte como trabado. NULL = usar app_settings.logistics_stale_days_default (caso normal). 0 = nunca alertar por este estado (opt-out explícito). N > 0 = umbral propio. Solo tiene efecto sobre estados con is_logistics_phase = true, is_active = true y is_final = false: la alerta no mira los demás.';
 
 
 
@@ -6514,6 +7116,11 @@ ALTER TABLE ONLY "public"."help_links"
 
 
 
+ALTER TABLE ONLY "public"."invoice_counters"
+    ADD CONSTRAINT "invoice_counters_pkey" PRIMARY KEY ("series");
+
+
+
 ALTER TABLE ONLY "public"."lead_advisors"
     ADD CONSTRAINT "lead_advisors_lead_id_advisor_id_key" UNIQUE ("lead_id", "advisor_id");
 
@@ -6521,6 +7128,16 @@ ALTER TABLE ONLY "public"."lead_advisors"
 
 ALTER TABLE ONLY "public"."lead_advisors"
     ADD CONSTRAINT "lead_advisors_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."lead_favorites"
+    ADD CONSTRAINT "lead_favorites_lead_id_user_id_key" UNIQUE ("lead_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."lead_favorites"
+    ADD CONSTRAINT "lead_favorites_pkey" PRIMARY KEY ("id");
 
 
 
@@ -6556,6 +7173,16 @@ ALTER TABLE ONLY "public"."leads"
 
 ALTER TABLE ONLY "public"."notifications"
     ADD CONSTRAINT "notifications_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."office_vehicle_images"
+    ADD CONSTRAINT "office_vehicle_images_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."office_vehicles"
+    ADD CONSTRAINT "office_vehicles_pkey" PRIMARY KEY ("id");
 
 
 
@@ -6644,6 +7271,16 @@ ALTER TABLE ONLY "public"."quote_comments"
 
 
 
+ALTER TABLE ONLY "public"."quote_depreciation_factors"
+    ADD CONSTRAINT "quote_depreciation_factors_key" UNIQUE ("scope", "year");
+
+
+
+ALTER TABLE ONLY "public"."quote_depreciation_factors"
+    ADD CONSTRAINT "quote_depreciation_factors_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."quote_favorites"
     ADD CONSTRAINT "quote_favorites_pkey" PRIMARY KEY ("id");
 
@@ -6654,6 +7291,16 @@ ALTER TABLE ONLY "public"."quote_favorites"
 
 
 
+ALTER TABLE ONLY "public"."quote_invoices"
+    ADD CONSTRAINT "quote_invoices_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."quote_invoices"
+    ADD CONSTRAINT "quote_invoices_series_number_uniq" UNIQUE ("series", "number");
+
+
+
 ALTER TABLE ONLY "public"."quote_reports"
     ADD CONSTRAINT "quote_reports_pkey" PRIMARY KEY ("id");
 
@@ -6661,6 +7308,11 @@ ALTER TABLE ONLY "public"."quote_reports"
 
 ALTER TABLE ONLY "public"."quote_reports"
     ADD CONSTRAINT "quote_reports_quote_id_reporter_id_key" UNIQUE ("quote_id", "reporter_id");
+
+
+
+ALTER TABLE ONLY "public"."quote_revisions"
+    ADD CONSTRAINT "quote_revisions_pkey" PRIMARY KEY ("id");
 
 
 
@@ -6973,6 +7625,14 @@ CREATE INDEX "idx_la_lead" ON "public"."lead_advisors" USING "btree" ("lead_id")
 
 
 
+CREATE INDEX "idx_lead_fav_lead" ON "public"."lead_favorites" USING "btree" ("lead_id");
+
+
+
+CREATE INDEX "idx_lead_fav_user" ON "public"."lead_favorites" USING "btree" ("user_id");
+
+
+
 CREATE INDEX "idx_leads_active" ON "public"."leads" USING "btree" ("deleted_at") WHERE ("deleted_at" IS NULL);
 
 
@@ -7025,6 +7685,18 @@ CREATE INDEX "idx_notifications_antispam" ON "public"."notifications" USING "btr
 
 
 
+CREATE INDEX "idx_office_vehicles_active_sort" ON "public"."office_vehicles" USING "btree" ("is_active", "sort_order");
+
+
+
+CREATE INDEX "idx_office_vehicles_source" ON "public"."office_vehicles" USING "btree" ("source_vehicle_id") WHERE ("source_vehicle_id" IS NOT NULL);
+
+
+
+CREATE INDEX "idx_office_vehicles_status" ON "public"."office_vehicles" USING "btree" ("status");
+
+
+
 CREATE INDEX "idx_opp_active" ON "public"."opportunities" USING "btree" ("deleted_at") WHERE ("deleted_at" IS NULL);
 
 
@@ -7054,6 +7726,14 @@ CREATE INDEX "idx_opp_vehicle" ON "public"."opportunities" USING "btree" ("vehic
 
 
 CREATE INDEX "idx_osh_opp" ON "public"."opportunity_state_history" USING "btree" ("opportunity_id");
+
+
+
+CREATE INDEX "idx_ovi_url" ON "public"."office_vehicle_images" USING "btree" ("url");
+
+
+
+CREATE INDEX "idx_ovi_vehicle" ON "public"."office_vehicle_images" USING "btree" ("office_vehicle_id", "sort_order");
 
 
 
@@ -7137,6 +7817,18 @@ CREATE INDEX "idx_quote_attachments_quote" ON "public"."quote_attachments" USING
 
 
 
+CREATE INDEX "idx_quote_depreciation_factors_scope_sort" ON "public"."quote_depreciation_factors" USING "btree" ("scope", "sort_order");
+
+
+
+CREATE INDEX "idx_quote_invoices_quote" ON "public"."quote_invoices" USING "btree" ("quote_id", "issued_at" DESC);
+
+
+
+CREATE INDEX "idx_quote_revisions_quote" ON "public"."quote_revisions" USING "btree" ("quote_id", "changed_at" DESC);
+
+
+
 CREATE INDEX "idx_quotes_catalog" ON "public"."quotes" USING "btree" ("catalog_vehicle_id");
 
 
@@ -7150,6 +7842,10 @@ CREATE INDEX "idx_quotes_import_source" ON "public"."quotes" USING "btree" ("imp
 
 
 CREATE INDEX "idx_quotes_lead" ON "public"."quotes" USING "btree" ("lead_id");
+
+
+
+CREATE INDEX "idx_quotes_office_vehicle" ON "public"."quotes" USING "btree" ("office_vehicle_id") WHERE ("office_vehicle_id" IS NOT NULL);
 
 
 
@@ -7206,6 +7902,10 @@ CREATE INDEX "idx_transport_rates_route" ON "public"."transport_rates" USING "bt
 
 
 CREATE INDEX "idx_vehicle_documents_approved" ON "public"."vehicle_documents" USING "btree" ("vehicle_id", "document_type_id") WHERE (("status" = 'approved'::"text") AND ("deleted_at" IS NULL));
+
+
+
+CREATE INDEX "idx_vehicle_documents_uploaded" ON "public"."vehicle_documents" USING "btree" ("vehicle_id") WHERE (("status" = 'uploaded'::"text") AND ("deleted_at" IS NULL));
 
 
 
@@ -7354,6 +8054,10 @@ CREATE INDEX "idx_vsh_changed" ON "public"."vehicle_state_history" USING "btree"
 
 
 CREATE INDEX "idx_vsh_vehicle" ON "public"."vehicle_state_history" USING "btree" ("vehicle_id");
+
+
+
+CREATE INDEX "idx_vsh_vehicle_state_changed" ON "public"."vehicle_state_history" USING "btree" ("vehicle_id", "to_state_id", "changed_at" DESC);
 
 
 
@@ -7537,6 +8241,14 @@ CREATE OR REPLACE TRIGGER "trg_log_vehicles" AFTER INSERT OR UPDATE ON "public".
 
 
 
+CREATE OR REPLACE TRIGGER "trg_office_custom_fields_default" BEFORE INSERT OR UPDATE ON "public"."office_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."normalize_catalog_custom_fields"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_office_vehicles_upd" BEFORE UPDATE ON "public"."office_vehicles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
 CREATE OR REPLACE TRIGGER "trg_opportunities_upd" BEFORE UPDATE ON "public"."opportunities" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -7574,6 +8286,18 @@ CREATE OR REPLACE TRIGGER "trg_qfav_count" AFTER INSERT OR DELETE ON "public"."q
 
 
 CREATE OR REPLACE TRIGGER "trg_qrep_apply" AFTER INSERT OR DELETE ON "public"."quote_reports" FOR EACH ROW EXECUTE FUNCTION "public"."tg_quote_reports_apply"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_quote_depreciation_factors_upd" BEFORE UPDATE ON "public"."quote_depreciation_factors" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_quote_revisions" AFTER UPDATE ON "public"."quotes" FOR EACH ROW EXECUTE FUNCTION "public"."log_quote_revision"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_quotes_enforce_final" BEFORE UPDATE ON "public"."quotes" FOR EACH ROW EXECUTE FUNCTION "public"."enforce_final_quote_edit"();
 
 
 
@@ -7847,6 +8571,16 @@ ALTER TABLE ONLY "public"."lead_advisors"
 
 
 
+ALTER TABLE ONLY "public"."lead_favorites"
+    ADD CONSTRAINT "lead_favorites_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."lead_favorites"
+    ADD CONSTRAINT "lead_favorites_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."lead_phones"
     ADD CONSTRAINT "lead_phones_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id") ON DELETE CASCADE;
 
@@ -7874,6 +8608,31 @@ ALTER TABLE ONLY "public"."leads"
 
 ALTER TABLE ONLY "public"."notifications"
     ADD CONSTRAINT "notifications_recipient_id_fkey" FOREIGN KEY ("recipient_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."office_vehicle_images"
+    ADD CONSTRAINT "office_vehicle_images_office_vehicle_id_fkey" FOREIGN KEY ("office_vehicle_id") REFERENCES "public"."office_vehicles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."office_vehicles"
+    ADD CONSTRAINT "office_vehicles_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."office_vehicles"
+    ADD CONSTRAINT "office_vehicles_reserved_for_lead_id_fkey" FOREIGN KEY ("reserved_for_lead_id") REFERENCES "public"."leads"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."office_vehicles"
+    ADD CONSTRAINT "office_vehicles_source_vehicle_id_fkey" FOREIGN KEY ("source_vehicle_id") REFERENCES "public"."vehicles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."office_vehicles"
+    ADD CONSTRAINT "office_vehicles_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
 
 
 
@@ -8012,6 +8771,16 @@ ALTER TABLE ONLY "public"."quote_comments"
 
 
 
+ALTER TABLE ONLY "public"."quote_depreciation_factors"
+    ADD CONSTRAINT "quote_depreciation_factors_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."quote_depreciation_factors"
+    ADD CONSTRAINT "quote_depreciation_factors_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."quote_favorites"
     ADD CONSTRAINT "quote_favorites_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE CASCADE;
 
@@ -8022,6 +8791,21 @@ ALTER TABLE ONLY "public"."quote_favorites"
 
 
 
+ALTER TABLE ONLY "public"."quote_invoices"
+    ADD CONSTRAINT "quote_invoices_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."quote_invoices"
+    ADD CONSTRAINT "quote_invoices_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."quote_invoices"
+    ADD CONSTRAINT "quote_invoices_voided_by_fkey" FOREIGN KEY ("voided_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."quote_reports"
     ADD CONSTRAINT "quote_reports_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE CASCADE;
 
@@ -8029,6 +8813,16 @@ ALTER TABLE ONLY "public"."quote_reports"
 
 ALTER TABLE ONLY "public"."quote_reports"
     ADD CONSTRAINT "quote_reports_reporter_id_fkey" FOREIGN KEY ("reporter_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."quote_revisions"
+    ADD CONSTRAINT "quote_revisions_changed_by_fkey" FOREIGN KEY ("changed_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."quote_revisions"
+    ADD CONSTRAINT "quote_revisions_quote_id_fkey" FOREIGN KEY ("quote_id") REFERENCES "public"."quotes"("id") ON DELETE CASCADE;
 
 
 
@@ -8044,6 +8838,11 @@ ALTER TABLE ONLY "public"."quotes"
 
 ALTER TABLE ONLY "public"."quotes"
     ADD CONSTRAINT "quotes_lead_id_fkey" FOREIGN KEY ("lead_id") REFERENCES "public"."leads"("id");
+
+
+
+ALTER TABLE ONLY "public"."quotes"
+    ADD CONSTRAINT "quotes_office_vehicle_id_fkey" FOREIGN KEY ("office_vehicle_id") REFERENCES "public"."office_vehicles"("id") ON DELETE SET NULL;
 
 
 
@@ -8685,6 +9484,13 @@ CREATE POLICY "help_links: leer" ON "public"."help_links" FOR SELECT TO "authent
 
 
 
+ALTER TABLE "public"."invoice_counters" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "invoice_counters: nadie directo" ON "public"."invoice_counters" FOR SELECT TO "authenticated" USING (false);
+
+
+
 ALTER TABLE "public"."lead_advisors" ENABLE ROW LEVEL SECURITY;
 
 
@@ -8693,6 +9499,21 @@ CREATE POLICY "lead_advisors: admin/owner gestionar" ON "public"."lead_advisors"
 
 
 CREATE POLICY "lead_advisors: leer" ON "public"."lead_advisors" FOR SELECT TO "authenticated" USING ((("advisor_id" = "auth"."uid"()) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR "public"."is_lead_owner"("lead_id")));
+
+
+
+ALTER TABLE "public"."lead_favorites" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "lead_favorites: eliminar propias" ON "public"."lead_favorites" FOR DELETE TO "authenticated" USING (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "lead_favorites: insertar propias" ON "public"."lead_favorites" FOR INSERT TO "authenticated" WITH CHECK (("user_id" = "auth"."uid"()));
+
+
+
+CREATE POLICY "lead_favorites: leer propias" ON "public"."lead_favorites" FOR SELECT TO "authenticated" USING (("user_id" = "auth"."uid"()));
 
 
 
@@ -8796,6 +9617,28 @@ CREATE POLICY "notifications: no insert directo" ON "public"."notifications" FOR
 
 
 CREATE POLICY "notifications: no update directo" ON "public"."notifications" FOR UPDATE TO "authenticated" WITH CHECK (false);
+
+
+
+ALTER TABLE "public"."office_vehicle_images" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "office_vehicle_images: admin/owner gestionar" ON "public"."office_vehicle_images" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "office_vehicle_images: leer autenticado" ON "public"."office_vehicle_images" FOR SELECT TO "authenticated" USING (true);
+
+
+
+ALTER TABLE "public"."office_vehicles" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "office_vehicles: admin/owner gestionar" ON "public"."office_vehicles" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "office_vehicles: leer autenticado" ON "public"."office_vehicles" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -8988,6 +9831,17 @@ CREATE POLICY "quote_comments: leer" ON "public"."quote_comments" FOR SELECT TO 
 
 
 
+ALTER TABLE "public"."quote_depreciation_factors" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_depreciation_factors: gestionar" ON "public"."quote_depreciation_factors" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "quote_depreciation_factors: leer" ON "public"."quote_depreciation_factors" FOR SELECT TO "authenticated" USING (true);
+
+
+
 ALTER TABLE "public"."quote_favorites" ENABLE ROW LEVEL SECURITY;
 
 
@@ -9000,6 +9854,23 @@ CREATE POLICY "quote_favorites: insertar propias" ON "public"."quote_favorites" 
 
 
 CREATE POLICY "quote_favorites: leer propias" ON "public"."quote_favorites" FOR SELECT TO "authenticated" USING (("user_id" = "auth"."uid"()));
+
+
+
+ALTER TABLE "public"."quote_invoices" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_invoices: anular admin/owner" ON "public"."quote_invoices" FOR UPDATE TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])));
+
+
+
+CREATE POLICY "quote_invoices: emitir" ON "public"."quote_invoices" FOR INSERT TO "authenticated" WITH CHECK ((("created_by" = "auth"."uid"()) AND ("public"."get_my_role"() = ANY (ARRAY['advisor'::"public"."user_role", 'admin'::"public"."user_role", 'owner'::"public"."user_role"])) AND (NOT COALESCE(( SELECT "p"."is_blocked"
+   FROM "public"."profiles" "p"
+  WHERE ("p"."id" = "auth"."uid"())), false))));
+
+
+
+CREATE POLICY "quote_invoices: leer" ON "public"."quote_invoices" FOR SELECT TO "authenticated" USING (true);
 
 
 
@@ -9017,6 +9888,19 @@ CREATE POLICY "quote_reports: insertar propio" ON "public"."quote_reports" FOR I
 
 
 CREATE POLICY "quote_reports: leer" ON "public"."quote_reports" FOR SELECT TO "authenticated" USING ((("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"])) OR ("reporter_id" = "auth"."uid"())));
+
+
+
+ALTER TABLE "public"."quote_revisions" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "quote_revisions: leer autor y admin" ON "public"."quote_revisions" FOR SELECT TO "authenticated" USING (((EXISTS ( SELECT 1
+   FROM "public"."quotes" "q"
+  WHERE (("q"."id" = "quote_revisions"."quote_id") AND ("q"."created_by" = "auth"."uid"())))) OR ("public"."get_my_role"() = ANY (ARRAY['admin'::"public"."user_role", 'owner'::"public"."user_role"]))));
+
+
+
+CREATE POLICY "quote_revisions: nadie inserta directo" ON "public"."quote_revisions" FOR INSERT TO "authenticated" WITH CHECK (false);
 
 
 
@@ -9780,6 +10664,11 @@ GRANT ALL ON FUNCTION "public"."delete_vehicle"("p_vehicle_id" "uuid") TO "servi
 
 
 
+GRANT ALL ON FUNCTION "public"."enforce_final_quote_edit"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."enforce_final_quote_edit"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."f_unaccent"("text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."f_unaccent"("text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."f_unaccent"("text") TO "service_role";
@@ -9888,6 +10777,11 @@ GRANT ALL ON FUNCTION "public"."log_quote_changes"() TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."log_quote_revision"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."log_quote_revision"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."log_tag_assignment_changes"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."log_tag_assignment_changes"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."log_tag_assignment_changes"() TO "service_role";
@@ -9939,6 +10833,12 @@ GRANT ALL ON FUNCTION "public"."my_permissions"() TO "service_role";
 REVOKE ALL ON FUNCTION "public"."my_role_context"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."my_role_context"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."my_role_context"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."next_invoice_number"("p_series" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."next_invoice_number"("p_series" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."next_invoice_number"("p_series" "text") TO "service_role";
 
 
 
@@ -10219,6 +11119,12 @@ GRANT ALL ON FUNCTION "public"."tg_quote_reports_apply"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."toggle_lead_favorite"("p_lead_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."toggle_quote_favorite"("p_quote_id" "uuid") TO "service_role";
@@ -10416,6 +11322,16 @@ GRANT ALL ON TABLE "public"."help_links" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."invoice_counters" TO "authenticated";
+GRANT ALL ON TABLE "public"."invoice_counters" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."lead_favorites" TO "authenticated";
+GRANT ALL ON TABLE "public"."lead_favorites" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."lead_phones" TO "authenticated";
 GRANT ALL ON TABLE "public"."lead_phones" TO "service_role";
 
@@ -10431,8 +11347,68 @@ GRANT ALL ON TABLE "public"."lead_tags" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."vehicle_state_history" TO "authenticated";
+GRANT ALL ON TABLE "public"."vehicle_state_history" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."vehicles" TO "authenticated";
+GRANT ALL ON TABLE "public"."vehicles" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."logistics_state_spans" TO "authenticated";
+GRANT ALL ON TABLE "public"."logistics_state_spans" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."vehicle_states" TO "authenticated";
+GRANT ALL ON TABLE "public"."vehicle_states" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."logistics_state_durations" TO "authenticated";
+GRANT ALL ON TABLE "public"."logistics_state_durations" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."shipment_vehicles" TO "authenticated";
+GRANT ALL ON TABLE "public"."shipment_vehicles" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."vehicle_documents" TO "authenticated";
+GRANT ALL ON TABLE "public"."vehicle_documents" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."logistics_vehicles" TO "authenticated";
+GRANT ALL ON TABLE "public"."logistics_vehicles" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."vehicle_leads" TO "authenticated";
+GRANT ALL ON TABLE "public"."vehicle_leads" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."logistics_vehicles_scoped" TO "authenticated";
+GRANT ALL ON TABLE "public"."logistics_vehicles_scoped" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."notifications" TO "authenticated";
 GRANT ALL ON TABLE "public"."notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."office_vehicle_images" TO "authenticated";
+GRANT ALL ON TABLE "public"."office_vehicle_images" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."office_vehicles" TO "authenticated";
+GRANT ALL ON TABLE "public"."office_vehicles" TO "service_role";
 
 
 
@@ -10491,18 +11467,23 @@ GRANT ALL ON TABLE "public"."quote_comments" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."quote_depreciation_factors" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_depreciation_factors" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."quote_favorites" TO "authenticated";
 GRANT ALL ON TABLE "public"."quote_favorites" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."quote_invoices" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_invoices" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."quotes" TO "authenticated";
 GRANT ALL ON TABLE "public"."quotes" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."vehicles" TO "authenticated";
-GRANT ALL ON TABLE "public"."vehicles" TO "service_role";
 
 
 
@@ -10513,6 +11494,11 @@ GRANT ALL ON TABLE "public"."quote_picker_vehicles" TO "service_role";
 
 GRANT ALL ON TABLE "public"."quote_reports" TO "authenticated";
 GRANT ALL ON TABLE "public"."quote_reports" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."quote_revisions" TO "authenticated";
+GRANT ALL ON TABLE "public"."quote_revisions" TO "service_role";
 
 
 
@@ -10528,11 +11514,6 @@ GRANT SELECT ON TABLE "public"."roles" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."sales" TO "authenticated";
 GRANT ALL ON TABLE "public"."sales" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."shipment_vehicles" TO "authenticated";
-GRANT ALL ON TABLE "public"."shipment_vehicles" TO "service_role";
 
 
 
@@ -10566,11 +11547,6 @@ GRANT SELECT ON TABLE "public"."user_roles" TO "authenticated";
 
 
 
-GRANT ALL ON TABLE "public"."vehicle_documents" TO "authenticated";
-GRANT ALL ON TABLE "public"."vehicle_documents" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."vehicle_expenses" TO "authenticated";
 GRANT ALL ON TABLE "public"."vehicle_expenses" TO "service_role";
 
@@ -10586,11 +11562,6 @@ GRANT ALL ON TABLE "public"."vehicle_interests" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."vehicle_leads" TO "authenticated";
-GRANT ALL ON TABLE "public"."vehicle_leads" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."vehicle_payments" TO "authenticated";
 GRANT ALL ON TABLE "public"."vehicle_payments" TO "service_role";
 
@@ -10601,11 +11572,6 @@ GRANT ALL ON TABLE "public"."vehicle_reservations" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."vehicle_state_history" TO "authenticated";
-GRANT ALL ON TABLE "public"."vehicle_state_history" TO "service_role";
-
-
-
 GRANT ALL ON TABLE "public"."vehicle_state_requirements" TO "authenticated";
 GRANT ALL ON TABLE "public"."vehicle_state_requirements" TO "service_role";
 
@@ -10613,11 +11579,6 @@ GRANT ALL ON TABLE "public"."vehicle_state_requirements" TO "service_role";
 
 GRANT ALL ON TABLE "public"."vehicle_state_transitions" TO "authenticated";
 GRANT ALL ON TABLE "public"."vehicle_state_transitions" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."vehicle_states" TO "authenticated";
-GRANT ALL ON TABLE "public"."vehicle_states" TO "service_role";
 
 
 
@@ -10793,11 +11754,23 @@ revoke trigger on table "public"."help_links" from "anon";
 
 revoke truncate on table "public"."help_links" from "anon";
 
+revoke references on table "public"."invoice_counters" from "anon";
+
+revoke trigger on table "public"."invoice_counters" from "anon";
+
+revoke truncate on table "public"."invoice_counters" from "anon";
+
 revoke references on table "public"."lead_advisors" from "anon";
 
 revoke trigger on table "public"."lead_advisors" from "anon";
 
 revoke truncate on table "public"."lead_advisors" from "anon";
+
+revoke references on table "public"."lead_favorites" from "anon";
+
+revoke trigger on table "public"."lead_favorites" from "anon";
+
+revoke truncate on table "public"."lead_favorites" from "anon";
 
 revoke references on table "public"."lead_phones" from "anon";
 
@@ -10828,6 +11801,18 @@ revoke references on table "public"."notifications" from "anon";
 revoke trigger on table "public"."notifications" from "anon";
 
 revoke truncate on table "public"."notifications" from "anon";
+
+revoke references on table "public"."office_vehicle_images" from "anon";
+
+revoke trigger on table "public"."office_vehicle_images" from "anon";
+
+revoke truncate on table "public"."office_vehicle_images" from "anon";
+
+revoke references on table "public"."office_vehicles" from "anon";
+
+revoke trigger on table "public"."office_vehicles" from "anon";
+
+revoke truncate on table "public"."office_vehicles" from "anon";
 
 revoke references on table "public"."opportunities" from "anon";
 
@@ -10901,17 +11886,35 @@ revoke trigger on table "public"."quote_comments" from "anon";
 
 revoke truncate on table "public"."quote_comments" from "anon";
 
+revoke references on table "public"."quote_depreciation_factors" from "anon";
+
+revoke trigger on table "public"."quote_depreciation_factors" from "anon";
+
+revoke truncate on table "public"."quote_depreciation_factors" from "anon";
+
 revoke references on table "public"."quote_favorites" from "anon";
 
 revoke trigger on table "public"."quote_favorites" from "anon";
 
 revoke truncate on table "public"."quote_favorites" from "anon";
 
+revoke references on table "public"."quote_invoices" from "anon";
+
+revoke trigger on table "public"."quote_invoices" from "anon";
+
+revoke truncate on table "public"."quote_invoices" from "anon";
+
 revoke references on table "public"."quote_reports" from "anon";
 
 revoke trigger on table "public"."quote_reports" from "anon";
 
 revoke truncate on table "public"."quote_reports" from "anon";
+
+revoke references on table "public"."quote_revisions" from "anon";
+
+revoke trigger on table "public"."quote_revisions" from "anon";
+
+revoke truncate on table "public"."quote_revisions" from "anon";
 
 revoke references on table "public"."quotes" from "anon";
 
@@ -11217,6 +12220,43 @@ using (((bucket_id = 'catalog'::text) AND (public.get_my_role() = ANY (ARRAY['ad
   to authenticated
 using (((bucket_id = 'catalog'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))))
 with check (((bucket_id = 'catalog'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "office_delete_admin_owner"
+  on "storage"."objects"
+  as permissive
+  for delete
+  to authenticated
+using (((bucket_id = 'office'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "office_insert_admin_owner"
+  on "storage"."objects"
+  as permissive
+  for insert
+  to authenticated
+with check (((bucket_id = 'office'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
+
+
+
+  create policy "office_select_public"
+  on "storage"."objects"
+  as permissive
+  for select
+  to public
+using ((bucket_id = 'office'::text));
+
+
+
+  create policy "office_update_admin_owner"
+  on "storage"."objects"
+  as permissive
+  for update
+  to authenticated
+using (((bucket_id = 'office'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))))
+with check (((bucket_id = 'office'::text) AND (( SELECT public.get_my_role() AS get_my_role) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role]))));
 
 
 

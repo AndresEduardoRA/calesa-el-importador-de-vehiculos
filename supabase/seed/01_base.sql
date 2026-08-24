@@ -1,52 +1,104 @@
 -- =============================================================================
--- SEED 1 — DATOS BASE (catálogo + usuarios)  ·  versión post-pipelines
+-- SEED 1 — BASE: usuarios, ajustes y motor de estados
 -- App de Importación de Vehículos · Supabase
 -- -----------------------------------------------------------------------------
--- Compatibilidad verificada contra el schema actualizado:
---   · app_settings, profiles, vehicle_states y vehicle_state_transitions usan
---     únicamente columnas que siguen existiendo. No requiere cambios.
---   · El "Embudo principal" de cada usuario lo crea automáticamente el trigger
---     trg_seed_pipeline_on_profile al insertarse el perfil. No se siembra a mano.
+-- Es el único archivo que TRUNCA. Los otros seis solo insertan, en el orden que
+-- fija supabase/config.toml (el número del archivo ES el orden).
 --
--- Ejecutar ANTES que 02_test_data.sql.
+-- Lo que NO trunca, a propósito: public.permissions, public.roles y
+-- public.role_permissions. Son catálogo de código, los siembra la migración
+-- 20260824040743_rbac_catalog_seed.sql y se dejaron SIN FK hacia profiles
+-- justamente para que el CASCADE de acá no se los lleve (docs/rbac/README.md
+-- §4.1). Si se truncaran, el primer INSERT en auth.users abortaría: el trigger
+-- rbac_sync_user_primary_role() busca el rol por `key` y no lo encontraría.
+--
+-- Todo lo demás SÍ se trunca, incluido lo que siembran otras migraciones
+-- (document_types, expense_categories, quote_depreciation_factors, los estados
+-- logísticos): TRUNCATE ... CASCADE arrastra a toda tabla con FK hacia
+-- vehicle_states o profiles sin mirar el ON DELETE. 02_catalogos.sql los repone.
+--
 -- Password de todos los usuarios: "password123"
 -- =============================================================================
 
 BEGIN;
 
 -- -----------------------------------------------------------------------------
--- 0. LIMPIAR (CASCADE resuelve dependencias; pipelines se borran con profiles)
+-- 0. LIMPIAR
 -- -----------------------------------------------------------------------------
 TRUNCATE TABLE
-  public.notifications,
+  public.app_settings,
   public.audit_logs,
-  public.vehicle_payments,
-  public.vehicle_reservations,
-  public.vehicle_interests,
-  public.vehicle_leads,
-  public.vehicle_follow_ups,
-  public.vehicle_state_history,
-  public.vehicle_state_transitions,
-  public.vehicle_states,
-  public.opportunity_state_history,
-  public.opportunities,
-  public.follow_ups,
-  public.lead_phones,
-  public.lead_advisors,
-  public.leads,
-  public.pipeline_transitions,
-  public.pipeline_stages,
-  public.pipelines,
-  public.quotes,
+  public.catalog_categories,
+  public.catalog_vehicle_images,
+  public.catalog_vehicles,
+  public.contact_categories,
+  public.contact_companies,
+  public.contact_company_categories,
+  public.contact_people,
+  public.contact_person_categories,
+  public.customs_declaration_vehicles,
+  public.customs_declarations,
+  public.document_types,
   public.event_recipients,
   public.events,
-  public.profiles
+  public.expense_categories,
+  public.follow_ups,
+  public.help_link_hidden,
+  public.help_links,
+  public.invoice_counters,
+  public.lead_advisors,
+  public.lead_favorites,
+  public.lead_phones,
+  public.lead_tag_assignments,
+  public.lead_tags,
+  public.leads,
+  public.notifications,
+  public.office_vehicle_images,
+  public.office_vehicles,
+  public.opportunities,
+  public.opportunity_state_history,
+  public.pipeline_stages,
+  public.pipeline_transitions,
+  public.pipelines,
+  public.ports,
+  public.profiles,
+  public.push_subscriptions,
+  public.quote_attachments,
+  public.quote_comments,
+  public.quote_depreciation_factors,
+  public.quote_favorites,
+  public.quote_invoices,
+  public.quote_reports,
+  public.quote_revisions,
+  public.quotes,
+  public.sales,
+  public.shipment_vehicles,
+  public.shipments,
+  public.tax_ice_brackets,
+  public.tax_vehicle_types,
+  public.transport_rates,
+  public.transport_routes,
+  public.user_roles,
+  public.vehicle_documents,
+  public.vehicle_expenses,
+  public.vehicle_follow_ups,
+  public.vehicle_interests,
+  public.vehicle_leads,
+  public.vehicle_payments,
+  public.vehicle_reservations,
+  public.vehicle_state_history,
+  public.vehicle_state_requirements,
+  public.vehicle_state_transitions,
+  public.vehicle_states,
+  public.vehicles
 CASCADE;
 
 DELETE FROM auth.users;
 
 -- -----------------------------------------------------------------------------
--- 1. APP SETTINGS (registration_open = true para permitir los INSERT de usuarios)
+-- 1. APP SETTINGS
+--    registration_open = true de arranque: el trigger block_signup_when_closed
+--    aborta TODO INSERT en auth.users si está cerrado. Se cierra al final.
 -- -----------------------------------------------------------------------------
 INSERT INTO public.app_settings (
   id, registration_open,
@@ -57,6 +109,13 @@ INSERT INTO public.app_settings (
   quote_policy_garage_invoice, quote_policy_agencia, quote_policy_gas_and_sao,
   quote_policy_sales_invoice, quote_policy_storage,
   quote_blue_dollar, quote_hybrid_export_cost,
+  quote_china_export_docs, quote_china_crane, quote_china_logistics_commission,
+  quote_china_entry_docs, quote_china_ga_percent, quote_china_iva_percent,
+  quote_china_ice_percent,
+  quote_exchange_mode, quote_unified_dollar, quote_show_bob,
+  quote_participation_guarantee_percent, quote_special_usa_account,
+  logistics_tax_due_warn_days, logistics_eta_warn_days, logistics_stale_days_default,
+  company_legal_name, company_tax_id, company_address, company_phone,
   updated_by, updated_at
 ) VALUES (
   1, true,
@@ -67,6 +126,13 @@ INSERT INTO public.app_settings (
   100.00, 150.00, 70.00,
   300.00, 160.00,
   10.0000, 0.00,
+  1500.00, 1000.00, 1000.00,
+  700.00, 0.000000, 0.149400,
+  0.000000,
+  'both', 6.9700, true,
+  0.150000, 1000.00,
+  2, 3, 15,
+  'Importadora Mendoza S.R.L.', '1023456789', 'Av. Banzer 3er anillo #450, Santa Cruz de la Sierra', '+591 3 3456789',
   NULL, now()
 )
 ON CONFLICT (id) DO UPDATE SET
@@ -74,9 +140,14 @@ ON CONFLICT (id) DO UPDATE SET
   updated_at        = now();
 
 -- -----------------------------------------------------------------------------
--- 2. USUARIOS (auth.users)
---    El trigger handle_new_user crea el profile y
---    trg_seed_pipeline_on_profile crea su embudo por defecto con 5 etapas.
+-- 2. USUARIOS (auth.users) — 9
+--    El trigger handle_new_user crea el profile, rbac_sync_user_primary_role le
+--    asigna el rol primario en user_roles y trg_seed_pipeline_on_profile le crea
+--    su embudo por defecto con 5 etapas. Nada de eso se siembra a mano.
+--
+--    No se insertan filas en auth.identities: GoTrue autentica por email/password
+--    contra auth.users y el login funciona sin ellas (verificado contra el
+--    endpoint /auth/v1/token del stack local).
 -- -----------------------------------------------------------------------------
 INSERT INTO auth.users (
   instance_id, id, aud, role,
@@ -90,226 +161,80 @@ INSERT INTO auth.users (
   email_change_token_current, email_change_confirm_status,
   banned_until, reauthentication_token, reauthentication_sent_at,
   is_sso_user, deleted_at
-) VALUES (
+)
+SELECT
   '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-0000-0000-000000000001',
-  'authenticated', 'authenticated',
-  'owner@importadora.bo',
+  u.id, 'authenticated', 'authenticated',
+  u.email,
   extensions.crypt('password123', extensions.gen_salt('bf', 10)),
   now(), NULL, '', NULL,
   '', NULL,
   '', '', NULL,
-  now(),
+  u.last_sign_in_at,
   '{"provider":"email","providers":["email"]}',
-  '{"full_name":"Carlos Mendoza"}',
-  false, now(), now(),
+  jsonb_build_object('full_name', u.full_name),
+  false, u.created_at, now(),
   NULL, NULL, '', '', NULL,
   '', 0,
   NULL, '', NULL,
   false, NULL
-);
-
-INSERT INTO auth.users (
-  instance_id, id, aud, role,
-  email, encrypted_password,
-  email_confirmed_at, invited_at, confirmation_token, confirmation_sent_at,
-  recovery_token, recovery_sent_at,
-  email_change_token_new, email_change, email_change_sent_at,
-  last_sign_in_at, raw_app_meta_data, raw_user_meta_data,
-  is_super_admin, created_at, updated_at,
-  phone, phone_confirmed_at, phone_change, phone_change_token, phone_change_sent_at,
-  email_change_token_current, email_change_confirm_status,
-  banned_until, reauthentication_token, reauthentication_sent_at,
-  is_sso_user, deleted_at
-) VALUES (
-  '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-0000-0000-000000000002',
-  'authenticated', 'authenticated',
-  'admin@importadora.bo',
-  extensions.crypt('password123', extensions.gen_salt('bf', 10)),
-  now(), NULL, '', NULL,
-  '', NULL,
-  '', '', NULL,
-  now(),
-  '{"provider":"email","providers":["email"]}',
-  '{"full_name":"Laura Quispe"}',
-  false, now(), now(),
-  NULL, NULL, '', '', NULL,
-  '', 0,
-  NULL, '', NULL,
-  false, NULL
-);
-
-INSERT INTO auth.users (
-  instance_id, id, aud, role,
-  email, encrypted_password,
-  email_confirmed_at, invited_at, confirmation_token, confirmation_sent_at,
-  recovery_token, recovery_sent_at,
-  email_change_token_new, email_change, email_change_sent_at,
-  last_sign_in_at, raw_app_meta_data, raw_user_meta_data,
-  is_super_admin, created_at, updated_at,
-  phone, phone_confirmed_at, phone_change, phone_change_token, phone_change_sent_at,
-  email_change_token_current, email_change_confirm_status,
-  banned_until, reauthentication_token, reauthentication_sent_at,
-  is_sso_user, deleted_at
-) VALUES (
-  '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-0000-0000-000000000003',
-  'authenticated', 'authenticated',
-  'asesor1@importadora.bo',
-  extensions.crypt('password123', extensions.gen_salt('bf', 10)),
-  now(), NULL, '', NULL,
-  '', NULL,
-  '', '', NULL,
-  now(),
-  '{"provider":"email","providers":["email"]}',
-  '{"full_name":"Miguel Torrez"}',
-  false, now(), now(),
-  NULL, NULL, '', '', NULL,
-  '', 0,
-  NULL, '', NULL,
-  false, NULL
-);
-
-INSERT INTO auth.users (
-  instance_id, id, aud, role,
-  email, encrypted_password,
-  email_confirmed_at, invited_at, confirmation_token, confirmation_sent_at,
-  recovery_token, recovery_sent_at,
-  email_change_token_new, email_change, email_change_sent_at,
-  last_sign_in_at, raw_app_meta_data, raw_user_meta_data,
-  is_super_admin, created_at, updated_at,
-  phone, phone_confirmed_at, phone_change, phone_change_token, phone_change_sent_at,
-  email_change_token_current, email_change_confirm_status,
-  banned_until, reauthentication_token, reauthentication_sent_at,
-  is_sso_user, deleted_at
-) VALUES (
-  '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-0000-0000-000000000004',
-  'authenticated', 'authenticated',
-  'asesor2@importadora.bo',
-  extensions.crypt('password123', extensions.gen_salt('bf', 10)),
-  now(), NULL, '', NULL,
-  '', NULL,
-  '', '', NULL,
-  now(),
-  '{"provider":"email","providers":["email"]}',
-  '{"full_name":"Sofía Ramos"}',
-  false, now(), now(),
-  NULL, NULL, '', '', NULL,
-  '', 0,
-  NULL, '', NULL,
-  false, NULL
-);
-
-INSERT INTO auth.users (
-  instance_id, id, aud, role,
-  email, encrypted_password,
-  email_confirmed_at, invited_at, confirmation_token, confirmation_sent_at,
-  recovery_token, recovery_sent_at,
-  email_change_token_new, email_change, email_change_sent_at,
-  last_sign_in_at, raw_app_meta_data, raw_user_meta_data,
-  is_super_admin, created_at, updated_at,
-  phone, phone_confirmed_at, phone_change, phone_change_token, phone_change_sent_at,
-  email_change_token_current, email_change_confirm_status,
-  banned_until, reauthentication_token, reauthentication_sent_at,
-  is_sso_user, deleted_at
-) VALUES (
-  '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-0000-0000-000000000005',
-  'authenticated', 'authenticated',
-  'asesor3@importadora.bo',
-  extensions.crypt('password123', extensions.gen_salt('bf', 10)),
-  now(), NULL, '', NULL,
-  '', NULL,
-  '', '', NULL,
-  now(),
-  '{"provider":"email","providers":["email"]}',
-  '{"full_name":"Diego Vargas"}',
-  false, now(), now(),
-  NULL, NULL, '', '', NULL,
-  '', 0,
-  NULL, '', NULL,
-  false, NULL
-);
-
-INSERT INTO auth.users (
-  instance_id, id, aud, role,
-  email, encrypted_password,
-  email_confirmed_at, invited_at, confirmation_token, confirmation_sent_at,
-  recovery_token, recovery_sent_at,
-  email_change_token_new, email_change, email_change_sent_at,
-  last_sign_in_at, raw_app_meta_data, raw_user_meta_data,
-  is_super_admin, created_at, updated_at,
-  phone, phone_confirmed_at, phone_change, phone_change_token, phone_change_sent_at,
-  email_change_token_current, email_change_confirm_status,
-  banned_until, reauthentication_token, reauthentication_sent_at,
-  is_sso_user, deleted_at
-) VALUES (
-  '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-0000-0000-000000000006',
-  'authenticated', 'authenticated',
-  'bloqueado@importadora.bo',
-  extensions.crypt('password123', extensions.gen_salt('bf', 10)),
-  now(), NULL, '', NULL,
-  '', NULL,
-  '', '', NULL,
-  now(),
-  '{"provider":"email","providers":["email"]}',
-  '{"full_name":"Pedro Bloqueo"}',
-  false, now(), now(),
-  NULL, NULL, '', '', NULL,
-  '', 0,
-  NULL, '', NULL,
-  false, NULL
-);
+FROM (VALUES
+  ('00000000-0000-0000-0000-000000000001'::uuid, 'owner@importadora.bo',     'Carlos Mendoza',  now() - interval '2 hours', now() - interval '3 years'),
+  ('00000000-0000-0000-0000-000000000002'::uuid, 'admin@importadora.bo',     'Laura Quispe',    now() - interval '5 hours', now() - interval '2 years'),
+  ('00000000-0000-0000-0000-000000000003'::uuid, 'asesor1@importadora.bo',   'Miguel Torrez',   now() - interval '1 hour',  now() - interval '18 months'),
+  ('00000000-0000-0000-0000-000000000004'::uuid, 'asesor2@importadora.bo',   'Sofía Ramos',     now() - interval '3 hours', now() - interval '14 months'),
+  ('00000000-0000-0000-0000-000000000005'::uuid, 'asesor3@importadora.bo',   'Diego Vargas',    now() - interval '1 day',   now() - interval '9 months'),
+  ('00000000-0000-0000-0000-000000000006'::uuid, 'bloqueado@importadora.bo', 'Pedro Bloqueo',   now() - interval '12 days', now() - interval '2 years'),
+  ('00000000-0000-0000-0000-000000000007'::uuid, 'admin2@importadora.bo',    'Andrea Peñaloza', now() - interval '8 hours', now() - interval '11 months'),
+  ('00000000-0000-0000-0000-000000000008'::uuid, 'asesor4@importadora.bo',   'Ricardo Suárez',  now() - interval '2 days',  now() - interval '6 months'),
+  ('00000000-0000-0000-0000-000000000009'::uuid, 'asesor5@importadora.bo',   'Valeria Ortiz',   now() - interval '4 days',  now() - interval '3 months')
+) AS u(id, email, full_name, last_sign_in_at, created_at);
 
 -- -----------------------------------------------------------------------------
--- 3. PERFILES (roles, handles, datos extra; el bloqueado queda marcado)
+-- 3. PERFILES
+--    Los creó handle_new_user con el full_name del metadata; acá se completan
+--    rol, contacto y los casos borde (bloqueado, inactivo, sin avatar).
+--
+--    El UPDATE de `role` vuelve a disparar rbac_sync_user_primary_role, que
+--    reemplaza el rol primario en user_roles. Por eso no hace falta —ni hay que—
+--    tocar user_roles a mano.
 -- -----------------------------------------------------------------------------
-UPDATE public.profiles SET
-  full_name = 'Carlos Mendoza', handle = 'carlos-mendoza', phone = '+591 70012345',
-  role = 'owner',
-  bio = 'Dueño de Importadora Mendoza. 15 años en el rubro automotriz.',
-  social_wa = '+59170012345'
-WHERE id = '00000000-0000-0000-0000-000000000001';
+UPDATE public.profiles p SET
+  handle    = d.handle,
+  phone     = d.phone,
+  role      = d.role,
+  bio       = d.bio,
+  social_wa = d.social_wa,
+  address   = d.address,
+  avatar_url = d.avatar_url
+FROM (VALUES
+  ('00000000-0000-0000-0000-000000000001'::uuid, 'carlos-mendoza',  '+591 70012345', 'owner'::public.user_role,   'Dueño de Importadora Mendoza. 15 años en el rubro automotriz.',              '+59170012345', 'Santa Cruz de la Sierra', 'https://picsum.photos/seed/carlos/200/200'),
+  ('00000000-0000-0000-0000-000000000002'::uuid, 'laura-quispe',    '+591 70023456', 'admin'::public.user_role,   'Administradora general. Gestión de operaciones y equipo.',                     '+59170023456', 'Santa Cruz de la Sierra', 'https://picsum.photos/seed/laura/200/200'),
+  ('00000000-0000-0000-0000-000000000003'::uuid, 'miguel-torrez',   '+591 70034567', 'advisor'::public.user_role, 'Asesor especialista en SUVs y pickups. 3 años de experiencia.',                '+59170034567', 'Santa Cruz de la Sierra', 'https://picsum.photos/seed/miguel/200/200'),
+  ('00000000-0000-0000-0000-000000000004'::uuid, 'sofia-ramos',     '+591 70045678', 'advisor'::public.user_role, 'Asesora de ventas, especialista en vehículos eléctricos e híbridos.',          '+59170045678', 'Cochabamba',              'https://picsum.photos/seed/sofia/200/200'),
+  ('00000000-0000-0000-0000-000000000005'::uuid, 'diego-vargas',    '+591 70056789', 'advisor'::public.user_role, 'Asesor junior. Especialidad en sedanes y vehículos económicos.',               '+59170056789', 'La Paz',                  NULL),
+  ('00000000-0000-0000-0000-000000000006'::uuid, 'pedro-bloqueo',   '+591 70067890', 'advisor'::public.user_role, 'Asesor con acceso suspendido.',                                                '+59170067890', 'Santa Cruz de la Sierra', NULL),
+  ('00000000-0000-0000-0000-000000000007'::uuid, 'andrea-penaloza', '+591 70078901', 'admin'::public.user_role,   'Administradora de logística e importaciones. Coordina embarques y aduana.',    '+59170078901', 'Iquique, Chile',          'https://picsum.photos/seed/andrea/200/200'),
+  ('00000000-0000-0000-0000-000000000008'::uuid, 'ricardo-suarez',  '+591 70089012', 'advisor'::public.user_role, 'Asesor de camionetas de trabajo y flotas corporativas.',                       '+59170089012', 'Santa Cruz de la Sierra', 'https://picsum.photos/seed/ricardo/200/200'),
+  ('00000000-0000-0000-0000-000000000009'::uuid, 'valeria-ortiz',   '+591 70090123', 'advisor'::public.user_role, 'Asesora recién incorporada. En periodo de inducción.',                         '+59170090123', 'Tarija',                  NULL)
+) AS d(id, handle, phone, role, bio, social_wa, address, avatar_url)
+WHERE p.id = d.id;
 
+-- Caso borde: usuario BLOQUEADO (no puede operar; assert_not_blocked lo frena).
 UPDATE public.profiles SET
-  full_name = 'Laura Quispe', handle = 'laura-quispe', phone = '+591 70023456',
-  role = 'admin',
-  bio = 'Administradora general. Gestión de operaciones y equipo.',
-  social_wa = '+59170023456'
-WHERE id = '00000000-0000-0000-0000-000000000002';
-
-UPDATE public.profiles SET
-  full_name = 'Miguel Torrez', handle = 'miguel-torrez', phone = '+591 70034567',
-  role = 'advisor',
-  bio = 'Asesor especialista en SUVs y pickups. 3 años de experiencia.',
-  social_wa = '+59170034567'
-WHERE id = '00000000-0000-0000-0000-000000000003';
-
-UPDATE public.profiles SET
-  full_name = 'Sofía Ramos', handle = 'sofia-ramos', phone = '+591 70045678',
-  role = 'advisor',
-  bio = 'Asesora de ventas, especialista en vehículos eléctricos e híbridos.',
-  social_wa = '+59170045678'
-WHERE id = '00000000-0000-0000-0000-000000000004';
-
-UPDATE public.profiles SET
-  full_name = 'Diego Vargas', handle = 'diego-vargas', phone = '+591 70056789',
-  role = 'advisor',
-  bio = 'Asesor junior. Especialidad en sedanes y vehículos económicos.',
-  social_wa = '+59170056789'
-WHERE id = '00000000-0000-0000-0000-000000000005';
-
-UPDATE public.profiles SET
-  full_name = 'Pedro Bloqueo', handle = 'pedro-bloqueo', phone = '+591 70067890',
-  role = 'advisor',
-  is_blocked = true,
-  blocked_at = now() - interval '10 days',
-  blocked_by = '00000000-0000-0000-0000-000000000001',
+  is_blocked     = true,
+  blocked_at     = now() - interval '10 days',
+  blocked_by     = '00000000-0000-0000-0000-000000000001',
   blocked_reason = 'Incumplimiento de políticas internas de la empresa.'
 WHERE id = '00000000-0000-0000-0000-000000000006';
+
+-- Caso borde: usuario INACTIVO (dado de baja, distinto de bloqueado — no
+-- aparece en selectores de asesor pero conserva su histórico).
+UPDATE public.profiles SET is_active = false
+WHERE id = '00000000-0000-0000-0000-000000000009';
+
+-- El importador de la empresa, para las cotizaciones que lo muestran.
+UPDATE public.app_settings SET importer_profile_id = '00000000-0000-0000-0000-000000000001' WHERE id = 1;
 
 -- -----------------------------------------------------------------------------
 -- 4. ESTADOS DE VEHÍCULOS  (el embudo de vehículos sigue siendo global)

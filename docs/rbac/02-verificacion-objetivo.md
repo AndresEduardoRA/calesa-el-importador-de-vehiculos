@@ -72,15 +72,19 @@ cuando en realidad llegó.
 
 ### 0.3 Credenciales
 
-El seed (`supabase/seed/01_base.sql`) crea **seis cuentas, todas con la
+El seed (`supabase/seed/01_base.sql`) crea **nueve cuentas, todas con la
 contraseña `password123`**. Verificado contra GoTrue: las tres que usa este
 guion devuelven `access_token`.
 
-| Correo                   | Rol base | Papel en este guion                                                                      |
-| ------------------------ | -------- | ---------------------------------------------------------------------------------------- |
-| `owner@importadora.bo`   | Dueño    | **Crea el rol.** Es el único que puede: `rbac.role.write` está sembrada solo en `owner`  |
-| `admin@importadora.bo`   | Admin    | **Asigna el rol.** Tiene `rbac.user_role.write` pero **no** `rbac.role.write` (§11 P6)   |
-| `asesor1@importadora.bo` | Asesor   | **El sujeto.** Miguel Torrez, creador de `LOT-2024-001`, `LOT-2024-002` y `LOT-2024-008` |
+Las otras seis (`admin2@`, `asesor2@` … `asesor5@`, `bloqueado@`) existen para
+cubrir casos borde —un segundo admin, un usuario bloqueado, uno inactivo— y no
+participan de este guion.
+
+| Correo                   | Rol base | Papel en este guion                                                                     |
+| ------------------------ | -------- | --------------------------------------------------------------------------------------- |
+| `owner@importadora.bo`   | Dueño    | **Crea el rol.** Es el único que puede: `rbac.role.write` está sembrada solo en `owner` |
+| `admin@importadora.bo`   | Admin    | **Asigna el rol.** Tiene `rbac.user_role.write` pero **no** `rbac.role.write` (§11 P6)  |
+| `asesor1@importadora.bo` | Asesor   | **El sujeto.** Miguel Torrez, dueño de una parte de los leads del seed                  |
 
 No busques un enlace de "Crear cuenta" en `/auth/login`:
 `app_settings.registration_open` viene en `false` y el alta no se dibuja. Es lo
