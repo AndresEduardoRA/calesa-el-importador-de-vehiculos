@@ -1,3 +1,35 @@
+# project_id + puertos propios: este repo comparte máquina con otro proyecto
+# Supabase local ("coramo"), que usa los puertos default (api 54321, db 54322,
+# studio 54323, inbucket 54324, analytics 54327). Sin project_id acá, la CLI
+# nombraba los contenedores con el ref del proyecto remoto linkeado
+# (baursalbatwztsaevlef) y sin puertos propios hubiera chocado con "coramo" al
+# correr ambos en paralelo. Offset +20 sobre cada default.
+project_id = "ip"
+
+[api]
+port = 54341
+
+[db]
+port = 54342
+shadow_port = 54340
+
+[db.pooler]
+port = 54349
+
+[studio]
+port = 54343
+
+[local_smtp]
+port = 54344
+smtp_port = 54345
+pop3_port = 54346
+
+[analytics]
+port = 54347
+
+[edge_runtime]
+inspector_port = 8093
+
 [db.seed]
 enabled = true
 # El número de cada archivo ES su orden de ejecución: cada uno solo depende de

@@ -46,7 +46,7 @@ migración incremental; el detalle está en
    `pnpm dlx supabase status`:
 
    ```env
-   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+   NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54341
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<ANON_KEY de `supabase status`>
    NEXT_PUBLIC_SITE_URL=http://localhost:3000
    ```
