@@ -5,14 +5,14 @@ import { useRouter } from 'next/navigation'
 import { Loader2, Plus, Ship, ImageOff } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { SimplePagination } from '@/components/ui/simple-pagination'
+import { useUrlState } from '@/hooks/use-url-state'
 import { cn, fmtUsd } from '@/lib/utils'
 import {
   fetchCatalogVehicles,
   CATALOG_VEHICLES_PAGE_SIZE,
 } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
-import { CatalogDetailBody } from '@/features/cotizaciones/china/components/quote/catalog-detail-body'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
-import { Modal } from '@/components/ui/modal'
+import { ChinaQuickDrawer } from '@/features/catalogo/components/china-quick-drawer'
 import {
   VisitedBadge,
   VisitedDot,
@@ -27,8 +27,11 @@ import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
  * Tab China de `/catalogo`.
  *
  * Reutiliza lo que ya existe en `features/cotizaciones/china` **sin moverlo**:
- * el fetcher paginado (`fetchCatalogVehicles`), la ficha de solo lectura
- * (`CatalogDetailBody`) y el editor CRUD completo (`CatalogVehicleModal`).
+ * el fetcher paginado (`fetchCatalogVehicles`) y el editor CRUD completo
+ * (`CatalogVehicleModal`). El detalle de solo lectura es un `ChinaQuickDrawer`
+ * propio de esta feature (mismo esqueleto que el de `vehiculos`) — no
+ * `CatalogDetailBody`, que sigue viva solo para el maestro-detalle del
+ * cotizador.
  *
  * Lo que NO se reutiliza es `CatalogPickerList`: es un *picker* del cotizador
  * —vive dentro de `QuotePickerListShell` y su API gira alrededor de
@@ -45,11 +48,13 @@ export function ChinaCatalogClient({
   q,
   categoryId,
   canManage,
+  quoteReady,
 }: {
   categories: CatalogCategory[]
   q: string
   categoryId: string
   canManage: boolean
+  quoteReady?: boolean | undefined
 }) {
   const router = useRouter()
   const [page, setPage] = useState(1)
@@ -59,9 +64,21 @@ export function ChinaCatalogClient({
   const [error, setError] = useState(false)
   const [refreshToken, setRefreshToken] = useState(0)
 
-  const [detail, setDetail] = useState<CatalogVehicleCard | null>(null)
+  // Qué vehículo está abierto vive en la URL (`?cvid=`): volver desde el menú,
+  // recargar o compartir el enlace reabre el mismo detalle. Limitación
+  // reconocida: la lista pagina del lado del cliente, así que un deep-link a
+  // un id fuera de la página actual no resuelve (igual que ya le pasa a la
+  // lista de vehículos USA con un id fuera del filtro/página vigente).
+  const [detailId, setDetailId] = useUrlState('cvid', { history: 'push' })
+  const detail = detailId ? (rows.find((v) => v.id === detailId) ?? null) : null
   const visited = useVisitedSnapshot()
   const lastVisitedAt = visited.lastAt('catalog-china')
+
+  useEffect(() => {
+    if (detailId && !detail) {
+      setDetailId(null)
+    }
+  }, [detailId, detail, setDetailId])
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<CatalogVehicleCard | null>(null)
 
@@ -161,7 +178,7 @@ export function ChinaCatalogClient({
                     type="button"
                     onClick={() => {
                       markVisited('catalog-china', v.id)
-                      setDetail(v)
+                      setDetailId(v.id)
                     }}
                     className="block w-full text-left"
                   >
@@ -232,16 +249,12 @@ export function ChinaCatalogClient({
         </>
       )}
 
-      {detail && (
-        <Modal
-          open={detail !== null}
-          onClose={() => setDetail(null)}
-          title={detail.description}
-          size="lg"
-        >
-          <CatalogDetailBody vehicle={detail} />
-        </Modal>
-      )}
+      <ChinaQuickDrawer
+        vehicle={detail}
+        onClose={() => setDetailId(null)}
+        tabParam="ctab"
+        quoteReady={quoteReady}
+      />
 
       {editorOpen && (
         <CatalogVehicleModal

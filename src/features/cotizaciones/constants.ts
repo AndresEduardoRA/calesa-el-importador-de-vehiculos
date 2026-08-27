@@ -41,22 +41,9 @@ export const KIND_LABEL: Record<string, string> = {
  * Vocabulario visible de `quotes.import_source`. Única fuente: lo consumen el
  * badge del listado, el mini-detalle, el historial y las opciones del filtro,
  * que antes repetían el mismo ternario cada uno.
+ *
+ * Vive en `@/lib/import-source` (no acá) porque también lo consume
+ * `components/ui/origin-tag.tsx`, compartido con `vehiculos` y `catalogo` —
+ * re-exportado acá para no romper a quien ya lo importaba de este archivo.
  */
-export const IMPORT_SOURCE_LABEL: Record<string, string> = {
-  usa: 'USA',
-  china: 'China',
-  office: 'Oficina',
-}
-
-/**
- * Clases del badge de origen. `badge-copper`/`badge-pine` de `globals.css`:
- * hasta F0 no estaban definidas y este objeto reescribía el patrón a mano para
- * que "USA" y "China" no se vieran idénticos. Ya existen, y encima resuelven el
- * modo oscuro (los tokens `-ink`), cosa que la copia a mano no hacía.
- */
-export const IMPORT_SOURCE_BADGE: Record<string, string> = {
-  usa: 'badge badge-copper',
-  china: 'badge badge-pine',
-  office:
-    'badge border-(--color-line-strong) bg-(--color-surface-3) text-(--color-ink-soft)',
-}
+export { IMPORT_SOURCE_LABEL, IMPORT_SOURCE_BADGE } from '@/lib/import-source'

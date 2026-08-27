@@ -11,6 +11,7 @@ import {
   getVehiclesListData,
   VEHICLES_LIST_PAGE_SIZE,
 } from '@/features/vehiculos/queries/vehicles-list'
+import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -38,9 +39,11 @@ export default async function VehiclesPage({
       exchangeMode,
     },
     filterOptions,
+    quoteReady,
   ] = await Promise.all([
     getVehiclesListData({ searchParams: sp, page }),
     getVehicleFilterOptions(),
+    isQuotingReady(),
   ])
 
   return (
@@ -73,6 +76,7 @@ export default async function VehiclesPage({
               exchangeMode={exchangeMode}
               currentUserId={profile.id}
               currentUserRole={role}
+              quoteReady={quoteReady}
             />
             <PaginationBar
               page={page}

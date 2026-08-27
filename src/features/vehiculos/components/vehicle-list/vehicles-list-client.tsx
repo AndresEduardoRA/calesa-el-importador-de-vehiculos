@@ -23,6 +23,7 @@ export function VehiclesListClient({
   exchangeMode = 'both',
   currentUserId,
   currentUserRole,
+  quoteReady,
 }: {
   list: Vehicle[]
   stateMap: Map<string, VehicleState>
@@ -33,6 +34,7 @@ export function VehiclesListClient({
   exchangeMode?: ExchangeMode | undefined
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
+  quoteReady?: boolean | undefined
 }) {
   // Qué vehículo está abierto vive en la URL (`?vehiculo=`): volver desde el
   // menú, recargar o compartir el enlace reabre el mismo detalle.
@@ -102,6 +104,7 @@ export function VehiclesListClient({
         currentUserId={currentUserId}
         currentUserRole={currentUserRole}
         advisor={advisor}
+        quoteReady={quoteReady}
       />
 
       {photoSwipe && (

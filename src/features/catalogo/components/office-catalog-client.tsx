@@ -1,41 +1,55 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Building2 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
+import { useUrlState } from '@/hooks/use-url-state'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { deleteOfficeVehicle } from '@/features/catalogo/actions/office-actions'
 import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
 import type { OfficeVehicleCard as Card } from '@/features/catalogo/types'
 import type { OfficeVehicle } from '@/types/database'
 import { OfficeVehicleCard } from './office-vehicle-card'
-import { OfficeVehicleDetail } from './office-vehicle-detail'
+import { OfficeQuickDrawer } from './office-quick-drawer'
 import { OfficeVehicleModal } from './office-vehicle-modal'
 
 /**
- * Grid del catálogo Oficina + los tres diálogos que necesita (ficha, editor y
- * confirmación de borrado).
+ * Grid del catálogo Oficina + los diálogos que necesita (drawer de detalle,
+ * editor y confirmación de borrado).
  *
  * Recibe las filas ya resueltas por la página (Server Component): acá no se
  * consulta Supabase para el listado. Lo único que se pide desde el browser es
- * la ficha completa al abrir el editor, y las fotos al abrir el detalle.
+ * la ficha completa al abrir el editor, y las fotos al abrir la tab Fotos del
+ * drawer.
  */
 export function OfficeCatalogClient({
   rows,
   canManage,
+  quoteReady,
 }: {
   rows: Card[]
   canManage: boolean
+  quoteReady?: boolean | undefined
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
 
-  const [detail, setDetail] = useState<Card | null>(null)
+  // Qué vehículo está abierto vive en la URL (`?ovid=`): volver desde el menú,
+  // recargar o compartir el enlace reabre el mismo detalle.
+  const [detailId, setDetailId] = useUrlState('ovid', { history: 'push' })
+  const detail = detailId ? (rows.find((v) => v.id === detailId) ?? null) : null
   const visited = useVisitedSnapshot()
   const lastVisitedAt = visited.lastAt('catalog-office')
+
+  // El id puede quedar huérfano al cambiar de filtro o de página.
+  useEffect(() => {
+    if (detailId && !detail) {
+      setDetailId(null)
+    }
+  }, [detailId, detail, setDetailId])
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<OfficeVehicle | null>(null)
   const [busy, setBusy] = useState(false)
@@ -130,7 +144,7 @@ export function OfficeCatalogClient({
                 isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
                 onOpen={() => {
                   markVisited('catalog-office', v.id)
-                  setDetail(v)
+                  setDetailId(v.id)
                 }}
                 onEdit={() => void openEdit(v.id)}
                 onDelete={() => void remove(v)}
@@ -140,13 +154,12 @@ export function OfficeCatalogClient({
         </div>
       )}
 
-      {detail && (
-        <OfficeVehicleDetail
-          vehicle={detail}
-          open={detail !== null}
-          onClose={() => setDetail(null)}
-        />
-      )}
+      <OfficeQuickDrawer
+        vehicle={detail}
+        onClose={() => setDetailId(null)}
+        tabParam="otab"
+        quoteReady={quoteReady}
+      />
 
       {editorOpen && (
         <OfficeVehicleModal

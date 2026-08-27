@@ -16,6 +16,7 @@ import {
   getOfficeVehicles,
   OFFICE_VEHICLES_PAGE_SIZE,
 } from '@/features/catalogo/queries/office-vehicles'
+import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import {
   asCatalogOrigin,
   isOfficeStatus,
@@ -46,6 +47,9 @@ export default async function CatalogoPage({
   await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
+  // Global, no por origen: hoy el cotizador entero se cae si falta la
+  // configuración de CUALQUIERA de los tres orígenes (ver isQuotingReady).
+  const quoteReady = await isQuotingReady()
 
   const header = (
     <>
@@ -78,6 +82,7 @@ export default async function CatalogoPage({
             q={q}
             categoryId={categoryId}
             canManage={canManage}
+            quoteReady={quoteReady}
           />
         </FilterShell>
       </div>
@@ -105,7 +110,11 @@ export default async function CatalogoPage({
         searchPlaceholder="Buscar por marca, modelo o título…"
         groups={buildOfficeFilterGroups()}
       >
-        <OfficeCatalogClient rows={rows} canManage={canManage} />
+        <OfficeCatalogClient
+          rows={rows}
+          canManage={canManage}
+          quoteReady={quoteReady}
+        />
         <PaginationBar
           page={page}
           pageSize={OFFICE_VEHICLES_PAGE_SIZE}

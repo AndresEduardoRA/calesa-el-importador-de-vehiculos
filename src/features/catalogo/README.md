@@ -37,14 +37,16 @@ features/catalogo/
 ├── lib/
 │   ├── catalog-filters.ts             # FilterGroupDef declarativos: uno por origen (FilterShell)
 │   ├── office-images.ts               # bucket `office` + naming por hash
-│   └── office-vehicle-draft.ts        # draft del formulario ⇄ payload
+│   ├── office-vehicle-draft.ts        # draft del formulario ⇄ payload
+│   └── quote-links.ts                 # chinaQuoteHref / officeQuoteHref → /cotizaciones/nuevo
 ├── components/
 │   ├── catalogo-tabs.tsx              # conmutador China / Oficina (enlaces `?origen=`)
-│   ├── office-catalog-client.tsx      # grid + los tres diálogos
+│   ├── office-catalog-client.tsx      # grid + drawer de detalle + editor + borrado
 │   ├── office-vehicle-card.tsx        # card del grid
-│   ├── office-vehicle-detail.tsx      # ficha de solo lectura + PhotoSwipe
+│   ├── office-quick-drawer/           # drawer de detalle (Resumen · Fotos), mismo esqueleto que vehiculos
 │   ├── office-vehicle-modal.tsx       # editor CRUD con commit diferido
-│   └── china-catalog-client.tsx       # tab China sobre los componentes de cotizaciones
+│   ├── china-catalog-client.tsx       # tab China: fetcher + drawer + editor de cotizaciones
+│   └── china-quick-drawer/            # drawer de detalle (Resumen · Fotos)
 └── types.ts
 ```
 
@@ -52,8 +54,14 @@ features/catalogo/
 
 Una sola ruta, `src/app/(dashboard)/catalogo/page.tsx`, Server Component delgado
 (`dynamic = 'force-dynamic'`): `requireProfile()` + `getPerspective()` para
-derivar `canManage`, lee `?origen=`, `?q=`, `?estado=`, `?categoria=` y
+derivar `canManage`, `isQuotingReady()` (de `cotizaciones/queries/new-quote`)
+para `quoteReady`, lee `?origen=`, `?q=`, `?estado=`, `?categoria=` y
 `?page=`, y baja todo por props. No consulta Supabase directamente.
+
+El vehículo abierto en el drawer de detalle vive en la URL —`?cvid=`/`?ctab=`
+en China, `?ovid=`/`?otab=` en Oficina—, mismo patrón que `?vehiculo=`/`?vtab=`
+en `vehiculos`: recargar, volver del menú o compartir el enlace reabre el
+mismo detalle en el mismo tab.
 
 El panel de filtros de ambos orígenes es `FilterShell` (`@/components/ui/filters`,
 compartido con vehículos/leads/cotizaciones) — cada origen le pasa su propia
@@ -125,21 +133,23 @@ evitan huérfanos, todas activas aquí:
 
 ## Componentes y hooks principales
 
-| Componente            | Rol                                                                                                                                                                                                                                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CatalogoTabs`        | Conmutador China/Oficina. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos — el resto (`estado`/`categoria`) no aplica al otro origen y se descarta a propósito al cambiar de tab. |
-| `OfficeCatalogClient` | Dueño del estado del tab Oficina: grid, ficha, editor y confirmación de borrado (`useConfirm`). Recibe las filas resueltas por la página.                                                                                                                                                          |
-| `OfficeVehicleCard`   | Card del grid: portada, título, precio, pill de estado, badge "Sin publicar", y acciones de gestión en hover si `canManage`.                                                                                                                                                                       |
-| `OfficeVehicleDetail` | Ficha de solo lectura: galería con `PhotoSwipeViewer`, precios y tabla de specs + campos personalizados. Solo acepta un `OfficeVehicleCard`, así que no puede filtrar campos internos.                                                                                                             |
-| `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft.                        |
-| `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles`, `CatalogDetailBody` y `CatalogVehicleModal`.                                                                                                                                                                                             |
+| Componente            | Rol                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CatalogoTabs`        | Conmutador China/Oficina. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos — el resto (`estado`/`categoria`) no aplica al otro origen y se descarta a propósito al cambiar de tab.                                       |
+| `OfficeCatalogClient` | Dueño del estado del tab Oficina: grid, drawer de detalle, editor y confirmación de borrado (`useConfirm`). Recibe las filas resueltas por la página.                                                                                                                                                                                    |
+| `OfficeVehicleCard`   | Card del grid: portada, título, precio, pill de estado, badge "Sin publicar", y acciones de gestión en hover si `canManage`.                                                                                                                                                                                                             |
+| `OfficeQuickDrawer`   | Drawer de detalle (Resumen · Fotos), mismo esqueleto (`Drawer`, `DetailTabs`) que el de `vehiculos`. Tag de origen "Oficina" en el header, "Cotizar" en el footer. Su cuerpo solo acepta `OfficeVehicleCard`, así que no puede filtrar campos internos (`note`/`min_price_usd`).                                                         |
+| `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft. Independiente del drawer de detalle — uno ve, el otro edita. |
+| `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles` y `CatalogVehicleModal`, más un `ChinaQuickDrawer` propio para el detalle.                                                                                                                                                                                                      |
+| `ChinaQuickDrawer`    | Drawer de detalle (Resumen · Fotos) para un `CatalogVehicleCard`. Mismo esqueleto que `OfficeQuickDrawer`/el de `vehiculos`; no reutiliza `CatalogDetailBody` (esa sigue siendo del maestro-detalle del cotizador).                                                                                                                      |
 
 **Por qué el tab China no reutiliza `CatalogPickerList`**: ese componente es un
 _picker_ del cotizador — vive dentro de `QuotePickerListShell` y su API gira
 alrededor de `selectedVehicle` / `onSelect` / `onUnlink`, es decir "vincular este
 vehículo a la cotización". Fuera de una cotización esos controles no significan
 nada, así que la grilla de navegación es propia (~40 líneas). Lo que sí se
-reutiliza tal cual es el fetcher, la ficha y el editor completo.
+reutiliza tal cual es el fetcher y el editor completo; el detalle de solo
+lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`.
 
 ## Dependencias
 
@@ -147,11 +157,20 @@ reutiliza tal cual es el fetcher, la ficha y el editor completo.
   compresión y subida content-addressed (los usa también el catálogo China).
 - `@/features/auth/lib/auth` — `requireProfile`, `checkAdminOrOwner`.
 - `@/lib/layout/perspective` — `getPerspective()` para `canManage`.
-- `@/features/cotizaciones/china` — fetcher, ficha y editor del catálogo China.
+- `@/features/cotizaciones/china` — fetcher y editor del catálogo China.
+- `@/features/cotizaciones/queries/new-quote#isQuotingReady` — gate del botón
+  "Cotizar" de los dos drawers (todo-o-nada, no por origen: ver su docblock).
+- `@/features/cotizaciones/types#CatalogVehicleCard` — tipo que consume
+  `chinaQuoteHref` y el `ChinaQuickDrawer`.
+- `@/lib/return-to` (`withReturnTo`) y `@/hooks/use-return-to`
+  (`useCurrentReturnTo`) — el "Cotizar" de ambos drawers vuelve al catálogo al
+  guardar, mismo patrón que `vehiculos`.
 - UI compartida: `Modal`, `Card`, `Field`, `SegmentedControl`, `Switch`,
   `FilterShell` (`@/components/ui/filters`, mismo componente que
   vehículos/leads/cotizaciones), `PaginationBar`, `SimplePagination`,
-  `EmptyState`, `PhotoSwipeViewer`, `useReorderableList`, `useConfirm`.
+  `EmptyState`, `PhotoSwipeViewer`, `useReorderableList`, `useConfirm`,
+  `Drawer`, `DetailTabs`, `OriginTag`, `QuoteButton` (los cuatro últimos son
+  el esqueleto de los quick-drawers).
 - Migración: `supabase/migrations/20260820120000_office_vehicles.sql`.
 
 ## Puntos de extensión

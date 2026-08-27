@@ -75,3 +75,22 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
     depreciation,
   }
 }
+
+/**
+ * Chequeo liviano de "¿se puede cotizar?" — mismo criterio que la tarjeta de
+ * error de `/cotizaciones/nuevo` (`settings && formulas`), sin traer
+ * `vehicles`/`categories`/`depreciation`. Todo-o-nada y no por origen: hoy el
+ * cotizador entero se cae si falta la configuración de CUALQUIER origen, así
+ * que no hay (ni hace falta) un "¿está listo solo China?" independiente.
+ *
+ * Lo usan los botones "Cotizar" de los quick-drawers (vehículos, catálogo)
+ * para no mandar a nadie a esa tarjeta de error sin avisar antes del click.
+ */
+export async function isQuotingReady(): Promise<boolean> {
+  const supabase = await createClient()
+  const [{ data: settings }, formulas] = await Promise.all([
+    supabase.from('app_settings').select('id').eq('id', 1).maybeSingle(),
+    getPublishedFormulaVersions(),
+  ])
+  return settings != null && formulas != null
+}

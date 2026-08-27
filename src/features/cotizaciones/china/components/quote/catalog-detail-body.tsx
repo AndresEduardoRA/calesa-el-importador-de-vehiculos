@@ -10,9 +10,13 @@ import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 const CONDITION_LABEL: Record<string, string> = { new: 'Nuevo', used: 'Usado' }
 
 /**
- * Detalle de solo lectura de un ítem del catálogo (no existe un quick-drawer de
- * catálogo). Galería + campos clave. Se muestra con el mismo maestro-detalle que
- * el resto (drawer desktop / in-place mobile).
+ * Detalle de solo lectura de un ítem del catálogo, para el maestro-detalle del
+ * cotizador (drawer desktop / in-place mobile). Galería + campos clave.
+ *
+ * `features/catalogo` (la ruta `/catalogo`, fuera de una cotización) tiene su
+ * propio `ChinaQuickDrawer` — no reutiliza este componente — porque ahí el
+ * detalle necesita el esqueleto completo de un quick-drawer (tabs, footer con
+ * "Cotizar", tag de origen), no solo el cuerpo.
  */
 export function CatalogDetailBody({
   vehicle: v,

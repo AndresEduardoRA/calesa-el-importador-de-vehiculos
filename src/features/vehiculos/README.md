@@ -119,9 +119,16 @@ El drawer reagrupa todo lo demás en 5 tabs (`@/components/ui/detail-tabs`,
   `VehicleImagesModal` (reutilizado tal cual: agregar/quitar/reordenar y
   marcar principal), ahora manejado localmente en `vehicle-quick-drawer.tsx`.
 
-Footer del drawer: link "Ver página completa" a `/vehiculos/{id}` (la página
-con reservas/pagos/vinculación a lead/historial de estado que el drawer no
-duplica).
+Footer del drawer: "Cotizar" (`newQuoteHref`, primario) arriba, "Ver página
+completa" (secundario) a `/vehiculos/{id}` debajo (la página con
+reservas/pagos/vinculación a lead/historial de estado que el drawer no
+duplica). "Cotizar" se gatea con `quoteReady` (de
+`cotizaciones/queries/new-quote#isQuotingReady`, bajado desde `page.tsx`): si
+el cotizador no tiene configuración/fórmula publicada, el botón se ve
+deshabilitado con el motivo debajo en vez de desaparecer o mandar a la
+tarjeta de error de `/cotizaciones/nuevo` sin avisar. No depende de
+`currentUserRole`: un dueño simulando asesor ve el mismo botón que un asesor
+real.
 
 ### Tab Logística (ficha completa, `/vehiculos/{id}`)
 
