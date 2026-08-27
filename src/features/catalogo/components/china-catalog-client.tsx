@@ -43,14 +43,15 @@ import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 export function ChinaCatalogClient({
   categories,
   q,
+  categoryId,
   canManage,
 }: {
   categories: CatalogCategory[]
   q: string
+  categoryId: string
   canManage: boolean
 }) {
   const router = useRouter()
-  const [categoryId, setCategoryId] = useState('')
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState<CatalogVehicleCard[]>([])
   const [total, setTotal] = useState(0)
@@ -66,10 +67,13 @@ export function ChinaCatalogClient({
 
   const searching = q.trim().length > 0
 
-  // Un cambio de búsqueda (llega por la URL) vuelve a página 1.
+  // Un cambio de búsqueda o de categoría (ambos llegan por la URL) vuelve a
+  // página 1.
   const [prevQ, setPrevQ] = useState(q)
-  if (q !== prevQ) {
+  const [prevCategoryId, setPrevCategoryId] = useState(categoryId)
+  if (q !== prevQ || categoryId !== prevCategoryId) {
     setPrevQ(q)
+    setPrevCategoryId(categoryId)
     setPage(1)
   }
 
@@ -104,49 +108,8 @@ export function ChinaCatalogClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Buscar atraviesa todas las categorías, por eso las pills se apagan. */}
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            disabled={searching}
-            onClick={() => {
-              setCategoryId('')
-              setPage(1)
-            }}
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-              !categoryId
-                ? 'bg-(--color-copper) text-white'
-                : 'bg-(--color-surface-2) text-(--color-ink-faint) hover:text-(--color-ink)',
-              searching && 'opacity-40',
-            )}
-          >
-            Todas
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              disabled={searching}
-              onClick={() => {
-                setCategoryId(c.id)
-                setPage(1)
-              }}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                categoryId === c.id
-                  ? 'bg-(--color-copper) text-white'
-                  : 'bg-(--color-surface-2) text-(--color-ink-faint) hover:text-(--color-ink)',
-                searching && 'opacity-40',
-              )}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-
-        {canManage && (
+      {canManage && (
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={() => {
@@ -157,8 +120,8 @@ export function ChinaCatalogClient({
           >
             <Plus size={15} /> Nuevo vehículo
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {!loaded ? (
         <p className="py-12 text-center text-sm text-(--color-ink-faint)">

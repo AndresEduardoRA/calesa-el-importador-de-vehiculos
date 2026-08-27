@@ -34,9 +34,12 @@ export interface NavItem {
    * de hecho el gate del padre: el padre se filtra primero y se lleva a sus
    * hijos con él.
    *
-   * El padre conserva `href` —sirve de `key`, de prefijo del estado activo y de
-   * entrada en `LIVE_HREFS`— pero **no se renderiza como link**: es el
-   * `<summary>` del acordeón.
+   * El padre conserva `href` solo como `key` de React y como fuente de
+   * `icon`/`label` del `<summary>` —**no se renderiza como link** y **no**
+   * participa del cálculo de "activo": eso lo decide únicamente
+   * `isNavItemActive` sobre el `href` de cada hijo (ver `NavAccordion`). Un
+   * hijo no necesita compartir el prefijo de ruta del padre — p. ej.
+   * `/vehiculos` vive tranquilo bajo el padre `/catalogo`.
    */
   children?: NavItem[]
 }
@@ -63,6 +66,7 @@ export function isNavItemActive(
 }
 
 const CATALOGO_CHILDREN: NavItem[] = [
+  { href: '/vehiculos', label: 'USA', icon: Car },
   { href: '/catalogo?origen=china', label: 'China', icon: Ship },
   { href: '/catalogo?origen=oficina', label: 'Oficina', icon: Building2 },
 ]
@@ -80,7 +84,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     section: 'Operación',
     items: [
       { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
-      { href: '/vehiculos', label: 'Vehículos', icon: Car, roles: ['advisor'] },
       {
         href: '/catalogo',
         label: 'Catálogo',
@@ -118,12 +121,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         href: '/leads',
         label: 'Leads',
         icon: Users,
-        roles: ['admin', 'owner'],
-      },
-      {
-        href: '/vehiculos',
-        label: 'Vehículos',
-        icon: Car,
         roles: ['admin', 'owner'],
       },
       {
@@ -242,11 +239,13 @@ export function visibleNav(role: string, permissions: readonly string[] = []) {
   })).filter((s) => s.items.length > 0)
 }
 
-// Nav REDUCIDO para el Modo Live: solo Vehículos, Cotizaciones y Catálogo.
+// Nav REDUCIDO para el Modo Live: Cotizaciones y Catálogo (con Vehículos
+// disponible como hijo del acordeón Catálogo, junto a China/Oficina — ver
+// CATALOGO_CHILDREN, que liveNav() conserva tal cual).
 // Ignora a propósito los `roles`/`permission` de cada item —Live tiene su
 // propio gate (`getLiveMode()`/`allowed`, ver perspective.ts)—, así que siguen
 // disponibles en Live sin importar qué perspectiva esté activa.
-const LIVE_HREFS = ['/vehiculos', '/cotizaciones', '/catalogo']
+const LIVE_HREFS = ['/cotizaciones', '/catalogo']
 
 export function liveNav() {
   // Dedup por href: estos items están declarados dos veces en `NAV` (una en

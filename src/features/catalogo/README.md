@@ -35,6 +35,7 @@ features/catalogo/
 │   ├── office-vehicle-images.client.ts# browser — fotos + subida comprimida
 │   └── office-vehicle-edit.client.ts  # browser — ficha completa al abrir el editor
 ├── lib/
+│   ├── catalog-filters.ts             # FilterGroupDef declarativos: uno por origen (FilterShell)
 │   ├── office-images.ts               # bucket `office` + naming por hash
 │   └── office-vehicle-draft.ts        # draft del formulario ⇄ payload
 ├── components/
@@ -51,8 +52,16 @@ features/catalogo/
 
 Una sola ruta, `src/app/(dashboard)/catalogo/page.tsx`, Server Component delgado
 (`dynamic = 'force-dynamic'`): `requireProfile()` + `getPerspective()` para
-derivar `canManage`, lee `?origen=`, `?q=`, `?estado=` y `?page=`, y baja todo
-por props. No consulta Supabase directamente.
+derivar `canManage`, lee `?origen=`, `?q=`, `?estado=`, `?categoria=` y
+`?page=`, y baja todo por props. No consulta Supabase directamente.
+
+El panel de filtros de ambos orígenes es `FilterShell` (`@/components/ui/filters`,
+compartido con vehículos/leads/cotizaciones) — cada origen le pasa su propia
+config declarativa desde `lib/catalog-filters.ts`
+(`buildOfficeFilterGroups`/`buildChinaFilterGroups`), sin condicionales de
+origen dentro del componente. `storageKey` varía por origen
+(`catalogo-china`/`catalogo-oficina`) para que el filtro recordado de uno no
+se cuele en el otro (`useFilterMemory` namespacea por esa clave).
 
 - **Oficina** — `getOfficeVehicles({ q, status, page, includeInactive })` resuelve
   la página en el servidor (`count: 'exact'` + `.range()`), con la portada en el
@@ -60,10 +69,14 @@ por props. No consulta Supabase directamente.
   N+1). `includeInactive` va atado a `canManage`: admin/owner ven también las
   fichas despublicadas. `OfficeCatalogClient` recibe las filas ya resueltas y
   solo pide al browser lo que es on-demand: las fotos al abrir el detalle y la
-  ficha completa al abrir el editor.
+  ficha completa al abrir el editor. El campo `estado` de `FilterShell` es de
+  un solo valor (radio), igual capacidad que tenía antes con `FilterBar`.
 - **China** — la lista la pide el browser con `fetchCatalogVehicles`, el fetcher
   paginado que ya existe en `features/cotizaciones/china`. Reescribirlo como
-  query `server-only` solo para esta página sería duplicarlo.
+  query `server-only` solo para esta página sería duplicarlo. `categoryId`
+  llega a `ChinaCatalogClient` como prop derivada de `?categoria=` (antes era
+  estado local del componente); el filtro de categoría vive ahora en el panel
+  de `FilterShell` en vez de en pills siempre visibles arriba de la grilla.
 
 Mutar: las actions hacen `revalidatePath('/catalogo')` y el cliente
 `router.refresh()` tras el `toast`.
@@ -112,14 +125,14 @@ evitan huérfanos, todas activas aquí:
 
 ## Componentes y hooks principales
 
-| Componente            | Rol                                                                                                                                                                                                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CatalogoTabs`        | Conmutador China/Oficina. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos.                                                                                 |
-| `OfficeCatalogClient` | Dueño del estado del tab Oficina: grid, ficha, editor y confirmación de borrado (`useConfirm`). Recibe las filas resueltas por la página.                                                                                                                                   |
-| `OfficeVehicleCard`   | Card del grid: portada, título, precio, pill de estado, badge "Sin publicar", y acciones de gestión en hover si `canManage`.                                                                                                                                                |
-| `OfficeVehicleDetail` | Ficha de solo lectura: galería con `PhotoSwipeViewer`, precios y tabla de specs + campos personalizados. Solo acepta un `OfficeVehicleCard`, así que no puede filtrar campos internos.                                                                                      |
-| `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft. |
-| `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles`, `CatalogDetailBody` y `CatalogVehicleModal`.                                                                                                                                                                      |
+| Componente            | Rol                                                                                                                                                                                                                                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CatalogoTabs`        | Conmutador China/Oficina. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos — el resto (`estado`/`categoria`) no aplica al otro origen y se descarta a propósito al cambiar de tab. |
+| `OfficeCatalogClient` | Dueño del estado del tab Oficina: grid, ficha, editor y confirmación de borrado (`useConfirm`). Recibe las filas resueltas por la página.                                                                                                                                                          |
+| `OfficeVehicleCard`   | Card del grid: portada, título, precio, pill de estado, badge "Sin publicar", y acciones de gestión en hover si `canManage`.                                                                                                                                                                       |
+| `OfficeVehicleDetail` | Ficha de solo lectura: galería con `PhotoSwipeViewer`, precios y tabla de specs + campos personalizados. Solo acepta un `OfficeVehicleCard`, así que no puede filtrar campos internos.                                                                                                             |
+| `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft.                        |
+| `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles`, `CatalogDetailBody` y `CatalogVehicleModal`.                                                                                                                                                                                             |
 
 **Por qué el tab China no reutiliza `CatalogPickerList`**: ese componente es un
 _picker_ del cotizador — vive dentro de `QuotePickerListShell` y su API gira
@@ -136,8 +149,9 @@ reutiliza tal cual es el fetcher, la ficha y el editor completo.
 - `@/lib/layout/perspective` — `getPerspective()` para `canManage`.
 - `@/features/cotizaciones/china` — fetcher, ficha y editor del catálogo China.
 - UI compartida: `Modal`, `Card`, `Field`, `SegmentedControl`, `Switch`,
-  `FilterBar`, `PaginationBar`, `SimplePagination`, `EmptyState`,
-  `PhotoSwipeViewer`, `useReorderableList`, `useConfirm`.
+  `FilterShell` (`@/components/ui/filters`, mismo componente que
+  vehículos/leads/cotizaciones), `PaginationBar`, `SimplePagination`,
+  `EmptyState`, `PhotoSwipeViewer`, `useReorderableList`, `useConfirm`.
 - Migración: `supabase/migrations/20260820120000_office_vehicles.sql`.
 
 ## Puntos de extensión

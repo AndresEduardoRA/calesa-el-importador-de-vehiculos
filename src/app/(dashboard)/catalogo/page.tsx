@@ -1,12 +1,17 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader } from '@/components/ui/ui'
-import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import { CatalogoTabs } from '@/features/catalogo/components/catalogo-tabs'
 import { ChinaCatalogClient } from '@/features/catalogo/components/china-catalog-client'
 import { OfficeCatalogClient } from '@/features/catalogo/components/office-catalog-client'
 import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
+import {
+  buildChinaFilterGroups,
+  buildOfficeFilterGroups,
+  CATALOG_FILTER_PARAMS,
+} from '@/features/catalogo/lib/catalog-filters'
 import {
   getOfficeVehicles,
   OFFICE_VEHICLES_PAGE_SIZE,
@@ -18,17 +23,6 @@ import {
 } from '@/features/catalogo/types'
 
 export const dynamic = 'force-dynamic'
-
-const STATUS_FILTER = {
-  param: 'estado',
-  label: 'Estado',
-  options: [
-    { value: 'available', label: 'Disponible' },
-    { value: 'reserved', label: 'Reservado' },
-    { value: 'sold', label: 'Vendido' },
-    { value: 'withdrawn', label: 'Retirado' },
-  ],
-}
 
 /**
  * Catálogo, con los dos orígenes que el nav ya ofrecía y que hasta ahora
@@ -70,15 +64,22 @@ export default async function CatalogoPage({
 
   if (origen === 'china') {
     const categories = await getCatalogCategories()
+    const categoryId = sp[CATALOG_FILTER_PARAMS.category] ?? ''
     return (
       <div className="section space-y-6">
         {header}
-        <FilterBar placeholder="Buscar por descripción o modelo…" />
-        <ChinaCatalogClient
-          categories={categories}
-          q={q}
-          canManage={canManage}
-        />
+        <FilterShell
+          storageKey="catalogo-china"
+          searchPlaceholder="Buscar por descripción o modelo…"
+          groups={buildChinaFilterGroups(categories)}
+        >
+          <ChinaCatalogClient
+            categories={categories}
+            q={q}
+            categoryId={categoryId}
+            canManage={canManage}
+          />
+        </FilterShell>
       </div>
     )
   }
@@ -99,18 +100,20 @@ export default async function CatalogoPage({
   return (
     <div className="section space-y-6">
       {header}
-      <FilterBar
-        placeholder="Buscar por marca, modelo o título…"
-        extraFilters={[STATUS_FILTER]}
-      />
-      <OfficeCatalogClient rows={rows} canManage={canManage} />
-      <PaginationBar
-        page={page}
-        pageSize={OFFICE_VEHICLES_PAGE_SIZE}
-        total={total}
-        searchParams={sp}
-        basePath="/catalogo"
-      />
+      <FilterShell
+        storageKey="catalogo-oficina"
+        searchPlaceholder="Buscar por marca, modelo o título…"
+        groups={buildOfficeFilterGroups()}
+      >
+        <OfficeCatalogClient rows={rows} canManage={canManage} />
+        <PaginationBar
+          page={page}
+          pageSize={OFFICE_VEHICLES_PAGE_SIZE}
+          total={total}
+          searchParams={sp}
+          basePath="/catalogo"
+        />
+      </FilterShell>
     </div>
   )
 }
