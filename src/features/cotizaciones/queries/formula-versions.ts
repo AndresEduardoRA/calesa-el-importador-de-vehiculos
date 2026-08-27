@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import {
+  AUTO_NOTE_SUFFIX,
   readFormulaParams,
   type FormulaParamsBySource,
 } from '@/features/configuracion/lib/quote-formula'
@@ -160,6 +161,138 @@ export async function getFormulaVersionById(
  * el ⚙ del `XCell`, así que aceptar una versión vieja pero real no habilita
  * nada que no se pueda hacer por la puerta de adelante.
  */
+// ── Historial completo, para /cotizaciones/formulas ─────────────────────────
+
+export interface FormulaVersionActor {
+  id: string
+  fullName: string
+}
+
+/**
+ * Una fila del historial de un origen: borrador, publicada o archivada. A
+ * diferencia de `FormulaVersion`, acá `params` NO se estrecha con
+ * `readFormulaParams` — una fila legacy/incompleta tiene que poder mostrarse
+ * igual en el historial, no desaparecer en silencio como sí es correcto para
+ * lo que alimenta el cálculo del wizard.
+ */
+export interface FormulaVersionHistoryRow {
+  id: string
+  source: ImportSource
+  version: number | null
+  status: 'draft' | 'published' | 'archived'
+  params: Record<string, number>
+  label: string | null
+  note: string | null
+  sourceVersionId: string | null
+  /** Número de la versión de la que salió ésta (borrador o revert), resuelta
+   * en memoria contra el resto de filas ya traídas — no hace falta una query
+   * aparte porque el historial siempre se trae completo por origen. */
+  sourceVersion: number | null
+  createdBy: FormulaVersionActor | null
+  createdAt: string
+  publishedBy: FormulaVersionActor | null
+  publishedAt: string | null
+  supersededAt: string | null
+  /** `note` termina en el sufijo de `autoNote()`: la publicó el ⚙ del
+   * cotizador, no un admin escribiendo en /cotizaciones/formulas. */
+  isAutoNote: boolean
+}
+
+interface HistoryRaw {
+  id: string
+  import_source: string
+  version: number | null
+  status: string
+  params: unknown
+  label: string | null
+  note: string | null
+  source_version_id: string | null
+  created_by: string | null
+  created_at: string
+  published_by: string | null
+  published_at: string | null
+  superseded_at: string | null
+}
+
+/**
+ * Todas las versiones de un origen —borrador, publicada, archivadas—, para el
+ * historial de `/cotizaciones/formulas`. Nada se borra nunca, así que esto
+ * crece con el tiempo pero despacio: una fila por publicación o revert.
+ *
+ * `created_by`/`published_by` NO tienen foreign key a `profiles` (a
+ * propósito: ver el comentario de la migración
+ * `20260827000000_quote_formula_versions.sql`, mismo motivo que el catálogo
+ * RBAC — sobrevivir el `TRUNCATE ... profiles CASCADE` del seed local). Por
+ * eso acá no se puede pedir el embed de PostgREST que sí usa
+ * `actividad/page.tsx` (`actor:profiles!actor_id(...)`, que depende de esa
+ * FK): se resuelve con una segunda query aparte sobre los ids únicos.
+ */
+export async function getFormulaVersionHistory(
+  source: ImportSource,
+): Promise<FormulaVersionHistoryRow[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('quote_formula_versions')
+    .select(
+      'id, import_source, version, status, params, label, note, source_version_id, created_by, created_at, published_by, published_at, superseded_at',
+    )
+    .eq('import_source', source)
+    .order('version', { ascending: false, nullsFirst: true })
+    .order('created_at', { ascending: false })
+    .returns<HistoryRaw[]>()
+
+  if (error) {
+    console.error('getFormulaVersionHistory:', error.message)
+    return []
+  }
+  const rows = data ?? []
+
+  const versionById = new Map(rows.map((r) => [r.id, r.version]))
+
+  const actorIds = new Set<string>()
+  for (const r of rows) {
+    if (r.created_by) {
+      actorIds.add(r.created_by)
+    }
+    if (r.published_by) {
+      actorIds.add(r.published_by)
+    }
+  }
+  const actorById = new Map<string, string>()
+  if (actorIds.size > 0) {
+    const { data: profiles } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .in('id', [...actorIds])
+      .returns<{ id: string; full_name: string }[]>()
+    for (const p of profiles ?? []) {
+      actorById.set(p.id, p.full_name)
+    }
+  }
+  const actor = (id: string | null): FormulaVersionActor | null =>
+    id ? { id, fullName: actorById.get(id) ?? 'Usuario eliminado' } : null
+
+  return rows.map((r) => ({
+    id: r.id,
+    source: r.import_source as ImportSource,
+    version: r.version,
+    status: r.status as FormulaVersionHistoryRow['status'],
+    params: (r.params ?? {}) as Record<string, number>,
+    label: r.label,
+    note: r.note,
+    sourceVersionId: r.source_version_id,
+    sourceVersion: r.source_version_id
+      ? (versionById.get(r.source_version_id) ?? null)
+      : null,
+    createdBy: actor(r.created_by),
+    createdAt: r.created_at,
+    publishedBy: actor(r.published_by),
+    publishedAt: r.published_at,
+    supersededAt: r.superseded_at,
+    isAutoNote: r.note?.endsWith(AUTO_NOTE_SUFFIX) ?? false,
+  }))
+}
+
 export async function checkFormulaVersion(
   id: string | null | undefined,
   source: ImportSource,

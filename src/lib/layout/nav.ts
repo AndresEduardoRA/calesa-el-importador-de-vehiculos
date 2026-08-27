@@ -13,6 +13,7 @@ import {
   Library,
   Ship,
   Building2,
+  FunctionSquare,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -136,6 +137,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         href: '/cotizaciones',
         label: 'Cotizaciones',
         icon: Calculator,
+        roles: ['admin', 'owner'],
+      },
+      {
+        href: '/cotizaciones/formulas',
+        label: 'Fórmulas',
+        icon: FunctionSquare,
         roles: ['admin', 'owner'],
       },
       {

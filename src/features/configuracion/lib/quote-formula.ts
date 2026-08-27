@@ -106,6 +106,29 @@ export const FORMULA_KEYS_BY_SOURCE: Record<
 }
 
 /**
+ * ¿La clave es una de las 12 que hoy comparten nombre entre USA y China
+ * (§1.4)? Cada origen ya lleva su propio valor independiente desde
+ * `quote_formula_versions` — esto es sólo para que el editor de
+ * `/cotizaciones/formulas` avise inline que tocar acá no mueve el otro
+ * origen.
+ */
+export function isSharedFormulaKey(key: string): boolean {
+  return (SHARED_FORMULA_KEYS as readonly string[]).includes(key)
+}
+
+/**
+ * Sufijo estable de la nota autogenerada por `autoNote()` en
+ * `settings-actions.ts` («flete: 900 → 950, desde el cotizador»). Extraído
+ * acá —y no repetido como literal en los dos lados— para que
+ * `/cotizaciones/formulas` pueda distinguir en el historial las versiones que
+ * publicó el ⚙ del cotizador de las que publicó un admin desde esta pantalla,
+ * sin arriesgar que los dos literales diverjan. Un módulo `'use server'` sólo
+ * puede exportar funciones async, así que la constante vive acá y no junto a
+ * `autoNote`.
+ */
+export const AUTO_NOTE_SUFFIX = ', desde el cotizador'
+
+/**
  * Valida `params` de una versión de fórmula contra el vocabulario de su
  * origen, reusando `validateQuoteSetting` para el tipo de cada valor.
  * Devuelve el mensaje de error, o `null` si es válido.
@@ -220,3 +243,179 @@ export function readFormulaParams<S extends ImportSource>(
   }
   return out as FormulaParamsBySource[S]
 }
+
+// ── Metadata para el editor de /cotizaciones/formulas ───────────────────────
+
+export interface FormulaFieldMeta {
+  label: string
+  format: 'usd' | 'pct' | 'raw'
+}
+
+/**
+ * Label y formato de cada clave, tomados TAL CUAL de los `defaultSetting`/
+ * `format` que ya usan los wizards (`usa/components/quote/index.tsx`,
+ * `usa/components/quote/advanced-config-section.tsx`,
+ * `china/components/quote/index.tsx`,
+ * `china/components/quote/advanced-china-config.tsx`) — mismo nombre visible
+ * en los dos lugares a propósito, para no tener dos vocabularios del mismo
+ * parámetro. Por eso son dos mapas y no uno: `quote_transfer_percent` es
+ * «Transferencia a USA» en USA y «Transferencia» en China, aunque sea la
+ * misma clave.
+ */
+export const USA_FIELD_META: Record<
+  (typeof USA_FORMULA_KEYS)[number],
+  FormulaFieldMeta
+> = {
+  quote_commission: { label: 'Comisión', format: 'usd' },
+  quote_documentation: { label: 'Documentación de ingreso', format: 'usd' },
+  quote_fees_percent: { label: 'Fees / Tarifa USA', format: 'pct' },
+  quote_hybrid_export_cost: {
+    label: 'Costo export. híbrido / eléctrico',
+    format: 'usd',
+  },
+  quote_special_usa_account: { label: 'Cuenta especial USA', format: 'usd' },
+  quote_ga_percent: { label: 'GA', format: 'pct' },
+  quote_iva_percent: { label: 'IVA', format: 'pct' },
+  quote_ice_percent: { label: 'ICE', format: 'pct' },
+  quote_participation_guarantee_percent: {
+    label: 'Garantía de participación',
+    format: 'pct',
+  },
+  quote_gasoline_dp_factor: { label: 'Factor DP gasolina', format: 'raw' },
+  quote_transfer_percent: { label: 'Transferencia a USA', format: 'pct' },
+  quote_sure_percent: { label: 'Seguro', format: 'pct' },
+  quote_flete: { label: 'Flete marítimo', format: 'usd' },
+  quote_gto_pto: { label: 'Gastos PTO', format: 'usd' },
+  quote_gto_garage: { label: 'Gastos garaje', format: 'usd' },
+  quote_utility: { label: 'Utilidad', format: 'usd' },
+  quote_policy_garage_invoice: { label: 'Factura garaje', format: 'usd' },
+  quote_policy_agencia: { label: 'Agencia', format: 'usd' },
+  quote_policy_gas_and_sao: { label: 'Gas y SAO', format: 'usd' },
+  quote_policy_sales_invoice: { label: 'Factura ventas', format: 'usd' },
+  quote_policy_storage: { label: 'Almacenaje', format: 'usd' },
+}
+
+export const CHINA_FIELD_META: Record<
+  (typeof CHINA_FORMULA_KEYS)[number],
+  FormulaFieldMeta
+> = {
+  quote_china_export_docs: {
+    label: 'Documentos de exportación',
+    format: 'usd',
+  },
+  quote_china_crane: { label: 'Grúa', format: 'usd' },
+  quote_china_logistics_commission: { label: 'Comisión', format: 'usd' },
+  quote_china_entry_docs: { label: 'Documentos de ingreso', format: 'usd' },
+  quote_china_ga_percent: { label: 'GA China', format: 'pct' },
+  quote_china_iva_percent: { label: 'IVA China', format: 'pct' },
+  quote_china_ice_percent: { label: 'ICE China', format: 'pct' },
+  quote_gasoline_dp_factor: { label: 'Factor DP gasolina', format: 'raw' },
+  quote_transfer_percent: { label: 'Transferencia', format: 'pct' },
+  quote_sure_percent: { label: 'Seguro', format: 'pct' },
+  quote_flete: { label: 'Flete marítimo', format: 'usd' },
+  quote_gto_pto: { label: 'Gastos PTO', format: 'usd' },
+  quote_gto_garage: { label: 'Gastos garaje', format: 'usd' },
+  quote_utility: { label: 'Utilidad', format: 'usd' },
+  quote_policy_garage_invoice: { label: 'Factura garaje', format: 'usd' },
+  quote_policy_agencia: { label: 'Agencia', format: 'usd' },
+  quote_policy_gas_and_sao: { label: 'Gas y SAO', format: 'usd' },
+  quote_policy_sales_invoice: { label: 'Factura ventas', format: 'usd' },
+  quote_policy_storage: { label: 'Almacenaje', format: 'usd' },
+}
+
+/**
+ * Agrupación del editor por sección (docs/formulas-versionadas.md §9). Sólo
+ * afecta el orden/encabezados visuales; la validación real sigue siendo
+ * `FORMULA_KEYS_BY_SOURCE`.
+ */
+export const USA_FIELD_GROUPS: {
+  title: string
+  keys: readonly (typeof USA_FORMULA_KEYS)[number][]
+}[] = [
+  {
+    title: 'Fórmula base',
+    keys: [
+      'quote_commission',
+      'quote_documentation',
+      'quote_fees_percent',
+      'quote_transfer_percent',
+      'quote_hybrid_export_cost',
+      'quote_special_usa_account',
+    ],
+  },
+  {
+    title: 'Impuestos',
+    keys: [
+      'quote_ga_percent',
+      'quote_iva_percent',
+      'quote_ice_percent',
+      'quote_participation_guarantee_percent',
+    ],
+  },
+  {
+    title: 'CIF',
+    keys: [
+      'quote_gasoline_dp_factor',
+      'quote_sure_percent',
+      'quote_flete',
+      'quote_gto_pto',
+      'quote_gto_garage',
+      'quote_utility',
+    ],
+  },
+  {
+    title: 'Póliza',
+    keys: [
+      'quote_policy_garage_invoice',
+      'quote_policy_agencia',
+      'quote_policy_gas_and_sao',
+      'quote_policy_sales_invoice',
+      'quote_policy_storage',
+    ],
+  },
+]
+
+export const CHINA_FIELD_GROUPS: {
+  title: string
+  keys: readonly (typeof CHINA_FORMULA_KEYS)[number][]
+}[] = [
+  {
+    title: 'Componentes China',
+    keys: [
+      'quote_china_export_docs',
+      'quote_china_crane',
+      'quote_china_logistics_commission',
+      'quote_china_entry_docs',
+      'quote_transfer_percent',
+    ],
+  },
+  {
+    title: 'Impuestos China',
+    keys: [
+      'quote_china_ga_percent',
+      'quote_china_iva_percent',
+      'quote_china_ice_percent',
+    ],
+  },
+  {
+    title: 'CIF',
+    keys: [
+      'quote_gasoline_dp_factor',
+      'quote_sure_percent',
+      'quote_flete',
+      'quote_gto_pto',
+      'quote_gto_garage',
+      'quote_utility',
+    ],
+  },
+  {
+    title: 'Póliza',
+    keys: [
+      'quote_policy_garage_invoice',
+      'quote_policy_agencia',
+      'quote_policy_gas_and_sao',
+      'quote_policy_sales_invoice',
+      'quote_policy_storage',
+    ],
+  },
+]

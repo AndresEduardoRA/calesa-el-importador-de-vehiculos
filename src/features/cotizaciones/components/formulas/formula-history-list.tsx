@@ -1,0 +1,166 @@
+'use client'
+
+import { ArrowRight, History, RotateCcw } from 'lucide-react'
+import { Card, EmptyState } from '@/components/ui/ui'
+import { fmtDateTime } from '@/lib/dates'
+import {
+  diffFormulaParams,
+  type ParamDiffRow,
+} from '@/features/cotizaciones/lib/formula-diff'
+import type { FormulaVersionHistoryRow } from '@/features/cotizaciones/queries/formula-versions'
+
+const STATUS_LABEL: Record<FormulaVersionHistoryRow['status'], string> = {
+  draft: 'Borrador',
+  published: 'Publicada',
+  archived: 'Archivada',
+}
+
+const STATUS_BADGE: Record<FormulaVersionHistoryRow['status'], string> = {
+  draft: 'badge badge-copper',
+  published: 'badge badge-pine',
+  archived: 'badge',
+}
+
+function fmtParamValue(v: number | undefined) {
+  return v == null ? '—' : String(Math.round(v * 100000) / 100000)
+}
+
+function ChangedParams({ rows }: { rows: ParamDiffRow[] }) {
+  const changed = rows.filter((r) => r.changed)
+  if (changed.length === 0) {
+    return (
+      <p className="text-xs text-(--color-ink-faint)">
+        Sin cambios en los params.
+      </p>
+    )
+  }
+  return (
+    <ul className="space-y-1">
+      {changed.map((r) => (
+        <li key={r.key} className="flex items-center gap-2 text-xs">
+          <span className="text-(--color-ink-faint)">{r.key}</span>
+          <span className="font-mono tabular-nums text-(--color-ink-faint) line-through">
+            {fmtParamValue(r.before)}
+          </span>
+          <ArrowRight size={11} className="text-(--color-ink-faint)" />
+          <span className="font-mono font-medium tabular-nums">
+            {fmtParamValue(r.after)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Historial completo de un origen: borrador, publicada, archivadas. Nada se
+ * borra nunca. El «qué cambió» de cada fila se calcula contra su predecesora
+ * CRONOLÓGICA (versión N-1 en este mismo origen) — no contra
+ * `sourceVersionId`, que sólo sirve para la etiqueta «copia de la vM» de un
+ * revert: revertir archiva la que estaba publicada en ese momento, que casi
+ * siempre es una versión distinta de la que se está copiando.
+ */
+export function FormulaHistoryList({
+  rows,
+  onRevert,
+}: {
+  rows: FormulaVersionHistoryRow[]
+  onRevert: (row: FormulaVersionHistoryRow) => void
+}) {
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        icon={<History size={28} />}
+        title="Sin historial"
+        description="Todavía no hay versiones para este origen."
+      />
+    )
+  }
+
+  const byVersion = new Map(
+    rows.filter((r) => r.version != null).map((r) => [r.version, r]),
+  )
+  const publishedRow = rows.find((r) => r.status === 'published')
+
+  return (
+    <ol className="space-y-3">
+      {rows.map((row) => {
+        const previous =
+          row.version != null
+            ? (byVersion.get(row.version - 1) ?? null)
+            : (publishedRow ?? null)
+        const diff = diffFormulaParams(previous?.params, row.params)
+        const canRevert = row.id !== publishedRow?.id && row.status !== 'draft'
+        // `sourceVersionId` se setea SIEMPRE al abrir un borrador (apunta a
+        // la publicada vigente en ese momento) y no sólo al revertir — así
+        // que un publish normal casi siempre tiene sourceVersion === version
+        // - 1, que es trivial y no vale la pena decir. Sólo cuando difiere
+        // (revirtió a algo que NO es la versión inmediatamente anterior) es
+        // señal real de un revert; ver docs/formulas-versionadas.md §6.
+        const isRevertCopy =
+          row.status !== 'draft' &&
+          row.version != null &&
+          row.sourceVersion != null &&
+          row.sourceVersion !== row.version - 1
+
+        return (
+          <li key={row.id}>
+            <Card className="space-y-2 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">
+                  {row.version != null ? `v${row.version}` : 'Borrador'}
+                </span>
+                <span className={STATUS_BADGE[row.status]}>
+                  {STATUS_LABEL[row.status]}
+                </span>
+                {isRevertCopy && (
+                  <span className="text-xs text-(--color-ink-faint)">
+                    (copia de la v{row.sourceVersion})
+                  </span>
+                )}
+                {row.isAutoNote && (
+                  <span
+                    className="badge"
+                    title="Publicada automáticamente por el ⚙ del cotizador, no desde esta pantalla"
+                  >
+                    ⚙ automático
+                  </span>
+                )}
+                <span className="ml-auto text-xs text-(--color-ink-faint)">
+                  {row.status === 'draft'
+                    ? `Creado ${fmtDateTime(row.createdAt)} por ${row.createdBy?.fullName ?? 'Alguien'}`
+                    : `${fmtDateTime(row.publishedAt)} por ${row.publishedBy?.fullName ?? 'Alguien'}`}
+                </span>
+              </div>
+
+              {row.note && (
+                <p className="text-sm text-(--color-ink-soft)">{row.note}</p>
+              )}
+
+              <details>
+                <summary className="cursor-pointer select-none text-xs font-medium text-(--color-copper)">
+                  Ver cambios
+                </summary>
+                <div className="mt-2">
+                  <ChangedParams rows={diff} />
+                </div>
+              </details>
+
+              {canRevert && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onRevert(row)}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    <RotateCcw size={13} /> Revertir a esta versión
+                  </button>
+                </div>
+              )}
+            </Card>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

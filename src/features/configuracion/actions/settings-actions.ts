@@ -8,6 +8,7 @@ import {
   type QuoteSettingValue,
 } from '@/features/configuracion/lib/quote-settings'
 import {
+  AUTO_NOTE_SUFFIX,
   FORMULA_KEYS_BY_SOURCE,
   isVersionedQuoteSetting,
 } from '@/features/configuracion/lib/quote-formula'
@@ -16,7 +17,7 @@ import type { ImportSource } from '@/types/database'
 /** «flete: 900 → 950, desde el cotizador» — el `note` que exige publicar. */
 function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
   const short = key.replace(/^quote_/, '')
-  return `${short}: ${String(before ?? '—')} → ${String(after)}, desde el cotizador`
+  return `${short}: ${String(before ?? '—')} → ${String(after)}${AUTO_NOTE_SUFFIX}`
 }
 
 /**
