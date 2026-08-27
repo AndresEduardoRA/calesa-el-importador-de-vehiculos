@@ -5640,6 +5640,7 @@ export type Database = {
         Args: { p_constants: Json }
         Returns: undefined
       }
+      update_visited_ttl: { Args: { p_hours: number }; Returns: undefined }
       validate_quote_formula_params: {
         Args: { p_params: Json; p_source: string }
         Returns: string
@@ -5723,6 +5724,7 @@ export type Database = {
         | 'role_permissions_changed'
         | 'user_role_granted'
         | 'user_role_revoked'
+        | 'visited_ttl_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -5955,6 +5957,7 @@ export const Constants = {
         'role_permissions_changed',
         'user_role_granted',
         'user_role_revoked',
+        'visited_ttl_updated',
       ],
       notification_type: [
         'auction_ended',

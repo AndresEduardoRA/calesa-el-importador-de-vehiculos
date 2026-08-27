@@ -241,11 +241,16 @@ export function hydrateVisited(
     return
   }
 
-  ttlMs = ttlHours * 60 * 60 * 1000
+  const nextTtlMs = ttlHours * 60 * 60 * 1000
+  // Si un admin acortó la ventana, hay que repodar aunque ninguna entrada
+  // haya cambiado: el merge de abajo sólo agrega/actualiza, nunca resta, así
+  // que sin este chequeo las marcas vencidas por la ventana nueva se
+  // quedarían en el caché hasta el próximo `markVisited`.
+  let changed = nextTtlMs !== ttlMs
+  ttlMs = nextTtlMs
 
   const current = load()
   const merged = new Map(current)
-  let changed = false
   for (const [key, at] of Object.entries(entries)) {
     const existing = merged.get(key)
     if (existing === undefined || at > existing) {

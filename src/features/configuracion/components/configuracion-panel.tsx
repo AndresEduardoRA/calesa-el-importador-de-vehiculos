@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Card } from '@/components/ui/ui'
 import { RegistrationToggle } from '@/features/configuracion/components/subs/settings/registration-toggle'
+import { VisitedTtlForm } from '@/features/configuracion/components/subs/settings/visited-ttl-form'
 import { CompanyInfoForm } from '@/features/configuracion/components/subs/settings/company-info-form'
 import { StatesManager } from '@/features/configuracion/components/subs/settings/states-manager'
 import { HelpLinksManager } from '@/features/configuracion/components/subs/settings/help-links-manager'
@@ -20,6 +21,7 @@ import type { UserRole } from '@/types/database'
 
 export async function ConfiguracionPanel({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
+  const isAdminOrOwner = role === 'admin' || role === 'owner'
 
   const [{ settings, vStates, vTrans, helpLinks }, can] = await Promise.all([
     getConfiguracionPanelData(),
@@ -76,6 +78,17 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
         <section className="space-y-4">
           <h2 className="kicker">Acceso</h2>
           <RegistrationToggle open={settings.registration_open} />
+        </section>
+      )}
+
+      {/* Admin también, no sólo owner: el RPC `update_visited_ttl` deja
+          pasar a ambos roles — a diferencia de `RegistrationToggle`/
+          `CompanyInfoForm`, que escriben directo a `app_settings` y quedan
+          atados a su RLS de sólo `owner`. */}
+      {isAdminOrOwner && settings && (
+        <section className="space-y-4">
+          <h2 className="kicker">Historial de &quot;visto&quot;</h2>
+          <VisitedTtlForm hours={settings.visited_ttl_hours} />
         </section>
       )}
 

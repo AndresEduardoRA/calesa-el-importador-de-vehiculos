@@ -192,6 +192,35 @@ export async function updateRegistrationOpen(open: boolean) {
 }
 
 /**
+ * Ventana de vigencia del sistema de "visto" (`app_settings.visited_ttl_hours`).
+ * No es configuración de cotización, así que no pasa por
+ * `update_quote_constants`: usa su propio RPC `update_visited_ttl`, que
+ * además de `owner` deja pasar a `admin` — a diferencia de
+ * `updateRegistrationOpen`/`updateCompanyInfo`, que escriben directo a
+ * `app_settings` y por eso quedan atados a la RLS de sólo `owner`.
+ *
+ * `revalidatePath('/', 'layout')` porque el TTL no lo lee sólo esta pantalla:
+ * lo lee `getVisitedInit()` desde los layouts `(dashboard)` y `(logistica)`
+ * para hidratar el caché local de "visto" en cada sesión.
+ */
+export async function updateVisitedTtl(hours: number) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('update_visited_ttl', {
+    p_hours: hours,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}
+
+/**
  * Datos del EMISOR que se imprimen en los comprobantes de venta: razón social,
  * NIT, dirección y teléfono.
  *

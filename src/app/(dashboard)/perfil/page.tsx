@@ -8,6 +8,7 @@ import {
 import { updateProfile, updateSocial } from '@/features/perfil/actions/actions'
 import { getMyTags } from '@/features/perfil/queries/tags'
 import { MyTagsManager } from '@/features/perfil/components/my-tags-manager'
+import { ClearVisitedSection } from '@/features/perfil/components/clear-visited-section'
 import {
   Tag,
   Mail,
@@ -19,6 +20,7 @@ import {
   Key,
   CheckCircle2,
   ExternalLink,
+  History,
 } from 'lucide-react'
 import {
   FaFacebook,
@@ -294,6 +296,16 @@ export default async function PerfilPage() {
             tus leads.
           </p>
           <MyTagsManager initialTags={myTags} />
+        </Card>
+      </section>
+
+      {/* ── Historial de vistos ── */}
+      <section className="space-y-4">
+        <h2 className="flex items-center gap-2 kicker">
+          <History size={14} /> Historial de vistos
+        </h2>
+        <Card className="p-6">
+          <ClearVisitedSection />
         </Card>
       </section>
     </div>

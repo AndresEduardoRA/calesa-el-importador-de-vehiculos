@@ -90,6 +90,17 @@ export function VisitedBadge({
  * timestamp lleve el chip invisible. `invisible` (a diferencia de
  * `opacity-0`) también saca el nodo del árbol de accesibilidad solo, sin
  * necesitar `aria-hidden` a mano.
+ *
+ * El ancho reservado es el de "Último visto" (el más ancho de los dos, por
+ * el ícono `Bookmark` y el texto más largo), no el del chip que le toca
+ * mostrar en este render: dos `<span>` apilados en la misma celda de grid
+ * (`inline-grid` + `col-start-1 row-start-1` en ambos). Uno queda siempre
+ * `invisible` con el contenido más ancho fijo — sólo fija el ancho de la
+ * columna, nunca se ve — y el otro es el chip real, que alterna `invisible`
+ * como antes. Sin esto, cuando el puntero de "último visto" salta de una
+ * card a otra (`useLastVisitedAt`), la card que lo gana pasa de "Visto" a
+ * "Último visto" y ensancha su slot — eso puede reenganchar el wrap de toda
+ * la fila en pantallas angostas con título largo.
  */
 export function VisitedBadgeSlot({
   at,
@@ -99,8 +110,15 @@ export function VisitedBadgeSlot({
   last?: boolean | undefined
 }) {
   return (
-    <span className={at == null ? 'invisible' : undefined}>
-      <VisitedBadge at={at ?? 0} last={last} />
+    <span className="relative inline-grid">
+      <span className="invisible col-start-1 row-start-1" aria-hidden>
+        <VisitedBadge at={0} last />
+      </span>
+      <span
+        className={`col-start-1 row-start-1 ${at == null ? 'invisible' : ''}`}
+      >
+        <VisitedBadge at={at ?? 0} last={last} />
+      </span>
     </span>
   )
 }
