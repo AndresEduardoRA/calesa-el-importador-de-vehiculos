@@ -4,7 +4,7 @@ import { BadgeCheck, Car, Heart, Layers, User2 } from 'lucide-react'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -35,6 +35,7 @@ export function QuoteCard({
   siblingCount,
   soldElsewhere,
   visitedAt,
+  isLastVisited,
   onOpen,
 }: {
   quote: QuoteDetail
@@ -57,6 +58,8 @@ export function QuoteCard({
   soldElsewhere?: SoldVehicleInfo | null | undefined
   /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
   visitedAt: number | null
+  /** Si esta es la card del "último visto" de `quote`. Lo baja el listado. */
+  isLastVisited?: boolean
   onOpen: () => void
 }) {
   const isFinal = quote.kind === 'final'
@@ -104,11 +107,15 @@ export function QuoteCard({
           <div className="flex min-w-0 flex-wrap items-start gap-2">
             <div className="min-w-0 flex-1">
               {titleText ? (
-                <span
-                  className={`block leading-snug font-semibold ${visited ? 'line-clamp-2 inline-flex items-baseline gap-1.5' : 'line-clamp-2'} ${visitedTitleClass(visited)}`}
-                >
-                  {visited && <VisitedDot />}
-                  {titleText}
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className={visited ? undefined : 'invisible'}>
+                    <VisitedDot />
+                  </span>
+                  <span
+                    className={`line-clamp-2 leading-snug font-semibold ${visitedTitleClass(visited)}`}
+                  >
+                    {titleText}
+                  </span>
                 </span>
               ) : (
                 <span className="block text-sm text-(--color-ink-faint) italic">
@@ -118,7 +125,7 @@ export function QuoteCard({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {visitedAt != null && <VisitedBadge at={visitedAt} />}
+              <VisitedBadgeSlot at={visitedAt} last={isLastVisited} />
               {/* Preventa vs. venta cerrada: es la distinción que más pesa al
                   mirar el listado, y hasta ahora sólo se veía abriendo el
                   detalle. Este bloque escribía las variables del tema a mano

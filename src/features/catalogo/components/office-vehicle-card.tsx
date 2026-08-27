@@ -32,6 +32,7 @@ export function OfficeVehicleCard({
   vehicle: v,
   canManage,
   visitedAt,
+  isLastVisited,
   onOpen,
   onEdit,
   onDelete,
@@ -40,6 +41,8 @@ export function OfficeVehicleCard({
   canManage: boolean
   /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
   visitedAt: number | null
+  /** Si esta es la card del "último visto" de `catalog-office`. Lo baja el listado. */
+  isLastVisited?: boolean
   onOpen: () => void
   onEdit: () => void
   onDelete: () => void
@@ -89,6 +92,11 @@ export function OfficeVehicleCard({
               Sin publicar
             </span>
           )}
+          {visitedAt != null && (
+            <span className="absolute bottom-2 left-2">
+              <VisitedBadge at={visitedAt} last={isLastVisited} />
+            </span>
+          )}
         </div>
 
         <div className="space-y-1 p-3">
@@ -101,7 +109,6 @@ export function OfficeVehicleCard({
             {visited && <VisitedDot />}
             <span className="truncate">{v.title}</span>
           </p>
-          {visitedAt != null && <VisitedBadge at={visitedAt} />}
           <p className="truncate text-xs text-(--color-ink-faint)">
             {[v.brand, v.model, v.year].filter(Boolean).join(' · ')}
           </p>

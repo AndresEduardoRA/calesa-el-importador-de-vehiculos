@@ -11,12 +11,12 @@ import {
 } from 'lucide-react'
 import { Card, StatePill } from '@/components/ui/ui'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
-import { useVisitedAt } from '@/lib/visited-store'
+import { useLastVisitedAt, useVisitedAt } from '@/lib/visited-store'
 import {
   boardHref,
   customsHref,
@@ -71,6 +71,7 @@ export function AdminVehicleCard({
   // `MarkVisited` al llegar a la ficha del vehículo. Mismo `kind` que el
   // inventario y que logística.
   const visitedAt = useVisitedAt('vehicle', row.vehicleId)
+  const lastVisitedAt = useLastVisitedAt('vehicle')
 
   return (
     <Card
@@ -95,7 +96,10 @@ export function AdminVehicleCard({
             <Bell size={11} /> {notifCount}
           </span>
         )}
-        {visitedAt != null && <VisitedBadge at={visitedAt} />}
+        <VisitedBadgeSlot
+          at={visitedAt}
+          last={visitedAt != null && visitedAt === lastVisitedAt}
+        />
       </div>
 
       <Link

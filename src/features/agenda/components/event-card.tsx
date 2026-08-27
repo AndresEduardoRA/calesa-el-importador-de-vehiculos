@@ -1,7 +1,7 @@
 import { CalendarClock, ArrowUpRight } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -32,6 +32,7 @@ export function EventCard({
   external,
   urgent,
   visitedAt,
+  isLastVisited,
 }: {
   title: string
   date: string
@@ -48,6 +49,8 @@ export function EventCard({
    * `AdvisorReminders` reusa esta card para follow-ups, que no son eventos.
    */
   visitedAt?: number | null | undefined
+  /** Si esta es la card del "último visto" de su kind. Lo baja el listado. */
+  isLastVisited?: boolean
 }) {
   const visited = visitedAt != null
 
@@ -67,14 +70,14 @@ export function EventCard({
       <Card
         className={`p-4 transition-colors hover:border-(--color-copper) ${dim ? 'opacity-70' : ''} ${urgent ? 'border-(--color-rust)/40 bg-(--color-rust-soft)' : visitedCardClass(visited)}`}
       >
-        <div className="mb-2 flex flex-wrap items-center gap-2 empty:mb-0">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
           {originLabel && (
             <span className="badge">
               {originIcon}
               {originLabel}
             </span>
           )}
-          {visitedAt != null && <VisitedBadge at={visitedAt} />}
+          <VisitedBadgeSlot at={visitedAt ?? null} last={isLastVisited} />
         </div>
 
         {external ? (

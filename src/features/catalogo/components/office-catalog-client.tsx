@@ -35,6 +35,7 @@ export function OfficeCatalogClient({
 
   const [detail, setDetail] = useState<Card | null>(null)
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('catalog-office')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<OfficeVehicle | null>(null)
   const [busy, setBusy] = useState(false)
@@ -118,20 +119,24 @@ export function OfficeCatalogClient({
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {rows.map((v) => (
-            <OfficeVehicleCard
-              key={v.id}
-              vehicle={v}
-              canManage={canManage}
-              visitedAt={visited.at('catalog-office', v.id)}
-              onOpen={() => {
-                markVisited('catalog-office', v.id)
-                setDetail(v)
-              }}
-              onEdit={() => void openEdit(v.id)}
-              onDelete={() => void remove(v)}
-            />
-          ))}
+          {rows.map((v) => {
+            const visitedAt = visited.at('catalog-office', v.id)
+            return (
+              <OfficeVehicleCard
+                key={v.id}
+                vehicle={v}
+                canManage={canManage}
+                visitedAt={visitedAt}
+                isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+                onOpen={() => {
+                  markVisited('catalog-office', v.id)
+                  setDetail(v)
+                }}
+                onEdit={() => void openEdit(v.id)}
+                onDelete={() => void remove(v)}
+              />
+            )
+          })}
         </div>
       )}
 

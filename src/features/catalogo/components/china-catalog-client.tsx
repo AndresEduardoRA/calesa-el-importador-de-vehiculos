@@ -60,6 +60,7 @@ export function ChinaCatalogClient({
 
   const [detail, setDetail] = useState<CatalogVehicleCard | null>(null)
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('catalog-china')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<CatalogVehicleCard | null>(null)
 
@@ -201,7 +202,7 @@ export function ChinaCatalogClient({
                     }}
                     className="block w-full text-left"
                   >
-                    <div className="aspect-[4/3] w-full bg-(--color-surface-2)">
+                    <div className="relative aspect-[4/3] w-full bg-(--color-surface-2)">
                       {v.images[0]?.url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -212,6 +213,14 @@ export function ChinaCatalogClient({
                       ) : (
                         <span className="flex h-full w-full items-center justify-center text-(--color-ink-faint)">
                           <ImageOff size={28} />
+                        </span>
+                      )}
+                      {visitedAt != null && (
+                        <span className="absolute bottom-2 left-2">
+                          <VisitedBadge
+                            at={visitedAt}
+                            last={visitedAt === lastVisitedAt}
+                          />
                         </span>
                       )}
                     </div>
@@ -225,7 +234,6 @@ export function ChinaCatalogClient({
                         {visitedAt != null && <VisitedDot />}
                         <span className="truncate">{v.description}</span>
                       </p>
-                      {visitedAt != null && <VisitedBadge at={visitedAt} />}
                       <p className="truncate text-xs text-(--color-ink-faint)">
                         {[v.model, v.year].filter(Boolean).join(' · ') || '—'}
                       </p>

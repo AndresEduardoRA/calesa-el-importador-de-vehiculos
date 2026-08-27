@@ -1,7 +1,7 @@
 import { AlertTriangle, FileStack, UserRound } from 'lucide-react'
 import { boliviaToday, fmtDate } from '@/lib/dates'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -91,11 +91,14 @@ export function TaxDueBadge({ taxDueDate }: { taxDueDate: string }) {
 export function CustomsCard({
   declaration,
   visitedAt,
+  isLastVisited,
   onOpen,
 }: {
   declaration: CustomsDeclarationListItem
   /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
   visitedAt: number | null
+  /** Si esta es la card del "último visto" de `customs`. Lo baja el listado. */
+  isLastVisited?: boolean
   onOpen: () => void
 }) {
   const visited = visitedAt != null
@@ -115,7 +118,7 @@ export function CustomsCard({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {visitedAt != null && <VisitedBadge at={visitedAt} />}
+          <VisitedBadgeSlot at={visitedAt} last={isLastVisited} />
           {declaration.aforoChannel && (
             <span
               className="badge"

@@ -33,22 +33,27 @@ export function CustomsListClient({
     initialSelectedId ?? null,
   )
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('customs')
   const selected = list.find((d) => d.id === selectedId) ?? null
 
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {list.map((declaration) => (
-          <CustomsCard
-            key={declaration.id}
-            declaration={declaration}
-            visitedAt={visited.at('customs', declaration.id)}
-            onOpen={() => {
-              markVisited('customs', declaration.id)
-              setSelectedId(declaration.id)
-            }}
-          />
-        ))}
+        {list.map((declaration) => {
+          const visitedAt = visited.at('customs', declaration.id)
+          return (
+            <CustomsCard
+              key={declaration.id}
+              declaration={declaration}
+              visitedAt={visitedAt}
+              isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+              onOpen={() => {
+                markVisited('customs', declaration.id)
+                setSelectedId(declaration.id)
+              }}
+            />
+          )
+        })}
       </div>
 
       <CustomsDrawer

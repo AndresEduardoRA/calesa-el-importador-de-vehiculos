@@ -36,6 +36,7 @@ export function ShipmentsListClient({
     initialSelectedId ?? null,
   )
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('shipment')
   // El drawer necesita el ítem "vivo" de `list` (no una copia congelada en el
   // momento del clic): tras editar el embarque, `router.refresh()` trae una
   // `list` nueva con nombres de naviera/puerto actualizados, y esto la
@@ -45,17 +46,21 @@ export function ShipmentsListClient({
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {list.map((shipment) => (
-          <ShipmentCard
-            key={shipment.id}
-            shipment={shipment}
-            visitedAt={visited.at('shipment', shipment.id)}
-            onOpen={() => {
-              markVisited('shipment', shipment.id)
-              setSelectedId(shipment.id)
-            }}
-          />
-        ))}
+        {list.map((shipment) => {
+          const visitedAt = visited.at('shipment', shipment.id)
+          return (
+            <ShipmentCard
+              key={shipment.id}
+              shipment={shipment}
+              visitedAt={visitedAt}
+              isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+              onOpen={() => {
+                markVisited('shipment', shipment.id)
+                setSelectedId(shipment.id)
+              }}
+            />
+          )
+        })}
       </div>
 
       <ShipmentDrawer

@@ -1,7 +1,7 @@
 import { Anchor, Ship } from 'lucide-react'
 import { fmtDate } from '@/lib/utils'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -42,11 +42,14 @@ const STATUS_STYLE: Record<string, React.CSSProperties> = {
 export function ShipmentCard({
   shipment,
   visitedAt,
+  isLastVisited,
   onOpen,
 }: {
   shipment: ShipmentListItem
   /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
   visitedAt: number | null
+  /** Si esta es la card del "último visto" de `shipment`. Lo baja el listado. */
+  isLastVisited?: boolean
   onOpen: () => void
 }) {
   const visited = visitedAt != null
@@ -66,7 +69,7 @@ export function ShipmentCard({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {visitedAt != null && <VisitedBadge at={visitedAt} />}
+          <VisitedBadgeSlot at={visitedAt} last={isLastVisited} />
           <span className="badge" style={STATUS_STYLE[shipment.status]}>
             {STATUS_LABEL[shipment.status] ?? shipment.status}
           </span>

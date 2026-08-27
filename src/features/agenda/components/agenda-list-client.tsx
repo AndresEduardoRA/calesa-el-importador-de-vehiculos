@@ -29,24 +29,29 @@ export function AgendaListClient({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('event')
   const selected = events.find((e) => e.id === selectedId) ?? null
 
   return (
     <>
       <div className="grid gap-3">
-        {events.map((event) => (
-          <EventCard
-            key={event.id}
-            title={event.title}
-            date={event.starts_at}
-            visitedAt={visited.at('event', event.id)}
-            onOpen={() => {
-              markVisited('event', event.id)
-              setSelectedId(event.id)
-            }}
-            {...(dim ? { dim } : {})}
-          />
-        ))}
+        {events.map((event) => {
+          const visitedAt = visited.at('event', event.id)
+          return (
+            <EventCard
+              key={event.id}
+              title={event.title}
+              date={event.starts_at}
+              visitedAt={visitedAt}
+              isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+              onOpen={() => {
+                markVisited('event', event.id)
+                setSelectedId(event.id)
+              }}
+              {...(dim ? { dim } : {})}
+            />
+          )
+        })}
       </div>
 
       <EventQuickDrawer

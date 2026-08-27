@@ -1,10 +1,11 @@
-import { Eye } from 'lucide-react'
+import { Bookmark, Eye } from 'lucide-react'
 import { relativeTime } from '@/lib/dates'
 
 /**
  * Marcas visuales de "ya lo abriste" en las cards de los listados, al estilo
- * del historial del navegador. Cuatro señales que se refuerzan: punto, título
- * púrpura, fondo tenue y chip.
+ * del historial del navegador. Cinco señales, cuatro que se refuerzan (punto,
+ * título púrpura, fondo tenue y chip) más una quinta que REEMPLAZA a la
+ * cuarta en una sola card por kind: "último visto" (`last`, ver más abajo).
  *
  * Presentacional puro, sin hooks: quién lee el historial es el contenedor del
  * listado (`useVisitedSnapshot`), que baja `visitedAt` por props. Así las cards
@@ -13,6 +14,13 @@ import { relativeTime } from '@/lib/dates'
  * Los colores salen de `--color-visited` / `--color-visited-soft`
  * (`globals.css`), que sí tienen override en `.dark` — a diferencia de
  * `--color-theme-purple-500`, que no lo tiene.
+ *
+ * **Geometría**: el chip nunca puede cambiar la altura de una card ni mover
+ * un elemento de lugar según esté visitada o no. Las cards con foto o
+ * cabecera de altura fija lo superponen `absolute` sobre esa cabecera (ver
+ * `vehicle-card.tsx`); las que no tienen esa cabecera usan `VisitedBadgeSlot`
+ * de abajo, que reserva el espacio siempre en vez de montar el chip
+ * condicionalmente.
  */
 
 /** Punto delante del título. `shrink-0` porque el título suele ser `truncate`. */
@@ -25,8 +33,42 @@ export function VisitedDot() {
   )
 }
 
-/** Chip "Visto"; el tooltip dice cuándo. */
-export function VisitedBadge({ at }: { at: number }) {
+/**
+ * Chip "Visto"; el tooltip dice cuándo.
+ *
+ * `last`: la card es el "último visto" de su kind (`useLastVisitedAt`, uno
+ * solo a la vez, salta de card a card al navegar). REEMPLAZA el contenido
+ * del chip (ícono, texto y color) en vez de agregar un chip aparte — la card
+ * de "último visto" ya está "vista" por definición, así que un segundo chip
+ * sería literalmente el cuarto adorno apilado sobre las cuatro señales
+ * existentes. Se evaluó en su lugar un anillo/borde de card distinto, y se
+ * descartó: `visitedCardClass(true)` ya deja puesto un borde/fondo por estar
+ * "visto", así que un color de borde adicional volvería a pisar la misma
+ * propiedad CSS que el propio `visitedCardClass` advierte no acumular con
+ * `cn()` (no hace tailwind-merge) — y un cambio de color en toda la card se
+ * lee como "más intenso", no como marcador de posición. El punto y el color
+ * del título NO cambian con `last`: siguen en el púrpura normal de
+ * "visitado", porque la distinción que hay que comunicar es solo "acá me
+ * quedé", y limitarla al chip evita que se lea como un visto más intenso.
+ */
+export function VisitedBadge({
+  at,
+  last = false,
+}: {
+  at: number
+  last?: boolean | undefined
+}) {
+  if (last) {
+    return (
+      <span
+        className="badge inline-flex shrink-0 items-center gap-1 border-(--color-last-visited)/40 bg-(--color-last-visited)/15 text-(--color-last-visited)"
+        title={`Último visto ${relativeTime(new Date(at).toISOString())}`}
+      >
+        <Bookmark size={11} />
+        Último visto
+      </span>
+    )
+  }
   return (
     <span
       className="badge inline-flex shrink-0 items-center gap-1 border-(--color-visited)/40 bg-(--color-visited)/15 text-(--color-visited)"
@@ -34,6 +76,31 @@ export function VisitedBadge({ at }: { at: number }) {
     >
       <Eye size={11} />
       Visto
+    </span>
+  )
+}
+
+/**
+ * Envoltorio de `VisitedBadge` para cards sin cabecera de altura fija: monta
+ * el chip siempre (nunca `{cond && <VisitedBadge/>}`) y alterna
+ * `visibility:hidden` (`invisible`) según corresponda, para que el chip
+ * reserve su espacio incluso cuando no se ve — así la card nunca cambia de
+ * alto ni de punto de wrap por estar visitada o no. `at ?? 0` en vez de
+ * `Date.now()` evita drift de hidratación servidor/cliente; no importa qué
+ * timestamp lleve el chip invisible. `invisible` (a diferencia de
+ * `opacity-0`) también saca el nodo del árbol de accesibilidad solo, sin
+ * necesitar `aria-hidden` a mano.
+ */
+export function VisitedBadgeSlot({
+  at,
+  last = false,
+}: {
+  at: number | null
+  last?: boolean | undefined
+}) {
+  return (
+    <span className={at == null ? 'invisible' : undefined}>
+      <VisitedBadge at={at ?? 0} last={last} />
     </span>
   )
 }

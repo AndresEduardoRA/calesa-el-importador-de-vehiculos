@@ -76,33 +76,38 @@ export function QuotesListClient({
   }, [selectedId, selected, setSelectedId])
 
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('quote')
 
   return (
     <>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
-        {quotes.map((qt) => (
-          <QuoteCard
-            key={qt.id}
-            quote={qt}
-            status={qt.status}
-            favCount={qt.favorites_count ?? 0}
-            isFav={favSet.has(qt.id)}
-            isAdminOrOwner={isAdminOrOwner}
-            exchangeMode={qt.exchange_mode ?? exchangeMode}
-            live={live}
-            siblingCount={
-              qt.vehicle?.id
-                ? quoteCountByVehicle?.get(qt.vehicle.id)
-                : undefined
-            }
-            soldElsewhere={soldInfoFor(qt)}
-            visitedAt={visited.at('quote', qt.id)}
-            onOpen={() => {
-              markVisited('quote', qt.id)
-              setSelectedId(qt.id)
-            }}
-          />
-        ))}
+        {quotes.map((qt) => {
+          const visitedAt = visited.at('quote', qt.id)
+          return (
+            <QuoteCard
+              key={qt.id}
+              quote={qt}
+              status={qt.status}
+              favCount={qt.favorites_count ?? 0}
+              isFav={favSet.has(qt.id)}
+              isAdminOrOwner={isAdminOrOwner}
+              exchangeMode={qt.exchange_mode ?? exchangeMode}
+              live={live}
+              siblingCount={
+                qt.vehicle?.id
+                  ? quoteCountByVehicle?.get(qt.vehicle.id)
+                  : undefined
+              }
+              soldElsewhere={soldInfoFor(qt)}
+              visitedAt={visitedAt}
+              isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+              onOpen={() => {
+                markVisited('quote', qt.id)
+                setSelectedId(qt.id)
+              }}
+            />
+          )
+        })}
       </div>
 
       <QuoteQuickDrawer

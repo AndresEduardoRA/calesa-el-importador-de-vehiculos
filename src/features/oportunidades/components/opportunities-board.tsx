@@ -11,7 +11,7 @@ import type {
 } from '@/types/database'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -69,6 +69,7 @@ export function OpportunitiesBoard({
   const [leadTags, setLeadTags] = useState<LeadTag[]>([])
   const [loadingLead, setLoadingLead] = useState<string | null>(null)
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('lead')
 
   const freeMovement = transitions.length === 0
 
@@ -276,11 +277,14 @@ export function OpportunitiesBoard({
                           )}
                         </div>
 
-                        {visitedAt != null && (
-                          <div className="mt-1">
-                            <VisitedBadge at={visitedAt} />
-                          </div>
-                        )}
+                        <div className="mt-1">
+                          <VisitedBadgeSlot
+                            at={visitedAt}
+                            last={
+                              visitedAt != null && visitedAt === lastVisitedAt
+                            }
+                          />
+                        </div>
 
                         {opp.leadPhone && (
                           <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-(--color-ink-soft)">

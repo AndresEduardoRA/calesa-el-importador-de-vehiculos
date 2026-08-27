@@ -150,6 +150,8 @@ export function AdvisorReminders({
     const href = reminderHref(reminder)
     const subtitle = reminderSubtitle(reminder)
     const ref = reminderVisitedRef(reminder)
+    const visitedAt = visited.at(ref.kind, ref.id)
+    const lastVisitedAt = visited.lastAt(ref.kind)
     return (
       <EventCard
         key={`${reminder.origin}-${reminder.id}`}
@@ -165,7 +167,8 @@ export function AdvisorReminders({
             : { originLabel: 'Vehículo', originIcon: <Car size={12} /> })}
         {...(subtitle ? { subtitle } : {})}
         {...(reminderNote(reminder) ?? {})}
-        visitedAt={visited.at(ref.kind, ref.id)}
+        visitedAt={visitedAt}
+        isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
         onOpen={() => {
           markVisited(ref.kind, ref.id)
           if (href) {

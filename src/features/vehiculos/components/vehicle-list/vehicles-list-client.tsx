@@ -45,6 +45,7 @@ export function VehiclesListClient({
   } | null>(null)
 
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('vehicle')
   const selected = selectedId
     ? (list.find((v) => v.id === selectedId) ?? null)
     : null
@@ -69,6 +70,7 @@ export function VehiclesListClient({
           // `quotesByVehicle` viene ordenado ascendente: la card muestra la
           // primera cotización que se le hizo al vehículo.
           const firstQuote = quotesByVehicle.get(v.id)?.[0]
+          const visitedAt = visited.at('vehicle', v.id)
 
           return (
             <VehicleCard
@@ -78,7 +80,8 @@ export function VehiclesListClient({
               res={res}
               firstQuote={firstQuote}
               exchangeMode={exchangeMode}
-              visitedAt={visited.at('vehicle', v.id)}
+              visitedAt={visitedAt}
+              isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
               onOpenDetail={() => {
                 markVisited('vehicle', v.id)
                 setSelectedId(v.id)

@@ -8,7 +8,7 @@ import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { relativeTime } from '@/lib/utils'
 import { TagPill } from '@/components/ui/tag-pill'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -177,6 +177,7 @@ export function LeadsListClient({
   // recargar reabre el mismo detalle.
   const [selectedId, setSelectedId] = useUrlState('lead', { history: 'push' })
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('lead')
   const selected = selectedId
     ? (acc.leads.find((l) => l.id === selectedId) ?? null)
     : null
@@ -253,7 +254,11 @@ export function LeadsListClient({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    {visitedAt != null && <VisitedDot />}
+                    <span
+                      className={visitedAt == null ? 'invisible' : undefined}
+                    >
+                      <VisitedDot />
+                    </span>
                     <p
                       className={`truncate font-semibold ${visitedTitleClass(visitedAt != null)}`}
                     >
@@ -280,7 +285,10 @@ export function LeadsListClient({
                     <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                       {lead.id.slice(0, 8)}
                     </span>
-                    {visitedAt != null && <VisitedBadge at={visitedAt} />}
+                    <VisitedBadgeSlot
+                      at={visitedAt}
+                      last={visitedAt != null && visitedAt === lastVisitedAt}
+                    />
                   </div>
                   <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-(--color-ink-soft)">
                     {lead.phone_visible ? (

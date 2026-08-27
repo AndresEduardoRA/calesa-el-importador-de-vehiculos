@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { usePrompt } from '@/components/ui/use-confirm'
 import {
-  VisitedBadge,
+  VisitedBadgeSlot,
   VisitedDot,
   visitedCardClass,
   visitedTitleClass,
@@ -155,6 +155,7 @@ export function OperationsBoard({
   )
   const [busy, setBusy] = useState<string | null>(null)
   const visited = useVisitedSnapshot()
+  const lastVisitedAt = visited.lastAt('vehicle')
   const [error, setError] = useState<string | null>(null)
   const { promptText, dialog } = usePrompt()
 
@@ -465,11 +466,14 @@ export function OperationsBoard({
                         <p className="mt-0.5 font-mono text-xs text-(--color-ink-faint)">
                           Lote {vehicle.lot}
                         </p>
-                        {visitedAt != null && (
-                          <div className="mt-1">
-                            <VisitedBadge at={visitedAt} />
-                          </div>
-                        )}
+                        <div className="mt-1">
+                          <VisitedBadgeSlot
+                            at={visitedAt}
+                            last={
+                              visitedAt != null && visitedAt === lastVisitedAt
+                            }
+                          />
+                        </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                           <span
                             className={

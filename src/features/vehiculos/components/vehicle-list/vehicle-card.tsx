@@ -29,6 +29,7 @@ export function VehicleCard({
   firstQuote,
   exchangeMode,
   visitedAt,
+  isLastVisited,
   onOpenDetail,
 }: {
   vehicle: Vehicle
@@ -39,6 +40,8 @@ export function VehicleCard({
   exchangeMode: ExchangeMode
   /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
   visitedAt: number | null
+  /** Si esta es la card del "último visto" del kind `vehicle`. Lo baja el listado. */
+  isLastVisited?: boolean
   onOpenDetail: () => void
 }) {
   const visited = visitedAt != null
@@ -96,7 +99,7 @@ export function VehicleCard({
 
           {visitedAt != null && (
             <span className="absolute left-2 top-2">
-              <VisitedBadge at={visitedAt} />
+              <VisitedBadge at={visitedAt} last={isLastVisited} />
             </span>
           )}
         </div>
