@@ -159,6 +159,8 @@ export function OfficeCatalogClient({
         onClose={() => setDetailId(null)}
         tabParam="otab"
         quoteReady={quoteReady}
+        canManage={canManage}
+        onSaved={() => router.refresh()}
       />
 
       {editorOpen && (

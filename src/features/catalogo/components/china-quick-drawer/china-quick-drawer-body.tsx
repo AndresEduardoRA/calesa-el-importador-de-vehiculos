@@ -1,31 +1,127 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { Images, Info } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
+import { updateVehicle } from '@/features/cotizaciones/catalog-actions'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
-import { ResumenTab } from './resumen-tab'
+import { ResumenTab, type ChinaPriceDraft } from './resumen-tab'
 import { FotosTab } from './fotos-tab'
 
 /**
  * Cuerpo del detalle de un vehículo del catálogo China: sin subasta ni lote
  * (no existen en este origen), así que solo hay Resumen y Fotos — no se
  * fuerzan las tabs de USA por simetría.
+ *
+ * Dueño del estado de edición de precio (no `ResumenTab`): `DetailTabs` solo
+ * monta el contenido de la tab activa, así que un `useState` dentro de
+ * `ResumenTab` perdería la edición en curso al pasar a la tab Fotos y volver.
+ * Este componente sí se desmonta/monta entero en cada apertura del drawer
+ * (`{vehicle && <ChinaQuickDrawerBody .../>}` en el shell), así que sembrar
+ * el draft desde `vehicle` al montar es correcto sin necesitar un reset aparte.
  */
 export function ChinaQuickDrawerBody({
   vehicle,
   tabParam,
+  canManage,
+  onDirtyChange,
+  onSaved,
 }: {
   vehicle: CatalogVehicleCard
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
   tabParam?: string | undefined
+  canManage?: boolean | undefined
+  onDirtyChange?: ((dirty: boolean) => void) | undefined
+  onSaved?: (() => void) | undefined
 }) {
+  const [draft, setDraft] = useState<ChinaPriceDraft>({
+    purchase_price_china: vehicle.purchase_price_china,
+    fob_usd: vehicle.fob_usd,
+  })
+  const [editing, setEditing] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Resincroniza desde props frescas (nuestro propio refetch al asentarse, o
+  // una edición concurrente de otro admin) mientras no haya una edición en
+  // curso sin guardar — nunca pisa un draft dirty. Ajuste en render (no en un
+  // efecto) para no disparar un render en cascada.
+  if (
+    !dirty &&
+    (draft.purchase_price_china !== vehicle.purchase_price_china ||
+      draft.fob_usd !== vehicle.fob_usd)
+  ) {
+    setDraft({
+      purchase_price_china: vehicle.purchase_price_china,
+      fob_usd: vehicle.fob_usd,
+    })
+  }
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+
+  function handleFieldChange(name: string, value: number | null) {
+    setDraft((d) => ({ ...d, [name]: value }))
+    setDirty(true)
+    setError(null)
+  }
+
+  function handleCancelEdit() {
+    setDraft({
+      purchase_price_china: vehicle.purchase_price_china,
+      fob_usd: vehicle.fob_usd,
+    })
+    setEditing(false)
+    setDirty(false)
+    setError(null)
+  }
+
+  async function handleSave() {
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await updateVehicle(vehicle.id, {
+        purchase_price_china: draft.purchase_price_china,
+        fob_usd: draft.fob_usd,
+      })
+      if (res.error) {
+        setError(res.error)
+        return
+      }
+      setEditing(false)
+      setDirty(false)
+      toast.success('Precio actualizado')
+      onSaved?.()
+    } catch {
+      setError('No se pudo guardar. Revisá tu conexión e intentá de nuevo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const tabs: DetailTabItem[] = [
     {
       key: 'resumen',
       label: 'Resumen',
       showLabel: false,
       icon: <Info size={14} />,
-      content: <ResumenTab vehicle={vehicle} />,
+      content: (
+        <ResumenTab
+          vehicle={vehicle}
+          canManage={canManage}
+          draft={draft}
+          editing={editing}
+          saving={saving}
+          error={error}
+          onStartEdit={() => setEditing(true)}
+          onCancelEdit={handleCancelEdit}
+          onFieldChange={handleFieldChange}
+          onSave={() => void handleSave()}
+        />
+      ),
     },
     {
       key: 'fotos',

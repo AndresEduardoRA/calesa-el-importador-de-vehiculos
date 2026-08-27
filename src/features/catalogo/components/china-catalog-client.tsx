@@ -254,6 +254,11 @@ export function ChinaCatalogClient({
         onClose={() => setDetailId(null)}
         tabParam="ctab"
         quoteReady={quoteReady}
+        canManage={canManage}
+        onSaved={() => {
+          setRefreshToken((t) => t + 1)
+          router.refresh()
+        }}
       />
 
       {editorOpen && (

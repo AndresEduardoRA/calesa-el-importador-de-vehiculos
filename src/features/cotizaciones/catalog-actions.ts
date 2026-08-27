@@ -135,8 +135,25 @@ type VehiclePayload = Omit<
   custom_fields?: Record<string, string> | null
 }
 
+function invalidCatalogPrices(input: {
+  fob_usd?: number | null
+  purchase_price_china?: number | null
+}): string | null {
+  const prices = [input.fob_usd, input.purchase_price_china]
+  if (prices.some((p) => p != null && p < 0)) {
+    return 'Los precios no pueden ser negativos'
+  }
+  return null
+}
+
 export async function createVehicle(payload: VehiclePayload) {
   const profile = await requireRole('admin', 'owner')
+
+  const invalid = invalidCatalogPrices(payload)
+  if (invalid) {
+    return { error: invalid }
+  }
+
   const supabase = await createClient()
 
   const { data, error } = await supabase
@@ -171,9 +188,15 @@ export async function updateVehicle(
   payload: Partial<VehiclePayload>,
 ) {
   const profile = await requireRole('admin', 'owner')
+
+  const invalid = invalidCatalogPrices(payload)
+  if (invalid) {
+    return { error: invalid }
+  }
+
   const supabase = await createClient()
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('catalog_vehicles')
     .update({
       ...payload,
@@ -181,8 +204,15 @@ export async function updateVehicle(
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
+    .select('id')
   if (error) {
     return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'El vehículo pudo haber sido eliminado. Cerrá el detalle e intentá de nuevo.',
+    }
   }
   return { ok: true }
 }

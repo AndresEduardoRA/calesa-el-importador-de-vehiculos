@@ -1,11 +1,39 @@
 'use client'
 
 import { fmtUsd } from '@/lib/utils'
+import { PriceEditor } from '@/features/catalogo/components/price-editor'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 const CONDITION_LABEL: Record<string, string> = { new: 'Nuevo', used: 'Usado' }
 
-export function ResumenTab({ vehicle: v }: { vehicle: CatalogVehicleCard }) {
+export interface ChinaPriceDraft {
+  purchase_price_china: number | null
+  fob_usd: number | null
+}
+
+export function ResumenTab({
+  vehicle: v,
+  canManage,
+  draft,
+  editing,
+  saving,
+  error,
+  onStartEdit,
+  onCancelEdit,
+  onFieldChange,
+  onSave,
+}: {
+  vehicle: CatalogVehicleCard
+  canManage?: boolean | undefined
+  draft: ChinaPriceDraft
+  editing: boolean
+  saving: boolean
+  error: string | null
+  onStartEdit: () => void
+  onCancelEdit: () => void
+  onFieldChange: (name: string, value: number | null) => void
+  onSave: () => void
+}) {
   const rows: [string, string][] = [
     ...(v.model ? [['Modelo', v.model] as [string, string]] : []),
     ...(v.year != null ? [['Año', String(v.year)] as [string, string]] : []),
@@ -39,18 +67,46 @@ export function ResumenTab({ vehicle: v }: { vehicle: CatalogVehicleCard }) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        {v.purchase_price_china != null && (
-          <span className="tabular text-2xl font-bold text-(--color-copper)">
-            {fmtUsd(v.purchase_price_china)}
-          </span>
-        )}
-        {v.fob_usd != null && (
-          <span className="tabular text-sm text-(--color-ink-soft)">
-            FOB {fmtUsd(v.fob_usd)}
-          </span>
-        )}
-      </div>
+      {!editing && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          {draft.purchase_price_china != null && (
+            <span className="tabular text-2xl font-bold text-(--color-copper)">
+              {fmtUsd(draft.purchase_price_china)}
+            </span>
+          )}
+          {draft.fob_usd != null && (
+            <span className="tabular text-sm text-(--color-ink-soft)">
+              FOB {fmtUsd(draft.fob_usd)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {canManage && (
+        <PriceEditor
+          fields={[
+            {
+              name: 'purchase_price_china',
+              label: 'Precio compra China',
+              currency: 'USD',
+              value: draft.purchase_price_china,
+            },
+            {
+              name: 'fob_usd',
+              label: 'FOB',
+              currency: 'USD',
+              value: draft.fob_usd,
+            },
+          ]}
+          editing={editing}
+          saving={saving}
+          error={error}
+          onStartEdit={onStartEdit}
+          onCancelEdit={onCancelEdit}
+          onFieldChange={onFieldChange}
+          onSave={onSave}
+        />
+      )}
 
       {rows.length > 0 && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-(--color-line) pt-4 text-sm">

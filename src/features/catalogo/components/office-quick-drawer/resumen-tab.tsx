@@ -1,6 +1,7 @@
 'use client'
 
 import { fmtUsd } from '@/lib/utils'
+import { PriceEditor } from '@/features/catalogo/components/price-editor'
 import type { OfficeVehicleCard } from '@/features/catalogo/types'
 
 const CONDITION_LABEL: Record<string, string> = { new: 'Nuevo', used: 'Usado' }
@@ -31,12 +32,39 @@ function customFieldRows(cf: unknown): [string, string][] {
   ])
 }
 
+export interface OfficePriceDraft {
+  price_usd: number | null
+  price_bob: number | null
+}
+
 /**
  * Solo recibe `OfficeVehicleCard`, cuyo tipo NO incluye `note` ni
  * `min_price_usd` — los campos internos no pueden filtrarse acá ni por
  * descuido, porque no compilarían.
  */
-export function ResumenTab({ vehicle: v }: { vehicle: OfficeVehicleCard }) {
+export function ResumenTab({
+  vehicle: v,
+  canManage,
+  draft,
+  editing,
+  saving,
+  error,
+  onStartEdit,
+  onCancelEdit,
+  onFieldChange,
+  onSave,
+}: {
+  vehicle: OfficeVehicleCard
+  canManage?: boolean | undefined
+  draft: OfficePriceDraft
+  editing: boolean
+  saving: boolean
+  error: string | null
+  onStartEdit: () => void
+  onCancelEdit: () => void
+  onFieldChange: (name: string, value: number | null) => void
+  onSave: () => void
+}) {
   const rows: [string, string][] = [
     ...(v.brand ? ([['Marca', v.brand]] as [string, string][]) : []),
     ...(v.model ? ([['Modelo', v.model]] as [string, string][]) : []),
@@ -104,26 +132,54 @@ export function ResumenTab({ vehicle: v }: { vehicle: OfficeVehicleCard }) {
         )}
       </div>
 
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className="tabular text-2xl font-bold text-(--color-copper)">
-          {fmtUsd(v.price_usd)}
-        </p>
-        {v.price_bob != null && (
-          <p className="tabular text-sm text-(--color-ink-soft)">
-            Bs. {v.price_bob.toLocaleString('es-BO')}
+      {!editing && (
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <p className="tabular text-2xl font-bold text-(--color-copper)">
+            {fmtUsd(draft.price_usd)}
           </p>
-        )}
-        {v.is_negotiable && (
-          <span className="rounded bg-(--color-surface-2) px-2 py-0.5 text-xs">
-            Negociable
-          </span>
-        )}
-        {v.accepts_trade_in && (
-          <span className="rounded bg-(--color-surface-2) px-2 py-0.5 text-xs">
-            Acepta permuta
-          </span>
-        )}
-      </div>
+          {draft.price_bob != null && (
+            <p className="tabular text-sm text-(--color-ink-soft)">
+              Bs. {draft.price_bob.toLocaleString('es-BO')}
+            </p>
+          )}
+          {v.is_negotiable && (
+            <span className="rounded bg-(--color-surface-2) px-2 py-0.5 text-xs">
+              Negociable
+            </span>
+          )}
+          {v.accepts_trade_in && (
+            <span className="rounded bg-(--color-surface-2) px-2 py-0.5 text-xs">
+              Acepta permuta
+            </span>
+          )}
+        </div>
+      )}
+
+      {canManage && (
+        <PriceEditor
+          fields={[
+            {
+              name: 'price_usd',
+              label: 'Precio',
+              currency: 'USD',
+              value: draft.price_usd,
+            },
+            {
+              name: 'price_bob',
+              label: 'Precio',
+              currency: 'BOB',
+              value: draft.price_bob,
+            },
+          ]}
+          editing={editing}
+          saving={saving}
+          error={error}
+          onStartEdit={onStartEdit}
+          onCancelEdit={onCancelEdit}
+          onFieldChange={onFieldChange}
+          onSave={onSave}
+        />
+      )}
 
       {v.description && (
         <p className="whitespace-pre-line text-sm text-(--color-ink-soft)">

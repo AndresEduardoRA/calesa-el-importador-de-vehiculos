@@ -1,7 +1,8 @@
 'use client'
 
 import 'photoswipe/style.css'
-import { useEffect } from 'react'
+import { useEffect, useId } from 'react'
+import { registerOpenModal, unregisterOpenModal } from './modal'
 
 interface PhotoSwipeViewerProps {
   images: string[]
@@ -14,6 +15,16 @@ export function PhotoSwipeViewer({
   index = 0,
   onClose,
 }: PhotoSwipeViewerProps) {
+  const id = useId()
+
+  // Photoswipe cierra por Escape con su propio listener interno, sin pasar
+  // por `Drawer`/`Modal`. Sin este registro, `Drawer.hasOpenModal()` no se
+  // entera de que hay un visor encima y el mismo Escape cierra las dos cosas.
+  useEffect(() => {
+    registerOpenModal(id)
+    return () => unregisterOpenModal(id)
+  }, [id])
+
   useEffect(() => {
     if (images.length === 0) {
       onClose()

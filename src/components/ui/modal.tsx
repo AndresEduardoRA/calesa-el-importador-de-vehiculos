@@ -18,6 +18,23 @@ export function hasOpenModal(): boolean {
   return openModalIds.length > 0
 }
 
+/**
+ * Registro genérico en la misma pila que lee `hasOpenModal()`. Además de
+ * `Modal`, lo usa `PhotoSwipeViewer` (que cierra por Escape a través de la
+ * librería `photoswipe`, no de un listener propio) para que `Drawer` sepa que
+ * hay algo "modal" encima y no se cierre con el mismo Escape.
+ */
+export function registerOpenModal(id: string): void {
+  openModalIds.push(id)
+}
+
+export function unregisterOpenModal(id: string): void {
+  const idx = openModalIds.indexOf(id)
+  if (idx !== -1) {
+    openModalIds.splice(idx, 1)
+  }
+}
+
 const SIZE_MAX_WIDTH: Record<
   'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full',
   string
@@ -66,7 +83,7 @@ export function Modal({
       return
     }
 
-    openModalIds.push(id)
+    registerOpenModal(id)
 
     function handleKey(e: KeyboardEvent) {
       if (e.key !== 'Escape') {
@@ -82,10 +99,7 @@ export function Modal({
 
     return () => {
       document.removeEventListener('keydown', handleKey)
-      const idx = openModalIds.indexOf(id)
-      if (idx !== -1) {
-        openModalIds.splice(idx, 1)
-      }
+      unregisterOpenModal(id)
     }
   }, [open, id])
 

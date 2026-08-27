@@ -69,6 +69,30 @@ export interface OfficeVehiclePayload {
  * siendo la fuente de verdad; esto solo cambia un error de Postgres en inglés
  * por un mensaje que el usuario entiende.
  */
+/**
+ * Único punto que define qué es un precio válido para `office_vehicles`: lo
+ * usa tanto el editor completo (`invalidPayload`, todos los campos) como la
+ * edición rápida del precio desde el drawer (`updateOfficeVehiclePrice`, solo
+ * `price_usd`/`price_bob`) — mismo criterio, no hay una segunda definición.
+ */
+function invalidOfficePrices(prices: {
+  price_usd?: number | null
+  price_bob?: number | null
+  min_price_usd?: number | null
+  sold_price_usd?: number | null
+}): string | null {
+  const values = [
+    prices.price_usd,
+    prices.price_bob,
+    prices.min_price_usd,
+    prices.sold_price_usd,
+  ]
+  if (values.some((p) => p != null && p < 0)) {
+    return 'Los precios no pueden ser negativos'
+  }
+  return null
+}
+
 function invalidPayload(input: OfficeVehiclePayload): string | null {
   if (!input.brand.trim()) {
     return 'La marca es obligatoria'
@@ -88,14 +112,9 @@ function invalidPayload(input: OfficeVehiclePayload): string | null {
   if (input.passengers != null && input.passengers <= 0) {
     return 'El número de pasajeros debe ser mayor a cero'
   }
-  const prices = [
-    input.price_usd,
-    input.price_bob,
-    input.min_price_usd,
-    input.sold_price_usd,
-  ]
-  if (prices.some((p) => p != null && p < 0)) {
-    return 'Los precios no pueden ser negativos'
+  const invalidPrices = invalidOfficePrices(input)
+  if (invalidPrices) {
+    return invalidPrices
   }
   if (!isOfficeStatus(input.status)) {
     return 'Estado de venta inválido'
@@ -250,6 +269,57 @@ export async function updateOfficeVehicle(
     .eq('id', id)
   if (error) {
     return { error: error.message }
+  }
+
+  revalidatePath(CATALOGO_PATH)
+  return { ok: true }
+}
+
+/**
+ * Edición rápida del precio desde el drawer de detalle: no pide la ficha
+ * completa como `updateOfficeVehicle` (que además deriva `sold_at` de
+ * `status` y hace `.trim()` de `brand`/`title` — no tiene sentido partirlo),
+ * así que es una acción angosta propia, acotada a las dos columnas de precio,
+ * pero reusando `invalidOfficePrices` — la misma definición de "precio
+ * válido" que usa el editor completo, no una nueva.
+ */
+export async function updateOfficeVehiclePrice(
+  id: string,
+  input: { price_usd: number | null; price_bob: number | null },
+) {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const invalid = invalidOfficePrices(input)
+  if (invalid) {
+    return { error: invalid }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const { data, error } = await supabase
+    .from('office_vehicles')
+    .update({
+      price_usd: input.price_usd,
+      price_bob: input.price_bob,
+      updated_by: user?.id ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select('id')
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'El vehículo pudo haber sido eliminado. Cerrá el detalle e intentá de nuevo.',
+    }
   }
 
   revalidatePath(CATALOGO_PATH)
