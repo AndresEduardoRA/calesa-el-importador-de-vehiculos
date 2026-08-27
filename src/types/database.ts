@@ -199,7 +199,14 @@ export type QuotePickerRow = Tables<'quote_picker_vehicles'>
 // ── Vista leads_safe ──────────────────────────────────────────────────────────
 export type LeadSafe = Omit<
   Tables<'leads_safe'>,
-  'id' | 'full_name' | 'type' | 'created_by' | 'created_at' | 'updated_at'
+  | 'id'
+  | 'full_name'
+  | 'type'
+  | 'created_by'
+  | 'created_at'
+  | 'updated_at'
+  | 'is_struck_by_me'
+  | 'is_favorite_by_me'
 > & {
   id: string
   full_name: string
@@ -207,6 +214,9 @@ export type LeadSafe = Omit<
   created_by: string
   created_at: string
   updated_at: string
+  /** EXISTS correlacionado a auth.uid(): nunca null pese al tipo generado. */
+  is_struck_by_me: boolean
+  is_favorite_by_me: boolean
 }
 
 // ── Tipos RPC ─────────────────────────────────────────────────────────────────

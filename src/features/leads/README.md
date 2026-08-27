@@ -163,12 +163,12 @@ muestra ningún total).
   en la server action `toggleLeadFavorite`. Es `SECURITY DEFINER` y por eso
   valida el acceso al lead replicando la policy `"leads: leer"`.
 - **UI**: `LeadFavoriteButton`, en la cabecera del `Drawer` (vía el prop
-  `headerExtra`, que se agregó al componente compartido para esto) y en la
-  cabecera fija de `[id]/page.tsx`. El detalle le precarga `initialFavorite`;
-  el drawer no se lo pasa y el botón lo resuelve solo con
-  `fetchLeadFavoriteStatus` — así el estado de favorito no tiene que viajar por
-  los lotes del listado ni por su acumulador, y funciona igual cuando el drawer
-  lo abre el tablero de oportunidades.
+  `headerExtra`, que se agregó al componente compartido para esto), en la
+  cabecera fija de `[id]/page.tsx` y en las cards de `leads-list.tsx` /
+  `opportunities-board.tsx`. `is_favorite_by_me` viaja en `leads_safe` (ver
+  Tachado, abajo), así que todo llamador ya lo trae en el `LeadSafe` que tiene
+  en mano y lo siembra vía `initialFavorite` — el botón solo se auto-resuelve
+  vía `fetchLeadFavoriteStatus` si un llamador futuro no lo tuviera precargado.
 - **No refresca la ruta.** `toggleLeadFavorite` revalida solo `/leads/{id}`, y
   quien use el botón no debe llamar a `router.refresh()`: `LeadsListClient`
   resetea su acumulador en cuanto cambia la identidad de `initialLeads`, así
@@ -179,6 +179,52 @@ muestra ningún total).
   `buildLeadFilterGroups`). Igual que las etiquetas, **no** es un predicado de
   `buildLeadPredicates`: se resuelve a lista de ids y se intersecta con el
   ámbito del asesor y las etiquetas en `getLeadsList`.
+
+### Tachado (privado, por usuario)
+
+Mismo criterio que Favoritos, tabla propia `lead_strikethroughs (lead_id,
+user_id)` (migración `20260827040000`) con las mismas tres policies «propias»
+— privado incluso de un admin. Un lead tachado **no** desaparece del listado:
+se muestra tachado (`line-through` + opacidad) y hunde al final del orden; no
+es excluyente con favorito, no hay regla entre los dos.
+
+- **Toggle**: RPC `toggle_lead_strikethrough(p_lead_id)` → `{ struck }`,
+  calco de `toggle_lead_favorite` (mismos chequeos de acceso), envuelto en
+  `toggleLeadStrikethrough`. `auth.uid()` se resuelve del lado del servidor,
+  así que el tachado se guarda contra el usuario REAL incluso si un admin está
+  simulando otro rol con el switcher de perspectiva — mismo criterio que el
+  "visto" (`visited-store.ts`).
+- **A diferencia de favoritos, SÍ es una columna computada en `leads_safe`**
+  (`is_struck_by_me`, `EXISTS` correlacionado a `auth.uid()`, mismo mecanismo
+  que ya usa `phone_visible` ahí — igual que `is_favorite_by_me`, agregada al
+  mismo tiempo). La razón es que "tachados al final" necesita ordenar de forma
+  correcta a través de las páginas de `.range()` del listado, algo que el
+  patrón id-list + centinela de favoritos no puede dar sin traer todos los ids
+  primero: como columna de la vista, es una clave más del `ORDER BY` del
+  propio `SELECT`. Por el mismo motivo, el filtro **«Ocultar tachados»**
+  (`?ocultar_tachados=1`) SÍ es un predicado real de `buildLeadPredicates` (a
+  diferencia de `favoritesOnly`) y por eso no necesita un gate como
+  `includeFavorites` — se aplica igual en el listado y en el tablero.
+  Deliberadamente el tablero de oportunidades NO reordena sus columnas por
+  tachado (el orden ahí es `last_activity_at`, relevante para el drag-and-drop
+  entre etapas); solo aplica la marca visual.
+- **Último seguimiento sin N+1**: `leads.last_follow_up_summary` /
+  `last_follow_up_type` (migración `20260827050000`) extienden el mismo
+  mecanismo que ya tenía `last_follow_up_at` — un trigger `AFTER INSERT ON
+follow_ups` que denormaliza en `leads`, expuesto por `leads_safe`. Un
+  segundo trigger `AFTER UPDATE OF summary, type, deleted_at` resincroniza si
+  se edita el resumen del seguimiento vigente. La card lo pinta con
+  `LeadCardFollowUpPreview` (compartido entre listado y tablero), sin ninguna
+  consulta adicional por lead.
+- **UI**: `LeadStrikethroughButton` (calco de `LeadFavoriteButton`, sin rama
+  de self-fetch porque `is_struck_by_me` siempre viaja en `LeadSafe`) y
+  `AddFollowUp` con los props nuevos `compact` (trigger ícono-solo) y
+  `refresh` (`false` desde las cards del listado, mismo motivo que favoritos:
+  no tirar el acumulador de `LeadsListClient`). Ambos botones y el alta de
+  seguimiento están en las cards de `leads-list.tsx` y
+  `opportunities-board.tsx`; el estado de tachado/seguimiento se parchea
+  localmente (`patchLead`/`onStrikeToggled` en el listado,
+  `patchOppStruck` en el tablero) para no depender de `router.refresh()`.
 
 ### Vista rápida en el listado (Drawer)
 

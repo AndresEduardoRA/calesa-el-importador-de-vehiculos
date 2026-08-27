@@ -1,4 +1,4 @@
-import type { Opportunity, Pipeline } from '@/types/database'
+import type { FollowUp, Opportunity, Pipeline } from '@/types/database'
 
 /** Vista activa de `/leads` (searchParam `?vista=`). */
 export type LeadsView = 'lista' | 'oportunidades'
@@ -7,6 +7,8 @@ export type LeadsView = 'lista' | 'oportunidades'
 export interface ActionResult {
   ok?: boolean
   error?: string
+  /** Solo en `addFollowUp`: lo mínimo para pintar el preview sin refetch. */
+  followUp?: Pick<FollowUp, 'id' | 'summary' | 'type' | 'happened_at'>
 }
 
 /** Oportunidad con su pipeline y stage embebidos (detalle de lead). */

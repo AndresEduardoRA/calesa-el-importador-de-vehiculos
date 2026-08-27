@@ -49,7 +49,6 @@ import {
   transferLeadOwnership,
 } from '@/features/leads/actions'
 import { getLeadDetail } from '@/features/leads/queries/lead-detail'
-import { isLeadFavorite } from '@/features/leads/queries/lead-favorites'
 import {
   getLeadFollowUps,
   LEAD_FOLLOW_UPS_PAGE_SIZE,
@@ -62,6 +61,7 @@ import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-
 import { LeadTagsPanel } from '@/features/leads/components/lead-tags-panel'
 import { EditLeadButton } from '@/features/leads/components/edit-lead-button'
 import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
+import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
 import { NewLeadButton } from '@/features/leads/components/new-lead-button'
 
 export const dynamic = 'force-dynamic'
@@ -88,27 +88,19 @@ export default async function LeadDetailPage({
   const pageSeg = Math.max(1, parseInt(sp.page_seg ?? '1', 10) || 1)
   const pageCot = Math.max(1, parseInt(sp.page_cot ?? '1', 10) || 1)
 
-  const [
-    detail,
-    followUpsResult,
-    quoteHistoryResult,
-    displaySettings,
-    isFavorite,
-  ] = await Promise.all([
-    getLeadDetail({
-      id,
-      profileId: profile.id,
-      role,
-      isAdmin,
-      advisorScopeId,
-    }),
-    getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
-    getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
-    getQuoteDisplaySettings(),
-    // Query aparte en vez de ampliar `getLeadDetail`: es un booleano y no vale
-    // tocar una lectura grande —y compartida— por él.
-    isLeadFavorite(id),
-  ])
+  const [detail, followUpsResult, quoteHistoryResult, displaySettings] =
+    await Promise.all([
+      getLeadDetail({
+        id,
+        profileId: profile.id,
+        role,
+        isAdmin,
+        advisorScopeId,
+      }),
+      getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
+      getLeadQuoteHistory({ leadId: id, page: pageCot, q: sp.q_cot }),
+      getQuoteDisplaySettings(),
+    ])
   const { exchangeMode, showBob } = displaySettings
 
   // Asesor actual — es quien figura al compartir, no el creador de la cotización.
@@ -297,7 +289,14 @@ export default async function LeadDetailPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <LeadFavoriteButton leadId={id} initialFavorite={isFavorite} />
+            <LeadFavoriteButton
+              leadId={id}
+              initialFavorite={lead.is_favorite_by_me}
+            />
+            <LeadStrikethroughButton
+              leadId={id}
+              initialStruck={lead.is_struck_by_me}
+            />
             {leadPhones?.full_access && (
               <a
                 href={`https://wa.me/${leadPhones.primary.replace(/\D/g, '')}`}

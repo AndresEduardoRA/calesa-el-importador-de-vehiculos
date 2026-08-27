@@ -112,6 +112,11 @@ export async function getLeadsList({
         (favorites == null || favorites.has(lead.id)) &&
         matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
     )
+    // Mismo criterio que la rama sin búsqueda: tachados al final. `search_leads`
+    // ya viene ordenado por relevancia, así que el sort tiene que ser estable.
+    matched.sort(
+      (a, b) => Number(a.is_struck_by_me) - Number(b.is_struck_by_me),
+    )
     total = matched.length
     leads = matched.slice(from, from + LEADS_LIST_PAGE_SIZE)
   } else {
@@ -152,6 +157,9 @@ export async function getLeadsList({
         case 'in':
           query = query.in(p.column, p.values)
           break
+        case 'eq':
+          query = query.eq(p.column, p.value)
+          break
         case 'gte':
           query = query.gte(p.column, p.value)
           break
@@ -165,6 +173,13 @@ export async function getLeadsList({
     }
 
     // ── Ordenamiento ─────────────────────────────────────────────
+    // Tachado hunde al final del orden GLOBAL, no solo del lote: como
+    // `is_struck_by_me` vive en `leads_safe`, es una columna más del
+    // `ORDER BY` del propio `SELECT`, correcto entre páginas de `.range()`.
+    query = query.order('is_struck_by_me', {
+      ascending: true,
+      nullsFirst: false,
+    })
     switch (orden) {
       case 'reciente':
         query = query.order('created_at', { ascending: false })

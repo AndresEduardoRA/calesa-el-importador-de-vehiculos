@@ -1347,6 +1347,49 @@ export type Database = {
           },
         ]
       }
+      lead_strikethroughs: {
+        Row: {
+          created_at: string
+          id: string
+          lead_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lead_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lead_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'lead_strikethroughs_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_strikethroughs_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_strikethroughs_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       lead_tag_assignments: {
         Row: {
           created_at: string
@@ -1439,6 +1482,9 @@ export type Database = {
           gender: string | null
           id: string
           last_follow_up_at: string | null
+          last_follow_up_summary: string | null
+          last_follow_up_type:
+            Database['public']['Enums']['follow_up_type'] | null
           notes: string | null
           origin: Database['public']['Enums']['lead_origin'] | null
           primary_phone: string
@@ -1458,6 +1504,9 @@ export type Database = {
           gender?: string | null
           id?: string
           last_follow_up_at?: string | null
+          last_follow_up_summary?: string | null
+          last_follow_up_type?:
+            Database['public']['Enums']['follow_up_type'] | null
           notes?: string | null
           origin?: Database['public']['Enums']['lead_origin'] | null
           primary_phone: string
@@ -1477,6 +1526,9 @@ export type Database = {
           gender?: string | null
           id?: string
           last_follow_up_at?: string | null
+          last_follow_up_summary?: string | null
+          last_follow_up_type?:
+            Database['public']['Enums']['follow_up_type'] | null
           notes?: string | null
           origin?: Database['public']['Enums']['lead_origin'] | null
           primary_phone?: string
@@ -4974,7 +5026,12 @@ export type Database = {
           full_name: string | null
           gender: string | null
           id: string | null
+          is_favorite_by_me: boolean | null
+          is_struck_by_me: boolean | null
           last_follow_up_at: string | null
+          last_follow_up_summary: string | null
+          last_follow_up_type:
+            Database['public']['Enums']['follow_up_type'] | null
           notes: string | null
           origin: Database['public']['Enums']['lead_origin'] | null
           phone_visible: boolean | null
@@ -4993,7 +5050,12 @@ export type Database = {
           full_name?: string | null
           gender?: string | null
           id?: string | null
+          is_favorite_by_me?: never
+          is_struck_by_me?: never
           last_follow_up_at?: string | null
+          last_follow_up_summary?: string | null
+          last_follow_up_type?:
+            Database['public']['Enums']['follow_up_type'] | null
           notes?: string | null
           origin?: Database['public']['Enums']['lead_origin'] | null
           phone_visible?: never
@@ -5012,7 +5074,12 @@ export type Database = {
           full_name?: string | null
           gender?: string | null
           id?: string | null
+          is_favorite_by_me?: never
+          is_struck_by_me?: never
           last_follow_up_at?: string | null
+          last_follow_up_summary?: string | null
+          last_follow_up_type?:
+            Database['public']['Enums']['follow_up_type'] | null
           notes?: string | null
           origin?: Database['public']['Enums']['lead_origin'] | null
           phone_visible?: never
@@ -5601,7 +5668,12 @@ export type Database = {
           full_name: string | null
           gender: string | null
           id: string | null
+          is_favorite_by_me: boolean | null
+          is_struck_by_me: boolean | null
           last_follow_up_at: string | null
+          last_follow_up_summary: string | null
+          last_follow_up_type:
+            Database['public']['Enums']['follow_up_type'] | null
           notes: string | null
           origin: Database['public']['Enums']['lead_origin'] | null
           phone_visible: boolean | null
@@ -5666,6 +5738,7 @@ export type Database = {
         Returns: undefined
       }
       toggle_lead_favorite: { Args: { p_lead_id: string }; Returns: Json }
+      toggle_lead_strikethrough: { Args: { p_lead_id: string }; Returns: Json }
       toggle_quote_favorite: { Args: { p_quote_id: string }; Returns: Json }
       transfer_lead_ownership: {
         Args: { p_lead_id: string; p_to_advisor_id: string }

@@ -1,4 +1,4 @@
-import type { Opportunity } from '@/types/database'
+import type { FollowUpType, Opportunity } from '@/types/database'
 
 export type OppForBoard = Opportunity & {
   leadName: string
@@ -7,6 +7,11 @@ export type OppForBoard = Opportunity & {
   leadSeq: number | null
   /** Teléfono solo si `leads_safe` lo expone para este usuario; si no, `null`. */
   leadPhone: string | null
+  isStruckByMe: boolean
+  isFavoriteByMe: boolean
+  lastFollowUpAt: string | null
+  lastFollowUpSummary: string | null
+  lastFollowUpType: FollowUpType | null
   vehicleName: string | null
   vehicleId: string | null
 }

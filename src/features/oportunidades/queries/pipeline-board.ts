@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type {
+  FollowUpType,
   Opportunity,
   Pipeline,
   PipelineStage,
@@ -29,6 +30,11 @@ type OppRow = Opportunity & {
     creator_seq: number | null
     primary_phone: string | null
     phone_visible: boolean | null
+    is_struck_by_me: boolean | null
+    is_favorite_by_me: boolean | null
+    last_follow_up_at: string | null
+    last_follow_up_summary: string | null
+    last_follow_up_type: FollowUpType | null
   } | null
   vehicle: { id: string; name: string } | null
 }
@@ -77,7 +83,7 @@ export async function getPipelineBoardData(
   let oppsQuery = supabase
     .from('opportunities')
     .select(
-      '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible), vehicle:vehicles(id, name)',
+      '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible, is_struck_by_me, is_favorite_by_me, last_follow_up_at, last_follow_up_summary, last_follow_up_type), vehicle:vehicles(id, name)',
     )
     .eq('pipeline_id', pipelineId)
     .in('status', BOARD_STATUSES)
@@ -121,6 +127,9 @@ export async function getPipelineBoardData(
     switch (p.kind) {
       case 'in':
         oppsQuery = oppsQuery.in(`lead.${p.column}`, p.values)
+        break
+      case 'eq':
+        oppsQuery = oppsQuery.eq(`lead.${p.column}`, p.value)
         break
       case 'gte':
         oppsQuery = oppsQuery.gte(`lead.${p.column}`, p.value)
@@ -171,6 +180,11 @@ export async function getPipelineBoardData(
     leadPhone: opp.lead?.phone_visible
       ? (opp.lead.primary_phone ?? null)
       : null,
+    isStruckByMe: opp.lead?.is_struck_by_me ?? false,
+    isFavoriteByMe: opp.lead?.is_favorite_by_me ?? false,
+    lastFollowUpAt: opp.lead?.last_follow_up_at ?? null,
+    lastFollowUpSummary: opp.lead?.last_follow_up_summary ?? null,
+    lastFollowUpType: opp.lead?.last_follow_up_type ?? null,
     vehicleName: opp.vehicle?.name ?? null,
     vehicleId: opp.vehicle?.id ?? null,
   }))

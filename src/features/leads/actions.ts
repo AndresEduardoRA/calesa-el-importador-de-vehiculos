@@ -9,6 +9,7 @@ import type { FollowUpDetailFormat, LeadSafe, LeadTag } from '@/types/database'
 import { getLeadsList } from '@/features/leads/queries/leads-list'
 import { getLeadsListScope } from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
+import type { ActionResult } from '@/features/leads/types'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -248,7 +249,10 @@ export async function updateLead(id: string, formData: FormData) {
   return { ok: true }
 }
 
-export async function addFollowUp(leadId: string, formData: FormData) {
+export async function addFollowUp(
+  leadId: string,
+  formData: FormData,
+): Promise<ActionResult> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -259,22 +263,26 @@ export async function addFollowUp(leadId: string, formData: FormData) {
 
   const isReminder = formData.get('is_reminder') === 'on'
   const { detail, detail_format } = followUpDetail(formData)
-  const { error } = await supabase.from('follow_ups').insert({
-    lead_id: leadId,
-    advisor_id: user.id,
-    type: (s(formData.get('type')) ?? 'note') as never,
-    visibility: (s(formData.get('visibility')) ?? 'private') as never,
-    summary: s(formData.get('summary')) ?? '',
-    detail,
-    detail_format,
-    is_reminder: isReminder,
-    reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
-  })
+  const { data, error } = await supabase
+    .from('follow_ups')
+    .insert({
+      lead_id: leadId,
+      advisor_id: user.id,
+      type: (s(formData.get('type')) ?? 'note') as never,
+      visibility: (s(formData.get('visibility')) ?? 'private') as never,
+      summary: s(formData.get('summary')) ?? '',
+      detail,
+      detail_format,
+      is_reminder: isReminder,
+      reminder_at: isReminder ? s(formData.get('reminder_at')) : null,
+    })
+    .select('id, summary, type, happened_at')
+    .single()
   if (error) {
     return { error: error.message }
   }
   revalidatePath(`/leads/${leadId}`)
-  return { ok: true }
+  return { ok: true, ...(data ? { followUp: data } : {}) }
 }
 
 export async function addLeadPhone(leadId: string, formData: FormData) {
@@ -579,6 +587,29 @@ export async function toggleLeadFavorite(
   } | null
   revalidatePath(`/leads/${leadId}`)
   return { ok: true, favorited: row?.favorited ?? false }
+}
+
+// ── Tachado ─────────────────────────────────────────────────────────────────
+
+/**
+ * Tacha/destacha el lead para el usuario actual. Privado, exactamente como
+ * `toggleLeadFavorite` — ver esa nota para el motivo de no revalidar `/leads`.
+ */
+export async function toggleLeadStrikethrough(
+  leadId: string,
+): Promise<{ ok?: boolean; error?: string; struck?: boolean }> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('toggle_lead_strikethrough', {
+    p_lead_id: leadId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as {
+    struck: boolean
+  } | null
+  revalidatePath(`/leads/${leadId}`)
+  return { ok: true, struck: row?.struck ?? false }
 }
 
 // ── Lotes del listado de /leads (carga progresiva) ──────────────────────────

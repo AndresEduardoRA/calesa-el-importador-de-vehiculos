@@ -16,11 +16,20 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import {
+  struckCardClass,
+  struckTitleClass,
+} from '@/components/ui/strikethrough'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import {
   fetchLeadFull,
   fetchLeadTags,
 } from '@/features/leads/queries/lead-detail.client'
+import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
+import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
+import { LeadCardFollowUpPreview } from '@/features/leads/components/lead-card-follow-up-preview'
+import { AddFollowUp } from '@/features/leads/components/lead-detail'
+import { addFollowUp } from '@/features/leads/actions'
 import type { OppForBoard } from '../types'
 
 type ActionResult = { ok?: boolean; error?: string }
@@ -70,6 +79,18 @@ export function OpportunitiesBoard({
   const [loadingLead, setLoadingLead] = useState<string | null>(null)
   const visited = useVisitedSnapshot()
   const lastVisitedAt = visited.lastAt('lead')
+
+  // El botón de tachado ya se basta solo para su propio ícono (estado
+  // optimista interno), pero el fondo/línea tachada de la card leen
+  // `opp.isStruckByMe` de este estado — sin este patch quedarían
+  // desactualizados hasta el próximo `router.refresh()`.
+  function patchOppStruck(leadId: string, struck: boolean) {
+    setOpps((prev) =>
+      prev.map((o) =>
+        o.leadId === leadId ? { ...o, isStruckByMe: struck } : o,
+      ),
+    )
+  }
 
   const freeMovement = transitions.length === 0
 
@@ -250,7 +271,7 @@ export function OpportunitiesBoard({
                             openLead(opp.leadId)
                           }
                         }}
-                        className={`cursor-pointer rounded-lg border p-2.5 text-left transition-opacity hover:border-(--color-copper) ${visitedAt != null ? visitedCardClass(true) : 'border-(--color-line) bg-(--color-surface)'} ${isDragging ? 'opacity-40' : ''}`}
+                        className={`cursor-pointer rounded-lg border p-2.5 text-left transition-opacity hover:border-(--color-copper) ${struckCardClass(opp.isStruckByMe, visitedAt != null) || (visitedAt != null ? visitedCardClass(true) : 'border-(--color-line) bg-(--color-surface)')} ${isDragging ? 'opacity-40' : ''}`}
                       >
                         {/* Lead: nombre + número */}
                         <div className="flex min-w-0 items-center gap-1 text-sm font-medium">
@@ -260,7 +281,7 @@ export function OpportunitiesBoard({
                           />
                           {visitedAt != null && <VisitedDot />}
                           <span
-                            className={`truncate ${visitedTitleClass(visitedAt != null)}`}
+                            className={`truncate ${struckTitleClass(opp.isStruckByMe, visitedAt != null) || visitedTitleClass(visitedAt != null)}`}
                           >
                             {opp.leadName}
                           </span>
@@ -298,6 +319,37 @@ export function OpportunitiesBoard({
                             {opp.title}
                           </p>
                         )}
+
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <LeadCardFollowUpPreview
+                            at={opp.lastFollowUpAt}
+                            summary={opp.lastFollowUpSummary}
+                            type={opp.lastFollowUpType}
+                            className="text-xs"
+                          />
+                          <div
+                            className="flex shrink-0 items-center"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <LeadFavoriteButton
+                              leadId={opp.leadId}
+                              initialFavorite={opp.isFavoriteByMe}
+                            />
+                            <LeadStrikethroughButton
+                              leadId={opp.leadId}
+                              initialStruck={opp.isStruckByMe}
+                              onToggled={(struck) =>
+                                patchOppStruck(opp.leadId, struck)
+                              }
+                            />
+                            <AddFollowUp
+                              compact
+                              action={async (fd) => {
+                                return addFollowUp(opp.leadId, fd)
+                              }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     )
                   })

@@ -28,6 +28,7 @@ import type { LeadFilterOptions } from '@/features/leads/queries/lead-filter-opt
 export const LEAD_FILTER_PARAMS = {
   search: 'q',
   favorite: 'favoritos',
+  hideStruck: 'ocultar_tachados',
   type: 'tipo',
   origin: 'origen',
   tag: 'etiqueta',
@@ -73,6 +74,11 @@ const toOptions = (values: string[]) =>
  * la ruta y sólo el listado resuelve el filtro de favoritos: mostrarlo en el
  * tablero de oportunidades sería un control que no hace nada. Mismo criterio
  * con el que `page.tsx` ya condiciona `LEAD_SORT`.
+ *
+ * "Ocultar tachados" no tiene un gate equivalente: a diferencia de favoritos,
+ * `is_struck_by_me` es una columna real de `leads_safe` y ya entra en
+ * `buildLeadPredicates`, que las dos vistas aplican por igual — mostrar el
+ * control en el tablero no es un no-op ahí.
  */
 export function buildLeadFilterGroups(
   options: LeadFilterOptions,
@@ -82,24 +88,32 @@ export function buildLeadFilterGroups(
 
   const groups: FilterGroupDef[] = []
 
-  if (includeFavorites) {
-    // Un `single` de una sola opción ya es un toggle: `SingleField` limpia el
-    // param al volver a pulsar la opción activa. No hace falta un `kind` nuevo
-    // y `buildActiveChips` lo pinta como chip sin tocar nada.
-    groups.push({
-      id: 'vista',
-      label: 'Vista',
-      defaultOpen: true,
-      fields: [
-        {
-          kind: 'single',
-          label: 'Ver',
-          param: P.favorite,
-          options: [{ value: '1', label: 'Solo favoritos' }],
-        },
-      ],
-    })
-  }
+  // Un `single` de una sola opción ya es un toggle: `SingleField` limpia el
+  // param al volver a pulsar la opción activa. No hace falta un `kind` nuevo
+  // y `buildActiveChips` lo pinta como chip sin tocar nada.
+  groups.push({
+    id: 'vista',
+    label: 'Vista',
+    defaultOpen: true,
+    fields: [
+      ...(includeFavorites
+        ? [
+            {
+              kind: 'single' as const,
+              label: 'Ver',
+              param: P.favorite,
+              options: [{ value: '1', label: 'Solo favoritos' }],
+            },
+          ]
+        : []),
+      {
+        kind: 'single',
+        label: 'Tachados',
+        param: P.hideStruck,
+        options: [{ value: '1', label: 'Ocultar tachados' }],
+      },
+    ],
+  })
 
   groups.push({
     id: 'clasificacion',
@@ -240,6 +254,8 @@ export function buildLeadFilterGroups(
 export interface LeadFilters {
   /** «Solo mis favoritos». Se resuelve a lista de ids, no a un predicado. */
   favoritesOnly: boolean
+  /** «Ocultar tachados». A diferencia de favoritos, sí es un predicado real. */
+  hideStruck: boolean
   types: LeadType[]
   origins: LeadOrigin[]
   tags: string[]
@@ -262,6 +278,7 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
 
   return {
     favoritesOnly: sp[P.favorite] === '1',
+    hideStruck: sp[P.hideStruck] === '1',
     types: keep(parseList(sp[P.type]), Constants.public.Enums.lead_type),
     origins: keep(parseList(sp[P.origin]), Constants.public.Enums.lead_origin),
     tags: parseList(sp[P.tag]),
@@ -298,6 +315,7 @@ export const NO_MATCH_LEAD_ID = '00000000-0000-0000-0000-000000000000'
 /** Predicado de PostgREST sobre una columna de `leads_safe`, sin prefijo. */
 export type LeadPredicate =
   | { kind: 'in'; column: string; values: string[] }
+  | { kind: 'eq'; column: string; value: string | number | boolean }
   | { kind: 'gte'; column: string; value: string | number }
   | { kind: 'lte'; column: string; value: string | number }
   | { kind: 'or'; expr: string }
@@ -315,11 +333,16 @@ export type LeadPredicate =
  * No cubre `tags` —vive en `lead_tag_assignments` y necesita I/O, ver
  * `getLeadIdsByTags`—, ni `favoritesOnly` —ídem, en `lead_favorites`, ver
  * `getMyFavoriteLeadIds`—, ni la búsqueda libre `q`, que tiene semántica
- * distinta en cada vista.
+ * distinta en cada vista. `hideStruck` SÍ entra acá: `is_struck_by_me` es una
+ * columna real de `leads_safe` (a diferencia de favoritos, que vive en otra
+ * tabla), así que no necesita resolverse a ids primero.
  */
 export function buildLeadPredicates(f: LeadFilters): LeadPredicate[] {
   const out: LeadPredicate[] = []
 
+  if (f.hideStruck) {
+    out.push({ kind: 'eq', column: 'is_struck_by_me', value: false })
+  }
   if (f.types.length > 0) {
     out.push({ kind: 'in', column: 'type', values: f.types })
   }
@@ -388,10 +411,14 @@ export function matchesLeadFilters(
     age: number | null
     last_follow_up_at: string | null
     created_at: string | null
+    is_struck_by_me: boolean | null
   },
   f: LeadFilters,
   tagIds: string[],
 ): boolean {
+  if (f.hideStruck && lead.is_struck_by_me) {
+    return false
+  }
   if (f.types.length > 0 && (!lead.type || !f.types.includes(lead.type))) {
     return false
   }
@@ -465,6 +492,7 @@ function withinRange(
 export function hasActiveLeadFilters(f: LeadFilters): boolean {
   return (
     f.favoritesOnly ||
+    f.hideStruck ||
     f.types.length > 0 ||
     f.origins.length > 0 ||
     f.tags.length > 0 ||

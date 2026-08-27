@@ -4,7 +4,7 @@ import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Plus, Loader2 } from 'lucide-react'
+import { MessageSquarePlus, Plus, Loader2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { followUpTypeLabel } from '@/lib/utils'
@@ -28,8 +28,20 @@ const RichTextEditor = dynamic(
 
 export function AddFollowUp({
   action,
+  refresh = true,
+  compact = false,
 }: {
   action: (fd: FormData) => Promise<ActionResult>
+  /**
+   * Si al guardar hay que refrescar la ruta. Default `true`, el
+   * comportamiento de siempre. Quien lo usa desde una card de listado con
+   * scroll infinito lo pasa en `false`: un `router.refresh()` ahí tira el
+   * acumulador de lotes cargados y la posición de scroll — ver
+   * `toggleLeadFavorite` para el mismo motivo aplicado al favorito.
+   */
+  refresh?: boolean
+  /** Trigger ícono-solo, para caber en el cluster de acciones de una card. */
+  compact?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -56,22 +68,41 @@ export function AddFollowUp({
     if (typeof ra === 'string' && ra) {
       fd.set('reminder_at', localInputToISO(ra) ?? ra)
     }
-    const res = await action(fd)
-    setSaving(false)
-    if (res.error) {
-      toast.error(res.error)
-      return
+    try {
+      const res = await action(fd)
+      if (res.error) {
+        toast.error(res.error)
+        return
+      }
+      toast.success('Contacto registrado')
+      close()
+      if (refresh) {
+        router.refresh()
+      }
+    } catch {
+      toast.error('No se pudo guardar: revisá tu conexión.')
+    } finally {
+      setSaving(false)
     }
-    toast.success('Contacto registrado')
-    close()
-    router.refresh()
   }
 
   return (
     <>
-      <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">
-        <Plus size={14} /> Registrar contacto
-      </button>
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title="Registrar contacto"
+          className="btn btn-icon"
+        >
+          <MessageSquarePlus size={15} />
+          <span className="sr-only">Registrar contacto</span>
+        </button>
+      ) : (
+        <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">
+          <Plus size={14} /> Registrar contacto
+        </button>
+      )}
 
       <Modal open={open} onClose={close} title="Registrar contacto">
         <form onSubmit={submit} className="space-y-4">
