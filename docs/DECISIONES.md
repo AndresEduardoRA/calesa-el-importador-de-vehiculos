@@ -215,3 +215,30 @@ duplicación explícita, con el comentario de "espejo" en los dos archivos.
 páginas del cotizador muestran la tarjeta "No se encontró la configuración de
 costos" en vez de calcular. Falla visible, no un total silenciosamente
 distinto.
+
+### 3. Los `computed_*` del seed están escritos a mano
+
+`supabase/seed/06_comercial.sql` planta ~53 cotizaciones de ejemplo con valores
+en las columnas `computed_cif`, `computed_total_usd`, `computed_total_bob`, etc.
+Esos valores son **aproximaciones manuales** (`computed_cif = auction + 285 + 950`),
+**no salida del motor**. Les falta factor DP, seguro, gastos generales,
+utilidades y las docenas de pequeñas lógicas que el motor suma. El `china_snapshot`
+del seed ni siquiera tiene `purchase_china`, así que las cotizaciones China del
+seed recalculan en 0 si alguien las metiera por el motor.
+
+**Por qué existe esa diferencia**: cuando vino alguien a verificar que los
+totales del motor no se hubieran movido tras cambios, comparó las cotizaciones
+guardadas contra las columnas persistidas y encontró 136 diferencias. Son todas
+preexistentes — el código no cambió. Las columnas `computed_*` **no son para
+reproducibilidad**, son para mostrar el total que el usuario vio al crear la
+cotización, congelado en el snapshot. El motor solo se usa en escritura,
+server-side.
+
+**Qué relevancia tiene acá**: `scripts/verify-formula-parity.ts` (chequeo B)
+verifica que los `params` de las versiones publicadas no se desviaron de las
+columnas de `app_settings` de las que salieron, y que la separación USA/China
+es real y no nominal. Para eso no compara contra `computed_*` persistidas
+(que son irrelevantes), sino que recalcula por su cuenta desde cero. El día
+que se borren las columnas inertes de `app_settings` (§5.5 de
+`docs/formulas-versionadas.md`), B pierde su referencia y el script entero
+se borra.
