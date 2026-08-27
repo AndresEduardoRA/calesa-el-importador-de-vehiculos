@@ -230,7 +230,9 @@ export function markVisited(
  * notifica si el resultado realmente cambió.
  *
  * Se llama en el **cuerpo del render**, igual que `setVisitedScope`: un
- * efecto dejaría a las cards leyendo datos viejos en el primer commit.
+ * efecto dejaría a las cards leyendo datos viejos en el primer commit. Por lo
+ * mismo, el aviso a los suscriptores va en un microtask: notificar de forma
+ * sincrónica durante el render de otro componente es ilegal en React.
  */
 export function hydrateVisited(
   profileId: string,
@@ -265,7 +267,9 @@ export function hydrateVisited(
   cache = prune(merged)
   rebuildSnapshot(cache)
   persist(cache)
-  notify()
+  if (listeners.size > 0) {
+    queueMicrotask(notify)
+  }
 }
 
 /** Borra todo el historial del perfil activo. */

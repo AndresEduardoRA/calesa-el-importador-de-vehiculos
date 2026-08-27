@@ -2,17 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Images, Info } from 'lucide-react'
+import { FileText, Images, Info } from 'lucide-react'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { updateVehicle } from '@/features/cotizaciones/catalog-actions'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { ResumenTab, type ChinaPriceDraft } from './resumen-tab'
 import { FotosTab } from './fotos-tab'
+import { FichaTecnicaTab } from './ficha-tecnica-tab'
 
 /**
  * Cuerpo del detalle de un vehículo del catálogo China: sin subasta ni lote
- * (no existen en este origen), así que solo hay Resumen y Fotos — no se
- * fuerzan las tabs de USA por simetría.
+ * (no existen en este origen), así que solo hay Resumen, Fotos y Ficha
+ * técnica — no se fuerzan las tabs de USA por simetría.
  *
  * Dueño del estado de edición de precio (no `ResumenTab`): `DetailTabs` solo
  * monta el contenido de la tab activa, así que un `useState` dentro de
@@ -129,6 +130,13 @@ export function ChinaQuickDrawerBody({
       showLabel: false,
       icon: <Images size={14} />,
       content: <FotosTab vehicle={vehicle} />,
+    },
+    {
+      key: 'ficha',
+      label: 'Ficha técnica',
+      showLabel: false,
+      icon: <FileText size={14} />,
+      content: <FichaTecnicaTab vehicle={vehicle} canManage={canManage} />,
     },
   ]
 

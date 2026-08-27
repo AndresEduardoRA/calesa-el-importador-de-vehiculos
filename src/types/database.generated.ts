@@ -270,6 +270,54 @@ export type Database = {
           },
         ]
       }
+      catalog_vehicle_files: {
+        Row: {
+          catalog_vehicle_id: string
+          created_at: string
+          filename: string
+          id: string
+          mime_type: string
+          size_bytes: number
+          storage_path: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          catalog_vehicle_id: string
+          created_at?: string
+          filename: string
+          id?: string
+          mime_type: string
+          size_bytes: number
+          storage_path: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          catalog_vehicle_id?: string
+          created_at?: string
+          filename?: string
+          id?: string
+          mime_type?: string
+          size_bytes?: number
+          storage_path?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'catalog_vehicle_files_catalog_vehicle_id_fkey'
+            columns: ['catalog_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'catalog_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'catalog_vehicle_files_uploaded_by_fkey'
+            columns: ['uploaded_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       catalog_vehicle_images: {
         Row: {
           catalog_vehicle_id: string

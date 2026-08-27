@@ -78,6 +78,7 @@ export type NotificationRow = Tables<'notifications'>
 export type CatalogCategory = Tables<'catalog_categories'>
 export type CatalogVehicle = Tables<'catalog_vehicles'>
 export type CatalogVehicleImage = Tables<'catalog_vehicle_images'>
+export type CatalogVehicleFile = Tables<'catalog_vehicle_files'>
 export type OfficeVehicle = Tables<'office_vehicles'>
 export type OfficeVehicleImage = Tables<'office_vehicle_images'>
 export type Port = Tables<'ports'>

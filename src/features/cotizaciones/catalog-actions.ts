@@ -10,6 +10,13 @@ import type { CatalogFuelType, TablesInsert } from '@/types/database'
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
 
+// Literal duplicado a propósito del mismo nombre en
+// catalogo/queries/catalog-vehicle-files.client.ts: esta feature
+// (cotizaciones) es de quien catalogo depende para sus actions, nunca al
+// revés, así que no se importa desde ahí (CLAUDE.md, "Dirección de
+// dependencia entre features").
+const CATALOG_FILES_BUCKET = 'catalog-files'
+
 /**
  * Borrado seguro de huérfanos: elimina del bucket sólo los objetos cuyas URLs
  * ya no referencia NINGÚN catalog_vehicle_images. Nunca borra al reemplazar sin
@@ -221,13 +228,21 @@ export async function deleteVehicle(id: string) {
   await requireRole('admin', 'owner')
   const supabase = await createClient()
 
-  // Las URLs se leen ANTES del delete: el FK de `catalog_vehicle_images` es
-  // ON DELETE CASCADE, así que después ya no hay a quién preguntarle qué
-  // objetos tenía este vehículo y quedarían huérfanos en el bucket para
-  // siempre. El refcount corre DESPUÉS, cuando las filas ya no existen.
+  // Las URLs/paths se leen ANTES del delete: los FK de `catalog_vehicle_images`
+  // y `catalog_vehicle_files` son ON DELETE CASCADE, así que después ya no hay
+  // a quién preguntarle qué objetos tenía este vehículo y quedarían huérfanos
+  // en el bucket para siempre.
   const { data: images } = await supabase
     .from('catalog_vehicle_images')
     .select('url')
+    .eq('catalog_vehicle_id', id)
+
+  // Ficha técnica: sin refcount (a diferencia de las fotos, cada fila es
+  // dueña exclusiva de su objeto — no dedupean ni se comparten entre
+  // vehículos), así que se remueven directo, sin volver a consultar la tabla.
+  const { data: files } = await supabase
+    .from('catalog_vehicle_files')
+    .select('storage_path')
     .eq('catalog_vehicle_id', id)
 
   const { error } = await supabase
@@ -243,6 +258,12 @@ export async function deleteVehicle(id: string) {
       supabase,
       images.map((r) => r.url),
     )
+  }
+
+  if (files && files.length > 0) {
+    await supabase.storage
+      .from(CATALOG_FILES_BUCKET)
+      .remove(files.map((f) => f.storage_path))
   }
 
   return { ok: true }
