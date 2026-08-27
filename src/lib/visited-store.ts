@@ -1,13 +1,19 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
+import { upsertVisited } from '@/lib/visited-actions'
 
 /**
  * Historial de "visitado" de los listados, al estilo del historial del
  * navegador: la card que ya abriste queda marcada al volver a la grilla.
  *
- * Vive **solo en el cliente** (`localStorage`): no toca backend, `queries/` ni
- * `actions/`. Es una ayuda de navegación personal, no un dato del dominio.
+ * `localStorage` es un caché de LECTURA, no la fuente de verdad: la fuente es
+ * `public.visited_items` (persiste entre dispositivos). La escritura es
+ * optimista — `markVisited` pinta local al instante y dispara el upsert al
+ * servidor (`@/lib/visited-actions`) por detrás, sin esperar nunca la
+ * respuesta. La hidratación desde el servidor (`hydrateVisited`) la llama
+ * `ProfileProvider` con lo que ya trajo `@/lib/visited-queries` en el layout.
+ * Es una ayuda de navegación personal, no un dato del dominio.
  *
  * El molde es el de `@/lib/layout/sidebar-collapsed`: store a nivel de módulo +
  * `useSyncExternalStore`. No un `useEffect` con estado — eso haría un set-state
@@ -28,12 +34,17 @@ export type VisitedKind =
 export interface VisitedSnapshot {
   /** Timestamp en ms de la última visita, o `null` si nunca se abrió. */
   at: (kind: VisitedKind, id: string | null | undefined) => number | null
+  /** Timestamp en ms del más reciente visitado de ese kind, o `null`. Derivado: no se almacena, se recalcula del propio historial. */
+  lastAt: (kind: VisitedKind) => number | null
 }
 
-/** 30 días: pasado ese tiempo la marca deja de ser información útil. */
-// const TTL_MS = 30 * 24 * 60 * 60 * 1000
-/** 1 día y medio: pasado ese tiempo la marca deja de ser información útil. */
-const TTL_MS = 36 * 60 * 60 * 1000
+/**
+ * 1 día y medio por defecto — configurable por admin en
+ * `app_settings.visited_ttl_hours` (`hydrateVisited` la actualiza con el
+ * valor real leído del servidor). Este default sólo rige antes de la primera
+ * hidratación.
+ */
+let ttlMs = 36 * 60 * 60 * 1000
 /** Tope de entradas por usuario; se descartan las más antiguas. */
 const MAX_ENTRIES = 1000
 
@@ -50,7 +61,7 @@ let scope: string | null = null
 /** `null` = todavía no se leyó `localStorage` en este scope. */
 let cache: Map<string, number> | null = null
 
-const EMPTY_SNAPSHOT: VisitedSnapshot = { at: () => null }
+const EMPTY_SNAPSHOT: VisitedSnapshot = { at: () => null, lastAt: () => null }
 let snapshot: VisitedSnapshot = EMPTY_SNAPSHOT
 
 function storageKey(): string | null {
@@ -63,7 +74,7 @@ function entryKey(kind: VisitedKind, id: string): string {
 
 /** Descarta lo vencido y lo que sobra del tope, de más viejo a más nuevo. */
 function prune(entries: Map<string, number>): Map<string, number> {
-  const floor = Date.now() - TTL_MS
+  const floor = Date.now() - ttlMs
   const alive = [...entries].filter(([, at]) => at > floor)
 
   if (alive.length > MAX_ENTRIES) {
@@ -79,6 +90,16 @@ function rebuildSnapshot(entries: Map<string, number>): void {
   // referencia entre mutaciones o `useSyncExternalStore` entra en bucle.
   snapshot = {
     at: (kind, id) => (id ? (entries.get(entryKey(kind, id)) ?? null) : null),
+    lastAt: (kind) => {
+      const prefix = `${kind}:`
+      let max: number | null = null
+      for (const [key, at] of entries) {
+        if (key.startsWith(prefix) && (max === null || at > max)) {
+          max = at
+        }
+      }
+      return max
+    },
   }
 }
 
@@ -191,6 +212,55 @@ export function markVisited(
   rebuildSnapshot(cache)
   persist(cache)
   notify()
+
+  // Optimista: la marca ya se pintó arriba. El upsert va por detrás, sin
+  // esperarlo nunca — un fallo (offline, error del servidor) no debe romper
+  // la navegación, así que se traga en silencio (ya loguea adentro).
+  void upsertVisited(kind, id).catch(() => {})
+}
+
+/**
+ * Mezcla el historial que trajo el servidor (`@/lib/visited-queries`) dentro
+ * del caché local, y actualiza la ventana de vigencia configurada.
+ *
+ * Toma el MÁXIMO timestamp por clave: nunca pisa hacia atrás una marca
+ * optimista local más reciente que el snapshot del servidor (p.ej. un
+ * `markVisited` que ocurrió mientras el upsert todavía no llegaba a la BD).
+ * Es seguro llamarla en cada render de `ProfileProvider` — sólo persiste y
+ * notifica si el resultado realmente cambió.
+ *
+ * Se llama en el **cuerpo del render**, igual que `setVisitedScope`: un
+ * efecto dejaría a las cards leyendo datos viejos en el primer commit.
+ */
+export function hydrateVisited(
+  profileId: string,
+  entries: Record<string, number>,
+  ttlHours: number,
+): void {
+  if (typeof window === 'undefined' || scope !== profileId) {
+    return
+  }
+
+  ttlMs = ttlHours * 60 * 60 * 1000
+
+  const current = load()
+  const merged = new Map(current)
+  let changed = false
+  for (const [key, at] of Object.entries(entries)) {
+    const existing = merged.get(key)
+    if (existing === undefined || at > existing) {
+      merged.set(key, at)
+      changed = true
+    }
+  }
+  if (!changed) {
+    return
+  }
+
+  cache = prune(merged)
+  rebuildSnapshot(cache)
+  persist(cache)
+  notify()
 }
 
 /** Borra todo el historial del perfil activo. */
@@ -234,5 +304,11 @@ export function useVisitedAt(
   id: string | null | undefined,
 ): number | null {
   const read = useCallback(() => getSnapshot().at(kind, id), [kind, id])
+  return useSyncExternalStore(subscribe, read, () => null)
+}
+
+/** El más reciente visitado de un kind (derivado). Nada lo consume todavía. */
+export function useLastVisitedAt(kind: VisitedKind): number | null {
+  const read = useCallback(() => getSnapshot().lastAt(kind), [kind])
   return useSyncExternalStore(subscribe, read, () => null)
 }

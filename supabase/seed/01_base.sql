@@ -90,7 +90,8 @@ TRUNCATE TABLE
   public.vehicle_state_requirements,
   public.vehicle_state_transitions,
   public.vehicle_states,
-  public.vehicles
+  public.vehicles,
+  public.visited_items
 CASCADE;
 
 DELETE FROM auth.users;

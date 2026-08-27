@@ -5,6 +5,7 @@ import { getDisplayRole } from '@/features/auth/lib/roles'
 import { getLiveMode } from '@/lib/layout/live'
 import { getHelpLinks } from '@/lib/layout/help-links'
 import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
+import { getVisitedInit } from '@/lib/visited-queries'
 import { LiveProvider } from '@/features/live/components/live-provider'
 import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
 import { LiveParticles } from '@/features/live/components/live-particles'
@@ -42,8 +43,15 @@ export default async function AppLayout({
   // todas las rutas del grupo, así que se lee acá y no en una página.
   const exchangeRates = await getExchangeRates()
 
+  const { entries: initialVisited, ttlHours: visitedTtlHours } =
+    await getVisitedInit()
+
   return (
-    <ProfileProvider profileId={profile.id}>
+    <ProfileProvider
+      profileId={profile.id}
+      initialVisited={initialVisited}
+      visitedTtlHours={visitedTtlHours}
+    >
       <LiveProvider initialLive={live}>
         <NotificationsProvider userId={profile.id}>
           <div className={cn('flex min-h-screen', live && 'live-cursor')}>

@@ -5,6 +5,7 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { ProfileProvider } from '@/features/auth/components/profile-provider'
+import { getVisitedInit } from '@/lib/visited-queries'
 
 /**
  * Route group de logística: chrome propio reducido — sin `Sidebar` ni
@@ -57,8 +58,15 @@ export default async function LogisticaLayout({
     notFound()
   }
 
+  const { entries: initialVisited, ttlHours: visitedTtlHours } =
+    await getVisitedInit()
+
   return (
-    <ProfileProvider profileId={profile.id}>
+    <ProfileProvider
+      profileId={profile.id}
+      initialVisited={initialVisited}
+      visitedTtlHours={visitedTtlHours}
+    >
       <div className="flex min-h-screen flex-col">
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5 sm:px-6">
           <Link href="/dashboard" className="btn btn-ghost btn-sm gap-1.5">

@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext } from 'react'
-import { setVisitedScope } from '@/lib/visited-store'
+import { hydrateVisited, setVisitedScope } from '@/lib/visited-store'
 
 const ProfileContext = createContext<string | null>(null)
 
@@ -15,20 +15,26 @@ const ProfileContext = createContext<string | null>(null)
  * porque el layout raíz cubre también rutas sin sesión (`/auth/login`,
  * `/bloqueado`) y ahí no hay perfil que publicar.
  *
- * `setVisitedScope` se llama en el cuerpo del render, no en un efecto: los
- * efectos corren hijo→padre, así que un efecto dejaría a las cards del listado
- * leyendo el historial del scope equivocado en el primer commit. Es idempotente
- * (sale temprano si el scope no cambió), así que el doble render de StrictMode
- * no molesta.
+ * `setVisitedScope`/`hydrateVisited` se llaman en el cuerpo del render, no en
+ * un efecto: los efectos corren hijo→padre, así que un efecto dejaría a las
+ * cards del listado leyendo el historial del scope equivocado en el primer
+ * commit. Ambas son idempotentes/seguras de repetir (salen temprano si nada
+ * cambió), así que el doble render de StrictMode y los re-renders por
+ * `router.refresh()` no molestan.
  */
 export function ProfileProvider({
   profileId,
+  initialVisited,
+  visitedTtlHours,
   children,
 }: {
   profileId: string
+  initialVisited: Record<string, number>
+  visitedTtlHours: number
   children: React.ReactNode
 }) {
   setVisitedScope(profileId)
+  hydrateVisited(profileId, initialVisited, visitedTtlHours)
 
   return (
     <ProfileContext.Provider value={profileId}>

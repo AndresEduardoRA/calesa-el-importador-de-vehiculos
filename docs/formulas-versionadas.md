@@ -534,8 +534,18 @@ trabajo aparte y posterior**, fuera del alcance de este documento.
    guardar.
 
 **Lo que se sacrifica**: la tabla crece, y una guerra de reversiones deja
-`v5 = v3 = v7`. Son filas de `jsonb` con nota; el costo es nulo y la lista se
-lee bien si la UI pinta «v7 (copia de la v3)» usando `source_version_id`.
+`v5 = v3 = v7`. Son filas de `jsonb` con nota; el costo es nulo.
+
+**Ojo, esto ya se reescribió mal una vez**: `source_version_id` se setea en
+TODO publish, no sólo al revertir — un publish secuencial normal también lo
+fija, apuntando a la publicada vigente en ese momento. La UI **no** puede
+usar «`source_version_id` no nulo» como criterio de reversión. El criterio
+real es `sourceVersion !== version - 1`: sólo cuando la versión de origen no
+es la inmediatamente anterior se pinta «copia de la vM» (un publish
+secuencial normal tiene `sourceVersion === version - 1`, que es trivial y no
+se marca). Implementado en
+[`formula-history-list.tsx`](../src/features/cotizaciones/components/formulas/formula-history-list.tsx)
+(`isRevertCopy`).
 
 La versión que estaba publicada pasa a `status = 'archived'` con
 `superseded_at = now()`. Nada se borra nunca.

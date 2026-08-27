@@ -92,6 +92,7 @@ export type QuoteFavorite = Tables<'quote_favorites'>
 export type QuoteReport = Tables<'quote_reports'>
 export type QuoteAttachment = Tables<'quote_attachments'>
 export type HelpLink = Tables<'help_links'>
+export type VisitedItem = Tables<'visited_items'>
 
 // ── Directorio de contactos ────────────────────────────────────────────────
 export type ContactCategory = Tables<'contact_categories'>

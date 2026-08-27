@@ -57,6 +57,7 @@ export type Database = {
           registration_open: boolean
           updated_at: string
           updated_by: string | null
+          visited_ttl_hours: number
         }
         Insert: {
           company_address?: string | null
@@ -104,6 +105,7 @@ export type Database = {
           registration_open?: boolean
           updated_at?: string
           updated_by?: string | null
+          visited_ttl_hours?: number
         }
         Update: {
           company_address?: string | null
@@ -151,6 +153,7 @@ export type Database = {
           registration_open?: boolean
           updated_at?: string
           updated_by?: string | null
+          visited_ttl_hours?: number
         }
         Relationships: [
           {
@@ -4880,6 +4883,35 @@ export type Database = {
           },
         ]
       }
+      visited_items: {
+        Row: {
+          entity_id: string
+          kind: string
+          user_id: string
+          visited_at: string
+        }
+        Insert: {
+          entity_id: string
+          kind: string
+          user_id: string
+          visited_at?: string
+        }
+        Update: {
+          entity_id?: string
+          kind?: string
+          user_id?: string
+          visited_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'visited_items_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       leads_safe: {
@@ -5331,6 +5363,10 @@ export type Database = {
       mark_all_notifications_read: { Args: never; Returns: undefined }
       mark_notification_read: {
         Args: { p_notification_id: string }
+        Returns: undefined
+      }
+      mark_visited: {
+        Args: { p_entity_id: string; p_kind: string }
         Returns: undefined
       }
       mask_phone: { Args: { p_phone: string }; Returns: string }
