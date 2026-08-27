@@ -2470,6 +2470,65 @@ export type Database = {
           },
         ]
       }
+      quote_formula_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          flags: Json
+          id: string
+          import_source: string
+          label: string | null
+          note: string | null
+          params: Json
+          published_at: string | null
+          published_by: string | null
+          source_version_id: string | null
+          status: string
+          superseded_at: string | null
+          version: number | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          flags?: Json
+          id?: string
+          import_source: string
+          label?: string | null
+          note?: string | null
+          params: Json
+          published_at?: string | null
+          published_by?: string | null
+          source_version_id?: string | null
+          status?: string
+          superseded_at?: string | null
+          version?: number | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          flags?: Json
+          id?: string
+          import_source?: string
+          label?: string | null
+          note?: string | null
+          params?: Json
+          published_at?: string | null
+          published_by?: string | null
+          source_version_id?: string | null
+          status?: string
+          superseded_at?: string | null
+          version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_formula_versions_source_version_id_fkey'
+            columns: ['source_version_id']
+            isOneToOne: false
+            referencedRelation: 'quote_formula_versions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       quote_invoices: {
         Row: {
           amount_bob: number | null
@@ -2665,6 +2724,7 @@ export type Database = {
           favorites_count: number
           fees_percent: number
           fob_or_msrp: number
+          formula_version_id: string | null
           hybrid_export_cost: number
           id: string
           import_source: string
@@ -2725,6 +2785,7 @@ export type Database = {
           favorites_count?: number
           fees_percent?: number
           fob_or_msrp?: number
+          formula_version_id?: string | null
           hybrid_export_cost?: number
           id?: string
           import_source?: string
@@ -2785,6 +2846,7 @@ export type Database = {
           favorites_count?: number
           fees_percent?: number
           fob_or_msrp?: number
+          formula_version_id?: string | null
           hybrid_export_cost?: number
           id?: string
           import_source?: string
@@ -2831,6 +2893,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_formula_version_fk'
+            columns: ['formula_version_id', 'import_source']
+            isOneToOne: false
+            referencedRelation: 'quote_formula_versions'
+            referencedColumns: ['id', 'import_source']
           },
           {
             foreignKeyName: 'quotes_lead_id_fkey'
@@ -5310,6 +5379,70 @@ export type Database = {
       }
       owns_pipeline: { Args: { p_pipeline_id: string }; Returns: boolean }
       process_ended_auctions: { Args: never; Returns: undefined }
+      quote_formula_publish: {
+        Args: {
+          p_draft_id: string
+          p_expected_published_id: string
+          p_note?: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string | null
+          flags: Json
+          id: string
+          import_source: string
+          label: string | null
+          note: string | null
+          params: Json
+          published_at: string | null
+          published_by: string | null
+          source_version_id: string | null
+          status: string
+          superseded_at: string | null
+          version: number | null
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'quote_formula_versions'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      quote_formula_revert: {
+        Args: { p_note: string; p_target_version_id: string }
+        Returns: {
+          created_at: string
+          created_by: string | null
+          flags: Json
+          id: string
+          import_source: string
+          label: string | null
+          note: string | null
+          params: Json
+          published_at: string | null
+          published_by: string | null
+          source_version_id: string | null
+          status: string
+          superseded_at: string | null
+          version: number | null
+        }
+        SetofOptions: {
+          from: '*'
+          to: 'quote_formula_versions'
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      quote_formula_save_draft: {
+        Args: {
+          p_flags?: Json
+          p_label?: string
+          p_note?: string
+          p_params: Json
+          p_source: string
+        }
+        Returns: string
+      }
       rbac_assert_dominates_keys: {
         Args: { p_action: string; p_keys: string[] }
         Returns: undefined
@@ -5470,6 +5603,10 @@ export type Database = {
       update_quote_constants: {
         Args: { p_constants: Json }
         Returns: undefined
+      }
+      validate_quote_formula_params: {
+        Args: { p_params: Json; p_source: string }
+        Returns: string
       }
       vehicle_reservation_summary: {
         Args: { p_vehicle_id: string }

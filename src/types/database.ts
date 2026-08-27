@@ -159,6 +159,29 @@ export type QuoteRevision = Omit<Tables<'quote_revisions'>, 'changes'> & {
 export type QuoteInvoice = Tables<'quote_invoices'>
 export type InvoiceCounter = Tables<'invoice_counters'>
 
+/**
+ * `quote_formula_versions.status`. `text` con CHECK en la BD
+ * (`qfv_status_chk`), así que el tipo generado lo da como `string` — mismo
+ * criterio que `QuoteKind`/`ImportSource`.
+ */
+export type QuoteFormulaStatus = 'draft' | 'published' | 'archived'
+
+/**
+ * Una versión de la fórmula de cotización (`quote_formula_versions`), una
+ * serie por `import_source`. `params`/`flags` se usan como `Record` en el
+ * código, igual que `constants_snapshot` en `Quote`. Ver
+ * docs/formulas-versionadas.md.
+ */
+export type QuoteFormulaVersion = Omit<
+  Tables<'quote_formula_versions'>,
+  'import_source' | 'status' | 'params' | 'flags'
+> & {
+  import_source: ImportSource
+  status: QuoteFormulaStatus
+  params: Record<string, number>
+  flags: Record<string, unknown>
+}
+
 // AuditLog: old_data/new_data se usan como Record (Object.keys, indexación)
 export type AuditLog = Omit<Tables<'audit_logs'>, 'old_data' | 'new_data'> & {
   old_data: Record<string, unknown> | null

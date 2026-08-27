@@ -156,7 +156,7 @@ la clase de suposición que se descubre tarde.
 defecto del cotizador. Valida la clave contra `QUOTE_SETTING_TYPES`
 (`lib/quote-settings.ts`) y escribe por el RPC `update_quote_constants`, que
 hace `coalesce` columna a columna: **mandar una sola clave deja el resto
-intacto**. El formulario anterior mandaba las 31 de golpe, lo que ponía
+intacto**. El formulario anterior mandaba las 33 de golpe, lo que ponía
 `quote_unified_dollar` en 0 en cada guardado.
 
 Los porcentajes se guardan en decimal (`0.12` = 12%). La conversión desde el

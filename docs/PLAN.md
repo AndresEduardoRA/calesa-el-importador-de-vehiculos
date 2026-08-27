@@ -77,6 +77,23 @@ objetos huérfanos que deja ese borrado suave sigue siendo, según el propio
 mantenimiento pendiente — no tiene todavía el equivalente a
 `avatar-gc` que sí existe para avatares.
 
+## `configuracion` — `quote_exchange_mode = 'unified'` pasa la validación y muere en el CHECK
+
+Encontrado auditando `docs/formulas-versionadas.md`, fuera del alcance de ese
+trabajo. `EXCHANGE_MODE_VALUES`
+(`src/features/configuracion/lib/quote-settings.ts:54-59`) y el chequeo
+interno de `update_quote_constants`
+(`supabase/migrations/20260824040742_remote_schema.sql:4729-4732`) aceptan
+los cuatro valores `official | blue | unified | both`, pero la tabla tiene
+`app_settings_exchange_mode_chk CHECK (quote_exchange_mode IN ('official',
+'blue', 'both'))` (línea 4841 del mismo archivo) — **sin `unified`**. Guardar
+`quote_exchange_mode = 'unified'` pasa la validación de TypeScript y la del
+RPC, y muere en el CHECK con un error de Postgres crudo en vez de un mensaje
+legible. No se toca acá: o se agrega `unified` al CHECK, o se saca de
+`EXCHANGE_MODE_VALUES` y del chequeo del RPC — cualquiera de las dos es una
+migración de una línea, pero es una decisión de producto (¿el modo unified
+existe de verdad o es vestigial?) antes que una de código.
+
 ## Fuera de esta lista
 
 Se buscó `TODO`/`FIXME`/`XXX`/`HACK` como comentario real en todo

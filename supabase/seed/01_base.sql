@@ -140,6 +140,93 @@ ON CONFLICT (id) DO UPDATE SET
   updated_at        = now();
 
 -- -----------------------------------------------------------------------------
+-- 1b. FÓRMULA DE COTIZACIÓN — 3 versiones v1 publicadas (usa/china/office)
+--     Espejo EXACTO del INSERT ... SELECT de la migración
+--     20260827000000_quote_formula_versions.sql. MANTENERLOS SINCRONIZADOS
+--     (mismo criterio que 02_catalogos.sql con quote_depreciation_factors).
+--
+--     Por qué hace falta acá y no alcanza con la migración: `supabase db
+--     reset` corre las migraciones ANTES que este seed, así que cuando la
+--     migración intentó este mismo INSERT ... SELECT, app_settings todavía no
+--     tenía la fila id=1 (recién insertada arriba) y no sembró nada. Acá sí la
+--     tiene, así que este es quien realmente puebla las 3 versiones en local.
+--     En producción es al revés (nunca corre un seed): la migración encuentra
+--     la fila real y siembra ahí; este bloque de acá vuelve a correr sobre una
+--     fila que ya tiene sus 3 versiones y el WHERE NOT EXISTS lo vuelve no-op.
+-- -----------------------------------------------------------------------------
+WITH s AS (SELECT * FROM public.app_settings WHERE id = 1)
+INSERT INTO public.quote_formula_versions
+  (import_source, version, status, params, note, published_at)
+SELECT
+  'usa', 1, 'published',
+  jsonb_build_object(
+    'quote_commission', s.quote_commission,
+    'quote_documentation', s.quote_documentation,
+    'quote_fees_percent', s.quote_fees_percent,
+    'quote_hybrid_export_cost', s.quote_hybrid_export_cost,
+    'quote_special_usa_account', s.quote_special_usa_account,
+    'quote_ga_percent', s.quote_ga_percent,
+    'quote_iva_percent', s.quote_iva_percent,
+    'quote_ice_percent', s.quote_ice_percent,
+    'quote_participation_guarantee_percent', s.quote_participation_guarantee_percent,
+    'quote_gasoline_dp_factor', s.quote_gasoline_dp_factor,
+    'quote_transfer_percent', s.quote_transfer_percent,
+    'quote_sure_percent', s.quote_sure_percent,
+    'quote_flete', s.quote_flete,
+    'quote_gto_pto', s.quote_gto_pto,
+    'quote_gto_garage', s.quote_gto_garage,
+    'quote_utility', s.quote_utility,
+    'quote_policy_garage_invoice', s.quote_policy_garage_invoice,
+    'quote_policy_agencia', s.quote_policy_agencia,
+    'quote_policy_gas_and_sao', s.quote_policy_gas_and_sao,
+    'quote_policy_sales_invoice', s.quote_policy_sales_invoice,
+    'quote_policy_storage', s.quote_policy_storage
+  ),
+  'Versión inicial: migrada desde app_settings al crear el versionado (20260827000000).',
+  now()
+FROM s
+WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_source = 'usa')
+
+UNION ALL
+
+SELECT
+  'china', 1, 'published',
+  jsonb_build_object(
+    'quote_china_export_docs', s.quote_china_export_docs,
+    'quote_china_crane', s.quote_china_crane,
+    'quote_china_logistics_commission', s.quote_china_logistics_commission,
+    'quote_china_entry_docs', s.quote_china_entry_docs,
+    'quote_china_ga_percent', s.quote_china_ga_percent,
+    'quote_china_iva_percent', s.quote_china_iva_percent,
+    'quote_china_ice_percent', s.quote_china_ice_percent,
+    'quote_gasoline_dp_factor', s.quote_gasoline_dp_factor,
+    'quote_transfer_percent', s.quote_transfer_percent,
+    'quote_sure_percent', s.quote_sure_percent,
+    'quote_flete', s.quote_flete,
+    'quote_gto_pto', s.quote_gto_pto,
+    'quote_gto_garage', s.quote_gto_garage,
+    'quote_utility', s.quote_utility,
+    'quote_policy_garage_invoice', s.quote_policy_garage_invoice,
+    'quote_policy_agencia', s.quote_policy_agencia,
+    'quote_policy_gas_and_sao', s.quote_policy_gas_and_sao,
+    'quote_policy_sales_invoice', s.quote_policy_sales_invoice,
+    'quote_policy_storage', s.quote_policy_storage
+  ),
+  'Versión inicial: migrada desde app_settings al crear el versionado (20260827000000).',
+  now()
+FROM s
+WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_source = 'china')
+
+UNION ALL
+
+SELECT
+  'office', 1, 'published', '{}'::jsonb,
+  'Versión inicial: Oficina no tiene parámetros versionables (una venta en plaza no importa nada). Ver docs/formulas-versionadas.md §9.',
+  now()
+FROM s
+WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_source = 'office');
+
+-- -----------------------------------------------------------------------------
 -- 2. USUARIOS (auth.users) — 9
 --    El trigger handle_new_user crea el profile, rbac_sync_user_primary_role le
 --    asigna el rol primario en user_roles y trg_seed_pipeline_on_profile le crea
