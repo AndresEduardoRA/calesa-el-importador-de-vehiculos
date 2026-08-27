@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
 import {
   chinaQuoteRow,
   computeChinaQuote,
@@ -30,7 +31,17 @@ export async function saveChinaQuote(
     return { error: invalid }
   }
 
-  // Recalcula en el servidor (no confía en el cliente).
+  const badVersion = await checkFormulaVersion(
+    links.formula_version_id,
+    'china',
+  )
+  if (badVersion) {
+    return { error: badVersion }
+  }
+
+  // Recalcula en el servidor (no confía en el cliente). Los coeficientes llegan
+  // explícitos en `inputs`, así que no se resuelve ningún default acá: el
+  // `formula_version_id` dice con cuál calculó el cliente y se persiste.
   const c = computeChinaQuote(inputs)
 
   // Se pide el id de vuelta y se devuelve, en vez de `redirect()` acá dentro:
@@ -82,6 +93,14 @@ export async function updateChinaQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'china', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badVersion = await checkFormulaVersion(
+    links.formula_version_id,
+    'china',
+  )
+  if (badVersion) {
+    return { error: badVersion }
   }
 
   const c = computeChinaQuote(inputs)

@@ -2,32 +2,60 @@
 
 import { createContext, useContext, useMemo } from 'react'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
-import type { AppSettings } from '@/types/database'
+import type { PublishedFormulas } from '@/features/cotizaciones/queries/formula-versions'
+import type { AppSettings, ImportSource } from '@/types/database'
 
 interface QuoteDefaultsContext {
   /** Sólo admin/owner puede editar los valores por defecto del sistema. */
   canEdit: boolean
-  /** Fila `app_settings` vigente — la fuente de los valores por defecto. */
+  /**
+   * Fila `app_settings` vigente. Después de 20260827000000 ya NO es la fuente
+   * de los valores por defecto del cálculo: sólo de lo que no se versiona —los
+   * dos tipos de cambio y el modo de presentación— que sigue gobernando
+   * `update_quote_constants`.
+   */
   settings: AppSettings | null
   /** Factores de depreciación activos que alimentan las pills del wizard. */
   depreciation: DepreciationTables
+  /**
+   * Origen del wizard abierto. El ⚙ lo necesita para dos cosas: decir a QUÉ
+   * origen afecta el cambio, y saber qué versión publicar — 12 de las 28 claves
+   * versionadas son de USA y de China a la vez, así que la clave sola no
+   * alcanza.
+   */
+  source: ImportSource
+  /**
+   * Las tres versiones PUBLICADAS. Es lo que el ⚙ toma como «actual por
+   * defecto» y como base de la versión N+1 — y no la fórmula con la que está
+   * calculando el wizard, que al editar una cotización vieja es la suya
+   * (archivada). Son dos cosas distintas a propósito.
+   */
+  published: PublishedFormulas | null
 }
 
 const Ctx = createContext<QuoteDefaultsContext>({
   canEdit: false,
   settings: null,
   depreciation: { usa: [], usa_moto: [], china: [] },
+  source: 'usa',
+  published: null,
 })
 
 /**
  * Da a las celdas del cotizador acceso a los valores por defecto globales y al
  * permiso para editarlos, sin perforar el rol por decenas de `XCell`. Mismo
  * patrón que `useLive`, que el `XCell` ya consume.
+ *
+ * El `source` viaja por acá y no por las ~40 props `defaultSetting` del
+ * `XCell`: es un dato del wizard entero, no de cada celda, y sumarlo a cada
+ * llamada sería 40 oportunidades de escribir el origen equivocado.
  */
 export function QuoteDefaultsProvider({
   canEdit,
   settings,
   depreciation,
+  source,
+  published,
   children,
 }: {
   canEdit: boolean
@@ -40,11 +68,13 @@ export function QuoteDefaultsProvider({
    * fuera del cotizador, que no renderizan pills.
    */
   depreciation: DepreciationTables
+  source: ImportSource
+  published: PublishedFormulas
   children: React.ReactNode
 }) {
   const value = useMemo(
-    () => ({ canEdit, settings, depreciation }),
-    [canEdit, settings, depreciation],
+    () => ({ canEdit, settings, depreciation, source, published }),
+    [canEdit, settings, depreciation, source, published],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

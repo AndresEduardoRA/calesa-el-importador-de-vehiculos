@@ -7,17 +7,47 @@ import {
   validateQuoteSetting,
   type QuoteSettingValue,
 } from '@/features/configuracion/lib/quote-settings'
+import {
+  FORMULA_KEYS_BY_SOURCE,
+  isVersionedQuoteSetting,
+} from '@/features/configuracion/lib/quote-formula'
+import type { ImportSource } from '@/types/database'
+
+/** «flete: 900 → 950, desde el cotizador» — el `note` que exige publicar. */
+function autoNote(key: string, before: unknown, after: QuoteSettingValue) {
+  const short = key.replace(/^quote_/, '')
+  return `${short}: ${String(before ?? '—')} → ${String(after)}, desde el cotizador`
+}
 
 /**
- * Actualiza **un solo** valor por defecto del cotizador (`app_settings`), desde
- * el ⚙ de la celda correspondiente del wizard.
+ * Actualiza **un solo** valor por defecto del cotizador desde el ⚙ de la celda
+ * correspondiente del wizard. Enruta según si la clave se versiona o no:
  *
- * Escribe por el RPC `update_quote_constants`, que hace `coalesce` columna a
- * columna: mandar una única clave deja el resto de constantes intactas.
+ * - **No versionada** (los 3 tipos de cambio + los 2 de presentación) → el RPC
+ *   `update_quote_constants` de siempre, que hace `coalesce` columna a columna:
+ *   mandar una única clave deja el resto intacto.
+ * - **Versionada** (las 28 constantes de cálculo) → publica la versión N+1 de
+ *   **ese origen** en `quote_formula_versions`, con la clave cambiada y una
+ *   `note` autogenerada. Las columnas homónimas de `app_settings` quedaron
+ *   inertes (docs/formulas-versionadas.md §5.5) y ya nadie las lee.
+ *
+ * POR QUÉ HACE FALTA `source`. 12 de las 28 claves versionadas pertenecen a USA
+ * y a China a la vez (`quote_flete`, `quote_sure_percent`, los cinco
+ * `quote_policy_*`…): con `(key, value)` sola es imposible saber qué versión
+ * publicar. Es exactamente el acoplamiento que este trabajo quita — antes las
+ * dos leían la misma columna, así que mover el flete de USA movía el de China.
+ *
+ * EL GATE SIGUE SIENDO `checkAdminOrOwner()` Y NO `requireRole`. La llama un
+ * Client Component: `requireRole` redirige, y un `NEXT_REDIRECT` deja al
+ * llamador sin el `{ error }` que espera para el toast. El candado real es
+ * doble — acá y en las RPC, que son `SECURITY DEFINER` con su propio chequeo de
+ * rol y su propia validación de `params` (la de TypeScript es UX: PostgREST
+ * expone las RPC al navegador).
  */
 export async function updateQuoteSetting(
   key: string,
   value: QuoteSettingValue,
+  source: ImportSource,
 ) {
   const denied = await checkAdminOrOwner()
   if (denied) {
@@ -30,11 +60,67 @@ export async function updateQuoteSetting(
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('update_quote_constants', {
-    p_constants: { [key]: value },
+
+  if (!isVersionedQuoteSetting(key)) {
+    const { error } = await supabase.rpc('update_quote_constants', {
+      p_constants: { [key]: value },
+    })
+    if (error) {
+      return { error: error.message }
+    }
+    return { ok: true }
+  }
+
+  if (!(FORMULA_KEYS_BY_SOURCE[source] as readonly string[]).includes(key)) {
+    return { error: `«${key}» no pertenece a la fórmula de ${source}.` }
+  }
+  if (typeof value !== 'number') {
+    return { error: 'Valor numérico inválido' }
+  }
+
+  // La publicada vigente es la base de la N+1 y, a la vez, el testigo del
+  // publish optimista: si otro admin publica en el medio, la RPC falla ruidosa
+  // en vez de pisar en silencio.
+  const { data: current, error: readError } = await supabase
+    .from('quote_formula_versions')
+    .select('id, params')
+    .eq('import_source', source)
+    .eq('status', 'published')
+    .maybeSingle<{ id: string; params: Record<string, number> }>()
+
+  if (readError) {
+    return { error: readError.message }
+  }
+  if (!current) {
+    return { error: `No hay una fórmula publicada para ${source}.` }
+  }
+
+  const note = autoNote(key, current.params?.[key], value)
+
+  // Dos RPC y no una: la migración no trae un «cambiar un parámetro», y
+  // agregarla sería otra migración. `save_draft` sobreescribe el borrador
+  // abierto de ese origen si lo hubiera (`qfv_one_draft_uq`) — hoy es
+  // inofensivo porque no existe la pantalla que los crea; ver el README de
+  // cotizaciones.
+  const { data: draftId, error: draftError } = await supabase.rpc(
+    'quote_formula_save_draft',
+    {
+      p_source: source,
+      p_params: { ...current.params, [key]: value },
+      p_note: note,
+    },
+  )
+  if (draftError) {
+    return { error: draftError.message }
+  }
+
+  const { error: publishError } = await supabase.rpc('quote_formula_publish', {
+    p_draft_id: draftId as string,
+    p_expected_published_id: current.id,
+    p_note: note,
   })
-  if (error) {
-    return { error: error.message }
+  if (publishError) {
+    return { error: publishError.message }
   }
   return { ok: true }
 }

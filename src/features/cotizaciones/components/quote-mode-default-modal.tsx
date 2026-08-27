@@ -34,7 +34,7 @@ export function QuoteModeDefaultModal({
   onApplyLocal: (mode: ExchangeMode, showBob: boolean) => void
 }) {
   const router = useRouter()
-  const { settings } = useQuoteDefaults()
+  const { settings, source } = useQuoteDefaults()
   const defaultMode = (settings?.quote_exchange_mode as ExchangeMode) ?? 'both'
   const defaultShowBob = settings?.quote_show_bob ?? false
 
@@ -57,10 +57,13 @@ export function QuoteModeDefaultModal({
 
   async function save() {
     setSaving(true)
-    const res = await updateQuoteSetting('quote_exchange_mode', mode)
+    // `source` va porque la firma lo pide, pero estas dos claves NO se
+    // versionan (son de presentación): la action las enruta igual a
+    // `update_quote_constants` y el origen no interviene.
+    const res = await updateQuoteSetting('quote_exchange_mode', mode, source)
     const res2 = res.error
       ? res
-      : await updateQuoteSetting('quote_show_bob', showBob)
+      : await updateQuoteSetting('quote_show_bob', showBob, source)
     setSaving(false)
     if (res2.error) {
       toast.error(res2.error)

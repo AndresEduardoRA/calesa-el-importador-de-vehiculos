@@ -3,7 +3,7 @@ import {
   type QuoteSettingKey,
   type QuoteSettingValue,
 } from '@/features/configuracion/lib/quote-settings'
-import type { ImportSource } from '@/types/database'
+import type { AppSettings, ImportSource } from '@/types/database'
 
 /**
  * Vocabulario de `quote_formula_versions.params`: qué claves de
@@ -125,4 +125,98 @@ export function validateFormulaParams(
     }
   }
   return null
+}
+
+// ── Los params de una versión, tipados por origen ───────────────────────────
+
+/**
+ * `quote_formula_versions.params` de un origen, con TODAS sus claves y todas
+ * numéricas. Es lo que reciben los motores en lugar de `AppSettings`.
+ *
+ * Los tres tipos son deliberadamente **incompatibles entre sí**: a
+ * `UsaFormulaParams` le faltan las siete `quote_china_*` y a
+ * `ChinaFormulaParams` las nueve de USA, así que el compilador rechaza pasarle
+ * los params de un origen al `default*Inputs` del otro. Esa es la mitad de la
+ * defensa contra el error que ningún test detectaría: las 12 claves compartidas
+ * (§1.4) nacen con el MISMO número en la v1 de USA y en la de China, así que
+ * confundirlas hoy no movería ni un total — y el día que diverjan la separación
+ * sería falsa.
+ */
+export type UsaFormulaParams = Record<(typeof USA_FORMULA_KEYS)[number], number>
+export type ChinaFormulaParams = Record<
+  (typeof CHINA_FORMULA_KEYS)[number],
+  number
+>
+/** Oficina no tiene ninguno: es `{}`, y por eso `defaultOfficeInputs` no lo pide. */
+export type OfficeFormulaParams = Record<
+  (typeof OFFICE_FORMULA_KEYS)[number],
+  number
+>
+
+export interface FormulaParamsBySource {
+  usa: UsaFormulaParams
+  china: ChinaFormulaParams
+  office: OfficeFormulaParams
+}
+
+/**
+ * Los dos tipos de cambio, que **no** se versionan y siguen viviendo en
+ * `app_settings` bajo `update_quote_constants` (§1.2): se mueven varias veces
+ * por semana desde el widget del topbar y ya están congelados por cotización en
+ * columnas planas. Por eso los motores los reciben aparte de los `params`.
+ */
+export interface QuoteRates {
+  blue_dollar: number
+  official_dollar: number
+}
+
+export function quoteRates(
+  s: Pick<AppSettings, 'quote_blue_dollar' | 'quote_official_dollar'>,
+): QuoteRates {
+  return {
+    blue_dollar: s.quote_blue_dollar,
+    official_dollar: s.quote_official_dollar,
+  }
+}
+
+/**
+ * ¿La clave la gobierna una versión, o sigue siendo de `update_quote_constants`?
+ *
+ * Las 28 versionadas son la unión de los tres conjuntos por origen; las 5
+ * restantes son tipo de cambio (3) y presentación (2). Lo usan
+ * `updateQuoteSetting` para enrutar y el ⚙ para decidir si el aviso habla de un
+ * origen o de todo el sistema.
+ */
+export function isVersionedQuoteSetting(key: string): boolean {
+  return (
+    (USA_FORMULA_KEYS as readonly string[]).includes(key) ||
+    (CHINA_FORMULA_KEYS as readonly string[]).includes(key)
+  )
+}
+
+/**
+ * Estrecha el `params` jsonb de una versión al tipo de su origen.
+ *
+ * Devuelve `null` si le falta una clave o si alguna no es un número finito: una
+ * versión incompleta tiene que ser un error visible, no un `undefined` que se
+ * propague hasta un total en `NaN`. **No** se completa desde `app_settings` —
+ * eso sería el mirror que §5.5 descarta, y volvería a atar los dos orígenes a
+ * la misma columna.
+ */
+export function readFormulaParams<S extends ImportSource>(
+  source: S,
+  raw: Record<string, unknown> | null | undefined,
+): FormulaParamsBySource[S] | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const out: Record<string, number> = {}
+  for (const key of FORMULA_KEYS_BY_SOURCE[source]) {
+    const v = raw[key]
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      return null
+    }
+    out[key] = v
+  }
+  return out as FormulaParamsBySource[S]
 }

@@ -6,6 +6,7 @@ import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
+import { getFormulaVersionById } from '@/features/cotizaciones/queries/formula-versions'
 import { getQuoteForEdit } from '@/features/cotizaciones/queries/quote-for-edit'
 import {
   buildChinaEditPrefill,
@@ -65,8 +66,18 @@ export default async function EditarCotizacionPage({
     await requireRole('admin', 'owner')
   }
 
-  const { settings, vehicles, categories, depreciation } =
+  const { settings, formulas, vehicles, categories, depreciation } =
     await getNewQuoteData()
+
+  // La cotización se recalcula con SU versión, no con la vigente
+  // (docs/formulas-versionadas.md §4.2): corregir un título no puede mover un
+  // total. Suele estar `archived`, así que `getFormulaVersionById` no filtra por
+  // estado. `formula_version_id IS NULL` —toda cotización anterior a la
+  // migración— deja esto en `null` y el wizard cae en la publicada, que da los
+  // mismos números que daba `app_settings`; la fila se queda en NULL (§5.4).
+  const editFormula = quote.formula_version_id
+    ? await getFormulaVersionById(quote.formula_version_id)
+    : null
 
   const exchangeMode = (quote.exchange_mode ?? 'both') as ExchangeMode
   // `import_source` no se cambia al editar, así que el origen guardado manda:
@@ -99,10 +110,12 @@ export default async function EditarCotizacionPage({
         </Card>
       )}
 
-      {settings ? (
+      {settings && formulas ? (
         <NewQuoteSwitcher
           editQuoteId={quote.id}
           settings={settings}
+          formulas={formulas}
+          editFormula={editFormula}
           vehicles={vehicles}
           categories={categories}
           depreciation={depreciation}

@@ -22,6 +22,10 @@ import type {
 } from '../../types'
 
 import type { AppSettings, Vehicle } from '@/types/database'
+import {
+  quoteRates,
+  type UsaFormulaParams,
+} from '@/features/configuracion/lib/quote-formula'
 
 import {
   useAdvancedConfig,
@@ -103,6 +107,8 @@ function buildWizardPreview(
 
 export function UsaQuote({
   settings,
+  formula,
+  formulaVersionId,
   vehicles: _vehicles,
   prefill,
   asesor = '—',
@@ -117,6 +123,10 @@ export function UsaQuote({
   editQuoteId,
 }: {
   settings: AppSettings
+  /** Params de la versión con la que se cotiza (publicada, o la de la cotización al editar). */
+  formula: UsaFormulaParams
+  /** Id que se persiste en `quotes.formula_version_id`; `null` = anterior al versionado. */
+  formulaVersionId: string | null
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   prefill?: WizardPrefill | undefined
   asesor?: string
@@ -131,7 +141,8 @@ export function UsaQuote({
   /** Si viene, el wizard EDITA esa cotización en vez de crear una. */
   editQuoteId?: string | undefined
 }) {
-  const defaults = useMemo(() => makeDefaults(settings), [settings])
+  const rates = useMemo(() => quoteRates(settings), [settings])
+  const defaults = useMemo(() => makeDefaults(formula, rates), [formula, rates])
   const live = useLive()
   // Las tablas de depreciación llegan por contexto, no por props: son un dato
   // global del cotizador, igual que `settings`.
@@ -142,7 +153,7 @@ export function UsaQuote({
   const effShowBob = live ? false : showBob
 
   const [state, setState] = useState<WizardState>(() => ({
-    ...initState(settings),
+    ...initState(formula, rates),
     ...prefill?.state,
   }))
 
@@ -193,7 +204,11 @@ export function UsaQuote({
   const vehicle = useVehicleSearch({ state, update })
   const { saving, saveError, handleSave } = useQuoteSave(
     state,
-    { exchangeMode: effExchangeMode, showBob: effShowBob },
+    {
+      exchangeMode: effExchangeMode,
+      showBob: effShowBob,
+      formulaVersionId,
+    },
     pendingAttachments,
     editQuoteId,
   )

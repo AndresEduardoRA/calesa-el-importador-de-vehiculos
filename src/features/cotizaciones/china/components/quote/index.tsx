@@ -23,6 +23,7 @@ import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catal
 import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-total-summary-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
+import type { ChinaFormulaParams } from '@/features/configuracion/lib/quote-formula'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import {
   QuoteConfigHeader,
@@ -51,6 +52,8 @@ export type { ChinaPrefill }
 
 export function ChinaQuote({
   settings,
+  formula,
+  formulaVersionId,
   categories,
   prefill,
   asesor = '—',
@@ -66,6 +69,10 @@ export function ChinaQuote({
   editQuoteId,
 }: {
   settings: AppSettings
+  /** Params de la versión de CHINA con la que se cotiza — nunca los de USA. */
+  formula: ChinaFormulaParams
+  /** Id que se persiste; `null` = cotización anterior al versionado. */
+  formulaVersionId: string | null
   categories: CatalogCategory[]
   prefill?: ChinaPrefill | undefined
   asesor?: string
@@ -112,6 +119,8 @@ export function ChinaQuote({
     logoBase64,
   } = useChinaQuote({
     settings,
+    formula,
+    formulaVersionId,
     prefill,
     asesor,
     exchangeMode: effExchangeMode,

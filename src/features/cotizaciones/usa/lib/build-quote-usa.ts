@@ -1,5 +1,9 @@
-import type { AppSettings, Json, TablesInsert } from '@/types/database'
+import type { Json, TablesInsert } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type {
+  QuoteRates,
+  UsaFormulaParams,
+} from '@/features/configuracion/lib/quote-formula'
 
 /**
  * All editable inputs for a quote. Fields that start at 0 are per-vehicle;
@@ -75,37 +79,54 @@ export interface QuoteComputed {
   constants_snapshot: Record<string, number | boolean>
 }
 
-export function defaultInputs(s: AppSettings): QuoteInputs {
+/**
+ * Valores por defecto del wizard USA.
+ *
+ * `p` son los `params` de la versión PUBLICADA de USA
+ * (`quote_formula_versions`), no la fila de `app_settings`: desde
+ * 20260827000000 las 21 constantes de este origen viven en su propia versión, y
+ * las columnas homónimas de `app_settings` quedaron inertes
+ * (docs/formulas-versionadas.md §5.5). Los dos tipos de cambio siguen viniendo
+ * de `app_settings` porque NO se versionan (§1.2), y por eso llegan aparte.
+ *
+ * Los `??` de abajo son vestigiales —las columnas de las que salió la v1 son
+ * `NOT NULL`, así que ningún valor puede faltar— y se conservan tal cual para
+ * que este cambio no pueda mover un número ni en el caso raro.
+ */
+export function defaultInputs(
+  p: UsaFormulaParams,
+  rates: QuoteRates,
+): QuoteInputs {
   return {
     auction: 0,
     crane: 0,
     transport: 0,
     fob_or_msrp: 0,
-    hybrid_export_cost: s.quote_hybrid_export_cost ?? 0,
+    hybrid_export_cost: p.quote_hybrid_export_cost ?? 0,
     special_usa_account_enabled: false,
-    special_usa_account: s.quote_special_usa_account ?? 1000,
-    commission: s.quote_commission,
-    documentation: s.quote_documentation,
-    blue_dollar: s.quote_blue_dollar,
-    official_dollar: s.quote_official_dollar,
-    fees_percent: s.quote_fees_percent,
-    transfer_percent: s.quote_transfer_percent,
-    gasoline_dp_factor: s.quote_gasoline_dp_factor,
-    sure_percent: s.quote_sure_percent,
-    flete: s.quote_flete,
-    gto_pto: s.quote_gto_pto,
-    gto_garage: s.quote_gto_garage,
-    utility: s.quote_utility,
-    ga_percent: s.quote_ga_percent,
-    iva_percent: s.quote_iva_percent,
-    ice_percent: s.quote_ice_percent,
-    policy_garage_invoice: s.quote_policy_garage_invoice,
-    policy_agencia: s.quote_policy_agencia,
-    policy_gas_and_sao: s.quote_policy_gas_and_sao,
-    policy_sales_invoice: s.quote_policy_sales_invoice,
-    policy_storage: s.quote_policy_storage,
+    special_usa_account: p.quote_special_usa_account ?? 1000,
+    commission: p.quote_commission,
+    documentation: p.quote_documentation,
+    blue_dollar: rates.blue_dollar,
+    official_dollar: rates.official_dollar,
+    fees_percent: p.quote_fees_percent,
+    transfer_percent: p.quote_transfer_percent,
+    gasoline_dp_factor: p.quote_gasoline_dp_factor,
+    sure_percent: p.quote_sure_percent,
+    flete: p.quote_flete,
+    gto_pto: p.quote_gto_pto,
+    gto_garage: p.quote_gto_garage,
+    utility: p.quote_utility,
+    ga_percent: p.quote_ga_percent,
+    iva_percent: p.quote_iva_percent,
+    ice_percent: p.quote_ice_percent,
+    policy_garage_invoice: p.quote_policy_garage_invoice,
+    policy_agencia: p.quote_policy_agencia,
+    policy_gas_and_sao: p.quote_policy_gas_and_sao,
+    policy_sales_invoice: p.quote_policy_sales_invoice,
+    policy_storage: p.quote_policy_storage,
     participation_guarantee_percent:
-      s.quote_participation_guarantee_percent ?? 0.15,
+      p.quote_participation_guarantee_percent ?? 0.15,
   }
 }
 
@@ -233,6 +254,13 @@ export interface QuoteLinks {
   show_participation_guarantee?: boolean
   exchange_mode?: ExchangeMode | null
   show_bob?: boolean
+  /**
+   * De qué versión de la fórmula salieron los valores por defecto de esta
+   * cotización. `null` = anterior al versionado, y se queda en `null`. NO hace
+   * falta para reproducir el total —eso ya está en `constants_snapshot`— es
+   * para explicarlo y auditarlo (docs/formulas-versionadas.md §4.3).
+   */
+  formula_version_id?: string | null
 }
 
 /** Builds the row to insert into public.quotes. */
@@ -274,6 +302,7 @@ export function quoteInsertRow(
     show_participation_guarantee: links.show_participation_guarantee ?? true,
     exchange_mode: links.exchange_mode ?? null,
     show_bob: links.show_bob ?? false,
+    formula_version_id: links.formula_version_id ?? null,
     // JSONB snapshot of overridable constants + classification fields
     constants_snapshot: {
       ...computed.constants_snapshot,

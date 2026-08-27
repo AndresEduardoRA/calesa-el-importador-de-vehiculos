@@ -42,7 +42,7 @@ export default async function NuevoPage({
   // `requireRole` de `/cotizaciones/depreciacion`.
   const canManageDepreciation = role === 'admin' || role === 'owner'
 
-  const { settings, vehicles, categories, depreciation } =
+  const { settings, formulas, vehicles, categories, depreciation } =
     await getNewQuoteData()
 
   const prefill = buildWizardPrefillFromParams(sp)
@@ -125,9 +125,10 @@ export default async function NuevoPage({
           : {})}
       />
 
-      {settings ? (
+      {settings && formulas ? (
         <NewQuoteSwitcher
           settings={settings}
+          formulas={formulas}
           vehicles={vehicles}
           asesor={profile.full_name || profile.handle || '—'}
           usaPrefill={prefill}
@@ -145,7 +146,8 @@ export default async function NuevoPage({
       ) : (
         <Card className="p-6">
           <p className="text-sm text-(--color-ink-soft)">
-            No se encontró la configuración de costos. Pide al dueño que la
+            No se encontró la configuración de costos (los ajustes del sistema o
+            la fórmula publicada de algún origen). Pide al dueño que la
             inicialice en Configuración.
           </p>
         </Card>

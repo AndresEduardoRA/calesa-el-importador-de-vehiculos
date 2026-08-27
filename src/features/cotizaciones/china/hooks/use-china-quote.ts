@@ -15,6 +15,10 @@ import {
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
 import { useReturnTo } from '@/hooks/use-return-to'
 import type { AppSettings } from '@/types/database'
+import {
+  quoteRates,
+  type ChinaFormulaParams,
+} from '@/features/configuracion/lib/quote-formula'
 import type {
   CatalogVehicleCard,
   ExchangeMode,
@@ -34,6 +38,8 @@ import { buildChinaExportData } from '../lib/build-quote-china-export-data'
  */
 export function useChinaQuote({
   settings,
+  formula,
+  formulaVersionId,
   prefill,
   asesor,
   exchangeMode,
@@ -41,6 +47,10 @@ export function useChinaQuote({
   editQuoteId,
 }: {
   settings: AppSettings
+  /** Params de la versión de CHINA con la que se cotiza — nunca los de USA. */
+  formula: ChinaFormulaParams
+  /** Id que se persiste; `null` = cotización anterior al versionado. */
+  formulaVersionId: string | null
   prefill?: ChinaPrefill | undefined
   asesor: string
   exchangeMode: ExchangeMode
@@ -48,7 +58,11 @@ export function useChinaQuote({
   /** Si viene, se EDITA esa cotización en vez de crear una nueva. */
   editQuoteId?: string | undefined
 }) {
-  const defaults = useMemo(() => defaultChinaInputs(settings), [settings])
+  const rates = useMemo(() => quoteRates(settings), [settings])
+  const defaults = useMemo(
+    () => defaultChinaInputs(formula, rates),
+    [formula, rates],
+  )
   const live = useLive()
 
   const router = useRouter()
@@ -246,6 +260,7 @@ export function useChinaQuote({
       kind: state.kind,
       exchange_mode: exchangeMode,
       show_bob: showBob,
+      formula_version_id: formulaVersionId,
       invoice_number: state.invoice_number || null,
       invoice_url: state.invoice_url || null,
       invoice_amount_usd: state.invoice_amount_usd,

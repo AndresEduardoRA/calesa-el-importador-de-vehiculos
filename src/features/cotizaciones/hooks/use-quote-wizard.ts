@@ -157,7 +157,19 @@ export function useVehicleSearch({
  */
 export function useQuoteSave(
   state: WizardState,
-  quoteMeta: { exchangeMode: ExchangeMode; showBob: boolean },
+  quoteMeta: {
+    exchangeMode: ExchangeMode
+    showBob: boolean
+    /**
+     * La versión de fórmula con la que el CLIENTE calculó. Viaja con la
+     * cotización para que el servidor la valide y la persista, en vez de
+     * resolver por su cuenta la vigente: si alguien publica la N+1 mientras el
+     * asesor completa el wizard, lo guardado tiene que decir con cuál se hizo
+     * el preview. `null` = se está editando una cotización anterior al
+     * versionado, y se queda en `null` (docs/formulas-versionadas.md §5.4).
+     */
+    formulaVersionId: string | null
+  },
   pendingAttachments: PendingAttachment[],
   /** Si viene, se EDITA esa cotización en vez de crear una nueva. */
   editQuoteId?: string | undefined,
@@ -201,6 +213,7 @@ export function useQuoteSave(
       show_participation_guarantee: state.showParticipationGuarantee,
       exchange_mode: quoteMeta.exchangeMode,
       show_bob: quoteMeta.showBob,
+      formula_version_id: quoteMeta.formulaVersionId,
     }
 
     const inputs = toQuoteInputs(state)

@@ -8,11 +8,18 @@ import { Modal } from '@/components/ui/modal'
 import { fmtUsd } from '@/lib/utils'
 import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
 import type { QuoteSettingKey } from '@/features/configuracion/lib/quote-settings'
+import { isVersionedQuoteSetting } from '@/features/configuracion/lib/quote-formula'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
+import { IMPORT_SOURCE_LABEL } from '@/features/cotizaciones/constants'
 
 export type QuoteValueFormat = 'usd' | 'pct' | 'raw'
 
-/** Identifica qué columna de `app_settings` respalda una celda del cotizador. */
+/**
+ * Identifica qué ajuste del cotizador respalda una celda. El ORIGEN no viaja
+ * acá: llega por contexto (`useQuoteDefaults().source`), porque es del wizard
+ * entero y sumarlo a las ~40 props `defaultSetting` serían 40 oportunidades de
+ * escribir el origen equivocado.
+ */
 export interface QuoteDefaultSetting {
   key: QuoteSettingKey
   /** Nombre legible del ajuste, p. ej. «GA». */
@@ -30,12 +37,20 @@ function fmt(n: number, format: QuoteValueFormat): string {
 }
 
 /**
- * Edita el **valor por defecto global** de un ajuste del cotizador (fila
- * `app_settings`), no el valor de la cotización en curso. La distinción es la
- * razón de ser de este modal: la celda de la que se abre sigue editando sólo la
- * cotización actual, y aquí se avisa de que el cambio afecta a todas las
- * futuras. La casilla «Aplicar también a esta cotización» es el único puente
- * entre ambos, y es explícita.
+ * Edita el **valor por defecto global** de un ajuste del cotizador, no el valor
+ * de la cotización en curso. La distinción es la razón de ser de este modal: la
+ * celda de la que se abre sigue editando sólo la cotización actual, y aquí se
+ * avisa de que el cambio afecta a todas las futuras. La casilla «Aplicar
+ * también a esta cotización» es el único puente entre ambos, y es explícita.
+ *
+ * A QUÉ ORIGEN AFECTA, DICHO EN PANTALLA. Desde 20260827000000 una constante de
+ * cálculo se guarda publicando una versión nueva de la fórmula **del origen del
+ * wizard**: mover `quote_flete` desde el cotizador USA ya NO mueve el flete de
+ * China, que hasta ahora salía de la misma columna de `app_settings`. Es la
+ * capacidad que el versionado compra, y el usuario no puede enterarse por el
+ * total de una cotización — por eso el aviso nombra el origen. Los tipos de
+ * cambio y el modo de presentación no se versionan y siguen siendo globales,
+ * así que ahí el aviso se mantiene como estaba.
  *
  * Los porcentajes se escriben en entero (12 = 12%); la conversión a la
  * representación interna (0.12) es transparente.
@@ -58,8 +73,23 @@ export function QuoteDefaultModal({
   onApplyLocal: (v: number) => void
 }) {
   const router = useRouter()
-  const { settings } = useQuoteDefaults()
-  const raw = settings?.[setting.key]
+  const { settings, source, published } = useQuoteDefaults()
+  const versioned = isVersionedQuoteSetting(setting.key)
+  const sourceLabel = IMPORT_SOURCE_LABEL[source] ?? source
+  const otherSources = (['usa', 'china', 'office'] as const)
+    .filter((s) => s !== source)
+    .map((s) => IMPORT_SOURCE_LABEL[s] ?? s)
+    .join(' y ')
+
+  // El «actual por defecto» de una clave versionada sale de la versión
+  // PUBLICADA de este origen, que es la que el ⚙ va a reemplazar — y no de la
+  // fórmula con la que está calculando el wizard, que al editar una cotización
+  // vieja es la suya, archivada.
+  const raw = versioned
+    ? (published?.[source].params as Record<string, number> | undefined)?.[
+        setting.key
+      ]
+    : settings?.[setting.key]
   const currentDefault = typeof raw === 'number' ? raw : 0
 
   // El input trabaja en unidades "de usuario": entero para %, crudo para el
@@ -91,7 +121,7 @@ export function QuoteDefaultModal({
       return
     }
     setSaving(true)
-    const res = await updateQuoteSetting(setting.key, nextValue)
+    const res = await updateQuoteSetting(setting.key, nextValue, source)
     setSaving(false)
     if (res.error) {
       toast.error(res.error)
@@ -100,7 +130,11 @@ export function QuoteDefaultModal({
     if (applyHere) {
       onApplyLocal(nextValue)
     }
-    toast.success(`Valor por defecto de ${setting.label} actualizado`)
+    toast.success(
+      versioned
+        ? `Valor por defecto de ${setting.label} actualizado en ${sourceLabel}`
+        : `Valor por defecto de ${setting.label} actualizado`,
+    )
     router.refresh()
     onClose()
   }
@@ -111,16 +145,29 @@ export function QuoteDefaultModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Valor por defecto — ${setting.label}`}
+      title={
+        versioned
+          ? `Valor por defecto — ${setting.label} · ${sourceLabel}`
+          : `Valor por defecto — ${setting.label}`
+      }
       size="sm"
     >
       <div className="space-y-4">
         <div className="flex gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/25 dark:text-amber-100">
           <AlertTriangle size={14} className="mt-px shrink-0" />
-          <span>
-            Afecta a <strong>todas las cotizaciones futuras</strong>. Se guarda
-            en la configuración del sistema.
-          </span>
+          {versioned ? (
+            <span>
+              Afecta a{' '}
+              <strong>todas las cotizaciones futuras de {sourceLabel}</strong>.
+              Publica una versión nueva de la fórmula de {sourceLabel};{' '}
+              {otherSources} no cambian.
+            </span>
+          ) : (
+            <span>
+              Afecta a <strong>todas las cotizaciones futuras</strong>, de los
+              tres orígenes. Se guarda en la configuración del sistema.
+            </span>
+          )}
         </div>
 
         <div>

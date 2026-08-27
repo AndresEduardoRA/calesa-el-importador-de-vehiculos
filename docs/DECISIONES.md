@@ -144,3 +144,74 @@ plaza no importa nada (el mismo hecho que ya explica por qué
 `QUOTE_SETTING_TYPES` y en el `coalesce` del RPC, verificadas una por una. El
 «31» de `src/features/configuracion/README.md` § «Escritura de `app_settings`»
 quedó desactualizado y conviene corregirlo cuando se toque ese archivo.
+
+## 2026-08-27 — Dos trampas de la migración de fórmulas versionadas
+
+**Migración**: `supabase/migrations/20260827000000_quote_formula_versions.sql`.
+
+Las dos están explicadas en la cabecera de esa migración, pero un `COMMENT` en
+SQL no es donde alguien va a buscarlas: la primera se descubre cuando las
+versiones desaparecen después de un `db reset` y la segunda cuando dejan de
+aparecer del todo. Quedan acá.
+
+### 1. `created_by` / `published_by` no llevan FK a `profiles`, a propósito
+
+El boceto de `docs/formulas-versionadas.md` §3.1 sí las tiene
+(`references public.profiles(id)`), pero es un boceto declarado "no ejecutable".
+
+**Problema**: `supabase/seed/01_base.sql` hace
+`TRUNCATE ... public.profiles ... CASCADE`, y `TRUNCATE CASCADE` arrastra a
+**cualquier** tabla con una FK hacia la truncada **sin mirar el `ON DELETE`** —
+no hay `ON DELETE SET NULL` que lo evite, porque no es un `DELETE`. Con la FK
+puesta, cada `supabase db reset` local borraría las tres versiones v1 que la
+propia migración acababa de sembrar, y el cotizador arrancaría sin fórmula
+publicada.
+
+**Qué se hizo**: `created_by` y `published_by` son `uuid` sueltos (guardan
+`auth.uid()`), sin FK. Es la misma razón, palabra por palabra, por la que
+`20260824040743_rbac_catalog_seed.sql` dejó `permissions`, `roles` y
+`role_permissions` sin FK hacia `profiles`.
+
+**Por qué esa opción y no otra**: la alternativa era sumar
+`quote_formula_versions` a la lista de tablas que trunca el seed y volver a
+sembrarla ahí. Eso ataría el modelo de datos al orden interno de un archivo de
+seed —cada tabla nueva con FK a `profiles` habría que acordarse de agregarla— y
+además convertiría un catálogo de configuración en dato de seed, que es
+justamente lo que el catálogo RBAC ya decidió no ser. Se pierde la integridad
+referencial del autor: un `profile` borrado deja un `uuid` que no resuelve a
+nadie. Es aceptable —es un dato de auditoría, no una relación del dominio— y es
+exactamente el mismo trade-off ya aceptado para el RBAC.
+
+### 2. La semilla de las v1 vive DUPLICADA, y las dos copias se mueven juntas
+
+El mismo `INSERT ... SELECT ... FROM public.app_settings` está en la migración
+(paso 7) **y** en `supabase/seed/01_base.sql` (paso 1b).
+
+**Por qué**: `supabase db reset` corre las **migraciones antes que el seed**. En
+ese momento `app_settings` todavía no tiene la fila `id = 1` —la inserta el
+propio seed, y `remote_schema.sql` es un dump schema-only con cero `INSERT`—,
+así que el `FROM s` de la migración queda vacío y no siembra nada. Eso es
+intencional y seguro (`WHERE NOT EXISTS` + `FROM` la fila real), no un bug: en
+local, quien realmente puebla las tres versiones es el seed. En producción es al
+revés, porque nunca corre un seed: ahí la migración encuentra la fila real, con
+los valores reales, y siembra sobre ellos.
+
+**La consecuencia operativa**: **tocar una copia y no la otra rompe uno de los
+dos entornos, y el que se rompe no es el que estás mirando.** Cambiar sólo la
+migración deja el local sin versiones tras el próximo `db reset`; cambiar sólo
+el seed deja producción sin ellas en el próximo deploy. Es el mismo criterio
+—y el mismo riesgo— que `02_catalogos.sql` ya tiene con
+`quote_depreciation_factors`.
+
+**Por qué se aceptó la duplicación**: la alternativa era una función SQL
+`seed_quote_formula_versions()` creada por la migración y llamada por los dos
+lados. Son ~40 líneas de `jsonb_build_object` que existen una sola vez en la
+vida del proyecto —la v1 se siembra y nunca más— a cambio de dejar en el schema
+una función de seed permanente que nadie vuelve a llamar. Se eligió la
+duplicación explícita, con el comentario de "espejo" en los dos archivos.
+
+**Cómo se nota si se desincronizan**: `getPublishedFormulaVersions()` devuelve
+`null` cuando falta una de las tres versiones o le falta una clave, y las
+páginas del cotizador muestran la tarjeta "No se encontró la configuración de
+costos" en vez de calcular. Falla visible, no un total silenciosamente
+distinto.

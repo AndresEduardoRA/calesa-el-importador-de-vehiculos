@@ -34,6 +34,7 @@ configuracion/
 ├── types.ts                        # payloads de las ayudas (Tax*/Transport*/QuoteDepreciationFactorInput) — consumidos por cotizaciones
 ├── lib/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
+│   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   └── roles-ui.ts                 # moduleLabel + roleKeyFromName
 ├── queries/
@@ -43,7 +44,7 @@ configuracion/
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
-│   ├── settings-actions.ts         # updateQuoteSetting, updateDollarRates, updateRegistrationOpen (app_settings)
+│   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen
 │   ├── vehicle-state-actions.ts    # CRUD de vehicle_states/vehicle_state_transitions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
@@ -150,14 +151,43 @@ precarga la matriz con los permisos de X en ese momento; el rol resultante es
 plano y no queda vinculado. El modal lo dice con todas las letras, porque es
 la clase de suposición que se descubre tarde.
 
-## Escritura de `app_settings` (una clave a la vez)
+## Escritura de un valor por defecto (una clave a la vez, dos destinos)
 
-`updateQuoteSetting(key, value)` es el único camino para cambiar un valor por
-defecto del cotizador. Valida la clave contra `QUOTE_SETTING_TYPES`
-(`lib/quote-settings.ts`) y escribe por el RPC `update_quote_constants`, que
-hace `coalesce` columna a columna: **mandar una sola clave deja el resto
-intacto**. El formulario anterior mandaba las 33 de golpe, lo que ponía
-`quote_unified_dollar` en 0 en cada guardado.
+`updateQuoteSetting(key, value, source)` es el único camino para cambiar un
+valor por defecto del cotizador. Valida la clave contra `QUOTE_SETTING_TYPES`
+(`lib/quote-settings.ts`) y después **enruta según si la clave se versiona**
+(`lib/quote-formula.ts` → `isVersionedQuoteSetting`):
+
+| Claves                                                   | Cuántas | Destino                                                                                       |
+| -------------------------------------------------------- | ------: | --------------------------------------------------------------------------------------------- |
+| Constantes de cálculo (9 USA + 7 China + 12 compartidas) |  **28** | Publica la versión **N+1 de ese origen** en `quote_formula_versions` (2 RPC: draft + publish) |
+| Tipo de cambio (3) + presentación (2)                    |   **5** | `update_quote_constants`, igual que siempre                                                   |
+
+El RPC `update_quote_constants` **no se tocó** y sigue haciendo `coalesce`
+columna a columna: mandar una sola clave deja el resto intacto (el formulario
+anterior mandaba las 33 de golpe, lo que ponía `quote_unified_dollar` en 0 en
+cada guardado). Lo que cambió es que ahora gobierna sólo esas 5 claves;
+`updateDollarRates` —el llamador de más frecuencia— quedó intacto.
+
+**Por qué la action necesita `source`.** 12 de las 28 versionadas pertenecen a
+USA y a China a la vez (`quote_flete`, `quote_sure_percent`, los cinco
+`quote_policy_*`, `quote_gto_*`, `quote_utility`, `quote_gasoline_dp_factor`,
+`quote_transfer_percent`): hasta 20260827000000 las dos leían la MISMA columna,
+así que mover el flete de USA movía el de China. Con una versión por origen ya
+no, y `(key, value)` sola no alcanza para saber cuál publicar. El origen llega
+del wizard por contexto (`QuoteDefaultsProvider`), no de las ~40 props
+`defaultSetting` del `XCell`.
+
+Las 28 columnas homónimas de `app_settings` quedaron **inertes**: conservan su
+último valor, nadie las lee y llevan un `COMMENT ON COLUMN` que lo dice.
+Borrarlas es un trabajo aparte (`docs/formulas-versionadas.md` §5.5).
+
+El gate sigue siendo `checkAdminOrOwner()` y **no** `requireRole`: la llama un
+Client Component, y el `redirect` de `requireRole` deja al llamador sin el
+`{ error }` que espera para el toast. El candado real es doble — acá y en las
+RPC, que son `SECURITY DEFINER`, revalidan el rol y validan `params` contra su
+propio allowlist (`validate_quote_formula_params`), porque PostgREST las expone
+al navegador.
 
 Los porcentajes se guardan en decimal (`0.12` = 12%). La conversión desde el
 entero que escribe el usuario ocurre siempre en la UI del cotizador.
@@ -188,10 +218,15 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
 
 ## Puntos de extensión
 
-- **Nueva constante del cotizador**: añadir la columna en BD (`app_settings`,
-  `pnpm gen:types`), la clave a `QUOTE_SETTING_TYPES` en
-  `lib/quote-settings.ts`, y la prop `defaultSetting` al `XCell` que la consume
-  (ver `cotizaciones/README.md`).
+- **Nueva constante del cotizador**: la clave a `QUOTE_SETTING_TYPES`
+  (`lib/quote-settings.ts`), **clasificarla** en uno de los cinco conjuntos de
+  `lib/quote-formula.ts` —si no, la guarda de exhaustividad deja de compilar a
+  propósito, para que nadie agregue una clave sin decidir si se versiona—, la
+  misma clave en el allowlist de `validate_quote_formula_params` (SQL, que es
+  el candado real), y la prop `defaultSetting` al `XCell` que la consume (ver
+  `cotizaciones/README.md`). Sólo hace falta columna nueva en `app_settings`
+  —y `pnpm gen:types`— si la constante **no** se versiona (tipo de cambio o
+  presentación); las versionadas viven en `quote_formula_versions.params`.
 - **Nueva tabla de referencia con CRUD simple**: nuevo archivo en `actions/` +
   su payload en `types.ts`; la UI va donde se consulta el dato — inline en el
   wizard si es una ayuda puntual (`tax-actions`, `transport-actions`), o con

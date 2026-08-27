@@ -45,6 +45,7 @@ export type { OfficePrefill }
  */
 export function OfficeQuote({
   settings,
+  formulaVersionId,
   prefill,
   asesor = '—',
   currentUserId,
@@ -58,6 +59,11 @@ export function OfficeQuote({
   editQuoteId,
 }: {
   settings: AppSettings
+  /**
+   * Id que se persiste; `null` = cotización anterior al versionado. No hay
+   * `formula`: Oficina no tiene parámetros versionables (§9).
+   */
+  formulaVersionId: string | null
   prefill?: OfficePrefill | undefined
   asesor?: string
   currentUserId?: string | undefined
@@ -91,6 +97,7 @@ export function OfficeQuote({
     logoBase64,
   } = useOfficeQuote({
     settings,
+    formulaVersionId,
     prefill,
     asesor,
     exchangeMode: effExchangeMode,

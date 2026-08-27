@@ -1,4 +1,5 @@
-import type { AppSettings, QuoteKind, TablesInsert } from '@/types/database'
+import type { QuoteKind, TablesInsert } from '@/types/database'
+import type { QuoteRates } from '@/features/configuracion/lib/quote-formula'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
@@ -11,7 +12,8 @@ import type { ExchangeMode } from '@/features/cotizaciones/types'
  * `build-quote-usa.ts` (300 líneas) y `build-quote-china.ts` (345): no es que
  * falte lógica, es que el negocio no la tiene.
  *
- * DOS DESVIACIONES RESPECTO DE LOS OTROS DOS MOTORES, LAS DOS A PROPÓSITO
+ * TRES DESVIACIONES RESPECTO DE LOS OTROS DOS MOTORES, LAS TRES A PROPÓSITO
+ * (la tercera está en el docblock de `defaultOfficeInputs`: no recibe params)
  *
  * 1. NO HAY SPLIT PARALELO/OFICIAL. En USA (`build-quote-usa.ts:166-169`) y en
  *    China (`build-quote-china.ts:222-232`) el total en Bs se parte en dos
@@ -59,12 +61,24 @@ export interface OfficeInputs {
   official_dollar: number
 }
 
-export function defaultOfficeInputs(s: AppSettings): OfficeInputs {
+/**
+ * Valores por defecto del wizard Oficina.
+ *
+ * TERCERA DESVIACIÓN A PROPÓSITO: es el único `default*Inputs` que **no recibe
+ * `params` de una versión**. Oficina no tiene ningún parámetro versionable
+ * (docs/formulas-versionadas.md §9): una venta en plaza no importa nada, así
+ * que su fila de `quote_formula_versions` existe con `params = {}` sólo para
+ * que el modelo sea simétrico. Lo único que necesita son los dos tipos de
+ * cambio, que NO se versionan y siguen viniendo de `app_settings` (§1.2) —
+ * exactamente el mismo hecho que ya explica por qué este motor no tiene
+ * snapshot.
+ */
+export function defaultOfficeInputs(rates: QuoteRates): OfficeInputs {
   return {
     agreed_price_usd: 0,
     discount_usd: 0,
-    blue_dollar: s.quote_blue_dollar,
-    official_dollar: s.quote_official_dollar,
+    blue_dollar: rates.blue_dollar,
+    official_dollar: rates.official_dollar,
   }
 }
 
@@ -150,6 +164,8 @@ export interface OfficeLinks {
   kind?: QuoteKind | undefined
   exchange_mode?: ExchangeMode | null
   show_bob?: boolean
+  /** Ver `QuoteLinks.formula_version_id`. */
+  formula_version_id?: string | null
   // Factura del proveedor. Se ignoran si la cotización no es final, igual que
   // hacen los wizards USA y China.
   invoice_number?: string | null
@@ -194,6 +210,7 @@ export function officeQuoteRow(
     title: links.title ?? null,
     exchange_mode: links.exchange_mode ?? null,
     show_bob: links.show_bob ?? false,
+    formula_version_id: links.formula_version_id ?? null,
     fob_or_msrp: inputs.agreed_price_usd,
     discount_usd: computed.discount_usd,
     blue_dollar: inputs.blue_dollar,

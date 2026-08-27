@@ -5,6 +5,8 @@ import { HelpCircle, Lock, RotateCcw, Settings2 } from 'lucide-react'
 import { fmtUsd, cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
+import { isVersionedQuoteSetting } from '@/features/configuracion/lib/quote-formula'
+import { IMPORT_SOURCE_LABEL } from '@/features/cotizaciones/constants'
 import {
   QuoteDefaultModal,
   type QuoteDefaultSetting,
@@ -60,10 +62,11 @@ export function XCell({
    */
   disabledReason?: string
   /**
-   * Ajuste de `app_settings` que respalda el valor principal de la celda. Con
-   * él, admin/owner ven un ⚙ que abre el editor del **valor por defecto
-   * global** — una acción distinta de editar la celda, que sigue afectando
-   * sólo a esta cotización.
+   * Ajuste del cotizador que respalda el valor principal de la celda. Con él,
+   * admin/owner ven un ⚙ que abre el editor del **valor por defecto global** —
+   * una acción distinta de editar la celda, que sigue afectando sólo a esta
+   * cotización. Si el ajuste es una constante de cálculo, «global» quiere decir
+   * «de este origen»: se publica una versión nueva de su fórmula.
    */
   defaultSetting?: QuoteDefaultSetting
   /** Igual que `defaultSetting`, pero para el valor secundario (fórmula). */
@@ -73,7 +76,7 @@ export function XCell({
   const [draft, setDraft] = useState<string | null>(null)
   const [showDefaultModal, setShowDefaultModal] = useState(false)
   const live = useLive()
-  const { canEdit: canEditDefaults } = useQuoteDefaults()
+  const { canEdit: canEditDefaults, source } = useQuoteDefaults()
   const disabled = disabledReason != null
 
   // El ajuste global puede respaldar el valor principal o el de fórmula; en el
@@ -81,6 +84,14 @@ export function XCell({
   const setting = defaultSetting ?? formulaDefaultSetting
   const settingIsFormula =
     defaultSetting == null && formulaDefaultSetting != null
+
+  // Una constante de cálculo afecta sólo al origen del wizard; un tipo de
+  // cambio o el modo de presentación siguen siendo globales. El tooltip lo dice
+  // antes de abrir el modal, no después de guardar.
+  const settingScope =
+    setting && isVersionedQuoteSetting(setting.key)
+      ? `sólo a las cotizaciones de ${IMPORT_SOURCE_LABEL[source] ?? source}`
+      : 'a todas las cotizaciones'
 
   function fmt(n: number) {
     if (format === 'usd') {
@@ -267,7 +278,7 @@ export function XCell({
             e.stopPropagation()
             setShowDefaultModal(true)
           }}
-          title={`Editar el valor por defecto de ${setting.label} (afecta a todas las cotizaciones)`}
+          title={`Editar el valor por defecto de ${setting.label} (afecta ${settingScope})`}
           className="mr-1 shrink-0 rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400"
         >
           <Settings2 size={13} />

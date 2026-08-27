@@ -19,6 +19,7 @@ import { buildOfficeExportData } from '@/features/cotizaciones/office/lib/build-
 import { useReturnTo } from '@/hooks/use-return-to'
 import type { OfficeVehicleOption } from '@/features/catalogo/queries/office-vehicles.client'
 import type { AppSettings, QuoteKind } from '@/types/database'
+import { quoteRates } from '@/features/configuracion/lib/quote-formula'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type {
   OfficePrefill,
@@ -36,6 +37,7 @@ import type {
  */
 export function useOfficeQuote({
   settings,
+  formulaVersionId,
   prefill,
   asesor,
   exchangeMode,
@@ -43,6 +45,12 @@ export function useOfficeQuote({
   editQuoteId,
 }: {
   settings: AppSettings
+  /**
+   * Id que se persiste; `null` = cotización anterior al versionado. Oficina no
+   * recibe `formula` porque no tiene ningún parámetro versionable (§9): su
+   * versión existe para que el modelo sea simétrico y para poder auditarla.
+   */
+  formulaVersionId: string | null
   prefill?: OfficePrefill | undefined
   asesor: string
   exchangeMode: ExchangeMode
@@ -50,7 +58,8 @@ export function useOfficeQuote({
   /** Si viene, se EDITA esa cotización en vez de crear una nueva. */
   editQuoteId?: string | undefined
 }) {
-  const defaults = useMemo(() => defaultOfficeInputs(settings), [settings])
+  const rates = useMemo(() => quoteRates(settings), [settings])
+  const defaults = useMemo(() => defaultOfficeInputs(rates), [rates])
   const live = useLive()
 
   const router = useRouter()
@@ -192,6 +201,7 @@ export function useOfficeQuote({
       kind: state.kind,
       exchange_mode: exchangeMode,
       show_bob: showBob,
+      formula_version_id: formulaVersionId,
       invoice_number: state.invoice_number || null,
       invoice_url: state.invoice_url || null,
       invoice_amount_usd: state.invoice_amount_usd,

@@ -2,11 +2,22 @@ import {
   defaultInputs,
   type QuoteInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
-import type { AppSettings } from '@/types/database'
+import type {
+  QuoteRates,
+  UsaFormulaParams,
+} from '@/features/configuracion/lib/quote-formula'
 import type { WizardDefaults, WizardState } from '../types'
 
-export function makeDefaults(s: AppSettings): WizardDefaults {
-  const d = defaultInputs(s)
+/**
+ * Los defaults contra los que el `XCell` pinta el anillo «modificado». Salen de
+ * la versión de fórmula con la que se está cotizando: la publicada al crear, o
+ * la propia de la cotización al editar una vieja (§4.2).
+ */
+export function makeDefaults(
+  p: UsaFormulaParams,
+  rates: QuoteRates,
+): WizardDefaults {
+  const d = defaultInputs(p, rates)
   return {
     fees_percent: d.fees_percent,
     transfer_percent: d.transfer_percent,
@@ -34,8 +45,8 @@ export function makeDefaults(s: AppSettings): WizardDefaults {
   }
 }
 
-export function initState(s: AppSettings): WizardState {
-  const d = defaultInputs(s)
+export function initState(p: UsaFormulaParams, rates: QuoteRates): WizardState {
+  const d = defaultInputs(p, rates)
   return {
     title: '',
     lotOrUrl: '',

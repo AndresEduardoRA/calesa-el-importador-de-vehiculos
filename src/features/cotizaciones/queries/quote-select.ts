@@ -52,6 +52,10 @@ export const QUOTE_LINKS_SELECT = QUOTE_BASE_COLUMNS.join(', ')
 export const QUOTE_DETAIL_SELECT = [
   ...QUOTE_BASE_COLUMNS,
   'participation_guarantee_percent',
+  // Sólo lo usa el editor (`/cotizaciones/[id]/editar`), para recalcular con LA
+  // versión de la cotización y no con la vigente. Va acá y no en
+  // QUOTE_BASE_COLUMNS porque las superficies de `vehiculos` no lo necesitan.
+  'formula_version_id',
   'reported_by, reported_at, report_reason',
   VEHICLE_EMBED,
   'office:office_vehicles(id, title, brand, model, year, price_usd, status)',

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
 import {
   computeOfficeQuote,
   officeQuoteRow,
@@ -28,6 +29,14 @@ export async function saveOfficeQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'office', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badVersion = await checkFormulaVersion(
+    links.formula_version_id,
+    'office',
+  )
+  if (badVersion) {
+    return { error: badVersion }
   }
 
   // Recalcula en el servidor (no confía en el cliente).
@@ -80,6 +89,14 @@ export async function updateOfficeQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'office', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badVersion = await checkFormulaVersion(
+    links.formula_version_id,
+    'office',
+  )
+  if (badVersion) {
+    return { error: badVersion }
   }
 
   const c = computeOfficeQuote(inputs)

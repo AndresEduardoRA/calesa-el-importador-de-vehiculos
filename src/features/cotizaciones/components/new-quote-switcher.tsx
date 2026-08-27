@@ -16,10 +16,16 @@ import type { ImportSource } from '@/features/cotizaciones/components/quote-conf
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
+import type {
+  FormulaVersion,
+  PublishedFormulas,
+} from '@/features/cotizaciones/queries/formula-versions'
 import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export function NewQuoteSwitcher({
   settings,
+  formulas,
+  editFormula = null,
   vehicles,
   asesor,
   usaPrefill,
@@ -36,6 +42,17 @@ export function NewQuoteSwitcher({
   editQuoteId,
 }: {
   settings: AppSettings
+  /** Las tres versiones publicadas: con las que se cotiza al crear. */
+  formulas: PublishedFormulas
+  /**
+   * Sólo al EDITAR: la versión con la que se creó esa cotización, que puede
+   * estar archivada. `null` significa `formula_version_id IS NULL`, o sea una
+   * cotización anterior al versionado (docs/formulas-versionadas.md §5.4): sus
+   * defaults salen de la publicada —los mismos números que daba `app_settings`—
+   * y la fila **se queda en NULL**, porque apuntarla a la v1 afirmaría algo
+   * falso con la autoridad de una FK.
+   */
+  editFormula?: FormulaVersion | null
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   asesor: string
   usaPrefill?: WizardPrefill | undefined
@@ -89,16 +106,44 @@ export function NewQuoteSwitcher({
   const canEditDefaults =
     currentUserRole === 'admin' || currentUserRole === 'owner'
 
+  // Con qué fórmula calcula el wizard, y qué id se persiste.
+  //
+  // Editando manda la versión de LA COTIZACIÓN, aunque esté archivada (§4.2):
+  // corregir un título no puede mover un total. Si esa cotización es anterior
+  // al versionado (`editFormula === null`) se cae en la publicada —idénticos
+  // números a los de `app_settings`— pero el id persistido sigue siendo `null`.
+  // Creando manda la publicada del origen elegido.
+  const activeFormula = editQuoteId
+    ? (editFormula ?? formulas[source])
+    : formulas[source]
+  const formulaVersionId = editQuoteId
+    ? (editFormula?.id ?? null)
+    : formulas[source].id
+
+  // El estrechamiento sale de la unión discriminada de `FormulaVersion`, no de
+  // un `as`. La rama de fallback es inalcanzable en la práctica —la FK compuesta
+  // `quotes_formula_version_fk` impide que una cotización apunte a la fórmula de
+  // otro origen— pero se escribe igual: es lo que hace innecesario el cast.
+  const usaParams =
+    activeFormula.source === 'usa' ? activeFormula.params : formulas.usa.params
+  const chinaParams =
+    activeFormula.source === 'china'
+      ? activeFormula.params
+      : formulas.china.params
+
   return (
     <QuoteDefaultsProvider
       canEdit={canEditDefaults}
       settings={settings}
       depreciation={depreciation}
+      source={source}
+      published={formulas}
     >
       {source === 'office' ? (
         <OfficeQuote
           key={editQuoteId ?? 'new'}
           settings={settings}
+          formulaVersionId={formulaVersionId}
           prefill={officePrefill}
           asesor={asesor}
           currentUserId={currentUserId}
@@ -117,6 +162,8 @@ export function NewQuoteSwitcher({
           // inicializador lazy del `useState` del wizard.
           key={editQuoteId ?? 'new'}
           settings={settings}
+          formula={usaParams}
+          formulaVersionId={formulaVersionId}
           vehicles={vehicles}
           prefill={usaPrefill}
           asesor={asesor}
@@ -134,6 +181,8 @@ export function NewQuoteSwitcher({
         <ChinaQuote
           key={editQuoteId ?? 'new'}
           settings={settings}
+          formula={chinaParams}
+          formulaVersionId={formulaVersionId}
           categories={categories}
           prefill={chinaPrefill}
           asesor={asesor}

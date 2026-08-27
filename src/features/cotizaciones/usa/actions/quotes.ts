@@ -9,6 +9,7 @@ import {
   type QuoteLinks,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
 import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
@@ -33,6 +34,16 @@ export async function saveQuote(
     return { error: 'No autenticado' }
   }
 
+  const badVersion = await checkFormulaVersion(links.formula_version_id, 'usa')
+  if (badVersion) {
+    return { error: badVersion }
+  }
+
+  // Recalcula en el servidor (no confía en el cliente). Los 21 coeficientes
+  // llegan explícitos dentro de `inputs`, así que este recálculo NO resuelve
+  // defaults por su cuenta: publicar la versión N+1 mientras el asesor completa
+  // el wizard no puede mover lo guardado respecto del preview. El
+  // `formula_version_id` viaja para decir CON CUÁL se calculó, y se persiste.
   const computed = computeQuote(inputs)
   const row = quoteInsertRow(inputs, computed, user.id, links)
 
@@ -94,6 +105,13 @@ export async function updateQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'usa', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  // Editando, `links.formula_version_id` es la versión de LA COTIZACIÓN (§4.2),
+  // no la vigente: la manda el editor tal como la leyó, y acá se comprueba.
+  const badVersion = await checkFormulaVersion(links.formula_version_id, 'usa')
+  if (badVersion) {
+    return { error: badVersion }
   }
 
   const computed = computeQuote(inputs)

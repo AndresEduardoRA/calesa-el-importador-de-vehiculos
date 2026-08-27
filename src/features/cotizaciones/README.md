@@ -31,7 +31,8 @@ cotizaciones/
 ├── actions.ts                   # moderación/comentarios/favoritos (report, invalidate, deleteQuote, addQuoteComment…)
 ├── catalog-actions.ts           # CRUD del catálogo China (categorías, vehículos de catálogo, imágenes)
 ├── queries/                     # lecturas server-only + clientes realtime (.client.ts)
-│   ├── new-quote.ts             #   getNewQuoteData (settings + rutas + tax + depreciación para el wizard)
+│   ├── new-quote.ts             #   getNewQuoteData (settings + fórmulas publicadas + catálogos + depreciación)
+│   ├── formula-versions.ts      #   getPublishedFormulaVersions · getFormulaVersionById (la de una cotización, aunque esté archivada) · checkFormulaVersion
 │   ├── depreciation.ts          #   getDepreciationFactors (pills del wizard) · getDepreciationFactorRows (con id, para el editor)
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
 │   ├── quote-select.ts          #   QUOTE_LINKS_SELECT · QUOTE_DETAIL_SELECT · QUOTE_SHARE_SELECT (ver abajo)
@@ -51,7 +52,7 @@ cotizaciones/
 │   ├── quote-export-template.ts      #   resolveExportTemplate(import_source): elige la TARJETA (usa/china/office)
 │   ├── quote-total-summary-card.tsx  #   resumen USD + Bs del wizard (compartido por los tres subdominios)
 │   ├── quote-share-editor.tsx        #   puente 'use client' hacia el editor de share (le inyecta la tarjeta)
-│   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings } que consume el XCell
+│   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings, depreciation, source, published } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
 │   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
@@ -95,10 +96,12 @@ que delegan en `queries/` (nunca consultan Supabase directo):
   `getUserFavoriteQuoteIds` + `getQuoteDisplaySettings` +
   `getVehicleFilterInfo`. Baja todo a `QuotesListClient`, que renderiza una
   `QuoteCard` por fila y **un solo** `QuoteQuickDrawer` fuera del map.
-- **`nuevo/page.tsx` (crear)**: `getNewQuoteData()` (settings del cotizador,
-  rutas de transporte, referencia fiscal, factores de depreciación activos) +
+- **`nuevo/page.tsx` (crear)**: `getNewQuoteData()` (ajustes del sistema, las
+  tres fórmulas publicadas, catálogos y factores de depreciación activos) +
   prefill desde `searchParams`; pasa todo a `NewQuoteSwitcher`, que elige el
-  wizard `usa/` o `china/`.
+  wizard `usa/`, `china/` u `office/`. Si falta `settings` **o** alguna fórmula
+  publicada, la página muestra una tarjeta en vez de calcular con números
+  inventados.
 - **`depreciacion/page.tsx` (editor)**: ruta propia, solo admin/owner
   (`requireRole`). `getDepreciationFactorRows(true)` (incluye inactivas) +
   `DepreciationTableEditor`; el enlace desde `nuevo/page.tsx` sale de la
@@ -279,10 +282,17 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
   3. **Lecturas**: columnas nuevas a `QUOTE_BASE_COLUMNS`
      (`queries/quote-select.ts`) y al `Pick<>` de `QuoteWithLinks` (`types.ts`).
   4. **Motor**: subdominio nuevo con las cuatro piezas —
-     `default*Inputs(settings)` → `compute*(inputs)` →
+     `default*Inputs(params, rates)` → `compute*(inputs)` →
      `*QuoteRow(inputs, computed, links)` → actions `save*`/`update*`. Las
-     actions recalculan en el servidor y usan
-     `.update(...).select('id').maybeSingle()` (ver `china/actions.ts`).
+     actions recalculan en el servidor, validan el `formula_version_id` con
+     `checkFormulaVersion` y usan `.update(...).select('id').maybeSingle()`
+     (ver `china/actions.ts`).
+     4b. **Fórmula**: su conjunto de claves en `configuracion/lib/quote-formula.ts`
+     y en `validate_quote_formula_params` (SQL), más una fila v1 publicada en
+     `quote_formula_versions` por migración — y su espejo en
+     `supabase/seed/01_base.sql`, que tienen que moverse juntos (ver
+     `docs/DECISIONES.md`). Sin esa fila `getPublishedFormulaVersions()`
+     devuelve `null` y el cotizador no monta.
   5. **Validación**: rama en `assertFinalVehicleLink`
      (`lib/quote-validation.ts`) **antes** del fallback, con mensaje en español.
   6. **Export**: builder de `QuoteExportData` + tarjeta, y **los dos** puntos de
@@ -319,12 +329,19 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
   solo aporta los tipos y `mapFactorAcrossTables`. Dar de baja una fila es
   lógico (`is_active`), nunca `DELETE`, y no afecta cotizaciones ya guardadas:
   el factor usado queda congelado en `constants_snapshot`/`china_snapshot`.
-- **Nuevo valor por defecto editable desde el wizard**: añadir la columna en
-  `app_settings` (`pnpm gen:types`), la clave a `QUOTE_SETTING_TYPES`
-  (`configuracion/lib/quote-settings.ts`) y la prop `defaultSetting={{ key,
-label }}` al `XCell` que lo consume — o `formulaDefaultSetting` si el ajuste
-  respalda el badge de fórmula y no el valor principal (fees, transferencia,
-  garantía de participación).
+- **Nuevo valor por defecto editable desde el wizard**: la clave a
+  `QUOTE_SETTING_TYPES` (`configuracion/lib/quote-settings.ts`),
+  **clasificarla** en uno de los cinco conjuntos de
+  `configuracion/lib/quote-formula.ts` —USA, China, Oficina, tipo de cambio o
+  presentación; si no, la guarda de exhaustividad deja de compilar a propósito,
+  para que nadie agregue una clave sin decidir si se versiona—, la misma clave
+  en el allowlist de `validate_quote_formula_params` (SQL, que es el candado
+  real: PostgREST expone las RPC al navegador), y la prop `defaultSetting={{
+key, label }}` al `XCell` que lo consume — o `formulaDefaultSetting` si el
+  ajuste respalda el badge de fórmula y no el valor principal (fees,
+  transferencia, garantía de participación). Columna nueva en `app_settings`
+  sólo si **no** se versiona; las versionadas viven en
+  `quote_formula_versions.params`.
 
 ## Valores por defecto vs. valor de esta cotización
 
@@ -334,21 +351,96 @@ panel de admin. El `XCell` distingue dos acciones con dos zonas distintas:
 - **Clic en el número o en el badge** → cambia sólo la cotización abierta.
   Es lo que ve y usa cualquier asesor, igual que siempre.
 - **Botón ⚙ (`Settings2`)** → sólo admin/owner. Abre `QuoteDefaultModal`, que
-  escribe el valor por defecto **global** en `app_settings` vía
-  `updateQuoteSetting` (una clave por llamada). Los porcentajes se escriben en
-  entero (12 = 12%). Una casilla marcada por defecto, «Aplicar también a esta
-  cotización», es el único puente entre ambos.
+  escribe el valor por defecto **global** vía `updateQuoteSetting` (una clave
+  por llamada). Los porcentajes se escriben en entero (12 = 12%). Una casilla
+  marcada por defecto, «Aplicar también a esta cotización», es el único puente
+  entre ambos.
 
 El permiso llega por contexto (`QuoteDefaultsProvider`, montado en
 `new-quote-switcher.tsx`) y no por props: el `XCell` ya consumía `useLive` con
 el mismo patrón. Fuera del wizard el contexto devuelve `canEdit: false`, así que
-el ⚙ no aparece.
+el ⚙ no aparece. Por el mismo contexto viaja el **origen** del wizard, que el ⚙
+necesita (ver abajo) — y no por las ~40 props `defaultSetting`, que serían 40
+oportunidades de escribir el origen equivocado.
 
-Guardar un default hace `router.refresh()`: `settings` es prop de un Server
-Component, así que `makeDefaults(settings)` (un `useMemo`) recalcula `defaults`
-mientras el `state` del wizard queda intacto. Por eso cambiar el default no
-altera la cotización en curso; sólo mueve la referencia contra la que se pinta
-el anillo «modificado».
+Guardar un default hace `router.refresh()`: los defaults son prop de un Server
+Component, así que `makeDefaults(formula, rates)` (un `useMemo`) recalcula
+`defaults` mientras el `state` del wizard queda intacto. Por eso cambiar el
+default no altera la cotización en curso; sólo mueve la referencia contra la
+que se pinta el anillo «modificado».
+
+### El ⚙ afecta a UN origen, y lo dice
+
+Hasta 20260827000000 las 28 constantes de cálculo vivían en columnas de
+`app_settings`, y **12 de ellas las leían los dos motores de la misma columna**:
+`quote_flete`, `quote_sure_percent`, `quote_gto_pto`, `quote_gto_garage`,
+`quote_utility`, `quote_gasoline_dp_factor`, `quote_transfer_percent` y los
+cinco `quote_policy_*`. O sea que mover el flete desde el ⚙ del cotizador USA
+**movía también el de China**, porque era el mismo número.
+
+Ya no. Cada origen tiene su propia serie de versiones en
+`quote_formula_versions` (una por `import_source`), y el ⚙ publica la versión
+**N+1 del origen del wizard donde se tocó**, con la clave cambiada, la vigente
+como `source_version_id` y una `note` autogenerada («flete: 900 → 950, desde el
+cotizador»). Los otros dos orígenes no se enteran.
+
+Eso es la capacidad que el versionado compra, pero el usuario **no puede
+enterarse por el total de una cotización**: el modal del ⚙ nombra el origen en
+el título («Valor por defecto — Flete marítimo · USA»), lo dice en el aviso
+ámbar («…de USA; China y Oficina no cambian») y el tooltip del botón también.
+Para las 5 claves que **no** se versionan —los 3 tipos de cambio y los 2 de
+presentación— el aviso sigue siendo el global de siempre, porque siguen
+gobernadas por `update_quote_constants`.
+
+Dos cosas que conviene saber antes de tocar esto:
+
+- El publish es **optimista**: la RPC recibe cuál era la versión publicada al
+  abrir el modal y falla ruidosa si otro admin publicó en el medio, en vez de
+  pisar en silencio. El mensaje llega tal cual al toast.
+- El ⚙ publica con `quote_formula_save_draft` + `quote_formula_publish`, y
+  `save_draft` **sobreescribe el borrador abierto** de ese origen
+  (`qfv_one_draft_uq`, a lo sumo uno). Hoy es inofensivo porque no existe la
+  pantalla que crea borradores; **el día que exista (`/cotizaciones/formulas`),
+  el ⚙ necesita otro camino** — una RPC propia de «cambiar un parámetro» — o
+  pisará el trabajo sin guardar de otro admin.
+
+### Con qué versión calcula el wizard, y cuál se guarda
+
+`getPublishedFormulaVersions()` (`queries/formula-versions.ts`) baja las tres
+versiones publicadas por props hasta `QuoteDefaultsProvider`, junto a
+`settings`. De ahí salen los `default*Inputs`; `app_settings` sólo aporta lo que
+no se versiona (los dos tipos de cambio) y el modo de presentación.
+
+`quotes.formula_version_id` dice **de qué juego publicado salieron** los
+defaults. No hace falta para reproducir el total —eso ya está en
+`constants_snapshot`/`china_snapshot`, que además incluye los overrides por
+cotización— sino para explicarlo y auditarlo. Tres reglas:
+
+1. **Viaja con la cotización.** El id con el que calculó el cliente va en
+   `links`, el servidor lo valida (que exista y que sea de ese origen,
+   `checkFormulaVersion`) y lo persiste. Si no cuadra es un error explícito,
+   nunca una caída silenciosa a la vigente. La FK compuesta
+   `quotes_formula_version_fk` es el candado real; el chequeo de la action está
+   para dar el mensaje en español.
+2. **Editar recalcula con SU versión, jamás con la vigente.** El editor lee la
+   versión de la cotización por id —normalmente `archived`— y con ella siembra
+   los defaults. Corregir un título no puede mover un total.
+3. **`NULL` = anterior al versionado**, y se queda en `NULL`. No hay backfill:
+   la v1 es el estado de `app_settings` el día de la migración, no el del día
+   en que se creó cada cotización vieja, y apuntarlas ahí afirmaría algo falso
+   con la autoridad de una FK. Sus defaults salen de la publicada, que da los
+   mismos números que daba `app_settings`.
+
+El snapshot sigue siendo **la autoridad para recalcular**: los `build*Prefill`
+pisan los defaults con los valores congelados, y la versión sólo completa lo
+que el snapshot no tenga.
+
+**China calcula su póliza con el motor de USA pero con los params de CHINA.**
+Es el único punto donde los dos orígenes se tocan (`toPolizaInputs`), y con las
+v1 los 12 compartidos son idénticos, así que cruzarlos **no movería ni un total
+y ningún test lo detectaría**. El candado es de tipos —`UsaFormulaParams` y
+`ChinaFormulaParams` no son asignables entre sí— más una aserción dirigida en
+`scripts/verify-formula-parity.ts`.
 
 Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,

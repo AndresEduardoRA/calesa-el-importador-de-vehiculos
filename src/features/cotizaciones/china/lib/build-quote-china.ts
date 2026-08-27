@@ -1,15 +1,14 @@
-import type {
-  AppSettings,
-  Json,
-  QuoteKind,
-  TablesInsert,
-} from '@/types/database'
+import type { Json, QuoteKind, TablesInsert } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
   computeQuote,
   type QuoteComputed,
   type QuoteInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import type {
+  ChinaFormulaParams,
+  QuoteRates,
+} from '@/features/configuracion/lib/quote-formula'
 
 /**
  * Motor de cálculo de cotizaciones China — espejo de `quote.ts`, con deltas.
@@ -56,31 +55,48 @@ export interface ChinaInputs {
   policy_storage: number
 }
 
-export function defaultChinaInputs(s: AppSettings): ChinaInputs {
+/**
+ * Valores por defecto del wizard China.
+ *
+ * `p` son los `params` de la versión publicada de **China**, no los de USA y no
+ * la fila de `app_settings`. Las 12 claves compartidas (`quote_flete`,
+ * `quote_sure_percent`, `quote_gto_*`, `quote_utility`,
+ * `quote_gasoline_dp_factor`, `quote_transfer_percent` y los cinco
+ * `quote_policy_*`) salían hasta ahora de la MISMA columna que las de USA, así
+ * que el flete desde China estaba forzado a ser el de Estados Unidos
+ * (docs/formulas-versionadas.md §1.4). Desde acá cada origen lleva el suyo.
+ *
+ * El tipo `ChinaFormulaParams` no acepta los params de USA (le faltarían las
+ * siete `quote_china_*`), así que la confusión no compila.
+ */
+export function defaultChinaInputs(
+  p: ChinaFormulaParams,
+  rates: QuoteRates,
+): ChinaInputs {
   return {
     fob_or_msrp: 0,
-    blue_dollar: s.quote_blue_dollar,
-    official_dollar: s.quote_official_dollar,
-    gasoline_dp_factor: s.quote_gasoline_dp_factor,
-    export_docs: s.quote_china_export_docs,
-    transfer_percent: s.quote_transfer_percent,
-    crane: s.quote_china_crane,
+    blue_dollar: rates.blue_dollar,
+    official_dollar: rates.official_dollar,
+    gasoline_dp_factor: p.quote_gasoline_dp_factor,
+    export_docs: p.quote_china_export_docs,
+    transfer_percent: p.quote_transfer_percent,
+    crane: p.quote_china_crane,
     transport: 0,
-    logistics_commission: s.quote_china_logistics_commission,
-    entry_docs: s.quote_china_entry_docs,
-    sure_percent: s.quote_sure_percent,
-    flete: s.quote_flete,
-    gto_pto: s.quote_gto_pto,
-    gto_garage: s.quote_gto_garage,
-    utility: s.quote_utility,
-    ga_percent: s.quote_china_ga_percent,
-    iva_percent: s.quote_china_iva_percent,
-    ice_percent: s.quote_china_ice_percent,
-    policy_garage_invoice: s.quote_policy_garage_invoice,
-    policy_agencia: s.quote_policy_agencia,
-    policy_gas_and_sao: s.quote_policy_gas_and_sao,
-    policy_sales_invoice: s.quote_policy_sales_invoice,
-    policy_storage: s.quote_policy_storage,
+    logistics_commission: p.quote_china_logistics_commission,
+    entry_docs: p.quote_china_entry_docs,
+    sure_percent: p.quote_sure_percent,
+    flete: p.quote_flete,
+    gto_pto: p.quote_gto_pto,
+    gto_garage: p.quote_gto_garage,
+    utility: p.quote_utility,
+    ga_percent: p.quote_china_ga_percent,
+    iva_percent: p.quote_china_iva_percent,
+    ice_percent: p.quote_china_ice_percent,
+    policy_garage_invoice: p.quote_policy_garage_invoice,
+    policy_agencia: p.quote_policy_agencia,
+    policy_gas_and_sao: p.quote_policy_gas_and_sao,
+    policy_sales_invoice: p.quote_policy_sales_invoice,
+    policy_storage: p.quote_policy_storage,
   }
 }
 
@@ -113,7 +129,26 @@ export interface ChinaComputed {
   snapshot: ChinaSnapshot
 }
 
-/** Construye los inputs de `computeQuote` para la póliza (base = compra). */
+/**
+ * Construye los inputs de `computeQuote` para la póliza (base = compra).
+ *
+ * OJO — LOS COEFICIENTES QUE VIAJAN ACÁ SON LOS DE **CHINA**, NO LOS DE USA.
+ *
+ * China reusa el motor de USA sólo para calcular la póliza, y los 12
+ * coeficientes que ese motor necesita (`flete`, `sure_percent`, `gto_*`,
+ * `utility`, `gasoline_dp_factor`, los cinco `policy_*`) son de las claves que
+ * hasta 20260827000000 los DOS orígenes leían de la misma columna de
+ * `app_settings`. Ahora cada versión lleva la suya, y esta función es el único
+ * punto donde podrían cruzarse: toma `ChinaInputs`, que salieron de
+ * `defaultChinaInputs(params de China)`.
+ *
+ * Con las v1 los números de los dos orígenes son idénticos, así que pasarle acá
+ * los de USA **no movería ni un total y ningún test lo detectaría** — la
+ * separación sería falsa hasta el día en que alguien publique un flete distinto
+ * para China. Por eso el candado es de tipos (`UsaFormulaParams` y
+ * `ChinaFormulaParams` no son asignables entre sí) y hay una aserción dirigida
+ * en `scripts/verify-formula-parity.ts`.
+ */
 function toPolizaInputs(i: ChinaInputs): QuoteInputs {
   return {
     auction: 0,
@@ -155,7 +190,8 @@ function toPolizaInputs(i: ChinaInputs): QuoteInputs {
  * por eso recotizar una cotización vieja usaba las constantes de hoy.
  *
  * Los nombres del snapshot llevan el prefijo `quote_` porque espejan las claves
- * de `app_settings` de donde salieron.
+ * de `quote_formula_versions.params` de donde salen (antes de 20260827000000,
+ * las columnas homónimas de `app_settings`; el vocabulario no cambió).
  */
 export const CHINA_CONSTANT_KEYS = {
   export_docs: 'quote_china_export_docs',
@@ -283,6 +319,8 @@ export interface ChinaLinks {
   kind?: QuoteKind | undefined
   exchange_mode?: ExchangeMode | null
   show_bob?: boolean
+  /** Ver `QuoteLinks.formula_version_id`. */
+  formula_version_id?: string | null
   // Factura del proveedor. Se ignoran si la cotización no es final, igual
   // que hace el wizard USA.
   invoice_number?: string | null
@@ -327,6 +365,7 @@ export function chinaQuoteRow(
     title: links.title ?? null,
     exchange_mode: links.exchange_mode ?? null,
     show_bob: links.show_bob ?? false,
+    formula_version_id: links.formula_version_id ?? null,
     fob_or_msrp: inputs.fob_or_msrp,
     transport: inputs.transport,
     blue_dollar: inputs.blue_dollar,

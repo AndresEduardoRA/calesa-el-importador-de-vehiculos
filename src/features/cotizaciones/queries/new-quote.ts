@@ -2,11 +2,25 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { getDepreciationFactors } from '@/features/cotizaciones/queries/depreciation'
+import {
+  getPublishedFormulaVersions,
+  type PublishedFormulas,
+} from '@/features/cotizaciones/queries/formula-versions'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
 import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
 
 export interface NewQuoteData {
+  /**
+   * Sólo aporta lo que NO se versiona: los dos tipos de cambio y el modo de
+   * presentación. Las 28 constantes de cálculo salen de `formulas`.
+   */
   settings: AppSettings | null
+  /**
+   * Las tres versiones publicadas de la fórmula, una por origen. `null` si
+   * falta alguna: la página muestra la misma tarjeta que cuando falta
+   * `settings`, en vez de calcular con números inventados.
+   */
+  formulas: PublishedFormulas | null
   vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   categories: CatalogCategory[]
   depreciation: DepreciationTables
@@ -25,6 +39,7 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
 
   const [
     { data: settings },
+    formulas,
     { data: vehicles },
     { data: categories },
     depreciation,
@@ -34,6 +49,7 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
       .select('*')
       .eq('id', 1)
       .maybeSingle<AppSettings>(),
+    getPublishedFormulaVersions(),
     supabase
       .from('vehicles')
       .select('id, name, lot')
@@ -53,6 +69,7 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
 
   return {
     settings: settings ?? null,
+    formulas,
     vehicles: vehicles ?? [],
     categories: categories ?? [],
     depreciation,
