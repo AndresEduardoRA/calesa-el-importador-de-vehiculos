@@ -1,27 +1,42 @@
-# `buscador` — buscador global (capa de datos)
+# `buscador` — buscador global
 
 ## Propósito
 
-Una sola pregunta —un término escrito en el header— hecha contra cuatro
-entidades a la vez, **acotada a lo que el que busca puede ver**: leads,
+Una sola pregunta —un término escrito en el header, Cmd/Ctrl+K— hecha contra
+cuatro entidades a la vez, **acotada a lo que el que busca puede ver**: leads,
 vehículos de subasta, catálogo China y catálogo Oficina.
 
 El diseño completo, con el inventario de visibilidad que lo justifica, está en
 [`docs/buscador-global.md`](../../../docs/buscador-global.md). Este README
 documenta lo construido; el documento explica por qué.
 
-**Estado: sólo capa de datos.** No hay `components/`, el header no está tocado y
-no existe la página de resultados. Lo que falta para la v1 está en
-[Puntos de extensión](#puntos-de-extensión).
+**Estado: capa de datos + UI completas.** El trigger vive en `topbar-app.tsx`
+(cluster derecho, junto a la campanita). **Sin pantalla de resultados
+completos ni enlace "ver todos"**: cada sección muestra como máximo los 5
+resultados que ya limita el RPC — es una decisión más estricta que la del
+documento original (§10.6 aceptaba `?q=` en un enlace "Ver todos en Leads →"),
+tomada porque el término no puede tocar la URL bajo ninguna circunstancia.
 
 ## Estructura de carpetas
 
 ```
 buscador/
-├── types.ts                    # las 4 filas + la forma de la respuesta
-├── lib/search-term.ts          # normalizeSearchTerm — puro, sin I/O
-├── queries/global-search.ts    # 'server-only' — Promise.allSettled de los 4 RPC
-└── actions.ts                  # 'use server' — searchGlobal(term)
+├── types.ts                          # las 4 filas + la forma de la respuesta
+├── lib/
+│   ├── search-term.ts                # normalizeSearchTerm — puro, sin I/O
+│   ├── result-href.ts                # hrefs por id (nunca por término)
+│   ├── promote-exact-match.ts        # promoción de identificador exacto (§6.3)
+│   └── flatten-navigable-rows.ts     # orden fijo para navegación por teclado
+├── queries/global-search.ts          # 'server-only' — Promise.allSettled de los 4 RPC
+├── actions.ts                        # 'use server' — searchGlobal(term)
+└── components/
+    ├── global-search-launcher.tsx    # trigger + atajo Cmd/Ctrl+K + cierre al navegar
+    ├── global-search-panel.tsx       # estado, debounce, teclado — envuelto en <Modal>
+    ├── global-search-simulating-banner.tsx
+    ├── global-search-results-list.tsx
+    ├── global-search-section.tsx     # genérica por tipo
+    ├── global-search-row-shell.tsx   # wrapper de fila compartido
+    └── global-search-{lead,vehicle,catalog-china,office}-row.tsx
 ```
 
 ## Flujo de datos
@@ -148,25 +163,39 @@ la otra se afloje.
 - **→ `leads`**: `queries/lead-scope#getLeadsListScope` (submódulo concreto, no
   el barrel). Es la dirección real: `buscador` depende de `leads`, nunca al
   revés. Se importa en vez de reimplementar para que el ámbito del asesor
-  simulado tenga **una sola** definición del lado de la app.
+  simulado tenga **una sola** definición del lado de la app. La UI también
+  depende de `leads/lib/lead-origin-icons` (`LEAD_ORIGIN_ICONS`,
+  `DEFAULT_LEAD_ORIGIN_ICON_NAME`) para el chip de origen de un lead — no de
+  `leads/components/lead-origin-badge`, cuyo contrato de props no encaja (ver
+  el comentario en `global-search-lead-row.tsx`).
 - **→ `@/lib/supabase/server`**, `@/lib/layout/perspective` (indirecto, vía
   `getLeadsListScope`).
-- Nadie depende de `buscador` todavía.
+- **→ `@/components/ui/modal`**: el panel se envuelve en `<Modal>` para
+  heredar gratis su pila de Escape (`Drawer.hasOpenModal()` la consulta antes
+  de cerrarse, así que un `Drawer` debajo de un buscador abierto no se cierra
+  con el mismo Escape).
+- **← `topbar-app.tsx`** monta `<GlobalSearchLauncher>` en el cluster derecho
+  del header. Es el único consumidor de `buscador/components`.
 
 ## Puntos de extensión
 
-- **La UI de la v1** (§5.4, §6 y §8.4 del documento): overlay disparado desde
-  `topbar-app.tsx`, secciones en orden fijo, máximo 5, sin contadores, la línea
-  «Simulando Asesor — se ocultan resultados fuera de su alcance» **incondicional**
-  mientras haya simulación, debounce de 250 ms y **descarte de respuestas viejas
-  por id de petición** (abortar del lado del cliente no cancela el trabajo del
-  servidor, y sin descarte el resultado de «toy» pisa al de «toyota»).
-- **Promoción de identificador exacto** (§6.3): función pura sobre los
-  resultados ya traídos — nunca una quinta consulta, que sería un canal de
-  tiempo.
+- **Enlace "ver todos" / pantalla de resultados completos**: deliberadamente
+  fuera de esta versión (ver "Estado" arriba). Si el panel de 5 por sección se
+  queda corto, el problema a resolver primero es cómo enlazar sin poner el
+  término en la URL — no está resuelto, no es un olvido.
+- **Promoción de identificador exacto** (§6.3, `lib/promote-exact-match.ts`):
+  cubre `#creator_seq`, lote completo y VIN completo. VIN requirió agregar la
+  columna `vin` al `RETURNS TABLE` de `search_vehicles_global`
+  (`20260828090000_search_vehicles_global_vin.sql`) — antes participaba del
+  `WHERE` pero no viajaba en la respuesta, así que el cliente no podía
+  confirmar que un resultado matcheó por VIN y no por nombre/lote. La UI no
+  muestra el VIN en la fila normal, solo lo usa para esa comparación.
 - **Next encola las server actions concurrentes** de una misma página. Con el
-  debounce alcanza; si molestara, el reemplazo es un Route Handler POST, que da
-  la misma garantía de que el término no toca la URL.
+  debounce de 250 ms (`global-search-panel.tsx`) alcanza; el descarte de
+  respuestas viejas es por número de generación (`generationRef`), porque
+  abortar del lado del cliente no cancela el trabajo ya iniciado en el
+  servidor. Si la cola llegara a molestar, el reemplazo es un Route Handler
+  POST, que da la misma garantía de que el término no toca la URL.
 - **Cotizaciones**: fuera de la v1 a propósito, no por olvido. `"quotes: leer"`
   es `USING (true)` y el recorte de qué cotizaciones ve un asesor vive sólo en la
   consulta de la pantalla; un buscador que las incluyera serviría por otra puerta

@@ -31,13 +31,22 @@ export interface GlobalSearchLead {
   origin_icon_name: string | null
 }
 
-/** Vehículo de subasta. Sin precios ni `auction_note` ni `source_url`. */
+/**
+ * Vehículo de subasta. Sin precios ni `auction_note` ni `source_url`.
+ *
+ * `vin` viaja en la respuesta desde `20260828090000_search_vehicles_global_vin.sql`
+ * **sólo** para que la promoción de identificador exacto (`lib/promote-exact-match.ts`,
+ * docs/buscador-global.md §6.3) pueda confirmar que un resultado matcheó por
+ * VIN y no por nombre/lote. La fila normal de un resultado de vehículo no lo
+ * muestra — el diseño (§7.3) especifica nombre, lote, año y foto.
+ */
 export interface GlobalSearchVehicle {
   id: string
   name: string
   lot: string
   year: number | null
   image_url: string | null
+  vin: string | null
 }
 
 /** Catálogo China. **Sin `purchase_price_china`**, sin `fob_usd`, sin `note`. */

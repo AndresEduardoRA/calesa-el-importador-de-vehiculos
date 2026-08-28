@@ -14,6 +14,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { NotificationsBell } from '@/features/notificaciones/components/notifications-bell'
+import { GlobalSearchLauncher } from '@/features/buscador/components'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { visibleNav, liveNav, isNavItemActive } from '@/lib/layout/nav'
 import { NavAccordion } from '@/components/layout/nav-accordion'
@@ -41,6 +42,7 @@ export function TopbarApp({
   profile,
   perspective,
   allowed,
+  simulating,
   displayRole,
   permissions,
   live,
@@ -124,6 +126,12 @@ export function TopbarApp({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <GlobalSearchLauncher
+            perspective={perspective}
+            allowed={allowed}
+            simulating={simulating}
+          />
+
           <NotificationsBell />
 
           <div className="relative" ref={menuRef}>

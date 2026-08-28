@@ -22,6 +22,8 @@ export interface LayoutShellProps {
   perspective: string
   /** Roles que el usuario puede simular, de menor a mayor alcance. */
   allowed: PerspectiveOption[]
+  /** Hay una simulación activa (`Perspective.simulating`) — ver `getPerspective()`. */
+  simulating: boolean
   displayRole: RoleDisplay
   /**
    * Permisos efectivos, ya resueltos en el servidor por

@@ -1,0 +1,29 @@
+/**
+ * Ninguna fila del buscador global trae `url`/`href` — se construyen acá, por
+ * `id`, nunca con el término de búsqueda (docs/buscador-global.md §8.3: el
+ * término no puede tocar la URL bajo ninguna circunstancia).
+ */
+
+export function leadHref(id: string): string {
+  return `/leads/${id}`
+}
+
+export function vehicleHref(id: string): string {
+  return `/vehiculos/${id}`
+}
+
+/**
+ * `?origen=china&cvid=` es el contrato de `china-catalog-client.tsx`
+ * (`useUrlState('cvid', ...)`), no una constante compartida — si ese
+ * componente renombra el query param, este enlace queda roto en silencio. No
+ * hay forma de evitar ese acoplamiento sin tocar `catalogo`, fuera de
+ * alcance de esta feature.
+ */
+export function catalogChinaHref(id: string): string {
+  return `/catalogo?origen=china&cvid=${id}`
+}
+
+/** Mismo acoplamiento que `catalogChinaHref`, contra `office-catalog-client.tsx` (`ovid`). */
+export function catalogOfficeHref(id: string): string {
+  return `/catalogo?origen=oficina&ovid=${id}`
+}

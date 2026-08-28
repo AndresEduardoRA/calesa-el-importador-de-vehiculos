@@ -309,4 +309,4 @@ componentes principales, dependencias y puntos de extensión.
 | [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                                  |
 | [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)                       |
 | [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                                 |
-| [`buscador`](src/features/buscador/README.md)             | Buscador global del header — capa de datos (sin UI todavía)                |
+| [`buscador`](src/features/buscador/README.md)             | Buscador global del header (Cmd/Ctrl+K), acotado a lo que cada rol ve      |

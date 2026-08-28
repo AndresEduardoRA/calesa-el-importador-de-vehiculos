@@ -21,7 +21,7 @@ export default async function AppLayout({
   children: React.ReactNode
 }) {
   const profile = await requireProfile()
-  const { role: perspective, allowed } = await getPerspective()
+  const { role: perspective, allowed, simulating } = await getPerspective()
   const live = await getLiveMode()
 
   // El chrome no decide permisos: los recibe ya resueltos por la puerta única.
@@ -59,6 +59,7 @@ export default async function AppLayout({
               profile={profile}
               perspective={perspective}
               allowed={allowed}
+              simulating={simulating}
               displayRole={displayRole}
               permissions={permissions}
               live={live}
@@ -68,6 +69,7 @@ export default async function AppLayout({
                 profile={profile}
                 perspective={perspective}
                 allowed={allowed}
+                simulating={simulating}
                 displayRole={displayRole}
                 permissions={permissions}
                 live={live}

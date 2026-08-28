@@ -5783,6 +5783,7 @@ export type Database = {
           image_url: string
           lot: string
           name: string
+          vin: string
           year: number
         }[]
       }
