@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# =====================================================================
+# leak-guardrails-smoke.sh — envoltorio de scripts/leak-guardrails-smoke.sql
+# =====================================================================
+#
+#   ./scripts/leak-guardrails-smoke.sh
+#
+# Verifica que las cuatro fugas cerradas por F1/F2/F3/F5
+# (docs/buscador-global.md §11, docs/DECISIONES.md "Cierre de F1, F2, F3
+# y F5") sigan cerradas. A diferencia de rbac-smoke.sh no hay baseline
+# que regenerar ni diff que leer: son aserciones fijas sobre un
+# comportamiento que no debería cambiar nunca. Sale 1 y ruidoso si
+# alguna falla.
+#
+# Conexión: mismo criterio que rbac-smoke.sh — usa `psql` si está en el
+# PATH (con $DATABASE_URL o el default local de Supabase); si no, cae a
+# `docker exec` sobre el contenedor supabase_db_*. Nunca toca un
+# servidor remoto: si $DATABASE_URL apunta fuera de localhost, aborta.
+#
+# La base no se modifica: leak-guardrails-smoke.sql corre entero dentro
+# de una transacción que este wrapper envuelve en BEGIN/ROLLBACK.
+# =====================================================================
+set -uo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SQL_FILE="$REPO_ROOT/scripts/leak-guardrails-smoke.sql"
+
+DB_URL="${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+
+case "$DB_URL" in
+  *@127.0.0.1:*|*@localhost:*|*@0.0.0.0:*) ;;
+  *) echo "ERROR: leak-guardrails-smoke solo corre contra la base local. DATABASE_URL=$DB_URL" >&2; exit 2 ;;
+esac
+
+if command -v psql >/dev/null 2>&1; then
+  run_sql() { psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "$1" 2>&1; }
+else
+  DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1 || true)"
+  if [[ -z "$DB_CONTAINER" ]]; then
+    echo "ERROR: no hay psql en el PATH ni un contenedor supabase_db_* corriendo." >&2
+    echo "       Arrancá la base con: pnpm dlx supabase start" >&2
+    exit 2
+  fi
+  run_sql() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f - < "$1" 2>&1; }
+fi
+
+echo "leak-guardrails-smoke: verificando F1/F2/F3/F5 contra la base local..."
+echo
+
+WRAPPED="$(mktemp)"
+trap 'rm -f "$WRAPPED"' EXIT
+{
+  echo 'begin;'
+  cat "$SQL_FILE"
+  echo 'rollback;'
+} > "$WRAPPED"
+
+RESULT="$(run_sql "$WRAPPED")"
+STATUS=$?
+
+echo "$RESULT" | grep -E 'NOTICE:  LEAK\|' | sed -E 's/^NOTICE:  LEAK\|(PASS|FAIL)\|([^|]+)\|(.*)$/  [\1] \2 — \3/'
+
+if [[ $STATUS -ne 0 ]]; then
+  echo
+  echo "ERROR: leak-guardrails-smoke.sql no corrió limpio (error de SQL, no de assert):" >&2
+  echo "$RESULT" | grep -v 'LEAK|' >&2
+  exit 2
+fi
+
+TOTAL_PASS="$(echo "$RESULT" | grep -c 'LEAK|PASS|' || true)"
+TOTAL_FAIL="$(echo "$RESULT" | grep -c 'LEAK|FAIL|' || true)"
+
+echo
+echo "$TOTAL_PASS OK · $TOTAL_FAIL FAIL"
+
+if [[ "$TOTAL_FAIL" -gt 0 ]]; then
+  echo
+  echo "FALLÓ leak-guardrails-smoke: alguna de las cuatro fugas cerradas (F1/F2/F3/F5) volvió a abrirse." >&2
+  exit 1
+fi
+
+if [[ "$TOTAL_PASS" -eq 0 ]]; then
+  echo "ERROR: ningún assert corrió — revisar leak-guardrails-smoke.sql." >&2
+  exit 2
+fi
+
+echo "OK — las cuatro fugas siguen cerradas."

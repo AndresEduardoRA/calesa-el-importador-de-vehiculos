@@ -139,20 +139,16 @@ export async function deleteVehicleExpense(
   expenseId: string,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
-    return { error: 'No autenticado' }
-  }
 
-  // Soft delete, mismo patrón que vehicle_payments (y que vehicle_documents
-  // desde 20260801120001, que antes era hard delete).
-  const { error } = await supabase
-    .from('vehicle_expenses')
-    .update({ deleted_at: new Date().toISOString(), updated_by: user.id })
-    .eq('id', expenseId)
-    .eq('vehicle_id', vehicleId)
+  // Soft delete vía RPC SECURITY DEFINER (20260828070000): la policy de
+  // SELECT de vehicle_expenses exige deleted_at IS NULL y Postgres la aplica
+  // también a la fila nueva de un UPDATE, así que un `.update()` directo
+  // como authenticated viola RLS siempre, sin importar el WITH CHECK propio
+  // de "vehicle_expenses: editar".
+  const { error } = await supabase.rpc('delete_vehicle_expense', {
+    p_vehicle_id: vehicleId,
+    p_expense_id: expenseId,
+  })
   if (error) {
     return { error: error.message }
   }

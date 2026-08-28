@@ -5472,6 +5472,14 @@ export type Database = {
         Returns: undefined
       }
       delete_vehicle: { Args: { p_vehicle_id: string }; Returns: undefined }
+      delete_vehicle_document: {
+        Args: { p_document_id: string }
+        Returns: undefined
+      }
+      delete_vehicle_expense: {
+        Args: { p_expense_id: string; p_vehicle_id: string }
+        Returns: undefined
+      }
       f_unaccent: { Args: { '': string }; Returns: string }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       get_lead_phone: { Args: { p_lead_id: string }; Returns: string }

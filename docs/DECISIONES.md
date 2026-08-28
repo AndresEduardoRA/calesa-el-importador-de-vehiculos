@@ -471,3 +471,44 @@ traduce `*` a `%` como alias propio, verificado contra el stack local.
 base local, no por la UI. Y prueba de que no se aflojó ninguna RLS: el volcado
 de `scripts/rbac-smoke.sh` con y sin estas cuatro migraciones sobre una base
 recién resembrada es **byte a byte idéntico**, políticas incluidas.
+
+## 2026-08-28 — Regla: no denormalizar valores con reglas de visibilidad en una tabla con `GRANT` abierto a `authenticated`
+
+**Problema**: no es una nota de la migración de F2 (`20260828050000`), es la
+causa raíz de esa fuga y va a volver la próxima vez que alguien quiera
+ahorrarse una consulta. `leads` tiene `GRANT ALL ... TO authenticated`, como
+toda tabla base de este repo con RLS: es lo que hace que `leads_safe` pueda
+ser `security_invoker` y evaluar las policies del lector en vez de las del
+dueño de la vista. Cuando `last_follow_up_summary`/`last_follow_up_type` eran
+columnas reales de `leads` (escritas por un trigger `SECURITY DEFINER`,
+`resync_last_follow_up()`), esa copia **heredaba el `GRANT` de `leads`, no la
+policy de `follow_ups`**: `leads_safe` filtraba bien, pero
+`GET /rest/v1/leads?select=last_follow_up_summary` directo sobre la tabla
+base se lo entregaba en crudo a cualquier co-asesor con acceso al lead, sin
+pasar por la vista ni por `"follow_ups: leer"`.
+
+**Qué se decide, como criterio del repo y no como excepción puntual**: no se
+denormaliza dentro de `leads` —ni de ninguna otra tabla con `GRANT` abierto a
+`authenticated`, que es la norma acá, no la excepción— ningún valor que
+tenga reglas de visibilidad propias (`visibility`, un `deleted_at` con su
+propia policy, cualquier columna cuya policy de origen sea más estricta que
+la de la tabla destino). Una vista de solo lectura como `leads_safe` no
+protege lo que la tabla base ya entrega crudo: gatear en la vista sólo
+esconde el dato de los consumidores de la vista, no de quien pega
+directo a la tabla con PostgREST.
+
+**Por qué esa opción y no otra**:
+
+1. **Revocar el `GRANT` por columna no sirve** — ya se probó al diseñar el
+   arreglo de F2 (ver la entrada de arriba): rompería a `leads_safe` también,
+   porque al ser `security_invoker` lee con los privilegios de quien llama,
+   no con los de quien define la vista.
+2. **Auditar denormalizaciones existentes caso por caso no alcanza** — es
+   exactamente lo que dejó pasar F2 durante `20260827050000`: el trigger que
+   escribía la copia pasó revisión porque la vista que la exponía sí
+   filtraba bien; nadie miró el `GRANT` de la tabla base por separado.
+3. La alternativa que sí funciona, y la que usa `leads_safe` hoy para estas
+   dos columnas, es la **subconsulta correlacionada**: la vista no copia el
+   valor, lo vuelve a pedir a su tabla de origen en el momento de leer, así
+   que la policy de esa tabla se evalúa una sola vez, por lector, sin una
+   segunda definición de quién puede ver qué.

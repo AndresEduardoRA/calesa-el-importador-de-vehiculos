@@ -114,15 +114,8 @@ export async function deleteVehicleDocument(
   id: string,
 ): Promise<{ error?: string }> {
   const supabase = createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  const { error } = await supabase
-    .from('vehicle_documents')
-    .update({
-      deleted_at: new Date().toISOString(),
-      deleted_by: user?.id ?? null,
-    })
-    .eq('id', id)
+  const { error } = await supabase.rpc('delete_vehicle_document', {
+    p_document_id: id,
+  })
   return error ? { error: error.message } : {}
 }

@@ -176,18 +176,26 @@ original de este lead'`—, y para un admin `hasAccess` es siempre `true`. O
   reclamables, que además le pondría un conjunto enumerable al RPC), o se saca
   el botón.
 - **Ninguna tabla con `deleted_at` en su policy de `SELECT` se puede borrar
-  suave desde `authenticated`.** Postgres aplica la policy de `SELECT` a la
-  fila **nueva** de un `UPDATE`, así que poner `deleted_at = now()` deja la
-  fila fuera de su propia policy y falla con `42501 new row violates
-row-level security policy` — para el autor y para un admin por igual
-  (verificado contra `follow_ups` y reproducido aislado en una tabla de
-  prueba). Por eso los borrados suaves de la app van por RPC `SECURITY
-DEFINER` (`delete_vehicle`, `delete_quote_comment`). Consecuencia concreta:
-  el bug que arregló `20260828020000` —el resync al borrar suave el
-  seguimiento más reciente— **era inalcanzable desde la app**; sólo lo podía
-  disparar `service_role` o `postgres`. No hay nada que arreglar, pero conviene
-  saberlo antes de escribir el próximo «borrar» sobre una tabla con
-  `deleted_at`.
+  suave desde `authenticated`.** Postgres combina con `AND` la policy de
+  `SELECT` de la tabla con la de `UPDATE` — incluso si esta última ya trae su
+  propio `WITH CHECK` sin `deleted_at` — así que la de `SELECT` se sigue
+  aplicando a la fila **nueva**: poner `deleted_at = now()` la deja fuera de
+  su propia policy y falla con `42501 new row violates row-level security
+policy`, para el autor y para un admin por igual (doc oficial de
+  `CREATE POLICY`, sección de combinación de policies; verificado contra la
+  base local con `ROLLBACK`, sin dejar rastro, contra `vehicle_documents` y
+  `vehicle_expenses`). **No era sólo una observación**: `deleteVehicleDocument()`
+  y `deleteVehicleExpense()` hacían exactamente ese `.update()` directo, así
+  que "Eliminar" sobre un documento o un gasto de vehículo estaba roto para
+  cualquier usuario real — con error visible (`toast.error` con el mensaje
+  crudo de Postgres), no en silencio. Arreglado en `20260828070000`: ambos
+  pasan por RPC `SECURITY DEFINER` nuevas (`delete_vehicle_document`,
+  `delete_vehicle_expense`), mismo patrón que `delete_vehicle`/
+  `delete_quote_comment`. Las otras siete tablas con `deleted_at IS NULL` en
+  su `SELECT` (`leads`, `follow_ups`, `opportunities`, `vehicle_follow_ups`,
+  `vehicle_payments`, `events`, `sales`) no tienen hoy ninguna funcionalidad
+  de borrado en la UI que las ejerza — quedan con la misma trampa latente,
+  documentada acá para quien construya el próximo «eliminar» sobre alguna.
 - **`docs/rbac/baseline.csv` está desactualizado desde el 2026-08-06**
   (commit `0ba782a`). `./scripts/rbac-smoke.sh --check` falla hoy con
   `policies_public 169 → 193` y `rls_tables_public 61 → 73`: es la deriva
