@@ -547,6 +547,18 @@ tipo:
 Es lo que el usuario quiso cuando pegó un identificador. Sigue siendo
 igualdad exacta, nunca prefijo (§7.2).
 
+> ⚠ **AL IMPLEMENTAR (2026-08-28, `20260828100000`)**: `#1`..`#9` (2
+> caracteres con el `#`) quedaban permanentemente fuera del buscador global
+> — el piso de 3 caracteres de `SEARCH_MIN_CHARS` (§8.2/8.4) y el mismo piso
+> en `search_leads_scoped` tapaban la rama de identificador antes de que se
+> evaluara. El piso existe por costo del `LIKE` sin índice, no por
+> seguridad, y una igualdad sobre `creator_seq` no lo paga — así que la
+> excepción de esta sección ahora se evalúa **antes** del piso, en los dos
+> lados (`isExactIdentifier()` en `lib/search-term.ts`, y la rama de
+> identificador fuera del `AND` de `char_length` en SQL). Sigue acotada por
+> el ámbito del asesor igual que el resto (§9.2), y sigue siendo sólo esto
+> — un identificador — y no una puerta para términos cortos genéricos.
+
 ---
 
 ## 7. Decisión 6 — Qué se busca de cada entidad y qué no

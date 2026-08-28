@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type { VehicleFollowUp } from '@/types/database'
 
 export const VEHICLE_FOLLOW_UPS_PAGE_SIZE = 10
@@ -33,7 +34,7 @@ export async function fetchVehicleFollowUps({
 
   const trimmed = q?.trim()
   if (trimmed) {
-    query = query.ilike('summary', `%${trimmed}%`)
+    query = query.ilike('summary', `%${escapeLikePattern(trimmed)}%`)
   }
 
   const { data, count } = await query

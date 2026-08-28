@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { isRichTextEmpty } from '@/lib/rich-text'
 import { sanitizeRichText } from '@/lib/rich-text.server'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type { FollowUpDetailFormat, LeadSafe, LeadTag } from '@/types/database'
 import { getLeadsList } from '@/features/leads/queries/leads-list'
 import { getLeadsListScope } from '@/features/leads/queries/lead-scope'
@@ -571,29 +572,6 @@ export async function reportQuote(quoteId: string, reason: string | null) {
 // ── Search leads (usado por el combobox de leads del cotizador) ─────────────
 
 const LEAD_PAGE = 30
-
-/**
- * Escapa los comodines de `ILIKE` en un término escrito por el usuario, para el
- * camino PostgREST.
- *
- * Mismo bug que F5 cerró dentro de `search_leads` y `search_quote_vehicles`
- * (`20260828060000`): sin esto, buscar `%` devuelve el ámbito entero y `_`
- * matchea cualquier carácter. No es inyección de SQL —el término viaja como
- * valor, no como sintaxis— sino de patrón.
- *
- * Son **cuatro** caracteres y no dos: además de `%` y `_`, va el backslash (el
- * carácter de escape que usa `LIKE`) y el **asterisco**, que PostgREST traduce
- * a `%` como alias propio — verificado contra el stack local, `ilike.%*%`
- * devuelve lo mismo que `ilike.%%%`.
- *
- * Una sola pasada con clase de caracteres, a propósito: encadenar `replace`
- * por carácter obliga a poner el backslash primero, porque si no el segundo
- * `replace` vuelve a escapar los backslashes que acaba de introducir el
- * primero.
- */
-function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_*]/g, (c) => `\\${c}`)
-}
 
 export async function searchLeads(
   query: string,

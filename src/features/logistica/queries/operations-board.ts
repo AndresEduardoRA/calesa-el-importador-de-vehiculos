@@ -3,6 +3,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { normalizeSearch } from '@/lib/utils'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import type { VehicleState } from '@/types/database'
 import { BOARD_COLUMN_PAGE_SIZE } from '../lib/board-pagination'
 import { computeTransitionBlock } from '../lib/state-transition'
@@ -181,8 +182,12 @@ export async function fetchBoardColumn(
     .eq('current_state_id', state.id)
 
   if (q) {
-    const nq = normalizeSearch(q)
-    query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%,vin.ilike.%${nq}%`)
+    const pattern = quoteFilterValue(
+      `%${escapeLikePattern(normalizeSearch(q))}%`,
+    )
+    query = query.or(
+      `name.ilike.${pattern},lot.ilike.${pattern},vin.ilike.${pattern}`,
+    )
   }
   if (filters.minDays != null) {
     const cutoff = new Date(

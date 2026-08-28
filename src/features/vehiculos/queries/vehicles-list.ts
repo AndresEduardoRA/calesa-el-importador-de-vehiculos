@@ -3,6 +3,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { QUOTE_LINKS_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import { normalizeSearch } from '@/lib/utils'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { parseVehicleFilters } from '@/features/vehiculos/lib/vehicles-filters'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type { Profile, Vehicle, VehicleState } from '@/types/database'
@@ -95,8 +96,10 @@ export async function getVehiclesListData({
     .order('created_at', { ascending: false })
 
   if (q) {
-    const nq = normalizeSearch(q)
-    query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%`)
+    const pattern = quoteFilterValue(
+      `%${escapeLikePattern(normalizeSearch(q))}%`,
+    )
+    query = query.or(`name.ilike.${pattern},lot.ilike.${pattern}`)
   }
 
   // ── Panel de filtros ───────────────────────────────────────────────────────

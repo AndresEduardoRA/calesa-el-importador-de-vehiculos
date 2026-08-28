@@ -651,3 +651,96 @@ un defecto del propio arnés: el bloque nuevo leía los nombres de fixture como
 claims que dejaba el bloque F5 anterior — funcionaba, pero un reordenamiento lo
 habría dejado buscando `NULL` y pasando por vacuidad. Ahora los lee como
 `postgres` y hay un assert que verifica que la fixture no vino vacía.
+
+## 2026-08-28 — Unificación del escapado de término de búsqueda, y el piso que tapaba el identificador exacto
+
+**Problema**: la entrada de F5 de arriba ya dejaba `search_pattern()` (SQL) y
+`escapeLikePattern()` (`features/leads/actions.ts`) como las dos
+implementaciones legítimas — una por camino (parámetro ligado vs. sintaxis de
+filtros PostgREST). Lo que no quedó resuelto entonces es que
+`escapeLikePattern` era **privada de un solo llamador**, y el resto del
+código que arma `.ilike()`/`.or()` en TypeScript había seguido creciendo con
+lo que hubiera a mano: `normalizeSearch` (sólo acentos, ningún comodín),
+`sanitizeTerm` (dos copias + una inline, reemplaza `, ( ) * \ %` por espacio
+y **no** toca `_`), o nada. El peor caso, `vehiculos/actions/search.ts`,
+armaba un `.or()` con el término crudo.
+
+**El caso más grave, verificado contra el stack local**:
+`vehiculos/queries/vehicles-list.ts` construye `.or(name.ilike.%${nq}%,
+lot.ilike.%${nq}%)` con `nq` sólo pasado por `normalizeSearch`. Un término
+con coma (`"Toyota, Corolla"`) no amplía el resultado — **rompe el parseo**:
+PostgREST devuelve `PGRST100 "failed to parse logic tree"`. La tabla no
+filtra nada (`vehicles` es `USING (true)`), así que hoy el único efecto es un
+error en vez de una lista — pero eso es propiedad de esa tabla, no del
+código, y `sanitizeTerm` ya mostraba el mismo problema en catálogo/China
+antes de esta migración, contra tablas con la misma forma A.
+
+**Por qué escapar el patrón no alcanza para un `.or()`**: `escapeLikePattern`
+vuelve literales los comodines de `LIKE` (`\ % _ *`), pero la coma no es un
+comodín de `LIKE` — es el separador de cláusulas de la sintaxis de `.or()`
+de PostgREST. Son dos problemas en capas distintas (semántica de `LIKE` vs.
+sintaxis de combinador) y escapar la primera no toca la segunda. La
+solución, documentada en la gramática de URL de PostgREST ("Reserved
+characters": `, . : ( )`): envolver el valor entero en comillas dobles,
+escapando `\` y `"` adentro. Verificado con `curl` directo contra
+PostgREST local (JWT de `service_role` local, no anon): sin comillas, el
+mismo término con coma pasa de `PGRST100` a `Content-Range: */0` (sin
+resultados, sin error) con comillas; un término normal (`"Toyota"`) devuelve
+el mismo `Content-Range: 0-9/20` con y sin el cambio; un término de un solo
+`%` pasa de `70/70` (todo el universo — el mismo bug de F5, del lado
+PostgREST) a `*/0` una vez escapado y citado.
+
+**Consolidación**: `escapeLikePattern` se mueve a `@/lib/search-pattern.ts`
+(nuevo módulo, sin dominio, importable por cualquier feature) y se suma
+`quoteFilterValue`, la función de citado de arriba. Un `.ilike()` de una
+sola columna sólo necesita `escapeLikePattern` — el valor ocupa todo su
+propio parámetro de query, no hay sintaxis de combinador que lo parta.
+`.or()` necesita las dos, una por cláusula. Los ~20 llamadores existentes se
+migran a la categoría que les toca; ninguno gana normalización de acento que
+no tuviera antes (`sanitizeTerm` no acentuaba, y sigue sin hacerlo). Para
+un término sin `% _ * \ , ( ) . :` las dos funciones son no-ops por
+construcción, así que ningún resultado existente cambió — verificado
+comparando `Content-Range` antes/después con el mismo término real.
+
+**El piso de 3 caracteres tapaba el identificador exacto.** De las 6
+funciones de búsqueda, `search_leads_scoped` (la única que usa el buscador
+global para leads) es la única con piso de longitud. Su `WHERE` tenía la
+rama de identificador (`#312` → `creator_seq`, igualdad exacta) **anidada**
+dentro del `AND` que exige `char_length(p.raw) >= 3`, así que `#1`..`#9` (2
+caracteres con el `#`) nunca llegaban a evaluarse. El piso existe por costo
+del `LIKE` sin índice (§8.4), no por seguridad — y una igualdad sobre
+`creator_seq` no paga ese costo. `search_leads` (sin `_scoped`, usada por
+`/leads`) nunca tuvo este bug porque nunca tuvo piso.
+
+`20260828100000_search_leads_scoped_identifier_floor.sql` saca la rama de
+identificador de abajo del piso, agrupando explícitamente `(texto-con-piso
+OR identificador) AND ámbito` — el mismo tipo de bug de precedencia que
+`or ... and` sin paréntesis (`A or B and C` es `A or (B and C)` en SQL, no
+`(A or B) and C`) que este documento ya señaló como riesgo real en la
+sección del buscador global de arriba. Probado deliberadamente: quitando
+los paréntesis exteriores, el ámbito deja de alcanzar a la rama de texto
+libre y una búsqueda de nombre completo por un admin simulando vuelve a
+filtrar leads fuera de su alcance — el arnés lo detecta (ver abajo). El
+mismo bypass se replica del lado TypeScript en
+`features/buscador/lib/search-term.ts` (`isExactIdentifier`), porque
+`normalizeSearchTerm` corta antes de llamar a ningún RPC si no lo hace.
+
+**Arnés**: 4 aserciones nuevas en el bloque BG de
+`scripts/leak-guardrails-smoke.sql` (35 en total). Localizan un lead con
+`creator_seq` de un dígito dinámicamente (sin fixture hardcodeada) y
+verifican, por presencia del `id` puntual en el resultado — no por
+`count(*)` a secas, porque `creator_seq` es único por `(created_by,
+creator_seq)` y **no globalmente** (confirmado contra el seed: cada valor
+1-10 lo repiten 5-6 asesores distintos, así que un `count(*) = 0` ingenuo
+daría falso rojo si el asesor de prueba tiene su propio lead con el mismo
+número): (1) un identificador de un dígito por debajo del piso encuentra el
+lead propio; (2) el mismo identificador de un lead ajeno no lo encuentra,
+con `p_own_only=true`; (3) sin recorte de ámbito sí lo encuentra —confirma
+que (2) es el ámbito y no un bypass roto—; (4) un término genérico de 2
+caracteres sin `#` sigue en 0. Probado en las dos direcciones: revertir la
+migración entera pone (1) y (3) en rojo; quitar sólo los paréntesis
+exteriores (reintroducir el bug de precedencia) pone en rojo las
+aserciones preexistentes de ámbito simulado de la sección BG.2 (la fuga
+sale por el lado del texto libre, no del identificador, con ese error
+puntual — por eso las dos pruebas de regresión importan, cada una cubre una
+forma distinta de romperlo).

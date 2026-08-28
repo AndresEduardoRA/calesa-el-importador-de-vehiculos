@@ -3,6 +3,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { normalizeSearch } from '@/lib/utils'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import {
   AFORO_NONE,
   resolveBoardStates,
@@ -241,8 +242,12 @@ async function countLogisticsVehicles(
     .eq('current_state_id', stateId)
 
   if (q) {
-    const nq = normalizeSearch(q)
-    query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%,vin.ilike.%${nq}%`)
+    const pattern = quoteFilterValue(
+      `%${escapeLikePattern(normalizeSearch(q))}%`,
+    )
+    query = query.or(
+      `name.ilike.${pattern},lot.ilike.${pattern},vin.ilike.${pattern}`,
+    )
   }
   if (filters.minDays != null) {
     const cutoff = new Date(

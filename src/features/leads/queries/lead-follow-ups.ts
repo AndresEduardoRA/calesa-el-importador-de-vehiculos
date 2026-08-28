@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type { FollowUp } from '@/types/database'
 
 export const LEAD_FOLLOW_UPS_PAGE_SIZE = 10
@@ -31,7 +32,7 @@ export async function getLeadFollowUps({
 
   const trimmed = q?.trim()
   if (trimmed) {
-    query = query.ilike('summary', `%${trimmed}%`)
+    query = query.ilike('summary', `%${escapeLikePattern(trimmed)}%`)
   }
 
   const { data, count } = await query

@@ -28,6 +28,25 @@ export const SEARCH_MAX_CHARS = 100
 export const SEARCH_SECTION_SIZE = 5
 
 /**
+ * `#312` o `312`: un identificador de `creator_seq`, igualdad exacta y nunca
+ * prefijo (mismo regex que la rama de identificador de `search_leads` /
+ * `search_leads_scoped` en SQL — tienen que ir sincronizados).
+ */
+const IDENTIFIER_RE = /^#?[0-9]+$/
+
+/**
+ * Un identificador exacto no paga el costo que el piso de caracteres existe
+ * para evitar: busca por igualdad sobre una columna indexada, no por
+ * `LIKE '%...%'` sin índice utilizable. Sin este bypass, los leads `#1`..`#9`
+ * quedan permanentemente fuera del buscador global porque `#` + un dígito son
+ * 2 caracteres. La excepción es exactamente esto — un identificador — y no una
+ * puerta para términos cortos genéricos.
+ */
+export function isExactIdentifier(raw: string): boolean {
+  return IDENTIFIER_RE.test(raw.trim())
+}
+
+/**
  * Devuelve el término listo para el RPC, o `null` si no hay que consultar nada.
  *
  * No escapa comodines: eso lo hace `search_pattern()` en SQL, del lado donde el
@@ -36,7 +55,7 @@ export const SEARCH_SECTION_SIZE = 5
  * porque los caracteres a escapar no son los mismos en los dos caminos (tres
  * por RPC, cuatro por la sintaxis de filtros de PostgREST, que traduce `*` a
  * `%` como alias propio; para ese otro camino existe `escapeLikePattern` en
- * `features/leads/actions.ts`).
+ * `@/lib/search-pattern`).
  *
  * El recorte va por **puntos de código** y no por unidades UTF-16: un
  * `slice(0, 100)` puede partir un par suplente al medio y dejar un surrogate
@@ -44,7 +63,11 @@ export const SEARCH_SECTION_SIZE = 5
  * la base.
  */
 export function normalizeSearchTerm(raw: string): string | null {
-  const points = Array.from(raw.trim())
+  const trimmed = raw.trim()
+  if (isExactIdentifier(trimmed)) {
+    return trimmed
+  }
+  const points = Array.from(trimmed)
   if (points.length < SEARCH_MIN_CHARS) {
     return null
   }

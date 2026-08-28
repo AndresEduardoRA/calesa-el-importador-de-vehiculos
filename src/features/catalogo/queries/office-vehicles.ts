@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import type {
   OfficeVehicleCard,
   OfficeVehicleEditable,
@@ -63,15 +64,6 @@ const PUBLIC_COLUMNS = [
 const CARD_SELECT = `${PUBLIC_COLUMNS}, images:office_vehicle_images(url)`
 
 /**
- * Caracteres que rompen la sintaxis de filtros de PostgREST dentro de `or()`
- * (separador de condiciones, agrupación y comodín). El término es libre, así que
- * se neutralizan antes de armar el filtro. Copiado de `fetchCatalogVehicles`.
- */
-function sanitizeTerm(term: string) {
-  return term.replace(/[,()*\\%]/g, ' ').trim()
-}
-
-/**
  * Página del catálogo Oficina. Búsqueda, filtro, orden y paginación
  * server-side (`count: 'exact'` + `.range()`), nunca la tabla completa.
  *
@@ -98,7 +90,7 @@ export async function getOfficeVehicles({
   const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const from = (safePage - 1) * OFFICE_VEHICLES_PAGE_SIZE
   const to = from + OFFICE_VEHICLES_PAGE_SIZE - 1
-  const term = sanitizeTerm(q?.trim() ?? '')
+  const term = q?.trim() ?? ''
 
   let query = supabase
     .from('office_vehicles')
@@ -117,8 +109,9 @@ export async function getOfficeVehicles({
     query = query.eq('status', status)
   }
   if (term) {
+    const pattern = quoteFilterValue(`%${escapeLikePattern(term)}%`)
     query = query.or(
-      `brand.ilike.%${term}%,model.ilike.%${term}%,title.ilike.%${term}%`,
+      `brand.ilike.${pattern},model.ilike.${pattern},title.ilike.${pattern}`,
     )
   }
 

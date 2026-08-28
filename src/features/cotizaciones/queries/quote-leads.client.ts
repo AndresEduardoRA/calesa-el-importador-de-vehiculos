@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type { LeadSafe, LeadType } from '@/types/database'
 
 export const QUOTE_LEADS_PAGE_SIZE = 10
@@ -42,7 +43,7 @@ export async function fetchQuoteLeads({
     .order('full_name')
 
   if (trimmed) {
-    query = query.ilike('full_name', `%${trimmed}%`)
+    query = query.ilike('full_name', `%${escapeLikePattern(trimmed)}%`)
   }
   if (tipo) {
     query = query.eq('type', tipo)

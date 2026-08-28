@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type {
   AforoChannel,
   CustomsDeclarationDetail,
@@ -34,7 +35,7 @@ export async function getCustomsDeclarationsListData(
     .order('tax_due_date', { ascending: true, nullsFirst: false })
 
   if (filters.q) {
-    const nq = normalizeSearch(filters.q)
+    const nq = escapeLikePattern(normalizeSearch(filters.q))
     query = query.ilike('dui_number', `%${nq}%`)
   }
   if (filters.aforo) {

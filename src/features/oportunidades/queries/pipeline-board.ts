@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type {
   FollowUpType,
   Opportunity,
@@ -149,7 +150,7 @@ export async function getPipelineBoardData(
   // admite filtros extra ni sirve para acotar otra tabla. Acá la búsqueda es
   // un `ilike` sobre el nombre del lead: misma intención, distinto motor.
   if (q) {
-    oppsQuery = oppsQuery.ilike('lead.full_name', `%${q}%`)
+    oppsQuery = oppsQuery.ilike('lead.full_name', `%${escapeLikePattern(q)}%`)
   }
 
   const [{ data: stages }, { data: transitions }, { data: oppsRaw }] =

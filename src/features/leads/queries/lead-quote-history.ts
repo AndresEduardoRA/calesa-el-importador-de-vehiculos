@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
@@ -42,7 +43,7 @@ export async function getLeadQuoteHistory({
 
   const trimmed = q?.trim()
   if (trimmed) {
-    query = query.ilike('title', `%${trimmed}%`)
+    query = query.ilike('title', `%${escapeLikePattern(trimmed)}%`)
   }
 
   const { data, count } = await query

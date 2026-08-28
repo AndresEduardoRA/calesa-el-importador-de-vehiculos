@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { normalizeSearch } from '@/lib/utils'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { AFORO_NONE, type LogisticsFilters } from '../lib/logistics-filters'
 import { getBoardPhaseStates } from './board-states'
@@ -224,8 +225,12 @@ async function countPanelVehicles(
     query = query.lte('state_entered_at', enteredBefore)
   }
   if (q) {
-    const nq = normalizeSearch(q)
-    query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%,vin.ilike.%${nq}%`)
+    const pattern = quoteFilterValue(
+      `%${escapeLikePattern(normalizeSearch(q))}%`,
+    )
+    query = query.or(
+      `name.ilike.${pattern},lot.ilike.${pattern},vin.ilike.${pattern}`,
+    )
   }
   if (filters.minDays != null) {
     const cutoff = new Date(
@@ -449,9 +454,11 @@ export async function getDocumentCoverage(
     .limit(COVERAGE_SCAN_LIMIT)
 
   if (q) {
-    const nq = normalizeSearch(q)
+    const pattern = quoteFilterValue(
+      `%${escapeLikePattern(normalizeSearch(q))}%`,
+    )
     vehiclesQuery = vehiclesQuery.or(
-      `name.ilike.%${nq}%,lot.ilike.%${nq}%,vin.ilike.%${nq}%`,
+      `name.ilike.${pattern},lot.ilike.${pattern},vin.ilike.${pattern}`,
     )
   }
   if (filters.minDays != null) {

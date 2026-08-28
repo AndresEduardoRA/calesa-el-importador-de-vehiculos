@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 export const CATALOG_VEHICLES_PAGE_SIZE = 10
@@ -9,15 +10,6 @@ const SELECT = '*, images:catalog_vehicle_images(url)'
 export interface CatalogVehiclesResult {
   rows: CatalogVehicleCard[]
   total: number
-}
-
-/**
- * Caracteres que rompen la sintaxis de filtros de PostgREST dentro de `or()`
- * (separador de condiciones, agrupación y comodín). El término es libre, así que
- * se neutralizan antes de armar el filtro.
- */
-function sanitizeTerm(term: string) {
-  return term.replace(/[,()*\\%]/g, ' ').trim()
 }
 
 /**
@@ -50,7 +42,7 @@ export async function fetchCatalogVehicles({
   const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
   const from = (safePage - 1) * CATALOG_VEHICLES_PAGE_SIZE
   const to = from + CATALOG_VEHICLES_PAGE_SIZE - 1
-  const term = sanitizeTerm(q?.trim() ?? '')
+  const term = q?.trim() ?? ''
 
   let query = supabase
     .from('catalog_vehicles')
@@ -63,7 +55,8 @@ export async function fetchCatalogVehicles({
     .limit(1, { referencedTable: 'catalog_vehicle_images' })
 
   if (term) {
-    query = query.or(`description.ilike.%${term}%,model.ilike.%${term}%`)
+    const pattern = quoteFilterValue(`%${escapeLikePattern(term)}%`)
+    query = query.or(`description.ilike.${pattern},model.ilike.${pattern}`)
   } else if (categoryId) {
     query = query.eq('category_id', categoryId)
   }

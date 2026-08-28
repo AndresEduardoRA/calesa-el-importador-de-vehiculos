@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 
 /** Lo mínimo para elegir un vehículo de Oficina desde el cotizador. */
 export interface OfficeVehicleOption {
@@ -41,12 +42,11 @@ export async function fetchOfficeVehicleOptions(
     .limit(1, { referencedTable: 'office_vehicle_images' })
     .limit(30)
 
-  // El término es libre: se neutralizan los caracteres que rompen `or()`,
-  // igual que hace `getOfficeVehicles`.
-  const term = (q ?? '').replace(/[,()*\\%]/g, ' ').trim()
+  const term = (q ?? '').trim()
   if (term) {
+    const pattern = quoteFilterValue(`%${escapeLikePattern(term)}%`)
     query = query.or(
-      `brand.ilike.%${term}%,model.ilike.%${term}%,title.ilike.%${term}%`,
+      `brand.ilike.${pattern},model.ilike.${pattern},title.ilike.${pattern}`,
     )
   }
 

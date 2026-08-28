@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { normalizeSearch } from '@/lib/utils'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import {
   FILES_FILTER_PARAMS,
   FILES_PAGE_SIZE,
@@ -193,7 +194,10 @@ export async function getVehicleFiles(
     query = query.lte('created_at', filters.to)
   }
   if (search) {
-    query = query.ilike('filename', `%${normalizeSearch(search)}%`)
+    query = query.ilike(
+      'filename',
+      `%${escapeLikePattern(normalizeSearch(search))}%`,
+    )
   }
 
   const { data, count } = await query
@@ -260,7 +264,10 @@ export async function getDocumentTypeFiles(
     query = query.lte('created_at', filters.to)
   }
   if (search) {
-    query = query.ilike('filename', `%${normalizeSearch(search)}%`)
+    query = query.ilike(
+      'filename',
+      `%${escapeLikePattern(normalizeSearch(search))}%`,
+    )
   }
 
   switch (sort) {

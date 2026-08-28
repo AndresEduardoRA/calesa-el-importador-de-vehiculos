@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { escapeLikePattern } from '@/lib/search-pattern'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 export const VEHICLE_QUOTE_HISTORY_PAGE_SIZE = 10
@@ -74,7 +75,7 @@ export async function fetchVehicleQuoteHistory({
 
   const trimmed = q?.trim()
   if (trimmed) {
-    query = query.ilike('title', `%${trimmed}%`)
+    query = query.ilike('title', `%${escapeLikePattern(trimmed)}%`)
   }
 
   const { data, count } = await query

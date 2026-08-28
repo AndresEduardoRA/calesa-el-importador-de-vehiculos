@@ -238,12 +238,15 @@ $$;
 -- buscador, una fila ni un campo que no obtendria hoy desde las listas.
 do $$
 declare
-  v_laura   constant uuid := '00000000-0000-0000-0000-000000000002';  -- admin
-  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';  -- asesor
-  v_l21     constant uuid := 'c0000000-0000-0000-0000-000000000021';  -- de Ricardo, compartido con Sofia
-  v_name    text;
-  v_count   integer;
-  v_orig    text;
+  v_laura     constant uuid := '00000000-0000-0000-0000-000000000002';  -- admin
+  v_diego     constant uuid := '00000000-0000-0000-0000-000000000005';  -- asesor
+  v_l21       constant uuid := 'c0000000-0000-0000-0000-000000000021';  -- de Ricardo, compartido con Sofia
+  v_name      text;
+  v_count     integer;
+  v_orig      text;
+  v_orig_id   uuid;
+  v_orig_seq  integer;
+  v_l21_seq   integer;
   v_names   text[];
   v_sig     text;
   v_col     text;
@@ -258,17 +261,24 @@ begin
   -- bloque F5, que es exactamente la clase de dependencia entre bloques que
   -- vuelve mentiroso a un arnes.
   reset role;
-  select l.full_name into v_name from public.leads l where l.id = v_l21;
-  select l.full_name into v_orig
+  select l.full_name, l.creator_seq into v_name, v_l21_seq
+    from public.leads l where l.id = v_l21;
+  -- `order by creator_seq asc`: la primera fila de Diego, casi seguro con
+  -- creator_seq de un solo digito — es el fixture que necesita la seccion 12
+  -- de abajo (identificador por debajo del piso de 3 caracteres).
+  select l.id, l.full_name, l.creator_seq into v_orig_id, v_orig, v_orig_seq
     from public.leads l
    where l.created_by = v_diego and l.deleted_at is null
+   order by l.creator_seq asc
    limit 1;
   execute 'set local role authenticated';
 
-  if v_name is not null and v_orig is not null then
-    raise notice 'LEAK|PASS|BG|fixture leida (lead ajeno y lead propio): los asserts de abajo no corren en vacio';
+  if v_name is not null and v_orig is not null
+     and v_orig_seq is not null and v_l21_seq is not null then
+    raise notice 'LEAK|PASS|BG|fixture leida (lead ajeno y lead propio, con creator_seq): los asserts de abajo no corren en vacio';
   else
-    raise notice 'LEAK|FAIL|BG|no se leyeron los nombres de fixture (ajeno=%, propio=%)', v_name, v_orig;
+    raise notice 'LEAK|FAIL|BG|no se leyeron los nombres/creator_seq de fixture (ajeno=%/%, propio=%/%)',
+      v_name, v_l21_seq, v_orig, v_orig_seq;
   end if;
 
   -- ── 1. Un lead fuera de alcance no aparece, y p_own_only=false no ayuda ──
@@ -503,6 +513,54 @@ begin
     raise notice 'LEAK|PASS|BG|una llamada como anon no devuelve ni una fila por ninguno de los 4';
   else
     raise notice 'LEAK|FAIL|BG|anon obtuvo filas: %', v_bad;
+  end if;
+
+  -- ── 12. Identificador exacto elude el piso de 3 caracteres, pero no el
+  -- ambito del asesor (20260828100000). `#<seq>` de un solo digito es un
+  -- termino de 2 caracteres — por debajo del piso — asi que estas
+  -- aserciones solo pasan si la rama de identificador quedo afuera del AND
+  -- de char_length Y el AND de p_own_only sigue alcanzandola (el bug de
+  -- precedencia "or ... and" que describe la migracion).
+  --
+  -- `creator_seq` es unico por (created_by, creator_seq), NO globalmente
+  -- (docs/buscador-global.md §6.3) — confirmado contra el seed local, cada
+  -- valor 1..10 lo repiten 5-6 creadores distintos. Por eso estas
+  -- aserciones chequean la PRESENCIA del id puntual en el resultado
+  -- (`filter (where id = ...)`), no `count(*)`: un asesor puede tener
+  -- legitimamente su propio lead con el mismo numero que el lead ajeno que
+  -- se esta probando, y un `count(*) = 0` a secas daria un falso rojo.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select count(*) filter (where id = v_orig_id) into v_count
+    from public.search_leads_scoped('#' || v_orig_seq, true, 20);
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|BG|identificador de un digito ("#%") por debajo del piso encuentra el lead propio', v_orig_seq;
+  else
+    raise notice 'LEAK|FAIL|BG|identificador propio "#%" no encontro el lead propio (id presente % veces, se esperaba 1)', v_orig_seq, v_count;
+  end if;
+
+  select count(*) filter (where id = v_l21) into v_count
+    from public.search_leads_scoped('#' || v_l21_seq, true, 20);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|el identificador de un lead ajeno ("#%") no elude el ambito del asesor', v_l21_seq;
+  else
+    raise notice 'LEAK|FAIL|BG|un asesor sin acceso encontro el lead ajeno por su identificador — el AND de p_own_only no alcanza a la rama de identificador';
+  end if;
+
+  select count(*) into v_count
+    from public.search_leads_scoped('ab', true, 100);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|un termino generico de 2 caracteres sin "#" sigue bloqueado por el piso: la excepcion no es una puerta general';
+  else
+    raise notice 'LEAK|FAIL|BG|"ab" (2 caracteres, sin "#") devolvio % filas: el piso de texto libre se aflojo', v_count;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select count(*) filter (where id = v_l21) into v_count
+    from public.search_leads_scoped('#' || v_l21_seq, false, 20);
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|BG|el mismo identificador, sin recorte de ambito, si encuentra el lead ajeno — confirma que el 0 de arriba es el ambito y no un bypass roto';
+  else
+    raise notice 'LEAK|FAIL|BG|sin recorte de ambito "#%" no encontro el lead ajeno: el bypass de identificador esta roto', v_l21_seq;
   end if;
 end;
 $$;
