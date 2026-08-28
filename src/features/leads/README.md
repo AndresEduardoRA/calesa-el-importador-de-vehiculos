@@ -140,6 +140,34 @@ escala, el predicado tiene que moverse a un join/RPC del lado del servidor.
 Fuera de alcance a propósito: el mismo bypass existe en `/vehiculos`,
 `/cotizaciones`, `/actividad` y otros módulos, y ahí **no** se tocó nada.
 
+### Adquirir un lead dormido (`acquire_inactive_lead`)
+
+Un asesor puede quedarse con un lead sin seguimiento vigente en 3 meses. Es
+`SECURITY DEFINER` y recibe un `p_lead_id` arbitrario a propósito: **opera
+sobre una fila que el llamante nombró por id**, que es el uso legítimo de
+`DEFINER` en este repo (la regla completa está en el `COMMENT` de la función).
+Lo que agregó `20260828040000` (F3 de `docs/buscador-global.md`), porque era la
+ruta más corta de "asesor cualquiera" a "teléfono completo de un lead ajeno":
+
+- **La regla de los 3 meses se verifica contra `follow_ups`**, no contra
+  `leads.last_follow_up_at` (columna denormalizada, con staleness aceptada). Y
+  **sin seguimientos la referencia es `leads.created_at`**: antes, un lead
+  recién creado por otro asesor tenía `last_follow_up_at IS NULL` y era
+  adquirible.
+- **Avisa a todos los que lo tenían** (creador ∪ asesores vigentes) por
+  `notifications` — antes no se enteraba nadie.
+- **Techo de 5 adquisiciones por asesor en 24 h**, contadas sobre
+  `lead_advisors` (`access_type = 'inactivity'`). Un intento rechazado por el
+  techo no deja rastro: el `raise` aborta la transacción con cualquier `insert`
+  adentro.
+- **`audit_logs.new_data`** distingue una adquisición por inactividad de una
+  transferencia deliberada sin agregar un valor al enum `log_action`.
+
+⚠️ **El botón `AcquireButton` no puede llegar a una adquisición exitosa** —
+sólo se renderiza cuando `!phone_visible && !isAdmin`, que para un asesor
+implica ser el creador, y ese caso lo rechaza el RPC. Hoy la capacidad existe
+sólo por PostgREST. Anotado en `docs/PLAN.md`.
+
 `createLead` devuelve `{ ok, id }` en éxito (no hace `redirect` server-side):
 `new-lead-button.tsx` pasa `onSuccess(id)` a `lead-form.tsx` para limpiar el
 borrador, cerrar el modal, `toast.success` y `router.push(/leads/{id})`.
@@ -208,14 +236,38 @@ es excluyente con favorito, no hay regla entre los dos.
   Deliberadamente el tablero de oportunidades NO reordena sus columnas por
   tachado (el orden ahí es `last_activity_at`, relevante para el drag-and-drop
   entre etapas); solo aplica la marca visual.
-- **Último seguimiento sin N+1**: `leads.last_follow_up_summary` /
-  `last_follow_up_type` (migración `20260827050000`) extienden el mismo
-  mecanismo que ya tenía `last_follow_up_at` — un trigger `AFTER INSERT ON
-follow_ups` que denormaliza en `leads`, expuesto por `leads_safe`. Un
-  segundo trigger `AFTER UPDATE OF summary, type, deleted_at` resincroniza si
-  se edita el resumen del seguimiento vigente. La card lo pinta con
+- **Último seguimiento sin N+1, y por lector**: `leads_safe`
+  expone `last_follow_up_summary` / `last_follow_up_type` como **subconsulta
+  correlacionada** al seguimiento vigente más reciente. La card lo pinta con
   `LeadCardFollowUpPreview` (compartido entre listado y tablero), sin ninguna
   consulta adicional por lead.
+
+  Nacieron como columnas denormalizadas en `leads` (`20260827050000`, dos
+  triggers `SECURITY DEFINER`), y eso era una fuga: `follow_ups.visibility`
+  tiene default **`private`**, los triggers copiaban sin mirarla y cualquier
+  co-asesor leía la nota privada del otro — en la card y, peor, con un
+  `GET /rest/v1/leads?select=last_follow_up_summary` a pelo. `20260828050000`
+  eliminó la copia (F2 de `docs/buscador-global.md`).
+
+  Lo que hay que saber para tocar esto:
+
+  - **Cada lector ve el último seguimiento que puede leer**, no el último a
+    secas: el autor ve el suyo aunque sea privado, un co-asesor el último
+    público, admin/owner todos. Sale gratis porque `leads_safe` es
+    `security_invoker` y la policy `"follow_ups: leer"` se evalúa **dentro** de
+    la subconsulta. No hay una segunda copia de esa regla en ningún lado.
+  - **No hay nada que resincronizar.** Editar o borrar suave un seguimiento se
+    refleja en la próxima lectura; el trigger `resync_last_follow_up()` y su
+    `trg_follow_up_updated` ya no existen.
+  - **`last_follow_up_at` sigue siendo columna de `leads`** y sigue
+    manteniéndola `update_last_follow_up()`: la necesitan el filtro de
+    inactividad del panel y `acquire_inactive_lead()`, y no es dato privado (que
+    hubo actividad y cuándo ya era público para todo el que ve el lead).
+  - **Costo**: las dos subconsultas usan `idx_fu_lead_recent` y se evalúan
+    sólo para las filas que se devuelven — verificado con `EXPLAIN ANALYZE`
+    sobre la forma real de `getLeadsList` (`loops = 20` en una página de 20).
+    Una consulta de sólo `count` las poda enteras.
+
 - **UI**: `LeadStrikethroughButton` (calco de `LeadFavoriteButton`, sin rama
   de self-fetch porque `is_struck_by_me` siempre viaja en `LeadSafe`) y
   `AddFollowUp` con los props nuevos `compact` (trigger ícono-solo) y
@@ -352,6 +404,18 @@ Reglas del flujo:
   `SegmentedControl` compartido (`@/components/ui`); **origen/género** usan pills
   (origen reutiliza icon/color de `lib/lead-origin.ts`). En modo crear el estado
   se persiste como borrador (ver "Borrador al crear").
+
+  **Chequeo de duplicado, acotado por alcance** (`20260828030000`, F1 de
+  `docs/buscador-global.md`): `check_lead_phone()` y la respuesta de duplicado
+  de `create_lead()` / `update_lead_phone()` devuelven el nombre del lead, su
+  tipo y su id **sólo si el llamante ya podía leer ese lead** de `leads_safe`
+  (`can_access_lead()`, que incluye admin/owner). Fuera de alcance queda que el
+  número está tomado y el nombre del asesor a cargo — nada más. Por eso
+  `contact-fields.tsx` pinta **dos mensajes distintos** y el botón «Abrir lead»
+  cuelga de que haya `existing_lead`, no de `is_mine`: sin id no hay lead que
+  abrir. Antes esto era un oráculo teléfono → identidad invocable por
+  PostgREST.
+
 - **`leads-list.tsx` (`LeadsListClient`)** — grid de cards; delega el drawer a
   `lead-quick-drawer/` (ver "Vista rápida en el listado").
 - **`lead-quick-drawer/`** — `lead-quick-drawer.tsx` (dueño del estado) +

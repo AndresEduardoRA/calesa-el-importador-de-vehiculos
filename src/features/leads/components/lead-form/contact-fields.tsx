@@ -101,28 +101,41 @@ export function ContactFields({
               <Loader2 size={12} className="animate-spin" /> Verificando…
             </p>
           )}
+          {/*
+            Dos mensajes, no uno. `check_lead_phone` acota su respuesta al
+            alcance del llamante (migración `20260828030000`): de un lead que
+            no puede ver no llegan ni el nombre, ni el tipo, ni el id — sólo
+            que el número está tomado y a quién pedírselo. Sin `existing_lead`
+            tampoco hay lead que abrir.
+          */}
           {!checkingPhone &&
             phoneCheck?.available === false &&
-            phoneCheck.reason === 'duplicate' && (
+            phoneCheck.reason === 'duplicate' &&
+            (phoneCheck.existing_lead ? (
               <div className="mt-1.5 space-y-1">
                 <p className="text-sm text-(--color-rust)">
                   Este número ya pertenece a{' '}
-                  <strong>{phoneCheck.existing_lead?.full_name}</strong> (
-                  {phoneCheck.existing_lead?.type === 'client'
+                  <strong>{phoneCheck.existing_lead.full_name}</strong> (
+                  {phoneCheck.existing_lead.type === 'client'
                     ? 'Cliente'
                     : 'Prospecto'}
                   ), registrado por {phoneCheck.creator?.full_name}.
                 </p>
-                {phoneCheck.is_mine && phoneCheck.existing_lead && (
-                  <a
-                    href={`/leads/${phoneCheck.existing_lead.id}`}
-                    className="btn btn-ghost btn-sm"
-                  >
-                    Abrir lead
-                  </a>
-                )}
+                <a
+                  href={`/leads/${phoneCheck.existing_lead.id}`}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Abrir lead
+                </a>
               </div>
-            )}
+            ) : (
+              <p className="mt-1.5 text-sm text-(--color-rust)">
+                Este número ya está registrado por otro asesor
+                {phoneCheck.creator?.full_name
+                  ? `. Pedile acceso a ${phoneCheck.creator.full_name}.`
+                  : '.'}
+              </p>
+            ))}
           {phoneError && (
             <div className="mt-1.5 space-y-1">
               <p className="text-sm text-(--color-rust)">{phoneError}</p>

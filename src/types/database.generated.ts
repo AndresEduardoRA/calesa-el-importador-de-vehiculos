@@ -1539,9 +1539,6 @@ export type Database = {
           gender: string | null
           id: string
           last_follow_up_at: string | null
-          last_follow_up_summary: string | null
-          last_follow_up_type:
-            Database['public']['Enums']['follow_up_type'] | null
           notes: string | null
           origin: string | null
           primary_phone: string
@@ -1561,9 +1558,6 @@ export type Database = {
           gender?: string | null
           id?: string
           last_follow_up_at?: string | null
-          last_follow_up_summary?: string | null
-          last_follow_up_type?:
-            Database['public']['Enums']['follow_up_type'] | null
           notes?: string | null
           origin?: string | null
           primary_phone: string
@@ -1583,9 +1577,6 @@ export type Database = {
           gender?: string | null
           id?: string
           last_follow_up_at?: string | null
-          last_follow_up_summary?: string | null
-          last_follow_up_type?:
-            Database['public']['Enums']['follow_up_type'] | null
           notes?: string | null
           origin?: string | null
           primary_phone?: string

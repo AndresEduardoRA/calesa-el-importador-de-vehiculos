@@ -55,29 +55,42 @@ interface AuxPhoneInput {
   label: string | null
 }
 
+/**
+ * Respuesta de `create_lead` / `update_lead_phone` ante un teléfono duplicado.
+ *
+ * `existing_lead` y los datos de contacto del creador **sólo vienen cuando el
+ * llamante ya tiene acceso a ese lead** (o es admin/owner): desde la migración
+ * `20260828030000`, el RPC acota el payload con `can_access_lead()` para no ser
+ * un oráculo teléfono → identidad. Para un lead ajeno llega únicamente el
+ * `message` y el nombre del asesor a cargo.
+ */
 type CreateLeadRPCResponse =
   | { success: true; lead: { id: string } }
   | {
       success: false
       error: 'duplicate_lead'
       message: string
-      existing_lead: { id: string; full_name: string; type: string }
+      existing_lead?: { id: string; full_name: string; type: string }
       creator: {
-        id: string
+        id?: string
         full_name: string
-        phone: string | null
-        email: string
+        phone?: string | null
+        email?: string | null
       }
     }
 
 export interface DuplicateLeadInfo {
   message: string
-  creator: { full_name: string; phone: string | null; email: string }
+  creator: { full_name: string; phone: string | null; email: string | null }
 }
 
+/**
+ * Resultado de `check_lead_phone`. Ver `CreateLeadRPCResponse`: `existing_lead`
+ * llega sólo si `is_mine`, y sin él no hay lead que abrir.
+ */
 export interface CheckLeadPhoneResult {
   available: boolean
-  reason?: 'duplicate'
+  reason?: 'duplicate' | 'empty'
   existing_lead?: { id: string; full_name: string; type: string }
   creator?: { full_name: string }
   is_mine?: boolean
@@ -173,8 +186,8 @@ export async function createLead(
         message: result.message,
         creator: {
           full_name: result.creator.full_name,
-          phone: result.creator.phone,
-          email: result.creator.email,
+          phone: result.creator.phone ?? null,
+          email: result.creator.email ?? null,
         },
       },
     }
@@ -559,6 +572,29 @@ export async function reportQuote(quoteId: string, reason: string | null) {
 
 const LEAD_PAGE = 30
 
+/**
+ * Escapa los comodines de `ILIKE` en un término escrito por el usuario, para el
+ * camino PostgREST.
+ *
+ * Mismo bug que F5 cerró dentro de `search_leads` y `search_quote_vehicles`
+ * (`20260828060000`): sin esto, buscar `%` devuelve el ámbito entero y `_`
+ * matchea cualquier carácter. No es inyección de SQL —el término viaja como
+ * valor, no como sintaxis— sino de patrón.
+ *
+ * Son **cuatro** caracteres y no dos: además de `%` y `_`, va el backslash (el
+ * carácter de escape que usa `LIKE`) y el **asterisco**, que PostgREST traduce
+ * a `%` como alias propio — verificado contra el stack local, `ilike.%*%`
+ * devuelve lo mismo que `ilike.%%%`.
+ *
+ * Una sola pasada con clase de caracteres, a propósito: encadenar `replace`
+ * por carácter obliga a poner el backslash primero, porque si no el segundo
+ * `replace` vuelve a escapar los backslashes que acaba de introducir el
+ * primero.
+ */
+function escapeLikePattern(term: string): string {
+  return term.replace(/[\\%_*]/g, (c) => `\\${c}`)
+}
+
 export async function searchLeads(
   query: string,
   offset = 0,
@@ -570,7 +606,7 @@ export async function searchLeads(
     .order('full_name')
     .range(offset, offset + LEAD_PAGE - 1)
   if (query.trim()) {
-    q = q.ilike('full_name', `%${query.trim()}%`)
+    q = q.ilike('full_name', `%${escapeLikePattern(query.trim())}%`)
   }
   const { data, error } = await q
   if (error) {

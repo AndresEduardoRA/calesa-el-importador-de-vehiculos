@@ -94,6 +94,110 @@ legible. No se toca acá: o se agrega `unified` al CHECK, o se saca de
 migración de una línea, pero es una decisión de producto (¿el modo unified
 existe de verdad o es vestigial?) antes que una de código.
 
+## Fugas de visibilidad abiertas (`docs/buscador-global.md` §11)
+
+Del inventario que se hizo para diseñar el buscador global. **F1, F2, F3 y F5
+se cerraron el 2026-08-28** (migraciones `20260828030000`, `20260828040000`,
+`20260828050000`, `20260828060000`; el porqué de cada decisión está en
+`docs/DECISIONES.md`). Quedan estas tres.
+
+### F4 — `/cotizaciones?q=` filtra por nombre de lead sobre una tabla sin RLS · **baja, frágil**
+
+`getQuotesList` trae hasta `QUOTES_SEARCH_CAP = 500` cotizaciones (`"quotes:
+leer"` es `USING (true)`) y filtra en memoria contra `qt.lead?.full_name`
+(`src/features/cotizaciones/queries/quotes-list.ts:281`). **La fuga no se
+materializa hoy**: el embed es `lead:leads_safe(id, full_name)` y PostgREST sí
+le aplica RLS al embebido, así que un lead ajeno llega `null` y no matchea.
+
+Lo frágil es que no se evita por una decisión, se evita porque el embed
+casualmente respeta RLS. Una línea que cambie `leads_safe` por otro join, o un
+`!inner` mal puesto, la abre sin que nadie lo note. **Falta un test que fije el
+comportamiento** — es lo que convierte una coincidencia en una garantía.
+
+### F6 — campos internos protegidos sólo por la capa de consulta · **conocida y aceptada**
+
+`office_vehicles.min_price_usd` y `.note` (el piso de negociación) y
+`catalog_vehicles.purchase_price_china` (el costo de compra) viven en tablas
+con `SELECT ... USING (true)`: cualquier autenticado los lee llamando a
+PostgREST directo.
+
+Ya está documentado y aceptado, con el razonamiento y el lugar donde se
+arreglaría, en `src/features/catalogo/queries/office-vehicle-edit.client.ts`:
+«ocultamiento en la APP, no un límite de seguridad […] Si algún día hay que
+cerrarlo de verdad, el lugar es la RLS —una vista sin esas columnas para quien
+no sea admin/owner—, no esta query». No cuenta como hallazgo nuevo; se lista
+porque **un buscador es exactamente el tipo de superficie que erosiona esa
+suposición**: hoy hay que _saber_ armar el request, y un buscador con
+`select('*')` lo mostraría solo.
+
+### `purchase_price_china` no tiene ni el gate de UI que sí tienen `min_price_usd` y `note` — asimetría a decidir
+
+Aparte de F6, y no es una fuga sino una inconsistencia. Los dos campos de
+Oficina tienen **dos** defensas de aplicación: la lista `PUBLIC_COLUMNS` de
+`src/features/catalogo/queries/office-vehicles.ts` y el tipo
+`OfficeVehiclePublic`, que **no compila** si alguien los lee
+(`src/features/catalogo/types.ts:40`, `OfficeInternalField`).
+
+El costo de compra en China no tiene ninguna de las dos: se renderiza **sin
+ninguna condición de rol** en tres lugares —
+`src/features/cotizaciones/china/components/quote/quote-catalog-card.tsx:51`,
+`src/features/cotizaciones/china/components/quote/catalog-detail-body.tsx:88`
+y `src/features/catalogo/components/china-quick-drawer/resumen-tab.tsx:72`
+(este tercero no estaba en el inventario original).
+
+Puede ser deliberado —el asesor necesita el costo para negociar— o puede ser
+que nadie lo miró. Es **decisión de producto, no de código**: si es
+deliberado, conviene dejarlo escrito al lado de `OfficeInternalField` para que
+la próxima lectura no lo tome por olvido; si no lo es, es la más fácil de
+cerrar de las seis.
+
+### F7 — el gate de rutas se salta con una cabecera de prefetch · **informativa**
+
+`src/proxy.ts` excluye del `config.matcher` toda petición con
+`next-router-prefetch` o `purpose: prefetch`. Está **documentado y
+compensado**: `src/app/(editor)/layout.tsx` hace `requireProfile()` por su
+cuenta y el comentario lo dice.
+
+Se anota porque el buscador global va a agregar destinos: **cada ruta nueva a
+la que se pueda llegar desde el panel necesita su propio `requireProfile()`**,
+no confiar en el proxy.
+
+## Tres cosas que aparecieron cerrando F1–F5 y no son parte de esas fugas
+
+- **`AcquireButton` no puede llegar nunca a una adquisición exitosa.** Se
+  renderiza sólo si `!lead.phone_visible && !isAdmin`
+  (`lead-contact-card.tsx:63`, con `hasAccess = lead.phone_visible || isAdmin`
+  en `app/(dashboard)/leads/[id]/page.tsx:134`). Para un asesor, ver un lead
+  sin fila activa en `lead_advisors` implica `created_by = auth.uid()` —que es
+  justo el caso donde `acquire_inactive_lead()` levanta `'Eres el creador
+original de este lead'`—, y para un admin `hasAccess` es siempre `true`. O
+  sea: el botón sólo puede dar error, y la capacidad existe únicamente por
+  PostgREST. O se le da una pantalla de verdad (una lista de leads inactivos
+  reclamables, que además le pondría un conjunto enumerable al RPC), o se saca
+  el botón.
+- **Ninguna tabla con `deleted_at` en su policy de `SELECT` se puede borrar
+  suave desde `authenticated`.** Postgres aplica la policy de `SELECT` a la
+  fila **nueva** de un `UPDATE`, así que poner `deleted_at = now()` deja la
+  fila fuera de su propia policy y falla con `42501 new row violates
+row-level security policy` — para el autor y para un admin por igual
+  (verificado contra `follow_ups` y reproducido aislado en una tabla de
+  prueba). Por eso los borrados suaves de la app van por RPC `SECURITY
+DEFINER` (`delete_vehicle`, `delete_quote_comment`). Consecuencia concreta:
+  el bug que arregló `20260828020000` —el resync al borrar suave el
+  seguimiento más reciente— **era inalcanzable desde la app**; sólo lo podía
+  disparar `service_role` o `postgres`. No hay nada que arreglar, pero conviene
+  saberlo antes de escribir el próximo «borrar» sobre una tabla con
+  `deleted_at`.
+- **`docs/rbac/baseline.csv` está desactualizado desde el 2026-08-06**
+  (commit `0ba782a`). `./scripts/rbac-smoke.sh --check` falla hoy con
+  `policies_public 169 → 193` y `rls_tables_public 61 → 73`: es la deriva
+  acumulada de las seis migraciones posteriores (`visited_items`,
+  `catalog_vehicle_files`, `lead_strikethrough`, `quote_formula_versions`,
+  `lead_origins`, los buckets de storage), no de nada reciente. **No se
+  regeneró a propósito**: hacerlo ahora bendice tres semanas de cambios sin
+  revisarlos uno por uno, que es exactamente lo que el baseline existe para
+  evitar. Regenerarlo es una tarea propia, con lectura del diff.
+
 ## Fuera de esta lista
 
 Se buscó `TODO`/`FIXME`/`XXX`/`HACK` como comentario real en todo

@@ -242,3 +242,232 @@ es real y no nominal. Para eso no compara contra `computed_*` persistidas
 que se borren las columnas inertes de `app_settings` (§5.5 de
 `docs/formulas-versionadas.md`), B pierde su referencia y el script entero
 se borra.
+
+## 2026-08-28 — Buscador global: cinco consultas invoker, nunca un índice único
+
+**Commit**: sin commit de implementación todavía. Esta entrada registra el
+diseño cerrado; el artefacto es
+[`docs/buscador-global.md`](buscador-global.md), escrito antes de tocar
+código, migraciones o índices.
+
+**Problema**: hace falta un buscador en el header que busque en toda la app,
+con resultados acotados a lo que cada usuario puede ver. La dificultad no es
+buscar: es que **la visibilidad en este repo no es uniforme**, y un buscador
+es una sola pregunta hecha contra ocho reglas distintas a la vez. El
+inventario (§1 del documento) encontró cuatro formas de visibilidad que
+conviven: catorce tablas con `SELECT ... USING (true)` (incluidas `quotes`,
+`vehicles`, `office_vehicles` y `catalog_vehicles`); diecisiete acotadas por
+RLS por fila; ocho privadas por usuario; y **dos campos protegidos únicamente
+por la lista de columnas del `SELECT` en `queries/`**, sin ningún piso en la
+base. Encima, el acotamiento de leads tiene un bypass de `admin`/`owner` que
+la perspectiva simulada **no puede tocar**, porque la cookie de perspectiva no
+llega a la BD.
+
+**Qué se decidió** (las seis decisiones están desarrolladas en el documento):
+
+- **Cinco consultas paralelas, una por entidad, todas `SECURITY INVOKER`**, en
+  un `Promise.all` desde una server action. Sin índice único, sin vista
+  materializada, sin RPC con `UNION`, **sin ninguna función `SECURITY DEFINER`
+  nueva**.
+- **v1 = leads, vehículos, cotizaciones, catálogo China, catálogo Oficina.**
+  Fuera: seguimientos (bloqueados por una fuga preexistente), logística (única
+  familia con dos ejes de visibilidad), perfiles, configuración y
+  `audit_logs`.
+- **Tres capas con roles no intercambiables**: RLS es el piso siempre; la capa
+  de consulta agrega sólo lo que la RLS estructuralmente no puede saber (la
+  perspectiva simulada y las columnas publicables de Oficina); la presentación
+  **no filtra nada** — lo que no se debe ver no llega al cliente.
+- **Bajo perspectiva simulada, el buscador muestra lo que vería el asesor**,
+  con una línea de aviso **incondicional** mientras dure la simulación.
+- **Agrupado por tipo, sin ranking global entre tipos**, máximo 5 por sección,
+  sin contadores. Única excepción: un identificador exacto que resuelva a un
+  solo resultado salta arriba.
+- **El teléfono no es buscable, para nadie** — ni admin, ni owner.
+
+**Por qué esa opción y no otra** — los tres puntos donde la alternativa era
+defendible y perdió:
+
+1. **Ni índice único ni vista materializada.** Las dos materializan en una
+   tabla filas de entidades cuyas reglas de visibilidad son incompatibles, y
+   obligan a reimplementar cada predicado de RLS _adentro_ del índice: una
+   **segunda representación escribible de la autorización**, el modo de falla
+   que este repo ya rechazó tres veces (`ROLE_GATE`, el veredicto contra el
+   token hook en `docs/rbac/00-diseno-rbac.md` §5.3, y `CHINA_CONSTANT_KEYS`).
+   Con un agravante: cuando se desincronizan las constantes de una fórmula, el
+   cotizador muestra una tarjeta de error; cuando se desincroniza un índice de
+   permisos, **el buscador devuelve de más y funciona perfecto**. La vista
+   materializada suma lo suyo: se refresca, y `lead_advisors` cambia con cinco
+   RPC distintas — entre dos refrescos muestra un lead que el usuario perdió
+   hace diez minutos.
+2. **Nada de `SECURITY DEFINER` con `UNION`.** Sería la superficie de fuga más
+   grande de la app: una función que lee ocho tablas con privilegios de
+   `postgres` y devuelve un conjunto que el llamante no nombró. La regla que
+   sale de acá, y que el repo ya sigue sin haberla escrito: **`DEFINER` está
+   bien para decidir un permiso** (`can_access_lead`, `has_permission`) **o
+   para operar sobre una fila que el llamante nombró por id**
+   (`get_lead_phone`, `get_vehicle_margin`), **nunca para devolver un conjunto
+   que el llamante no nombró**. `get_vehicle_margin()` es el contraejemplo que
+   la confirma: es `DEFINER`, pero recibe un id concreto, chequea
+   `has_permission('logistics.margin.read')` adentro y devuelve un solo
+   objeto. Los dos buscadores que ya existen —`search_leads` y
+   `search_quote_vehicles`— son **invoker**, y el buscador global es su
+   composición, no una pieza nueva.
+3. **El teléfono fuera del `WHERE`.** `get_lead_phone()` devuelve enmascarado
+   a todo el que no esté en `lead_advisors`, **incluidos admin y owner**. Si
+   el teléfono participara del `WHERE`, escribir el número entero y ver
+   aparecer una ficha lo confirma: fuga de un dato personal completo, con
+   verificación binaria y sin rastro distinguible de una búsqueda normal. De
+   ahí sale la regla dura del documento: **un campo es buscable sólo si el
+   que busca puede VER ese campo en el resultado**; un campo que filtra pero
+   no se muestra convierte el buscador en un oráculo.
+
+**Hallazgo que condicionó el diseño**: **los tres tipos de columna
+denormalizada de `leads_safe` se comportan distinto frente a la visibilidad,
+y uno ya filtra.** `is_favorite_by_me` / `is_struck_by_me` son subconsultas
+correlacionadas contra `auth.uid()`: se recalculan por lector, no se pueden
+desincronizar y son inmunes a la perspectiva simulada. `origin_label` sale de
+un `LEFT JOIN` a una tabla `USING (true)`: no hay nada que arrastrar. Pero
+**`last_follow_up_summary` es una copia escrita por un trigger `SECURITY
+DEFINER` que no mira `follow_ups.visibility`** —cuyo default es `private`—, y
+`leads_safe` la expone a cualquier co-asesor del lead. La regla general que
+sale: **una columna correlacionada contra `auth.uid()` conserva la regla de su
+origen; una columna copiada por un trigger `DEFINER` la pierde.** No depende
+de qué tabla la origina, sino de si el dato se recalcula por lector o se
+escribió una vez para todos.
+
+**Siete fugas preexistentes encontradas en el inventario**, ninguna
+introducida por este diseño y todas condicionándolo — el detalle está en §11
+del documento. Las tres que importan: **`check_lead_phone()`** es un oráculo
+teléfono → identidad ya explotable (`SECURITY DEFINER`, `GRANT` a
+`authenticated`, sin control de alcance: devuelve nombre del lead y de su
+asesor para cualquier teléfono, y `is_mine: false` te avisa que no tenés
+acceso mientras te lo da igual); **`acquire_inactive_lead()`** deja
+auto-asignarse cualquier lead sin seguimiento en 3 meses invocándola directo
+por PostgREST, y los ids son enumerables porque `"quotes: leer"` es
+`USING (true)` y `quotes.lead_id` es un catálogo de ids; y **F2**, el
+`last_follow_up_summary` de arriba. Las tres llevan a un teléfono completo de
+un lead ajeno, hoy, sin buscador. **El orden de trabajo pone las tres antes
+que el buscador**: F1 y F3 valen más que la feature entera, y F2 bloquea parte
+de su alcance.
+
+**El término de búsqueda no viaja en la URL** — excepción explícita y
+consciente a la regla del repo de que el estado de filtros vive en la URL con
+nuqs. Esa regla existe para que un enlace reproduzca una pantalla; acá el
+"enlace" sería un nombre completo o un teléfono en el historial del navegador,
+en el `Referer` y en el access log. El panel es un overlay sin ruta propia y
+el término viaja en el cuerpo de un POST. Tampoco se loguea nunca: el contador
+anti-barrido registra _que hubo_ un barrido, jamás qué se buscó.
+
+**Piso de tres caracteres, y no es preferencia de UX**: los índices son GIN
+`gin_trgm_ops` con patrón `LIKE '%q%'`, y un trigrama necesita 3 caracteres —
+con 1 o 2 el índice no se usa y cae a seq scan sobre `leads` y `vehicles`
+enteras por cada pulsación. La misma decisión cubre la enumeración (barrer
+"a", "b", "c" devuelve casi todo). Y por el mismo motivo **no hay ningún
+`count: 'exact'`** en el buscador: un contador exacto es simultáneamente el
+problema de costo y el canal de fuga por existencia — una sola decisión
+resuelve los dos.
+
+## 2026-08-28 — Cierre de F1, F2, F3 y F5: la regla de `SECURITY DEFINER`
+
+**Migraciones**: `20260828030000_lead_duplicate_scope.sql`,
+`20260828040000_acquire_inactive_lead_guardrails.sql`,
+`20260828050000_follow_up_preview_por_lector.sql`,
+`20260828060000_search_escape_wildcards.sql`.
+
+**Problema**: las cuatro fugas que el inventario del buscador global
+(`docs/buscador-global.md` §11) marcó como bloqueantes. Dos llevaban al
+teléfono completo de un lead ajeno y una publicaba el texto de seguimientos
+privados, todas invocables por PostgREST sin pasar por ninguna pantalla.
+
+**La regla que gobierna los tres arreglos de `DEFINER`**, escrita en el
+`COMMENT ON FUNCTION` de cada función tocada:
+
+> `SECURITY DEFINER` sirve para **decidir un permiso**, o para **operar sobre
+> una fila que el llamante nombró por id**. Nunca para **devolver un conjunto
+> que el llamante no nombró**.
+
+De ella sale el corolario que faltaba y que F2 hizo evidente: **un trigger
+`DEFINER` no devuelve nada al llamante, pero puede escribir en un lugar más
+visible que el origen — que es la misma fuga por la otra punta.** Un trigger
+`DEFINER` no denormaliza un campo cuya visibilidad depende de una policy.
+
+**F1 — el payload se acota, la función no se borra.** `check_lead_phone()`
+existe para evitar leads duplicados, que es un problema real. Se le aplica una
+sola regla: **no devolver nada que el llamante no pudiera leer por su cuenta
+de `leads_safe`**, con `can_access_lead()` como corte (que ya trae el bypass
+de admin/owner, así que para ellos no cambia nada). Para un lead fuera de
+alcance quedan el hecho de que el teléfono está tomado y el **nombre del
+asesor a cargo** — no el id, no el nombre del lead, no el tipo.
+
+El nombre del asesor se queda a propósito: `profiles` es `SELECT USING (true)`,
+así que no es dato nuevo; lo que revela es la **asociación** teléfono → asesor,
+y se acepta a cambio de que el asesor sepa a quién pedirle el lead en vez de
+escribirle a un admin por cada duplicado. Residuo aceptado y documentado en el
+`COMMENT`: la función sigue confirmando que un teléfono está registrado, que es
+exactamente el trabajo que la justifica.
+
+**Y `create_lead()` era la misma puerta.** Acotar sólo `check_lead_phone()`
+habría sido teatro: intentar crear un lead con un teléfono ajeno devolvía, vía
+`notify_duplicate_lead_attempt()`, el nombre del lead más el teléfono y el
+email de su asesor. El mismo corte se aplica ahí (anclado en `p_caller`, no en
+`auth.uid()`, por el contrato de esa función). La notificación al creador
+original no cambia: va al dueño, que ya ve todo eso.
+
+**F2 — se elimina la copia, no se la gatea.** El documento ofrecía dos
+opciones y ninguna sirve:
+
+- **(b) literal** —columnas nuevas en `leads` + expresión por lector en
+  `leads_safe`— **no cierra la fuga**: `GRANT ALL ON TABLE public.leads TO
+authenticated` deja leer el texto crudo con
+  `GET /rest/v1/leads?select=last_follow_up_summary` a cualquier co-asesor que
+  pase `"leads: leer"`. Y no se puede tapar con un `REVOKE` por columna, porque
+  `leads_safe` es `security_invoker`: la vista lee con los privilegios del
+  llamante y el `REVOKE` la rompería a ella también. Gatear en la vista sólo
+  esconde el dato de los consumidores de la vista.
+- **(a)** —que el trigger copie sólo lo público— sí cierra la fuga, pero
+  `follow_ups.visibility` tiene default **`private`**: la card quedaría en
+  blanco casi siempre, incluso para el autor de su propia nota. Vacía la
+  funcionalidad que la columna existe para dar.
+
+Lo que se hizo: **no hay copia**. Las dos columnas se DROPean de `leads` —eso
+es también la limpieza de lo que los triggers ya habían escrito— y `leads_safe`
+las expone como **subconsulta correlacionada** al seguimiento vigente más
+reciente. Como la vista es `security_invoker`, la policy `"follow_ups: leer"`
+se evalúa **por lector**: el autor ve la suya aunque sea privada, un co-asesor
+ve la última pública, admin/owner ven todas. Una sola definición de quién ve un
+seguimiento, la de su propia tabla.
+
+Efecto colateral buscado: **el bug de `resync_last_follow_up()` desaparece en
+vez de arreglarse.** Borrar el más reciente ya no necesita recalcular nada —
+la próxima lectura devuelve el siguiente visible. El trigger y su función se
+eliminan enteros.
+
+Costo medido con `EXPLAIN ANALYZE` sobre la forma real de `getLeadsList`
+(`select *` + `count: 'exact'` + `range`): los dos subplans corren con
+`loops = 20`, o sea **sólo para las filas que se devuelven**, usando el índice
+nuevo `idx_fu_lead_recent`; y la consulta de sólo `count` los poda por
+completo (`Aggregate → Seq Scan on leads`, sin subplans).
+
+**F3 — se mantiene la capacidad, se cierran el sigilo y la escala.**
+`acquire_inactive_lead()` sigue recibiendo un `p_lead_id` arbitrario porque
+cae del lado bueno de la regla: opera sobre una fila que el llamante nombró.
+Lo que se agregó: aviso a todos los que lo tenían (creador ∪ asesores
+vigentes) por `notifications`, rastro con `new_data` en el `audit_logs` que ya
+escribía, y un techo de **5 adquisiciones por asesor en 24 h** contado sobre
+`lead_advisors` — un barrido de 60 leads pasa de un minuto a 12 días y deja 60
+notificaciones. La regla de los 3 meses pasa a verificarse contra `follow_ups`
+(la fuente) en vez de contra la columna denormalizada, y **sin seguimientos la
+referencia es `leads.created_at`**: antes, `last_follow_up_at IS NULL` hacía
+adquirible un lead creado cinco minutos atrás.
+
+**F5 — comodines.** `%`, `_` y `\` escapados en `search_leads` y
+`search_quote_vehicles`. No era inyección de SQL (el término va como parámetro
+ligado) sino **de patrón**: un término de `%` devolvía el ámbito entero y
+eludía cualquier piso de caracteres. En el camino PostgREST del combobox
+(`searchLeads`, un `.ilike`) son **cuatro** caracteres y no tres: PostgREST
+traduce `*` a `%` como alias propio, verificado contra el stack local.
+
+**Verificación**: todo atacado por PostgREST con JWT de asesor real contra la
+base local, no por la UI. Y prueba de que no se aflojó ninguna RLS: el volcado
+de `scripts/rbac-smoke.sh` con y sin estas cuatro migraciones sobre una base
+recién resembrada es **byte a byte idéntico**, políticas incluidas.
