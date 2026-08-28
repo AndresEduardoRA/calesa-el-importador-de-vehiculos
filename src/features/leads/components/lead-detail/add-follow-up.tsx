@@ -30,6 +30,7 @@ export function AddFollowUp({
   action,
   refresh = true,
   compact = false,
+  block = false,
 }: {
   action: (fd: FormData) => Promise<ActionResult>
   /**
@@ -42,6 +43,12 @@ export function AddFollowUp({
   refresh?: boolean
   /** Trigger ícono-solo, para caber en el cluster de acciones de una card. */
   compact?: boolean
+  /**
+   * Trigger primario de ancho completo, para el pie del carril de decisión de
+   * `LeadListCard`. Excluyente con `compact`, que gana si se pasan los dos.
+   * Sólo cambia el disparador: el modal y el guardado son los mismos.
+   */
+  block?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -97,6 +104,14 @@ export function AddFollowUp({
         >
           <MessageSquarePlus size={15} />
           <span className="sr-only">Registrar contacto</span>
+        </button>
+      ) : block ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="btn btn-copper w-full justify-center gap-2"
+        >
+          <Plus size={14} /> Registrar seguimiento
         </button>
       ) : (
         <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">

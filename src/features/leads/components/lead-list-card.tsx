@@ -4,29 +4,63 @@ import { Phone, PhoneOff } from 'lucide-react'
 import { Card, LeadTypeBadge } from '@/components/ui/ui'
 import { TagPill } from '@/components/ui/tag-pill'
 import {
-  VisitedBadgeSlot,
-  VisitedDot,
-  visitedCardClass,
-  visitedTitleClass,
-} from '@/components/ui/visited'
-import {
   struckCardClass,
   struckTitleClass,
 } from '@/components/ui/strikethrough'
-import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
+import { followUpTypeLabel } from '@/lib/utils'
 import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
 import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
-import { LeadCardFollowUpPreview } from '@/features/leads/components/lead-card-follow-up-preview'
 import { AddFollowUp } from '@/features/leads/components/lead-detail'
 import { addFollowUp } from '@/features/leads/actions'
-import type { LeadCardVM } from '@/features/leads/lib/lead-card-vm'
+import type {
+  LeadCardTemperature,
+  LeadCardVM,
+} from '@/features/leads/lib/lead-card-vm'
 import type { LeadSafe } from '@/types/database'
 
 /**
- * Card individual de `/leads`. Puramente presentacional: toda la lógica de
- * qué mostrar vive en `toLeadCardVM` (`lib/lead-card-vm.ts`); esta solo
- * decide layout/clases. Mismo markup que tenía inline `leads-list.tsx` antes
- * de la extracción — ver `docs/INVENTARIO-LEADS.md`.
+ * Color del carril de decisión por temperatura. Mismo par (fondo `-soft` +
+ * texto `-ink`) que `.badge-pine/copper/rust` en `globals.css`: los `-ink`
+ * conmutan con el tema y el hue base no, así que como color de TEXTO va
+ * siempre el `-ink`.
+ *
+ * `warm` usa la tríada copper y no ámbar a propósito: `--color-amber` existe
+ * como hue suelto pero no tiene `-soft` ni `-ink`, así que no hay forma
+ * accesible de pintar texto ámbar en los dos temas. El ámbar sí aparece más
+ * abajo como relleno/borde del hover de favorito, que es uso legítimo del hue
+ * base.
+ */
+const RAIL_TONE: Record<LeadCardTemperature, string> = {
+  hot: 'bg-(--color-pine-soft) text-(--color-pine-ink)',
+  warm: 'bg-(--color-copper-soft) text-(--color-copper-ink)',
+  cold: 'bg-(--color-rust-soft) text-(--color-rust-ink)',
+  none: 'bg-(--color-surface-3) text-(--color-ink-faint)',
+}
+
+/** Ancho del carril cuando va al costado, y umbral del contenedor a partir del
+ * cual deja de apilarse. Container query, no viewport: la misma card sirve al
+ * listado ancho, al kanban angosto y al móvil. */
+const RAIL_SIDE_CLASS =
+  '@[560px]:w-[232px] @[560px]:shrink-0 @[560px]:shadow-[inset_1px_0_0_var(--color-line)]'
+
+/** Área táctil de 44px sobre un botón de 32px visuales: el pseudo-elemento
+ * agranda el blanco de click sin mover la caja pintada. */
+const ICON_BUTTON_CLASS =
+  "relative size-8 rounded-lg border border-(--color-line) after:absolute after:-inset-1.5 after:content-['']"
+
+function pluralize(n: number, one: string, many: string): string {
+  return n === 1 ? one : many
+}
+
+/**
+ * Card de un lead en `/leads`, con la arquitectura de información "carril de
+ * decisión": a la izquierda quién es y qué pasó (identidad → contacto →
+ * historia → acciones secundarias), a la derecha un carril teñido con lo que
+ * el vendedor usa para decidir a quién llamar (días sin contacto,
+ * oportunidades abiertas, registrar seguimiento).
+ *
+ * Presentacional pura: qué mostrar lo decide `toLeadCardVM`
+ * (`lib/lead-card-vm.ts`); acá sólo se decide layout y color.
  */
 export function LeadListCard({
   vm,
@@ -44,6 +78,10 @@ export function LeadListCard({
     >,
   ) => void
 }) {
+  const { staleness, lastFollowUp, origin } = vm
+  const days = staleness.daysSinceLastContact
+  const openOpps = vm.pipeline.openOpportunities
+
   return (
     <div
       role="button"
@@ -56,31 +94,48 @@ export function LeadListCard({
           onOpen()
         }
       }}
-      className="w-full cursor-pointer text-left"
+      className="@container w-full cursor-pointer text-left"
     >
       <Card
-        className={`flex flex-col gap-3 p-4 transition-colors hover:border-(--color-copper) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 ${struckCardClass(vm.flags.struck, vm.viewer.seen) || visitedCardClass(vm.viewer.seen)}`}
+        className={`flex flex-col overflow-hidden p-0 transition-colors hover:border-(--color-copper) @[560px]:flex-row ${struckCardClass(vm.flags.struck, false)}`}
       >
-        <div className="min-w-0">
+        {/* ── Izquierda: quién es y qué pasó ───────────────────────────── */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+          {/* 1 · Identidad */}
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={vm.viewer.visitedAt == null ? 'invisible' : undefined}
-            >
-              <VisitedDot />
+            {/* Se monta siempre y alterna `invisible`: si se montara sólo
+                cuando corresponde, el nombre saltaría de lugar entre una card
+                abierta y una sin abrir. */}
+            <span className={vm.viewer.seen ? 'invisible' : undefined}>
+              <span
+                aria-hidden
+                className="inline-block size-[7px] shrink-0 rounded-full bg-(--color-copper)"
+              />
+              <span className="sr-only">Sin abrir</span>
             </span>
             <p
-              className={`truncate font-semibold ${struckTitleClass(vm.flags.struck, vm.viewer.seen) || visitedTitleClass(vm.viewer.seen)}`}
+              className={`truncate text-[18px] font-semibold tracking-[-0.01em] ${struckTitleClass(vm.flags.struck, false)}`}
             >
               {vm.identity.fullName}
             </p>
             <LeadTypeBadge type={vm.stage.key} />
-            <LeadOriginBadge
-              origin={vm.origin.key}
-              label={vm.origin.label}
-              color={vm.origin.color}
-              iconName={vm.origin.iconName}
-              compact
-            />
+            {origin.key && origin.label && origin.color && (
+              <span
+                title={origin.label}
+                className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] tracking-[.08em] uppercase"
+                style={{
+                  color: origin.color,
+                  background: `${origin.color}15`,
+                }}
+              >
+                {origin.label.slice(0, 2)}
+              </span>
+            )}
+            {vm.identity.code != null && (
+              <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
+                {vm.identity.code}
+              </span>
+            )}
             {vm.tags.map((tag) => (
               <TagPill
                 key={tag.id}
@@ -88,77 +143,119 @@ export function LeadListCard({
                 className="px-2 py-0.5"
               />
             ))}
-            {/* Neutro: es un contador, no un estado. El azul de marca
-                es el acento más pesado del tema y esta fila ya lleva
-                tipo, origen y etiquetas de color libre. */}
-            {vm.pipeline.openOpportunities > 0 && (
-              <span className="badge shrink-0">
-                {vm.pipeline.openOpportunities} oport.
-              </span>
-            )}
-            {vm.identity.code != null && (
-              <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
-                {vm.owner.name
-                  ? `${vm.owner.name} ${vm.identity.code}`
-                  : vm.identity.code}
-              </span>
-            )}
-            <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
-              {vm.identity.id.slice(0, 8)}
-            </span>
-            <VisitedBadgeSlot
-              at={vm.viewer.visitedAt}
-              last={vm.viewer.isLast}
-            />
           </div>
-          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-(--color-ink-soft)">
-            {vm.contact.phoneVisible ? (
-              <>
-                <Phone size={13} className="shrink-0" /> {vm.contact.phone}
-              </>
-            ) : (
-              <>
-                <PhoneOff size={13} className="shrink-0" />{' '}
-                {vm.contact.phone ?? 'Oculto'}
-              </>
-            )}
+
+          {/* 2 · Contacto */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-[22px] gap-y-1 text-[13px] text-(--color-ink-soft)">
+            <span className="flex items-center gap-1.5">
+              {vm.contact.phoneVisible ? (
+                <Phone size={13} className="shrink-0" />
+              ) : (
+                <PhoneOff size={13} className="shrink-0" />
+              )}
+              <span className="font-mono">{vm.contact.phone ?? 'Oculto'}</span>
+            </span>
             {(vm.contact.city || vm.contact.country) && (
-              <span className="truncate text-(--color-ink-faint)">
-                ·{' '}
+              <span className="truncate">
                 {[vm.contact.city, vm.contact.country]
                   .filter(Boolean)
                   .join(', ')}
               </span>
             )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-          <div className="min-w-0 text-right">
-            <p className="text-xs text-(--color-ink-faint)">
-              Último seguimiento
-            </p>
-            <LeadCardFollowUpPreview
-              at={vm.lastFollowUp?.at ?? null}
-              summary={vm.lastFollowUp?.summary ?? null}
-              type={vm.lastFollowUp?.type ?? null}
-              className="justify-end text-sm"
-            />
+            {vm.owner.name != null && (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--color-surface-2) text-[10px] font-semibold text-(--color-ink-soft)"
+                >
+                  {vm.owner.initials}
+                </span>
+                <span className="truncate">{vm.owner.name}</span>
+              </span>
+            )}
           </div>
+
+          {/* 3 · Historia */}
+          <div className="min-w-0 border-t border-dashed border-(--color-line) pt-[13px]">
+            <p className="font-mono text-[10px] tracking-[0.12em] text-(--color-ink-faint) uppercase">
+              {lastFollowUp
+                ? `Último seguimiento · ${lastFollowUp.relativeLabel}`
+                : 'Sin seguimientos registrados'}
+            </p>
+            {lastFollowUp && (
+              <p className="truncate text-sm">
+                {lastFollowUp.summary ||
+                  (lastFollowUp.type
+                    ? followUpTypeLabel[lastFollowUp.type]
+                    : 'Seguimiento')}
+              </p>
+            )}
+          </div>
+
+          {/* 4 · Acciones secundarias */}
           <div
-            className="flex items-center gap-1"
+            className="flex flex-wrap items-center gap-2"
             onClick={(e) => e.stopPropagation()}
           >
-            <LeadFavoriteButton
-              leadId={vm.identity.id}
-              initialFavorite={vm.flags.starred}
-            />
-            <LeadStrikethroughButton
-              leadId={vm.identity.id}
-              initialStruck={vm.flags.struck}
-              onToggled={onStrikeToggled}
-            />
+            {/* TODO: sin handler todavía — falta la acción de cambio de etapa. */}
+            <button
+              type="button"
+              disabled
+              title="Próximamente"
+              className="btn btn-ghost min-h-11 text-[13px]"
+            >
+              Cambiar etapa
+            </button>
+            {/* gap-3: 12px es lo mínimo para que dos áreas táctiles de 44px
+                sobre botones de 32px queden pegadas sin superponerse. */}
+            <div className="flex items-center gap-3">
+              <LeadStrikethroughButton
+                leadId={vm.identity.id}
+                initialStruck={vm.flags.struck}
+                onToggled={onStrikeToggled}
+                className={`${ICON_BUTTON_CLASS} hover:border-(--color-rust) hover:bg-(--color-rust-soft)`}
+              />
+              <LeadFavoriteButton
+                leadId={vm.identity.id}
+                initialFavorite={vm.flags.starred}
+                className={`${ICON_BUTTON_CLASS} hover:border-(--color-amber) hover:bg-(--color-amber)/10`}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* ── Derecha: el carril de decisión ───────────────────────────────
+            Un div común a propósito: no es landmark, es parte de la card.
+            La separación va por sombra `inset` y no por borde, así el apilado
+            no corta el radio de la card. */}
+        <div
+          className={`flex flex-col justify-between gap-4 p-5 shadow-[inset_0_1px_0_var(--color-line)] ${RAIL_SIDE_CLASS} ${RAIL_TONE[staleness.temperature]}`}
+        >
+          <div>
+            <p className="text-[28px] leading-none font-semibold">
+              {days ?? '—'}
+            </p>
+            <p className="mt-1 text-xs">
+              {days == null
+                ? 'sin seguimientos'
+                : `${pluralize(days, 'día', 'días')} sin contacto`}
+            </p>
+          </div>
+
+          <p className="font-mono text-[10px] tracking-[0.12em] uppercase">
+            {openOpps === 0
+              ? 'sin oportunidades'
+              : `${openOpps} ${pluralize(openOpps, 'oportunidad', 'oportunidades')}`}
+          </p>
+
+          {/* El trigger de `AddFollowUp` es un `.btn` de ~38px; `min-h-11` lo
+              lleva al mínimo táctil de 44px sin tocar el componente. */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="[&>button]:min-h-11"
+          >
             <AddFollowUp
-              compact
+              block
               refresh={false}
               action={async (fd) => {
                 const res = await addFollowUp(vm.identity.id, fd)
