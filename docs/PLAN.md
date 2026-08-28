@@ -206,6 +206,75 @@ policy`, para el autor y para un admin por igual (doc oficial de
   revisarlos uno por uno, que es exactamente lo que el baseline existe para
   evitar. Regenerarlo es una tarea propia, con lectura del diff.
 
+## Buscador global — lo que la v1 de la capa de datos dejó afuera
+
+La capa de datos se construyó el 2026-08-28
+(`20260828080000_search_global.sql` + `src/features/buscador/`). Esto es lo que
+quedó pendiente **a propósito**, no por olvido.
+
+- **La UI entera.** El header no está tocado, no hay página de resultados. Lo
+  que falta está enumerado en `src/features/buscador/README.md` § Puntos de
+  extensión, y lo que no es negociable ahí son tres cosas: la línea «Simulando
+  Asesor» **incondicional** (condicionarla a «hubo recorte» la convierte en el
+  contador de existencia que el §8.1 prohíbe), el descarte de respuestas viejas
+  por id de petición (abortar del lado del cliente no cancela el trabajo del
+  servidor, y sin descarte el resultado de «toy» pisa al de «toyota»), y que un
+  resultado fuera de alcance **no se renderice tachado ni en gris** — no llega
+  al cliente y punto.
+
+- **El límite auditado por sesión** (`docs/buscador-global.md` §8.2 punto 3, y
+  §10.4, que ya lo daba por opcional). Un contador en memoria por `user_id` que,
+  al superar el orden de 60 búsquedas por minuto, **no bloquea sino que registra
+  en `audit_logs`** que hubo un barrido — nunca qué se buscó. No entra en la v1
+  porque cuesta un valor nuevo del enum `log_action`, y ahí aplica la lección de
+  `20260827020000` / `20260827020001`: **`ALTER TYPE … ADD VALUE` va en su propia
+  migración**, separada de la que lo consume. Son dos migraciones para una
+  mitigación que el propio documento clasifica como «deja rastro», no «frena».
+
+- **Cotizaciones como entidad buscable.** Fuera de la v1, con el razonamiento en
+  `docs/buscador-global.md` §3.2 y en `docs/DECISIONES.md`. El orden correcto es
+  llevar primero a la base el recorte que hoy vive sólo en `getQuotesList`.
+
+- **Los catálogos archivados** (`is_active = false`) no aparecen en el buscador
+  para nadie, ni para un admin, aunque `/catalogo` sí se los muestra
+  (`includeInactive: canManage`). Es el mínimo común y evita una perilla que un
+  llamante por PostgREST pueda dar vuelta. Si se quiere paridad, el cambio es un
+  parámetro derivado en el servidor — con el costo de convertir al buscador en
+  otra puerta a algo que la UI esconde, que es la forma exacta del problema de
+  F6.
+
+- **Los cuatro índices del §9.1 que no se crearon**, con sus números en la
+  cabecera de la migración. Los dos de catálogo tienen su `WHERE` ya escrito con
+  la expresión concatenada que necesitan, así que crearlos es una migración de
+  una línea y ningún cambio de consulta; el cruce medido está en las ~5.000
+  filas (hoy hay 12 y 20).
+
+## `vehicles-list.ts` arma un `.or()` de PostgREST con el término del usuario sin neutralizar
+
+Hallazgo colateral del buscador, **no** de esta lista original y no introducido
+por él. `src/features/vehiculos/queries/vehicles-list.ts:97-100`:
+
+```ts
+const nq = normalizeSearch(q)
+query = query.or(`name.ilike.%${nq}%,lot.ilike.%${nq}%`)
+```
+
+`normalizeSearch` (`src/lib/utils.ts:22-27`) sólo quita diacríticos y baja a
+minúsculas: **no toca `,` `(` `)` `*` `%` `_`**. Una coma en el término cierra
+una condición y abre otra, así que el usuario puede alterar el predicado. Los
+tres sitios equivalentes de catálogo sí lo hacen (`sanitizeTerm` en
+`catalogo/queries/office-vehicles.ts:70`, en
+`cotizaciones/china/queries/catalog-vehicles.client.ts:19` y en
+`catalogo/queries/office-vehicles.client.ts:46`) — aunque los tres omiten `_`.
+
+**No filtra datos**: `vehicles` es `USING (true)` y el listado ya muestra todo el
+inventario no borrado, así que lo peor que se consigue es un filtro distinto del
+que se pidió. Por eso queda anotado y no se toca acá: es la lista de vehículos,
+no el buscador, y el buscador precisamente **no construye ningún `.or()` con el
+término** (`docs/buscador-global.md` §8.5). Hay tres formas conviviendo para el
+mismo problema —escapar (1 sitio), neutralizar (3 sitios), nada (1 sitio)— y
+unificarlas es una tarea propia.
+
 ## Fuera de esta lista
 
 Se buscó `TODO`/`FIXME`/`XXX`/`HACK` como comentario real en todo

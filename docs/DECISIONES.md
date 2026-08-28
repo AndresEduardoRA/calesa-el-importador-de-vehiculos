@@ -512,3 +512,142 @@ directo a la tabla con PostgREST.
    valor, lo vuelve a pedir a su tabla de origen en el momento de leer, así
    que la policy de esa tabla se evalúa una sola vez, por lector, sin una
    segunda definición de quién puede ver qué.
+
+## 2026-08-28 — Buscador global implementado: cuatro entidades, y tres desvíos del diseño
+
+**Migración**: `20260828080000_search_global.sql`. **Feature**:
+`src/features/buscador/` (sólo capa de datos; el header no se tocó).
+
+**Problema**: el diseño cerrado en
+[`docs/buscador-global.md`](buscador-global.md) —entrada del 2026-08-28 más
+arriba— llegó a implementación con F1, F2, F3 y F5 ya cerradas. Al construirlo,
+cuatro de sus decisiones no sobrevivieron al contacto con la base. Las cuatro
+están marcadas «⚠ AL IMPLEMENTAR» en el documento; acá va el porqué.
+
+### 1. Cotizaciones quedan fuera de la v1
+
+El §10.2 las metía pesando «`quotes` es `USING (true)`, así que el buscador no
+filtra nada» (cierto) contra «normaliza mostrar cotizaciones ajenas de un
+vistazo» (también cierto). **Lo que faltaba en esa balanza**: el buscador no
+puede heredar el recorte de `/cotizaciones` porque **ese recorte no existe en la
+base** — vive sólo en la consulta de esa pantalla (`getQuotesList`, con su cap
+de 500 y su filtro en memoria; es la fragilidad que F4 ya documenta). Un
+buscador que las incluyera serviría por otra puerta exactamente lo que esa
+pantalla recorta, y `"quotes: leer"` es además la policy que hace enumerables
+los ids de leads en F3.
+
+Entran cuando la regla esté en la base, no antes. Es el paso 7 nuevo del §12.
+
+### 2. El ámbito de leads es un booleano, no un `uuid` — el §9.2 abría una sonda
+
+El §9.2 proponía `search_leads_scoped(p_q, p_advisor_id uuid, p_limit)` y lo
+defendía con «sólo puede restringir». Restringir sí, pero **un uuid ajeno
+convierte el RPC en una sonda**: `p_advisor_id = <otro asesor>`, AND-eado con la
+RLS del llamante, devuelve la **intersección** — «cuáles de mis leads los tiene
+también B». Hoy eso no se puede averiguar: `"lead_advisors: leer"` sólo deja ver
+la fila propia salvo que uno sea dueño del lead.
+
+Y el uuid nunca hacía falta. `getLeadsListScope()` deriva
+`advisorScopeId = isAdmin ? null : profile.id`: **siempre el id del propio
+llamante**, nunca el de un tercero. Un `p_own_only boolean` expresa eso y nada
+más, con `default true` para que olvidarlo recorte de más y nunca de menos (un
+admin vería sólo lo suyo: bug visible, no fuga).
+
+El predicado **no usa `can_access_lead()`**, que trae adentro el bypass de
+admin/owner — justo lo que la perspectiva simulada quiere recortar. Es el mismo
+`EXISTS` crudo sobre `lead_advisors` que ya reproduce `getOwnedLeadIds()`.
+Ventaja colateral: al ser predicado de la consulta, evita el `.in('id', …)` sin
+cota que ese helper marca con un aviso de escala, y aplica el ámbito **antes del
+`limit`**, que es la fuga por existencia del §8.1.
+
+### 3. El gate de columnas se mueve de `queries/` a la base
+
+El §4.3 decía que la única defensa de `min_price_usd` / `note` sería la capa de
+consulta, y proponía reusar `PUBLIC_COLUMNS` de TypeScript. **No es reusable
+desde SQL**, y sobre todo no hace falta: los cuatro RPC declaran un `RETURNS
+TABLE` con las columnas enumeradas, así que la lista vive en el schema.
+
+La diferencia es verificable desde afuera: `POST
+/rpc/search_office_vehicles?select=id,min_price_usd` responde
+`column pgrst_call.min_price_usd does not exist`. Una lista de columnas en
+`queries/` no puede dar esa respuesta. Efecto colateral medido: el plan de
+`search_leads_scoped` tiene **1 subplan contra los 5 de `search_leads`** — se
+van los de `lead_favorites`, `lead_strikethroughs` y las **dos** subconsultas a
+`follow_ups`; el único que queda es el `EXISTS` sobre `lead_advisors` del propio
+ámbito. `get_lead_phone()` no aparece en ninguno de los dos planes porque es una
+llamada del target list, no un nodo: lo que garantiza que no se evalúe es que
+`primary_phone` no está en la lista de columnas.
+
+### 4. Un índice, no cinco — y el §9.1 pedía dos que no sirven y uno que no compila
+
+`docs/buscador-global.md` §9.1 pedía cinco índices. Se midieron todos con
+`EXPLAIN (ANALYZE, BUFFERS)` sobre tablas infladas dentro de una transacción
+revertida, antes de escribir ninguno.
+
+- **`idx_vehicles_vin_trgm` — creado, y no es opcional.** Sobre 100.000
+  vehículos: un término que pega en `name || ' ' || lot` tarda **361 ms sin él y
+  45 ms con él**. El número sorprendente es ése, no el del VIN (371 → 2,9 ms):
+  sin este índice, agregar `or … vin …` al `WHERE` no deja el VIN sin indexar,
+  deja **sin usar también a `idx_vehicles_search_trgm`** —Postgres no resuelve
+  por índice un `OR` cuya otra rama no tiene ninguno— y manda todo a `Parallel
+Seq Scan`. O sea: hacer el VIN buscable sin el índice habría hecho 8× más
+  lenta la búsqueda por nombre, que hoy anda bien.
+- **Los dos de catálogo — no creados, y además estaban mal especificados.** El
+  índice del §9.1 (sobre `description || ' ' || model`) **no sirve para el
+  `WHERE` del §7.3** (columnas ORadas): 172 ms _con_ índice contra 175 ms sin él,
+  a 50.000 filas. Sólo sirve si el `WHERE` usa la misma expresión concatenada,
+  donde baja a 0,083 ms. Las funciones se escribieron con la expresión
+  concatenada —que además es 3× más rápida aun sin índice, porque llama a
+  `f_unaccent` una vez y no cuatro—, pero **el índice no se creó**: las dos
+  tablas son catálogos curados a mano, con 12 y 20 filas (0,27 y 0,40 ms), y el
+  cruce está en las ~5.000. Crearlos el día que hagan falta es una migración de
+  una línea y ningún cambio de consulta.
+- **Los dos de `quotes` — no creados** (entidad fuera). Y
+  `idx_quotes_title_trgm`, tal como el §9.1 lo escribe, **habría hecho fallar la
+  migración**: lleva `WHERE deleted_at IS NULL` y `quotes` no tiene esa columna.
+
+**Lección que vale más allá de estos índices**: un índice de expresión sólo
+sirve si el `WHERE` repite la expresión **carácter por carácter**. Cambiar
+`name || ' ' || lot` por `coalesce(name,'') || ' ' || coalesce(lot,'')` deja el
+índice inservible y nada falla — la consulta sigue devolviendo lo correcto, más
+lento. Por eso `search_vehicles_global` reusa la expresión de
+`idx_vehicles_search_trgm` verbatim, con el comentario al lado.
+
+**El escapado de comodines se factoriza, no se repite.** El §9.2 cerraba con
+«los cinco escapan `%`, `_` y `\` del término»: seis copias del mismo triple
+`replace` anidado, contando las dos que F5 dejó inline. Se extrajo a
+`search_pattern()`, que `search_leads` y `search_quote_vehicles` también pasan a
+usar. La copia que se olvide de actualizarse no falla ruidosamente: devuelve de
+más. Son **tres** caracteres ahí y **cuatro** en `escapeLikePattern` de
+`features/leads/actions.ts`, y no es inconsistencia — el cuarto es el asterisco,
+que PostgREST traduce a `%` en **su** sintaxis de filtros, así que aplica sólo a
+un `.ilike()`/`.or()`. El buscador no tiene ninguno.
+
+**Verificación**: atacado por PostgREST con JWT reales de GoTrue (asesor y
+admin), no por la UI ni por impersonación de GUC. Un asesor no obtiene el lead
+ajeno con `p_own_only` en `true`, en `false` ni omitido; `%`, `%a%`, `_a_`,
+`*a*` y `a%b_c` devuelven 0 en las cuatro consultas; un término de 2 caracteres
+devuelve 0 (el piso vive también en SQL, no sólo en TypeScript). **Los dos casos
+que no se pueden poder distinguir se midieron**: «0 filas porque el lead existe
+pero es ajeno» = 5,86 ms contra «0 filas porque no existe» = 5,68 ms sobre 40
+corridas — dentro del ruido, y por construcción, porque el ámbito es un `AND` de
+la misma consulta y no una rama aparte.
+
+Un hallazgo del propio ataque: los cuatro RPC nacían con `EXECUTE` para `anon`,
+por privilegios por defecto, igual que `search_leads` y `search_quote_vehicles`.
+No filtraba nada —las policies de lectura son `TO authenticated`, así que anon
+recibía `[]` o `permission denied`— pero esa garantía se apoya en una policy que
+**en este repo ya fue `TO public` una vez**: el `COMMENT` de `"vehicles: leer
+todos autenticado"` documenta que antes dejaba a anon leer lote, VIN y precios
+sin autenticarse. Se agregó un `REVOKE ALL … FROM anon` explícito a los cinco.
+No se tocaron las dos funciones viejas: cambiarles los grants es una decisión
+aparte, y su exposición no cambió con esto.
+
+`scripts/leak-guardrails-smoke.sql` suma el bloque **BG** con 18 aserciones,
+**probadas en las dos direcciones**: neutralizar el predicado de ámbito o hacer
+que un RPC devuelva `min_price_usd` las pone en rojo. En el camino se corrigió
+un defecto del propio arnés: el bloque nuevo leía los nombres de fixture como
+`authenticated` **antes** de fijar `request.jwt.claims`, así que dependía de las
+claims que dejaba el bloque F5 anterior — funcionaba, pero un reordenamiento lo
+habría dejado buscando `NULL` y pasando por vacuidad. Ahora los lee como
+`postgres` y hay un assert que verifica que la fixture no vino vacía.

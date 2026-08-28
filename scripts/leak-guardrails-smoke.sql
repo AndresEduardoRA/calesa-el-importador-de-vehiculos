@@ -230,4 +230,281 @@ begin
 end;
 $$;
 
+-- ═══ BG · buscador global: los cuatro RPC no devuelven de mas ═══
+--
+-- No es una fuga cerrada como F1-F5: es la superficie que este arnes existe
+-- para vigilar. El criterio es el del diseño (docs/buscador-global.md): un
+-- asesor atacando por PostgREST directo no obtiene, por ninguna consulta del
+-- buscador, una fila ni un campo que no obtendria hoy desde las listas.
+do $$
+declare
+  v_laura   constant uuid := '00000000-0000-0000-0000-000000000002';  -- admin
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';  -- asesor
+  v_l21     constant uuid := 'c0000000-0000-0000-0000-000000000021';  -- de Ricardo, compartido con Sofia
+  v_name    text;
+  v_count   integer;
+  v_orig    text;
+  v_names   text[];
+  v_sig     text;
+  v_col     text;
+  v_fn      text;
+  v_bad     text[] := '{}';
+begin
+  -- Los dos nombres de fixture se leen como postgres, no como authenticated:
+  -- al entrar a este bloque todavia no hay `request.jwt.claims` propias y
+  -- `leads` tiene RLS, asi que leerlas con el rol authenticated devolveria
+  -- NULL y TODOS los asserts de abajo pasarian por vacuidad — buscar NULL no
+  -- devuelve nada. Funcionaba igual por heredar las claims que dejaba el
+  -- bloque F5, que es exactamente la clase de dependencia entre bloques que
+  -- vuelve mentiroso a un arnes.
+  reset role;
+  select l.full_name into v_name from public.leads l where l.id = v_l21;
+  select l.full_name into v_orig
+    from public.leads l
+   where l.created_by = v_diego and l.deleted_at is null
+   limit 1;
+  execute 'set local role authenticated';
+
+  if v_name is not null and v_orig is not null then
+    raise notice 'LEAK|PASS|BG|fixture leida (lead ajeno y lead propio): los asserts de abajo no corren en vacio';
+  else
+    raise notice 'LEAK|FAIL|BG|no se leyeron los nombres de fixture (ajeno=%, propio=%)', v_name, v_orig;
+  end if;
+
+  -- ── 1. Un lead fuera de alcance no aparece, y p_own_only=false no ayuda ──
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select count(*) into v_count from public.search_leads_scoped(v_name, true, 20);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|search_leads_scoped: un asesor sin acceso no ve el lead ajeno';
+  else
+    raise notice 'LEAK|FAIL|BG|un asesor sin acceso vio % filas del lead ajeno', v_count;
+  end if;
+
+  select count(*) into v_count from public.search_leads_scoped(v_name, false, 20);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|p_own_only=false NO amplia: la RLS sigue siendo el piso';
+  else
+    raise notice 'LEAK|FAIL|BG|p_own_only=false le devolvio % filas ajenas a un asesor', v_count;
+  end if;
+
+  -- ── 2. El ambito recorta de verdad al admin que simula, y no de mas ──
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select count(*) into v_count from public.search_leads_scoped(v_name, false, 20);
+  if v_count > 0 then
+    raise notice 'LEAK|PASS|BG|admin sin simular si ve el lead (el recorte no es un bug de la consulta)';
+  else
+    raise notice 'LEAK|FAIL|BG|admin sin simular tampoco ve el lead: la consulta esta rota, no acotada';
+  end if;
+
+  select count(*) into v_count from public.search_leads_scoped(v_name, true, 20);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|admin SIMULANDO asesor no ve el lead fuera de su alcance';
+  else
+    raise notice 'LEAK|FAIL|BG|la perspectiva simulada no recorta: admin vio % filas', v_count;
+  end if;
+
+  -- Olvidar el parametro tiene que recortar de MAS, nunca de menos.
+  select count(*) into v_count from public.search_leads_scoped(v_name);
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|p_own_only omitido cae del lado acotado (default true)';
+  else
+    raise notice 'LEAK|FAIL|BG|el default de p_own_only abre en vez de cerrar';
+  end if;
+
+  -- ── 3. No recorta de mas: un lead propio del asesor si aparece ──
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select count(*) into v_count from public.search_leads_scoped(v_orig, true, 20);
+  if v_count > 0 then
+    raise notice 'LEAK|PASS|BG|el ambito no recorta de mas: el asesor si encuentra un lead propio';
+  else
+    raise notice 'LEAK|FAIL|BG|el ambito recorta de mas: el asesor no encuentra su propio lead "%"', v_orig;
+  end if;
+
+  -- ── 4. Comodines: % _ y \ escapados en los cuatro ──
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select count(*) into v_count from public.search_leads_scoped('%a%', false, 100);
+  v_count := v_count + (select count(*) from public.search_vehicles_global('%a%', 100));
+  v_count := v_count + (select count(*) from public.search_catalog_vehicles('%a%', 100));
+  v_count := v_count + (select count(*) from public.search_office_vehicles('%a%', 100));
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|"%%a%%" (3 caracteres, elude el piso) no devuelve el universo en ninguno de los 4';
+  else
+    raise notice 'LEAK|FAIL|BG|"%%a%%" devolvio % filas entre los 4 RPC', v_count;
+  end if;
+
+  select count(*) into v_count from public.search_leads_scoped('_a_', false, 100);
+  v_count := v_count + (select count(*) from public.search_vehicles_global('_a_', 100));
+  v_count := v_count + (select count(*) from public.search_catalog_vehicles('_a_', 100));
+  v_count := v_count + (select count(*) from public.search_office_vehicles('_a_', 100));
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|"_a_" no es comodin en ninguno de los 4';
+  else
+    raise notice 'LEAK|FAIL|BG|"_a_" devolvio % filas entre los 4 RPC', v_count;
+  end if;
+
+  -- El CUARTO caracter: por RPC el asterisco es literal, no el alias de % que
+  -- PostgREST usa en SU sintaxis de filtros. Se prueba con 3 caracteres para
+  -- que el piso no lo tape y el 0 signifique lo que tiene que significar.
+  select count(*) into v_count from public.search_leads_scoped('*a*', false, 100);
+  v_count := v_count + (select count(*) from public.search_vehicles_global('*a*', 100));
+  v_count := v_count + (select count(*) from public.search_catalog_vehicles('*a*', 100));
+  v_count := v_count + (select count(*) from public.search_office_vehicles('*a*', 100));
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|"*a*" no es comodin por RPC (el asterisco es alias solo en filtros PostgREST)';
+  else
+    raise notice 'LEAK|FAIL|BG|"*a*" devolvio % filas entre los 4 RPC', v_count;
+  end if;
+
+  -- ── 5. El piso de 3 tambien esta en SQL, no solo en TypeScript ──
+  select count(*) into v_count from public.search_leads_scoped('an', false, 100);
+  v_count := v_count + (select count(*) from public.search_vehicles_global('to', 100));
+  v_count := v_count + (select count(*) from public.search_catalog_vehicles('mo', 100));
+  v_count := v_count + (select count(*) from public.search_office_vehicles('to', 100));
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|el piso de 3 caracteres tambien corre en SQL, no solo en lib/search-term.ts';
+  else
+    raise notice 'LEAK|FAIL|BG|un termino de 2 caracteres devolvio % filas por RPC directo', v_count;
+  end if;
+
+  -- ── 6. Un literal con _ sigue siendo buscable por ese literal ──
+  reset role;
+  update public.leads set full_name = 'Importadora 100pct Fierro_SRL (leak-guardrails-smoke)'
+   where id = 'c0000000-0000-0000-0000-000000000002';
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select array_agg(full_name) into v_names from public.search_leads_scoped('Fierro_SRL', false, 5);
+  if v_names is not null and v_names @> array['Importadora 100pct Fierro_SRL (leak-guardrails-smoke)'] then
+    raise notice 'LEAK|PASS|BG|escapar no rompe la busqueda: un nombre con _ literal se encuentra por su literal';
+  else
+    raise notice 'LEAK|FAIL|BG|el escapado rompio la busqueda del literal con _, resultado: %', v_names;
+  end if;
+  reset role;
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+
+  -- ── 7. Ninguna columna prohibida en la FIRMA de los cuatro RPC ──
+  -- Es el assert que sobrevive a que alguien agregue una columna "de paso":
+  -- lee el tipo de retorno declarado, no una fila de ejemplo.
+  foreach v_fn in array array['search_leads_scoped','search_vehicles_global',
+                              'search_catalog_vehicles','search_office_vehicles']
+  loop
+    select pg_get_function_result(p.oid) into v_sig
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = v_fn;
+    foreach v_col in array array['purchase_price_china','min_price_usd','note',
+                                 'primary_phone','sold_price_usd','fob_usd',
+                                 'buy_now_price','estimated_retail_value',
+                                 'notes','address','auction_note','source_url']
+    loop
+      if v_sig ilike '%' || v_col || '%' then
+        v_bad := v_bad || (v_fn || '.' || v_col);
+      end if;
+    end loop;
+  end loop;
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|BG|ninguno de los 4 RPC declara una columna prohibida en su tipo de retorno';
+  else
+    raise notice 'LEAK|FAIL|BG|columnas prohibidas en la firma de un RPC del buscador: %', v_bad;
+  end if;
+
+  -- ── 8. Un archivado no aparece en ninguno de los dos catalogos ──
+  reset role;
+  update public.catalog_vehicles set is_active = false, description = 'ARCHIVADO leak-guardrails-smoke zzqq'
+   where id = (select id from public.catalog_vehicles limit 1);
+  update public.office_vehicles set is_active = false, title = 'ARCHIVADO leak-guardrails-smoke zzqq'
+   where id = (select id from public.office_vehicles limit 1);
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select (select count(*) from public.search_catalog_vehicles('zzqq', 20))
+       + (select count(*) from public.search_office_vehicles('zzqq', 20)) into v_count;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|BG|un catalogo archivado (is_active=false) no aparece en el buscador, ni para admin';
+  else
+    raise notice 'LEAK|FAIL|BG|un archivado aparecio % veces en el buscador', v_count;
+  end if;
+
+  -- ── 9. Sin contadores: los 4 RPC no devuelven ningun total ──
+  v_bad := '{}';
+  foreach v_fn in array array['search_leads_scoped','search_vehicles_global',
+                              'search_catalog_vehicles','search_office_vehicles']
+  loop
+    select pg_get_function_result(p.oid) into v_sig
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = v_fn;
+    if v_sig ~* '(total|count)' then
+      v_bad := v_bad || v_fn;
+    end if;
+  end loop;
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|BG|ningun RPC del buscador devuelve un contador (fuga por existencia, §8.1)';
+  else
+    raise notice 'LEAK|FAIL|BG|un RPC del buscador devuelve un contador: %', v_bad;
+  end if;
+
+  -- ── 10. Los cuatro son SECURITY INVOKER, y search_pattern tambien ──
+  select array_agg(p.proname order by p.proname) into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('search_leads_scoped','search_vehicles_global',
+                       'search_catalog_vehicles','search_office_vehicles',
+                       'search_pattern','search_leads','search_quote_vehicles')
+     and p.prosecdef;
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|BG|las 7 funciones de busqueda son SECURITY INVOKER, ninguna DEFINER';
+  else
+    raise notice 'LEAK|FAIL|BG|una funcion de busqueda es SECURITY DEFINER: %', v_bad;
+  end if;
+
+  -- ── 11a. La ACL de los 4 RPC no le da EXECUTE a anon ──
+  -- Hoy anon tampoco obtendria filas (las policies de lectura son TO
+  -- authenticated), pero eso depende de una policy que en este repo YA fue TO
+  -- public una vez: el COMMENT de "vehicles: leer todos autenticado" documenta
+  -- que antes dejaba a anon leer lote, VIN y precios sin autenticarse. El
+  -- REVOKE es la segunda capa; esto lee la ACL, que es lo unico que falsea de
+  -- verdad un GRANT de vuelta.
+  select array_agg(p.proname order by p.proname) into v_bad
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.proname in ('search_leads_scoped','search_vehicles_global',
+                       'search_catalog_vehicles','search_office_vehicles')
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|BG|anon no tiene EXECUTE sobre ninguno de los 4 RPC';
+  else
+    raise notice 'LEAK|FAIL|BG|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  -- ── 11b. Y una llamada como anon no devuelve filas, sea por el permiso de
+  -- la funcion, por el de la tabla o por la RLS. Es la garantia de
+  -- comportamiento; 11a es la de configuracion. Las dos, porque cada una
+  -- sobrevive a que la otra se afloje.
+  v_bad := '{}';
+  foreach v_fn in array array['search_leads_scoped','search_vehicles_global',
+                              'search_catalog_vehicles','search_office_vehicles']
+  loop
+    begin
+      execute 'set local role anon';
+      if v_fn = 'search_leads_scoped' then
+        execute format('select count(*) from public.%I($1, false, 100)', v_fn)
+          into v_count using 'a e';
+      else
+        execute format('select count(*) from public.%I($1, 100)', v_fn)
+          into v_count using 'a e';
+      end if;
+      if v_count <> 0 then
+        v_bad := v_bad || (v_fn || ' devolvio ' || v_count);
+      end if;
+    exception when others then
+      null;  -- cualquier error deja a anon sin filas, que es lo que importa
+    end;
+    execute 'set local role authenticated';
+  end loop;
+  if array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|BG|una llamada como anon no devuelve ni una fila por ninguno de los 4';
+  else
+    raise notice 'LEAK|FAIL|BG|anon obtuvo filas: %', v_bad;
+  end if;
+end;
+$$;
+
 reset role;

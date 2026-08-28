@@ -5680,6 +5680,16 @@ export type Database = {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
       }
+      search_catalog_vehicles: {
+        Args: { p_limit?: number; p_q: string }
+        Returns: {
+          description: string
+          id: string
+          image_url: string
+          model: string
+          year: number
+        }[]
+      }
       search_leads: {
         Args: { p_limit?: number; p_q: string }
         Returns: {
@@ -5716,6 +5726,32 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      search_leads_scoped: {
+        Args: { p_limit?: number; p_own_only?: boolean; p_q: string }
+        Returns: {
+          city: string
+          creator_seq: number
+          full_name: string
+          id: string
+          origin_color: string
+          origin_icon_name: string
+          origin_label: string
+        }[]
+      }
+      search_office_vehicles: {
+        Args: { p_limit?: number; p_q: string }
+        Returns: {
+          brand: string
+          id: string
+          image_url: string
+          model: string
+          price_usd: number
+          status: string
+          title: string
+          year: number
+        }[]
+      }
+      search_pattern: { Args: { p_q: string }; Returns: string }
       search_quote_vehicles: {
         Args: {
           p_orden?: string
@@ -5738,6 +5774,16 @@ export type Database = {
           sale_status: Database['public']['Enums']['sale_status']
           total_count: number
           yard_time_zone: string
+        }[]
+      }
+      search_vehicles_global: {
+        Args: { p_limit?: number; p_q: string }
+        Returns: {
+          id: string
+          image_url: string
+          lot: string
+          name: string
+          year: number
         }[]
       }
       seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }

@@ -1,9 +1,22 @@
 # Buscador global en el header — diseño
 
-**Estado**: diseño cerrado, sin implementar. Nada de código ni migraciones
-todavía. Este documento decide; el siguiente paso es una migración de índices
+**Estado**: **implementado el 2026-08-28** en su capa de datos —
+`supabase/migrations/20260828080000_search_global.sql` y
+`src/features/buscador/`. Falta la UI (§5.4, §6, §8.4): el header no está
+tocado y no hay página de resultados.
 
-- RPC y una feature nueva.
+**Cuatro cambios sobre lo que decidía este documento**, decididos al
+implementar y marcados en su sección con «⚠ AL IMPLEMENTAR»:
+
+1. **Cotizaciones quedan FUERA de la v1** (§3.2, §10.2).
+2. El ámbito de leads es un **booleano** `p_own_only`, no `p_advisor_id uuid`
+   (§9.2).
+3. Los RPC devuelven un **`RETURNS TABLE` con columnas enumeradas**, no
+   `SETOF leads_safe` (§9.2).
+4. De los cinco índices del §9.1 **se creó uno solo**, con medición (§9.1).
+
+**Estado del §12**: pasos 1–3 cerrados; el paso 4 (índices + RPC) y la mitad
+del 5 (la feature, sin UI) son este cambio.
 
 **Alcance**: un campo de búsqueda en `topbar-app.tsx` que abre un panel con
 resultados de varias entidades a la vez, acotados a lo que el usuario que
@@ -318,7 +331,20 @@ Entra una entidad si cumple **las tres**:
    helper de `queries/`).
 3. Su texto buscable **no es** dato sensible ni texto libre sin clasificar.
 
-### 3.2 Entran (5)
+### 3.2 Entran (5 según este diseño — **4 en lo implementado**)
+
+> ⚠ **AL IMPLEMENTAR: cotizaciones quedaron fuera de la v1**, contra lo que
+> recomienda la tabla de abajo y el §10.2.
+>
+> El motivo: la policy `"quotes: leer"` es `USING (true)` — la misma que hace
+> enumerables los ids de leads en F3. Si el recorte de qué cotizaciones ve un
+> asesor vive **sólo en la consulta de la pantalla**, un buscador que las
+> incluya sirve por otra puerta lo que esa pantalla recorta. El §10.2 pesaba
+> «no agrega riesgo porque no filtra nada» contra «normaliza mostrar
+> cotizaciones ajenas»; lo que faltaba en esa balanza es que el buscador no
+> hereda el recorte de `/cotizaciones` porque ese recorte no existe en la base.
+>
+> **Entran cuando esa regla esté en la base**, no antes.
 
 | Entidad              | Fuente                                              | Regla que la protege                             |
 | -------------------- | --------------------------------------------------- | ------------------------------------------------ |
@@ -479,7 +505,8 @@ tener nunca ese componente que tenerlo y recordar dónde no usarlo.
 ### 6.1 Recomendación: agrupado por tipo, sin ranking global
 
 - **Secciones fijas, en orden fijo**: Leads · Vehículos · Cotizaciones ·
-  Catálogo China · Catálogo Oficina.
+  Catálogo China · Catálogo Oficina. (⚠ AL IMPLEMENTAR: sin Cotizaciones —
+  cuatro secciones, ver §3.2.)
 - El orden de las secciones **no depende de la cantidad de resultados**. Un
   orden que se mueve es a la vez un canal de existencia (si "Leads" salta al
   tope es porque hay muchos leads que matchean) y una pérdida de memoria
@@ -492,6 +519,9 @@ tener nunca ese componente que tenerlo y recordar dónde no usarlo.
 - Dentro de cada sección, el orden que esa entidad ya usa: leads por
   `full_name` (el de `search_leads`), vehículos por `auction_sort_at`,
   cotizaciones por `created_at desc`, catálogos por `sort_order`.
+  (⚠ AL IMPLEMENTAR: vehículos van por `created_at desc` + desempate por `id`,
+  que es el orden de `/vehiculos`. `auction_sort_at` es el orden del **selector
+  del cotizador**, y en un buscador general esconde todo lo que ya cerró.)
 
 ### 6.2 Por qué no hay score entre tipos
 
@@ -796,6 +826,41 @@ cualquier denormalización futura:
 
 ### 9.1 Índices nuevos
 
+> ⚠ **AL IMPLEMENTAR: de los cinco, se creó uno.** Se midieron todos contra la
+> base local antes de escribir ninguno (`EXPLAIN (ANALYZE, BUFFERS)` sobre
+> tablas infladas dentro de una transacción revertida).
+>
+> **`idx_vehicles_vin_trgm` — creado, y no era opcional.** Sobre 100.000
+> vehículos: un término que pega en `name || ' ' || lot` tarda **361 ms sin él y
+> 45 ms con él**; uno que sólo pega en VIN, 371 ms contra 2,9 ms. El número que
+> importa es el primero: sin este índice, agregar `or … vin …` al `WHERE` no
+> deja el VIN sin indexar, deja **sin usar también a `idx_vehicles_search_trgm`**
+> —Postgres no resuelve por índice un `OR` cuya otra rama no tiene ninguno— y
+> manda todo a `Parallel Seq Scan`. Cuesta 11 MB por cada 100k filas.
+>
+> **Los dos de catálogo — NO creados.** `catalog_vehicles` y `office_vehicles`
+> son catálogos curados a mano: **12 y 20 filas**, 0,27 ms y 0,40 ms medidos. El
+> cruce está lejos (5.000 filas = 32 ms, 50.000 = 175 ms) y a la escala real el
+> planner no elegiría un GIN nunca.
+>
+> **Y un error de este §9.1 que la medición destapó**: los dos índices de
+> catálogo, tal como están especificados abajo (sobre `description || ' ' ||
+model`), **no sirven para el `WHERE` que especifica el §7.3** (columnas
+> ORadas). Medido a 50.000 filas: 172 ms _con_ el índice contra 175 ms sin él —
+> ninguna ayuda. Sólo sirven si el `WHERE` usa la **misma expresión
+> concatenada**: ahí bajan a 0,083 ms. Por eso las dos funciones implementadas
+> buscan sobre la expresión concatenada y no sobre columnas ORadas — que además
+> es 3x más rápida aun sin índice, porque llama a `f_unaccent` una vez y no
+> cuatro. Crear esos índices el día que hagan falta es una migración de una
+> línea y **ningún** cambio de consulta.
+>
+> **Los dos de `quotes` — NO creados** (cotizaciones están fuera, §3.2). Además
+> `idx_quotes_title_trgm`, tal como está escrito abajo, **haría fallar la
+> migración**: lleva `WHERE deleted_at IS NULL` y **`quotes` no tiene esa
+> columna** (el §1.6 ya lo decía: «`quotes` NO lo filtra en su policy»; lo que
+> falta es que tampoco existe el campo). Lo mismo invalida el «con `deleted_at
+IS NULL`» que el §9.2 le pide a `search_quotes_basic`.
+
 Todos GIN `gin_trgm_ops` sobre `f_unaccent(lower(...))`, calcados de
 `idx_leads_name_trgm` / `idx_vehicles_search_trgm`:
 
@@ -814,6 +879,34 @@ Los de leads (`idx_leads_name_trgm`, `idx_leads_city_trgm`) **ya existen** y
 alcanzan.
 
 ### 9.2 RPC nuevos — todos `LANGUAGE sql STABLE`, sin `SECURITY DEFINER`
+
+> ⚠ **AL IMPLEMENTAR, dos cambios sobre lo que dice esta lista:**
+>
+> **1. El ámbito es `p_own_only boolean`, no `p_advisor_id uuid`.** El argumento
+> de abajo —«sólo puede restringir»— es correcto pero incompleto: restringir sí,
+> pero **un uuid ajeno convierte el RPC en una sonda**. `p_advisor_id = <otro
+asesor>`, AND-eado con la RLS del llamante, devuelve la **intersección**: «cuáles
+> de mis leads los tiene también B». Eso hoy no se puede averiguar — la policy
+> `"lead_advisors: leer"` sólo deja ver la fila propia salvo que uno sea dueño del
+> lead. Y el uuid nunca hace falta: `getLeadsListScope()` deriva
+> `advisorScopeId = isAdmin ? null : profile.id`, o sea **siempre el id del propio
+> llamante**. Un booleano dice exactamente eso y nada más, con `default true` para
+> que olvidarlo recorte de más y nunca de menos.
+>
+> **2. Ninguno devuelve `SETOF <vista>`: los cuatro tienen un `RETURNS TABLE` con
+> las columnas enumeradas.** `SETOF leads_safe` son 24 columnas, incluidas
+> `primary_phone` (que llama a `get_lead_phone()` por fila), `notes`, `address` y
+> `last_follow_up_summary` — todo lo que el §7.3 dice que no se muestra. Con
+> columnas enumeradas el gate queda **en la base**: PostgREST responde
+> `column pgrst_call.min_price_usd does not exist` a quien lo intente por
+> `?select=`, cosa que una lista de columnas en `queries/` no puede hacer. De paso
+> el plan baja de 5 subplanes a 1: se van los de `lead_favorites`,
+> `lead_strikethroughs` y las dos subconsultas a `follow_ups` (medido).
+>
+> **3. El escapado no se repite en los cinco: se factoriza** en
+> `search_pattern()`, que también pasan a usar `search_leads` y
+> `search_quote_vehicles`. Seis copias de la misma línea es la que se olvida de
+> actualizarse — y esa no falla ruidosamente, devuelve de más.
 
 - **`search_leads_scoped(p_q, p_advisor_id, p_limit)`** → `SETOF leads_safe`.
   Mismo `WHERE` que `search_leads` **más** el predicado de ámbito:
@@ -863,7 +956,10 @@ El disparador va en `topbar-app.tsx`, al lado de `ExchangeRateWidget`.
 2. **Cotizaciones en la v1.** `quotes` es `USING (true)`, así que el buscador
    de cotizaciones no filtra nada. Se puede argumentar que por eso no agrega
    riesgo (cierto) o que normaliza mostrar cotizaciones ajenas de un vistazo
-   (también cierto). Elegida: entra.
+   (también cierto). Elegida: entra. **⚠ REVERTIDA AL IMPLEMENTAR: no entra**
+   (§3.2). Lo que faltaba en la balanza: el buscador no puede heredar el recorte
+   de `/cotizaciones` porque ese recorte **no existe en la base**, sólo en la
+   consulta de esa pantalla.
 3. **VIN buscable.** Identifica un bien, no una persona, y ya se muestra. Pero
    es el dato que enlaza un auto con su titular. Elegida: buscable.
 4. **El límite auditado de §8.2.** Cuesta un valor nuevo en el enum
@@ -1060,6 +1156,13 @@ silenciosa y bloquea una parte del alcance de la v1 (seguimientos, y el uso de
    buscable.
 3. ~~Escapar comodines (**F5**)~~ ✅ 2026-08-28 — la misma línea en los dos
    RPC existentes; los cinco nuevos la heredan.
-4. Índices (§9.1) + RPC (§9.2), en una migración. ← **acá arranca el buscador**
-5. Feature `buscador` (§9.4).
+4. ~~Índices (§9.1) + RPC (§9.2), en una migración.~~ ✅ 2026-08-28 —
+   `20260828080000_search_global.sql`: un índice (no cinco, §9.1) y cuatro RPC
+   (no cinco, §3.2), más `search_pattern()`.
+5. ~~Feature `buscador` (§9.4)~~ — **capa de datos** ✅ 2026-08-28. **Falta la
+   UI**: overlay en `topbar-app.tsx`, secciones, la línea incondicional de
+   simulación (§5.4), debounce de 250 ms + descarte de respuestas viejas
+   (§8.4), y la promoción de identificador exacto (§6.3).
 6. Test de regresión para **F4**.
+7. Cotizaciones: primero llevar a la base el recorte que hoy vive en
+   `getQuotesList`, después incorporarlas al buscador (§3.2).
