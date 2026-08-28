@@ -200,6 +200,32 @@ export async function createLead(
 export async function updateLead(id: string, formData: FormData) {
   const supabase = await createClient()
 
+  const origin = s(formData.get('origin')) || null
+  if (origin) {
+    // Defensa en profundidad: la FK sola solo atraparía "no existe", no
+    // "existe pero está archivado" (un origen archivado sigue siendo una fila
+    // válida para la FK). Sin este chequeo, reasignar a mano un origen que se
+    // archivó mientras el formulario estaba abierto se colaría en silencio.
+    const { data: currentLead } = await supabase
+      .from('leads')
+      .select('origin')
+      .eq('id', id)
+      .maybeSingle()
+    if (currentLead?.origin !== origin) {
+      const { data: originRow } = await supabase
+        .from('lead_origins')
+        .select('is_active')
+        .eq('key', origin)
+        .maybeSingle()
+      if (originRow && !originRow.is_active) {
+        return {
+          error:
+            'Ese origen está archivado y no se puede asignar. Reactivalo o elegí otro.',
+        }
+      }
+    }
+  }
+
   // 1. Actualizar campos normales (sin primary_phone)
   const { error } = await supabase
     .from('leads')
@@ -212,7 +238,7 @@ export async function updateLead(id: string, formData: FormData) {
       city: s(formData.get('city')),
       country: s(formData.get('country')) ?? 'Bolivia',
       gender: (s(formData.get('gender')) || null) as never,
-      origin: (s(formData.get('origin')) || null) as never,
+      origin,
     })
     .eq('id', id)
 

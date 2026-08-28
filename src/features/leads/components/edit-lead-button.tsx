@@ -15,9 +15,11 @@ export function EditLeadButton({
   initialPhones,
   initialPrimaryPhone,
   isCreator,
+  canManageOrigins,
   className = 'btn btn-ghost',
 }: {
   leadId: string
+  canManageOrigins?: boolean
   initial: {
     full_name?: string
     primary_phone?: string | null
@@ -56,6 +58,7 @@ export function EditLeadButton({
           initialPhones={initialPhones}
           initialPrimaryPhone={initialPrimaryPhone}
           isCreator={isCreator}
+          canManageOrigins={canManageOrigins ?? false}
           mode="edit"
           onSuccess={() => {
             toast.success('Lead actualizado')

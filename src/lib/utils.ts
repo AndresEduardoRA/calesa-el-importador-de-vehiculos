@@ -133,15 +133,23 @@ export const notificationTypeLabel: Record<NotificationType, string> = {
   general: 'General',
 }
 
+/**
+ * Luma perceptual (ITU-R BT.601) de un hex de 6 dígitos, en [0,1]. Asume un
+ * input ya válido — el llamador filtra los hex cortos/malformados antes.
+ */
+export function luma(hex: string): number {
+  const h = hex.replace('#', '')
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255
+}
+
 /** Readable contrast color (black/white) for a hex background. */
 export function contrastText(hex: string): string {
   const h = hex.replace('#', '')
   if (h.length < 6) {
     return '#000'
   }
-  const r = parseInt(h.slice(0, 2), 16)
-  const g = parseInt(h.slice(2, 4), 16)
-  const b = parseInt(h.slice(4, 6), 16)
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  return luminance > 0.6 ? '#1a1a1a' : '#ffffff'
+  return luma(hex) > 0.6 ? '#1a1a1a' : '#ffffff'
 }

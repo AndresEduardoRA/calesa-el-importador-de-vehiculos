@@ -12,14 +12,16 @@
 -- `TRUNCATE ... public.vehicle_states, public.profiles ... CASCADE`, y TRUNCATE
 -- CASCADE arrastra a toda tabla que las referencie por FK sin mirar el
 -- ON DELETE — o sea, borra document_types, expense_categories,
--- vehicle_state_requirements, quote_depreciation_factors y los estados que las
--- migraciones sembraron. Este archivo los repone. En producción no corre ningún
--- seed: allá el trabajo lo hacen las migraciones y nada las trunca.
+-- vehicle_state_requirements, quote_depreciation_factors, lead_origins y los
+-- estados que las migraciones sembraron. Este archivo los repone. En
+-- producción no corre ningún seed: allá el trabajo lo hacen las migraciones y
+-- nada las trunca.
 --
 -- Los bloques 1-4 son espejo de las migraciones 20260731090007_logistics_seed,
 -- 20260731100001_logistics_reinstate_prep_state y
 -- 20260822130000_logistics_expected_requirements; el bloque 5 lo es de
--- 20260824040745_quote_depreciation_factors_seed. MANTENERLOS SINCRONIZADOS.
+-- 20260824040745_quote_depreciation_factors_seed; el bloque 6 lo es del seed
+-- de 20260828010000_lead_origins. MANTENERLOS SINCRONIZADOS.
 --
 -- Depende de: 01_base.sql (perfiles y el catálogo base de estados).
 -- =============================================================================
@@ -419,5 +421,24 @@ INSERT INTO public.help_link_hidden (link_id, user_id) VALUES
   ('a9000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004'),
   ('a9000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005');
 
+-- -----------------------------------------------------------------------------
+-- 6. lead_origins
+-- -----------------------------------------------------------------------------
+-- Espejo del seed de la migración 20260828010000_lead_origins.sql. Hace falta
+-- acá por lo mismo que quote_depreciation_factors: la tabla tiene created_by
+-- con FK a profiles, así que el TRUNCATE ... profiles CASCADE de 01_base.sql
+-- se lleva las 8 filas que la migración sembró antes de los seeds. Sin ellas
+-- 04_crm.sql no puede insertar ningún lead con origen (la FK leads_origin_fkey
+-- lo impide). MANTENER SINCRONIZADO con esa migración.
+-- -----------------------------------------------------------------------------
+INSERT INTO public.lead_origins (key, label, color, icon_name, sort_order) VALUES
+  ('facebook',     'Facebook',     '#1877f2', 'FaFacebook',      0),
+  ('instagram',    'Instagram',    '#e1306c', 'FaInstagram',     1),
+  ('tiktok',       'TikTok',       '#25F4EE', 'FaTiktok',        2),
+  ('x',            'X',            '#536471', 'FaXTwitter',      3),
+  ('whatsapp',     'WhatsApp',     '#25d366', 'FaWhatsapp',      4),
+  ('youtube',      'YouTube',      '#ff0000', 'FaYoutube',       5),
+  ('referido',     'Referido',     '#7c3aed', 'FaUserGroup',     6),
+  ('paracaidista', 'Paracaidista', '#0891b2', 'FaPersonFalling', 7);
 
 COMMIT;

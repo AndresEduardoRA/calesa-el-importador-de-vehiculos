@@ -31,6 +31,7 @@ export function LeadForm(props: LeadFormProps) {
           <PersonalFields form={form} />
           <ClassificationFields
             form={form}
+            canManageOrigins={props.canManageOrigins ?? false}
             {...(props.states ? { states: props.states } : {})}
           />
         </div>

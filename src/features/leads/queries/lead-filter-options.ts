@@ -2,7 +2,8 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { getMyLeadTags } from '@/features/leads/queries/lead-tags'
-import type { LeadTag } from '@/types/database'
+import { getActiveLeadOrigins } from '@/features/leads/queries/lead-origins'
+import type { LeadOriginRow, LeadTag } from '@/types/database'
 
 /**
  * Techo de filas leídas para deducir ciudades y países distintos. Se leen solo
@@ -15,18 +16,20 @@ export interface LeadFilterOptions {
   cities: string[]
   countries: string[]
   tags: LeadTag[]
+  origins: LeadOriginRow[]
 }
 
 export async function getLeadFilterOptions(): Promise<LeadFilterOptions> {
   const supabase = await createClient()
 
-  const [locationsRes, tags] = await Promise.all([
+  const [locationsRes, tags, origins] = await Promise.all([
     supabase
       .from('leads_safe')
       .select('city, country')
       .order('created_at', { ascending: false })
       .limit(DISTINCT_SCAN_LIMIT),
     getMyLeadTags(),
+    getActiveLeadOrigins(),
   ])
 
   const cities = new Set<string>()
@@ -40,6 +43,7 @@ export async function getLeadFilterOptions(): Promise<LeadFilterOptions> {
     cities: sorted(cities),
     countries: sorted(countries),
     tags,
+    origins,
   }
 }
 

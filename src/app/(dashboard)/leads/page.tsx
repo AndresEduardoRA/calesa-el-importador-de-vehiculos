@@ -59,6 +59,7 @@ export default async function LeadsPage({
         searchParams={sp}
         profileId={profileId}
         isAdmin={isAdmin}
+        canManageOrigins={isAdmin}
       />
     )
 
@@ -69,7 +70,7 @@ export default async function LeadsPage({
       <PageHeader
         title="Gestión de Leads"
         subtitle="Gestiona tus prospectos, clientes y oportunidades de venta."
-        action={<NewLeadButton />}
+        action={<NewLeadButton canManageOrigins={isAdmin} />}
       />
 
       {/*

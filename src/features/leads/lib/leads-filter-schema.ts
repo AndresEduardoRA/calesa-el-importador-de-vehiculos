@@ -9,7 +9,6 @@
  * `parseLeadFilters` y aplican las mismas reglas con `buildLeadPredicates`.
  */
 
-import { LEAD_ORIGIN_OPTIONS } from '@/features/leads/lib/lead-origin'
 import { GENDER_OPTIONS } from '@/features/leads/components/lead-form/types'
 import {
   parseDateFrom,
@@ -130,8 +129,8 @@ export function buildLeadFilterGroups(
         kind: 'multi',
         label: 'Origen',
         param: P.origin,
-        options: LEAD_ORIGIN_OPTIONS.map((o) => ({
-          value: o.value,
+        options: options.origins.map((o) => ({
+          value: o.key,
           label: o.label,
           color: o.color,
         })),
@@ -280,7 +279,11 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
     favoritesOnly: sp[P.favorite] === '1',
     hideStruck: sp[P.hideStruck] === '1',
     types: keep(parseList(sp[P.type]), Constants.public.Enums.lead_type),
-    origins: keep(parseList(sp[P.origin]), Constants.public.Enums.lead_origin),
+    // `lead_origin` ya no es un enum — el catálogo vive en `lead_origins`
+    // (tabla administrable) y se resuelve bajo RLS, así que no hay una lista
+    // cerrada en tiempo de compilación contra la cual validar acá. Mismo
+    // trato que `tags`/`cities` en este archivo: solo llega a un `.in()`.
+    origins: parseList(sp[P.origin]),
     tags: parseList(sp[P.tag]),
     cold: parseNumberParam(sp[P.cold]),
     cities: parseList(sp[P.city]),

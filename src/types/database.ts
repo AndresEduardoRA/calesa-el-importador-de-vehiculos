@@ -9,7 +9,13 @@ export type UserRole = Enums<'user_role'>
 export type EventVisibility = Enums<'event_visibility'>
 export type TransmissionType = Enums<'transmission_type'>
 export type LeadType = Enums<'lead_type'>
-export type LeadOrigin = Enums<'lead_origin'>
+/**
+ * `leads.origin` es `text` con FK a `lead_origins.key` (catálogo
+ * administrable, ver `LeadOriginRow`) — ya no es un enum de Postgres. Mismo
+ * criterio que `QuoteKind`/`ImportSource`: texto validado en la BD, no un
+ * enum, así que el tipo es la unión abierta `string`.
+ */
+export type LeadOrigin = string
 export type CatalogFuelType = Enums<'catalog_fuel_type'>
 export type FollowUpType = Enums<'follow_up_type'>
 export type FollowUpVisibility = Enums<'follow_up_visibility'>
@@ -62,6 +68,7 @@ export type VehicleState = Tables<'vehicle_states'>
 export type VehicleStateTransition = Tables<'vehicle_state_transitions'>
 export type VehicleStateHistory = Tables<'vehicle_state_history'>
 export type Lead = Tables<'leads'>
+export type LeadOriginRow = Tables<'lead_origins'>
 export type LeadFavorite = Tables<'lead_favorites'>
 export type LeadAdvisor = Tables<'lead_advisors'>
 export type LeadPhone = Tables<'lead_phones'>

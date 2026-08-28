@@ -10,8 +10,10 @@ import { LeadForm } from '@/features/leads/components/lead-form'
 
 export function NewLeadButton({
   className = 'btn btn-primary',
+  canManageOrigins,
 }: {
   className?: string
+  canManageOrigins?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -31,6 +33,7 @@ export function NewLeadButton({
         <LeadForm
           action={createLead}
           mode="create"
+          canManageOrigins={canManageOrigins ?? false}
           onSuccess={(id) => {
             toast.success('Lead creado')
             setOpen(false)

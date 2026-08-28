@@ -52,6 +52,7 @@ export function ResumenTab({
             initialPhones={phones?.aux ?? []}
             initialPrimaryPhone={phones?.primary ?? null}
             isCreator={lead.created_by === currentProfileId}
+            canManageOrigins={isAdmin}
             className="btn btn-ghost btn-sm gap-1.5"
           />
         )}
@@ -70,7 +71,12 @@ export function ResumenTab({
       {lead.origin && (
         <div className="flex items-center justify-between">
           <span className="text-(--color-ink-soft)">Origen</span>
-          <LeadOriginBadge origin={lead.origin} />
+          <LeadOriginBadge
+            origin={lead.origin}
+            label={lead.origin_label}
+            color={lead.origin_color}
+            iconName={lead.origin_icon_name}
+          />
         </div>
       )}
 

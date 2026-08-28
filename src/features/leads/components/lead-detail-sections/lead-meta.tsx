@@ -25,7 +25,12 @@ export function LeadMeta({
       {lead.origin && (
         <div className="flex items-center justify-between text-sm">
           <span className="text-(--color-ink-soft)">Origen</span>
-          <LeadOriginBadge origin={lead.origin} />
+          <LeadOriginBadge
+            origin={lead.origin}
+            label={lead.origin_label}
+            color={lead.origin_color}
+            iconName={lead.origin_icon_name}
+          />
         </div>
       )}
 

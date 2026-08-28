@@ -27,11 +27,13 @@ export async function LeadsListView({
   searchParams,
   profileId,
   isAdmin,
+  canManageOrigins = false,
 }: {
   dataPromise: Promise<LeadsListResult>
   searchParams: FilterSearchParams
   profileId: string
   isAdmin: boolean
+  canManageOrigins?: boolean
 }) {
   const { leads, total, hasMore, oppCountMap, creatorNames, tagsByLead } =
     await dataPromise
@@ -42,7 +44,12 @@ export async function LeadsListView({
         icon={<Users size={32} />}
         title="Sin leads"
         description="Registra tu primer prospecto o cliente para empezar a hacer seguimiento."
-        action={<NewLeadButton className="btn btn-copper btn-sm" />}
+        action={
+          <NewLeadButton
+            className="btn btn-copper btn-sm"
+            canManageOrigins={canManageOrigins}
+          />
+        }
       />
     )
   }

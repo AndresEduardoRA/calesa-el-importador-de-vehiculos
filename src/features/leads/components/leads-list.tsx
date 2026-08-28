@@ -320,7 +320,13 @@ export function LeadsListClient({
                       {lead.full_name}
                     </p>
                     <LeadTypeBadge type={lead.type} />
-                    <LeadOriginBadge origin={lead.origin} compact />
+                    <LeadOriginBadge
+                      origin={lead.origin}
+                      label={lead.origin_label}
+                      color={lead.origin_color}
+                      iconName={lead.origin_icon_name}
+                      compact
+                    />
                     {leadTags.map((tag) => (
                       <TagPill key={tag.id} tag={tag} className="px-2 py-0.5" />
                     ))}

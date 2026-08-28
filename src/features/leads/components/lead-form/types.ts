@@ -47,6 +47,8 @@ export interface LeadFormProps {
   isCreator?: boolean
   mode: 'create' | 'edit'
   onSuccess?: (id?: string) => void
+  /** Habilita "Gestionar orígenes" en el campo Origen. Solo admin/owner. */
+  canManageOrigins?: boolean
 }
 
 export const TYPE_OPTIONS: { value: LeadType; label: string }[] = [

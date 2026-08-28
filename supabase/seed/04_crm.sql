@@ -48,7 +48,7 @@ SELECT
          'Salvatierra','Ortiz','Chávez'])[1 + (i % 20)],
   '+591 7' || lpad((1000000 + i * 13577)::text, 7, '0'),
   (ARRAY['lead','lead','prospect','prospect','client'])[1 + (i % 5)]::public.lead_type,
-  (ARRAY['facebook','instagram','tiktok','x','whatsapp','youtube','referido','paracaidista'])[1 + (i % 8)]::public.lead_origin,
+  (ARRAY['facebook','instagram','tiktok','x','whatsapp','youtube','referido','paracaidista'])[1 + (i % 8)],
   (ARRAY['Av. Banzer km 6','Barrio Equipetrol, calle 5','Av. Alemana 3er anillo','Plan 3000, UV-120',
          'Zona Norte, calle Los Tajibos','Av. Cristo Redentor km 4'])[1 + (i % 6)],
   (ARRAY['Santa Cruz de la Sierra','Santa Cruz de la Sierra','Cochabamba','La Paz','Tarija','Sucre'])[1 + (i % 6)],

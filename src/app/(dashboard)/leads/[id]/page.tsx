@@ -269,7 +269,7 @@ export default async function LeadDetailPage({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <MarkVisited kind="lead" id={id} />
         <BackLink href="/leads" label="Leads" />
-        <NewLeadButton />
+        <NewLeadButton canManageOrigins={isAdmin} />
       </div>
 
       {/* Cabecera fija: identidad + acciones principales */}
@@ -281,7 +281,14 @@ export default async function LeadDetailPage({
               <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
                 #{lead.creator_seq}
               </span>
-              {lead.origin && <LeadOriginBadge origin={lead.origin} />}
+              {lead.origin && (
+                <LeadOriginBadge
+                  origin={lead.origin}
+                  label={lead.origin_label}
+                  color={lead.origin_color}
+                  iconName={lead.origin_icon_name}
+                />
+              )}
             </div>
             <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
               {lead.full_name}
@@ -313,6 +320,7 @@ export default async function LeadDetailPage({
               initialPhones={leadPhones?.aux ?? []}
               initialPrimaryPhone={leadPhones?.primary ?? null}
               isCreator={profile.id === lead.created_by}
+              canManageOrigins={isAdmin}
             />
           </div>
         </div>
