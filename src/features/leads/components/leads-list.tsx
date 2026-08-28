@@ -1,29 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, Phone, PhoneOff } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useUrlState } from '@/hooks/use-url-state'
-import { LeadOriginBadge } from '@/features/leads/components/lead-origin-badge'
-import { Card, LeadTypeBadge } from '@/components/ui/ui'
-import { TagPill } from '@/components/ui/tag-pill'
-import {
-  VisitedBadgeSlot,
-  VisitedDot,
-  visitedCardClass,
-  visitedTitleClass,
-} from '@/components/ui/visited'
-import {
-  struckCardClass,
-  struckTitleClass,
-} from '@/components/ui/strikethrough'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
-import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
-import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
-import { LeadCardFollowUpPreview } from '@/features/leads/components/lead-card-follow-up-preview'
-import { AddFollowUp } from '@/features/leads/components/lead-detail'
-import { addFollowUp, loadMoreLeads } from '@/features/leads/actions'
+import { LeadListCard } from '@/features/leads/components/lead-list-card'
+import { loadMoreLeads } from '@/features/leads/actions'
 import { LEAD_FILTER_PARAMS } from '@/features/leads/lib/leads-filter-schema'
+import { toLeadCardVM } from '@/features/leads/lib/lead-card-vm'
 import {
   saveListPosition,
   takeListPosition,
@@ -281,139 +266,28 @@ export function LeadsListClient({
     <>
       <div className="grid gap-3">
         {acc.leads.map((lead) => {
-          const openOpps = acc.oppCounts.get(lead.id) ?? 0
-          const leadTags = acc.tagsByLead.get(lead.id) ?? []
           const visitedAt = visited.at('lead', lead.id)
-          const isVisited = visitedAt != null
+          const vm = toLeadCardVM(lead, {
+            openOpportunities: acc.oppCounts.get(lead.id) ?? 0,
+            creatorName: acc.creatorNames.get(lead.created_by) ?? null,
+            tags: acc.tagsByLead.get(lead.id) ?? [],
+            isVisited: visitedAt != null,
+            visitedAt,
+            isLastVisited: visitedAt != null && visitedAt === lastVisitedAt,
+            isAdmin,
+            currentProfileId,
+          })
           return (
-            <div
+            <LeadListCard
               key={lead.id}
-              role="button"
-              tabIndex={0}
-              data-lead-id={lead.id}
-              onClick={() => {
+              vm={vm}
+              onOpen={() => {
                 markVisited('lead', lead.id)
                 setSelectedId(lead.id)
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  markVisited('lead', lead.id)
-                  setSelectedId(lead.id)
-                }
-              }}
-              className="w-full cursor-pointer text-left"
-            >
-              <Card
-                className={`flex flex-col gap-3 p-4 transition-colors hover:border-(--color-copper) sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 ${struckCardClass(lead.is_struck_by_me, isVisited) || visitedCardClass(isVisited)}`}
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={visitedAt == null ? 'invisible' : undefined}
-                    >
-                      <VisitedDot />
-                    </span>
-                    <p
-                      className={`truncate font-semibold ${struckTitleClass(lead.is_struck_by_me, isVisited) || visitedTitleClass(isVisited)}`}
-                    >
-                      {lead.full_name}
-                    </p>
-                    <LeadTypeBadge type={lead.type} />
-                    <LeadOriginBadge
-                      origin={lead.origin}
-                      label={lead.origin_label}
-                      color={lead.origin_color}
-                      iconName={lead.origin_icon_name}
-                      compact
-                    />
-                    {leadTags.map((tag) => (
-                      <TagPill key={tag.id} tag={tag} className="px-2 py-0.5" />
-                    ))}
-                    {/* Neutro: es un contador, no un estado. El azul de marca
-                        es el acento más pesado del tema y esta fila ya lleva
-                        tipo, origen y etiquetas de color libre. */}
-                    {openOpps > 0 && (
-                      <span className="badge shrink-0">{openOpps} oport.</span>
-                    )}
-                    {lead.creator_seq != null && (
-                      <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
-                        {isAdmin && lead.created_by !== currentProfileId
-                          ? `${acc.creatorNames.get(lead.created_by) ?? '?'} #${lead.creator_seq}`
-                          : `#${lead.creator_seq}`}
-                      </span>
-                    )}
-                    <span className="shrink-0 font-mono text-xs text-(--color-ink-faint)">
-                      {lead.id.slice(0, 8)}
-                    </span>
-                    <VisitedBadgeSlot
-                      at={visitedAt}
-                      last={visitedAt != null && visitedAt === lastVisitedAt}
-                    />
-                  </div>
-                  <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-(--color-ink-soft)">
-                    {lead.phone_visible ? (
-                      <>
-                        <Phone size={13} className="shrink-0" />{' '}
-                        {lead.primary_phone}
-                      </>
-                    ) : (
-                      <>
-                        <PhoneOff size={13} className="shrink-0" />{' '}
-                        {lead.primary_phone ?? 'Oculto'}
-                      </>
-                    )}
-                    {(lead.city || lead.country) && (
-                      <span className="truncate text-(--color-ink-faint)">
-                        · {[lead.city, lead.country].filter(Boolean).join(', ')}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                  <div className="min-w-0 text-right">
-                    <p className="text-xs text-(--color-ink-faint)">
-                      Último seguimiento
-                    </p>
-                    <LeadCardFollowUpPreview
-                      at={lead.last_follow_up_at}
-                      summary={lead.last_follow_up_summary}
-                      type={lead.last_follow_up_type}
-                      className="justify-end text-sm"
-                    />
-                  </div>
-                  <div
-                    className="flex items-center gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <LeadFavoriteButton
-                      leadId={lead.id}
-                      initialFavorite={lead.is_favorite_by_me}
-                    />
-                    <LeadStrikethroughButton
-                      leadId={lead.id}
-                      initialStruck={lead.is_struck_by_me}
-                      onToggled={(struck) => onStrikeToggled(lead.id, struck)}
-                    />
-                    <AddFollowUp
-                      compact
-                      refresh={false}
-                      action={async (fd) => {
-                        const res = await addFollowUp(lead.id, fd)
-                        if (!res.error && res.followUp) {
-                          patchLead(lead.id, {
-                            last_follow_up_at: res.followUp.happened_at,
-                            last_follow_up_summary: res.followUp.summary,
-                            last_follow_up_type: res.followUp.type,
-                          })
-                        }
-                        return res
-                      }}
-                    />
-                  </div>
-                </div>
-              </Card>
-            </div>
+              onStrikeToggled={(struck) => onStrikeToggled(lead.id, struck)}
+              onFollowUpAdded={(patch) => patchLead(lead.id, patch)}
+            />
           )
         })}
       </div>

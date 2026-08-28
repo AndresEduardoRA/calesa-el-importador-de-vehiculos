@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "preinstall": "only-allow pnpm",
     "gen:types": "supabase gen types typescript --db-url \"postgresql://postgres:postgres@127.0.0.1:54342/postgres\" --schema public > src/types/database.generated.ts.tmp && (echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.'; cat src/types/database.generated.ts.tmp) > src/types/database.generated.ts && rm -f src/types/database.generated.ts.tmp && prettier --write src/types/database.generated.ts",
     "verify:formulas": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-formula-parity.ts",
@@ -77,6 +78,7 @@
     "postcss": "^8.5.15",
     "prettier": "^3.9.5",
     "tailwindcss": "^4.3.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.11"
   }
 }
