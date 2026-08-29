@@ -229,13 +229,18 @@ es excluyente con favorito, no hay regla entre los dos.
   correcta a través de las páginas de `.range()` del listado, algo que el
   patrón id-list + centinela de favoritos no puede dar sin traer todos los ids
   primero: como columna de la vista, es una clave más del `ORDER BY` del
-  propio `SELECT`. Por el mismo motivo, el filtro **«Ocultar tachados»**
-  (`?ocultar_tachados=1`) SÍ es un predicado real de `buildLeadPredicates` (a
-  diferencia de `favoritesOnly`) y por eso no necesita un gate como
-  `includeFavorites` — se aplica igual en el listado y en el tablero.
-  Deliberadamente el tablero de oportunidades NO reordena sus columnas por
-  tachado (el orden ahí es `last_activity_at`, relevante para el drag-and-drop
-  entre etapas); solo aplica la marca visual.
+  propio `SELECT`. Por el mismo motivo, el filtro **«Tachados»**
+  (`?ocultar_tachados=`, mismo param de siempre) SÍ es un predicado real de
+  `buildLeadPredicates` (a diferencia de `favoritesOnly`) y por eso no
+  necesita un gate como `includeFavorites` — se aplica igual en el listado y
+  en el tablero. Es un `single` de **tres estados mutuamente excluyentes** en
+  un mismo control («Vista» del panel): sin param = todos, `=1` = ocultar
+  tachados, `=solo` = solo tachados (`LeadFilters.struck: 'hide' | 'only' |
+null`, `LEAD_STRUCK_FILTER_VALUES` en `leads-filter-schema.ts`); cualquier
+  otro valor cae a "todos". Deliberadamente el tablero de oportunidades NO
+  reordena sus columnas por tachado (el orden ahí es `last_activity_at`,
+  relevante para el drag-and-drop entre etapas); solo aplica la marca visual
+  y respeta el filtro si el usuario lo activó desde `/leads`.
 - **Último seguimiento sin N+1, y por lector**: `leads_safe`
   expone `last_follow_up_summary` / `last_follow_up_type` como **subconsulta
   correlacionada** al seguimiento vigente más reciente. La card lo pinta con
@@ -277,6 +282,9 @@ es excluyente con favorito, no hay regla entre los dos.
   `opportunities-board.tsx`; el estado de tachado/seguimiento se parchea
   localmente (`patchLead`/`onStrikeToggled` en el listado,
   `patchOppStruck` en el tablero) para no depender de `router.refresh()`.
+  `onStrikeToggled` también saca la fila de la vista —simétrico en los dos
+  sentidos— cuando el cambio contradice el filtro «Tachados» activo: tachar
+  con "ocultar tachados" activo, o destachar con "solo tachados" activo.
 
 ### Vista rápida en el listado (Drawer)
 

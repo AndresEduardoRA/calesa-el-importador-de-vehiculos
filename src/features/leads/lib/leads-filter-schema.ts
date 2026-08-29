@@ -27,7 +27,7 @@ import type { LeadFilterOptions } from '@/features/leads/queries/lead-filter-opt
 export const LEAD_FILTER_PARAMS = {
   search: 'q',
   favorite: 'favoritos',
-  hideStruck: 'ocultar_tachados',
+  struck: 'ocultar_tachados',
   type: 'tipo',
   origin: 'origen',
   tag: 'etiqueta',
@@ -68,6 +68,16 @@ const toOptions = (values: string[]) =>
   values.map((v) => ({ value: v, label: v }))
 
 /**
+ * Valores reconocidos del param «Tachados» — compartidos con
+ * `leads-list.tsx` (que lee el param crudo para el ajuste local del
+ * acumulador) para no duplicar los literales.
+ */
+export const LEAD_STRUCK_FILTER_VALUES = {
+  hide: '1',
+  only: 'solo',
+} as const
+
+/**
  * Construye el panel de filtros de `/leads`.
  *
  * `includeFavorites` existe porque este esquema lo comparten las dos vistas de
@@ -75,7 +85,7 @@ const toOptions = (values: string[]) =>
  * tablero de oportunidades sería un control que no hace nada. Mismo criterio
  * con el que `page.tsx` ya condiciona `LEAD_SORT`.
  *
- * "Ocultar tachados" no tiene un gate equivalente: a diferencia de favoritos,
+ * "Tachados" no tiene un gate equivalente: a diferencia de favoritos,
  * `is_struck_by_me` es una columna real de `leads_safe` y ya entra en
  * `buildLeadPredicates`, que las dos vistas aplican por igual — mostrar el
  * control en el tablero no es un no-op ahí.
@@ -109,8 +119,11 @@ export function buildLeadFilterGroups(
       {
         kind: 'single',
         label: 'Tachados',
-        param: P.hideStruck,
-        options: [{ value: '1', label: 'Ocultar tachados' }],
+        param: P.struck,
+        options: [
+          { value: LEAD_STRUCK_FILTER_VALUES.hide, label: 'Ocultar tachados' },
+          { value: LEAD_STRUCK_FILTER_VALUES.only, label: 'Solo tachados' },
+        ],
       },
     ],
   })
@@ -254,8 +267,11 @@ export function buildLeadFilterGroups(
 export interface LeadFilters {
   /** «Solo mis favoritos». Se resuelve a lista de ids, no a un predicado. */
   favoritesOnly: boolean
-  /** «Ocultar tachados». A diferencia de favoritos, sí es un predicado real. */
-  hideStruck: boolean
+  /**
+   * «Tachados»: `null` = todos, `'hide'` = ocultar tachados, `'only'` = solo
+   * tachados. A diferencia de favoritos, sí es un predicado real.
+   */
+  struck: 'hide' | 'only' | null
   types: LeadType[]
   origins: LeadOrigin[]
   tags: string[]
@@ -278,7 +294,7 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
 
   return {
     favoritesOnly: sp[P.favorite] === '1',
-    hideStruck: sp[P.hideStruck] === '1',
+    struck: parseStruckFilter(sp[P.struck]),
     types: keep(parseList(sp[P.type]), Constants.public.Enums.lead_type),
     // `lead_origin` ya no es un enum — el catálogo vive en `lead_origins`
     // (tabla administrable) y se resuelve bajo RLS, así que no hay una lista
@@ -297,6 +313,21 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
     createdFrom: parseDateFrom(sp[P.createdFrom]),
     createdTo: parseDateTo(sp[P.createdTo]),
   }
+}
+
+/**
+ * Traduce el valor crudo del param «Tachados» a `'hide' | 'only' | null`. Un
+ * valor viejo o inválido (booleano `true`/`false`, basura, lo que sea) cae a
+ * `null` — "todos" — en vez de romper.
+ */
+function parseStruckFilter(value: string | undefined): 'hide' | 'only' | null {
+  if (value === LEAD_STRUCK_FILTER_VALUES.hide) {
+    return 'hide'
+  }
+  if (value === LEAD_STRUCK_FILTER_VALUES.only) {
+    return 'only'
+  }
+  return null
 }
 
 /** Fecha de corte de "sin seguimiento en N días" (ISO), o `null` si no aplica. */
@@ -337,15 +368,17 @@ export type LeadPredicate =
  * No cubre `tags` —vive en `lead_tag_assignments` y necesita I/O, ver
  * `getLeadIdsByTags`—, ni `favoritesOnly` —ídem, en `lead_favorites`, ver
  * `getMyFavoriteLeadIds`—, ni la búsqueda libre `q`, que tiene semántica
- * distinta en cada vista. `hideStruck` SÍ entra acá: `is_struck_by_me` es una
+ * distinta en cada vista. `struck` SÍ entra acá: `is_struck_by_me` es una
  * columna real de `leads_safe` (a diferencia de favoritos, que vive en otra
  * tabla), así que no necesita resolverse a ids primero.
  */
 export function buildLeadPredicates(f: LeadFilters): LeadPredicate[] {
   const out: LeadPredicate[] = []
 
-  if (f.hideStruck) {
+  if (f.struck === 'hide') {
     out.push({ kind: 'eq', column: 'is_struck_by_me', value: false })
+  } else if (f.struck === 'only') {
+    out.push({ kind: 'eq', column: 'is_struck_by_me', value: true })
   }
   if (f.types.length > 0) {
     out.push({ kind: 'in', column: 'type', values: f.types })
@@ -420,7 +453,10 @@ export function matchesLeadFilters(
   f: LeadFilters,
   tagIds: string[],
 ): boolean {
-  if (f.hideStruck && lead.is_struck_by_me) {
+  if (f.struck === 'hide' && lead.is_struck_by_me) {
+    return false
+  }
+  if (f.struck === 'only' && !lead.is_struck_by_me) {
     return false
   }
   if (f.types.length > 0 && (!lead.type || !f.types.includes(lead.type))) {
@@ -496,7 +532,7 @@ function withinRange(
 export function hasActiveLeadFilters(f: LeadFilters): boolean {
   return (
     f.favoritesOnly ||
-    f.hideStruck ||
+    f.struck != null ||
     f.types.length > 0 ||
     f.origins.length > 0 ||
     f.tags.length > 0 ||

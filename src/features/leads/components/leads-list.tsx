@@ -7,7 +7,10 @@ import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import { LeadListCard } from '@/features/leads/components/lead-list-card'
 import { loadMoreLeads } from '@/features/leads/actions'
-import { LEAD_FILTER_PARAMS } from '@/features/leads/lib/leads-filter-schema'
+import {
+  LEAD_FILTER_PARAMS,
+  LEAD_STRUCK_FILTER_VALUES,
+} from '@/features/leads/lib/leads-filter-schema'
 import { toLeadCardVM } from '@/features/leads/lib/lead-card-vm'
 import {
   saveListPosition,
@@ -205,16 +208,21 @@ export function LeadsListClient({
     }))
   }, [])
 
-  const hideStruckActive = searchParams[LEAD_FILTER_PARAMS.hideStruck] === '1'
+  const struckParam = searchParams[LEAD_FILTER_PARAMS.struck]
+  const hideStruckActive = struckParam === LEAD_STRUCK_FILTER_VALUES.hide
+  const onlyStruckActive = struckParam === LEAD_STRUCK_FILTER_VALUES.only
 
   // Refleja "tachados al final" localmente, sin esperar un reload: mismo
-  // orden que aplica `getLeadsList` en el servidor. Si el filtro "ocultar
-  // tachados" está activo, la fila se saca de la vista en vez de quedar
-  // visible contradiciendo el filtro hasta el próximo reload.
+  // orden que aplica `getLeadsList` en el servidor. Con "ocultar tachados"
+  // activo, tachar saca la fila de la vista; con "solo tachados" activo,
+  // destachar la saca — en vez de quedar visible contradiciendo el filtro
+  // hasta el próximo reload.
   const onStrikeToggled = useCallback(
     (leadId: string, struck: boolean) => {
       setAcc((prev) => {
-        if (struck && hideStruckActive) {
+        const dropsFromView =
+          (struck && hideStruckActive) || (!struck && onlyStruckActive)
+        if (dropsFromView) {
           return {
             ...prev,
             leads: prev.leads.filter((l) => l.id !== leadId),
@@ -230,7 +238,7 @@ export function LeadsListClient({
         return { ...prev, leads: sorted }
       })
     },
-    [hideStruckActive],
+    [hideStruckActive, onlyStruckActive],
   )
 
   // Al volver de "Ver página completa" (ver `lead-quick-drawer`), restaura el
