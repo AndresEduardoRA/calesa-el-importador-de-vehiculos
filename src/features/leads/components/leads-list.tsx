@@ -8,6 +8,7 @@ import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import { LeadListCard } from '@/features/leads/components/lead-list-card'
 import { loadLeadsUpToPage, loadMoreLeads } from '@/features/leads/actions'
 import {
+  buildLeadsFilterKey,
   LEAD_FILTER_PARAMS,
   LEAD_STRUCK_FILTER_VALUES,
 } from '@/features/leads/lib/leads-filter-schema'
@@ -101,12 +102,21 @@ export function LeadsListClient({
     setFailed(false)
   }
 
-  // Contador de generación: descarta la respuesta de un lote que salió antes
-  // de un reset y volvió después. Mismo recurso que `SearchCombobox`.
-  const genRef = useRef(0)
+  // Generación de la lista en vuelo: descarta la respuesta de un lote que
+  // salió antes de un reset y volvió después. La generación **es la identidad
+  // de `initialLeads`** —lo mismo que dispara el reset— y no un contador que
+  // se incrementa al montar: un `useEffect(…, [prevInitial])` también corre en
+  // el montaje, y con la doble invocación de StrictMode movía el contador
+  // entre el momento en que el salto de restore capturaba su generación y el
+  // momento en que respondía. El salto se descartaba a sí mismo y, como el
+  // `setLoading(false)` del `.finally()` está guardado por la misma
+  // comparación, `loading` quedaba pegado en `true`, `armed` en `false` y el
+  // scroll infinito, muerto. Comparando identidades eso no puede pasar: el
+  // montaje (una o dos veces) siempre observa el mismo objeto.
+  const genRef = useRef(initialLeads)
   useEffect(() => {
-    genRef.current++
-  }, [prevInitial])
+    genRef.current = initialLeads
+  }, [initialLeads])
 
   const nextPage = acc.page + 1
   const loadMore = useCallback(() => {
@@ -196,7 +206,10 @@ export function LeadsListClient({
 
   // Identifica la vista (filtros/orden/búsqueda) para no restaurar una
   // posición guardada bajo otra combinación de filtros.
-  const filterKey = useMemo(() => JSON.stringify(searchParams), [searchParams])
+  const filterKey = useMemo(
+    () => buildLeadsFilterKey(searchParams),
+    [searchParams],
+  )
 
   // Parchea una fila acumulada in-place, sin `router.refresh()`: mismo
   // criterio que el favorito, para no tirar el acumulador de scroll infinito
@@ -254,13 +267,24 @@ export function LeadsListClient({
   }
   useEffect(() => {
     const restoreTarget = restoreTargetRef.current
-    if (!restoreTarget || restoreTarget.page <= 1) {
-      restoreTargetRef.current = null
+    restoreTargetRef.current = null
+    if (!restoreTarget) {
       return
     }
-    // Se consume acá, antes del `await`: un solo intento, nunca un loop ni un
-    // reintento automático si algo sale mal.
-    restoreTargetRef.current = null
+    // Cerrar el drawer es lo PRIMERO, y pasa aunque no haya salto que hacer o
+    // aunque el salto falle. Se llega acá volviendo de la página completa de
+    // ese mismo lead: el drawer se reabre solo porque `?lead=` sigue en la URL
+    // (`useUrlState` lo escribe con `shallow: true`, así que la navegación de
+    // vuelta lo trae intacto), muestra por segunda vez lo que el usuario
+    // acaba de cerrar y —lo que de verdad rompe— `Drawer` bloquea el scroll
+    // del body: sin esto la ventana no scrollea, el centinela nunca entra en
+    // viewport y el listado se queda sin cargar un lote más.
+    setSelectedId(null)
+    if (restoreTarget.page <= 1) {
+      return
+    }
+    // El objetivo ya se consumió arriba, antes del `await`: un solo intento,
+    // nunca un loop ni un reintento automático si algo sale mal.
     const gen = genRef.current
     setFailed(false)
     setLoading(true)

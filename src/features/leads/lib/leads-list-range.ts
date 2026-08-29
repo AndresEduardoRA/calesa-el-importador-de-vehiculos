@@ -5,15 +5,17 @@
  */
 
 /** Tamaño de lote de la carga progresiva del listado. */
-export const LEADS_LIST_PAGE_SIZE = 20
+export const LEADS_LIST_PAGE_SIZE = 50
 
 /**
  * Techo del salto de una sola consulta (restaurar posición al volver de "Ver
  * página completa", ver `loadLeadsUpToPage` en `actions.ts`): evita traer un
  * rango arbitrariamente grande si el usuario scrolleó muchísimo antes de
- * abrir el detalle.
+ * abrir el detalle. Se cuenta en páginas, así que va atado a
+ * `LEADS_LIST_PAGE_SIZE`: con lotes de 50, 20 páginas son 1000 filas en una
+ * sola consulta — el techo real que se quiso poner.
  */
-export const LEADS_LIST_MAX_JUMP_PAGES = 50
+export const LEADS_LIST_MAX_JUMP_PAGES = 20
 
 /**
  * Rango `[from, to]` (inclusive, base 0) para pedir de una sola vez desde

@@ -548,3 +548,23 @@ export function hasActiveLeadFilters(f: LeadFilters): boolean {
     f.createdTo != null
   )
 }
+
+/**
+ * Clave que identifica la vista del listado (filtros + búsqueda + orden +
+ * `?vista=`), para no restaurar una posición guardada bajo otra combinación.
+ *
+ * **Sólo mira los params de filtro, y en orden alfabético fijo.** Serializar
+ * los `searchParams` crudos no sirve para esto por dos motivos: (1) arrastra
+ * params de UI como `?lead=` y `?ltab=`, que nuqs escribe con `shallow: true`
+ * y por lo tanto NO están en el `searchParams` que ve el servidor al guardar,
+ * pero SÍ al volver — la clave nunca coincidía; (2) dependería del orden de
+ * las claves en la URL, así que los mismos filtros escritos en distinto orden
+ * darían claves distintas.
+ *
+ * Un param ausente y uno vacío (`?ciudad=`) dan la misma clave: son la misma
+ * vista.
+ */
+export function buildLeadsFilterKey(sp: FilterSearchParams): string {
+  const keys = [...Object.values(LEAD_FILTER_PARAMS), 'vista'].sort()
+  return keys.map((key) => `${key}=${sp[key] ?? ''}`).join('&')
+}

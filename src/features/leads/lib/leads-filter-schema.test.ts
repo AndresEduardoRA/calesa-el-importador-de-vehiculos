@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildLeadPredicates,
+  buildLeadsFilterKey,
   hasActiveLeadFilters,
   matchesLeadFilters,
   parseLeadFilters,
@@ -124,5 +125,44 @@ describe('hasActiveLeadFilters — struck', () => {
 
   it('null, sin otros filtros, no cuenta como activo', () => {
     expect(hasActiveLeadFilters(baseFilters({ struck: null }))).toBe(false)
+  })
+})
+
+describe('buildLeadsFilterKey', () => {
+  it('no depende del orden de las claves en la URL', () => {
+    expect(buildLeadsFilterKey({ tipo: 'client', ciudad: 'Santa Cruz' })).toBe(
+      buildLeadsFilterKey({ ciudad: 'Santa Cruz', tipo: 'client' }),
+    )
+  })
+
+  it('ignora los params de UI (`lead`, `ltab`), que es lo que rompía el restore', () => {
+    // Al guardar la posición, el `searchParams` del servidor NO tiene `lead`
+    // (nuqs lo escribe con `shallow: true`); al volver de la página completa,
+    // la URL sí lo trae. Si entrara en la clave, nunca coincidirían.
+    expect(buildLeadsFilterKey({ tipo: 'client' })).toBe(
+      buildLeadsFilterKey({
+        tipo: 'client',
+        lead: 'abc',
+        ltab: 'seguimientos',
+      }),
+    )
+  })
+
+  it('un param ausente y uno vacío son la misma vista', () => {
+    expect(buildLeadsFilterKey({})).toBe(buildLeadsFilterKey({ ciudad: '' }))
+  })
+
+  it('distingue filtros, búsqueda, orden y vista', () => {
+    const base = buildLeadsFilterKey({})
+    expect(buildLeadsFilterKey({ tipo: 'client' })).not.toBe(base)
+    expect(buildLeadsFilterKey({ q: 'juan' })).not.toBe(base)
+    expect(buildLeadsFilterKey({ orden: 'antiguo' })).not.toBe(base)
+    expect(buildLeadsFilterKey({ vista: 'oportunidades' })).not.toBe(base)
+  })
+
+  it('distingue dos valores distintos del mismo filtro', () => {
+    expect(buildLeadsFilterKey({ ciudad: 'La Paz' })).not.toBe(
+      buildLeadsFilterKey({ ciudad: 'Tarija' }),
+    )
   })
 })

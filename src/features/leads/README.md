@@ -13,9 +13,9 @@ transferir su propiedad. Es el CRM central; se conecta con `vehiculos`,
 ```
 leads/
 ├── types.ts                         # LeadsView, ActionResult, OppWithPipelineStage, PipelineOption
-├── actions.ts                       # todas las mutaciones ('use server'): createLead, updateLead, addFollowUp, createOpportunity, changeOpportunityState, tags, share/transfer + dos lecturas (searchLeads, loadMoreLeads)
+├── actions.ts                       # todas las mutaciones ('use server'): createLead, updateLead, addFollowUp, createOpportunity, changeOpportunityState, tags, share/transfer + tres lecturas (searchLeads, loadMoreLeads, loadLeadsUpToPage)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
-│   ├── leads-list.ts                #   getLeadsList (un lote de 20 + filtros) — lo llaman la página (lote 1) y loadMoreLeads (resto)
+│   ├── leads-list.ts                #   getLeadsList (un lote de 50 + filtros; con `toPage`, el rango 1..N de un tirón) — la página (lote 1), loadMoreLeads (resto) y loadLeadsUpToPage (salto de restore)
 │   ├── lead-detail.ts               #   getLeadDetail (lead + opps + interests + tags + leadPhones…; YA NO incluye follow-ups ni cotizaciones) → tipo LeadDetail
 │   ├── lead-follow-ups.ts           #   getLeadFollowUps (paginado + búsqueda, server) — tab "Actividad" del detalle
 │   ├── lead-follow-ups.client.ts    #   fetchLeadFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer del listado
@@ -27,7 +27,7 @@ leads/
 │   ├── lead-favorites.ts            #   getMyFavoriteLeadIds (filtro del listado), isLeadFavorite (detalle)
 │   ├── lead-favorites.client.ts     #   fetchLeadFavoriteStatus (la estrella del drawer se autoabastece)
 │   └── lead-scope.ts                #   getOwnedLeadIds: leads propios del asesor (RLS "leads: leer" SIN el bypass admin/owner)
-├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado), lead-draft.ts, gender-label.ts (puros)
+├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado + buildLeadsFilterKey), leads-list-range.ts (rango de paginación/salto), list-scroll-restore.ts (posición guardada en sessionStorage), lead-draft.ts, gender-label.ts (puros)
 ├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
@@ -72,7 +72,7 @@ delegan en `queries/`. Alta y edición no son rutas propias: son modales
   acotados al lote. El botón "Nuevo lead" abre `new-lead-button.tsx`.
 
   **Carga progresiva (esta vista ya no tiene `?page=`).** La página sirve solo
-  el primer lote de 20; `LeadsListClient` es el dueño del acumulado y pide los
+  el primer lote de 50 (`LEADS_LIST_PAGE_SIZE`); `LeadsListClient` es el dueño del acumulado y pide los
   siguientes con la server action `loadMoreLeads(searchParams, page)`,
   disparada por un `IntersectionObserver` sobre un centinela con 600 px de
   margen (más un botón "Cargar más" de respaldo, para teclado y para cuando la
@@ -87,11 +87,48 @@ delegan en `queries/`. Alta y edición no son rutas propias: son modales
     entre lotes. El cliente además deduplica por id al concatenar.
   - **Reset**: un `initialLeads` nuevo (cambio de filtro/orden/búsqueda, o el
     `router.refresh()` de una mutación) descarta el acumulado durante el
-    render. Un contador de generación descarta el lote en vuelo que llegue
-    después de ese reset (mismo recurso que `SearchCombobox`).
+    render. El lote en vuelo que llegue después de ese reset se descarta
+    comparando **la identidad de `initialLeads`** con la que tenía al salir
+    (mismo propósito que el contador de generación de `SearchCombobox`, pero
+    sin contador: un contador incrementado en un efecto también se mueve en el
+    montaje, y con la doble invocación de StrictMode invalidaba el salto de
+    restore contra sí mismo — dejando `loading` pegado en `true` y el scroll
+    infinito muerto).
   - **Con `?q=`**: `search_leads` no acepta offset y recorta `p_limit` a 100,
     así que se pide ese techo de una vez y los lotes se cortan en memoria.
-    Pasar de 100 coincidencias exige tocar el RPC en una migración.
+    Pasar de 100 coincidencias exige tocar el RPC en una migración. Con lotes
+    de 50 eso son **dos** lotes de búsqueda como máximo: es el límite de
+    siempre, sólo que ahora se llega antes.
+
+  **Volver de "Ver página completa" (restaurar posición).** El drawer anota
+  `{leadId, page, filterKey}` en `sessionStorage` (`lib/list-scroll-restore.ts`)
+  antes de navegar al detalle. Al volver, `LeadsListClient` lo consume una sola
+  vez y hace **una sola** consulta con `loadLeadsUpToPage(searchParams, page)`,
+  que pasa `toPage` a `getLeadsList` y trae el rango `1..page` completo y
+  fresco de la BD — en vez de N llamadas secuenciales de `loadMoreLeads`. Lo
+  que hay que saber:
+
+  - **El salto está capado** a `LEADS_LIST_MAX_JUMP_PAGES` (20 páginas = 1000
+    filas). `getLeadsList` devuelve en `page` la última página **realmente**
+    cubierta, y el listado sigue desde ahí con la paginación incremental
+    normal.
+  - **El ámbito tampoco viaja del cliente**: `loadLeadsUpToPage` lo deriva con
+    `getLeadsListScope()`, igual que `loadMoreLeads`.
+  - **`filterKey` se deriva sólo de los params de filtro**
+    (`buildLeadsFilterKey`), en orden alfabético fijo. Serializar los
+    `searchParams` crudos no funciona: arrastra `?lead=`/`?ltab=`, que nuqs
+    escribe con `shallow: true` y por eso **no** están en el `searchParams` del
+    servidor al guardar pero **sí** al volver — la clave nunca coincidía y el
+    salto no corría nunca. Además dependería del orden de la URL.
+  - **Al restaurar se cierra el drawer** (`setSelectedId(null)`), antes de
+    disparar el salto y aunque éste falle. Se vuelve de la página completa de
+    ese mismo lead con `?lead=` todavía en la URL, así que el drawer se reabre
+    solo: además de mostrar dos veces lo mismo, `Drawer` bloquea el scroll del
+    body y el centinela del scroll infinito no volvía a entrar en viewport.
+  - **Casos no felices**: si el lead ya no está en el rango traído (se borró, o
+    cambió el orden), no hay scroll al lead y listo — sin reintentos. Si falla
+    la red, cae en el mismo estado `failed` del scroll infinito ("Reintentar")
+    y lo ya renderizado por el SSR sigue en pantalla.
 
   `PaginationBar` ya **no** se usa en esta vista (sí en el detalle de lead).
 
@@ -125,8 +162,8 @@ el mismo predicado que la policy sin su bypass— y:
   único `.in('id', …)`; el centinela de "sin coincidencias" se aplica
   **después** de intersectar. Con `?q=`, se filtra en memoria sobre el
   resultado del RPC, antes de calcular `total`.
-- **listado, lotes 2+** → `loadMoreLeads` vuelve a derivar el ámbito con
-  `getLeadsListScope()` en el servidor. Si `isAdmin`/`advisorScopeId` viajaran
+- **listado, lotes 2+** → `loadMoreLeads` (y `loadLeadsUpToPage`, el salto de
+  restore) vuelven a derivar el ámbito con `getLeadsListScope()` en el servidor. Si `isAdmin`/`advisorScopeId` viajaran
   desde el browser, bastaría con editar la llamada para pedirse el listado
   completo: la RLS no lo frenaría, porque su bypass mira el rol REAL.
 - **detalle** → mismo helper acotado a un solo lead; si no pertenece,
@@ -270,7 +307,8 @@ null`, `LEAD_STRUCK_FILTER_VALUES` en `leads-filter-schema.ts`); cualquier
     hubo actividad y cuándo ya era público para todo el que ve el lead).
   - **Costo**: las dos subconsultas usan `idx_fu_lead_recent` y se evalúan
     sólo para las filas que se devuelven — verificado con `EXPLAIN ANALYZE`
-    sobre la forma real de `getLeadsList` (`loops = 20` en una página de 20).
+    sobre la forma real de `getLeadsList` (`loops = 20`, medido cuando la
+    página era de 20 filas).
     Una consulta de sólo `count` las poda enteras.
 
 - **UI**: `LeadStrikethroughButton` (calco de `LeadFavoriteButton`, sin rama
