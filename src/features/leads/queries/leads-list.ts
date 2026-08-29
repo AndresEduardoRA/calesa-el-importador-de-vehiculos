@@ -199,6 +199,12 @@ export async function getLeadsList({
           nullsFirst: true,
         })
         break
+      case 'temperatura':
+        query = query.order('last_follow_up_at', {
+          ascending: true,
+          nullsFirst: true,
+        })
+        break
       case 'numero':
         query = query.order('creator_seq', { ascending: true })
         break
