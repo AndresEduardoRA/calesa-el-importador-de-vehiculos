@@ -31,6 +31,7 @@ export function AddFollowUp({
   refresh = true,
   compact = false,
   block = false,
+  label,
 }: {
   action: (fd: FormData) => Promise<ActionResult>
   /**
@@ -49,6 +50,8 @@ export function AddFollowUp({
    * Sólo cambia el disparador: el modal y el guardado son los mismos.
    */
   block?: boolean
+  /** Reemplaza el texto fijo "Registrar seguimiento" de la variante `block`. */
+  label?: string
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -111,7 +114,7 @@ export function AddFollowUp({
           onClick={() => setOpen(true)}
           className="btn btn-copper w-full justify-center gap-2"
         >
-          <Plus size={14} /> Registrar seguimiento
+          <Plus size={14} /> {label ?? 'Registrar seguimiento'}
         </button>
       ) : (
         <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">

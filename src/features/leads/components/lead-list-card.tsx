@@ -29,12 +29,16 @@ import type { LeadSafe } from '@/types/database'
  * accesible de pintar texto ámbar en los dos temas. El ámbar sí aparece más
  * abajo como relleno/borde del hover de favorito, que es uso legítimo del hue
  * base.
+ *
+ * `none` (nunca contactado) usa el mismo tono que `cold`: es el caso más
+ * urgente de la lista, no uno neutro — un lead sin ningún seguimiento no es
+ * "menos frío" que uno con 10 días sin contacto, es peor.
  */
 const RAIL_TONE: Record<LeadCardTemperature, string> = {
   hot: 'bg-(--color-pine-soft) text-(--color-pine-ink)',
   warm: 'bg-(--color-copper-soft) text-(--color-copper-ink)',
   cold: 'bg-(--color-rust-soft) text-(--color-rust-ink)',
-  none: 'bg-(--color-surface-3) text-(--color-ink-faint)',
+  none: 'bg-(--color-rust-soft) text-(--color-rust-ink)',
 }
 
 /** Ancho del carril cuando va al costado, y umbral del contenedor a partir del
@@ -67,6 +71,7 @@ export function LeadListCard({
   onOpen,
   onStrikeToggled,
   onFollowUpAdded,
+  compact = false,
 }: {
   vm: LeadCardVM
   onOpen: () => void
@@ -77,6 +82,11 @@ export function LeadListCard({
       'last_follow_up_at' | 'last_follow_up_summary' | 'last_follow_up_type'
     >,
   ) => void
+  /** Oculta la fila de contacto y las acciones secundarias — usado por el
+   * kanban de oportunidades (`opportunities-board.tsx`), cuya columna angosta
+   * ya fuerza el layout apilado y cuyos datos no incluyen todo lo que esas
+   * filas necesitan. */
+  compact?: boolean
 }) {
   const { staleness, lastFollowUp, origin } = vm
   const days = staleness.daysSinceLastContact
@@ -118,7 +128,7 @@ export function LeadListCard({
             >
               {vm.identity.fullName}
             </p>
-            <LeadTypeBadge type={vm.stage.key} />
+            {vm.stage && <LeadTypeBadge type={vm.stage.key} />}
             {origin.key && origin.label && origin.color && (
               <span
                 title={origin.label}
@@ -146,34 +156,38 @@ export function LeadListCard({
           </div>
 
           {/* 2 · Contacto */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-[22px] gap-y-1 text-[13px] text-(--color-ink-soft)">
-            <span className="flex items-center gap-1.5">
-              {vm.contact.phoneVisible ? (
-                <Phone size={13} className="shrink-0" />
-              ) : (
-                <PhoneOff size={13} className="shrink-0" />
-              )}
-              <span className="font-mono">{vm.contact.phone ?? 'Oculto'}</span>
-            </span>
-            {(vm.contact.city || vm.contact.country) && (
-              <span className="truncate">
-                {[vm.contact.city, vm.contact.country]
-                  .filter(Boolean)
-                  .join(', ')}
-              </span>
-            )}
-            {vm.owner.name != null && (
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--color-surface-2) text-[10px] font-semibold text-(--color-ink-soft)"
-                >
-                  {vm.owner.initials}
+          {!compact && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-[22px] gap-y-1 text-[13px] text-(--color-ink-soft)">
+              <span className="flex items-center gap-1.5">
+                {vm.contact.phoneVisible ? (
+                  <Phone size={13} className="shrink-0" />
+                ) : (
+                  <PhoneOff size={13} className="shrink-0" />
+                )}
+                <span className="font-mono">
+                  {vm.contact.phone ?? 'Oculto'}
                 </span>
-                <span className="truncate">{vm.owner.name}</span>
               </span>
-            )}
-          </div>
+              {(vm.contact.city || vm.contact.country) && (
+                <span className="truncate">
+                  {[vm.contact.city, vm.contact.country]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
+              )}
+              {vm.owner.name != null && (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    aria-hidden
+                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--color-surface-2) text-[10px] font-semibold text-(--color-ink-soft)"
+                  >
+                    {vm.owner.initials}
+                  </span>
+                  <span className="truncate">{vm.owner.name}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           {/* 3 · Historia */}
           <div className="min-w-0 border-t border-dashed border-(--color-line) pt-[13px]">
@@ -193,35 +207,37 @@ export function LeadListCard({
           </div>
 
           {/* 4 · Acciones secundarias */}
-          <div
-            className="flex flex-wrap items-center gap-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* TODO: sin handler todavía — falta la acción de cambio de etapa. */}
-            <button
-              type="button"
-              disabled
-              title="Próximamente"
-              className="btn btn-ghost min-h-11 text-[13px]"
+          {!compact && (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              onClick={(e) => e.stopPropagation()}
             >
-              Cambiar etapa
-            </button>
-            {/* gap-3: 12px es lo mínimo para que dos áreas táctiles de 44px
-                sobre botones de 32px queden pegadas sin superponerse. */}
-            <div className="flex items-center gap-3">
-              <LeadStrikethroughButton
-                leadId={vm.identity.id}
-                initialStruck={vm.flags.struck}
-                onToggled={onStrikeToggled}
-                className={`${ICON_BUTTON_CLASS} hover:border-(--color-rust) hover:bg-(--color-rust-soft)`}
-              />
-              <LeadFavoriteButton
-                leadId={vm.identity.id}
-                initialFavorite={vm.flags.starred}
-                className={`${ICON_BUTTON_CLASS} hover:border-(--color-amber) hover:bg-(--color-amber)/10`}
-              />
+              {/* TODO: sin handler todavía — falta la acción de cambio de etapa. */}
+              <button
+                type="button"
+                disabled
+                title="Próximamente"
+                className="btn btn-ghost min-h-11 text-[13px]"
+              >
+                Cambiar etapa
+              </button>
+              {/* gap-3: 12px es lo mínimo para que dos áreas táctiles de 44px
+                  sobre botones de 32px queden pegadas sin superponerse. */}
+              <div className="flex items-center gap-3">
+                <LeadStrikethroughButton
+                  leadId={vm.identity.id}
+                  initialStruck={vm.flags.struck}
+                  onToggled={onStrikeToggled}
+                  className={`${ICON_BUTTON_CLASS} hover:border-(--color-rust) hover:bg-(--color-rust-soft)`}
+                />
+                <LeadFavoriteButton
+                  leadId={vm.identity.id}
+                  initialFavorite={vm.flags.starred}
+                  className={`${ICON_BUTTON_CLASS} hover:border-(--color-amber) hover:bg-(--color-amber)/10`}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* ── Derecha: el carril de decisión ───────────────────────────────
@@ -233,7 +249,7 @@ export function LeadListCard({
         >
           <div>
             <p className="text-[28px] leading-none font-semibold">
-              {days ?? '—'}
+              {days == null ? 'Nunca contactado' : days}
             </p>
             <p className="mt-1 text-xs">
               {days == null
@@ -242,11 +258,13 @@ export function LeadListCard({
             </p>
           </div>
 
-          <p className="font-mono text-[10px] tracking-[0.12em] uppercase">
-            {openOpps === 0
-              ? 'sin oportunidades'
-              : `${openOpps} ${pluralize(openOpps, 'oportunidad', 'oportunidades')}`}
-          </p>
+          {openOpps != null && (
+            <p className="font-mono text-[10px] tracking-[0.12em] uppercase">
+              {openOpps === 0
+                ? 'sin oportunidades'
+                : `${openOpps} ${pluralize(openOpps, 'oportunidad', 'oportunidades')}`}
+            </p>
+          )}
 
           {/* El trigger de `AddFollowUp` es un `.btn` de ~38px; `min-h-11` lo
               lleva al mínimo táctil de 44px sin tocar el componente. */}
@@ -257,6 +275,9 @@ export function LeadListCard({
             <AddFollowUp
               block
               refresh={false}
+              {...(staleness.temperature === 'none'
+                ? { label: 'Primer contacto' }
+                : {})}
               action={async (fd) => {
                 const res = await addFollowUp(vm.identity.id, fd)
                 if (!res.error && res.followUp) {

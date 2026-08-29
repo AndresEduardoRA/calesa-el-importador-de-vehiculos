@@ -71,7 +71,9 @@ export interface LeadCardVmContext {
 
 export interface LeadCardVM {
   identity: { id: string; fullName: string; code: string | null }
-  stage: { key: LeadType; label: string }
+  /** `null` cuando el consumidor no tiene el campo `type` del lead (ver
+   * `oportunidades/lib/opp-to-lead-card-vm.ts`) — la card omite el badge. */
+  stage: { key: LeadType; label: string } | null
   origin: {
     key: string | null
     label: string | null
@@ -96,7 +98,9 @@ export interface LeadCardVM {
     daysSinceLastContact: number | null
     temperature: LeadCardTemperature
   }
-  pipeline: { openOpportunities: number }
+  /** `null` cuando el consumidor no tiene un conteo real (ver
+   * `oportunidades/lib/opp-to-lead-card-vm.ts`) — la card omite la línea. */
+  pipeline: { openOpportunities: number | null }
   tags: Array<{ id: string; label: string; color: string }>
   viewer: { seen: boolean; visitedAt: number | null; isLast: boolean }
   flags: { starred: boolean; struck: boolean }

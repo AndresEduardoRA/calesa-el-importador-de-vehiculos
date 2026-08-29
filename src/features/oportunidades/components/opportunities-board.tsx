@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Loader2, Phone, User2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import type {
   LeadSafe,
   LeadTag,
@@ -10,27 +10,14 @@ import type {
   PipelineTransition,
 } from '@/types/database'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
-import {
-  VisitedBadgeSlot,
-  VisitedDot,
-  visitedCardClass,
-  visitedTitleClass,
-} from '@/components/ui/visited'
-import {
-  struckCardClass,
-  struckTitleClass,
-} from '@/components/ui/strikethrough'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import {
   fetchLeadFull,
   fetchLeadTags,
 } from '@/features/leads/queries/lead-detail.client'
-import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
-import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
-import { LeadCardFollowUpPreview } from '@/features/leads/components/lead-card-follow-up-preview'
-import { AddFollowUp } from '@/features/leads/components/lead-detail'
-import { addFollowUp } from '@/features/leads/actions'
+import { LeadListCard } from '@/features/leads/components/lead-list-card'
 import type { OppForBoard } from '../types'
+import { oppToLeadCardVM } from '../lib/opp-to-lead-card-vm'
 
 type ActionResult = { ok?: boolean; error?: string }
 
@@ -88,6 +75,29 @@ export function OpportunitiesBoard({
     setOpps((prev) =>
       prev.map((o) =>
         o.leadId === leadId ? { ...o, isStruckByMe: struck } : o,
+      ),
+    )
+  }
+
+  // `LeadListCard` llama a `AddFollowUp` con `refresh={false}` internamente:
+  // depende de que el padre parchee el estado local, no hace `router.refresh()`.
+  function patchOppFollowUp(
+    leadId: string,
+    patch: Pick<
+      LeadSafe,
+      'last_follow_up_at' | 'last_follow_up_summary' | 'last_follow_up_type'
+    >,
+  ) {
+    setOpps((prev) =>
+      prev.map((o) =>
+        o.leadId === leadId
+          ? {
+              ...o,
+              lastFollowUpAt: patch.last_follow_up_at,
+              lastFollowUpSummary: patch.last_follow_up_summary,
+              lastFollowUpType: patch.last_follow_up_type,
+            }
+          : o,
       ),
     )
   }
@@ -262,94 +272,37 @@ export function OpportunitiesBoard({
                           setDragging(opp.id)
                         }}
                         onDragEnd={() => setDragging(null)}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => openLead(opp.leadId)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            openLead(opp.leadId)
-                          }
-                        }}
-                        className={`cursor-pointer rounded-lg border p-2.5 text-left transition-opacity hover:border-(--color-copper) ${struckCardClass(opp.isStruckByMe, visitedAt != null) || (visitedAt != null ? visitedCardClass(true) : 'border-(--color-line) bg-(--color-surface)')} ${isDragging ? 'opacity-40' : ''}`}
+                        className={`relative ${isDragging ? 'opacity-40' : ''}`}
                       >
-                        {/* Lead: nombre + número */}
-                        <div className="flex min-w-0 items-center gap-1 text-sm font-medium">
-                          <User2
+                        {(isBusy || isLoading) && (
+                          <Loader2
                             size={12}
-                            className="shrink-0 text-(--color-ink-faint)"
+                            className="absolute top-2.5 right-2.5 z-10 animate-spin text-(--color-copper)"
                           />
-                          {visitedAt != null && <VisitedDot />}
-                          <span
-                            className={`truncate ${struckTitleClass(opp.isStruckByMe, visitedAt != null) || visitedTitleClass(visitedAt != null)}`}
-                          >
-                            {opp.leadName}
-                          </span>
-                          {opp.leadSeq != null && (
-                            <span className="ml-auto shrink-0 font-mono text-xs text-(--color-ink-faint)">
-                              #{opp.leadSeq}
-                            </span>
-                          )}
-                          {(isBusy || isLoading) && (
-                            <Loader2
-                              size={12}
-                              className="shrink-0 animate-spin text-(--color-copper)"
-                            />
-                          )}
-                        </div>
-
-                        <div className="mt-1">
-                          <VisitedBadgeSlot
-                            at={visitedAt}
-                            last={
-                              visitedAt != null && visitedAt === lastVisitedAt
-                            }
-                          />
-                        </div>
-
-                        {opp.leadPhone && (
-                          <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-(--color-ink-soft)">
-                            <Phone size={11} className="shrink-0" />
-                            <span className="truncate">{opp.leadPhone}</span>
-                          </p>
                         )}
-
+                        <LeadListCard
+                          compact
+                          vm={oppToLeadCardVM(opp, {
+                            isVisited: visitedAt != null,
+                            visitedAt,
+                            isLastVisited:
+                              visitedAt != null && visitedAt === lastVisitedAt,
+                          })}
+                          onOpen={() => openLead(opp.leadId)}
+                          onStrikeToggled={(struck) =>
+                            patchOppStruck(opp.leadId, struck)
+                          }
+                          onFollowUpAdded={(patch) =>
+                            patchOppFollowUp(opp.leadId, patch)
+                          }
+                        />
+                        {/* Título propio de la oportunidad — no tiene análogo en
+                            `LeadCardVM`, es dominio de oportunidad/pipeline. */}
                         {opp.title && (
-                          <p className="mt-1 truncate text-xs text-(--color-ink-soft)">
+                          <p className="mt-1 truncate px-1 text-xs text-(--color-ink-faint)">
                             {opp.title}
                           </p>
                         )}
-
-                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                          <LeadCardFollowUpPreview
-                            at={opp.lastFollowUpAt}
-                            summary={opp.lastFollowUpSummary}
-                            type={opp.lastFollowUpType}
-                            className="text-xs"
-                          />
-                          <div
-                            className="flex shrink-0 items-center"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <LeadFavoriteButton
-                              leadId={opp.leadId}
-                              initialFavorite={opp.isFavoriteByMe}
-                            />
-                            <LeadStrikethroughButton
-                              leadId={opp.leadId}
-                              initialStruck={opp.isStruckByMe}
-                              onToggled={(struck) =>
-                                patchOppStruck(opp.leadId, struck)
-                              }
-                            />
-                            <AddFollowUp
-                              compact
-                              action={async (fd) => {
-                                return addFollowUp(opp.leadId, fd)
-                              }}
-                            />
-                          </div>
-                        </div>
                       </div>
                     )
                   })
