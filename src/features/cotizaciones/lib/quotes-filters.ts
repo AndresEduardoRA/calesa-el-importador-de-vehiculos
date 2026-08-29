@@ -29,6 +29,7 @@ export const QUOTE_FILTER_PARAMS = {
   totalMax: 'total_max',
   createdFrom: 'creado_desde',
   createdTo: 'creado_hasta',
+  showAll: 'todas',
 } as const
 
 /** `quotes.status` es `text`, pero la app solo escribe estos dos valores. */
@@ -55,6 +56,17 @@ export function buildQuoteFilterGroups(
             { value: 'mine', label: 'Mis cotizaciones' },
             { value: 'favorites', label: 'Mis favoritos' },
           ],
+        },
+        {
+          // Una sola opción a propósito: ausente = agrupado por vehículo
+          // (el default), presente = todas. Con dos opciones explícitas el
+          // estado por defecto se vería sin ninguna pastilla marcada aunque
+          // el agrupado siga activo — acá "sin marcar" y "por defecto"
+          // coinciden.
+          kind: 'single',
+          label: 'Agrupación',
+          param: P.showAll,
+          options: [{ value: 'si', label: 'Ver todas (sin agrupar)' }],
         },
       ],
     },
@@ -172,6 +184,9 @@ export interface QuoteFilters {
   totalMax: number | null
   createdFrom: string | null
   createdTo: string | null
+  /** `true` = mostrar todas las cotizaciones de cada vehículo (sin agrupar).
+   * Default `false` (agrupado) cuando el param no viene en la URL. */
+  showAllQuotes: boolean
 }
 
 export function parseQuoteFilters(sp: FilterSearchParams): QuoteFilters {
@@ -195,5 +210,6 @@ export function parseQuoteFilters(sp: FilterSearchParams): QuoteFilters {
     totalMax: parseNumberParam(sp[P.totalMax]),
     createdFrom: parseDateFrom(sp[P.createdFrom]),
     createdTo: parseDateTo(sp[P.createdTo]),
+    showAllQuotes: sp[P.showAll] === 'si',
   }
 }

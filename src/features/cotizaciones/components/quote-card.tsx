@@ -315,13 +315,25 @@ export function QuoteCard({
           siblings.soldElsewhere ? (
             <div className="flex flex-col gap-1 text-xs text-(--color-ink-soft)">
               {siblings.quoteCountForVehicle != null &&
-                siblings.quoteCountForVehicle > 1 && (
+                siblings.quoteCountForVehicle > 1 &&
+                (quote.vehicle?.id ? (
+                  <a
+                    href={`/cotizaciones?vehicle_id=${quote.vehicle.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    title="Ver todas las cotizaciones de este vehículo"
+                    className="flex items-center gap-1 hover:underline"
+                  >
+                    <Layers size={11} />
+                    {siblings.quoteCountForVehicle} cotizaciones de este
+                    vehículo
+                  </a>
+                ) : (
                   <span className="flex items-center gap-1">
                     <Layers size={11} />
                     {siblings.quoteCountForVehicle} cotizaciones de este
                     vehículo
                   </span>
-                )}
+                ))}
               {siblings.soldElsewhere && (
                 <span className="flex items-center gap-1.5 rounded-md bg-(--color-pine-soft) px-2 py-1 text-(--color-pine)">
                   <BadgeCheck size={12} className="shrink-0" />

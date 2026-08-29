@@ -7,7 +7,10 @@ import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
 import { QuotesListClient } from '@/features/cotizaciones/components/quotes-list-client'
 import { normalizeSearch } from '@/lib/utils'
-import { buildQuoteFilterGroups } from '@/features/cotizaciones/lib/quotes-filters'
+import {
+  buildQuoteFilterGroups,
+  parseQuoteFilters,
+} from '@/features/cotizaciones/lib/quotes-filters'
 import { getQuoteFilterOptions } from '@/features/cotizaciones/queries/quote-filter-options'
 import { getSoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import {
@@ -15,6 +18,7 @@ import {
   getQuotesList,
   getUserFavoriteQuoteIds,
   getVehicleFilterInfo,
+  QUOTES_COLLAPSE_SCAN_CAP,
   QUOTES_LIST_PAGE_SIZE,
   QUOTES_SEARCH_CAP,
 } from '@/features/cotizaciones/queries/quotes-list'
@@ -42,6 +46,8 @@ export default async function CotizacionesPage({
 
   const userFavSet = await getUserFavoriteQuoteIds()
   const { exchangeMode, showBob } = await getQuoteDisplaySettings()
+  const filters = parseQuoteFilters(sp)
+  const collapseByVehicle = !filters.showAllQuotes
 
   const [vehicleFilter, filterOptions] = await Promise.all([
     vehicleIdFilter ? getVehicleFilterInfo(vehicleIdFilter) : null,
@@ -62,8 +68,9 @@ export default async function CotizacionesPage({
     currentUserId: profile.id,
     userFavIds: [...userFavSet],
     // Un vehículo, un item: se muestra su cotización más reciente y el resto
-    // queda a un clic, en la tab "Historial del vehículo" del drawer.
-    collapseByVehicle: true,
+    // queda a un clic (línea "N cotizaciones de este vehículo" → `?vehicle_id=`).
+    // Toggleable desde el filtro "Agrupación" ("Ver todas" en el grupo Vista).
+    collapseByVehicle,
   })
 
   // Qué vehículos de esta página ya se vendieron: una sola consulta para todas
@@ -136,6 +143,14 @@ export default async function CotizacionesPage({
               <p className="text-xs text-(--color-ink-faint)">
                 Mostrando hasta {QUOTES_SEARCH_CAP} resultados. Usa términos más
                 específicos para acotar.
+              </p>
+            )}
+
+            {!lq && collapseByVehicle && total >= QUOTES_COLLAPSE_SCAN_CAP && (
+              <p className="text-xs text-(--color-ink-faint)">
+                Agrupado sobre las últimas {QUOTES_COLLAPSE_SCAN_CAP}{' '}
+                cotizaciones. Con más resultados que eso puede faltar algún
+                vehículo — usa los filtros para acotar.
               </p>
             )}
           </>
