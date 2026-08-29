@@ -696,6 +696,7 @@ export async function updateLeadType(
 export interface LeadsBatch {
   leads: LeadSafe[]
   oppCounts: [string, number][]
+  lastQuoteAmounts: [string, number][]
   creatorNames: [string, string][]
   tagsByLead: [string, LeadTag[]][]
   total: number
@@ -728,6 +729,7 @@ export async function loadMoreLeads(
   return {
     leads: result.leads,
     oppCounts: [...result.oppCountMap],
+    lastQuoteAmounts: [...result.latestQuoteAmountMap],
     creatorNames: [...result.creatorNames],
     tagsByLead: [...result.tagsByLead],
     total: result.total,

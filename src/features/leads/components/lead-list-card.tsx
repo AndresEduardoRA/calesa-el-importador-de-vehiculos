@@ -8,7 +8,7 @@ import {
   struckTitleClass,
 } from '@/components/ui/strikethrough'
 import { VisitedBadgeSlot } from '@/components/ui/visited'
-import { followUpTypeLabel } from '@/lib/utils'
+import { fmtUsd, followUpTypeLabel } from '@/lib/utils'
 import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
 import { LeadStageButton } from '@/features/leads/components/lead-stage-button'
 import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
@@ -97,6 +97,7 @@ export function LeadListCard({
   const { staleness, lastFollowUp, origin } = vm
   const days = staleness.daysSinceLastContact
   const openOpps = vm.pipeline.openOpportunities
+  const lastQuoteAmountUsd = vm.pipeline.lastQuoteAmountUsd
   const visitedNotStruck = vm.viewer.seen && !vm.flags.struck
 
   return (
@@ -277,12 +278,21 @@ export function LeadListCard({
             </p>
           </div>
 
-          {openOpps != null && (
-            <p className="font-mono text-[10px] tracking-[0.12em] uppercase">
-              {openOpps === 0
-                ? 'sin oportunidades'
-                : `${openOpps} ${pluralize(openOpps, 'oportunidad', 'oportunidades')}`}
-            </p>
+          {(openOpps != null || lastQuoteAmountUsd != null) && (
+            <div>
+              {openOpps != null && (
+                <p className="font-mono text-[10px] tracking-[0.12em] uppercase">
+                  {openOpps === 0
+                    ? 'sin oportunidades'
+                    : `${openOpps} ${pluralize(openOpps, 'oportunidad', 'oportunidades')}`}
+                </p>
+              )}
+              {lastQuoteAmountUsd != null && (
+                <p className="font-mono text-[10px] tracking-[0.12em] uppercase">
+                  {fmtUsd(lastQuoteAmountUsd)}
+                </p>
+              )}
+            </div>
           )}
 
           {/* El trigger de `AddFollowUp` es un `.btn` de ~38px; `min-h-11` lo

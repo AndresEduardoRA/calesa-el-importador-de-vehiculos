@@ -28,6 +28,7 @@ const PRELOAD_MARGIN = '600px'
 interface Accumulated {
   leads: LeadSafe[]
   oppCounts: Map<string, number>
+  lastQuoteAmounts: Map<string, number>
   creatorNames: Map<string, string>
   tagsByLead: Map<string, LeadTag[]>
   page: number
@@ -40,6 +41,7 @@ export function LeadsListClient({
   initialTotal,
   initialHasMore,
   initialOppCounts,
+  initialLastQuoteAmounts,
   initialCreatorNames,
   initialTagsByLead,
   searchParams,
@@ -50,6 +52,7 @@ export function LeadsListClient({
   initialTotal: number
   initialHasMore: boolean
   initialOppCounts: Map<string, number>
+  initialLastQuoteAmounts: Map<string, number>
   initialCreatorNames: Map<string, string>
   initialTagsByLead: Map<string, LeadTag[]>
   /** searchParams crudos: viajan de vuelta al servidor por cada lote. */
@@ -61,6 +64,7 @@ export function LeadsListClient({
     (): Accumulated => ({
       leads: initialLeads,
       oppCounts: initialOppCounts,
+      lastQuoteAmounts: initialLastQuoteAmounts,
       creatorNames: initialCreatorNames,
       tagsByLead: initialTagsByLead,
       page: 1,
@@ -70,6 +74,7 @@ export function LeadsListClient({
     [
       initialLeads,
       initialOppCounts,
+      initialLastQuoteAmounts,
       initialCreatorNames,
       initialTagsByLead,
       initialTotal,
@@ -120,6 +125,10 @@ export function LeadsListClient({
               ...batch.leads.filter((l) => !seen.has(l.id)),
             ],
             oppCounts: new Map([...prev.oppCounts, ...batch.oppCounts]),
+            lastQuoteAmounts: new Map([
+              ...prev.lastQuoteAmounts,
+              ...batch.lastQuoteAmounts,
+            ]),
             creatorNames: new Map([
               ...prev.creatorNames,
               ...batch.creatorNames,
@@ -269,6 +278,7 @@ export function LeadsListClient({
           const visitedAt = visited.at('lead', lead.id)
           const vm = toLeadCardVM(lead, {
             openOpportunities: acc.oppCounts.get(lead.id) ?? 0,
+            lastQuoteAmountUsd: acc.lastQuoteAmounts.get(lead.id) ?? null,
             creatorName: acc.creatorNames.get(lead.created_by) ?? null,
             tags: acc.tagsByLead.get(lead.id) ?? [],
             isVisited: visitedAt != null,

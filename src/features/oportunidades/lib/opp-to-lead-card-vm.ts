@@ -54,7 +54,7 @@ export function oppToLeadCardVM(
       daysSinceLastContact: lastFollowUp?.daysAgo ?? null,
       temperature: leadTemperature(lastFollowUp?.daysAgo ?? null),
     },
-    pipeline: { openOpportunities: null },
+    pipeline: { openOpportunities: null, lastQuoteAmountUsd: null },
     tags: [],
     viewer: {
       seen: ctx.isVisited,

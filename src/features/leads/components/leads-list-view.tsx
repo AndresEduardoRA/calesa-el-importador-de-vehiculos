@@ -35,8 +35,15 @@ export async function LeadsListView({
   isAdmin: boolean
   canManageOrigins?: boolean
 }) {
-  const { leads, total, hasMore, oppCountMap, creatorNames, tagsByLead } =
-    await dataPromise
+  const {
+    leads,
+    total,
+    hasMore,
+    oppCountMap,
+    latestQuoteAmountMap,
+    creatorNames,
+    tagsByLead,
+  } = await dataPromise
 
   if (leads.length === 0) {
     return (
@@ -60,6 +67,7 @@ export async function LeadsListView({
       initialTotal={total}
       initialHasMore={hasMore}
       initialOppCounts={oppCountMap}
+      initialLastQuoteAmounts={latestQuoteAmountMap}
       initialCreatorNames={creatorNames}
       initialTagsByLead={tagsByLead}
       searchParams={searchParams}

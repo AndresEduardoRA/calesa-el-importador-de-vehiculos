@@ -46,6 +46,7 @@ export interface LeadsListResult {
   /** Si queda al menos un lote más después de éste. */
   hasMore: boolean
   oppCountMap: Map<string, number>
+  latestQuoteAmountMap: Map<string, number>
   creatorNames: Map<string, string>
   myTags: LeadTag[]
   tagsByLead: Map<string, LeadTag[]>
@@ -243,6 +244,33 @@ export async function getLeadsList({
     }
   }
 
+  // Monto de la cotización más reciente por lead (por `created_at`, no suma
+  // ni mayor monto). Sin filtro por `status`, igual que `lead-quote-history.ts`.
+  const latestQuoteAmountMap: Map<string, number> = new Map()
+
+  if (leadIds.length > 0) {
+    const { data: quoteRows } = await supabase
+      .from('quotes')
+      .select('lead_id, created_at, computed_total_usd_blue')
+      .in('lead_id', leadIds)
+      .order('created_at', { ascending: false })
+
+    const seenQuoteLeads = new Set<string>()
+    for (const row of quoteRows ?? []) {
+      // `lead_id` es nullable en el schema (cotizaciones sin lead), pero acá
+      // solo llegan filas que matchearon `.in('lead_id', leadIds)`.
+      if (row.lead_id == null || seenQuoteLeads.has(row.lead_id)) {
+        continue
+      }
+      seenQuoteLeads.add(row.lead_id)
+      // La cotización más reciente sin monto se trata como sin monto, no
+      // como 0: no entra al Map y la card simplemente omite la línea.
+      if (row.computed_total_usd_blue != null) {
+        latestQuoteAmountMap.set(row.lead_id, row.computed_total_usd_blue)
+      }
+    }
+  }
+
   // Solo los creadores del lote: con carga progresiva, traer la tabla entera
   // de perfiles se pagaría una vez por lote.
   let creatorNames: Map<string, string> = new Map()
@@ -282,6 +310,7 @@ export async function getLeadsList({
     total,
     hasMore,
     oppCountMap,
+    latestQuoteAmountMap,
     creatorNames,
     myTags,
     tagsByLead,

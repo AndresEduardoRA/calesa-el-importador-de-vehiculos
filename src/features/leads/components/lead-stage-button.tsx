@@ -61,11 +61,11 @@ export function LeadStageButton({
         disabled={pending}
         className={cn('btn btn-ghost min-h-11 text-[13px]', className)}
       >
-        Cambiar etapa
+        Cambiar tipo
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Cambiar etapa">
+      <Modal open={open} onClose={() => setOpen(false)} title="Cambiar tipo">
         <div className="mb-3 flex items-center gap-2 text-sm text-(--color-ink-soft)">
-          <span>Etapa actual:</span>
+          <span>Tipo actual:</span>
           <LeadTypeBadge type={type} />
         </div>
         <SegmentedControl

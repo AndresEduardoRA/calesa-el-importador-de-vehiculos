@@ -43,6 +43,7 @@ function baseCtx(
 ): LeadCardVmContext {
   return {
     openOpportunities: 0,
+    lastQuoteAmountUsd: null,
     creatorName: null,
     tags: [],
     isVisited: false,

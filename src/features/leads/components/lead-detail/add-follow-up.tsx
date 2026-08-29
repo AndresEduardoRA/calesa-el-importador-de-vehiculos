@@ -114,7 +114,7 @@ export function AddFollowUp({
           onClick={() => setOpen(true)}
           className="btn btn-copper w-full justify-center gap-2"
         >
-          <Plus size={14} /> {label ?? 'Registrar seguimiento'}
+          <Plus size={14} /> {label ?? 'Nuevo seguimiento'}
         </button>
       ) : (
         <button onClick={() => setOpen(true)} className="btn btn-copper btn-sm">

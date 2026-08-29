@@ -58,6 +58,7 @@ function initialsFromName(name: string | null): string | null {
  * que decide si se muestra el nombre de quien creó el lead. */
 export interface LeadCardVmContext {
   openOpportunities: number
+  lastQuoteAmountUsd: number | null
   creatorName: string | null
   tags: LeadTag[]
   isVisited: boolean
@@ -100,7 +101,10 @@ export interface LeadCardVM {
   }
   /** `null` cuando el consumidor no tiene un conteo real (ver
    * `oportunidades/lib/opp-to-lead-card-vm.ts`) — la card omite la línea. */
-  pipeline: { openOpportunities: number | null }
+  pipeline: {
+    openOpportunities: number | null
+    lastQuoteAmountUsd: number | null
+  }
   tags: Array<{ id: string; label: string; color: string }>
   viewer: { seen: boolean; visitedAt: number | null; isLast: boolean }
   flags: { starred: boolean; struck: boolean }
@@ -155,7 +159,10 @@ export function toLeadCardVM(
       daysSinceLastContact: lastFollowUp?.daysAgo ?? null,
       temperature: leadTemperature(lastFollowUp?.daysAgo ?? null),
     },
-    pipeline: { openOpportunities: ctx.openOpportunities },
+    pipeline: {
+      openOpportunities: ctx.openOpportunities,
+      lastQuoteAmountUsd: ctx.lastQuoteAmountUsd,
+    },
     tags: ctx.tags.map((t) => ({ id: t.id, label: t.name, color: t.color })),
     viewer: {
       seen: ctx.isVisited,
