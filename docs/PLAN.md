@@ -77,6 +77,23 @@ objetos huérfanos que deja ese borrado suave sigue siendo, según el propio
 mantenimiento pendiente — no tiene todavía el equivalente a
 `avatar-gc` que sí existe para avatares.
 
+## `pg_default_acl` sigue dejando `EXECUTE` a `anon` en los RPC nuevos, pese al `REVOKE ALL FROM PUBLIC`
+
+Encontrado escribiendo `convert_quote_to_sale`
+(`supabase/migrations/20260829010000_convert_quote_to_sale.sql`). El patrón
+del repo (`REVOKE ALL … FROM PUBLIC` + `GRANT … TO authenticated,
+service_role`, sin mencionar `anon`) parte de que revocar de `PUBLIC` deja a
+`anon` sin `EXECUTE`. No es así: un default-ACL (`pg_default_acl`) que ya
+apunta a `anon` directamente —no vía `PUBLIC`— sigue entregándole `EXECUTE`
+a toda función nueva del schema `public` en el momento de crearla, y ese
+`REVOKE ALL FROM PUBLIC` no lo toca porque nunca pasó por `PUBLIC`. No es una
+brecha real hoy: `assert_authenticated()` corta primero en toda función que
+lo llama, así que `anon` sigue sin poder hacer nada. Se verificó el mismo
+default-ACL en `set_quote_status`, `delete_quote` y
+`delete_vehicle_document` — no es un caso aislado de esta función. Cerrarlo
+de verdad no es una corrección por función: es un `REVOKE … FROM anon` a
+nivel de `ALTER DEFAULT PRIVILEGES`, repo-wide.
+
 ## `configuracion` — `quote_exchange_mode = 'unified'` pasa la validación y muere en el CHECK
 
 Encontrado auditando `docs/formulas-versionadas.md`, fuera del alcance de ese

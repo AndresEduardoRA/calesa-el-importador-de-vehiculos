@@ -24,7 +24,9 @@ export function ConfirmActionModal({
           ? 'Invalidar cotización'
           : confirming === 'reactivate'
             ? 'Reactivar cotización'
-            : 'Eliminar cotización'
+            : confirming === 'convert'
+              ? 'Convertir en venta'
+              : 'Eliminar cotización'
       }
       size="sm"
     >
@@ -34,6 +36,8 @@ export function ConfirmActionModal({
             'La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos.'}
           {confirming === 'reactivate' &&
             'La cotización volverá a marcarse como activa.'}
+          {confirming === 'convert' &&
+            'La cotización pasará a ser una venta y, si tiene un vehículo de oficina vinculado, esa unidad quedará marcada como vendida. Esta acción no se puede deshacer.'}
           {confirming === 'delete' &&
             'Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer.'}
         </p>

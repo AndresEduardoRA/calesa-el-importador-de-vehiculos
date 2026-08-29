@@ -2,6 +2,7 @@ import {
   IMPORT_SOURCE_LABEL,
   KIND_LABEL,
 } from '@/features/cotizaciones/constants'
+import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import type { UserRole } from '@/types/database'
@@ -112,6 +113,54 @@ function computeSpreadPercent(
   return ((parallelTotal - officialTotal) / officialTotal) * 100
 }
 
+/**
+ * Los 5 frenos "por datos" de la celda `valid` (punto 5 del documento) más
+ * `ctx.live`. Orden: `live` primero (mismo criterio que `canEdit`, que
+ * chequea `!ctx.live` antes que nada) → (5a) ya es final → (5e) autoría →
+ * (5f) vínculo de vehículo → (5c) unidad ya vendida → (5b) venta hermana.
+ *
+ * (5a) va ANTES que (5e), al revés que el orden real de la RPC
+ * (`20260829010000_convert_quote_to_sale.sql:51-67`, que chequea autoría
+ * primero por seguridad — acá no aplica: el botón deshabilitado nunca llama
+ * a la RPC, así que no hay nada que proteger revelando el motivo). "Esta
+ * cotización ya es una venta" es un hecho sobre la fila, no depende de quién
+ * mira, y es más informativo que "no es tuya" para cualquier viewer.
+ *
+ * El orden entre (5a) y (5f) no cambia ningún resultado observable: el CHECK
+ * `quotes_final_requires_vehicle` garantiza que una fila `kind='final'`
+ * siempre tiene vínculo, así que nunca disparan a la vez.
+ */
+function convertToSaleDisabledReason(
+  quote: QuoteDetail,
+  ctx: QuoteCardVmContext,
+  isAdminOrOwner: boolean,
+): string | null {
+  if (ctx.live) {
+    return 'No disponible en modo live'
+  }
+  if (quote.kind === 'final') {
+    return 'Esta cotización ya es una venta'
+  }
+  if (ctx.currentUserId !== quote.created_by && !isAdminOrOwner) {
+    return 'Solo el autor o un admin puede convertirla'
+  }
+  const linkError = assertFinalVehicleLink('final', quote.import_source, {
+    vehicle_id: quote.vehicle?.id,
+    catalog_vehicle_id: quote.catalog_vehicle_id,
+    office_vehicle_id: quote.office_vehicle_id,
+  })
+  if (linkError) {
+    return linkError
+  }
+  if (quote.office?.status === 'sold') {
+    return 'Este vehículo ya figura vendido en el catálogo'
+  }
+  if (ctx.soldElsewhere) {
+    return 'Este vehículo ya se vendió en otra cotización'
+  }
+  return null
+}
+
 export interface QuoteCardVmContext {
   currentUserId: string
   currentUserRole: UserRole
@@ -173,6 +222,10 @@ export interface QuoteCardVM {
     label: string
     /** Descriptor únicamente — el VM no ejecuta ninguna mutación. */
     enabled: boolean
+    /** Motivo a mostrar como tooltip cuando `enabled` es `false`; `null`
+     * cuando no hay nada que explicar. Único lugar donde vive el texto —
+     * `quote-card.tsx` no tiene su propio ternario. */
+    disabledReason: string | null
   }
   viewer: {
     isAdminOrOwner: boolean
@@ -201,19 +254,27 @@ export function toQuoteCardVM(
   const parallel = quote.computed_total_usd_blue ?? 0
 
   const actionKey = PRIMARY_ACTION_LABEL[level]
-  // TODO(convert_to_sale): no existe ninguna mutación que cambie `kind` de
-  // 'preliminary' a 'final' (inventario §9) — queda deshabilitada siempre
-  // hasta que exista.
   // `canEdit` excluye explícitamente `status === 'invalid'`
   // (`quote-quick-drawer-body.tsx:230-233`), así que "corregir" una
   // cotización inválida no puede rutear al editor. `reactivate` (RPC
   // `set_quote_status` → 'active', ya existente) es la mutación real: sólo
   // admin/owner puede llamarla.
-  const actionEnabled: Record<QuoteCardActionKey, boolean> = {
-    convert_to_sale: false,
-    review_and_authorize: isAdminOrOwner,
-    reactivate: isAdminOrOwner,
-  }
+  const roleGateReason = isAdminOrOwner
+    ? null
+    : 'Solo un admin o el dueño puede hacer esto'
+  const primaryActionDisabledReason: Record<QuoteCardActionKey, string | null> =
+    {
+      convert_to_sale: convertToSaleDisabledReason(quote, ctx, isAdminOrOwner),
+      review_and_authorize: roleGateReason,
+      reactivate: roleGateReason,
+    }
+  const disabledReason = primaryActionDisabledReason[actionKey]
+  // Sólo la fila 'valid' reformula el label — una final que cae en
+  // reported/invalid (caso de borde teórico) no se toca.
+  const label =
+    actionKey === 'convert_to_sale' && quote.kind === 'final'
+      ? 'Venta'
+      : ACTION_LABEL[actionKey]
 
   return {
     identity: {
@@ -256,8 +317,9 @@ export function toQuoteCardVM(
     },
     primaryAction: {
       key: actionKey,
-      label: ACTION_LABEL[actionKey],
-      enabled: actionEnabled[actionKey],
+      label,
+      enabled: disabledReason == null,
+      disabledReason,
     },
     viewer: {
       isAdminOrOwner,

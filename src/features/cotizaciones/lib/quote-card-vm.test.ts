@@ -272,16 +272,127 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
   })
 })
 
-describe('toQuoteCardVM — primaryAction', () => {
-  it('valid: "Convertir en venta", siempre deshabilitada (la mutación no existe)', () => {
-    const vm = toQuoteCardVM(baseQuote(), baseCtx({ currentUserRole: 'owner' }))
+describe('toQuoteCardVM — primaryAction "valid" (convertir en venta)', () => {
+  it('valid, autor, sin frenos: habilitada, sin motivo', () => {
+    const vm = toQuoteCardVM(baseQuote(), baseCtx())
+    expect(vm.primaryAction).toEqual({
+      key: 'convert_to_sale',
+      label: 'Convertir en venta',
+      enabled: true,
+      disabledReason: null,
+    })
+  })
+
+  it('valid, admin/owner que no es el autor: también habilitada', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-2' }),
+      baseCtx({ currentUserId: 'admin-1', currentUserRole: 'admin' }),
+    )
+    expect(vm.primaryAction.enabled).toBe(true)
+    expect(vm.primaryAction.disabledReason).toBeNull()
+  })
+
+  it('(5e) no es tu cotización ni admin/owner: deshabilitada con motivo de autoría', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-2' }),
+      baseCtx({ currentUserId: 'advisor-1', currentUserRole: 'advisor' }),
+    )
     expect(vm.primaryAction).toEqual({
       key: 'convert_to_sale',
       label: 'Convertir en venta',
       enabled: false,
+      disabledReason: 'Solo el autor o un admin puede convertirla',
     })
   })
 
+  it('(5a) ya es final: label "Venta", deshabilitada, motivo propio', () => {
+    const vm = toQuoteCardVM(baseQuote({ kind: 'final' }), baseCtx())
+    expect(vm.primaryAction).toEqual({
+      key: 'convert_to_sale',
+      label: 'Venta',
+      enabled: false,
+      disabledReason: 'Esta cotización ya es una venta',
+    })
+  })
+
+  it('(5a) gana sobre (5e): quien no es el autor también ve "Venta", no el motivo de autoría', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ kind: 'final', created_by: 'advisor-2' }),
+      baseCtx({ currentUserId: 'advisor-1', currentUserRole: 'advisor' }),
+    )
+    expect(vm.primaryAction.label).toBe('Venta')
+    expect(vm.primaryAction.disabledReason).toBe(
+      'Esta cotización ya es una venta',
+    )
+  })
+
+  it('(5f) sin vínculo de vehículo: reusa assertFinalVehicleLink', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ import_source: 'usa', vehicle: null }),
+      baseCtx(),
+    )
+    expect(vm.primaryAction.enabled).toBe(false)
+    expect(vm.primaryAction.disabledReason).toBe(
+      'Una cotización final USA necesita un vehículo del inventario. Vinculá o creá el vehículo antes de marcarla como final.',
+    )
+  })
+
+  it('(5c) la unidad ya figura sold en el catálogo Oficina', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'office',
+        vehicle: null,
+        office_vehicle_id: 'office-veh-1',
+        office: {
+          id: 'office-veh-1',
+          title: 'Nissan X-Trail',
+          brand: 'Nissan',
+          model: 'X-Trail',
+          year: 2019,
+          price_usd: 12000,
+          status: 'sold',
+        },
+      }),
+      baseCtx(),
+    )
+    expect(vm.primaryAction).toEqual({
+      key: 'convert_to_sale',
+      label: 'Convertir en venta',
+      enabled: false,
+      disabledReason: 'Este vehículo ya figura vendido en el catálogo',
+    })
+  })
+
+  it('(5b) ya se vendió en otra cotización (ctx.soldElsewhere)', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({
+        soldElsewhere: {
+          quoteId: 'quote-9',
+          soldAt: '2026-08-01T00:00:00.000Z',
+        },
+      }),
+    )
+    expect(vm.primaryAction).toEqual({
+      key: 'convert_to_sale',
+      label: 'Convertir en venta',
+      enabled: false,
+      disabledReason: 'Este vehículo ya se vendió en otra cotización',
+    })
+  })
+
+  it('ctx.live deshabilita, sin importar el resto de los datos', () => {
+    const vm = toQuoteCardVM(baseQuote(), baseCtx({ live: true }))
+    expect(vm.primaryAction).toEqual({
+      key: 'convert_to_sale',
+      label: 'Convertir en venta',
+      enabled: false,
+      disabledReason: 'No disponible en modo live',
+    })
+  })
+})
+
+describe('toQuoteCardVM — primaryAction "reported"/"invalid" (disabledReason)', () => {
   it('reported: "Revisar y autorizar", habilitada solo para admin/owner', () => {
     const asAdvisor = toQuoteCardVM(
       baseQuote({ reports_count: 1 }),
@@ -291,6 +402,7 @@ describe('toQuoteCardVM — primaryAction', () => {
       key: 'review_and_authorize',
       label: 'Revisar y autorizar',
       enabled: false,
+      disabledReason: 'Solo un admin o el dueño puede hacer esto',
     })
 
     const asAdmin = toQuoteCardVM(
@@ -298,6 +410,7 @@ describe('toQuoteCardVM — primaryAction', () => {
       baseCtx({ currentUserRole: 'admin' }),
     )
     expect(asAdmin.primaryAction.enabled).toBe(true)
+    expect(asAdmin.primaryAction.disabledReason).toBeNull()
   })
 
   it('invalid: "Reactivar para corregir", habilitada solo para admin/owner', () => {
@@ -309,7 +422,19 @@ describe('toQuoteCardVM — primaryAction', () => {
       key: 'reactivate',
       label: 'Reactivar para corregir',
       enabled: true,
+      disabledReason: null,
     })
+  })
+
+  it('invalid como asesor: deshabilitada con el mismo motivo de rol', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({ status: 'invalid', currentUserRole: 'advisor' }),
+    )
+    expect(vm.primaryAction.enabled).toBe(false)
+    expect(vm.primaryAction.disabledReason).toBe(
+      'Solo un admin o el dueño puede hacer esto',
+    )
   })
 })
 

@@ -64,6 +64,24 @@ export async function reactivateQuote(quoteId: string) {
   return { ok: true }
 }
 
+export async function convertQuoteToSale(
+  quoteId: string,
+  hasOfficeVehicle: boolean,
+) {
+  const supabase = await createClient()
+  const { error } = await rpc(supabase, 'convert_quote_to_sale', {
+    p_quote_id: quoteId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/cotizaciones')
+  if (hasOfficeVehicle) {
+    revalidatePath('/catalogo')
+  }
+  return { ok: true }
+}
+
 export async function deleteQuote(quoteId: string) {
   const supabase = await createClient()
   const { error } = await rpc(supabase, 'delete_quote', {

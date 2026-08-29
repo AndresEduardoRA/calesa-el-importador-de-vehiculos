@@ -34,6 +34,7 @@ import {
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
 import {
+  convertQuoteToSale,
   deleteQuote,
   reactivateQuote,
   toggleQuoteFavorite,
@@ -159,6 +160,7 @@ export function QuoteCard({
     initialIsFav: vm.viewer.isFav,
     onDelete: deleteQuote,
     onReactivate: reactivateQuote,
+    onConvert: (id) => convertQuoteToSale(id, quote.office_vehicle_id != null),
     onToggleFavorite: toggleQuoteFavorite,
   })
 
@@ -192,14 +194,14 @@ export function QuoteCard({
         ? buildOfficePrefillParams(quote, resolvedExchangeMode)
         : buildUsaPrefillParams(quote, resolvedExchangeMode)
 
-  const primaryActionTitle = vm.primaryAction.enabled
-    ? undefined
-    : vm.primaryAction.key === 'convert_to_sale'
-      ? 'Próximamente'
-      : 'Solo un admin o el dueño puede hacer esto'
+  const primaryActionTitle = vm.primaryAction.disabledReason ?? undefined
 
   function handlePrimaryAction() {
     if (!vm.primaryAction.enabled) {
+      return
+    }
+    if (vm.primaryAction.key === 'convert_to_sale') {
+      openConfirm('convert')
       return
     }
     if (vm.primaryAction.key === 'reactivate') {

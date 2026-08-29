@@ -8,7 +8,7 @@ import type {
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
 
-export type ConfirmAction = 'invalidate' | 'reactivate' | 'delete'
+export type ConfirmAction = 'invalidate' | 'reactivate' | 'delete' | 'convert'
 
 type ToggleFavorite = (quoteId: string) => Promise<{
   ok?: boolean
@@ -28,6 +28,7 @@ export function useQuoteItemActions({
   onInvalidate,
   onReactivate,
   onDelete,
+  onConvert,
   onToggleFavorite,
   initialIsFav,
 }: {
@@ -37,6 +38,7 @@ export function useQuoteItemActions({
   onInvalidate?: ((quoteId: string) => ActionResult) | undefined
   onReactivate?: ((quoteId: string) => ActionResult) | undefined
   onDelete?: ((quoteId: string) => ActionResult) | undefined
+  onConvert?: ((quoteId: string) => ActionResult) | undefined
   onToggleFavorite?: ToggleFavorite | undefined
   initialIsFav?: boolean | undefined
 }) {
@@ -57,6 +59,7 @@ export function useQuoteItemActions({
     invalidate: 'Cotización invalidada',
     reactivate: 'Cotización reactivada',
     delete: 'Cotización eliminada',
+    convert: 'Cotización convertida en venta',
   }
 
   async function handleConfirm() {
@@ -66,7 +69,11 @@ export function useQuoteItemActions({
     const action = confirming
     const prevStatus = localStatus
 
-    // Optimistic update — close modal and reflect change immediately
+    // Optimistic update — close modal and reflect change immediately.
+    // 'convert' NO participa a propósito: es de ida (docs/DECISIONES.md,
+    // 2026-08-29 §5) y un rechazo de la RPC no debe dejar la card en un
+    // estado optimista que revertir. router.refresh() trae `kind: 'final'`
+    // real cuando la RPC sí tuvo éxito.
     if (action === 'invalidate') {
       setLocalStatus('invalid')
     } else if (action === 'reactivate') {
@@ -84,6 +91,8 @@ export function useQuoteItemActions({
       res = await onReactivate(quote.id)
     } else if (action === 'delete' && onDelete) {
       res = await onDelete(quote.id)
+    } else if (action === 'convert' && onConvert) {
+      res = await onConvert(quote.id)
     }
 
     setActionSaving(false)
