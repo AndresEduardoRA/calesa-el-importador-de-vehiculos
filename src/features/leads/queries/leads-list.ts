@@ -206,22 +206,27 @@ export async function getLeadsList({
       case 'antiguo':
         query = query.order('created_at', { ascending: true })
         break
-      case 'ultimo_contacto':
-        query = query.order('last_follow_up_at', {
-          ascending: false,
-          nullsFirst: false,
-        })
-        break
+      // 'sin_contacto' y 'temperatura' comparten criterio a propósito:
+      // ordenar por last_follow_up_at ASC (más viejo primero) es lo mismo
+      // que ordenar por días-sin-contacto DESC, que por la monotonía de
+      // leadTemperature() (lead-card-vm.ts) da el mismo orden relativo que
+      // "frío primero" sin traducir sus umbrales a SQL. NULLS FIRST: un
+      // lead sin ningún seguimiento es el caso más urgente, va primero.
       case 'sin_contacto':
-        query = query.order('last_follow_up_at', {
-          ascending: true,
-          nullsFirst: true,
-        })
-        break
       case 'temperatura':
         query = query.order('last_follow_up_at', {
           ascending: true,
           nullsFirst: true,
+        })
+        break
+      // 'ultimo_contacto' y 'temperatura_calida' son el inverso exacto del
+      // grupo de arriba: NULLS LAST, el lead sin seguimiento nunca es "el
+      // más caliente".
+      case 'ultimo_contacto':
+      case 'temperatura_calida':
+        query = query.order('last_follow_up_at', {
+          ascending: false,
+          nullsFirst: false,
         })
         break
       case 'numero':

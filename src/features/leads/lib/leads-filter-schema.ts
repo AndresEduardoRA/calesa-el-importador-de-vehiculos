@@ -59,7 +59,11 @@ export const LEAD_SORT: FilterSortConfig = {
     { value: 'reciente', label: 'Más reciente agregado' },
     { value: 'antiguo', label: 'Más antiguo agregado' },
     { value: 'sin_contacto', label: 'Sin seguimiento (más fríos)' },
-    { value: 'temperatura', label: 'Temperatura (más urgentes primero)' },
+    { value: 'temperatura', label: 'Temperatura (más fríos primero)' },
+    {
+      value: 'temperatura_calida',
+      label: 'Temperatura (más calientes primero)',
+    },
     { value: 'numero', label: 'Número de lead' },
   ],
 }

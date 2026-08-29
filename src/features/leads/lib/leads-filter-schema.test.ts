@@ -5,6 +5,7 @@ import {
   hasActiveLeadFilters,
   matchesLeadFilters,
   parseLeadFilters,
+  LEAD_SORT,
   type LeadFilters,
 } from '@/features/leads/lib/leads-filter-schema'
 
@@ -164,5 +165,16 @@ describe('buildLeadsFilterKey', () => {
     expect(buildLeadsFilterKey({ ciudad: 'La Paz' })).not.toBe(
       buildLeadsFilterKey({ ciudad: 'Tarija' }),
     )
+  })
+})
+
+describe('LEAD_SORT — opciones de temperatura', () => {
+  // Regresión: los `value` acá tienen que coincidir con los `case` que lee
+  // leads-list.ts. Un rename de un lado sin el otro deja la opción del
+  // dropdown ordenando por el `default` (created_at desc) en silencio.
+  it('expone "temperatura" y "temperatura_calida" como pareja frío/caliente', () => {
+    const values = LEAD_SORT.options.map((o) => o.value)
+    expect(values).toContain('temperatura')
+    expect(values).toContain('temperatura_calida')
   })
 })

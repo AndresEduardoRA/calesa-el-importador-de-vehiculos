@@ -86,6 +86,36 @@ describe('leadTemperature', () => {
   })
 })
 
+describe('leadTemperature — monotonía (justifica el ORDER BY de leads-list.ts)', () => {
+  // El listado de leads ordena por `last_follow_up_at` en SQL en vez de
+  // traducir los umbrales hot/warm/cold a SQL (ver leads-list.ts, casos
+  // 'temperatura'/'temperatura_calida'). Eso solo es correcto si más días
+  // sin contacto nunca produce una temperatura "más caliente": esta prueba
+  // es la que lo garantiza.
+  const COLDNESS_RANK: Record<ReturnType<typeof leadTemperature>, number> = {
+    hot: 0,
+    warm: 1,
+    cold: 2,
+    none: 3,
+  }
+
+  it('a más días sin contacto, la temperatura nunca "calienta"', () => {
+    for (let days = 0; days < 60; days++) {
+      const current = COLDNESS_RANK[leadTemperature(days)]
+      const nextDay = COLDNESS_RANK[leadTemperature(days + 1)]
+      expect(nextDay).toBeGreaterThanOrEqual(current)
+    }
+  })
+
+  it('"none" (sin seguimiento) es el caso más frío/urgente de todos', () => {
+    for (let days = 0; days < 60; days++) {
+      expect(COLDNESS_RANK.none).toBeGreaterThanOrEqual(
+        COLDNESS_RANK[leadTemperature(days)],
+      )
+    }
+  })
+})
+
 describe('toLeadCardVM', () => {
   it('sin seguimiento previo: lastFollowUp y staleness quedan en null/"none"', () => {
     const vm = toLeadCardVM(baseLead(), baseCtx())
