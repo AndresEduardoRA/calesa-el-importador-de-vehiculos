@@ -4,10 +4,17 @@ import { useEffect } from 'react'
 import { useLive } from '@/features/live/components/live-provider'
 import { useUrlState } from '@/hooks/use-url-state'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
+import { asEnum } from '@/lib/utils'
+import {
+  toQuoteCardVM,
+  type QuoteCardVmContext,
+} from '@/features/cotizaciones/lib/quote-card-vm'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import { QuoteCard } from './quote-card'
 import { QuoteQuickDrawer } from './quote-quick-drawer'
+
+const USER_ROLES = ['owner', 'admin', 'advisor'] as const
 
 /**
  * Listado de cotizaciones: cards clicables + un único drawer de detalle fuera
@@ -51,8 +58,6 @@ export function QuotesListClient({
   const live = useLive()
 
   const favSet = new Set(favIds)
-  const isAdminOrOwner =
-    currentUserRole === 'owner' || currentUserRole === 'admin'
 
   /** La venta que cerró este vehículo, si no fue esta misma cotización. */
   const soldInfoFor = (qt: QuoteDetail): SoldVehicleInfo | null => {
@@ -83,24 +88,28 @@ export function QuotesListClient({
       <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-4">
         {quotes.map((qt) => {
           const visitedAt = visited.at('quote', qt.id)
+          const resolvedExchangeMode = qt.exchange_mode ?? exchangeMode
+          const ctx: QuoteCardVmContext = {
+            currentUserId,
+            currentUserRole: asEnum(currentUserRole, USER_ROLES) ?? 'advisor',
+            status: qt.status,
+            live,
+            resolvedExchangeMode,
+            isFav: favSet.has(qt.id),
+            isLastVisited: visitedAt != null && visitedAt === lastVisitedAt,
+            quoteCountForVehicle: qt.vehicle?.id
+              ? quoteCountByVehicle?.get(qt.vehicle.id)
+              : undefined,
+            soldElsewhere: soldInfoFor(qt),
+          }
           return (
             <QuoteCard
               key={qt.id}
+              vm={toQuoteCardVM(qt, ctx)}
               quote={qt}
-              status={qt.status}
-              favCount={qt.favorites_count ?? 0}
-              isFav={favSet.has(qt.id)}
-              isAdminOrOwner={isAdminOrOwner}
-              exchangeMode={qt.exchange_mode ?? exchangeMode}
-              live={live}
-              siblingCount={
-                qt.vehicle?.id
-                  ? quoteCountByVehicle?.get(qt.vehicle.id)
-                  : undefined
-              }
-              soldElsewhere={soldInfoFor(qt)}
-              visitedAt={visitedAt}
-              isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
+              resolvedExchangeMode={resolvedExchangeMode}
+              showBob={showBob}
+              advisor={advisor}
               onOpen={() => {
                 markVisited('quote', qt.id)
                 setSelectedId(qt.id)

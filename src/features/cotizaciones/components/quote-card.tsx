@@ -1,237 +1,526 @@
 'use client'
 
-import { BadgeCheck, Car, Heart, Layers, User2 } from 'lucide-react'
-import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
-import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
+import { useEffect, useRef, useState } from 'react'
 import {
-  VisitedBadgeSlot,
-  VisitedDot,
-  visitedCardClass,
-  visitedTitleClass,
-} from '@/components/ui/visited'
+  BadgeCheck,
+  Car,
+  Copy,
+  Heart,
+  Layers,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Share2,
+  Trash2,
+} from 'lucide-react'
+import { Card } from '@/components/ui/ui'
+import { fmtBob, fmtUsd, relativeTime } from '@/lib/utils'
+import { useClickOutside } from '@/hooks/use-click-outside'
+import { useCurrentReturnTo } from '@/hooks/use-return-to'
+import { withReturnTo } from '@/lib/return-to'
+import { useLive } from '@/features/live/components/live-provider'
+import { IMPORT_SOURCE_BADGE } from '@/features/cotizaciones/constants'
+import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
+import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import {
-  IMPORT_SOURCE_BADGE,
-  IMPORT_SOURCE_LABEL,
-  KIND_LABEL,
-} from '@/features/cotizaciones/constants'
+  buildAppraisalData,
+  buildChinaAppraisalData,
+  buildOfficeAppraisalData,
+} from '@/features/cotizaciones/lib/quote-appraisal'
+import {
+  buildChinaPrefillParams,
+  buildOfficePrefillParams,
+  buildUsaPrefillParams,
+} from '@/features/cotizaciones/list/lib/prefill-params'
+import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
+import {
+  deleteQuote,
+  reactivateQuote,
+  toggleQuoteFavorite,
+} from '@/features/cotizaciones/actions'
+import { useQuoteItemActions } from '@/features/cotizaciones/list/hooks/use-quote-item-actions'
+import { ConfirmActionModal } from '@/features/cotizaciones/list/components/quote-item/confirm-action-modal'
+import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
+import { ShareModal } from '@/features/share/components/ShareModal'
+import type { QuoteAppraisalAttachment } from '@/features/share/lib/quote-appraisal'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
-import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
+import type { QuoteCardVM } from '@/features/cotizaciones/lib/quote-card-vm'
 
-const STATUS_BORDER: Record<string, string> = {
-  active: '3px solid var(--color-pine)',
-  reported: '3px solid var(--color-amber)',
-  invalid: '3px solid var(--color-rust)',
+/**
+ * Color del carril por nivel de validación. Mismo par (fondo `-soft` + texto
+ * `-ink`) que `.badge-pine/copper/rust`: los `-ink` conmutan con el tema, el
+ * hue base no. `reported` usa copper (azul, "informativo") en vez de ámbar
+ * por el mismo motivo que descartó ámbar en `lead-list-card.tsx`: `--color-
+ * amber` no tiene `-soft` ni `-ink`, así que no hay forma accesible de pintar
+ * texto ámbar en los dos temas.
+ */
+const RAIL_TONE: Record<QuoteCardVM['validation']['level'], string> = {
+  valid: 'bg-(--color-pine-soft) text-(--color-pine-ink)',
+  reported: 'bg-(--color-copper-soft) text-(--color-copper-ink)',
+  invalid: 'bg-(--color-rust-soft) text-(--color-rust-ink)',
 }
 
-/** Card del listado de cotizaciones — abre el drawer de detalle al hacer clic. */
+/** El punto es un RELLENO, no texto: usa el hue base, no el `-ink`. */
+const DOT_TONE: Record<QuoteCardVM['validation']['level'], string> = {
+  valid: 'bg-(--color-pine)',
+  reported: 'bg-(--color-copper)',
+  invalid: 'bg-(--color-rust)',
+}
+
+/** Ancho del carril cuando va al costado, y umbral del contenedor a partir del
+ * cual deja de apilarse. Container query, no viewport — misma técnica que
+ * `lead-list-card.tsx` para que la card sirva lista, kanban y móvil. */
+const RAIL_SIDE_CLASS =
+  '@[560px]:w-[248px] @[560px]:shrink-0 @[560px]:shadow-[inset_1px_0_0_var(--color-line)]'
+
+/** Área táctil de 44px sobre un botón de 32px visuales. */
+const ICON_BUTTON_CLASS =
+  "relative size-8 rounded-lg border border-(--color-line) after:absolute after:-inset-1.5 after:content-['']"
+
+function fmtSpread(spreadPercent: number): string {
+  const sign = spreadPercent > 0 ? '+' : ''
+  return `${sign}${spreadPercent.toFixed(1)}%`
+}
+
+/**
+ * Card de una cotización en `/cotizaciones`, con la misma arquitectura de
+ * "carril de decisión" que `LeadListCard`: a la izquierda identidad → estado
+ * → historia, a la derecha un carril teñido por `validation.level` con el
+ * monto y la acción primaria.
+ *
+ * Presentacional apoyada en `toQuoteCardVM` (`lib/quote-card-vm.ts`) para lo
+ * que se pinta; acá se decide layout, color, y el cableado de las acciones
+ * que ya existen (compartir, PDF, descartar, favorito, duplicar, editar,
+ * reactivar) vía los mismos hooks/actions/modales que usa el drawer.
+ */
 export function QuoteCard({
+  vm,
   quote,
-  status,
-  favCount,
-  isFav,
-  isAdminOrOwner,
-  exchangeMode,
-  live,
-  siblingCount,
-  soldElsewhere,
-  visitedAt,
-  isLastVisited,
+  resolvedExchangeMode,
+  showBob,
+  advisor,
   onOpen,
+  compact = false,
 }: {
+  vm: QuoteCardVM
   quote: QuoteDetail
-  /** Estado optimista: puede adelantarse al de la fila mientras guarda. */
-  status: string
-  favCount: number
-  isFav: boolean
-  isAdminOrOwner: boolean
-  exchangeMode: ExchangeMode
-  live: boolean
-  /**
-   * Cuántas cotizaciones tiene el vehículo en total. El listado colapsa a la
-   * más reciente, así que con más de una se avisa de que hay historial.
-   */
-  siblingCount?: number | undefined
-  /**
-   * La venta que cerró este vehículo, cuando la cerró OTRA cotización. Sólo
-   * informa: esta preventa se queda como está.
-   */
-  soldElsewhere?: SoldVehicleInfo | null | undefined
-  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
-  visitedAt: number | null
-  /** Si esta es la card del "último visto" de `quote`. Lo baja el listado. */
-  isLastVisited?: boolean
+  resolvedExchangeMode: ExchangeMode
+  showBob: boolean
+  advisor: { name: string | null; phone: string | null }
   onOpen: () => void
+  /** El kanban de cotizaciones (a futuro) apilaría el carril y ocultaría las
+   * acciones secundarias, mismo rol que `compact` en `LeadListCard`. */
+  compact?: boolean
 }) {
-  const isFinal = quote.kind === 'final'
-  const titleText = quote.title ?? quote.vehicle?.name
-  const visited = visitedAt != null
+  const live = useLive()
+  const returnTo = useCurrentReturnTo()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useClickOutside(menuRef, () => setMenuOpen(false), {
+    enabled: menuOpen,
+    escape: true,
+  })
+
+  // Los adjuntos sólo se piden cuando el usuario abre Compartir o Ver PDF, no
+  // al montar la card: eager-fetch para cada fila de una lista de N
+  // cotizaciones sería N requests que casi nunca se usan.
+  const [attachments, setAttachments] = useState<QuoteAppraisalAttachment[]>([])
+  const [attachmentsRequested, setAttachmentsRequested] = useState(false)
+  useEffect(() => {
+    if (!attachmentsRequested) {
+      return
+    }
+    let canceled = false
+    fetchQuoteAttachments(quote.id).then((atts) => {
+      if (!canceled) {
+        setAttachments(atts)
+      }
+    })
+    return () => {
+      canceled = true
+    }
+  }, [attachmentsRequested, quote.id])
+
+  const [shareOpen, setShareOpen] = useState(false)
+
+  const {
+    confirming,
+    setConfirming,
+    actionSaving,
+    isDeleted,
+    localFavCount,
+    isFav,
+    favLoading,
+    handleConfirm,
+    handleToggleFavorite,
+    openConfirm,
+  } = useQuoteItemActions({
+    quote,
+    initialIsFav: vm.viewer.isFav,
+    onDelete: deleteQuote,
+    onReactivate: reactivateQuote,
+    onToggleFavorite: toggleQuoteFavorite,
+  })
+
+  if (isDeleted) {
+    return null
+  }
+
+  const resolvedShowBob = quote.show_bob ?? showBob
+  const appraisalOpts = {
+    exchangeMode: resolvedExchangeMode,
+    showBob: resolvedShowBob,
+    attachments,
+  }
+  const appraisal =
+    quote.import_source === 'china'
+      ? buildChinaAppraisalData(quote, appraisalOpts)
+      : quote.import_source === 'office'
+        ? buildOfficeAppraisalData(quote, appraisalOpts)
+        : buildAppraisalData(quote, appraisalOpts)
+
+  const exportData = buildAccordionExportData(quote, {
+    resolvedExchangeMode,
+    advisorName: advisor.name,
+    live,
+  })
+
+  const prefillParams =
+    quote.import_source === 'china'
+      ? buildChinaPrefillParams(quote, resolvedExchangeMode)
+      : quote.import_source === 'office'
+        ? buildOfficePrefillParams(quote, resolvedExchangeMode)
+        : buildUsaPrefillParams(quote, resolvedExchangeMode)
+
+  const primaryActionTitle = vm.primaryAction.enabled
+    ? undefined
+    : vm.primaryAction.key === 'convert_to_sale'
+      ? 'Próximamente'
+      : 'Solo un admin o el dueño puede hacer esto'
+
+  function handlePrimaryAction() {
+    if (!vm.primaryAction.enabled) {
+      return
+    }
+    if (vm.primaryAction.key === 'reactivate') {
+      openConfirm('reactivate')
+      return
+    }
+    // 'review_and_authorize': no existe una mutación de "autorizar" (sólo
+    // invalidar/reactivar) — abrir el detalle es lo real que hay hoy para
+    // revisar los reportes (tab Moderación).
+    onOpen()
+  }
+
+  const { identity, validation, price, siblings } = vm
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onOpen}
-      className={`
-        card
-        @container
-        flex
-        w-full
-        flex-col
-        gap-4
-        p-4
-        text-left
-        transition-colors
-        hover:border-(--color-copper)
-        hover:bg-(--color-surface-2)
-        ${visitedCardClass(visited)}
-      `}
-      style={{ borderLeft: STATUS_BORDER[status] }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onOpen()
+        }
+      }}
+      className="@container w-full cursor-pointer text-left"
     >
-      {/* Información principal */}
-      <div className="flex min-w-0 items-start gap-3">
-        <StatusSemaphore status={status} reportsCount={quote.reports_count} />
-
-        {quote.vehicle?.image_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={quote.vehicle.image_url}
-            alt=""
-            className="h-12 w-16 shrink-0 rounded object-cover"
-          />
-        ) : (
-          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
-            <Car size={18} className="text-(--color-ink-faint)" />
-          </div>
-        )}
-
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-start gap-2">
-            <div className="min-w-0 flex-1">
-              {titleText ? (
-                <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span className={visited ? undefined : 'invisible'}>
-                    <VisitedDot />
-                  </span>
-                  <span
-                    className={`line-clamp-2 leading-snug font-semibold ${visitedTitleClass(visited)}`}
-                  >
-                    {titleText}
-                  </span>
-                </span>
-              ) : (
-                <span className="block text-sm text-(--color-ink-faint) italic">
-                  Sin título
-                </span>
-              )}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
-              <VisitedBadgeSlot at={visitedAt} last={isLastVisited} />
-              {/* Preventa vs. venta cerrada: es la distinción que más pesa al
-                  mirar el listado, y hasta ahora sólo se veía abriendo el
-                  detalle. Este bloque escribía las variables del tema a mano
-                  porque `badge-pine` no estaba definida; ya lo está. */}
-              <span
-                className={
-                  isFinal ? 'badge badge-pine text-[11px]' : 'badge text-[11px]'
-                }
-              >
-                {KIND_LABEL[quote.kind] ?? quote.kind}
-              </span>
-
-              <span
-                className={`text-[11px] ${
-                  IMPORT_SOURCE_BADGE[quote.import_source] ?? 'badge'
-                }`}
-              >
-                {IMPORT_SOURCE_LABEL[quote.import_source] ??
-                  quote.import_source}
-              </span>
-            </div>
-          </div>
-
-          {quote.lead && (
-            <div className="mt-1 flex min-w-0 items-center gap-1 text-sm text-(--color-ink-soft)">
-              <User2 size={13} className="shrink-0" />
-              <span className="truncate">{quote.lead.full_name}</span>
-            </div>
-          )}
-
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-(--color-ink-faint)">
-            <span>{relativeTime(quote.created_at)}</span>
-
-            {siblingCount != null && siblingCount > 1 && (
-              <span className="flex items-center gap-1 text-(--color-ink-soft)">
-                <Layers size={11} />
-                {siblingCount} cotizaciones
-              </span>
+      <Card className="flex flex-col overflow-hidden p-0 transition-colors hover:border-(--color-copper) @[560px]:flex-row">
+        {/* ── Izquierda: identidad → estado → historia ─────────────────── */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+          {/* 1 · Identidad */}
+          <div className="flex min-w-0 items-start gap-3">
+            {identity.vehicleImageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={identity.vehicleImageUrl}
+                alt=""
+                className="h-12 w-16 shrink-0 rounded object-cover"
+              />
+            ) : (
+              <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-(--color-surface-2)">
+                <Car size={18} className="text-(--color-ink-faint)" />
+              </div>
             )}
-          </p>
-        </div>
-      </div>
-
-      {soldElsewhere && (
-        <p className="flex items-center gap-1.5 rounded-md bg-(--color-pine-soft) px-2 py-1 text-xs text-(--color-pine)">
-          <BadgeCheck size={12} className="shrink-0" />
-          Este vehículo ya se vendió {relativeTime(soldElsewhere.soldAt)}
-        </p>
-      )}
-
-      {/* Separador visual */}
-      <div className="h-px bg-(--color-border)" />
-
-      {/* Precio + metadata */}
-      <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0">
-          {exchangeMode === 'official' ? (
-            <>
-              <p className="mb-0.5 text-[10px] leading-none tracking-wider text-(--color-ink-faint) uppercase">
-                Oficial
-              </p>
-
-              <p className="text-lg font-semibold tabular-nums">
-                {fmtUsd(quote.computed_total_usd ?? 0, live)}
-              </p>
-            </>
-          ) : (
-            <>
-              {exchangeMode === 'blue' && (
-                <p className="mb-0.5 text-[10px] leading-none tracking-wider text-(--color-ink-faint) uppercase">
-                  Paralelo
+            <div className="min-w-0 flex-1">
+              {identity.title ? (
+                <p className="line-clamp-2 text-[15px] leading-snug font-semibold">
+                  {identity.title}
+                </p>
+              ) : (
+                <p className="text-sm text-(--color-ink-faint) italic">
+                  Sin título
                 </p>
               )}
-
-              <p className="text-lg font-semibold tabular-nums">
-                {fmtUsd(quote.computed_total_usd_blue ?? 0, live)}
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-(--color-ink-faint)">
+                {[
+                  identity.creatorName,
+                  relativeTime(identity.createdAt),
+                  identity.leadName,
+                ]
+                  .filter((v): v is string => v != null)
+                  .map((v, i, arr) => (
+                    <span key={v} className="flex items-center gap-1.5">
+                      {v}
+                      {i < arr.length - 1 && <span aria-hidden>·</span>}
+                    </span>
+                  ))}
               </p>
-            </>
-          )}
+            </div>
+          </div>
 
-          {exchangeMode === 'both' && (
-            <p className="text-xs tabular-nums text-(--color-ink-soft)">
-              {fmtBob(quote.computed_total_bob ?? 0, live)}
-            </p>
-          )}
-        </div>
-
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          {favCount > 0 && (
-            <span className="flex items-center gap-1 text-xs text-(--color-ink-faint)">
-              <Heart
-                size={12}
-                fill={isFav ? 'currentColor' : 'none'}
-                className={isFav ? 'text-(--color-rust)' : ''}
+          {/* 2 · Franja de estado */}
+          <div>
+            <div className="flex items-center gap-1.5 text-sm font-medium">
+              <span
+                aria-hidden
+                className={`inline-block size-2 shrink-0 rounded-full ${DOT_TONE[validation.level]}`}
               />
-              {favCount}
-            </span>
+              <span>{validation.label}</span>
+            </div>
+            {validation.reason != null && (
+              <p className="mt-0.5 text-xs text-(--color-ink-soft)">
+                {validation.reason}
+              </p>
+            )}
+          </div>
+
+          {/* 3 · Chips */}
+          {!compact && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={
+                  identity.kind.isFinal
+                    ? 'badge badge-pine text-[11px]'
+                    : 'badge text-[11px]'
+                }
+              >
+                {identity.kind.label}
+              </span>
+              <span
+                className={`text-[11px] ${
+                  IMPORT_SOURCE_BADGE[identity.importSource.key] ?? 'badge'
+                }`}
+              >
+                {identity.importSource.label}
+              </span>
+            </div>
           )}
 
-          {isAdminOrOwner && (quote.reports_count ?? 0) > 0 && (
-            <span className="badge badge-rust text-[10px]">
-              {quote.reports_count} rep.
-            </span>
+          {/* 4 · Historia (siblings) */}
+          {(siblings.quoteCountForVehicle != null &&
+            siblings.quoteCountForVehicle > 1) ||
+          siblings.soldElsewhere ? (
+            <div className="flex flex-col gap-1 text-xs text-(--color-ink-soft)">
+              {siblings.quoteCountForVehicle != null &&
+                siblings.quoteCountForVehicle > 1 && (
+                  <span className="flex items-center gap-1">
+                    <Layers size={11} />
+                    {siblings.quoteCountForVehicle} cotizaciones de este
+                    vehículo
+                  </span>
+                )}
+              {siblings.soldElsewhere && (
+                <span className="flex items-center gap-1.5 rounded-md bg-(--color-pine-soft) px-2 py-1 text-(--color-pine)">
+                  <BadgeCheck size={12} className="shrink-0" />
+                  Este vehículo ya se vendió{' '}
+                  {relativeTime(siblings.soldElsewhere.soldAt)}
+                </span>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        {/* ── Derecha: el carril de decisión ───────────────────────────── */}
+        <div
+          className={`flex flex-col justify-between gap-4 p-5 shadow-[inset_0_1px_0_var(--color-line)] ${RAIL_SIDE_CLASS} ${RAIL_TONE[validation.level]}`}
+        >
+          <div>
+            {price.kind === 'no_cost' ? (
+              <p className="text-lg font-semibold">
+                Sin costo · revisión técnica
+              </p>
+            ) : (
+              <>
+                <p className="text-[30px] leading-none font-semibold tabular-nums">
+                  {fmtUsd(price.primary.amountUsd, live)}
+                </p>
+                {price.primary.label && (
+                  <p className="mt-1 text-xs">{price.primary.label}</p>
+                )}
+                {price.primary.amountBob != null && (
+                  <p className="text-xs tabular-nums">
+                    {fmtBob(price.primary.amountBob, live)}
+                  </p>
+                )}
+              </>
+            )}
+
+            {price.spreadPercent != null && (
+              <div className="mt-2 space-y-0.5 font-mono text-[11px]">
+                <p>Oficial {fmtUsd(price.official)}</p>
+                <p>Paralelo {fmtUsd(price.parallel)}</p>
+                <p className="font-semibold">
+                  {fmtSpread(price.spreadPercent)}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {!compact && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex flex-col gap-3"
+            >
+              <div className="[&>button]:min-h-11">
+                <button
+                  type="button"
+                  onClick={handlePrimaryAction}
+                  disabled={!vm.primaryAction.enabled}
+                  title={primaryActionTitle}
+                  className="btn btn-copper btn-md w-full disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {vm.primaryAction.label}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachmentsRequested(true)
+                      setShareOpen(true)
+                    }}
+                    title="Compartir cotización"
+                    className={ICON_BUTTON_CLASS}
+                  >
+                    <Share2 size={14} className="mx-auto" />
+                  </button>
+
+                  {/* `QuoteAppraisalButton` ya trae su propio botón/estilo
+                      (`btn btn-secondary`) — el wrapper sólo dispara el fetch
+                      lazy de adjuntos al hacer click, no le suma otra caja. */}
+                  <span onClickCapture={() => setAttachmentsRequested(true)}>
+                    <QuoteAppraisalButton data={appraisal} />
+                  </span>
+
+                  {vm.viewer.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => openConfirm('delete')}
+                      title="Eliminar cotización"
+                      className={`${ICON_BUTTON_CLASS} hover:border-(--color-rust) hover:bg-(--color-rust-soft)`}
+                    >
+                      <Trash2 size={14} className="mx-auto" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleToggleFavorite}
+                    disabled={favLoading}
+                    title={
+                      isFav ? 'Quitar de favoritos' : 'Agregar a favoritos'
+                    }
+                    className={`${ICON_BUTTON_CLASS} hover:border-(--color-amber) hover:bg-(--color-amber)/10 ${isFav ? 'text-(--color-rust)' : ''}`}
+                  >
+                    {favLoading ? (
+                      <Loader2 size={14} className="mx-auto animate-spin" />
+                    ) : (
+                      <Heart
+                        size={14}
+                        className="mx-auto"
+                        fill={isFav ? 'currentColor' : 'none'}
+                      />
+                    )}
+                  </button>
+                </div>
+
+                {localFavCount > 0 && (
+                  <span className="text-xs tabular-nums">{localFavCount}</span>
+                )}
+
+                <div ref={menuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpen((v) => !v)}
+                    title="Más acciones"
+                    className={ICON_BUTTON_CLASS}
+                  >
+                    <MoreHorizontal size={14} className="mx-auto" />
+                  </button>
+
+                  {menuOpen && (
+                    <div className="absolute right-0 bottom-full z-10 mb-1 w-52 rounded-lg border border-(--color-line) bg-(--color-card-bg) p-1 shadow-lg">
+                      <a
+                        href={withReturnTo(
+                          `/cotizaciones/nuevo?${prefillParams.toString()}`,
+                          returnTo,
+                        )}
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-(--color-surface-2)"
+                      >
+                        <Copy size={13} /> Cotizar de nuevo
+                      </a>
+                      <a
+                        href={
+                          vm.viewer.canEdit
+                            ? withReturnTo(
+                                `/cotizaciones/${quote.id}/editar`,
+                                returnTo,
+                              )
+                            : undefined
+                        }
+                        aria-disabled={!vm.viewer.canEdit}
+                        title={
+                          vm.viewer.canEdit
+                            ? undefined
+                            : 'No podés editar esta cotización'
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (!vm.viewer.canEdit) {
+                            e.preventDefault()
+                          }
+                        }}
+                        className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
+                          vm.viewer.canEdit
+                            ? 'hover:bg-(--color-surface-2)'
+                            : 'cursor-not-allowed text-(--color-ink-faint)'
+                        }`}
+                      >
+                        <Pencil size={13} /> Editar precio
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
         </div>
+      </Card>
+
+      <div onClick={(e) => e.stopPropagation()}>
+        <ShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          quote={quote}
+          exportData={exportData}
+          exportTemplate={resolveExportTemplate(quote.import_source)}
+          titleText={identity.title ?? undefined}
+          advisor={advisor}
+        />
+
+        <ConfirmActionModal
+          confirming={confirming}
+          onClose={() => setConfirming(null)}
+          onConfirm={handleConfirm}
+          saving={actionSaving}
+        />
       </div>
-    </button>
+    </div>
   )
 }

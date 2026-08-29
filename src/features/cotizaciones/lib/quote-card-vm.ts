@@ -1,0 +1,271 @@
+import {
+  IMPORT_SOURCE_LABEL,
+  KIND_LABEL,
+} from '@/features/cotizaciones/constants'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
+import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
+import type { UserRole } from '@/types/database'
+
+export type QuoteValidationLevel = 'valid' | 'reported' | 'invalid'
+
+/** Mismos textos que se van a mostrar en el semáforo — "active" solo dice
+ * "nadie la reportó", no "alguien la aprobó", por eso no es "Aprobado". */
+const VALIDATION_LABEL: Record<QuoteValidationLevel, string> = {
+  valid: 'Vigente',
+  reported: 'Reportada',
+  invalid: 'Inválida',
+}
+
+/**
+ * Único lugar donde vive el criterio de nivel de validación — hoy duplicado
+ * inline en `status-semaphore.tsx:14-15`; ese componente debería importar
+ * esta función en vez de repetir la regla (no se hace en este cambio).
+ */
+export function quoteValidationLevel(
+  status: string,
+  reportsCount: number | null | undefined,
+): QuoteValidationLevel {
+  if (status === 'invalid') {
+    return 'invalid'
+  }
+  if ((reportsCount ?? 0) > 0) {
+    return 'reported'
+  }
+  return 'valid'
+}
+
+export type QuoteCardActionKey =
+  'convert_to_sale' | 'review_and_authorize' | 'reactivate'
+
+const PRIMARY_ACTION_LABEL: Record<QuoteValidationLevel, QuoteCardActionKey> = {
+  valid: 'convert_to_sale',
+  reported: 'review_and_authorize',
+  invalid: 'reactivate',
+}
+
+const ACTION_LABEL: Record<QuoteCardActionKey, string> = {
+  convert_to_sale: 'Convertir en venta',
+  review_and_authorize: 'Revisar y autorizar',
+  reactivate: 'Reactivar para corregir',
+}
+
+/** Los 6 costos base que arma el wizard. NOT NULL en `quotes`
+ * (`database.generated.ts:2858-2916`), nunca `null` — así que "vacío" y "$0
+ * real" son indistinguibles a nivel de fila (inventario §8). `kind` es por
+ * eso una HEURÍSTICA de UI, no un dato persistido: no hay columna
+ * `no_cost`/`is_free` y no se migra una porque `quotes` es una tabla
+ * compartida por `cotizaciones`, `leads` y `vehiculos` (ver
+ * docs/INVENTARIO-COTIZACIONES.md §2 y §8). */
+function sumBaseCosts(quote: QuoteDetail): number {
+  return (
+    quote.auction +
+    quote.fob_or_msrp +
+    quote.crane +
+    quote.transport +
+    quote.commission +
+    quote.documentation
+  )
+}
+
+/**
+ * El monto que "manda" en la card, resuelto una sola vez acá — antes la card
+ * elegía entre 4 `computed_*` con un ternario propio (`quote-card.tsx:
+ * 185-213`). Mismo fallback `?? 0` que ya usa `quote-appraisal.ts:194-197`
+ * para NULL/no-calculado, no uno nuevo.
+ */
+function resolvePrimaryPrice(
+  quote: QuoteDetail,
+  resolvedExchangeMode: ExchangeMode,
+): { amountUsd: number; label: string | null; amountBob: number | null } {
+  if (resolvedExchangeMode === 'official') {
+    return {
+      amountUsd: quote.computed_total_usd ?? 0,
+      label: 'Oficial',
+      amountBob: null,
+    }
+  }
+  return {
+    amountUsd: quote.computed_total_usd_blue ?? 0,
+    label: resolvedExchangeMode === 'blue' ? 'Paralelo' : null,
+    amountBob:
+      resolvedExchangeMode === 'both' ? (quote.computed_total_bob ?? 0) : null,
+  }
+}
+
+/**
+ * Tira comparativa oficial-vs-paralelo: son los dos TOTALES en USD (no las
+ * tasas crudas), confirmado con el usuario porque es la pregunta que le
+ * importa a un asesor ("¿cuánto más/menos cobro con paralelo?"). `null`
+ * cuando `blue_dollar === 0`: es el DEFAULT de la columna, señal de que
+ * nunca se registró una tasa paralela para esta fila (y el propio cálculo
+ * de origen ya fuerza `computed_total_usd_blue` a 0 en ese caso,
+ * `build-quote-usa.ts:191`) — comparar ahí daría un spread de -100% falso.
+ */
+function computeSpreadPercent(
+  officialTotal: number,
+  parallelTotal: number,
+  blueDollar: number,
+): number | null {
+  if (blueDollar === 0 || officialTotal === 0) {
+    return null
+  }
+  return ((parallelTotal - officialTotal) / officialTotal) * 100
+}
+
+export interface QuoteCardVmContext {
+  currentUserId: string
+  currentUserRole: UserRole
+  /** Estado optimista: puede adelantarse al `status` de la fila mientras
+   * guarda. Mismo prop que ya recibe `QuoteCard` hoy. */
+  status: string
+  /** Modo presentación — deshabilita edición. Mismo prop que ya recibe
+   * `QuoteCard` hoy. */
+  live: boolean
+  /** Ya resuelto por el caller (`quote.exchange_mode ?? default de la app`),
+   * mismo nombre que ya usa `quote-quick-drawer-footer.tsx:53`. */
+  resolvedExchangeMode: ExchangeMode
+  /** Depende de `favIds`, no es derivable de `QuoteDetail`. */
+  isFav: boolean
+  /** Depende del visited-store de toda la lista, no de esta fila sola. */
+  isLastVisited: boolean
+  quoteCountForVehicle?: number | undefined
+  soldElsewhere?: SoldVehicleInfo | null | undefined
+}
+
+export interface QuoteCardVM {
+  identity: {
+    id: string
+    title: string | null
+    vehicleName: string | null
+    vehicleImageUrl: string | null
+    creatorName: string | null
+    leadName: string | null
+    createdAt: string
+    kind: { key: string; label: string; isFinal: boolean }
+    importSource: { key: string; label: string }
+  }
+  validation: {
+    level: QuoteValidationLevel
+    label: string
+    /** Motivo del último REPORTE (`quotes.report_reason`), no de la
+     * invalidación: pasar a `invalid` vía `set_quote_status` no persiste
+     * ningún motivo propio (inventario §4). El VM no fabrica texto de
+     * relleno cuando es `null`. */
+    reason: string | null
+  }
+  price: {
+    kind: 'priced' | 'no_cost'
+    primary: {
+      amountUsd: number
+      label: string | null
+      amountBob: number | null
+    }
+    official: number
+    parallel: number
+    spreadPercent: number | null
+  }
+  siblings: {
+    quoteCountForVehicle: number | null
+    soldElsewhere: SoldVehicleInfo | null
+  }
+  primaryAction: {
+    key: QuoteCardActionKey
+    label: string
+    /** Descriptor únicamente — el VM no ejecuta ninguna mutación. */
+    enabled: boolean
+  }
+  viewer: {
+    isAdminOrOwner: boolean
+    canEdit: boolean
+    canDelete: boolean
+    isFav: boolean
+    favCount: number
+    isLastVisited: boolean
+  }
+}
+
+export function toQuoteCardVM(
+  quote: QuoteDetail,
+  ctx: QuoteCardVmContext,
+): QuoteCardVM {
+  const level = quoteValidationLevel(ctx.status, quote.reports_count)
+  const isAdminOrOwner =
+    ctx.currentUserRole === 'owner' || ctx.currentUserRole === 'admin'
+  const canDelete = ctx.currentUserId === quote.created_by || isAdminOrOwner
+  const canEdit =
+    !ctx.live &&
+    ctx.status !== 'invalid' &&
+    (quote.kind === 'final' ? isAdminOrOwner : canDelete)
+
+  const official = quote.computed_total_usd ?? 0
+  const parallel = quote.computed_total_usd_blue ?? 0
+
+  const actionKey = PRIMARY_ACTION_LABEL[level]
+  // TODO(convert_to_sale): no existe ninguna mutación que cambie `kind` de
+  // 'preliminary' a 'final' (inventario §9) — queda deshabilitada siempre
+  // hasta que exista.
+  // `canEdit` excluye explícitamente `status === 'invalid'`
+  // (`quote-quick-drawer-body.tsx:230-233`), así que "corregir" una
+  // cotización inválida no puede rutear al editor. `reactivate` (RPC
+  // `set_quote_status` → 'active', ya existente) es la mutación real: sólo
+  // admin/owner puede llamarla.
+  const actionEnabled: Record<QuoteCardActionKey, boolean> = {
+    convert_to_sale: false,
+    review_and_authorize: isAdminOrOwner,
+    reactivate: isAdminOrOwner,
+  }
+
+  return {
+    identity: {
+      id: quote.id,
+      title: quote.title ?? quote.vehicle?.name ?? null,
+      vehicleName: quote.vehicle?.name ?? null,
+      vehicleImageUrl: quote.vehicle?.image_url ?? null,
+      creatorName: quote.creator?.full_name ?? null,
+      leadName: quote.lead?.full_name ?? null,
+      createdAt: quote.created_at,
+      kind: {
+        key: quote.kind,
+        label: KIND_LABEL[quote.kind] ?? quote.kind,
+        isFinal: quote.kind === 'final',
+      },
+      importSource: {
+        key: quote.import_source,
+        label: IMPORT_SOURCE_LABEL[quote.import_source] ?? quote.import_source,
+      },
+    },
+    validation: {
+      level,
+      label: VALIDATION_LABEL[level],
+      reason: quote.report_reason,
+    },
+    price: {
+      kind: sumBaseCosts(quote) === 0 ? 'no_cost' : 'priced',
+      primary: resolvePrimaryPrice(quote, ctx.resolvedExchangeMode),
+      official,
+      parallel,
+      spreadPercent: computeSpreadPercent(
+        official,
+        parallel,
+        quote.blue_dollar,
+      ),
+    },
+    siblings: {
+      quoteCountForVehicle: ctx.quoteCountForVehicle ?? null,
+      soldElsewhere: ctx.soldElsewhere ?? null,
+    },
+    primaryAction: {
+      key: actionKey,
+      label: ACTION_LABEL[actionKey],
+      enabled: actionEnabled[actionKey],
+    },
+    viewer: {
+      isAdminOrOwner,
+      canEdit,
+      canDelete,
+      isFav: ctx.isFav,
+      favCount: quote.favorites_count ?? 0,
+      isLastVisited: ctx.isLastVisited,
+    },
+  }
+}

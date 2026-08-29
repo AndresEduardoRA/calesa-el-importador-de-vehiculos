@@ -1,0 +1,427 @@
+import { describe, expect, it } from 'vitest'
+import {
+  quoteValidationLevel,
+  toQuoteCardVM,
+  type QuoteCardVmContext,
+} from '@/features/cotizaciones/lib/quote-card-vm'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
+
+function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
+  return {
+    id: 'quote-1',
+    created_at: '2026-08-20T12:00:00.000Z',
+    created_by: 'advisor-1',
+    auction: 4000,
+    fob_or_msrp: 0,
+    crane: 200,
+    transport: 300,
+    commission: 500,
+    documentation: 700,
+    discount_usd: null,
+    hybrid_export_cost: 0,
+    special_usa_account_enabled: null,
+    special_usa_account: null,
+    blue_dollar: 10,
+    official_dollar: 6.97,
+    fees_percent: 0,
+    transfer_percent: 0,
+    computed_fees: null,
+    computed_transfer_usa: null,
+    computed_cif: null,
+    computed_tax_ga: null,
+    computed_tax_iva: null,
+    computed_tax_ice: null,
+    computed_tax_total: null,
+    computed_policy: null,
+    computed_total_usd: 5000,
+    computed_total_bob: 34790,
+    computed_total_usd_blue: 3479,
+    computed_total_unified: null,
+    unified_dollar: 0,
+    participation_guarantee: 0,
+    show_participation_guarantee: false,
+    favorites_count: 0,
+    reports_count: 0,
+    constants_snapshot: null,
+    import_source: 'usa',
+    china_snapshot: null,
+    catalog_vehicle_id: null,
+    office_vehicle_id: null,
+    status: 'active',
+    kind: 'preliminary',
+    reference_url: null,
+    title: 'Toyota Corolla 2020',
+    invoice_number: null,
+    invoice_url: null,
+    invoice_amount_usd: null,
+    invoice_date: null,
+    exchange_mode: null,
+    show_bob: false,
+    vehicle: {
+      id: 'vehicle-1',
+      name: 'Toyota Corolla 2020',
+      lot: '12345',
+      year: 2020,
+      image_url: null,
+      image_url_2: null,
+      image_url_3: null,
+      image_url_4: null,
+      image_url_5: null,
+      source_url: null,
+      auction_date: null,
+      auction_end_at: null,
+      yard_time_zone: null,
+      color: null,
+      mileage: null,
+      transmission: null,
+      engine_type: null,
+      cylinders: null,
+      drivetrain: null,
+      fuel_type: null,
+      primary_damage: null,
+      secondary_damage: null,
+      has_key: null,
+      run_and_drive: null,
+      title_code: null,
+    },
+    lead: { id: 'lead-1', full_name: 'Juana Pérez' },
+    creator: { handle: 'asesor1', full_name: 'Marcos Rojas' },
+    participation_guarantee_percent: 0,
+    formula_version_id: null,
+    reported_by: null,
+    reported_at: null,
+    report_reason: null,
+    reporter: null,
+    office: null,
+    ...overrides,
+  }
+}
+
+function baseCtx(
+  overrides: Partial<QuoteCardVmContext> = {},
+): QuoteCardVmContext {
+  return {
+    currentUserId: 'advisor-1',
+    currentUserRole: 'advisor',
+    status: 'active',
+    live: false,
+    resolvedExchangeMode: 'official',
+    isFav: false,
+    isLastVisited: false,
+    ...overrides,
+  }
+}
+
+describe('quoteValidationLevel', () => {
+  it('es "valid" sin reportes y status activo', () => {
+    expect(quoteValidationLevel('active', 0)).toBe('valid')
+  })
+
+  it('es "valid" con reportsCount null/undefined', () => {
+    expect(quoteValidationLevel('active', null)).toBe('valid')
+    expect(quoteValidationLevel('active', undefined)).toBe('valid')
+  })
+
+  it('es "reported" justo en el corte (1 reporte)', () => {
+    expect(quoteValidationLevel('active', 1)).toBe('reported')
+  })
+
+  it('es "invalid" sin importar reportsCount', () => {
+    expect(quoteValidationLevel('invalid', 0)).toBe('invalid')
+    expect(quoteValidationLevel('invalid', 5)).toBe('invalid')
+  })
+})
+
+describe('toQuoteCardVM — validation', () => {
+  it('valid: label "Vigente" y reason null', () => {
+    const vm = toQuoteCardVM(baseQuote(), baseCtx())
+    expect(vm.validation).toEqual({
+      level: 'valid',
+      label: 'Vigente',
+      reason: null,
+    })
+  })
+
+  it('reported con motivo: label "Reportada" y reason presente', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ reports_count: 1, report_reason: 'Precio desactualizado' }),
+      baseCtx({ status: 'active' }),
+    )
+    expect(vm.validation.level).toBe('reported')
+    expect(vm.validation.label).toBe('Reportada')
+    expect(vm.validation.reason).toBe('Precio desactualizado')
+  })
+
+  it('reported sin motivo: reason queda null, no se fabrica texto', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ reports_count: 1, report_reason: null }),
+      baseCtx(),
+    )
+    expect(vm.validation.level).toBe('reported')
+    expect(vm.validation.reason).toBeNull()
+  })
+
+  it('invalid sin motivo: label "Inválida" y reason null (invalidar no persiste motivo)', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ report_reason: null }),
+      baseCtx({ status: 'invalid' }),
+    )
+    expect(vm.validation).toEqual({
+      level: 'invalid',
+      label: 'Inválida',
+      reason: null,
+    })
+  })
+})
+
+describe('toQuoteCardVM — price.kind (heurística no_cost)', () => {
+  it('no_cost cuando los 6 costos base están en 0', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        auction: 0,
+        fob_or_msrp: 0,
+        crane: 0,
+        transport: 0,
+        commission: 0,
+        documentation: 0,
+      }),
+      baseCtx(),
+    )
+    expect(vm.price.kind).toBe('no_cost')
+  })
+
+  it('priced cuando cualquiera de los 6 costos base tiene valor real', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        auction: 0,
+        fob_or_msrp: 0,
+        crane: 0,
+        transport: 0,
+        commission: 0,
+        documentation: 700,
+      }),
+      baseCtx(),
+    )
+    expect(vm.price.kind).toBe('priced')
+  })
+})
+
+describe('toQuoteCardVM — price (montos y spread)', () => {
+  it('computed_total_usd null: official cae a 0 sin romper', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ computed_total_usd: null }),
+      baseCtx({ resolvedExchangeMode: 'official' }),
+    )
+    expect(vm.price.official).toBe(0)
+    expect(vm.price.primary).toEqual({
+      amountUsd: 0,
+      label: 'Oficial',
+      amountBob: null,
+    })
+  })
+
+  it('exchange_mode "official": primary es computed_total_usd con label "Oficial"', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({ resolvedExchangeMode: 'official' }),
+    )
+    expect(vm.price.primary).toEqual({
+      amountUsd: 5000,
+      label: 'Oficial',
+      amountBob: null,
+    })
+    expect(vm.price.spreadPercent).toBeCloseTo(-30.42, 1)
+  })
+
+  it('exchange_mode "blue": primary es computed_total_usd_blue con label "Paralelo"', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({ resolvedExchangeMode: 'blue' }),
+    )
+    expect(vm.price.primary).toEqual({
+      amountUsd: 3479,
+      label: 'Paralelo',
+      amountBob: null,
+    })
+    expect(vm.price.spreadPercent).toBeCloseTo(-30.42, 1)
+  })
+
+  it('exchange_mode "both": primary usa el total blue sin label, más el bob secundario', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({ resolvedExchangeMode: 'both' }),
+    )
+    expect(vm.price.primary).toEqual({
+      amountUsd: 3479,
+      label: null,
+      amountBob: 34790,
+    })
+  })
+
+  it('spreadPercent es null cuando blue_dollar es 0 (nunca se registró tasa paralela)', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ blue_dollar: 0, computed_total_usd_blue: 0 }),
+      baseCtx(),
+    )
+    expect(vm.price.spreadPercent).toBeNull()
+  })
+
+  it('spreadPercent es null si el total oficial es 0 (evita dividir por cero)', () => {
+    const vm = toQuoteCardVM(baseQuote({ computed_total_usd: 0 }), baseCtx())
+    expect(vm.price.spreadPercent).toBeNull()
+  })
+})
+
+describe('toQuoteCardVM — primaryAction', () => {
+  it('valid: "Convertir en venta", siempre deshabilitada (la mutación no existe)', () => {
+    const vm = toQuoteCardVM(baseQuote(), baseCtx({ currentUserRole: 'owner' }))
+    expect(vm.primaryAction).toEqual({
+      key: 'convert_to_sale',
+      label: 'Convertir en venta',
+      enabled: false,
+    })
+  })
+
+  it('reported: "Revisar y autorizar", habilitada solo para admin/owner', () => {
+    const asAdvisor = toQuoteCardVM(
+      baseQuote({ reports_count: 1 }),
+      baseCtx({ currentUserRole: 'advisor' }),
+    )
+    expect(asAdvisor.primaryAction).toEqual({
+      key: 'review_and_authorize',
+      label: 'Revisar y autorizar',
+      enabled: false,
+    })
+
+    const asAdmin = toQuoteCardVM(
+      baseQuote({ reports_count: 1 }),
+      baseCtx({ currentUserRole: 'admin' }),
+    )
+    expect(asAdmin.primaryAction.enabled).toBe(true)
+  })
+
+  it('invalid: "Reactivar para corregir", habilitada solo para admin/owner', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({ status: 'invalid', currentUserRole: 'owner' }),
+    )
+    expect(vm.primaryAction).toEqual({
+      key: 'reactivate',
+      label: 'Reactivar para corregir',
+      enabled: true,
+    })
+  })
+})
+
+describe('toQuoteCardVM — viewer', () => {
+  it('canEdit/canDelete: creador de una preventa puede editar y eliminar', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-1', kind: 'preliminary' }),
+      baseCtx({ currentUserId: 'advisor-1', currentUserRole: 'advisor' }),
+    )
+    expect(vm.viewer.canEdit).toBe(true)
+    expect(vm.viewer.canDelete).toBe(true)
+    expect(vm.viewer.isAdminOrOwner).toBe(false)
+  })
+
+  it('canEdit: en una cotización final, solo admin/owner puede editar aunque sea el creador', () => {
+    const asCreator = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-1', kind: 'final' }),
+      baseCtx({ currentUserId: 'advisor-1', currentUserRole: 'advisor' }),
+    )
+    expect(asCreator.viewer.canEdit).toBe(false)
+
+    const asAdmin = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-1', kind: 'final' }),
+      baseCtx({ currentUserId: 'advisor-2', currentUserRole: 'admin' }),
+    )
+    expect(asAdmin.viewer.canEdit).toBe(true)
+  })
+
+  it('canEdit: false para cualquiera cuando el status (optimista) es invalid', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-1', kind: 'preliminary' }),
+      baseCtx({
+        currentUserId: 'advisor-1',
+        currentUserRole: 'owner',
+        status: 'invalid',
+      }),
+    )
+    expect(vm.viewer.canEdit).toBe(false)
+  })
+
+  it('canEdit: false en modo live aunque el resto habilitaría edición', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-1', kind: 'preliminary' }),
+      baseCtx({
+        currentUserId: 'advisor-1',
+        currentUserRole: 'owner',
+        live: true,
+      }),
+    )
+    expect(vm.viewer.canEdit).toBe(false)
+  })
+
+  it('canDelete: false para un asesor que no es el creador ni admin/owner', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ created_by: 'advisor-2' }),
+      baseCtx({ currentUserId: 'advisor-1', currentUserRole: 'advisor' }),
+    )
+    expect(vm.viewer.canDelete).toBe(false)
+  })
+
+  it('favCount viene del dato de BD, isFav/isLastVisited pasan tal cual del contexto', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ favorites_count: 3 }),
+      baseCtx({ isFav: true, isLastVisited: true }),
+    )
+    expect(vm.viewer.favCount).toBe(3)
+    expect(vm.viewer.isFav).toBe(true)
+    expect(vm.viewer.isLastVisited).toBe(true)
+  })
+})
+
+describe('toQuoteCardVM — identity y siblings', () => {
+  it('title cae al nombre del vehículo cuando la cotización no tiene título propio', () => {
+    const vm = toQuoteCardVM(baseQuote({ title: null }), baseCtx())
+    expect(vm.identity.title).toBe('Toyota Corolla 2020')
+  })
+
+  it('kind e importSource resuelven su label desde las constantes existentes', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({ kind: 'final', import_source: 'china' }),
+      baseCtx(),
+    )
+    expect(vm.identity.kind).toEqual({
+      key: 'final',
+      label: 'Final',
+      isFinal: true,
+    })
+    expect(vm.identity.importSource).toEqual({ key: 'china', label: 'China' })
+  })
+
+  it('siblings: quoteCountForVehicle y soldElsewhere pasan tal cual del contexto', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({
+        quoteCountForVehicle: 3,
+        soldElsewhere: {
+          quoteId: 'quote-9',
+          soldAt: '2026-08-01T00:00:00.000Z',
+        },
+      }),
+    )
+    expect(vm.siblings).toEqual({
+      quoteCountForVehicle: 3,
+      soldElsewhere: { quoteId: 'quote-9', soldAt: '2026-08-01T00:00:00.000Z' },
+    })
+  })
+
+  it('siblings: sin datos del contexto quedan en null', () => {
+    const vm = toQuoteCardVM(baseQuote(), baseCtx())
+    expect(vm.siblings).toEqual({
+      quoteCountForVehicle: null,
+      soldElsewhere: null,
+    })
+  })
+})
