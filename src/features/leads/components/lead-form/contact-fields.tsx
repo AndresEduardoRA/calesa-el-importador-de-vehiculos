@@ -60,7 +60,7 @@ export function ContactFields({
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Ej. Juan Pérez"
-            autoFocus={mode === 'edit'}
+            autoFocus
           />
           {attemptedSubmit && !nameValid && (
             <p className="mt-1 text-sm text-(--color-rust)">
@@ -87,7 +87,6 @@ export function ContactFields({
                 placeholder="7xxxxxxx"
                 value={createLocalPhone}
                 onChange={(e) => setCreateLocalPhone(e.target.value)}
-                autoFocus={mode === 'create'}
               />
             </div>
           </Field>

@@ -736,3 +736,46 @@ export async function loadMoreLeads(
     hasMore: result.hasMore,
   }
 }
+
+/** Un salto: mismo shape que `LeadsBatch`, más la página realmente cubierta. */
+export interface LeadsJumpBatch extends LeadsBatch {
+  /**
+   * Última página cubierta por el salto — puede ser menor a la pedida si se
+   * capó (`LEADS_LIST_MAX_JUMP_PAGES`). El listado sigue desde acá con
+   * `loadMoreLeads` para la paginación incremental normal.
+   */
+  page: number
+}
+
+/**
+ * Trae de una sola consulta todos los leads desde la página 1 hasta `page`,
+ * siempre frescos de la base. Lo usa `LeadsListClient` para restaurar de un
+ * salto la posición guardada al volver de "Ver página completa" — evita las
+ * N llamadas secuenciales que costaría llegar ahí con `loadMoreLeads` en un
+ * loop. Mismo motivo que `loadMoreLeads` para ir como server action y no
+ * `*.client.ts`: el ámbito sale de `getLeadsListScope()`, que depende de la
+ * cookie de perspectiva, solo disponible en el servidor.
+ */
+export async function loadLeadsUpToPage(
+  searchParams: FilterSearchParams,
+  page: number,
+): Promise<LeadsJumpBatch> {
+  const { isAdmin, advisorScopeId } = await getLeadsListScope()
+  const result = await getLeadsList({
+    searchParams,
+    page: 1,
+    toPage: page,
+    isAdmin,
+    advisorScopeId,
+  })
+  return {
+    leads: result.leads,
+    oppCounts: [...result.oppCountMap],
+    lastQuoteAmounts: [...result.latestQuoteAmountMap],
+    creatorNames: [...result.creatorNames],
+    tagsByLead: [...result.tagsByLead],
+    total: result.total,
+    hasMore: result.hasMore,
+    page: result.page,
+  }
+}

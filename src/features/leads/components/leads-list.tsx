@@ -6,7 +6,7 @@ import { useUrlState } from '@/hooks/use-url-state'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import { LeadQuickDrawer } from '@/features/leads/components/lead-quick-drawer'
 import { LeadListCard } from '@/features/leads/components/lead-list-card'
-import { loadMoreLeads } from '@/features/leads/actions'
+import { loadLeadsUpToPage, loadMoreLeads } from '@/features/leads/actions'
 import {
   LEAD_FILTER_PARAMS,
   LEAD_STRUCK_FILTER_VALUES,
@@ -242,10 +242,10 @@ export function LeadsListClient({
   )
 
   // Al volver de "Ver página completa" (ver `lead-quick-drawer`), restaura el
-  // lote y el scroll donde el usuario los dejó. Se lee una sola vez, durante
-  // el primer render (mismo recurso que el reset de `acc` más arriba), y vive
-  // en un ref: es un evento que se consume una vez, no estado que deba
-  // disparar un render propio.
+  // lote y el scroll donde el usuario los dejó. El objetivo se lee una sola
+  // vez, durante el primer render (mismo recurso que el reset de `acc` más
+  // arriba), y vive en un ref: es un evento que se consume una vez, no estado
+  // que deba disparar un render propio.
   const restoreTargetRef = useRef<SavedListPosition | null | undefined>(
     undefined,
   )
@@ -254,30 +254,59 @@ export function LeadsListClient({
   }
   useEffect(() => {
     const restoreTarget = restoreTargetRef.current
-    if (!restoreTarget) {
+    if (!restoreTarget || restoreTarget.page <= 1) {
+      restoreTargetRef.current = null
       return
     }
-    const target = acc.leads.find((l) => l.id === restoreTarget.leadId)
-    if (target) {
-      const leadId = target.id
-      requestAnimationFrame(() => {
-        document
-          .querySelector(`[data-lead-id="${CSS.escape(leadId)}"]`)
-          ?.scrollIntoView({ block: 'center' })
+    // Se consume acá, antes del `await`: un solo intento, nunca un loop ni un
+    // reintento automático si algo sale mal.
+    restoreTargetRef.current = null
+    const gen = genRef.current
+    setFailed(false)
+    setLoading(true)
+    void loadLeadsUpToPage(searchParams, restoreTarget.page)
+      .then((batch) => {
+        if (gen !== genRef.current) {
+          return
+        }
+        setAcc({
+          leads: batch.leads,
+          oppCounts: new Map(batch.oppCounts),
+          lastQuoteAmounts: new Map(batch.lastQuoteAmounts),
+          creatorNames: new Map(batch.creatorNames),
+          tagsByLead: new Map(batch.tagsByLead),
+          page: batch.page,
+          total: batch.total,
+          hasMore: batch.hasMore,
+        })
+        const leadId = restoreTarget.leadId
+        // Si el lead ya no está en el rango traído (se borró, o el filtro/
+        // orden cambiaron mientras tanto), no hay nada que scrollear: el
+        // listado se queda en el estado fresco que trajo el salto.
+        if (batch.leads.some((l) => l.id === leadId)) {
+          requestAnimationFrame(() => {
+            document
+              .querySelector(`[data-lead-id="${CSS.escape(leadId)}"]`)
+              ?.scrollIntoView({ block: 'center' })
+          })
+        }
       })
-      restoreTargetRef.current = null
-      return
-    }
-    if (acc.page < restoreTarget.page && acc.hasMore && !loading && !failed) {
-      loadMore()
-      return
-    }
-    // Ya no hay más lotes o falló la carga: no insistir con una posición que
-    // puede no existir más.
-    if (!acc.hasMore || failed) {
-      restoreTargetRef.current = null
-    }
-  }, [acc, loading, failed, loadMore])
+      .catch(() => {
+        if (gen === genRef.current) {
+          // Sin esto, un fallo de red se vería igual que "no hay más" — y lo
+          // ya renderizado (el `initialLeads` del SSR) sigue en pantalla.
+          setFailed(true)
+        }
+      })
+      .finally(() => {
+        if (gen === genRef.current) {
+          setLoading(false)
+        }
+      })
+    // Deliberadamente `[]`: es un salto de una sola vez al montar, no un
+    // efecto que deba repetirse si cambian `searchParams`/`genRef`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <>

@@ -14,10 +14,14 @@ import {
 } from '@/features/leads/queries/lead-tags'
 import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
 import { getMyFavoriteLeadIds } from '@/features/leads/queries/lead-favorites'
+import { buildLeadsListRange } from '@/features/leads/lib/leads-list-range'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
-/** Tamaño de lote de la carga progresiva del listado. */
-export const LEADS_LIST_PAGE_SIZE = 20
+export {
+  LEADS_LIST_PAGE_SIZE,
+  LEADS_LIST_MAX_JUMP_PAGES,
+  buildLeadsListRange,
+} from '@/features/leads/lib/leads-list-range'
 
 /**
  * Techo de la rama de búsqueda. `search_leads` recorta `p_limit` a 100
@@ -30,6 +34,14 @@ export interface LeadsListFilters {
   /** searchParams crudos de la página: la URL es la fuente de verdad. */
   searchParams: FilterSearchParams
   page: number
+  /**
+   * Trae de una sola consulta todas las páginas desde `page` hasta ésta
+   * (capado a `LEADS_LIST_MAX_JUMP_PAGES`). Solo lo usa el salto de restore
+   * de posición (`loadLeadsUpToPage` en `actions.ts`); el resto de los
+   * llamantes lo omite y obtiene el comportamiento de siempre, una sola
+   * página.
+   */
+  toPage?: number
   isAdmin: boolean
   /**
    * Id del asesor al que hay que acotar el listado, o `null` para no acotar
@@ -45,6 +57,12 @@ export interface LeadsListResult {
   total: number
   /** Si queda al menos un lote más después de éste. */
   hasMore: boolean
+  /**
+   * Última página realmente cubierta por esta lectura. Es igual a `page` en
+   * un pedido de una sola página; con `toPage` puede ser menor si el salto se
+   * capó — el llamante sigue desde acá con la paginación incremental normal.
+   */
+  page: number
   oppCountMap: Map<string, number>
   latestQuoteAmountMap: Map<string, number>
   creatorNames: Map<string, string>
@@ -55,14 +73,14 @@ export interface LeadsListResult {
 export async function getLeadsList({
   searchParams,
   page,
+  toPage,
   isAdmin,
   advisorScopeId,
 }: LeadsListFilters): Promise<LeadsListResult> {
-  // `page` puede venir de un estado de cliente; saneamos como el resto de las
-  // lecturas paginadas del repo para no armar un offset negativo.
-  const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1
-  const from = (safePage - 1) * LEADS_LIST_PAGE_SIZE
-  const to = from + LEADS_LIST_PAGE_SIZE - 1
+  // `page`/`toPage` pueden venir de un estado de cliente; `buildLeadsListRange`
+  // sanea como el resto de las lecturas paginadas del repo para no armar un
+  // offset negativo.
+  const { from, to, page: reachedPage } = buildLeadsListRange(page, toPage)
 
   const q = searchParams[LEAD_FILTER_PARAMS.search]
   const orden = searchParams[LEAD_FILTER_PARAMS.sort]
@@ -119,7 +137,7 @@ export async function getLeadsList({
       (a, b) => Number(a.is_struck_by_me) - Number(b.is_struck_by_me),
     )
     total = matched.length
-    leads = matched.slice(from, from + LEADS_LIST_PAGE_SIZE)
+    leads = matched.slice(from, to + 1)
   } else {
     // ── Filtro: leads con alguna de las etiquetas propias ───────
     const tagLeadIds = f.tags.length > 0 ? await getLeadIdsByTags(f.tags) : null
@@ -309,6 +327,7 @@ export async function getLeadsList({
     leads,
     total,
     hasMore,
+    page: reachedPage,
     oppCountMap,
     latestQuoteAmountMap,
     creatorNames,
