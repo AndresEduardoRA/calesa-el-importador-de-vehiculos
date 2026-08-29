@@ -249,115 +249,173 @@ export function ManageLeadOriginsModal({
     await refresh()
   }
 
+  async function handleFormClose() {
+    const ok = await confirm(
+      'Hay un origen sin guardar. ¿Descartar los cambios?',
+      {
+        title: 'Descartar cambios',
+        confirmLabel: 'Descartar',
+        zIndex: Z_INDEX + 2,
+      },
+    )
+    if (!ok) {
+      return
+    }
+    setForm(null)
+    setError(null)
+  }
+
+  const errorBlock = error && (
+    <p className="text-sm text-(--color-rust)">
+      {error.message}
+      {error.hint && (
+        <span className="mt-1 block text-xs text-(--color-ink-faint)">
+          {error.hint}
+        </span>
+      )}
+      {error.archivedId && (
+        <button
+          type="button"
+          onClick={() => reactivate(error.archivedId!)}
+          disabled={busy}
+          className="btn btn-ghost btn-sm mt-2"
+        >
+          Reactivar el existente
+        </button>
+      )}
+    </p>
+  )
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Gestionar orígenes"
-      size="md"
-      zIndex={Z_INDEX}
-    >
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-(--color-ink-soft)">
-            {origins.length === 1 ? '1 origen' : `${origins.length} orígenes`}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setError(null)
-              setForm(emptyForm())
-            }}
-            className="btn btn-ghost btn-sm gap-1"
-          >
-            <Plus size={14} /> Nuevo origen
-          </button>
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Gestionar orígenes"
+        size="md"
+        zIndex={Z_INDEX}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-(--color-ink-soft)">
+              {origins.length === 1 ? '1 origen' : `${origins.length} orígenes`}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null)
+                setForm(emptyForm())
+              }}
+              className="btn btn-ghost btn-sm gap-1"
+            >
+              <Plus size={14} /> Nuevo origen
+            </button>
+          </div>
+
+          {origins.length === 0 ? (
+            <p className="py-6 text-center text-sm italic text-(--color-ink-faint)">
+              Sin orígenes. Crea el primero para poder elegirlo en un lead.
+            </p>
+          ) : (
+            <ul className="divide-y divide-(--color-line) rounded-lg border border-(--color-line)">
+              {origins.map((o, idx) => {
+                const Icon = getLeadOriginIcon(o.icon_name)
+                return (
+                  <li
+                    key={o.id}
+                    className="flex items-center gap-2 px-3 py-2.5 text-sm"
+                  >
+                    <span
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                      style={{ background: `${o.color}15`, color: o.color }}
+                    >
+                      <Icon size={13} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2 truncate font-medium">
+                        {o.label}
+                        {!o.is_active && (
+                          <span className="badge text-(--color-ink-faint)">
+                            Archivado
+                          </span>
+                        )}
+                      </p>
+                      <p className="truncate text-xs text-(--color-ink-faint)">
+                        {o.key}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => reorder(o, 'up')}
+                        disabled={busy || idx === 0}
+                        className="btn btn-ghost btn-sm p-1 disabled:opacity-30"
+                        title="Subir"
+                      >
+                        <ChevronUp size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => reorder(o, 'down')}
+                        disabled={busy || idx === origins.length - 1}
+                        className="btn btn-ghost btn-sm p-1 disabled:opacity-30"
+                        title="Bajar"
+                      >
+                        <ChevronDown size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null)
+                          setForm(formFromOrigin(o))
+                        }}
+                        disabled={busy}
+                        title="Editar origen"
+                        className="btn btn-ghost btn-sm"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => remove(o)}
+                        disabled={busy}
+                        title="Borrar origen"
+                        className="btn btn-ghost btn-sm text-(--color-rust)"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+
+          {!form && errorBlock}
+
+          <div className="flex justify-end border-t border-(--color-line) pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn btn-ghost btn-sm"
+            >
+              Cerrar
+            </button>
+          </div>
         </div>
 
-        {origins.length === 0 ? (
-          <p className="py-6 text-center text-sm italic text-(--color-ink-faint)">
-            Sin orígenes. Crea el primero para poder elegirlo en un lead.
-          </p>
-        ) : (
-          <ul className="divide-y divide-(--color-line) rounded-lg border border-(--color-line)">
-            {origins.map((o, idx) => {
-              const Icon = getLeadOriginIcon(o.icon_name)
-              return (
-                <li
-                  key={o.id}
-                  className="flex items-center gap-2 px-3 py-2.5 text-sm"
-                >
-                  <span
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
-                    style={{ background: `${o.color}15`, color: o.color }}
-                  >
-                    <Icon size={13} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 truncate font-medium">
-                      {o.label}
-                      {!o.is_active && (
-                        <span className="badge text-(--color-ink-faint)">
-                          Archivado
-                        </span>
-                      )}
-                    </p>
-                    <p className="truncate text-xs text-(--color-ink-faint)">
-                      {o.key}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => reorder(o, 'up')}
-                      disabled={busy || idx === 0}
-                      className="btn btn-ghost btn-sm p-1 disabled:opacity-30"
-                      title="Subir"
-                    >
-                      <ChevronUp size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => reorder(o, 'down')}
-                      disabled={busy || idx === origins.length - 1}
-                      className="btn btn-ghost btn-sm p-1 disabled:opacity-30"
-                      title="Bajar"
-                    >
-                      <ChevronDown size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null)
-                        setForm(formFromOrigin(o))
-                      }}
-                      disabled={busy}
-                      title="Editar origen"
-                      className="btn btn-ghost btn-sm"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => remove(o)}
-                      disabled={busy}
-                      title="Borrar origen"
-                      className="btn btn-ghost btn-sm text-(--color-rust)"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        {dialog}
+      </Modal>
 
-        {form && (
-          <div className="space-y-4 rounded-lg border border-(--color-line) bg-(--color-surface-2) p-4">
-            <p className="kicker">
-              {form.id ? 'Editar origen' : 'Nuevo origen'}
-            </p>
+      {form && (
+        <Modal
+          open
+          onClose={handleFormClose}
+          title={form.id != null ? 'Editar origen' : 'Nuevo origen'}
+          size="sm"
+          zIndex={Z_INDEX + 1}
+        >
+          <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Etiqueta *">
                 <input
@@ -437,42 +495,11 @@ export function ManageLeadOriginsModal({
                 Cancelar
               </button>
             </div>
+
+            {errorBlock}
           </div>
-        )}
-
-        {error && (
-          <p className="text-sm text-(--color-rust)">
-            {error.message}
-            {error.hint && (
-              <span className="mt-1 block text-xs text-(--color-ink-faint)">
-                {error.hint}
-              </span>
-            )}
-            {error.archivedId && (
-              <button
-                type="button"
-                onClick={() => reactivate(error.archivedId!)}
-                disabled={busy}
-                className="btn btn-ghost btn-sm mt-2"
-              >
-                Reactivar el existente
-              </button>
-            )}
-          </p>
-        )}
-
-        <div className="flex justify-end border-t border-(--color-line) pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn btn-ghost btn-sm"
-          >
-            Cerrar
-          </button>
-        </div>
-      </div>
-
-      {dialog}
-    </Modal>
+        </Modal>
+      )}
+    </>
   )
 }
