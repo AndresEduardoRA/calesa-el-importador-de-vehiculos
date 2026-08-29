@@ -287,6 +287,7 @@ export function LeadsListClient({
               }}
               onStrikeToggled={(struck) => onStrikeToggled(lead.id, struck)}
               onFollowUpAdded={(patch) => patchLead(lead.id, patch)}
+              onTypeChanged={(type) => patchLead(lead.id, { type })}
             />
           )
         })}

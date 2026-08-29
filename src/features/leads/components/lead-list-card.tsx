@@ -10,6 +10,7 @@ import {
 import { VisitedBadgeSlot } from '@/components/ui/visited'
 import { followUpTypeLabel } from '@/lib/utils'
 import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
+import { LeadStageButton } from '@/features/leads/components/lead-stage-button'
 import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
 import { AddFollowUp } from '@/features/leads/components/lead-detail'
 import { addFollowUp } from '@/features/leads/actions'
@@ -17,7 +18,7 @@ import type {
   LeadCardTemperature,
   LeadCardVM,
 } from '@/features/leads/lib/lead-card-vm'
-import type { LeadSafe } from '@/types/database'
+import type { LeadSafe, LeadType } from '@/types/database'
 
 /**
  * Color del carril de decisión por temperatura. Mismo par (fondo `-soft` +
@@ -72,6 +73,7 @@ export function LeadListCard({
   onOpen,
   onStrikeToggled,
   onFollowUpAdded,
+  onTypeChanged,
   compact = false,
 }: {
   vm: LeadCardVM
@@ -83,6 +85,9 @@ export function LeadListCard({
       'last_follow_up_at' | 'last_follow_up_summary' | 'last_follow_up_type'
     >,
   ) => void
+  /** Opcional: el kanban de oportunidades pasa `compact`, que oculta el botón
+   * que la dispararía, y su VM no trae `type`. */
+  onTypeChanged?: ((type: LeadType) => void) | undefined
   /** Oculta la fila de contacto y las acciones secundarias — usado por el
    * kanban de oportunidades (`opportunities-board.tsx`), cuya columna angosta
    * ya fuerza el layout apilado y cuyos datos no incluyen todo lo que esas
@@ -228,15 +233,13 @@ export function LeadListCard({
               className="flex flex-wrap items-center gap-2"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* TODO: sin handler todavía — falta la acción de cambio de etapa. */}
-              <button
-                type="button"
-                disabled
-                title="Próximamente"
-                className="btn btn-ghost min-h-11 text-[13px]"
-              >
-                Cambiar etapa
-              </button>
+              {vm.stage && (
+                <LeadStageButton
+                  leadId={vm.identity.id}
+                  initialType={vm.stage.key}
+                  onChanged={onTypeChanged}
+                />
+              )}
               {/* gap-3: 12px es lo mínimo para que dos áreas táctiles de 44px
                   sobre botones de 32px queden pegadas sin superponerse. */}
               <div className="flex items-center gap-3">

@@ -6,7 +6,12 @@ import { createClient } from '@/lib/supabase/server'
 import { isRichTextEmpty } from '@/lib/rich-text'
 import { sanitizeRichText } from '@/lib/rich-text.server'
 import { escapeLikePattern } from '@/lib/search-pattern'
-import type { FollowUpDetailFormat, LeadSafe, LeadTag } from '@/types/database'
+import type {
+  FollowUpDetailFormat,
+  LeadSafe,
+  LeadTag,
+  LeadType,
+} from '@/types/database'
 import { getLeadsList } from '@/features/leads/queries/leads-list'
 import { getLeadsListScope } from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
@@ -650,6 +655,35 @@ export async function toggleLeadStrikethrough(
   } | null
   revalidatePath(`/leads/${leadId}`)
   return { ok: true, struck: row?.struck ?? false }
+}
+
+// ── Etapa ─────────────────────────────────────────────────────────────────
+
+/**
+ * Cambia la etapa (`type`) del lead. Simple, como `updateLead()`: sin RPC ni
+ * orden de funnel forzado entre `lead`/`prospect`/`client`.
+ *
+ * **Solo revalida el detalle, nunca `/leads`** — mismo motivo que
+ * `toggleLeadFavorite`/`toggleLeadStrikethrough`: `LeadsListClient` resetea
+ * su acumulador en cuanto cambia la identidad de `initialLeads`, así que
+ * revalidar el listado tiraría todos los lotes cargados y la posición de
+ * scroll por un cambio que quien llama ya refleja localmente vía
+ * `patchLead`.
+ */
+export async function updateLeadType(
+  leadId: string,
+  type: LeadType,
+): Promise<{ ok?: boolean; error?: string }> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('leads')
+    .update({ type })
+    .eq('id', leadId)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath(`/leads/${leadId}`)
+  return { ok: true }
 }
 
 // ── Lotes del listado de /leads (carga progresiva) ──────────────────────────
