@@ -5429,6 +5429,10 @@ export type Database = {
         Args: { p_create_payment?: boolean; p_reservation_id: string }
         Returns: undefined
       }
+      convert_quote_to_sale: {
+        Args: { p_quote_id: string }
+        Returns: undefined
+      }
       create_lead: {
         Args: {
           p_address?: string

@@ -744,3 +744,381 @@ aserciones preexistentes de ámbito simulado de la sección BG.2 (la fuga
 sale por el lado del texto libre, no del identificador, con ese error
 puntual — por eso las dos pruebas de regresión importan, cada una cubre una
 forma distinta de romperlo).
+
+## 2026-08-29 — «Convertir en venta»: qué se marca, cuál fuente manda, y por qué la venta no toca logística
+
+**Commit**: sin commit de implementación todavía. Esta entrada registra el
+diseño cerrado; no se tocó nada bajo `src/` ni `supabase/`.
+
+**Problema**: el botón primario de la card de cotizaciones existe y está
+**muerto a propósito**. `actionEnabled.convert_to_sale` es `false` fijo con su
+`TODO(convert_to_sale)` al lado
+(`src/features/cotizaciones/lib/quote-card-vm.ts:204-216`), y
+`handlePrimaryAction` sale por `return` temprano
+(`src/features/cotizaciones/components/quote-card.tsx:201-213`), con
+`title="Próximamente"` (`:195-199`). La razón es real y no es pereza: **no
+existe ninguna mutación que pase `quotes.kind` de `'preliminary'` a
+`'final'`**. `kind` sólo se escribe al crear, desde el tab del wizard
+(`office/hooks/use-office-quote.ts:74`, `usa/components/quote/index.tsx:597`), y
+`docs/INVENTARIO-COTIZACIONES.md` §9 ya lo tenía anotado como «NO EXISTE».
+Cablear el botón obliga a decidir antes seis cosas que cruzan tres tablas de
+vehículo, dos fuentes de verdad de «vendido», el patrón de RPC del repo y el
+módulo de logística.
+
+**Decisiones de partida** (dadas, no revisadas acá): la acción marca la
+cotización **y** el vehículo; no se crea ninguna tabla `sales` nueva —la que ya
+existe (`remote_schema.sql:6623-6642`) sigue siendo lo que es, la base de la
+ficha de cliente que sólo leen dos queries del dashboard—; no cambia fases de
+logística; y **no es admin/owner-only**, a diferencia de `set_quote_status`.
+Sobre esa última, la lectura que se adopta de «su cotización» es la misma que
+`delete_quote` ya aplica: **autor o admin/owner**.
+
+### 1 · Qué significa «marcar el vehículo» — la FK manda, no `import_source`
+
+| Vínculo de la fila de `quotes`                    | Qué se marca                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------ |
+| `vehicle_id` (USA)                                | **Nada en `vehicles`.**                                                  |
+| `office_vehicle_id` (Oficina, y China con unidad) | `office_vehicles.status = 'sold'` + `sold_at = coalesce(sold_at, now())` |
+| sólo `catalog_vehicle_id` (China modelo)          | **Nada.**                                                                |
+
+El criterio **no** es el origen. El CHECK `quotes_final_requires_vehicle`
+(`remote_schema.sql:6394`) acepta `import_source = 'china'` con
+`office_vehicle_id` NOT NULL, así que una cotización China puede apuntar a una
+unidad física real y ahí se marca igual que Oficina. Lo que decide es qué FK
+trae la fila: si hay unidad, se marca; si no la hay, no hay nada que marcar.
+
+**USA — no se marca nada, y es una decisión.** `vehicles` no tiene ninguna
+columna de estado comercial. La candidata evidente, `sale_status`
+(`remote_schema.sql:5526`), es del **scraper**: su propio COMMENT (`:5585`) la
+define como «Estado del ciclo de venta de **Copart**», así que poner `SOLD` ahí
+significaría «se remató en Copart», no «se lo vendimos a un cliente» — sería
+corromper el dato de un sistema externo, y encima el próximo scrape lo pisaría
+(`last_scraped_at`). La otra candidata, `current_state_id`, **es** la fase
+logística, y eso está resuelto en el punto 6. `current_lead_id` no es un estado
+sino un puntero, y ya lo escribe el flujo de reservas. Para USA la marca es la
+cotización misma: `kind='final' AND status='active'` sobre una fila con
+`vehicle_id` es exactamente lo que `getSoldVehicleInfo`
+(`queries/sold-vehicles.ts:14-16`) y `getDeliveredQuoteForVehicle`
+(`usa/actions/quotes.ts:155-176`) ya tratan como «vendido», y el CHECK garantiza
+que un `final` USA siempre tenga vehículo.
+
+**Oficina — sí se marca**, con la regla de `sold_at` que ya existe en el repo:
+«se estampa solo al pasar a `sold` sin fecha … Nunca se borra ni se pisa una
+fecha existente» (`catalogo/actions/office-actions.ts:130-138`). Se reusa
+verbatim en vez de inventar otra.
+
+**`sold_price_usd` no se toca**, a propósito. `docs/INVENTARIO-COTIZACIONES.md`
+§11 ya cerró que no hay un monto canónico: hay cuatro `computed_*` y es
+`exchange_mode` el que decide cuál manda. Persistir uno de ellos en
+`sold_price_usd` congelaría una elección que el dato no sostiene, y no hace
+falta: el FK `office_vehicle_id` deja recuperar el monto **con su modo** desde
+la cotización. El campo sigue siendo del editor de catálogo, que es donde
+siempre se editó. Tampoco se tocan `reserved_for_lead_id` ni `is_active`:
+`status` es el estado comercial y `is_active` es «se publica» (`:5979`), son
+ortogonales, y un vendido sigue en la vitrina con su chip hasta que alguien lo
+despublique.
+
+**China — no se marca nada**, por el mismo argumento que el docblock de
+`sold-vehicles.ts:18-25` ya deja escrito: una fila de `catalog_vehicles` es un
+**modelo** del que se venden muchos. La tabla no tiene columna de estado ni de
+stock, sólo `is_active` (`remote_schema.sql:5022`), que despublica la ficha del
+modelo entero. Marcarlo «vendido» retiraría del catálogo algo que se sigue
+vendiendo — sería la misma falsedad que ese docblock evita en el aviso.
+
+### 2 · Dos fuentes de verdad: manda la cotización
+
+`getSoldVehicleInfo` **no cambia de criterio** y no aprende a leer
+`office_vehicles.status`. `status = 'sold'` es un **espejo** de la venta, no su
+fuente.
+
+Por qué la cotización y no la tabla: (a) es la única fuente que existe para USA
+y para China-sin-unidad, así que hacer mandar a la tabla daría **dos
+definiciones distintas de «vendido» según el origen**, que es justo lo que el
+resto de la feature evita (una sola tabla `quotes`, un solo `QuoteDetail`);
+(b) `office_vehicles.status` lo edita a mano admin/owner desde el editor de
+catálogo, sin ninguna cotización de por medio (`office-actions.ts:165`): si
+mandara la tabla, un `withdrawn` puesto a mano «des-vendería» una venta cerrada.
+
+Las dos contradicciones posibles tienen respuestas **distintas**:
+
+- **Cotización final + `status <> 'sold'`** → gana la cotización, el aviso «ya
+  se vendió» sale igual (es lo que ya pasa hoy). Es el estado normal de toda
+  venta anterior a esta función, y también el que deja un admin que cambió el
+  estado a mano. **No se repara en lectura**: reparar en lectura es escribir
+  desde un `SELECT`, y la capa de queries no muta.
+- **`status = 'sold'` sin cotización final** → no hay aviso, y la conversión de
+  una preventa hermana **se bloquea** (punto 5c). Es la venta cargada a mano por
+  el admin: un camino legítimo y preexistente. Bloquear en vez de dejar pasar
+  evita fabricar una segunda verdad; el desbloqueo es del admin, en el editor.
+
+La RPC escribe las dos tablas en **una sola transacción** (una función plpgsql
+es atómica por defecto), así que «cotización final sin vehículo marcado» sólo
+puede venir de una venta anterior a esta función o de una edición manual —
+nunca de una conversión a medias.
+
+### 3 · La forma de la mutación: RPC `SECURITY DEFINER`, pero **no** por la trampa de `deleted_at`
+
+Hay que decirlo explícito porque es el reflejo natural leyendo `docs/PLAN.md`
+(sección «Tres cosas que aparecieron cerrando F1–F5», líneas 180-198) y la
+migración `20260828070000`: esa trampa —Postgres combina con `AND` la policy de
+`SELECT` con la de `UPDATE`, así que la de `SELECT` se aplica también a la fila
+**nueva**, y escribir `deleted_at` deja a la fila fuera de su propia policy—
+**no aplica a este caso**. Las dos policies de lectura involucradas son
+`USING (true)`: `"quotes: leer"` (`remote_schema.sql:9918`) y
+`"office_vehicles: leer autenticado"` (`:9641`). No filtran por ninguna
+columna, así que ninguna escritura puede autoexcluir la fila. El contraste está
+al lado y confirma que la distinción es real: `"vehicles: leer todos
+autenticado"` **sí** filtra (`USING (deleted_at IS NULL)`, `:10222`) y caería en
+la trampa si esta función escribiera ahí — pero el punto 1 decide no escribir en
+`vehicles`, así que tampoco entra.
+
+Las tres razones que **sí** obligan al `SECURITY DEFINER`:
+
+1. **`office_vehicles` es admin/owner-only para escribir.**
+   `"office_vehicles: admin/owner gestionar"` (`:9637`) es su única policy de
+   escritura, `FOR ALL`, con `USING` y `WITH CHECK` = `get_my_role() IN
+('admin','owner')`. Un asesor **no puede escribir esa tabla en absoluto**.
+   Con la decisión tomada (no es admin/owner-only), sin DEFINER la mitad
+   Oficina/China-con-unidad es directamente imposible. Esta es la razón
+   principal, y es distinta de la de `20260828070000`.
+2. **Autorización explícita, no heredada.** `"quotes: editar"` (`:9910`) ya deja
+   al autor o a admin/owner, pero la regla tiene que estar escrita y repetida en
+   SQL porque PostgREST es una puerta abierta — el mismo criterio con el que
+   `delete_quote` repite su chequeo (`:1041-1043`) en vez de apoyarse en la
+   policy.
+3. **Atomicidad sobre dos tablas** (punto 2).
+
+Dos detalles que conviene dejar anotados para que nadie los «arregle» de
+vuelta: `"quotes: editar"` **no declara `WITH CHECK`**, así que Postgres reusa
+la expresión del `USING` como chequeo de la fila nueva; como la conversión no
+toca `created_by`, la fila nueva pasa — la ausencia de trampa depende de eso, no
+de suerte. Y `quotes_final_requires_vehicle` es un **CHECK, no RLS**: se dispara
+igual dentro de una función `SECURITY DEFINER`, así que la RPC lo adelanta con
+un mensaje legible en vez de dejar salir el error de constraint crudo (5f).
+
+**Firma**: `convert_quote_to_sale(p_quote_id uuid) RETURNS void`, plpgsql,
+`SECURITY DEFINER`, `SET search_path TO 'public'`, con `assert_authenticated()`
+**antes** de `assert_not_blocked()` (el orden que exige el COMMENT de la primera,
+`:366`), y `REVOKE ALL … FROM PUBLIC` + `GRANT … TO authenticated, service_role`
+— el patrón de `set_quote_status` (`:11086-11088`). El `REVOKE` explícito no es
+opcional: la entrada del 2026-08-28 de este mismo documento encontró que los RPC
+nuevos nacían con `EXECUTE` para `anon` por privilegios por defecto.
+
+**No usa `has_permission()`**, a propósito: no existe ninguna clave `quotes.*`
+en el catálogo RBAC — las 11 claves sembradas son de logística y RBAC, y
+`advisor` no tiene ninguna (`20260824040743_rbac_catalog_seed.sql:176-201`).
+Llevar cotizaciones a claves de permiso son las Fases 4–7, diferidas
+(`docs/PLAN.md:34-40`). Hasta entonces el gate es rol/autoría en SQL, igual que
+en `delete_quote`.
+
+### 4 · La matriz del botón primario, y el rol simulado
+
+Primero el rol simulado, porque el hallazgo cambia la pregunta.
+`app/(dashboard)/cotizaciones/page.tsx:39,167` pasa `currentUserRole={role}`
+donde `role` viene de `getPerspective()` — o sea **la perspectiva, no el rol
+real** (`src/lib/layout/perspective.ts:56`). Pero `getPerspective` clampea la
+cookie a los roles con `is_selectable` (`:42-56`), que es la regla de dominancia
+`permisos(R) ⊆ permisos(yo)` calculada en SQL por `my_role_context()`
+(`remote_schema.sql:1936-1941`). Con el seed vigente `advisor` tiene **cero**
+claves y `admin` tiene 8 (`rbac_catalog_seed.sql:190-199`), así que **un asesor
+no puede simular admin**: la cookie no pasa el clampeo y cae a su rol real. La
+simulación que sí existe es la contraria — **admin/owner mirando como
+«Asesor»**, y esa es la celda a decidir.
+
+**Decisión: se muestra el control, con la etiqueta y el estado que le tocan al
+rol simulado, y la RPC decide.** Cuatro razones:
+
+- Para `convert_to_sale` la pregunta es **inerte**: la acción no mira el rol en
+  ninguna celda, así que un admin simulando asesor ve exactamente el mismo botón
+  que ve de verdad un asesor. Eso es precisamente lo que la perspectiva existe
+  para mostrar, y no hay ninguna capacidad que ganar ni perder.
+- Ocultar el control bajo simulación sería un **contador de existencia**: la
+  ausencia del botón le diría al que mira «acá hay algo que un asesor no puede
+  hacer». Es la misma objeción que el buscador global ya cerró en su §8.1
+  (`docs/PLAN.md:216-223`).
+- El módulo ya convive con dos criterios —el tablero de logística resuelve
+  `canDrag` con el rol **real** y su visibilidad de filas es perspective-blind
+  (`features/logistica/README.md`, §«Alcance por vehículo»), mientras el VM
+  deriva `isAdminOrOwner` de la **perspectiva** (`quote-card-vm.ts:192-193`)—.
+  Agregar un tercero («ocultar bajo simulación») empeora, no aclara.
+- El invariante de seguridad no depende de esta elección: `get_my_role()` lee
+  `profiles.role` (`:1340-1345`), y la perspectiva **no llega a SQL** salvo como
+  parámetro explícito de `my_effective_permissions()`. La UI de perspectiva
+  nunca fue la que autoriza.
+
+Filas = `quoteValidationLevel(status, reports_count)` (`quote-card-vm.ts:24-35`);
+columnas = rol **efectivo** (el de la perspectiva).
+
+| Nivel      | Asesor (real o simulado)                                                                                        | Admin / dueño                                                                               |
+| ---------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `valid`    | **«Convertir en venta»**, habilitado, sin tooltip — salvo que aplique uno de los seis frenos por datos de abajo | **«Convertir en venta»**, habilitado, con los mismos seis frenos                            |
+| `reported` | «Revisar y autorizar», **deshabilitado** · _Solo un admin o el dueño puede hacer esto_                          | «Revisar y autorizar», habilitado → abre el drawer en Moderación (`quote-card.tsx:209-212`) |
+| `invalid`  | «Reactivar para corregir», **deshabilitado** · mismo tooltip                                                    | «Reactivar para corregir», habilitado → `ConfirmActionModal` → `reactivateQuote`            |
+
+**Sólo cambia la fila `valid`.** Las otras dos quedan exactamente como están
+hoy: cambiar quién convierte una cotización reportada o inválida sería redefinir
+el semáforo, no cablear un botón, y la decisión tomada dice «convertir su
+cotización», no «saltarse el semáforo».
+
+Consecuencia honesta que también se registra: un admin simulando asesor ve
+`reported` e `invalid` deshabilitadas aunque la RPC se las aceptaría (el rol
+real llega intacto a SQL). Es el comportamiento de hoy
+(`quote-card-vm.ts:212-216` + `quote-card.tsx:195-199`) y no se cambia acá —
+quitar la simulación es un clic.
+
+Dentro de la celda `valid` hay frenos por **datos**, no por rol: mismo botón,
+mismo texto, tooltip propio (los seis del punto 5). Forma propuesta:
+`primaryAction` gana `disabledReason: string | null` y `enabled` pasa a ser
+`disabledReason == null`. Un solo lugar para el texto, fijable desde
+`quote-card-vm.test.ts` sin renderizar, y `primaryActionTitle`
+(`quote-card.tsx:195-199`) deja de ser un ternario de dos ramas.
+
+### 5 · Estados no felices
+
+| #   | Estado                                               | Card                                                                                                                          | RPC                                                                                                    |
+| --- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| a   | La cotización ya es `final`                          | Label **«Venta»**, deshabilitado · _Esta cotización ya es una venta_ (`identity.kind.isFinal`, `quote-card-vm.ts:230`)        | **No-op idempotente** si ya es `final` + `active`: vuelve sin escribir y sin error                     |
+| b   | Ya existe otra `final` + `active` del mismo vehículo | Deshabilitado · _Este vehículo ya se vendió en otra cotización_ (`ctx.soldElsewhere`, ya pintado en `quote-card.tsx:337-343`) | `raise 'Este vehículo ya tiene una venta registrada'`                                                  |
+| c   | La unidad ya está en `status = 'sold'`               | Deshabilitado · _Este vehículo ya figura vendido en el catálogo_ (`quote.office?.status`, ya en el SELECT)                    | mismo chequeo                                                                                          |
+| d   | La cotización está reportada o inválida              | La fila del semáforo ya se llevó el botón (punto 4)                                                                           | `status = 'active'` **y** `reports_count = 0` — las dos condiciones                                    |
+| e   | No es tu cotización                                  | Deshabilitado · _Solo el autor o un admin puede convertirla_                                                                  | `v_uid <> v_owner AND v_role NOT IN ('owner','admin') → raise`, calco de `delete_quote` (`:1041-1043`) |
+| f   | La cotización no tiene vehículo enlazado             | Deshabilitado, reusando `assertFinalVehicleLink` (`lib/quote-validation.ts:25-55`) en vez de reescribir la regla              | Adelanta el CHECK `quotes_final_requires_vehicle` con una frase en español                             |
+
+Cada freno vive **en los dos lados a propósito**. El de la card es UX; el de la
+RPC es la defensa — mismo criterio que ya deja escrito `assertFinalVehicleLink`:
+«el chequeo en TypeScript es de UX, la seguridad la aplica la base»
+(`quote-validation.ts:17-23`).
+
+Tres notas que no son obvias:
+
+- **(b) sólo aplica cuando hay unidad física.** Dos cotizaciones `final` sobre
+  el mismo **modelo** de China son dos ventas legítimas, y `getSoldVehicleInfo`
+  ya no devuelve nada para esas filas (`sold-vehicles.ts:18-25`). Y hay una
+  asimetría real: el aviso de la card se calcula **sobre la página**
+  (`page.tsx:79-93`, acotado por los ids de la página según la regla de
+  `CLAUDE.md`), así que si la venta hermana no entró en la página el botón se ve
+  habilitado y el freno llega como `toast.error`. Es aceptable, y es exactamente
+  la razón por la que el chequeo tiene que estar también en SQL. **Ninguna
+  cotización hermana se toca**: lo dice ya `page.tsx:76-78` («Las preventas
+  hermanas NO se tocan — sólo se avisa»), y esto no lo cambia.
+- **(c) no incluye `reserved` ni `withdrawn`.** `reserved` es justamente el paso
+  previo a vender, y `withdrawn` («se sacó de la vitrina») es información vieja
+  si el asesor igual cerró la venta. Los dos se sobrescriben a `'sold'`.
+- **(d) mira `reports_count`, no sólo `status`.** `status = 'reported'` es un
+  valor del CHECK (`remote_schema.sql:6397`) que **hoy no se escribe nunca**: el
+  semáforo deriva «reportada» de `reports_count > 0` (`quote-card-vm.ts:31-33`,
+  y `docs/INVENTARIO-COTIZACIONES.md` §6). Un gate SQL que mirara sólo el status
+  dejaría pasar por PostgREST exactamente lo que la UI niega.
+
+**Reversibilidad: la conversión es de ida.** No se construye «deshacer venta».
+
+1. `kind = 'final'` habilita la tab Comprobantes
+   (`components/quote-quick-drawer/comprobantes-tab.tsx:23`,
+   `invoice-actions.ts:64`), y un comprobante emitido es un documento con número
+   entregado — tanto que `delete_quote` se niega a borrar una cotización que
+   tenga alguno **incluso anulado** (`remote_schema.sql:1046-1053` y su COMMENT:
+   «un comprobante anulado sigue siendo un documento con número entregado»).
+   Revertir `final → preliminary` dejaría un comprobante colgando de una
+   preventa. Qué hacer con él (¿anularlo? ¿conservarlo?) es una decisión de
+   negocio, no un `UPDATE`.
+2. La conversión **ya es un traspaso, no un flag**: una `final` sólo la edita
+   admin/owner (`quote-card-vm.ts:195-198`), así que el asesor pierde la edición
+   de su propia cotización al convertirla.
+3. **La salida ya existe**: admin/owner invalida
+   (`set_quote_status → 'invalid'`, `actions.ts:39-50`), lo que saca la fila de
+   `getSoldVehicleInfo` —que exige `status = 'active'`
+   (`sold-vehicles.ts:60-61`)— y con eso libera al vehículo para otra venta. Lo
+   que **no** revierte es `office_vehicles.status`: eso lo corrige el admin desde
+   el editor de catálogo, que es donde ese campo siempre se editó. Asimetría
+   conocida y anotada, no un olvido.
+
+Si el negocio pide un «deshacer venta» de verdad, es una decisión propia con
+tres preguntas ya identificadas: qué pasa con los comprobantes, quién puede, y
+si revierte o no el catálogo.
+
+### 6 · Logística: la venta **no** toca ninguna fase, y eso es una decisión
+
+- La fase de un vehículo es `vehicles.current_state_id` → `vehicle_states`, y su
+  única puerta es `change_vehicle_state()`, que valida el grafo
+  `vehicle_state_transitions`, los requisitos documentales
+  `vehicle_state_requirements` y `vehicle_states.allowed_roles` — «el rechazo de
+  `change_vehicle_state()` sigue siendo la fuente de verdad»
+  (`features/logistica/README.md`, §«Drag & drop con requisitos»). Una
+  conversión que empujara la fase tendría que **o** pasar por esa función —y
+  entonces puede **fallar** por un documento faltante, dejando la venta a
+  medias— **o** saltársela, que es exactamente lo que el módulo entero está
+  construido para impedir.
+- **No hay a dónde ir.** El tablero muestra `is_logistics_phase AND is_active
+AND NOT is_final` (`logistica/lib/board-phases.ts:29-31`), y el COMMENT de
+  `is_logistics_phase` (`remote_schema.sql:5649`) dice textual que «los estados
+  comerciales posteriores a la entrega física (Reservado → Entregado) … van en
+  false». «Vendido» no es una fase de importación: un vehículo se vende estando
+  en origen, en tránsito o en patio, y la cadena sigue igual de larga después.
+  Los estados comerciales que sí existen —«Reservado» (`seed/01_base.sql:343`),
+  «Entregado» (`:347`, `is_final = true`)— viven fuera del tablero a propósito.
+- Los dos vectores van en sentidos distintos: vender es un evento **comercial**
+  que puede ocurrir en cualquier punto de la cadena; la cadena avanza por hechos
+  **físicos** (embarque, DUI, patio). Acoplarlos haría que un asesor moviera el
+  tablero de operaciones desde la lista de cotizaciones, sin ver requisitos ni
+  bloqueos.
+- **Consecuencia explícita, para que nadie la lea como bug**: después de
+  convertir, `deriveLogisticsSteps()` (`logistica/lib/stepper-status.ts:28-78`)
+  devuelve los mismos 12 pasos con los mismos estados — el stepper del vehículo
+  no cambia ni un pixel, y el tablero de operaciones no se entera. La venta se ve
+  en la cotización y, si hay unidad, en el catálogo. Está bien así.
+- Si algún día el negocio quiere «vendido» en el tablero, el camino ya está
+  trazado y **no es este**: marcar un `vehicle_states` con `is_logistics_phase`
+  —«agregar una fase al tablero es marcar un booleano»
+  (`board-phases.ts:22-25`)— y darle transición y requisitos. Sigue siendo
+  `change_vehicle_state()` disparado por una persona, no un efecto secundario de
+  esta RPC.
+
+### Plan de implementación
+
+Los pasos 1-2 son migración/RPC y los 3-6 son UI; se pueden ejecutar por
+separado (con el 3 dependiendo del 2 sólo para los tipos generados).
+
+1. **[MIGRACIÓN/RPC]** `supabase/migrations/<ts>_convert_quote_to_sale.sql`.
+   `assert_authenticated()` → `assert_not_blocked()`; carga la fila; gates en
+   orden: autoría/rol (5e) → `status='active' AND reports_count=0` (5d) → FK de
+   vehículo presente (5f) → no-op si ya es `final` (5a) → unidad no `sold` (5c)
+   → sin otra `final`+`active` del mismo vehículo (5b). Después
+   `UPDATE quotes SET kind='final', updated_at=now()`, y si
+   `office_vehicle_id IS NOT NULL`,
+   `UPDATE office_vehicles SET status='sold', sold_at=coalesce(sold_at, now()),
+updated_by=auth.uid(), updated_at=now()`. `COMMENT ON FUNCTION` dejando
+   escrito que el `SECURITY DEFINER` es por la policy admin/owner de
+   `office_vehicles` y por la atomicidad de dos tablas, **no** por la trampa de
+   `deleted_at` (punto 3). `REVOKE ALL … FROM PUBLIC` + `GRANT` a
+   `authenticated` y `service_role`.
+2. **[MIGRACIÓN/RPC]** `pnpm gen:types` → alias en `src/types/database.ts` si
+   hace falta → `pnpm typecheck` (`CLAUDE.md`, §«Tras un cambio de schema»).
+3. **[UI · server action]** `convertQuoteToSale(quoteId)` en
+   `src/features/cotizaciones/actions.ts`, junto a `reactivateQuote` y con su
+   misma forma (`rpc(...)` → `{ error }` → `revalidatePath` → `{ ok: true }`).
+   Sin barrel (`CLAUDE.md`, §«Errores comunes»). Revalida `/cotizaciones`, y
+   también `/catalogo` cuando la conversión tocó una unidad de oficina.
+4. **[UI · view-model]** `lib/quote-card-vm.ts`: agregar `disabledReason`,
+   derivar `enabled`, borrar el `TODO(convert_to_sale)` y el `false` fijo. **No
+   necesita entradas nuevas de contexto ni queries nuevas**: usa `quote.kind`,
+   `quote.vehicle`, `quote.office_vehicle_id`, `quote.catalog_vehicle_id`,
+   `quote.office?.status` (ya viene en `QUOTE_DETAIL_SELECT`,
+   `queries/quote-select.ts:60`), `quote.created_by`, `ctx.currentUserId` y
+   `ctx.soldElsewhere`. Reusar `assertFinalVehicleLink` para (5f). `ctx.live`
+   también deshabilita: el modo presentación no muta, mismo criterio que
+   `canEdit`.
+5. **[UI · tests]** `lib/quote-card-vm.test.ts`: una aserción por celda de la
+   matriz del punto 4 y una por cada uno de los seis tooltips del punto 5. Es el
+   archivo que ya fija esta lógica (`:329-396`).
+6. **[UI · card]** `components/quote-card.tsx`: `primaryActionTitle` pasa a leer
+   `vm.primaryAction.disabledReason`; `handlePrimaryAction` rutea
+   `convert_to_sale` → `openConfirm('convert')`. `ConfirmAction` suma
+   `'convert'` en `list/hooks/use-quote-item-actions.ts` (con su entrada en
+   `ACTION_SUCCESS`) y `list/components/quote-item/confirm-action-modal.tsx`
+   suma su título y su párrafo, incluyendo que la conversión es de ida.
+
+**Fuera de alcance, anotado**: el mismo botón en el footer del drawer
+(`components/quote-quick-drawer/quote-quick-drawer-footer.tsx`), que es donde
+vive el resto de las acciones de una cotización
+(`docs/INVENTARIO-COTIZACIONES.md` §9). Esta entrega cablea la **card de la
+lista**, que es lo que se pidió.
