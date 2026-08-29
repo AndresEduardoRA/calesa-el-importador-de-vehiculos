@@ -5,11 +5,17 @@ import { InfoButton } from '@/components/layout/info-button'
 export function Card({
   children,
   className,
+  style,
 }: {
   children: React.ReactNode
   className?: string
+  style?: React.CSSProperties
 }) {
-  return <div className={cn('card', className)}>{children}</div>
+  return (
+    <div className={cn('card', className)} style={style}>
+      {children}
+    </div>
+  )
 }
 
 export function PageHeader({

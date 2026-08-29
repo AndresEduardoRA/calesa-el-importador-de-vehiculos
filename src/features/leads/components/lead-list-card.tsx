@@ -7,6 +7,7 @@ import {
   struckCardClass,
   struckTitleClass,
 } from '@/components/ui/strikethrough'
+import { VisitedBadgeSlot } from '@/components/ui/visited'
 import { followUpTypeLabel } from '@/lib/utils'
 import { LeadFavoriteButton } from '@/features/leads/components/lead-favorite-button'
 import { LeadStrikethroughButton } from '@/features/leads/components/lead-strikethrough-button'
@@ -91,6 +92,7 @@ export function LeadListCard({
   const { staleness, lastFollowUp, origin } = vm
   const days = staleness.daysSinceLastContact
   const openOpps = vm.pipeline.openOpportunities
+  const visitedNotStruck = vm.viewer.seen && !vm.flags.struck
 
   return (
     <div
@@ -107,7 +109,17 @@ export function LeadListCard({
       className="@container w-full cursor-pointer text-left"
     >
       <Card
-        className={`flex flex-col overflow-hidden p-0 transition-colors hover:border-(--color-copper) @[560px]:flex-row ${struckCardClass(vm.flags.struck, false)}`}
+        className={`flex flex-col overflow-hidden p-0 transition-colors hover:border-(--color-copper) @[560px]:flex-row ${struckCardClass(vm.flags.struck, vm.viewer.seen)}`}
+        {...(visitedNotStruck
+          ? {
+              style: {
+                borderColor:
+                  'color-mix(in oklab, var(--color-visited) 60%, transparent)',
+                backgroundColor:
+                  'color-mix(in oklab, var(--color-visited) 12%, var(--color-card-bg))',
+              },
+            }
+          : {})}
       >
         {/* ── Izquierda: quién es y qué pasó ───────────────────────────── */}
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
@@ -124,7 +136,7 @@ export function LeadListCard({
               <span className="sr-only">Sin abrir</span>
             </span>
             <p
-              className={`truncate text-[18px] font-semibold tracking-[-0.01em] ${struckTitleClass(vm.flags.struck, false)}`}
+              className={`truncate text-[18px] font-semibold tracking-[-0.01em] ${struckTitleClass(vm.flags.struck, vm.viewer.seen)}`}
             >
               {vm.identity.fullName}
             </p>
@@ -146,6 +158,10 @@ export function LeadListCard({
                 {vm.identity.code}
               </span>
             )}
+            <VisitedBadgeSlot
+              at={vm.viewer.visitedAt}
+              last={vm.viewer.isLast}
+            />
             {vm.tags.map((tag) => (
               <TagPill
                 key={tag.id}
