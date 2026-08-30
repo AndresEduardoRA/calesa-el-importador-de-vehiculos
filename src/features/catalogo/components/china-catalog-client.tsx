@@ -24,7 +24,7 @@ import type { CatalogCategory } from '@/types/database'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 /**
- * Tab China de `/catalogo`.
+ * Tab China de `/vehiculos`.
  *
  * Reutiliza lo que ya existe en `features/cotizaciones/china` **sin moverlo**:
  * el fetcher paginado (`fetchCatalogVehicles`) y el editor CRUD completo

@@ -2,18 +2,19 @@
 
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Ship, Building2 } from 'lucide-react'
+import { Car, Ship, Building2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { CatalogOrigin } from '@/features/catalogo/types'
 
 const TABS: { origin: CatalogOrigin; label: string; icon: typeof Ship }[] = [
+  { origin: 'usa', label: 'USA', icon: Car },
   { origin: 'oficina', label: 'Oficina', icon: Building2 },
   { origin: 'china', label: 'China', icon: Ship },
 ]
 
 /**
- * Conmutador China / Oficina. Son enlaces reales (`?origen=`) y no estado
- * local: el nav lateral ya apunta a `/catalogo?origen=china|oficina`
+ * Conmutador USA / China / Oficina. Son enlaces reales (`?origen=`) y no
+ * estado local: el nav lateral ya apunta a `/vehiculos?origen=usa|china|oficina`
  * (`src/lib/layout/nav.ts`), así que el origen tiene que vivir en la URL para
  * que ese enlace marque el tab correcto y para que el back del navegador
  * funcione. Cambiar de tab descarta los filtros del anterior, que no aplican al

@@ -38,18 +38,27 @@ export interface NavItem {
    * `icon`/`label` del `<summary>` —**no se renderiza como link** y **no**
    * participa del cálculo de "activo": eso lo decide únicamente
    * `isNavItemActive` sobre el `href` de cada hijo (ver `NavAccordion`). Un
-   * hijo no necesita compartir el prefijo de ruta del padre — p. ej.
-   * `/vehiculos` vive tranquilo bajo el padre `/catalogo`.
+   * hijo tampoco necesita compartir el prefijo de ruta del padre — pero
+   * cuando varios hijos SÍ comparten un mismo path entre ellos (los tres de
+   * `VEHICULOS_CHILDREN`, distinguidos solo por `?origen=`), hace falta que
+   * cada uno lleve su query explícita para que `isNavItemActive` no marque
+   * a más de uno a la vez (ver el comentario de esa función).
    */
   children?: NavItem[]
 }
 
 /**
  * Item de nav activo. `pathname` no incluye la query, así que los hrefs que la
- * llevan (`/catalogo?origen=china`) necesitan comparar ambas partes: el path
+ * llevan (`/vehiculos?origen=china`) necesitan comparar ambas partes: el path
  * exacto más todos los params del href presentes con el mismo valor en la URL
  * actual. Los hrefs sin query mantienen el match por prefijo de siempre, para
  * que `/leads/[id]` siga marcando "Leads".
+ *
+ * `origen` es la única excepción a "mismo valor": como el default (`usa`) no
+ * se refleja en la URL (`/vehiculos` a secas), un `origen` ausente en `search`
+ * cuenta como `usa`. Sin esto, entrar por la ruta por defecto no marcaría
+ * activo a NINGÚN hijo de `VEHICULOS_CHILDREN` — los tres comparten el path
+ * `/vehiculos` y solo se distinguen por ese param.
  */
 export function isNavItemActive(
   href: string,
@@ -62,13 +71,18 @@ export function isNavItemActive(
   }
   const want = new URLSearchParams(query)
   const have = new URLSearchParams(search)
-  return pathname === path && [...want].every(([k, v]) => have.get(k) === v)
+  return (
+    pathname === path &&
+    [...want].every(
+      ([k, v]) => (k === 'origen' ? (have.get(k) ?? 'usa') : have.get(k)) === v,
+    )
+  )
 }
 
-const CATALOGO_CHILDREN: NavItem[] = [
-  { href: '/vehiculos', label: 'USA', icon: Car },
-  { href: '/catalogo?origen=china', label: 'China', icon: Ship },
-  { href: '/catalogo?origen=oficina', label: 'Oficina', icon: Building2 },
+const VEHICULOS_CHILDREN: NavItem[] = [
+  { href: '/vehiculos?origen=usa', label: 'USA', icon: Car },
+  { href: '/vehiculos?origen=china', label: 'China', icon: Ship },
+  { href: '/vehiculos?origen=oficina', label: 'Oficina', icon: Building2 },
 ]
 
 export const NAV: { section: string; items: NavItem[] }[] = [
@@ -85,11 +99,11 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: '/leads', label: 'Leads', icon: Users, roles: ['advisor'] },
       {
-        href: '/catalogo',
-        label: 'Catálogo',
+        href: '/vehiculos',
+        label: 'Vehículos',
         icon: Library,
         roles: ['advisor'],
-        children: CATALOGO_CHILDREN,
+        children: VEHICULOS_CHILDREN,
       },
       {
         href: '/cotizaciones',
@@ -124,11 +138,11 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['admin', 'owner'],
       },
       {
-        href: '/catalogo',
-        label: 'Catálogo',
+        href: '/vehiculos',
+        label: 'Vehículos',
         icon: Library,
         roles: ['admin', 'owner'],
-        children: CATALOGO_CHILDREN,
+        children: VEHICULOS_CHILDREN,
       },
       {
         href: '/cotizaciones',
@@ -239,13 +253,13 @@ export function visibleNav(role: string, permissions: readonly string[] = []) {
   })).filter((s) => s.items.length > 0)
 }
 
-// Nav REDUCIDO para el Modo Live: Cotizaciones y Catálogo (con Vehículos
-// disponible como hijo del acordeón Catálogo, junto a China/Oficina — ver
-// CATALOGO_CHILDREN, que liveNav() conserva tal cual).
+// Nav REDUCIDO para el Modo Live: Cotizaciones y Vehículos (con USA/China/
+// Oficina disponibles como hijos del acordeón Vehículos — ver
+// VEHICULOS_CHILDREN, que liveNav() conserva tal cual).
 // Ignora a propósito los `roles`/`permission` de cada item —Live tiene su
 // propio gate (`getLiveMode()`/`allowed`, ver perspective.ts)—, así que siguen
 // disponibles en Live sin importar qué perspectiva esté activa.
-const LIVE_HREFS = ['/cotizaciones', '/catalogo']
+const LIVE_HREFS = ['/cotizaciones', '/vehiculos']
 
 export function liveNav() {
   // Dedup por href: estos items están declarados dos veces en `NAV` (una en

@@ -1,5 +1,5 @@
 /**
- * Esquema declarativo del panel de filtros de `/catalogo`, uno por origen.
+ * Esquema declarativo del panel de filtros de `/vehiculos`, uno por origen.
  * Puro: cada builder recibe lo que la página ya cargó y devuelve la
  * descripción que consume `FilterShell` — el mismo patrón que
  * `vehiculos/lib/vehicles-filters.ts`.

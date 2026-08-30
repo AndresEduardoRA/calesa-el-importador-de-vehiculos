@@ -58,12 +58,20 @@ export interface OfficeVehiclesResult {
 }
 
 /**
- * Los dos catálogos que viven bajo `/catalogo`, seleccionados con `?origen=`.
- * `china` son vehículos POR IMPORTAR (tabla `catalog_vehicles`); `oficina` son
- * vehículos que YA están en plaza y se venden (tabla `office_vehicles`).
+ * Los tres orígenes que viven bajo `/vehiculos`, seleccionados con `?origen=`.
+ * `usa` es el inventario de importación (tabla `vehicles`, `features/vehiculos`,
+ * default); `china` son vehículos POR IMPORTAR (tabla `catalog_vehicles`);
+ * `oficina` son vehículos que YA están en plaza y se venden (tabla
+ * `office_vehicles`).
  */
-export type CatalogOrigin = 'china' | 'oficina'
+export type CatalogOrigin = 'usa' | 'china' | 'oficina'
 
 export function asCatalogOrigin(value: string | undefined): CatalogOrigin {
-  return value === 'china' ? 'china' : 'oficina'
+  if (value === 'china') {
+    return 'china'
+  }
+  if (value === 'oficina') {
+    return 'oficina'
+  }
+  return 'usa'
 }

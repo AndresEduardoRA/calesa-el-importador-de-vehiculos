@@ -13,7 +13,7 @@ const CONDITION_LABEL: Record<string, string> = { new: 'Nuevo', used: 'Usado' }
  * Detalle de solo lectura de un ítem del catálogo, para el maestro-detalle del
  * cotizador (drawer desktop / in-place mobile). Galería + campos clave.
  *
- * `features/catalogo` (la ruta `/catalogo`, fuera de una cotización) tiene su
+ * `features/catalogo` (la ruta `/vehiculos`, fuera de una cotización) tiene su
  * propio `ChinaQuickDrawer` — no reutiliza este componente — porque ahí el
  * detalle necesita el esqueleto completo de un quick-drawer (tabs, footer con
  * "Cotizar", tag de origen), no solo el cuerpo.

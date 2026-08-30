@@ -25,7 +25,7 @@ export function Sidebar({
 }: LayoutShellProps) {
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const pathname = usePathname()
-  // Los hrefs del acordeón llevan query (`/catalogo?origen=china`), que
+  // Los hrefs del acordeón llevan query (`/vehiculos?origen=china`), que
   // `usePathname()` no incluye: hace falta la búsqueda para marcar el activo.
   const search = useSearchParams().toString()
   const sections = live ? liveNav() : visibleNav(perspective, permissions)

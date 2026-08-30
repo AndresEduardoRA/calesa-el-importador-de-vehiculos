@@ -20,10 +20,10 @@ export function vehicleHref(id: string): string {
  * alcance de esta feature.
  */
 export function catalogChinaHref(id: string): string {
-  return `/catalogo?origen=china&cvid=${id}`
+  return `/vehiculos?origen=china&cvid=${id}`
 }
 
 /** Mismo acoplamiento que `catalogChinaHref`, contra `office-catalog-client.tsx` (`ovid`). */
 export function catalogOfficeHref(id: string): string {
-  return `/catalogo?origen=oficina&ovid=${id}`
+  return `/vehiculos?origen=oficina&ovid=${id}`
 }

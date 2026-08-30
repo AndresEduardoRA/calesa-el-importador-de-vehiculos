@@ -2,16 +2,19 @@
 
 ## Propósito
 
-La ruta `/catalogo` y el **catálogo Oficina**: vehículos que ya están
-físicamente en la oficina, listos para vender en plaza (foto, precio,
-disponibilidad, ubicación).
+Los orígenes `china` y `oficina` de `/vehiculos` (`?origen=`): el **catálogo
+Oficina** son vehículos que ya están físicamente en la oficina, listos para
+vender en plaza (foto, precio, disponibilidad, ubicación); China son
+vehículos por importar. El tercer origen, `usa` (default), es
+`features/vehiculos` — no vive acá, ver su propio README.
 
-La página aloja **dos catálogos** conmutados por `?origen=`:
+Esta feature aporta dos de los tres orígenes de `/vehiculos`, conmutados por
+`?origen=`:
 
-| `?origen=`          | Qué es                                 | Tabla              | Dónde vive el código                                   |
-| ------------------- | -------------------------------------- | ------------------ | ------------------------------------------------------ |
-| `oficina` (default) | Vehículos en plaza, listos para vender | `office_vehicles`  | **esta feature**                                       |
-| `china`             | Vehículos por importar desde China     | `catalog_vehicles` | `features/cotizaciones/china` (reutilizado, no movido) |
+| `?origen=` | Qué es                                 | Tabla              | Dónde vive el código                                   |
+| ---------- | -------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `oficina`  | Vehículos en plaza, listos para vender | `office_vehicles`  | **esta feature**                                       |
+| `china`    | Vehículos por importar desde China     | `catalog_vehicles` | `features/cotizaciones/china` (reutilizado, no movido) |
 
 El nav lateral ya apuntaba a ambos (`src/lib/layout/nav.ts`) desde antes de que
 la ruta existiera: los dos enlaces daban 404 hasta esta feature.
@@ -40,7 +43,7 @@ features/catalogo/
 │   ├── office-vehicle-draft.ts        # draft del formulario ⇄ payload
 │   └── quote-links.ts                 # chinaQuoteHref / officeQuoteHref → /cotizaciones/nuevo
 ├── components/
-│   ├── catalogo-tabs.tsx              # conmutador China / Oficina (enlaces `?origen=`)
+│   ├── catalogo-tabs.tsx              # conmutador USA / China / Oficina (enlaces `?origen=`)
 │   ├── office-catalog-client.tsx      # grid + drawer de detalle + editor + borrado
 │   ├── office-vehicle-card.tsx        # card del grid
 │   ├── office-quick-drawer/           # drawer de detalle (Resumen · Fotos), mismo esqueleto que vehiculos
@@ -52,7 +55,8 @@ features/catalogo/
 
 ## Flujo de datos
 
-Una sola ruta, `src/app/(dashboard)/catalogo/page.tsx`, Server Component delgado
+Una sola ruta, `src/app/(dashboard)/vehiculos/page.tsx` (compartida con
+`features/vehiculos`, el origen `usa`), Server Component delgado
 (`dynamic = 'force-dynamic'`): `requireProfile()` + `getPerspective()` para
 derivar `canManage`, `isQuotingReady()` (de `cotizaciones/queries/new-quote`)
 para `quoteReady`, lee `?origen=`, `?q=`, `?estado=`, `?categoria=` y
@@ -86,7 +90,7 @@ se cuele en el otro (`useFilterMemory` namespacea por esa clave).
   estado local del componente); el filtro de categoría vive ahora en el panel
   de `FilterShell` en vez de en pills siempre visibles arriba de la grilla.
 
-Mutar: las actions hacen `revalidatePath('/catalogo')` y el cliente
+Mutar: las actions hacen `revalidatePath('/vehiculos')` y el cliente
 `router.refresh()` tras el `toast`.
 
 ### Campos internos

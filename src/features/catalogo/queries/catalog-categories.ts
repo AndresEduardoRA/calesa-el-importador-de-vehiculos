@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { CatalogCategory } from '@/types/database'
 
 /**
- * Categorías del catálogo China, para el tab China de `/catalogo`.
+ * Categorías del catálogo China, para el tab China de `/vehiculos`.
  *
  * Vive acá y no en `features/cotizaciones` porque el consumidor es esta página;
  * la lectura equivalente del cotizador está embebida en `getNewQuoteData()`

@@ -203,7 +203,7 @@ la otra se afloje.
 - **Seguimientos, logística, eventos, contactos**: v2 (§3.3 del documento).
 - **Catálogos archivados** (`is_active = false`): hoy no aparecen para nadie, ni
   para un admin. Es el mínimo común y evita una perilla que un llamante por
-  PostgREST pueda dar vuelta. Si se quiere paridad con `/catalogo`, el cambio es
+  PostgREST pueda dar vuelta. Si se quiere paridad con `/vehiculos`, el cambio es
   un parámetro derivado en el servidor — con el costo que eso implica.
 - **Índices**: sólo se creó `idx_vehicles_vin_trgm`, con medición. El `WHERE` de
   los dos catálogos ya está escrito con la expresión concatenada que sus índices

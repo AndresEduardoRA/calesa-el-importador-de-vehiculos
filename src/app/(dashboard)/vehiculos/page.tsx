@@ -11,21 +11,125 @@ import {
   getVehiclesListData,
   VEHICLES_LIST_PAGE_SIZE,
 } from '@/features/vehiculos/queries/vehicles-list'
+import { CatalogoTabs } from '@/features/catalogo/components/catalogo-tabs'
+import { ChinaCatalogClient } from '@/features/catalogo/components/china-catalog-client'
+import { OfficeCatalogClient } from '@/features/catalogo/components/office-catalog-client'
+import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
+import {
+  buildChinaFilterGroups,
+  buildOfficeFilterGroups,
+  CATALOG_FILTER_PARAMS,
+} from '@/features/catalogo/lib/catalog-filters'
+import {
+  getOfficeVehicles,
+  OFFICE_VEHICLES_PAGE_SIZE,
+} from '@/features/catalogo/queries/office-vehicles'
+import {
+  asCatalogOrigin,
+  isOfficeStatus,
+  type OfficeStatus,
+} from '@/features/catalogo/types'
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
 
-export default async function VehiclesPage({
+/**
+ * Inventario con tres orígenes conmutados por `?origen=`: `usa` (default,
+ * `public.vehicles`, subasta Copart) es esta feature; `china` y `oficina`
+ * vienen de `features/catalogo` (ver ese README). Server Component delgado:
+ * resuelve el gate, lee los `searchParams` y baja todo por props — cada rama
+ * pide solo lo que su origen necesita, no las tres en paralelo.
+ */
+export default async function VehiculosPage({
   searchParams,
 }: {
   searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
-  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
+  const origen = asCatalogOrigin(sp.origen)
+  const q = sp.q?.trim() ?? ''
 
   const profile = await requireProfile()
   const { role } = await getPerspective()
+  const canManage = role === 'admin' || role === 'owner'
+  // Global, no por origen: hoy el cotizador entero se cae si falta la
+  // configuración de CUALQUIERA de los tres orígenes (ver isQuotingReady).
+  const quoteReady = await isQuotingReady()
+
+  if (origen === 'china') {
+    const categories = await getCatalogCategories()
+    const categoryId = sp[CATALOG_FILTER_PARAMS.category] ?? ''
+    return (
+      <div className="section space-y-6">
+        <PageHeader
+          kicker="Catálogo"
+          title="Catálogo China"
+          subtitle="Vehículos disponibles para importar desde China."
+        />
+        <CatalogoTabs active={origen} />
+        <FilterShell
+          storageKey="catalogo-china"
+          searchPlaceholder="Buscar por descripción o modelo…"
+          groups={buildChinaFilterGroups(categories)}
+        >
+          <ChinaCatalogClient
+            categories={categories}
+            q={q}
+            categoryId={categoryId}
+            canManage={canManage}
+            quoteReady={quoteReady}
+          />
+        </FilterShell>
+      </div>
+    )
+  }
+
+  if (origen === 'oficina') {
+    const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
+    const status: OfficeStatus | undefined = isOfficeStatus(sp.estado)
+      ? sp.estado
+      : undefined
+
+    // Admin/owner ven también las fichas despublicadas: son quienes las publican.
+    const { rows, total } = await getOfficeVehicles({
+      q,
+      ...(status ? { status } : {}),
+      page,
+      includeInactive: canManage,
+    })
+
+    return (
+      <div className="section space-y-6">
+        <PageHeader
+          kicker="Catálogo"
+          title="Vehículos en oficina"
+          subtitle="Vehículos que ya están en oficina, listos para vender."
+        />
+        <CatalogoTabs active={origen} />
+        <FilterShell
+          storageKey="catalogo-oficina"
+          searchPlaceholder="Buscar por marca, modelo o título…"
+          groups={buildOfficeFilterGroups()}
+        >
+          <OfficeCatalogClient
+            rows={rows}
+            canManage={canManage}
+            quoteReady={quoteReady}
+          />
+          <PaginationBar
+            page={page}
+            pageSize={OFFICE_VEHICLES_PAGE_SIZE}
+            total={total}
+            searchParams={sp}
+            basePath="/vehiculos"
+          />
+        </FilterShell>
+      </div>
+    )
+  }
+
+  const page = Math.max(1, parseInt(sp.page ?? '1', 10) || 1)
 
   const [
     {
@@ -39,11 +143,9 @@ export default async function VehiclesPage({
       exchangeMode,
     },
     filterOptions,
-    quoteReady,
   ] = await Promise.all([
     getVehiclesListData({ searchParams: sp, page }),
     getVehicleFilterOptions(),
-    isQuotingReady(),
   ])
 
   return (
@@ -52,6 +154,7 @@ export default async function VehiclesPage({
         title="Vehículos"
         subtitle="Administra el inventario de vehículos, su disponibilidad y estado."
       />
+      <CatalogoTabs active={origen} />
 
       <FilterShell
         storageKey="vehiculos"

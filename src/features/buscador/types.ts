@@ -61,7 +61,7 @@ export interface GlobalSearchCatalogVehicle {
 /**
  * Catálogo Oficina. **Sin `min_price_usd` ni `note`** —el piso de negociación y
  * las observaciones internas— y sin `sold_price_usd`. `price_usd` sí: es el
- * precio público, el mismo que ya muestra la card de `/catalogo`.
+ * precio público, el mismo que ya muestra la card de `/vehiculos`.
  */
 export interface GlobalSearchOfficeVehicle {
   id: string

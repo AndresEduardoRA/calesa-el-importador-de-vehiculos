@@ -17,7 +17,7 @@ import type { CatalogFuelType, TransmissionType } from '@/types/database'
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
 
-const CATALOGO_PATH = '/catalogo'
+const CATALOGO_PATH = '/vehiculos'
 
 /**
  * Payload de escritura. No se deriva de `TablesInsert` tal cual porque tres

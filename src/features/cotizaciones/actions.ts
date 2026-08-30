@@ -77,7 +77,7 @@ export async function convertQuoteToSale(
   }
   revalidatePath('/cotizaciones')
   if (hasOfficeVehicle) {
-    revalidatePath('/catalogo')
+    revalidatePath('/vehiculos')
   }
   return { ok: true }
 }
