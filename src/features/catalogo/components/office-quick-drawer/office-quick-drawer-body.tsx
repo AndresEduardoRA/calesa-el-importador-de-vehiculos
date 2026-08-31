@@ -24,6 +24,9 @@ export function OfficeQuickDrawerBody({
   canManage,
   onDirtyChange,
   onSaved,
+  onEdit,
+  onDelete,
+  busy,
 }: {
   vehicle: OfficeVehicleCard
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
@@ -31,6 +34,9 @@ export function OfficeQuickDrawerBody({
   canManage?: boolean | undefined
   onDirtyChange?: ((dirty: boolean) => void) | undefined
   onSaved?: (() => void) | undefined
+  onEdit?: (() => void) | undefined
+  onDelete?: (() => void) | undefined
+  busy?: boolean | undefined
 }) {
   const [draft, setDraft] = useState<OfficePriceDraft>({
     price_usd: vehicle.price_usd,
@@ -109,6 +115,9 @@ export function OfficeQuickDrawerBody({
           onCancelEdit={handleCancelEdit}
           onFieldChange={handleFieldChange}
           onSave={() => void handleSave()}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          busy={busy}
         />
       ),
     },

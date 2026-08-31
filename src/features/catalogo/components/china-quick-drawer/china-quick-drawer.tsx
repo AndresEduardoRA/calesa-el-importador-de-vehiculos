@@ -18,6 +18,7 @@ export function ChinaQuickDrawer({
   quoteReady,
   canManage,
   onSaved,
+  onEdit,
 }: {
   vehicle: CatalogVehicleCard | null
   onClose: () => void
@@ -26,6 +27,7 @@ export function ChinaQuickDrawer({
   quoteReady?: boolean | undefined
   canManage?: boolean | undefined
   onSaved?: (() => void) | undefined
+  onEdit?: (() => void) | undefined
 }) {
   const returnTo = useCurrentReturnTo()
   const [dirty, setDirty] = useState(false)
@@ -40,6 +42,17 @@ export function ChinaQuickDrawer({
     setPrevVehicleId(vehicle?.id ?? null)
     setDirty(false)
   }
+
+  // Abrir el editor desde acá NO pasa por `requestClose`: no descarta el
+  // draft de precio sin guardar. Se apila igual que ya se apila el propio
+  // modal de `useConfirm` (que tampoco toca `dirty` al abrirse encima del
+  // drawer). Antes de este cambio esta combinación no existía (el backdrop
+  // tapaba el botón Editar de la card); ahora sí. Riesgo aceptado: si se
+  // guarda el precio desde el editor completo y después, con un draft viejo,
+  // se guarda desde el editor de precio inline de este tab, gana el último
+  // guardado. Gatear esto exigiría exponer un reset del draft desde el shell
+  // hacia el body — no vale la pena para una colisión que requiere varios
+  // pasos deliberados.
 
   async function requestClose() {
     if (dirty) {
@@ -80,6 +93,7 @@ export function ChinaQuickDrawer({
             canManage={canManage}
             onDirtyChange={setDirty}
             onSaved={onSaved}
+            onEdit={onEdit}
           />
         )}
       </Drawer>

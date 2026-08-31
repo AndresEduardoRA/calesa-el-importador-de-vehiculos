@@ -1,5 +1,6 @@
 'use client'
 
+import { Pencil } from 'lucide-react'
 import { fmtUsd } from '@/lib/utils'
 import { PriceEditor } from '@/features/catalogo/components/price-editor'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
@@ -22,6 +23,7 @@ export function ResumenTab({
   onCancelEdit,
   onFieldChange,
   onSave,
+  onEdit,
 }: {
   vehicle: CatalogVehicleCard
   canManage?: boolean | undefined
@@ -33,6 +35,7 @@ export function ResumenTab({
   onCancelEdit: () => void
   onFieldChange: (name: string, value: number | null) => void
   onSave: () => void
+  onEdit?: (() => void) | undefined
 }) {
   const rows: [string, string][] = [
     ...(v.model ? [['Modelo', v.model] as [string, string]] : []),
@@ -66,6 +69,18 @@ export function ResumenTab({
           />
         )}
       </div>
+
+      {canManage && onEdit && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="btn btn-secondary btn-sm gap-1"
+          >
+            <Pencil size={13} /> Editar
+          </button>
+        </div>
+      )}
 
       {!editing && (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

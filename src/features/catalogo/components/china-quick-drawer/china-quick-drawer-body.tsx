@@ -28,6 +28,7 @@ export function ChinaQuickDrawerBody({
   canManage,
   onDirtyChange,
   onSaved,
+  onEdit,
 }: {
   vehicle: CatalogVehicleCard
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
@@ -35,6 +36,7 @@ export function ChinaQuickDrawerBody({
   canManage?: boolean | undefined
   onDirtyChange?: ((dirty: boolean) => void) | undefined
   onSaved?: (() => void) | undefined
+  onEdit?: (() => void) | undefined
 }) {
   const [draft, setDraft] = useState<ChinaPriceDraft>({
     purchase_price_china: vehicle.purchase_price_china,
@@ -121,6 +123,7 @@ export function ChinaQuickDrawerBody({
           onCancelEdit={handleCancelEdit}
           onFieldChange={handleFieldChange}
           onSave={() => void handleSave()}
+          onEdit={onEdit}
         />
       ),
     },

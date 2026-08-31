@@ -1,6 +1,6 @@
 'use client'
 
-import { ImageOff, MapPin, Gauge, Pencil, Trash2 } from 'lucide-react'
+import { ImageOff, MapPin, Gauge } from 'lucide-react'
 import { cn, fmtUsd } from '@/lib/utils'
 import {
   VisitedBadge,
@@ -30,22 +30,16 @@ const STATUS_CLASS: Record<OfficeStatus, string> = {
 /** Card del grid del catálogo Oficina: portada, título, precio y estado. */
 export function OfficeVehicleCard({
   vehicle: v,
-  canManage,
   visitedAt,
   isLastVisited,
   onOpen,
-  onEdit,
-  onDelete,
 }: {
   vehicle: Card
-  canManage: boolean
   /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
   visitedAt: number | null
   /** Si esta es la card del "último visto" de `catalog-office`. Lo baja el listado. */
   isLastVisited?: boolean
   onOpen: () => void
-  onEdit: () => void
-  onDelete: () => void
 }) {
   const cover = v.images[0]?.url
   const status = (v.status as OfficeStatus) ?? 'available'
@@ -54,7 +48,7 @@ export function OfficeVehicleCard({
   return (
     <div
       className={cn(
-        'group relative overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
+        'relative overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
         visited
           ? visitedCardClass(true)
           : 'border-(--color-line) bg-(--color-surface)',
@@ -131,27 +125,6 @@ export function OfficeVehicleCard({
           </div>
         </div>
       </button>
-
-      {canManage && (
-        <div className="absolute right-2 bottom-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <button
-            type="button"
-            onClick={onEdit}
-            title="Editar"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-(--color-copper)"
-          >
-            <Pencil size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            title="Eliminar"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-red-600"
-          >
-            <Trash2 size={13} />
-          </button>
-        </div>
-      )}
     </div>
   )
 }

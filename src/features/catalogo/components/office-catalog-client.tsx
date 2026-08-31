@@ -92,6 +92,7 @@ export function OfficeCatalogClient({
       return
     }
     toast.success('Vehículo eliminado')
+    setDetailId(null)
     router.refresh()
   }
 
@@ -139,15 +140,12 @@ export function OfficeCatalogClient({
               <OfficeVehicleCard
                 key={v.id}
                 vehicle={v}
-                canManage={canManage}
                 visitedAt={visitedAt}
                 isLastVisited={visitedAt != null && visitedAt === lastVisitedAt}
                 onOpen={() => {
                   markVisited('catalog-office', v.id)
                   setDetailId(v.id)
                 }}
-                onEdit={() => void openEdit(v.id)}
-                onDelete={() => void remove(v)}
               />
             )
           })}
@@ -161,6 +159,9 @@ export function OfficeCatalogClient({
         quoteReady={quoteReady}
         canManage={canManage}
         onSaved={() => router.refresh()}
+        onEdit={detail ? () => void openEdit(detail.id) : undefined}
+        onDelete={detail ? () => void remove(detail) : undefined}
+        busy={busy}
       />
 
       {editorOpen && (

@@ -2,23 +2,17 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus, Ship, ImageOff } from 'lucide-react'
+import { Loader2, Plus, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { useUrlState } from '@/hooks/use-url-state'
-import { cn, fmtUsd } from '@/lib/utils'
 import {
   fetchCatalogVehicles,
   CATALOG_VEHICLES_PAGE_SIZE,
 } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
 import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/quote/catalog-vehicle-modal'
 import { ChinaQuickDrawer } from '@/features/catalogo/components/china-quick-drawer'
-import {
-  VisitedBadge,
-  VisitedDot,
-  visitedCardClass,
-  visitedTitleClass,
-} from '@/components/ui/visited'
+import { ChinaVehicleCard } from '@/features/catalogo/components/china-vehicle-card'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
 import type { CatalogCategory } from '@/types/database'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
@@ -165,78 +159,18 @@ export function ChinaCatalogClient({
             {rows.map((v) => {
               const visitedAt = visited.at('catalog-china', v.id)
               return (
-                <div
+                <ChinaVehicleCard
                   key={v.id}
-                  className={cn(
-                    'group overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
-                    visitedAt != null
-                      ? visitedCardClass(true)
-                      : 'border-(--color-line) bg-(--color-surface)',
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      markVisited('catalog-china', v.id)
-                      setDetailId(v.id)
-                    }}
-                    className="block w-full text-left"
-                  >
-                    <div className="relative aspect-[4/3] w-full bg-(--color-surface-2)">
-                      {v.images[0]?.url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={v.images[0].url}
-                          alt={v.description}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center text-(--color-ink-faint)">
-                          <ImageOff size={28} />
-                        </span>
-                      )}
-                      {visitedAt != null && (
-                        <span className="absolute bottom-2 left-2">
-                          <VisitedBadge
-                            at={visitedAt}
-                            last={visitedAt === lastVisitedAt}
-                          />
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-1 p-3">
-                      <p
-                        className={cn(
-                          'flex min-w-0 items-center gap-1.5 text-sm font-semibold',
-                          visitedTitleClass(visitedAt != null),
-                        )}
-                      >
-                        {visitedAt != null && <VisitedDot />}
-                        <span className="truncate">{v.description}</span>
-                      </p>
-                      <p className="truncate text-xs text-(--color-ink-faint)">
-                        {[v.model, v.year].filter(Boolean).join(' · ') || '—'}
-                      </p>
-                      <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
-                        {fmtUsd(v.fob_usd)}
-                      </p>
-                    </div>
-                  </button>
-                  {canManage && (
-                    <div className="border-t border-(--color-line) px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(v)
-                          setEditorOpen(true)
-                        }}
-                        className="btn btn-ghost btn-sm"
-                      >
-                        Editar
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  vehicle={v}
+                  visitedAt={visitedAt}
+                  isLastVisited={
+                    visitedAt != null && visitedAt === lastVisitedAt
+                  }
+                  onOpen={() => {
+                    markVisited('catalog-china', v.id)
+                    setDetailId(v.id)
+                  }}
+                />
               )
             })}
           </div>
@@ -259,6 +193,14 @@ export function ChinaCatalogClient({
           setRefreshToken((t) => t + 1)
           router.refresh()
         }}
+        onEdit={
+          detail
+            ? () => {
+                setEditing(detail)
+                setEditorOpen(true)
+              }
+            : undefined
+        }
       />
 
       {editorOpen && (

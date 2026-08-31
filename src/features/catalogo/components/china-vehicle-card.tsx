@@ -1,0 +1,83 @@
+'use client'
+
+import { ImageOff } from 'lucide-react'
+import { cn, fmtUsd } from '@/lib/utils'
+import {
+  VisitedBadge,
+  VisitedDot,
+  visitedCardClass,
+  visitedTitleClass,
+} from '@/components/ui/visited'
+import type { CatalogVehicleCard as Card } from '@/features/cotizaciones/types'
+
+/** Card del grid del catálogo China: portada, título, modelo/año y precio FOB. */
+export function ChinaVehicleCard({
+  vehicle: v,
+  visitedAt,
+  isLastVisited,
+  onOpen,
+}: {
+  vehicle: Card
+  /** Timestamp de la última vez que se abrió, o `null`. Lo baja el listado. */
+  visitedAt: number | null
+  /** Si esta es la card del "último visto" de `catalog-china`. Lo baja el listado. */
+  isLastVisited?: boolean
+  onOpen: () => void
+}) {
+  const visited = visitedAt != null
+
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-lg border transition-shadow hover:shadow-md',
+        visited
+          ? visitedCardClass(true)
+          : 'border-(--color-line) bg-(--color-surface)',
+      )}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="block w-full text-left"
+        aria-label={`Ver ${v.description}`}
+      >
+        <div className="relative aspect-[4/3] w-full bg-(--color-surface-2)">
+          {v.images[0]?.url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={v.images[0].url}
+              alt={v.description}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center text-(--color-ink-faint)">
+              <ImageOff size={28} />
+            </span>
+          )}
+          {visitedAt != null && (
+            <span className="absolute bottom-2 left-2">
+              <VisitedBadge at={visitedAt} last={isLastVisited} />
+            </span>
+          )}
+        </div>
+        <div className="space-y-1 p-3">
+          <p
+            className={cn(
+              'flex min-w-0 items-center gap-1.5 text-sm font-semibold',
+              visitedTitleClass(visited),
+            )}
+          >
+            {visited && <VisitedDot />}
+            <span className="truncate">{v.description}</span>
+          </p>
+          <p className="truncate text-xs text-(--color-ink-faint)">
+            {[v.model, v.year].filter(Boolean).join(' · ') || '—'}
+          </p>
+          <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
+            {fmtUsd(v.fob_usd)}
+          </p>
+        </div>
+      </button>
+    </div>
+  )
+}
