@@ -14,13 +14,21 @@ import { useLive } from '@/features/live/components/live-provider'
 export function QuoteTotalSummaryCard({
   totalUsd,
   totalBob,
+  /**
+   * Segundo boliviano, al TC oficial — solo lo pasa el wizard Oficina en
+   * modo 'both' (ver `officeDisplayRate`); China nunca lo pasa. `undefined`
+   * = una sola fila de Bs, el render de siempre.
+   */
+  totalBobOfficial,
   showBob = true,
 }: {
   totalUsd: number
   totalBob: number
+  totalBobOfficial?: number | undefined
   showBob?: boolean
 }) {
   const live = useLive()
+  const hasOfficialBob = totalBobOfficial != null
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
       <div className="flex items-center justify-between">
@@ -33,13 +41,27 @@ export function QuoteTotalSummaryCard({
           </p>
         </div>
         {showBob && (
-          <div>
+          <div className="text-right">
             <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              {live ? 'Aprox.' : 'Aprox. Bs'}
+              {hasOfficialBob
+                ? `${live ? 'Aprox. (paralelo)' : 'Aprox. Bs (paralelo)'}`
+                : live
+                  ? 'Aprox.'
+                  : 'Aprox. Bs'}
             </p>
             <p className="mt-1 text-lg font-medium tabular-nums">
               {fmtBob(totalBob, live)}
             </p>
+            {hasOfficialBob && (
+              <>
+                <p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+                  {live ? 'Aprox. (oficial)' : 'Aprox. Bs (oficial)'}
+                </p>
+                <p className="mt-1 text-lg font-medium tabular-nums">
+                  {fmtBob(totalBobOfficial, live)}
+                </p>
+              </>
+            )}
           </div>
         )}
       </div>

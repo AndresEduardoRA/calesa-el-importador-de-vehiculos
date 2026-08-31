@@ -63,6 +63,12 @@ export function buildOfficeExportData(params: {
     official_dollar: params.officialDollar,
   })
   const totalBob = officeDisplayBob(params.totalUsd, rate)
+  // Se calcula siempre, sin condicionar al modo — la tarjeta decide si lo
+  // pinta según `exchangeMode` (ver `OfficeQuoteExportCard`).
+  const totalBobOfficial = officeDisplayBob(
+    params.totalUsd,
+    params.officialDollar,
+  )
 
   const items: QuoteLineItem[] = [
     {
@@ -104,6 +110,7 @@ export function buildOfficeExportData(params: {
     groups,
     totalUsd: params.totalUsd,
     totalBob,
+    totalBobOfficial,
     exchangeMode: params.exchangeMode,
     showBob: params.showBob,
     hideCurrency: params.hideCurrency,

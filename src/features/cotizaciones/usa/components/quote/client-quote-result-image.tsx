@@ -355,7 +355,7 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         {(() => {
           const mode = d.exchangeMode ?? 'both'
           const showBlue = mode === 'both' || mode === 'blue'
-          const showOfficial = mode === 'official'
+          const showOfficial = mode === 'both' || mode === 'official'
           const showBob = d.showBob ?? mode === 'both'
 
           const totalRows = [

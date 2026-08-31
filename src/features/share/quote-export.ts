@@ -59,6 +59,12 @@ export type QuoteExportData = {
   totalUnified?: number | undefined
   /** Total en bolivianos */
   totalBob: number
+  /**
+   * Segundo boliviano, al TC oficial — solo Oficina lo produce (precio
+   * cerrado sin USD oficial separado, pero el Bs sí varía según el TC
+   * elegido; ver `officeDisplayRate`). `undefined` en USA/China.
+   */
+  totalBobOfficial?: number | undefined
   /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
   exchangeMode?: 'official' | 'blue' | 'both' | undefined
   /** Override explícito de si se muestra el total en bolivianos. Si se omite, se deriva de exchangeMode. */

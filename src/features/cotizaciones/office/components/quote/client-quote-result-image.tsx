@@ -227,6 +227,10 @@ export function OfficeQuoteExportCard({ data: d }: { data: QuoteExportData }) {
   const fmtUsd = (v: number) => (hide ? n(v) : `$${n(v)}`)
   const fmtBob = (v: number) => (hide ? n(v) : `Bs${n(v)}`)
   const showBob = d.showBob ?? true
+  // En modo 'both' sí hay dos bolivianos que mostrar (uno por TC), aunque
+  // nunca haya dos dólares — ver el docblock original de esta sección.
+  const hasOfficialBob = d.exchangeMode === 'both' && d.totalBobOfficial != null
+  const totalRowSpan = showBob ? (hasOfficialBob ? 3 : 2) : 1
 
   return (
     <table
@@ -312,25 +316,39 @@ export function OfficeQuoteExportCard({ data: d }: { data: QuoteExportData }) {
 
         {/* ── Total dólares + nota + logo ─────────────────────────────── */}
         {/*
-          Sin rama "oficial": en una venta a precio cerrado no existe un total
-          al tipo de cambio oficial distinto del acordado, así que hay una sola
-          etiqueta posible (la tarjeta China conserva un ternario cuyas dos
-          ramas son idénticas; acá no se hereda).
+          Sin rama "oficial" para el DÓLAR: en una venta a precio cerrado no
+          existe un total al tipo de cambio oficial distinto del acordado
+          (la tarjeta China conserva un ternario cuyas dos ramas son
+          idénticas; acá no se hereda). El BOLIVIANO sí varía según el TC, así
+          que en modo 'both' se agrega una segunda fila de Bs (ver
+          `hasOfficialBob`) — el único punto donde Oficina desdobla un total.
         */}
         <tr>
           <td style={totalLabelCell}>TOTAL DÓLARES:</td>
           <td style={totalValueCell}>{fmtUsd(d.totalUsd)}</td>
-          <td colSpan={2} rowSpan={showBob ? 2 : 1} style={totalNoteCell}>
+          <td colSpan={2} rowSpan={totalRowSpan} style={totalNoteCell}>
             {d.totalNote}
           </td>
-          <td colSpan={2} rowSpan={showBob ? 2 : 1} style={logoCell}>
+          <td colSpan={2} rowSpan={totalRowSpan} style={logoCell}>
             <BrandLogo logoUrl={d.logoUrl} />
           </td>
         </tr>
         {showBob && (
           <tr>
-            <td style={bobLabelCell}>TOTAL BOLIVIANOS:</td>
+            <td style={bobLabelCell}>
+              {hasOfficialBob
+                ? 'TOTAL BOLIVIANOS (PARALELO):'
+                : 'TOTAL BOLIVIANOS:'}
+            </td>
             <td style={bobValueCell}>{fmtBob(d.totalBob)}</td>
+          </tr>
+        )}
+        {showBob && hasOfficialBob && (
+          <tr>
+            <td style={bobLabelCell}>TOTAL BOLIVIANOS (OFICIAL):</td>
+            <td style={bobValueCell}>
+              {fmtBob(d.totalBobOfficial ?? d.totalBob)}
+            </td>
           </tr>
         )}
 

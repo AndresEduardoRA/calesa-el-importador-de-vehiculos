@@ -30,6 +30,7 @@ const SOURCE_OPTIONS = [
 const EXCHANGE_OPTIONS = [
   { value: 'official', label: 'Oficial' },
   { value: 'blue', label: 'Paralelo' },
+  { value: 'both', label: 'Ambos' },
 ] as const
 
 /**
@@ -77,7 +78,7 @@ export function QuoteConfigHeader({
           <SegmentedControl
             ariaLabel="Tipo de cambio"
             options={EXCHANGE_OPTIONS}
-            value={exchangeMode === 'both' ? 'blue' : exchangeMode}
+            value={exchangeMode}
             onChange={(v) => onExchangeModeChange(v as ExchangeMode)}
           />
         </div>

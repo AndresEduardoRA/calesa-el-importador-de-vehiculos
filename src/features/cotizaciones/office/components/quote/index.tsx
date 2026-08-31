@@ -87,6 +87,7 @@ export function OfficeQuote({
     update,
     computed,
     displayBob,
+    displayBobOfficial,
     selectedLead,
     setSelectedLead,
     selectOfficeVehicle,
@@ -195,6 +196,7 @@ export function OfficeQuote({
               <QuoteTotalSummaryCard
                 totalUsd={computed.total_usd}
                 totalBob={displayBob}
+                totalBobOfficial={displayBobOfficial}
                 showBob={effShowBob}
               />
             </div>
@@ -229,6 +231,7 @@ export function OfficeQuote({
               <QuoteTotalSummaryCard
                 totalUsd={computed.total_usd}
                 totalBob={displayBob}
+                totalBobOfficial={displayBobOfficial}
                 showBob={effShowBob}
               />
             </div>

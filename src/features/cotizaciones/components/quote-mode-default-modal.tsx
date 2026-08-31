@@ -12,6 +12,7 @@ import type { ExchangeMode } from '@/features/cotizaciones/types'
 const MODES: { value: ExchangeMode; label: string }[] = [
   { value: 'official', label: 'Oficial' },
   { value: 'blue', label: 'Paralelo' },
+  { value: 'both', label: 'Ambos' },
 ]
 
 /**
@@ -135,8 +136,12 @@ export function QuoteModeDefaultModal({
             Aplicar también a esta cotización
             <span className="block text-xs text-(--color-ink-faint)">
               Si lo desmarcas, la cotización abierta se queda en{' '}
-              {currentMode === 'official' ? 'oficial' : 'paralelo'},{' '}
-              {currentShowBob ? 'con' : 'sin'} bolivianos.
+              {currentMode === 'official'
+                ? 'oficial'
+                : currentMode === 'blue'
+                  ? 'paralelo'
+                  : 'oficial y paralelo'}
+              , {currentShowBob ? 'con' : 'sin'} bolivianos.
             </span>
           </span>
         </label>

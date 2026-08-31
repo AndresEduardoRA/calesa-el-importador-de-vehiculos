@@ -113,6 +113,14 @@ export function useOfficeQuote({
     officeDisplayRate(exchangeMode, state),
   )
 
+  // Segundo boliviano, al oficial — solo en modo 'both' (ver
+  // `QuoteTotalSummaryCard`). `displayBob` ya cubre el paralelo en ese modo,
+  // así que acá solo hace falta el que falta.
+  const displayBobOfficial =
+    exchangeMode === 'both'
+      ? officeDisplayBob(computed.total_usd, state.official_dollar)
+      : undefined
+
   const [selectedLead, setSelectedLead] = useState<SelectedLead>(
     prefill?.lead ?? null,
   )
@@ -246,6 +254,7 @@ export function useOfficeQuote({
     setKind,
     computed,
     displayBob,
+    displayBobOfficial,
     selectedLead,
     setSelectedLead,
     selectOfficeVehicle,

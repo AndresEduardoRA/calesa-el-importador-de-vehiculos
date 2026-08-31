@@ -195,6 +195,7 @@ export function buildAppraisalData(
     totalUsdOfficial: quote.computed_total_usd ?? 0,
     totalUnified: quote.computed_total_unified ?? null,
     totalBob: quote.computed_total_bob ?? 0,
+    totalBobOfficial: null,
     showBob: opts.showBob,
     participationGuarantee: quote.participation_guarantee ?? 0,
     showParticipationGuarantee: quote.show_participation_guarantee ?? true,
@@ -280,6 +281,7 @@ export function buildChinaAppraisalData(
     totalUsdOfficial: null,
     totalUnified: null,
     totalBob: snapNum(cs, 'total_bob') ?? quote.computed_total_bob ?? 0,
+    totalBobOfficial: null,
     showBob: opts.showBob,
     participationGuarantee: 0,
     showParticipationGuarantee: false,
@@ -327,6 +329,9 @@ export function buildOfficeAppraisalData(
       official_dollar: quote.official_dollar,
     }),
   )
+  // Se calcula siempre, sin condicionar al modo — igual que `totalUsdOfficial`
+  // en `buildAppraisalData`: la tarjeta decide si lo pinta según `exchangeMode`.
+  const totalBobOfficial = officeDisplayBob(totalUsd, quote.official_dollar)
 
   return {
     quoteId: quote.id,
@@ -350,6 +355,7 @@ export function buildOfficeAppraisalData(
     totalUsdOfficial: null,
     totalUnified: null,
     totalBob,
+    totalBobOfficial,
     showBob: opts.showBob,
     participationGuarantee: 0,
     showParticipationGuarantee: false,

@@ -22,27 +22,33 @@ export function QuoteTotalCard({
       ? `${(participationGuaranteePercent * 100).toFixed(0)}%`
       : '15%'
 
-  const usd =
-    exchangeMode === 'official'
-      ? computed.computed_total_usd
-      : computed.computed_total_usd_blue
-  const usdLabel =
-    exchangeMode === 'official'
-      ? 'Total USD (oficial)'
-      : exchangeMode === 'blue'
-        ? 'Total USD (paralelo)'
-        : 'Total USD'
+  const showOfficial = exchangeMode === 'official' || exchangeMode === 'both'
+  const showBlue = exchangeMode === 'blue' || exchangeMode === 'both'
 
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">
       <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            {usdLabel}
-          </p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {fmtUsd(usd, live)}
-          </p>
+        <div className="space-y-2">
+          {showOfficial && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                {exchangeMode === 'both' ? 'Total USD (oficial)' : 'Total USD'}
+              </p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">
+                {fmtUsd(computed.computed_total_usd, live)}
+              </p>
+            </div>
+          )}
+          {showBlue && (
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                {exchangeMode === 'both' ? 'Total USD (paralelo)' : 'Total USD'}
+              </p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">
+                {fmtUsd(computed.computed_total_usd_blue, live)}
+              </p>
+            </div>
+          )}
         </div>
 
         {showBob && (

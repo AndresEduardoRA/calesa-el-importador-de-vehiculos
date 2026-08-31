@@ -81,6 +81,12 @@ export type QuoteAppraisalData = {
   totalUsdOfficial: number | null
   totalUnified: number | null
   totalBob: number
+  /**
+   * Segundo boliviano, al TC oficial — solo Oficina lo produce (ver
+   * `totalUsdOfficial`: ahí no hay un total oficial separado en USD, pero el
+   * Bs sí varía según el TC elegido). `null` en USA/China.
+   */
+  totalBobOfficial: number | null
   showBob: boolean
   participationGuarantee: number
   showParticipationGuarantee: boolean

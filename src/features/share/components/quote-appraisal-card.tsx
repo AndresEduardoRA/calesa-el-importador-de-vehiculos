@@ -58,6 +58,17 @@ export function QuoteAppraisalCard({ data: d }: { data: QuoteAppraisalData }) {
     hasOfficialTotal &&
     (d.exchangeMode === 'official' || d.exchangeMode === 'both')
 
+  // Segundo boliviano (solo Oficina, ver `totalBobOfficial`): mismo criterio
+  // que arriba, pero independiente de `hasOfficialTotal` porque Oficina no
+  // tiene un total oficial en USD distinto y sin embargo sí tiene un Bs
+  // distinto según el TC elegido.
+  const hasOfficialBob = d.totalBobOfficial != null
+  const showBlueBob =
+    !hasOfficialBob || d.exchangeMode === 'blue' || d.exchangeMode === 'both'
+  const showOfficialBob =
+    hasOfficialBob &&
+    (d.exchangeMode === 'official' || d.exchangeMode === 'both')
+
   return (
     <div
       style={{
@@ -263,7 +274,7 @@ export function QuoteAppraisalCard({ data: d }: { data: QuoteAppraisalData }) {
               </span>
             </div>
           )}
-          {d.showBob && (
+          {d.showBob && showBlueBob && (
             <div
               style={{
                 ...row,
@@ -273,8 +284,26 @@ export function QuoteAppraisalCard({ data: d }: { data: QuoteAppraisalData }) {
                 borderRadius: 4,
               }}
             >
-              <span style={{ fontWeight: 700 }}>Total en bolivianos</span>
+              <span style={{ fontWeight: 700 }}>
+                {hasOfficialBob ? 'Total Bs (paralelo)' : 'Total en bolivianos'}
+              </span>
               <span style={{ fontWeight: 800 }}>{fmtBob(d.totalBob)}</span>
+            </div>
+          )}
+          {d.showBob && showOfficialBob && (
+            <div
+              style={{
+                ...row,
+                borderTop: 'none',
+                background: MAROON,
+                color: '#fff',
+                borderRadius: 4,
+              }}
+            >
+              <span style={{ fontWeight: 700 }}>Total Bs (oficial)</span>
+              <span style={{ fontWeight: 800 }}>
+                {fmtBob(d.totalBobOfficial ?? d.totalBob)}
+              </span>
             </div>
           )}
           {d.showParticipationGuarantee && d.participationGuarantee > 0 && (
