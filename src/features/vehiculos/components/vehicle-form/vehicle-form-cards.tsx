@@ -251,6 +251,19 @@ export function VehicleFormCards({
                   onClear={clearOn}
                 />
               ))}
+              {/* No controlado (defaultValue): a diferencia de sale_status/
+                  sale_flags, este campo no vive detrás de un modal-portal, así
+                  que no necesita estado de React ni hidden input. */}
+              <div className="sm:col-span-2">
+                <Field label="Nota de subasta">
+                  <textarea
+                    name="auction_note"
+                    rows={3}
+                    defaultValue={defaults.auction_note ?? ''}
+                    className="textarea"
+                  />
+                </Field>
+              </div>
             </div>
           </Card>
         </div>

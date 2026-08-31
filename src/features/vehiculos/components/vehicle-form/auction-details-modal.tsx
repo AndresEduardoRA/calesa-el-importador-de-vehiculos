@@ -9,7 +9,7 @@ import {
 } from '@/features/vehiculos/lib/auction-options'
 
 /**
- * Detalles secundarios de la subasta (estado, modalidades y nota), fuera de la
+ * Detalles secundarios de la subasta (estado y modalidades), fuera de la
  * vista principal para no competir con la fecha.
  *
  * Componente de SOLO presentación: el dueño del estado es `VehicleAuctionCard`,
@@ -25,8 +25,6 @@ export function AuctionDetailsModal({
   onSaleStatusChange,
   saleFlags,
   onToggleFlag,
-  auctionNote,
-  onAuctionNoteChange,
   statusWarned = false,
 }: {
   open: boolean
@@ -35,8 +33,6 @@ export function AuctionDetailsModal({
   onSaleStatusChange: (value: string) => void
   saleFlags: string[]
   onToggleFlag: (value: string) => void
-  auctionNote: string
-  onAuctionNoteChange: (value: string) => void
   /** Resalta el estado de venta cuando venía vacío del scrape. */
   statusWarned?: boolean
 }) {
@@ -85,15 +81,6 @@ export function AuctionDetailsModal({
               </label>
             ))}
           </div>
-        </Field>
-
-        <Field label="Nota de subasta">
-          <textarea
-            rows={3}
-            value={auctionNote}
-            onChange={(e) => onAuctionNoteChange(e.target.value)}
-            className="textarea"
-          />
         </Field>
       </div>
 

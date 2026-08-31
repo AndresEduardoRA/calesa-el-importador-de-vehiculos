@@ -37,7 +37,6 @@ interface VehicleAuctionCardProps {
     | 'estimated_retail_value'
     | 'auction_date'
     | 'auction_end_at'
-    | 'auction_note'
     | 'sale_status'
     | 'sale_flags'
   >
@@ -82,7 +81,6 @@ export function VehicleAuctionCard({
   const [saleFlags, setSaleFlags] = useState<string[]>(
     defaults.sale_flags ?? [],
   )
-  const [auctionNote, setAuctionNote] = useState(defaults.auction_note ?? '')
 
   const pickerCls = (key: string) =>
     cn(
@@ -125,9 +123,7 @@ export function VehicleAuctionCard({
   // Cuántos detalles hay puestos, para que lo que queda oculto tras el botón no
   // pase desapercibido.
   const detailsCount =
-    saleFlags.length +
-    (auctionNote.trim() ? 1 : 0) +
-    (saleStatus && saleStatus !== 'UNKNOWN' ? 1 : 0)
+    saleFlags.length + (saleStatus && saleStatus !== 'UNKNOWN' ? 1 : 0)
 
   return (
     <Card className="p-6">
@@ -139,7 +135,7 @@ export function VehicleAuctionCard({
           onClick={() => setDetailsOpen(true)}
           className="btn btn-ghost btn-sm ml-auto gap-1.5"
           aria-label="Detalles de la subasta"
-          title="Estado, modalidades y nota de subasta"
+          title="Estado y modalidades de venta"
         >
           <Settings2 size={15} />
           {detailsCount > 0 && (
@@ -179,12 +175,15 @@ export function VehicleAuctionCard({
       <input type="hidden" name="yard_time_zone" value={yardTz} />
 
       {/* Detalles secundarios editados en el modal (fuera del <form> por el
-          portal), reemitidos aquí dentro para que `new FormData(form)` los vea. */}
+          portal), reemitidos aquí dentro para que `new FormData(form)` los vea.
+          `auction_note` ya no vive acá: es un campo visible (no controlado) en
+          la card "Condición y título" — al salir del modal-portal dejó de
+          necesitar este mecanismo, y un segundo `name="auction_note"` en este
+          <form> haría que FormData pierda uno de los dos valores en silencio. */}
       <input type="hidden" name="sale_status" value={saleStatus} />
       {saleFlags.map((f) => (
         <input key={f} type="hidden" name="sale_flags" value={f} />
       ))}
-      <input type="hidden" name="auction_note" value={auctionNote} />
 
       {/* ── Aviso Copart ── */}
       {copartUrl && (
@@ -243,8 +242,6 @@ export function VehicleAuctionCard({
         }}
         saleFlags={saleFlags}
         onToggleFlag={toggleFlag}
-        auctionNote={auctionNote}
-        onAuctionNoteChange={setAuctionNote}
         statusWarned={warnedFields?.has('sale_status') ?? false}
       />
     </Card>
