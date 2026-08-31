@@ -42,7 +42,9 @@ export function FilterShell({
   sort,
   /** Clave de localStorage del plegado del sidebar (una por página). */
   storageKey,
-  /** Contenido extra bajo el buscador (banners, avisos de la página). */
+  /** Contenido arriba del buscador (tabs, conmutadores de vista de la página). */
+  toolbarTop,
+  /** Contenido debajo de los chips, antes del listado (banners, avisos de la página). */
   toolbarExtra,
 }: {
   groups: FilterGroupDef[]
@@ -52,6 +54,7 @@ export function FilterShell({
   pageParam?: string
   sort?: FilterSortConfig | undefined
   storageKey: string
+  toolbarTop?: React.ReactNode
   toolbarExtra?: React.ReactNode
 }) {
   const api = useFilterParams(groups, {
@@ -175,6 +178,8 @@ export function FilterShell({
       </aside>
 
       <div className="min-w-0 flex-1 space-y-4">
+        {toolbarTop}
+
         <div className="flex items-center gap-2">
           {!sidebarOpen && hasFilters && (
             <button

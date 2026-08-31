@@ -45,7 +45,7 @@ export function CatalogoTabs({ active }: { active: CatalogOrigin }) {
             role="tab"
             aria-selected={isActive}
             className={cn(
-              'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              'flex w-full justify-center items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
               isActive
                 ? 'bg-(--color-surface) text-(--color-copper) shadow-sm'
                 : 'text-(--color-ink-faint) hover:text-(--color-ink)',

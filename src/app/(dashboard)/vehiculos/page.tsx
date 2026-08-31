@@ -69,11 +69,11 @@ export default async function VehiculosPage({
           title="Vehículos China"
           subtitle="Disponibles para importar desde China."
         />
-        <CatalogoTabs active={origen} />
         <FilterShell
           storageKey="catalogo-china"
           searchPlaceholder="Buscar por descripción o modelo…"
           groups={buildChinaFilterGroups(categories)}
+          toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
         >
           <ChinaCatalogClient
             categories={categories}
@@ -120,11 +120,11 @@ export default async function VehiculosPage({
           title="Vehículos Oficina"
           subtitle="Vehículos que ya están en oficina, listos para vender."
         />
-        <CatalogoTabs active={origen} />
         <FilterShell
           storageKey="catalogo-oficina"
           searchPlaceholder="Buscar por marca, modelo o título…"
           groups={buildOfficeFilterGroups()}
+          toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
         >
           <OfficeCatalogClient
             rows={rows}
@@ -170,12 +170,11 @@ export default async function VehiculosPage({
         title="Vehículos USA"
         subtitle="Administra el inventario de vehículos, su disponibilidad y estado."
       />
-      <CatalogoTabs active={origen} />
-
       <FilterShell
         storageKey="vehiculos"
         searchPlaceholder="Buscar por nombre, lote…"
         groups={buildVehicleFilterGroups(filterOptions)}
+        toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
       >
         {list.length === 0 ? (
           <EmptyState
