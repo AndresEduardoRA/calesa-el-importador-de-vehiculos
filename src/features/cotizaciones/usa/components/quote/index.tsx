@@ -121,6 +121,7 @@ export function UsaQuote({
   showBob,
   onShowBobChange,
   editQuoteId,
+  autoOpenVehicleCreate,
 }: {
   settings: AppSettings
   /** Params de la versión con la que se cotiza (publicada, o la de la cotización al editar). */
@@ -140,6 +141,8 @@ export function UsaQuote({
   onShowBobChange: (v: boolean) => void
   /** Si viene, el wizard EDITA esa cotización en vez de crear una. */
   editQuoteId?: string | undefined
+  /** Deep-link desde `/vehiculos?origen=usa`: abre el drawer "Vehículo" y, dentro, el alta manual. */
+  autoOpenVehicleCreate?: boolean | undefined
 }) {
   const rates = useMemo(() => quoteRates(settings), [settings])
   const defaults = useMemo(() => makeDefaults(formula, rates), [formula, rates])
@@ -201,7 +204,11 @@ export function UsaQuote({
   const isUsaChile = state.vehicleType === 'usa_chile'
 
   // ── Hooks de funcionalidad ──────────────────────────────────────────────
-  const vehicle = useVehicleSearch({ state, update })
+  const vehicle = useVehicleSearch({
+    state,
+    update,
+    autoOpenManual: autoOpenVehicleCreate,
+  })
   const { saving, saveError, handleSave } = useQuoteSave(
     state,
     {
@@ -237,7 +244,9 @@ export function UsaQuote({
   const [showPreview, setShowPreview] = useState(false)
 
   // ── Modales de datos (vehículo / cliente / invoice) ─────────────────────
-  const [vehicleModalOpen, setVehicleModalOpen] = useState(false)
+  const [vehicleModalOpen, setVehicleModalOpen] = useState(
+    () => !!autoOpenVehicleCreate,
+  )
   const [clientModalOpen, setClientModalOpen] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
   const [officeModalOpen, setOfficeModalOpen] = useState(false)

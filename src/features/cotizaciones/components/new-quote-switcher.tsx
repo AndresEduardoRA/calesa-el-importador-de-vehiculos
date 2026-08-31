@@ -40,6 +40,7 @@ export function NewQuoteSwitcher({
   initialExchangeMode,
   initialShowBob,
   editQuoteId,
+  autoOpenVehicleCreate,
 }: {
   settings: AppSettings
   /** Las tres versiones publicadas: con las que se cotiza al crear. */
@@ -75,6 +76,8 @@ export function NewQuoteSwitcher({
    * guardada (el motor y las columnas que escribe son otros).
    */
   editQuoteId?: string | undefined
+  /** Deep-link desde `/vehiculos?origen=usa`: solo aplica a `UsaQuote`. */
+  autoOpenVehicleCreate?: boolean | undefined
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -176,6 +179,7 @@ export function NewQuoteSwitcher({
           showBob={showBob}
           onShowBobChange={setShowBob}
           editQuoteId={editQuoteId}
+          autoOpenVehicleCreate={autoOpenVehicleCreate}
         />
       ) : (
         <ChinaQuote

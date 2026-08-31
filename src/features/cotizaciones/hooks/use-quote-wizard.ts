@@ -33,11 +33,14 @@ import type {
 export function useVehicleSearch({
   state,
   update,
+  autoOpenManual,
 }: {
   state: WizardState
   update: WizardUpdate
+  /** Deep-link desde `/vehiculos?origen=usa`: abre el modal de alta manual ya montado. */
+  autoOpenManual?: boolean | undefined
 }) {
-  const [showManualModal, setShowManualModal] = useState(false)
+  const [showManualModal, setShowManualModal] = useState(() => !!autoOpenManual)
   const [showEditModal, setShowEditModal] = useState(false)
   const [editDefaults, setEditDefaults] = useState<VehicleFormDefaults | null>(
     null,

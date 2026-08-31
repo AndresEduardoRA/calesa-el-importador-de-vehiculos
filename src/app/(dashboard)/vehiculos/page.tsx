@@ -4,7 +4,10 @@ import { getPerspective } from '@/lib/layout/perspective'
 import { PageHeader, EmptyState } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
 import { PaginationBar } from '@/components/ui/pagination'
-import { VehiclesListClient } from '@/features/vehiculos/components/vehicle-list'
+import {
+  VehiclesListClient,
+  UsaNewVehicleInfoModal,
+} from '@/features/vehiculos/components/vehicle-list'
 import { buildVehicleFilterGroups } from '@/features/vehiculos/lib/vehicles-filters'
 import { getVehicleFilterOptions } from '@/features/vehiculos/queries/vehicle-filter-options'
 import {
@@ -178,7 +181,12 @@ export default async function VehiculosPage({
         searchPlaceholder="Buscar por nombre, lote…"
         groups={buildVehicleFilterGroups(filterOptions)}
         toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
+        searchTrailing={<NewVehicleButton key="new-vehicle-button" />}
       >
+        <UsaNewVehicleInfoModal
+          key="usa-new-vehicle-info-modal"
+          quoteReady={quoteReady}
+        />
         {list.length === 0 ? (
           <EmptyState
             icon={<Car size={32} />}

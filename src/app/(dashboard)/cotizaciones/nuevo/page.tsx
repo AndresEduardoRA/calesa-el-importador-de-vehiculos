@@ -47,8 +47,19 @@ export default async function NuevoPage({
 
   const prefill = buildWizardPrefillFromParams(sp)
 
-  const initialSource: ImportSource =
-    sp.source === 'china' || sp.source === 'office' ? sp.source : 'usa'
+  // Directiva de UI (como `source`/`exchange_mode`), no dato de la cotización:
+  // pide abrir el drawer "Vehículo" ya en alta manual (deep-link desde
+  // `/vehiculos?origen=usa`). Fuerza `source=usa` sin importar `sp.source`:
+  // es el único origen donde el vehículo se crea desde el cotizador, así que
+  // una combinación tipo `open_vehicle=1&source=china` no tiene lectura
+  // válida y USA gana.
+  const autoOpenVehicleCreate = sp.open_vehicle === '1'
+
+  const initialSource: ImportSource = autoOpenVehicleCreate
+    ? 'usa'
+    : sp.source === 'china' || sp.source === 'office'
+      ? sp.source
+      : 'usa'
 
   const EXCHANGE_MODES = ['official', 'blue', 'both'] as const
   const initialExchangeMode = EXCHANGE_MODES.includes(
@@ -142,6 +153,7 @@ export default async function NuevoPage({
           currentUserRole={role}
           initialExchangeMode={initialExchangeMode}
           initialShowBob={initialShowBob}
+          autoOpenVehicleCreate={autoOpenVehicleCreate}
         />
       ) : (
         <Card className="p-6">
