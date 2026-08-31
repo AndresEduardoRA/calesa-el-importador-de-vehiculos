@@ -129,6 +129,12 @@ type VehiclePayload = Omit<
     | 'condition'
     | 'year'
     | 'fuel_type'
+    | 'brand'
+    | 'displacement_cc'
+    | 'drivetrain'
+    | 'transmission'
+    | 'body_style'
+    | 'mileage_km'
     | 'custom_fields'
     | 'note'
     | 'is_active'
@@ -176,6 +182,12 @@ export async function createVehicle(payload: VehiclePayload) {
       condition: payload.condition ?? null,
       year: payload.year ?? null,
       fuel_type: payload.fuel_type ?? null,
+      brand: payload.brand ?? null,
+      displacement_cc: payload.displacement_cc ?? null,
+      drivetrain: payload.drivetrain ?? null,
+      transmission: payload.transmission ?? null,
+      body_style: payload.body_style ?? null,
+      mileage_km: payload.mileage_km ?? null,
       custom_fields: payload.custom_fields ?? null,
       note: payload.note ?? null,
       is_active: payload.is_active ?? true,

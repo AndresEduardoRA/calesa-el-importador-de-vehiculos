@@ -56,6 +56,46 @@ const FUEL_OPTIONS = [
   { value: 'other', label: 'Otro' },
 ] as const
 
+// Sin mapa de labels centralizado en el repo para estos tres enums (ídem
+// FUEL_OPTIONS arriba): se duplican acá en vez de importar
+// catalogo/types.ts, por la dirección de dependencia documentada en
+// catalog-actions.ts ("cotizaciones" es de quien "catalogo" depende, nunca
+// al revés).
+const DRIVETRAIN_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'delantera', label: 'Delantera' },
+  { value: 'trasera', label: 'Trasera' },
+  { value: 'awd', label: 'AWD' },
+  { value: '4x4', label: '4x4' },
+  { value: '6x6', label: '6x6' },
+  { value: 'otra', label: 'Otra' },
+] as const
+
+const BODY_STYLE_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'auto', label: 'Auto' },
+  { value: 'crossover', label: 'Crossover' },
+  { value: 'vagoneta', label: 'Vagoneta' },
+  { value: 'vagoneta_grande', label: 'Vagoneta grande' },
+  { value: 'camioneta', label: 'Camioneta' },
+  { value: 'camioneta_grande', label: 'Camioneta grande' },
+  { value: 'camion', label: 'Camión' },
+  { value: 'tracto_camion', label: 'Tracto camión' },
+  { value: 'utv', label: 'UTV' },
+  { value: 'atv', label: 'ATV' },
+  { value: 'motocicleta', label: 'Motocicleta' },
+] as const
+
+const TRANSMISSION_OPTIONS = [
+  { value: '', label: '—' },
+  { value: 'automatic', label: 'Automática' },
+  { value: 'manual', label: 'Manual' },
+  { value: 'cvt', label: 'CVT' },
+  { value: 'robotizada', label: 'Robotizada' },
+  { value: 'secuencial', label: 'Secuencial' },
+  { value: 'other', label: 'Otra' },
+] as const
+
 /** Un arrastre de ficheros (vs. el reorden interno de las miniaturas). */
 function isFileDrag(e: React.DragEvent) {
   return Array.from(e.dataTransfer.types).includes('Files')
@@ -158,6 +198,10 @@ export function CatalogVehicleModal({
     }
     if (!draft.description.trim()) {
       toast.error('La descripción (nombre) es obligatoria.')
+      return
+    }
+    if (draft.condition === 'used' && !draft.mileage_km.trim()) {
+      toast.error('El kilometraje es obligatorio para vehículos usados.')
       return
     }
     setSaving(true)
@@ -296,9 +340,14 @@ export function CatalogVehicleModal({
                 <Field label="Condición">
                   <SegmentedControl
                     value={draft.condition}
-                    onChange={(v) =>
-                      set('condition', v as VehicleDraft['condition'])
-                    }
+                    onChange={(v) => {
+                      const condition = v as VehicleDraft['condition']
+                      setDraft((d) => ({
+                        ...d,
+                        condition,
+                        mileage_km: condition === 'used' ? d.mileage_km : '',
+                      }))
+                    }}
                     options={CONDITION_OPTIONS}
                     size="sm"
                     ariaLabel="Condición"
@@ -308,12 +357,16 @@ export function CatalogVehicleModal({
                 <Field label="Combustible">
                   <select
                     value={draft.fuel_type}
-                    onChange={(e) =>
-                      set(
-                        'fuel_type',
-                        e.target.value as VehicleDraft['fuel_type'],
-                      )
-                    }
+                    onChange={(e) => {
+                      const fuel_type = e.target
+                        .value as VehicleDraft['fuel_type']
+                      setDraft((d) => ({
+                        ...d,
+                        fuel_type,
+                        displacement_cc:
+                          fuel_type === 'electric' ? '' : d.displacement_cc,
+                      }))
+                    }}
                     className="select text-sm"
                   >
                     {FUEL_OPTIONS.map((o) => (
@@ -458,6 +511,99 @@ export function CatalogVehicleModal({
             </Card>
           </div>
         </div>
+
+        {/* ── Ficha técnica ── */}
+        <Card className="p-6">
+          <h2 className="mb-4 font-semibold">Ficha técnica</h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Marca">
+              <input
+                value={draft.brand}
+                onChange={(e) => set('brand', e.target.value)}
+                className="input text-sm"
+              />
+            </Field>
+
+            {draft.fuel_type !== 'electric' && (
+              <Field label="Cilindrada (cc)">
+                <input
+                  type="number"
+                  value={draft.displacement_cc}
+                  onChange={(e) => set('displacement_cc', e.target.value)}
+                  className="input tabular text-sm"
+                />
+              </Field>
+            )}
+
+            <Field label="Tracción">
+              <select
+                value={draft.drivetrain}
+                onChange={(e) =>
+                  set(
+                    'drivetrain',
+                    e.target.value as VehicleDraft['drivetrain'],
+                  )
+                }
+                className="select text-sm"
+              >
+                {DRIVETRAIN_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Transmisión">
+              <select
+                value={draft.transmission}
+                onChange={(e) =>
+                  set(
+                    'transmission',
+                    e.target.value as VehicleDraft['transmission'],
+                  )
+                }
+                className="select text-sm"
+              >
+                {TRANSMISSION_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Carrocería">
+              <select
+                value={draft.body_style}
+                onChange={(e) =>
+                  set(
+                    'body_style',
+                    e.target.value as VehicleDraft['body_style'],
+                  )
+                }
+                className="select text-sm"
+              >
+                {BODY_STYLE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            {draft.condition === 'used' && (
+              <Field label="Kilometraje (km) *">
+                <input
+                  type="number"
+                  value={draft.mileage_km}
+                  onChange={(e) => set('mileage_km', e.target.value)}
+                  className="input tabular text-sm"
+                />
+              </Field>
+            )}
+          </div>
+        </Card>
 
         {/* ── Imágenes ── */}
         <Card className="p-6">

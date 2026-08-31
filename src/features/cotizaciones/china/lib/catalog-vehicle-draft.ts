@@ -1,4 +1,10 @@
-import type { CatalogVehicle, CatalogFuelType } from '@/types/database'
+import type {
+  CatalogVehicle,
+  CatalogFuelType,
+  CatalogDrivetrain,
+  CatalogBodyStyle,
+  TransmissionType,
+} from '@/types/database'
 
 export interface CustomField {
   key: string
@@ -19,6 +25,12 @@ export interface VehicleDraft {
   condition: DraftCondition
   year: string
   fuel_type: '' | CatalogFuelType
+  brand: string
+  displacement_cc: string
+  drivetrain: '' | CatalogDrivetrain
+  transmission: '' | TransmissionType
+  body_style: '' | CatalogBodyStyle
+  mileage_km: string
   custom_fields: CustomField[]
   note: string
   is_active: boolean
@@ -52,6 +64,13 @@ export function draftFromVehicle(
     condition: (v?.condition as 'new' | 'used' | null) ?? '',
     year: v?.year != null ? String(v.year) : '',
     fuel_type: (v?.fuel_type as CatalogFuelType | null) ?? '',
+    brand: v?.brand ?? '',
+    displacement_cc:
+      v?.displacement_cc != null ? String(v.displacement_cc) : '',
+    drivetrain: (v?.drivetrain as CatalogDrivetrain | null) ?? '',
+    transmission: (v?.transmission as TransmissionType | null) ?? '',
+    body_style: (v?.body_style as CatalogBodyStyle | null) ?? '',
+    mileage_km: v?.mileage_km != null ? String(v.mileage_km) : '',
     custom_fields: customFieldsFromJson(v?.custom_fields),
     note: v?.note ?? '',
     is_active: v?.is_active ?? true,
@@ -81,6 +100,15 @@ export function draftToPayload(draft: VehicleDraft) {
         )
       : {}
 
+  // Defensivo, no solo de UI: garantiza la limpieza sin importar cómo llegó
+  // el draft a este estado (no depende de que el onChange del modal haya
+  // corrido). "Km solo si usado" y "cilindrada sin sentido en eléctrico" son
+  // reglas de formulario, no CHECK — ver 20260901050000_catalog_ficha_tecnica.sql.
+  const mileageKm =
+    draft.condition === 'used' ? numOrNull(draft.mileage_km) : null
+  const displacementCc =
+    draft.fuel_type === 'electric' ? null : numOrNull(draft.displacement_cc)
+
   return {
     category_id: draft.category_id,
     description: draft.description.trim(),
@@ -92,6 +120,12 @@ export function draftToPayload(draft: VehicleDraft) {
     condition: (draft.condition || null) as 'new' | 'used' | null,
     year: numOrNull(draft.year),
     fuel_type: (draft.fuel_type || null) as CatalogFuelType | null,
+    brand: draft.brand.trim() || null,
+    displacement_cc: displacementCc,
+    drivetrain: (draft.drivetrain || null) as CatalogDrivetrain | null,
+    transmission: (draft.transmission || null) as TransmissionType | null,
+    body_style: (draft.body_style || null) as CatalogBodyStyle | null,
+    mileage_km: mileageKm,
     custom_fields: customFieldsObj,
     note: draft.note.trim() || null,
     is_active: draft.is_active,
