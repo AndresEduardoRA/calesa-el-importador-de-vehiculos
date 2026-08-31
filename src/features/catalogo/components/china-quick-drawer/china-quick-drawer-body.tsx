@@ -29,6 +29,7 @@ export function ChinaQuickDrawerBody({
   onDirtyChange,
   onSaved,
   onEdit,
+  extraTabs,
 }: {
   vehicle: CatalogVehicleCard
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
@@ -37,6 +38,10 @@ export function ChinaQuickDrawerBody({
   onDirtyChange?: ((dirty: boolean) => void) | undefined
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
+  /** Tabs adicionales, agregadas después de Ficha técnica. Las usa la ficha
+   *  completa (`/vehiculos/china/[id]`) para «Cotizaciones»; el drawer no
+   *  pasa nada. */
+  extraTabs?: DetailTabItem[] | undefined
 }) {
   const [draft, setDraft] = useState<ChinaPriceDraft>({
     purchase_price_china: vehicle.purchase_price_china,
@@ -141,6 +146,7 @@ export function ChinaQuickDrawerBody({
       icon: <FileText size={14} />,
       content: <FichaTecnicaTab vehicle={vehicle} canManage={canManage} />,
     },
+    ...(extraTabs ?? []),
   ]
 
   return (

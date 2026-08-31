@@ -20,6 +20,8 @@ export function OfficeQuickDrawer({
   onSaved,
   onEdit,
   onDelete,
+  deleteDisabled,
+  deleteDisabledReason,
   busy,
 }: {
   vehicle: OfficeVehicleCard | null
@@ -31,6 +33,8 @@ export function OfficeQuickDrawer({
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
   onDelete?: (() => void) | undefined
+  deleteDisabled?: boolean | undefined
+  deleteDisabledReason?: string | null | undefined
   busy?: boolean | undefined
 }) {
   const returnTo = useCurrentReturnTo()
@@ -99,6 +103,8 @@ export function OfficeQuickDrawer({
             onSaved={onSaved}
             onEdit={onEdit}
             onDelete={onDelete}
+            deleteDisabled={deleteDisabled}
+            deleteDisabledReason={deleteDisabledReason}
             busy={busy}
           />
         )}

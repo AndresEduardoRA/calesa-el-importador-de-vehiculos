@@ -12,20 +12,10 @@ import type {
   OfficeStatus,
   OfficeVehicleCard as Card,
 } from '@/features/catalogo/types'
-
-const STATUS_LABEL: Record<OfficeStatus, string> = {
-  available: 'Disponible',
-  reserved: 'Reservado',
-  sold: 'Vendido',
-  withdrawn: 'Retirado',
-}
-
-const STATUS_CLASS: Record<OfficeStatus, string> = {
-  available: 'bg-emerald-500/15 text-emerald-600',
-  reserved: 'bg-amber-500/15 text-amber-600',
-  sold: 'bg-(--color-ink-faint)/15 text-(--color-ink-faint)',
-  withdrawn: 'bg-(--color-rust)/15 text-(--color-rust)',
-}
+import {
+  OFFICE_STATUS_LABEL,
+  OFFICE_STATUS_OVERLAY_CLASS,
+} from '@/features/catalogo/lib/office-status'
 
 /** Card del grid del catálogo Oficina: portada, título, precio y estado. */
 export function OfficeVehicleCard({
@@ -76,10 +66,10 @@ export function OfficeVehicleCard({
           <span
             className={cn(
               'absolute left-2 top-2 rounded px-1.5 py-0.5 text-[0.65rem] font-semibold',
-              STATUS_CLASS[status],
+              OFFICE_STATUS_OVERLAY_CLASS[status],
             )}
           >
-            {STATUS_LABEL[status]}
+            {OFFICE_STATUS_LABEL[status]}
           </span>
           {!v.is_active && (
             <span className="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">

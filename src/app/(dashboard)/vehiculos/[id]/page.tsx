@@ -15,6 +15,7 @@ import { getPerspective } from '@/lib/layout/perspective'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
+import { OriginTag } from '@/components/ui/origin-tag'
 import { AccordionSection } from '@/components/ui/accordion-section'
 import { DetailTabs, type DetailTabItem } from '@/components/ui/detail-tabs'
 import { fmtDateTime } from '@/lib/dates'
@@ -185,6 +186,7 @@ export default async function VehicleDetailPage({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
+              <OriginTag source="usa" />
               <span className="badge">Lote {vehicle.lot}</span>
             </div>
             <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">

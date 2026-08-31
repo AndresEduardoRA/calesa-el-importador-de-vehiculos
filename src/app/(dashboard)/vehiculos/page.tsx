@@ -30,6 +30,8 @@ import {
   type OfficeStatus,
 } from '@/features/catalogo/types'
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
+import { getOfficeVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
+import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -99,6 +101,18 @@ export default async function VehiculosPage({
       includeInactive: canManage,
     })
 
+    // Solo quien ve el botón Eliminar necesita saber si está bloqueado —
+    // acotado a los ids de esta página (nunca a todo el catálogo).
+    const deleteBlockedIds: string[] = []
+    if (canManage) {
+      const flags = await getOfficeVehicleQuoteFlags(rows.map((r) => r.id))
+      for (const row of rows) {
+        if (officeVehicleDeleteGate(flags.get(row.id) ?? []).blocked) {
+          deleteBlockedIds.push(row.id)
+        }
+      }
+    }
+
     return (
       <div className="section space-y-6">
         <PageHeader
@@ -116,6 +130,7 @@ export default async function VehiculosPage({
             rows={rows}
             canManage={canManage}
             quoteReady={quoteReady}
+            deleteBlockedIds={deleteBlockedIds}
           />
           <PaginationBar
             page={page}

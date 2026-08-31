@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import { officeVehicleDeleteGate } from '@/features/catalogo/lib/office-delete-gate'
+import { getOfficeVehicleQuoteFlags } from '@/features/cotizaciones/queries/sold-vehicles'
 import {
   OFFICE_BUCKET,
   officePathFromPublicUrl,
@@ -338,6 +340,17 @@ export async function deleteOfficeVehicle(id: string) {
   const denied = await checkAdminOrOwner()
   if (denied) {
     return { error: denied }
+  }
+
+  // `quotes.office_vehicle_id` es `ON DELETE SET NULL`, y ese SET NULL
+  // re-evalúa el CHECK `quotes_final_requires_vehicle`: con una `kind='final'`
+  // apuntando acá (aunque esté invalidada), el DELETE de abajo revienta con un
+  // 23514 crudo. Se corta antes, con un mensaje legible. Único lugar que
+  // enforce este gate — cualquier llamador futuro lo hereda gratis.
+  const flags = await getOfficeVehicleQuoteFlags([id])
+  const gate = officeVehicleDeleteGate(flags.get(id) ?? [])
+  if (gate.blocked) {
+    return { error: gate.reason }
   }
 
   const supabase = await createClient()

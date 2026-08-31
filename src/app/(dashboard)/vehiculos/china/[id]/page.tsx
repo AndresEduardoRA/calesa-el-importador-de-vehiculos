@@ -1,0 +1,149 @@
+import { notFound } from 'next/navigation'
+import { FileText, Info, Tag } from 'lucide-react'
+import { requireProfile } from '@/features/auth/lib/auth'
+import { getPerspective } from '@/lib/layout/perspective'
+import { BackLink } from '@/components/ui/back-link'
+import { MarkVisited } from '@/components/ui/mark-visited'
+import { OriginTag } from '@/components/ui/origin-tag'
+import { AccordionSection } from '@/components/ui/accordion-section'
+import type { DetailTabItem } from '@/components/ui/detail-tabs'
+import { fmtDateTime } from '@/lib/dates'
+import { getCatalogVehicle } from '@/features/catalogo/queries/catalog-vehicles'
+import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
+import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
+import { ChinaVehicleHeaderActions } from '@/features/catalogo/components/china-vehicle-header-actions'
+import { ChinaVehicleTabs } from '@/features/catalogo/components/china-vehicle-tabs'
+import { CatalogLinkQuotesTab } from '@/features/catalogo/components/catalog-link-quotes-tab'
+
+export const dynamic = 'force-dynamic'
+
+export default async function ChinaVehicleDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const { id } = await params
+  await requireProfile()
+  const { role } = await getPerspective()
+  const canManage = role === 'admin' || role === 'owner'
+
+  const [vehicle, categories, quoteReady] = await Promise.all([
+    getCatalogVehicle(id),
+    getCatalogCategories(),
+    isQuotingReady(),
+  ])
+  if (!vehicle) {
+    notFound()
+  }
+
+  const category = categories.find((c) => c.id === vehicle.category_id)
+
+  const extraTabs: DetailTabItem[] = [
+    {
+      key: 'cotizaciones',
+      label: 'Cotizaciones',
+      icon: <FileText size={14} />,
+      content: (
+        <CatalogLinkQuotesTab
+          column="catalog_vehicle_id"
+          linkedId={vehicle.id}
+          title="Cotizaciones de este modelo"
+          emptyMessage="Todavía no hay cotizaciones de este modelo."
+        />
+      ),
+    },
+  ]
+
+  return (
+    <div className="section space-y-6">
+      <MarkVisited kind="catalog-china" id={id} />
+      <BackLink href="/vehiculos?origen=china" label="Catálogo China" />
+
+      <div className="sticky card top-20 z-20 px-4 py-4 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2">
+              <OriginTag source="china" />
+              {category && <span className="badge">{category.name}</span>}
+              {!vehicle.is_active && (
+                <span className="badge badge-rust">Sin publicar</span>
+              )}
+            </div>
+            <h1 className="truncate text-2xl font-bold leading-tight sm:text-3xl">
+              {vehicle.description}
+            </h1>
+          </div>
+
+          <ChinaVehicleHeaderActions
+            vehicle={vehicle}
+            categories={categories}
+            canManage={canManage}
+            quoteReady={quoteReady}
+          />
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ChinaVehicleTabs
+            vehicle={vehicle}
+            canManage={canManage}
+            extraTabs={extraTabs}
+          />
+        </div>
+
+        <div className="space-y-4">
+          <AccordionSection
+            title="Catálogo"
+            icon={<Tag size={16} className="text-(--color-copper)" />}
+            defaultOpen
+          >
+            <div className="divide-y divide-(--color-line)">
+              <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                <span className="text-(--color-ink-faint)">Categoría</span>
+                <span className="text-right font-medium">
+                  {category ? (
+                    <a
+                      href={`/vehiculos?origen=china&categoria=${category.id}`}
+                      className="text-(--color-copper) hover:underline"
+                    >
+                      {category.name}
+                    </a>
+                  ) : (
+                    'Sin categoría'
+                  )}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                <span className="text-(--color-ink-faint)">Publicado</span>
+                <span className="text-right font-medium">
+                  {vehicle.is_active ? 'Sí' : 'No'}
+                </span>
+              </div>
+            </div>
+          </AccordionSection>
+
+          <AccordionSection
+            title="Metadatos"
+            icon={<Info size={16} className="text-(--color-copper)" />}
+          >
+            <div className="divide-y divide-(--color-line)">
+              <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                <span className="text-(--color-ink-faint)">Creado el</span>
+                <span className="text-right font-medium">
+                  {fmtDateTime(vehicle.created_at)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
+                <span className="text-(--color-ink-faint)">Actualizado el</span>
+                <span className="text-right font-medium">
+                  {fmtDateTime(vehicle.updated_at)}
+                </span>
+              </div>
+            </div>
+          </AccordionSection>
+        </div>
+      </div>
+    </div>
+  )
+}

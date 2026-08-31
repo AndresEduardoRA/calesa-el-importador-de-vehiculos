@@ -26,7 +26,10 @@ export function OfficeQuickDrawerBody({
   onSaved,
   onEdit,
   onDelete,
+  deleteDisabled,
+  deleteDisabledReason,
   busy,
+  extraTabs,
 }: {
   vehicle: OfficeVehicleCard
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
@@ -36,7 +39,12 @@ export function OfficeQuickDrawerBody({
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
   onDelete?: (() => void) | undefined
+  deleteDisabled?: boolean | undefined
+  deleteDisabledReason?: string | null | undefined
   busy?: boolean | undefined
+  /** Tabs adicionales, agregadas después de Fotos. Las usa la ficha completa
+   *  (`/vehiculos/oficina/[id]`) para «Cotizaciones»; el drawer no pasa nada. */
+  extraTabs?: DetailTabItem[] | undefined
 }) {
   const [draft, setDraft] = useState<OfficePriceDraft>({
     price_usd: vehicle.price_usd,
@@ -117,6 +125,8 @@ export function OfficeQuickDrawerBody({
           onSave={() => void handleSave()}
           onEdit={onEdit}
           onDelete={onDelete}
+          deleteDisabled={deleteDisabled}
+          deleteDisabledReason={deleteDisabledReason}
           busy={busy}
         />
       ),
@@ -128,6 +138,7 @@ export function OfficeQuickDrawerBody({
       icon: <Images size={14} />,
       content: <FotosTab vehicle={vehicle} />,
     },
+    ...(extraTabs ?? []),
   ]
 
   return (

@@ -56,6 +56,8 @@ export function ResumenTab({
   onSave,
   onEdit,
   onDelete,
+  deleteDisabled,
+  deleteDisabledReason,
   busy,
 }: {
   vehicle: OfficeVehicleCard
@@ -70,6 +72,8 @@ export function ResumenTab({
   onSave: () => void
   onEdit?: (() => void) | undefined
   onDelete?: (() => void) | undefined
+  deleteDisabled?: boolean | undefined
+  deleteDisabledReason?: string | null | undefined
   busy?: boolean | undefined
 }) {
   const rows: [string, string][] = [
@@ -154,13 +158,20 @@ export function ResumenTab({
             <button
               type="button"
               onClick={onDelete}
-              disabled={busy}
+              disabled={busy || deleteDisabled}
+              title={deleteDisabledReason ?? undefined}
               className="btn btn-secondary btn-sm gap-1 text-(--color-rust-ink)"
             >
               <Trash2 size={13} /> Eliminar
             </button>
           )}
         </div>
+      )}
+
+      {onDelete && deleteDisabled && deleteDisabledReason && (
+        <p className="-mt-2 text-right text-xs text-(--color-rust-ink)">
+          {deleteDisabledReason}
+        </p>
       )}
 
       {!editing && (

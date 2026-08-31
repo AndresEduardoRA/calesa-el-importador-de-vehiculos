@@ -75,3 +75,49 @@ export async function getSoldVehicleInfo({
 
   return { byVehicle, byOfficeVehicle }
 }
+
+/** Una cotización, reducida a lo que el gate de borrado de Oficina necesita. */
+export interface OfficeVehicleQuoteFlag {
+  kind: string
+  status: string
+}
+
+/**
+ * Para un conjunto de vehículos de Oficina, todas sus cotizaciones (`kind` +
+ * `status`, sin filtrar por ninguno de los dos). Es la misma tabla que
+ * `getSoldVehicleInfo` pero una pregunta distinta a propósito: acá no importa
+ * si la cotización está `active` — la llama `officeVehicleDeleteGate`
+ * (`features/catalogo/lib/office-delete-gate.ts`), que bloquea el borrado con
+ * cualquier `kind='final'` sin importar su `status`, porque
+ * `quotes.office_vehicle_id` sigue siendo `NOT NULL` en esa fila aunque la
+ * final esté invalidada (`ON DELETE SET NULL` + el CHECK
+ * `quotes_final_requires_vehicle`).
+ *
+ * Una sola consulta con `.in()`, acotada a los ids que pida el llamador (una
+ * página del listado, o un solo id de una ficha).
+ */
+export async function getOfficeVehicleQuoteFlags(
+  officeVehicleIds: string[],
+): Promise<Map<string, OfficeVehicleQuoteFlag[]>> {
+  const byOfficeVehicle = new Map<string, OfficeVehicleQuoteFlag[]>()
+  if (officeVehicleIds.length === 0) {
+    return byOfficeVehicle
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('quotes')
+    .select('office_vehicle_id, kind, status')
+    .in('office_vehicle_id', officeVehicleIds)
+
+  for (const row of data ?? []) {
+    if (!row.office_vehicle_id) {
+      continue
+    }
+    const list = byOfficeVehicle.get(row.office_vehicle_id) ?? []
+    list.push({ kind: row.kind, status: row.status })
+    byOfficeVehicle.set(row.office_vehicle_id, list)
+  }
+
+  return byOfficeVehicle
+}

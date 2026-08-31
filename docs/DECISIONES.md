@@ -1122,3 +1122,498 @@ updated_by=auth.uid(), updated_at=now()`. `COMMENT ON FUNCTION` dejando
 vive el resto de las acciones de una cotización
 (`docs/INVENTARIO-COTIZACIONES.md` §9). Esta entrega cablea la **card de la
 lista**, que es lo que se pidió.
+
+## 2026-08-30 — Fichas completas de China y Oficina: el inventario primero, y qué se descarta de la ficha de USA
+
+**Commit**: sin commit de implementación todavía. Esta entrada registra el
+diseño cerrado; no se tocó nada bajo `src/`.
+
+**Problema**: `/vehiculos` tiene tres orígenes conmutados por `?origen=`
+(`catalogo/types.ts:60-77`) pero sólo uno tiene ficha completa. USA la tiene en
+`app/(dashboard)/vehiculos/[id]/page.tsx`; China y Oficina se agotan en su
+drawer, y por eso el footer del `VehicleQuickDrawer` ofrece «Ver página
+completa» (`vehicle-quick-drawer.tsx:59-64`) y los dos de catálogo no. El
+reflejo evidente —clonar la ficha de USA dos veces— produce **dos copias
+degradadas**: la mitad de las secciones de USA cuelgan de tablas cuya FK apunta
+a `public.vehicles` y no existen para los otros dos orígenes. Así que la
+decisión de partida no es «qué secciones ponemos» sino «qué hay realmente en
+cada tabla que el drawer todavía no muestra», y recién después qué se descarta.
+
+**Rutas dadas** (no revisadas acá): `/vehiculos/china/[id]` y
+`/vehiculos/oficina/[id]`. `/vehiculos/[id]` sigue siendo USA.
+
+### 1 · Inventario: qué existe en la tabla y sus relaciones que HOY el drawer no muestra
+
+#### China — `catalog_vehicles`: casi nada más que el drawer
+
+La tabla tiene 19 columnas y el drawer ya pinta 11 en sus tres tabs (Resumen ·
+Fotos · Ficha técnica). Lo que queda afuera:
+
+| Columna / relación                                  | Estado hoy                                                     |
+| --------------------------------------------------- | -------------------------------------------------------------- |
+| `category_id` → `catalog_categories`                | **No se ve en ningún lado** (ni card ni drawer)                |
+| `custom_fields` (Json)                              | **No se ve**. El drawer de Oficina sí lo pinta; el de China no |
+| `is_active`                                         | No se ve; el listado filtra `is_active=true` duro              |
+| `sort_order`                                        | No se ve. Dato de gestión de vitrina, sin valor de lectura     |
+| `created_at`/`created_by`/`updated_at`/`updated_by` | No se ven                                                      |
+| `catalog_vehicle_images`                            | Ya: tab Fotos                                                  |
+| `catalog_vehicle_files`                             | Ya: tab Ficha técnica                                          |
+| `quotes.catalog_vehicle_id`                         | **No lo lista nadie desde el vehículo**                        |
+
+**Veredicto explícito: para China la respuesta es «casi nada más que el
+drawer», y eso cambia la ambición de la ficha.** Salvo la categoría, cuatro
+campos de gestión/auditoría y `custom_fields`, la tabla ya está en pantalla. La
+única superficie voluminosa que no cabe en un drawer es la lista de
+cotizaciones, y ésa es la que justifica que la página exista. La ficha de China
+es, a propósito, **el drawer en ancho de página + una tab nueva**. No se
+inventan secciones para llenarla.
+
+Dos asimetrías observadas que **no** se tocan acá, para que no se lean como
+olvidos:
+
+- `catalog_vehicles.note` **no es interno** en China: el drawer ya lo pinta
+  (`china-quick-drawer/resumen-tab.tsx:137-141`) y el fetcher hace `select('*')`
+  (`catalog-vehicles.client.ts:8`). En Oficina, `note` sí es interno. Son dos
+  decisiones distintas ya tomadas; unificarlas es otra entrada.
+- China no tiene columna de estado comercial ni de stock — sólo `is_active`. Es
+  el mismo hecho que el docblock de `sold-vehicles.ts:11-27` ya deja escrito: una
+  fila de `catalog_vehicles` es un **modelo del que se venden muchos**, no una
+  unidad. Todo el punto 2 depende de esto.
+
+#### Oficina — `office_vehicles`: hay material de sobra
+
+| Columna / relación                    | Estado hoy                                                                  |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| `status` (4 valores)                  | **La card lo muestra, el drawer NO.** Hueco visible                         |
+| `sold_at`, `sold_price_usd`           | **No se ven en ningún lado**                                                |
+| `reserved_for_lead_id` → `leads_safe` | **No se ve.** Relación real a un lead                                       |
+| `source_vehicle_id` → `vehicles`      | **No se ve.** Relación real al vehículo importado del que salió             |
+| `is_active`, `published_at`           | La card muestra «Sin publicar»; el drawer no. `published_at` no lo ve nadie |
+| `sort_order`, auditoría (4 columnas)  | No se ven                                                                   |
+| `note`, `min_price_usd`               | Internos: sólo los trae `getOfficeVehicleForEdit` al pulsar Editar          |
+| `office_vehicle_images`               | Ya: tab Fotos                                                               |
+| `quotes.office_vehicle_id`            | **No lo lista nadie desde el vehículo**                                     |
+
+**Veredicto: Oficina sí justifica una ficha con columna principal + sidebar.**
+Hay un estado comercial con fecha y precio de venta, dos relaciones salientes,
+publicación, auditoría y dos campos internos con su propio gate. Y hay algo más
+que sólo esta ficha puede mostrar, que aparece en el punto 6: **la
+contradicción** entre `office_vehicles.status` y la cotización que cerró la
+venta. Hoy no hay ninguna pantalla donde las dos se vean juntas.
+
+Un hallazgo que ahorra trabajo: `getOfficeVehicle` (`office-vehicles.ts:130-152`)
+**ya existe**, ya es `server-only`, ya omite los campos internos y —a diferencia
+del listado— **no lleva `.limit(1)` en el embed de imágenes**, así que devuelve
+la galería completa ordenada por `sort_order`. La ficha de Oficina no necesita
+ninguna query de lectura nueva para Resumen y Fotos, ni el fetch cliente que el
+drawer hace en `fetchOfficeVehicleImageUrls`.
+
+China no tiene equivalente: sólo existe `fetchCatalogVehicleById`, que es
+**cliente** (`catalog-vehicles.client.ts:85-103`). Como la página es un Server
+Component y la regla dura de `CLAUDE.md` es que las páginas leen por `queries/`,
+hace falta una `getCatalogVehicle` `server-only` nueva. Es la única query de
+lectura nueva del diseño, aparte de la de cotizaciones.
+
+### 2 · Secciones, y qué se descarta de la ficha de USA
+
+La parte importante es el descarte. Sección por sección de
+`vehiculos/[id]/page.tsx`:
+
+| Sección de USA                                                               | China                    | Oficina                                | Por qué                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------- | ------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **StateChanger** (`change_vehicle_state`)                                    | ✗                        | ✗ (pero sí un chip de estado)          | No hay grafo. `catalog_vehicles` no tiene estado; `office_vehicles.status` es un `text` con CHECK, sin `vehicle_state_transitions`, sin `vehicle_state_requirements`, sin `allowed_roles` y **sin tabla de historial**         |
+| **LeadLinker** (`current_lead_id` + 2 actions)                               | ✗                        | ✗ (pero sí «Reservado para», lectura)  | China no tiene columna: un modelo no tiene cliente. Oficina tiene `reserved_for_lead_id`, pero no existe ninguna acción que lo escriba fuera del editor completo                                                               |
+| **Intereses** (`vehicle_interests`)                                          | ✗                        | ✗                                      | FK a `public.vehicles`. No hay tabla equivalente; inventarla es un cambio de schema, no una página                                                                                                                             |
+| **Reservas** (`vehicle_reservations` + 4 actions)                            | ✗                        | ✗                                      | Misma FK. Y la semántica es de subasta (reservar para pujar un lote). En Oficina la reserva **ya está modelada**, plana: `status='reserved'` + `reserved_for_lead_id`. Eso es todo el modelo, y se muestra como lectura        |
+| **Pagos** (`vehicle_payments`)                                               | ✗                        | ✗                                      | Misma FK. Sin equivalente                                                                                                                                                                                                      |
+| **Referencia Logística** (stepper + requisitos)                              | ✗                        | ✗ (pero sí link a `source_vehicle_id`) | China es lo **no importado todavía**; Oficina es lo que **ya está en plaza** —la cadena terminó, o nunca existió si se compró acá. Lo único legítimo es el cross-link a la ficha USA de origen, que es la que sí tiene stepper |
+| **Tab Cotizaciones**                                                         | ✓ (con otro significado) | ✓                                      | `quotes.catalog_vehicle_id` y `quotes.office_vehicle_id` son FKs reales y **nadie las lista desde el vehículo**. Es la única sección voluminosa que no cabe en un drawer                                                       |
+| **Tab Seguimientos** (`vehicle_follow_ups`)                                  | ✗                        | ✗                                      | Misma FK a `vehicles`. Y para una venta en plaza el hogar natural del seguimiento es el **lead**, que ya los tiene                                                                                                             |
+| **Specs de subasta** (`VehicleAuctionSummaryCard`, `VehicleSpecsAccordions`) | ✗                        | ✗                                      | Ninguna de esas columnas existe (lote, daño primario/secundario, run&drive, title code, `auction_end_at`), y `get_vehicle_estimate` es una RPC sobre `vehicles`                                                                |
+| **Metadatos** (created/updated)                                              | ✓                        | ✓                                      | Las dos tablas tienen las cuatro columnas y ninguna se ve hoy. Los nombres salen por embed a `profiles`, sin viaje extra                                                                                                       |
+
+**La tab Cotizaciones significa cosas distintas en cada origen, y la UI lo tiene
+que decir.** En Oficina es un registro de venta: la unidad es física, y la
+cotización `final`+`active` que la apunta es la que cerró la venta. En China es
+una señal de demanda: se rotula **«Cotizaciones de este modelo»** y **no lleva
+ningún aviso de «ya se vendió»**, exactamente por lo que dice
+`sold-vehicles.ts:18-25` — decirlo sería sencillamente falso.
+
+**La tab lista y enlaza; no embebe el detalle de la cotización.**
+`CotizacionesTab` de USA no se reutiliza: recibe `vehicle: Vehicle` y se lo
+inyecta a cada fila (`vehicle-quotes.client.ts:50-58`), y monta
+`QuoteMasterDetail`/`QuoteMiniDetail`, que giran alrededor de un vehículo de
+subasta en contexto. Acá el contexto es otra tabla. La tab nueva es una lista
+paginada (título, tipo, estado, total, autor, fecha) donde cada fila enlaza a
+`/cotizaciones?quote={id}`, que es el patrón que ya usan media docena de sitios
+(`quote-quick-drawer-body.tsx:408`, `moderacion-tab.tsx:142`, los tres wizards).
+Tipos: `QuoteWithLinks.vehicle` es nullable (`cotizaciones/types.ts:135`), así
+que la fila compila con `vehicle: null` sin tocar el tipo.
+
+#### Layout — Oficina (columna principal + sidebar, `lg:grid-cols-3`)
+
+Cabecera fija (misma forma que USA, `sticky card top-20`): chips
+`[Oficina] [estado] [Sin publicar]` → `<h1>` = `title` → a la derecha,
+**Editar**.
+
+Columna principal (`DetailTabs`, `urlParam="vtab"`, default `resumen`):
+
+- **Resumen** — portada, precio USD/BOB con «Negociable»/«Acepta permuta»,
+  `description`, la `<dl>` de specs del drawer con más columnas, `custom_fields`.
+- **Fotos** — galería completa, **sin fetch cliente** (ver punto 1).
+- **Cotizaciones** — nueva, `quotes.office_vehicle_id`.
+
+Sidebar (`AccordionSection`, cada uno sólo si tiene qué decir):
+
+- **Venta** — la cotización que cerró (`getSoldVehicleInfo`), `sold_at`,
+  `sold_price_usd`, y el aviso de contradicción del punto 6.
+- **Reserva** — sólo si `reserved_for_lead_id != null`: nombre del lead desde
+  `leads_safe` + link a `/leads/{id}`. Si la RLS no devuelve el lead,
+  «Reservado» a secas: nunca un uuid pelado.
+- **Origen del vehículo** — sólo si `source_vehicle_id != null`: link a
+  `/vehiculos/{id}` con nombre y lote. Hoy ninguna UI setea esa columna
+  (`catalogo/README.md`, «Puntos de extensión»), así que en la práctica casi
+  nunca se pinta. Va igual porque es la única puerta a logística y cuesta un
+  embed.
+- **Interno — no mostrar al cliente** 🔒 — `note` y `min_price_usd`. Triple
+  gate: `canManage` **y** `!(await getLiveMode())` **y** colapsado por defecto.
+  Es la única lectura de la app fuera del editor que los trae, así que la página
+  llama a `getOfficeVehicleForEdit` **sólo** cuando los tres se cumplen; con
+  cualquiera en falso, la ficha se queda con `getOfficeVehicle` y los campos no
+  existen ni en el payload. El argumento del README («la ficha se abre delante
+  del cliente», §Campos internos) se respeta con el gate de Modo Live, que es
+  literalmente ese escenario. Sigue siendo ocultamiento de app y no un límite de
+  seguridad, con la misma nota que ya lleva ese README.
+- **Publicación** (`canManage`) — `is_active`, `published_at`, `sort_order`.
+- **Metadatos** — creado/actualizado, con nombres.
+- **Acciones** (`canManage`) — Eliminar, con el gate del punto 3.
+
+#### Layout — China (mismo esqueleto, sidebar corto a propósito)
+
+Cabecera: chips `[China] [categoría] [Sin publicar]` → `<h1>` = `description` →
+**Editar**.
+
+Columna principal: **Resumen** (portada, `purchase_price_china`/`fob_usd` con
+`PriceEditor` inline si `canManage`, la `<dl>` del drawer, **`custom_fields`** —
+el hueco del punto 1 —, `note`) · **Fotos** · **Ficha técnica** ·
+**Cotizaciones de este modelo**.
+
+Sidebar: **Catálogo** (categoría con link a
+`/vehiculos?origen=china&categoria={id}`, `is_active`, `sort_order`) ·
+**Metadatos**. **Sin accordion «Acciones»**: ver el punto 3.
+
+### 3 · CTAs, por rol, con el gate exacto
+
+`canManage = role === 'admin' || role === 'owner'` sale de `getPerspective()`,
+que es la **perspectiva simulada**, no el rol real — igual que en el listado y
+en la ficha de USA. Un owner mirando «como asesor» no ve Editar ni Eliminar, y
+está bien: el gate real lo aplican `checkAdminOrOwner()`/`requireRole()` en las
+actions y la RLS.
+
+| CTA           | China                                                                  | Oficina                                                              | Gate                                                                                                                           |
+| ------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Cotizar**   | `chinaQuoteHref(v, returnTo)` en `QuoteButton`                         | `officeQuoteHref(v, returnTo)` en `QuoteButton`                      | **Todos los roles.** Único gate: `quoteReady = await isQuotingReady()` — global y todo-o-nada, no por origen (ver su docblock) |
+| **Editar**    | `CatalogVehicleModal` (necesita `getCatalogCategories()` en la página) | `OfficeVehicleModal` + `fetchOfficeVehicleForEdit(id)` on-demand     | `canManage`. `updateVehicle` hace `requireRole('admin','owner')`; `updateOfficeVehicle` hace `checkAdminOrOwner()`             |
+| **Eliminar**  | **No existe en la ficha**                                              | `deleteOfficeVehicle(id)` + `useConfirm`, en el accordion «Acciones» | `canManage` **y** el gate del CHECK, abajo                                                                                     |
+| Precio inline | `PriceEditor` + `updateVehicle` (dos campos)                           | `PriceEditor` + `updateOfficeVehiclePrice`                           | `canManage`. Se conserva tal cual del drawer                                                                                   |
+
+`returnTo` de «Cotizar» lo da `useCurrentReturnTo()` sobre la URL de la propia
+ficha, así que guardar la cotización vuelve **a la ficha**, no al listado —
+mismo patrón que el drawer. **Eliminar va en el sidebar y no en la cabecera
+fija**, calcando a USA (`DeleteVehicleButton` dentro de la `AccordionSection`
+«Acciones»): una acción destructiva no comparte fila con el título.
+
+**China no lleva Eliminar, y es una decisión.** La action existe y está gateada
+(`catalog-actions.ts:227`, `requireRole('admin','owner')`), pero **ninguna
+superficie del origen China la ofrece hoy** — ni la card ni el drawer. Borrar un
+modelo hace `SET NULL` en `quotes.catalog_vehicle_id` de **todas** sus
+cotizaciones históricas (`remote_schema.sql:8830`) y borra su bucket de ficha
+técnica sin refcount. Estrenar la acción más destructiva del origen en su
+superficie más nueva y menos probada es exactamente el orden equivocado.
+
+#### Una unidad de Oficina en `status = 'sold'`
+
+Desde ayer eso lo escribe `convert_quote_to_sale`
+(`20260829010000_convert_quote_to_sale.sql`), no sólo el editor a mano.
+
+- **Cotizar: habilitado, con un aviso.** Bloquearlo sería frenar sobre un
+  **espejo**: la entrada del 2026-08-29 §2 ya cerró que la fuente de verdad de
+  «vendido» es la cotización y `office_vehicles.status` sólo la refleja. Además
+  el repo ya tomó esta decisión en el selector del cotizador: «No filtra por
+  `status`: se puede cotizar un vehículo reservado, y ver el estado ahí mismo es
+  justamente lo útil» (`office-vehicles.client.ts:16-26`). Y el freno real ya
+  está donde corresponde: `convert_quote_to_sale` levanta _«Este vehículo ya
+  figura vendido en el catálogo»_ (5c). Cotizar un vendido es legítimo —rehacer
+  números, dejar una preventa por si la venta se cae—; **convertirla** en venta
+  no. Bajo el botón, una línea: «Este vehículo figura vendido en el catálogo.»
+- **Editar: sí.** Es justamente donde se corrige un `sold` mal puesto, y es lo
+  que la entrada del 2026-08-29 §5 ya dejó anotado como la salida asimétrica
+  («eso lo corrige el admin desde el editor de catálogo, que es donde ese campo
+  siempre se editó»).
+- **Precio inline: sí**, sin ceremonia. `price_usd` es el precio de vitrina;
+  `sold_price_usd` es otro campo. Cambiar uno no cambia lo vendido.
+- **Eliminar: deshabilitado, con motivo.** Y no por gusto: **hoy falla en la
+  base**. `quotes.office_vehicle_id` es `ON DELETE SET NULL`
+  (`remote_schema.sql:8845`), y ese `SET NULL` re-evalúa el CHECK
+  `quotes_final_requires_vehicle` (`:6394`), que exige que una `kind='final'` de
+  `import_source='office'` tenga `office_vehicle_id NOT NULL`. Una unidad
+  vendida por la RPC tiene por definición una cotización así, de modo que el
+  `DELETE` aborta con un `23514` y `deleteOfficeVehicle` lo devuelve crudo, en
+  inglés (`office-actions.ts:350-353`). Ofrecer un botón que siempre falla con
+  un error de Postgres es peor que no ofrecerlo.
+
+  **Gate exacto**: `EXISTS (SELECT 1 FROM quotes WHERE office_vehicle_id = $1 AND kind = 'final')`,
+  **sin** filtrar por `status`. Y ahí está la diferencia deliberada con
+  `getSoldVehicleInfo`, que sí exige `status='active'`
+  (`sold-vehicles.ts:60-61`): una `final` invalidada **ya no es una venta** —para
+  el chip «Vendido» no cuenta— pero **sigue teniendo la FK**, así que sigue
+  rompiendo el `DELETE`. Son dos preguntas distintas y por eso son dos consultas
+  distintas. Motivo del tooltip: «Este vehículo tiene una cotización final; no se
+  puede eliminar.»
+
+  **Esta trampa ya existe hoy en el drawer y en la card**, que ofrecen Eliminar
+  sin ese gate. El diseño la corrige donde vive el botón compartido, no sólo en
+  la ficha nueva (ver el plan, paso 8).
+
+### 4 · El tag de origen en las tres fichas, incluida la de USA
+
+`OriginTag` (`components/ui/origin-tag.tsx`) ya existe y los tres drawers lo
+pasan como `headerExtra` del `Drawer`. Una página no tiene `headerExtra`, pero
+la cabecera fija de USA ya tiene el lugar: la fila de badges sobre el `<h1>`
+(`vehiculos/[id]/page.tsx:187-189`), que hoy contiene sólo `Lote {vehicle.lot}`.
+
+**El tag va en esa misma fila, como primer chip, y CONVIVE con el badge de
+lote.** No lo reemplaza: dicen cosas distintas. El origen dice de qué inventario
+es la ficha —y por lo tanto qué acciones tiene y a qué listado vuelve—; el lote
+es el identificador de la unidad en Copart, el número que el asesor lee en voz
+alta. Y `vehicles.lot` es NOT NULL (`catalogo/README.md`, «Qué NO es»), así que
+el badge de lote nunca está vacío: reemplazarlo perdería información en el 100%
+de los casos.
+
+La fila queda, por origen:
+
+- USA: `[USA] [Lote 1234]`
+- China: `[China] [<categoría>] [Sin publicar]`
+- Oficina: `[Oficina] [<estado comercial>] [Sin publicar]`
+
+El segundo chip es, en cada caso, el identificador secundario propio del origen:
+en China la **categoría** es la clasificación por la que se navega el catálogo
+—y es dato nuevo, no está en el drawer—; en Oficina es el **estado comercial**,
+que el drawer tampoco muestra y que desde ayer escribe la RPC de venta.
+
+**Retoque acotado que arrastra el chip de estado**: `STATUS_LABEL`/`STATUS_CLASS`
+viven hoy dentro de `office-vehicle-card.tsx:15-27` y hay que extraerlos a
+`catalogo/lib/` para que la ficha no los duplique. Al extraerlos se migran de
+`bg-emerald-500/15 text-emerald-600` / `text-amber-600` a las clases del repo:
+`available` **sin color** (es el estado por defecto), `reserved` →
+`badge badge-copper`, `sold` → `badge badge-pine`, `withdrawn` →
+`badge badge-rust`. No es cosmética: `emerald-600`/`amber-600` son colores de
+Tailwind literales, no tokens del tema, y como **color de texto** son
+exactamente lo que la regla `-ink` de `CLAUDE.md` señala como bug —no conmutan
+con el tema y se caen por debajo de 4.5:1 en oscuro. Mapea limpio al semántico
+(4 valores con un default claro), que es el alcance que esa misma regla define.
+
+### 5 · Las dos integraciones que rompen algo visible
+
+#### `MarkVisited` — el `kind` tiene que ser el del listado, no uno nuevo
+
+| Ficha   | `kind`           | Quién lo tiene que espejar                                      |
+| ------- | ---------------- | --------------------------------------------------------------- |
+| USA     | `vehicle`        | ya, `vehiculos/[id]/page.tsx:180`                               |
+| China   | `catalog-china`  | `china-catalog-client.tsx:160` (`at`) y `:170` (`markVisited`)  |
+| Oficina | `catalog-office` | `office-catalog-client.tsx:138` (`at`) y `:147` (`markVisited`) |
+
+Los tres valores **ya están** en la unión `VisitedKind`
+(`lib/visited-store.ts:24-32`): no hay que tocar el store. Y la trampa tiene una
+forma específica que conviene nombrar: un `kind` **inventado**
+(`'office-vehicle'`, `'catalog'`) no compila, porque la unión es cerrada; pero
+un `kind` **existente del otro listado** compila perfecto y falla en silencio —
+la ficha escribe `catalog-china:{id}`, la card de Oficina lee
+`catalog-office:{id}`, y el chip «Visto» que acabamos de arreglar simplemente no
+se enciende al volver. El compilador no ayuda ahí; la tabla de arriba, sí.
+
+#### `BackLink` — el `href` es el fallback, y es el que se ve mal si falta
+
+`BackLink` hace `router.back()` cuando hay historial y sólo cae al `href` en
+llegada directa, recarga o enlace externo (`components/ui/back-link.tsx`). Ese
+caso de borde es justo el que importa acá, porque los tres orígenes viven ahora
+bajo `/vehiculos?origen=`:
+
+| Ficha   | `href`                      | `label`              |
+| ------- | --------------------------- | -------------------- |
+| USA     | `/vehiculos` (sin cambios)  | Inventario           |
+| China   | `/vehiculos?origen=china`   | Catálogo China       |
+| Oficina | `/vehiculos?origen=oficina` | Vehículos en oficina |
+
+USA no cambia porque `asCatalogOrigin(undefined) === 'usa'`
+(`catalogo/types.ts:69-77`): `/vehiculos` **ya es** el listado USA. Los otros dos
+sí necesitan el param: sin él, abrir `/vehiculos/china/{id}` desde un WhatsApp y
+tocar «volver» aterriza en el inventario de subastas, que es un origen distinto
+del que se estaba mirando. Los labels son los mismos títulos que el `PageHeader`
+de cada rama de `vehiculos/page.tsx`, para que el enlace diga a dónde va.
+
+Nota sobre el camino feliz: cuando sí hay historial, `router.back()` restaura la
+URL de origen entera —filtros de nuqs incluidos— y por lo tanto **reabre el
+drawer** si se venía de él (`?ovid=`/`?cvid=` viven en la URL). Es lo que ya hace
+USA y se deja igual. Tampoco hace falta la restauración de scroll que `leads`
+implementó (`lib/list-scroll-restore.ts`): estos listados son grillas paginadas
+de 10-12 ítems, no una lista larga.
+
+### 6 · Permisos y estados no felices
+
+| Caso                                               | Respuesta                                 |
+| -------------------------------------------------- | ----------------------------------------- |
+| Ficha de Oficina despublicada, deep-link de asesor | **Se muestra**, con dos marcas. Nunca 404 |
+| Id que no existe                                   | `notFound()`                              |
+| Id de un origen en la ruta de otro                 | `notFound()`, sin redirección cruzada     |
+| `status='sold'` sin cotización final, o al revés   | Se muestran **las dos** y no se repara    |
+
+**Despublicada por deep-link: se muestra en lectura, no 404.** Tres razones. (1)
+La query ya lo decidió: el docblock de `getOfficeVehicle` dice textual que va
+«**sin** filtro `is_active`: un enlace directo a una ficha despublicada debe
+seguir abriendo para quien pueda verla» (`office-vehicles.ts:130-134`). (2) Un
+404 sería ocultamiento de UI sobre un dato que la base entrega igual: la policy
+`"office_vehicles: leer autenticado"` es `USING (true)`, así que el asesor puede
+leer esa fila por PostgREST — es el mismo autoengaño contra el que el propio
+README advierte para `note`/`min_price_usd`. (3) El caso es real y benigno: el
+asesor tiene el link de una ficha que un admin despublicó mientras él negociaba,
+y «no existe» sería falso.
+
+Las dos marcas: el chip **«Sin publicar»** en la cabecera —para el asesor es
+información **nueva**, porque el listado le pasa `includeInactive: canManage` y
+esas cards nunca le llegan— y una línea bajo el CTA: «Este vehículo no está
+publicado en el catálogo.» **Cotizar sigue habilitado**, con la asimetría
+anotada: el selector del cotizador sí excluye `is_active=false`
+(`office-vehicles.client.ts:37`) mientras que `fetchOfficeVehicleById`, que es
+quien rehidrata el vínculo, no filtra. El criterio es el que
+`fetchCatalogVehicleById` ya deja escrito para China: buscar y ofrecer son
+distintos de **seguir un vínculo deliberado**.
+
+**Id de otro origen: 404 seco.** Los tres ids son uuid, así que la ruta no puede
+discriminar por forma; pero la query de cada ruta consulta **su** tabla y un id
+ajeno no aparece → `null` → `notFound()`. No se intenta adivinar buscando en las
+otras dos tablas y redirigiendo: costaría dos lecturas extra en **todos** los
+404 legítimos, convertiría cada ficha en un buscador de ids ajenos, y el caso
+«tengo un id y no sé de qué origen es» ya tiene dueño — el buscador global
+(`features/buscador`).
+
+**Colisión de rutas, que es el reflejo equivocado**: `/vehiculos/china/[id]`
+**no** compite con `/vehiculos/[id]` — en el App Router un segmento estático
+gana al dinámico. Lo que sí queda es que `/vehiculos/china` **a secas** sigue
+entrando por `/vehiculos/[id]` con `id='china'`; hoy eso degrada bien (uuid
+inválido → `22P02` → `data` null → `notFound()`), así que no es un bug. Si
+molesta, un `redirect('/vehiculos?origen=china')` en un `page.tsx` de ese
+segmento lo cierra; va como paso opcional en el plan.
+
+**Las dos fuentes de «vendido» se muestran juntas, y no se reparan.** La ficha
+de Oficina es la primera pantalla de la app donde `office_vehicles.status` (el
+espejo, que edita el admin a mano) y la cotización `final`+`active` (la fuente,
+según la entrada del 2026-08-29 §2) se ven en el mismo lugar. Por eso el
+accordion «Venta» lee las dos: el chip de la cabecera pinta `status`; el
+accordion pinta la cotización vía
+`getSoldVehicleInfo({ vehicleIds: [], officeVehicleIds: [id] })` —que ya está
+armado con `.in()` y acepta un solo id sin tocarlo—. Si se contradicen, se dice
+cuál es cuál en una línea y **no se escribe nada**: reparar en lectura es
+escribir desde un `SELECT`, y la capa de queries no muta (misma entrada, §2).
+Poder **ver** la contradicción, que hoy es invisible, es una de las cosas que
+esta ficha aporta y el drawer no.
+
+**Dos notas menores, para que no sorprendan**: `updateOfficeVehiclePrice`
+devuelve «El vehículo pudo haber sido eliminado. Cerrá el detalle e intentá de
+nuevo.» (`office-actions.ts:318-323`) — un texto que asume drawer y que en una
+página dice algo raro; se deja como está (la action es compartida) y se anota. Y
+tras un borrado exitoso la ficha **no puede quedarse donde está**: hace
+`router.replace('/vehiculos?origen=oficina')`, a diferencia del drawer, que sólo
+cierra.
+
+### 7 · Qué cambia en los dos drawers
+
+El cambio de forma es el de USA: el `footer` pasa de un `QuoteButton` suelto a
+un `<div className="space-y-1.5">` con el `QuoteButton` arriba y, debajo, un
+`<Link className="btn btn-secondary w-full justify-center gap-2">` con
+`<ExternalLink size={13} /> Ver página completa` (calco de
+`vehicle-quick-drawer.tsx:52-67`). Destinos: `/vehiculos/china/{id}` y
+`/vehiculos/oficina/{id}`. El enlace **no** lleva `returnTo`: la ficha calcula
+el suyo. Tampoco hace falta marcar visitado al salir — `MarkVisited` lo hace del
+otro lado, y el listado ya marcó al abrir el drawer.
+
+**Pero hay una diferencia con USA que no se puede copiar sin pensarla**: los dos
+drawers de catálogo tienen editor de precio inline y un `requestClose()` que
+confirma «tenés cambios sin guardar» (`china-quick-drawer.tsx:57-69`,
+`office-quick-drawer.tsx:61-73`). Un `<Link>` en el footer **navega sin pasar
+por `requestClose`** y el draft se pierde en silencio. El drawer de USA no tiene
+el problema porque no tiene editor inline.
+
+Se decide **interceptar**: `onClick` que, si `dirty`, hace `e.preventDefault()`,
+pide el mismo `confirm()` y recién entonces `router.push(href)`. Y es un caso
+distinto del que el propio código ya resolvió al revés para el botón Editar
+(«Abrir el editor desde acá NO pasa por `requestClose` … Riesgo aceptado»,
+`china-quick-drawer.tsx:46-56`): abrir el editor deja el drawer **montado**
+debajo, así que el draft sigue vivo y se puede volver a él; navegar a la página
+**desmonta** el drawer y el draft se pierde de verdad. La distinción es la misma
+que ese comentario usa para justificar la excepción, aplicada en el otro
+sentido.
+
+### Plan de implementación
+
+Pasos 1-3 son infraestructura compartida; 4-5 la ficha de Oficina; 6-7 la de
+China; 8-9 los retoques de drawers; 10 el retoque de la ficha de USA. Los tres
+bloques de UI son independientes entre sí una vez hecho 1-3.
+
+1. **[COMPARTIDO]** Extraer `STATUS_LABEL`/`STATUS_CLASS` de
+   `office-vehicle-card.tsx:15-27` a `features/catalogo/lib/office-status.ts`, y
+   en el mismo movimiento migrarlos a `badge badge-copper/pine/rust` + sin color
+   para `available` (punto 4). Actualizar la card.
+2. **[COMPARTIDO]** `features/catalogo/queries/catalog-vehicles.ts`
+   (`server-only`) con `getCatalogVehicle(id)`: mismo `SELECT` que
+   `fetchCatalogVehicleById`, más el embed de `catalog_categories(name)` y los
+   dos de `profiles` para la auditoría, **sin** `.limit(1)` en las imágenes ni
+   filtro `is_active`. No reemplaza al fetcher cliente, que sigue sirviendo al
+   cotizador.
+3. **[COMPARTIDO]** `features/catalogo/queries/catalog-quotes.client.ts` con
+   `fetchVehicleQuotesByCatalogLink({ column: 'office_vehicle_id' | 'catalog_vehicle_id', id, page, q })`
+   sobre `QUOTE_LINKS_SELECT`, mapeando `vehicle: null`. Y
+   `features/catalogo/components/catalog-quotes-tab.tsx`, la lista paginada que
+   la consume (`ListSearch` + `SimplePagination`, filas que enlazan a
+   `/cotizaciones?quote={id}`).
+4. **[OFICINA]** `src/app/(dashboard)/vehiculos/oficina/[id]/page.tsx`, Server
+   Component `dynamic = 'force-dynamic'`: `requireProfile()` +
+   `getPerspective()` + `getLiveMode()` + `isQuotingReady()`;
+   `getOfficeVehicle(id)` → `notFound()` si null;
+   `getSoldVehicleInfo({ vehicleIds: [], officeVehicleIds: [id] })`; el `EXISTS`
+   de `kind='final'` para el gate de Eliminar, sólo si `canManage`;
+   `getOfficeVehicleForEdit(id)` **sólo** si `canManage && !live`.
+   `MarkVisited kind="catalog-office"` +
+   `BackLink href="/vehiculos?origen=oficina"`.
+5. **[OFICINA]** El cliente de acciones,
+   `features/catalogo/components/office-vehicle-actions.tsx`: dueño de
+   `OfficeVehicleModal`, `useConfirm` y el `router.replace` post-borrado. Reusa
+   `fetchOfficeVehicleForEdit` igual que `OfficeCatalogClient:62-77`. El
+   `revalidatePath` de las actions ya apunta a `/vehiculos`; agregar la ruta
+   nueva donde haga falta.
+6. **[CHINA]** `src/app/(dashboard)/vehiculos/china/[id]/page.tsx`, mismo molde:
+   `getCatalogVehicle(id)` → `notFound()`, `getCatalogCategories()` para el
+   editor, `MarkVisited kind="catalog-china"`,
+   `BackLink href="/vehiculos?origen=china"`.
+7. **[CHINA]** Cliente de acciones equivalente (`CatalogVehicleModal` + el
+   `PriceEditor` de precios). Las tabs Resumen/Fotos/Ficha técnica reusan los
+   componentes del drawer tal cual; el único agregado es `custom_fields` en la
+   `<dl>` de Resumen.
+8. **[DRAWERS]** Gate de Eliminar por cotización `final` (punto 3): la
+   comprobación va en `deleteOfficeVehicle` como chequeo previo con mensaje en
+   español —la trampa ya existe hoy en el drawer y en la card, no sólo en la
+   ficha nueva— y se refleja en el botón deshabilitado de las tres superficies.
+9. **[DRAWERS]** Footer con «Ver página completa» en `ChinaQuickDrawer` y
+   `OfficeQuickDrawer`, con la intercepción del `dirty` del punto 7.
+10. **[USA]** `vehiculos/[id]/page.tsx:187-189`: `<OriginTag source="usa" />`
+    como primer chip de la fila, **antes** del badge de lote, sin quitarlo.
+11. **[OPCIONAL]** `vehiculos/china/page.tsx` y `vehiculos/oficina/page.tsx` con
+    `redirect('/vehiculos?origen=…')`, para que la ruta a medias no caiga en el
+    404 del detalle USA.
+
+**Fuera de alcance, anotado**: (a) `office_vehicle_id`/`catalog_vehicle_id` como
+filtros del listado de cotizaciones — hoy sólo existe `vehicle_id`
+(`quotes-list.ts:69`), así que la tab nueva es el único lugar donde se ven; (b)
+`features/share` para fichas de catálogo, que el README de `catalogo` ya lista
+como punto de extensión; (c) unificar la asimetría de `note` (interno en
+Oficina, visible en China).
