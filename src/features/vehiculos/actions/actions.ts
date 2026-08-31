@@ -113,7 +113,7 @@ export async function updateVehicle(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${id}`)
+  revalidatePath(`/vehiculos/usa/${id}`)
   // El listado también: ahora que nadie navega, la fila detrás del drawer
   // tiene que reflejar el cambio.
   revalidatePath('/vehiculos')
@@ -170,7 +170,7 @@ export async function changeVehicleState(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -188,7 +188,7 @@ export async function linkVehicleToLead(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -204,7 +204,7 @@ export async function unlinkVehicleFromLead(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -235,7 +235,7 @@ export async function addVehiclePayment(vehicleId: string, formData: FormData) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -267,7 +267,7 @@ export async function addVehicleInterest(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -284,7 +284,7 @@ export async function removeVehicleInterest(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -317,7 +317,7 @@ export async function createVehicleReservation(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -332,7 +332,7 @@ export async function confirmVehicleReservation(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -347,7 +347,7 @@ export async function releaseVehicleReservation(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -364,7 +364,7 @@ export async function notifyReservationWin(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -395,7 +395,7 @@ export async function setPaymentRefund(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -425,7 +425,7 @@ export async function addVehicleFollowUp(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -451,6 +451,6 @@ export async function updateVehicleFollowUp(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }

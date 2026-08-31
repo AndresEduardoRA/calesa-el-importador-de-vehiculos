@@ -100,7 +100,7 @@ export async function addVehicleExpense(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -130,7 +130,7 @@ export async function updateVehicleExpense(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
 
@@ -152,6 +152,6 @@ export async function deleteVehicleExpense(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }

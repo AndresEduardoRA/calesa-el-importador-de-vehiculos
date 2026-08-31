@@ -9,7 +9,7 @@ export function leadHref(id: string): string {
 }
 
 export function vehicleHref(id: string): string {
-  return `/vehiculos/${id}`
+  return `/vehiculos/usa/${id}`
 }
 
 /**

@@ -60,7 +60,7 @@ export function VehicleTab({
 
   const detailFooter = detailVehicle ? (
     <Link
-      href={`/vehiculos/${detailVehicle.id}`}
+      href={`/vehiculos/usa/${detailVehicle.id}`}
       className="btn btn-primary w-full justify-center gap-2"
     >
       <ExternalLink size={13} /> Ver página completa

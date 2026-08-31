@@ -57,7 +57,7 @@ export function VehicleQuickDrawer({
               ready={quoteReady ?? false}
             />
             <Link
-              href={`/vehiculos/${vehicle.id}`}
+              href={`/vehiculos/usa/${vehicle.id}`}
               className="btn btn-secondary w-full justify-center gap-2"
             >
               <ExternalLink size={13} /> Ver página completa

@@ -113,7 +113,7 @@ export function blockedSummary(row: AdminAlertRow): string | null {
  * cae a la primera tab —no a su `defaultKey`— si el `?vtab=` no matchea.
  */
 export function vehicleHref(vehicleId: string): string {
-  return `/vehiculos/${vehicleId}?vtab=logistica`
+  return `/vehiculos/usa/${vehicleId}?vtab=logistica`
 }
 
 /** El tablero de operaciones filtrado a este vehículo (`FilterBar` busca por lote). */

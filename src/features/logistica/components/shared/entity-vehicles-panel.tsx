@@ -113,7 +113,7 @@ export function EntityVehiclesPanel({
               className="flex items-center justify-between gap-2 py-2 text-sm"
             >
               <Link
-                href={`/vehiculos/${row.vehicleId}`}
+                href={`/vehiculos/usa/${row.vehicleId}`}
                 className="min-w-0 truncate hover:text-(--color-copper) hover:underline"
               >
                 {row.name}{' '}

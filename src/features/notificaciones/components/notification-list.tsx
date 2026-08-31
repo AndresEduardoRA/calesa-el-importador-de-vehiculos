@@ -13,7 +13,7 @@ function refHref(n: NotificationRow): string | null {
     return null
   }
   if (n.ref_table === 'vehicles') {
-    return `/vehiculos/${n.ref_id}`
+    return `/vehiculos/usa/${n.ref_id}`
   }
   if (n.ref_table === 'leads') {
     return `/leads/${n.ref_id}`

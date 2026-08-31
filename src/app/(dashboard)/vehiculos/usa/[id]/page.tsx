@@ -13,6 +13,7 @@ import {
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { BackLink } from '@/components/ui/back-link'
 import { MarkVisited } from '@/components/ui/mark-visited'
 import { OriginTag } from '@/components/ui/origin-tag'
@@ -58,10 +59,14 @@ export const dynamic = 'force-dynamic'
 
 export default async function VehicleDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const { id } = await params
+  const sp = await searchParams
+  const returnTo = sanitizeReturnTo(sp[RETURN_TO_PARAM])
   const profile = await requireProfile()
   const { role } = await getPerspective()
   const isOwner = role === 'owner'
@@ -179,7 +184,7 @@ export default async function VehicleDetailPage({
   return (
     <div className="section space-y-6">
       <MarkVisited kind="vehicle" id={id} />
-      <BackLink href="/vehiculos" label="Inventario" />
+      <BackLink href={returnTo ?? '/vehiculos'} label="Inventario" />
 
       {/* Cabecera fija: identidad + acciones principales */}
       <div className="sticky card top-20 z-20 px-4 py-4 backdrop-blur">

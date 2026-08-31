@@ -19,7 +19,7 @@ export function LinkedVehiclesCard({
           {vehicles.map((v) => (
             <Link
               key={v.id}
-              href={`/vehiculos/${v.id}`}
+              href={`/vehiculos/usa/${v.id}`}
               className="rounded border border-(--color-line) bg-(--color-surface-2) p-3 transition-colors hover:border-(--color-copper)"
             >
               <p className="text-xs text-(--color-ink-faint)">Lote {v.lot}</p>

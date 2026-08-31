@@ -47,7 +47,7 @@ self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const { ref_table, ref_id } = e.notification.data || {};
   let url = "/notificaciones";
-  if (ref_table === "vehicles" && ref_id) url = "/vehiculos/" + ref_id;
+  if (ref_table === "vehicles" && ref_id) url = "/vehiculos/usa/" + ref_id;
   else if (ref_table === "leads"    && ref_id) url = "/leads/"    + ref_id;
   else if (ref_table === "events")             url = "/agenda";
   e.waitUntil(

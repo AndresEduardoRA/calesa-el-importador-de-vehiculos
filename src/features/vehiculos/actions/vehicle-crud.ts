@@ -222,7 +222,7 @@ export async function updateVehicleFromForm(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath(`/vehiculos/${id}`)
+  revalidatePath(`/vehiculos/usa/${id}`)
   return {}
 }
 

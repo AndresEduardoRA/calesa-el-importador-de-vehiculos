@@ -229,7 +229,7 @@ export default async function OfficeVehicleDetailPage({
             >
               {sourceVehicle ? (
                 <Link
-                  href={`/vehiculos/${sourceVehicle.id}`}
+                  href={`/vehiculos/usa/${sourceVehicle.id}`}
                   className="text-sm text-(--color-copper) hover:underline"
                 >
                   {sourceVehicle.name} · Lote {sourceVehicle.lot}

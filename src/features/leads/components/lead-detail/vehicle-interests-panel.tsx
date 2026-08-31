@@ -118,7 +118,7 @@ export function VehicleInterestsPanel({
                 <div className="min-w-0 flex-1">
                   {v ? (
                     <a
-                      href={`/vehiculos/${v.id}`}
+                      href={`/vehiculos/usa/${v.id}`}
                       className="block text-sm font-medium hover:underline"
                     >
                       {v.name}

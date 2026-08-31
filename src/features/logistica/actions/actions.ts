@@ -41,6 +41,6 @@ export async function changeVehicleStatePhase(
   }
   revalidatePath('/logistica')
   revalidatePath(`/logistica/vehiculo/${vehicleId}`)
-  revalidatePath(`/vehiculos/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }
 }
