@@ -17,6 +17,8 @@ export type LeadType = Enums<'lead_type'>
  */
 export type LeadOrigin = string
 export type CatalogFuelType = Enums<'catalog_fuel_type'>
+export type CatalogDrivetrain = Enums<'catalog_drivetrain'>
+export type CatalogBodyStyle = Enums<'catalog_body_style'>
 export type FollowUpType = Enums<'follow_up_type'>
 export type FollowUpVisibility = Enums<'follow_up_visibility'>
 export type FollowUpStatus = Enums<'follow_up_status'>

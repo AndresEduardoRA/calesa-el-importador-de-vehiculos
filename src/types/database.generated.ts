@@ -355,6 +355,8 @@ export type Database = {
       }
       catalog_vehicles: {
         Row: {
+          body_style: Database['public']['Enums']['catalog_body_style'] | null
+          brand: string | null
           category_id: string
           condition: string | null
           created_at: string
@@ -362,20 +364,31 @@ export type Database = {
           custom_fields: Json
           description: string
           dimensions: string | null
+          displacement_cc: number | null
+          drivetrain: Database['public']['Enums']['catalog_drivetrain'] | null
           fob_usd: number | null
           fuel_type: Database['public']['Enums']['catalog_fuel_type'] | null
           id: string
           is_active: boolean
+          is_public: boolean
+          mileage_km: number | null
           model: string | null
           note: string | null
+          public_highlight: boolean
+          public_price_note: string | null
+          public_price_usd: number | null
+          public_slug: string | null
           purchase_price_china: number | null
           qty_per_40hq: number | null
           sort_order: number
+          transmission: Database['public']['Enums']['transmission_type'] | null
           updated_at: string
           updated_by: string | null
           year: number | null
         }
         Insert: {
+          body_style?: Database['public']['Enums']['catalog_body_style'] | null
+          brand?: string | null
           category_id: string
           condition?: string | null
           created_at?: string
@@ -383,20 +396,31 @@ export type Database = {
           custom_fields?: Json
           description: string
           dimensions?: string | null
+          displacement_cc?: number | null
+          drivetrain?: Database['public']['Enums']['catalog_drivetrain'] | null
           fob_usd?: number | null
           fuel_type?: Database['public']['Enums']['catalog_fuel_type'] | null
           id?: string
           is_active?: boolean
+          is_public?: boolean
+          mileage_km?: number | null
           model?: string | null
           note?: string | null
+          public_highlight?: boolean
+          public_price_note?: string | null
+          public_price_usd?: number | null
+          public_slug?: string | null
           purchase_price_china?: number | null
           qty_per_40hq?: number | null
           sort_order?: number
+          transmission?: Database['public']['Enums']['transmission_type'] | null
           updated_at?: string
           updated_by?: string | null
           year?: number | null
         }
         Update: {
+          body_style?: Database['public']['Enums']['catalog_body_style'] | null
+          brand?: string | null
           category_id?: string
           condition?: string | null
           created_at?: string
@@ -404,15 +428,24 @@ export type Database = {
           custom_fields?: Json
           description?: string
           dimensions?: string | null
+          displacement_cc?: number | null
+          drivetrain?: Database['public']['Enums']['catalog_drivetrain'] | null
           fob_usd?: number | null
           fuel_type?: Database['public']['Enums']['catalog_fuel_type'] | null
           id?: string
           is_active?: boolean
+          is_public?: boolean
+          mileage_km?: number | null
           model?: string | null
           note?: string | null
+          public_highlight?: boolean
+          public_price_note?: string | null
+          public_price_usd?: number | null
+          public_slug?: string | null
           purchase_price_china?: number | null
           qty_per_40hq?: number | null
           sort_order?: number
+          transmission?: Database['public']['Enums']['transmission_type'] | null
           updated_at?: string
           updated_by?: string | null
           year?: number | null
@@ -1407,6 +1440,86 @@ export type Database = {
           },
         ]
       }
+      lead_portal_access: {
+        Row: {
+          access_code: string
+          created_at: string
+          failed_attempts: number
+          granted_at: string
+          granted_by: string | null
+          is_enabled: boolean
+          last_login_at: string | null
+          lead_id: string
+          locked_until: string | null
+          must_change_password: boolean
+          password_hash: string
+          revoked_at: string | null
+          revoked_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_code: string
+          created_at?: string
+          failed_attempts?: number
+          granted_at?: string
+          granted_by?: string | null
+          is_enabled?: boolean
+          last_login_at?: string | null
+          lead_id: string
+          locked_until?: string | null
+          must_change_password?: boolean
+          password_hash: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_code?: string
+          created_at?: string
+          failed_attempts?: number
+          granted_at?: string
+          granted_by?: string | null
+          is_enabled?: boolean
+          last_login_at?: string | null
+          lead_id?: string
+          locked_until?: string | null
+          must_change_password?: boolean
+          password_hash?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'lead_portal_access_granted_by_fkey'
+            columns: ['granted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_portal_access_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: true
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_portal_access_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: true
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'lead_portal_access_revoked_by_fkey'
+            columns: ['revoked_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       lead_strikethroughs: {
         Row: {
           created_at: string
@@ -1701,6 +1814,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_negotiable: boolean
+          is_public: boolean
           location: string | null
           mileage_km: number | null
           min_price_usd: number | null
@@ -1710,6 +1824,8 @@ export type Database = {
           plate: string | null
           price_bob: number | null
           price_usd: number | null
+          public_highlight: boolean
+          public_slug: string | null
           published_at: string | null
           reserved_for_lead_id: string | null
           sold_at: string | null
@@ -1742,6 +1858,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_negotiable?: boolean
+          is_public?: boolean
           location?: string | null
           mileage_km?: number | null
           min_price_usd?: number | null
@@ -1751,6 +1868,8 @@ export type Database = {
           plate?: string | null
           price_bob?: number | null
           price_usd?: number | null
+          public_highlight?: boolean
+          public_slug?: string | null
           published_at?: string | null
           reserved_for_lead_id?: string | null
           sold_at?: string | null
@@ -1783,6 +1902,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_negotiable?: boolean
+          is_public?: boolean
           location?: string | null
           mileage_km?: number | null
           min_price_usd?: number | null
@@ -1792,6 +1912,8 @@ export type Database = {
           plate?: string | null
           price_bob?: number | null
           price_usd?: number | null
+          public_highlight?: boolean
+          public_slug?: string | null
           published_at?: string | null
           reserved_for_lead_id?: string | null
           sold_at?: string | null
@@ -2313,7 +2435,13 @@ export type Database = {
           id: string
           is_active: boolean
           is_blocked: boolean
+          is_public_profile: boolean
           phone: string | null
+          public_sort_order: number
+          public_specialties: string[]
+          public_started_at: string | null
+          public_title: string | null
+          public_whatsapp: string | null
           role: Database['public']['Enums']['user_role']
           social_fb: string | null
           social_ig: string | null
@@ -2338,7 +2466,13 @@ export type Database = {
           id: string
           is_active?: boolean
           is_blocked?: boolean
+          is_public_profile?: boolean
           phone?: string | null
+          public_sort_order?: number
+          public_specialties?: string[]
+          public_started_at?: string | null
+          public_title?: string | null
+          public_whatsapp?: string | null
           role?: Database['public']['Enums']['user_role']
           social_fb?: string | null
           social_ig?: string | null
@@ -2363,7 +2497,13 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_blocked?: boolean
+          is_public_profile?: boolean
           phone?: string | null
+          public_sort_order?: number
+          public_specialties?: string[]
+          public_started_at?: string | null
+          public_title?: string | null
+          public_whatsapp?: string | null
           role?: Database['public']['Enums']['user_role']
           social_fb?: string | null
           social_ig?: string | null
@@ -3723,6 +3863,7 @@ export type Database = {
           document_type_id: string
           filename: string | null
           id: string
+          is_client_visible: boolean
           issued_at: string | null
           mime_type: string | null
           notes: string | null
@@ -3744,6 +3885,7 @@ export type Database = {
           document_type_id: string
           filename?: string | null
           id?: string
+          is_client_visible?: boolean
           issued_at?: string | null
           mime_type?: string | null
           notes?: string | null
@@ -3765,6 +3907,7 @@ export type Database = {
           document_type_id?: string
           filename?: string | null
           id?: string
+          is_client_visible?: boolean
           issued_at?: string | null
           mime_type?: string | null
           notes?: string | null
@@ -3966,6 +4109,7 @@ export type Database = {
           detail: string | null
           happened_at: string
           id: string
+          is_client_visible: boolean
           is_reminder: boolean
           reminder_at: string | null
           reminder_sent: boolean
@@ -3983,6 +4127,7 @@ export type Database = {
           detail?: string | null
           happened_at?: string
           id?: string
+          is_client_visible?: boolean
           is_reminder?: boolean
           reminder_at?: string | null
           reminder_sent?: boolean
@@ -4000,6 +4145,7 @@ export type Database = {
           detail?: string | null
           happened_at?: string
           id?: string
+          is_client_visible?: boolean
           is_reminder?: boolean
           reminder_at?: string | null
           reminder_sent?: boolean
@@ -4748,6 +4894,8 @@ export type Database = {
       vehicle_states: {
         Row: {
           allowed_roles: Database['public']['Enums']['user_role'][]
+          client_description: string | null
+          client_label: string | null
           color: string
           created_at: string
           created_by: string
@@ -4755,9 +4903,11 @@ export type Database = {
           icon: string | null
           id: string
           is_active: boolean
+          is_client_visible: boolean
           is_final: boolean
           is_initial: boolean
           is_logistics_phase: boolean
+          is_public_listing: boolean
           name: string
           sort_order: number
           stale_after_days: number | null
@@ -4766,6 +4916,8 @@ export type Database = {
         }
         Insert: {
           allowed_roles?: Database['public']['Enums']['user_role'][]
+          client_description?: string | null
+          client_label?: string | null
           color?: string
           created_at?: string
           created_by: string
@@ -4773,9 +4925,11 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          is_client_visible?: boolean
           is_final?: boolean
           is_initial?: boolean
           is_logistics_phase?: boolean
+          is_public_listing?: boolean
           name: string
           sort_order?: number
           stale_after_days?: number | null
@@ -4784,6 +4938,8 @@ export type Database = {
         }
         Update: {
           allowed_roles?: Database['public']['Enums']['user_role'][]
+          client_description?: string | null
+          client_label?: string | null
           color?: string
           created_at?: string
           created_by?: string
@@ -4791,9 +4947,11 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          is_client_visible?: boolean
           is_final?: boolean
           is_initial?: boolean
           is_logistics_phase?: boolean
+          is_public_listing?: boolean
           name?: string
           sort_order?: number
           stale_after_days?: number | null
@@ -4847,6 +5005,7 @@ export type Database = {
           image_url_3: string | null
           image_url_4: string | null
           image_url_5: string | null
+          is_public: boolean
           last_scraped_at: string | null
           location: string | null
           lot: string
@@ -4854,6 +5013,10 @@ export type Database = {
           name: string
           port_id: string | null
           primary_damage: string | null
+          public_highlight: boolean
+          public_price_note: string | null
+          public_price_usd: number | null
+          public_slug: string | null
           run_and_drive: boolean | null
           sale_flags: string[]
           sale_status: Database['public']['Enums']['sale_status']
@@ -4897,6 +5060,7 @@ export type Database = {
           image_url_3?: string | null
           image_url_4?: string | null
           image_url_5?: string | null
+          is_public?: boolean
           last_scraped_at?: string | null
           location?: string | null
           lot: string
@@ -4904,6 +5068,10 @@ export type Database = {
           name: string
           port_id?: string | null
           primary_damage?: string | null
+          public_highlight?: boolean
+          public_price_note?: string | null
+          public_price_usd?: number | null
+          public_slug?: string | null
           run_and_drive?: boolean | null
           sale_flags?: string[]
           sale_status?: Database['public']['Enums']['sale_status']
@@ -4947,6 +5115,7 @@ export type Database = {
           image_url_3?: string | null
           image_url_4?: string | null
           image_url_5?: string | null
+          is_public?: boolean
           last_scraped_at?: string | null
           location?: string | null
           lot?: string
@@ -4954,6 +5123,10 @@ export type Database = {
           name?: string
           port_id?: string | null
           primary_damage?: string | null
+          public_highlight?: boolean
+          public_price_note?: string | null
+          public_price_usd?: number | null
+          public_slug?: string | null
           run_and_drive?: boolean | null
           sale_flags?: string[]
           sale_status?: Database['public']['Enums']['sale_status']
@@ -5066,6 +5239,498 @@ export type Database = {
             columns: ['user_id']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      web_advisor_queue: {
+        Row: {
+          advisor_id: string
+          assigned_total: number
+          contacted_total: number
+          created_at: string
+          expired_total: number
+          is_available: boolean
+          is_enabled: boolean
+          last_assigned_at: string | null
+          max_open_requests: number | null
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          advisor_id: string
+          assigned_total?: number
+          contacted_total?: number
+          created_at?: string
+          expired_total?: number
+          is_available?: boolean
+          is_enabled?: boolean
+          last_assigned_at?: string | null
+          max_open_requests?: number | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          advisor_id?: string
+          assigned_total?: number
+          contacted_total?: number
+          created_at?: string
+          expired_total?: number
+          is_available?: boolean
+          is_enabled?: boolean
+          last_assigned_at?: string | null
+          max_open_requests?: number | null
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'web_advisor_queue_advisor_id_fkey'
+            columns: ['advisor_id']
+            isOneToOne: true
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      web_articles: {
+        Row: {
+          author_id: string | null
+          body_md: string
+          category: string
+          cover_url: string | null
+          created_at: string
+          created_by: string | null
+          excerpt: string | null
+          id: string
+          is_published: boolean
+          published_at: string | null
+          reading_minutes: number | null
+          seo_description: string | null
+          seo_title: string | null
+          slug: string
+          sort_order: number
+          title: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          author_id?: string | null
+          body_md: string
+          category?: string
+          cover_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          excerpt?: string | null
+          id?: string
+          is_published?: boolean
+          published_at?: string | null
+          reading_minutes?: number | null
+          seo_description?: string | null
+          seo_title?: string | null
+          slug: string
+          sort_order?: number
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          author_id?: string | null
+          body_md?: string
+          category?: string
+          cover_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          excerpt?: string | null
+          id?: string
+          is_published?: boolean
+          published_at?: string | null
+          reading_minutes?: number | null
+          seo_description?: string | null
+          seo_title?: string | null
+          slug?: string
+          sort_order?: number
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'web_articles_author_id_fkey'
+            columns: ['author_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_articles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_articles_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      web_contact_requests: {
+        Row: {
+          advisor_id: string | null
+          assigned_at: string
+          attempt: number
+          catalog_vehicle_id: string | null
+          contact_signal: string | null
+          contacted_at: string | null
+          contacted_by: string | null
+          created_at: string
+          expires_at: string | null
+          id: string
+          is_direct: boolean
+          lead_id: string | null
+          office_vehicle_id: string | null
+          previous_request_id: string | null
+          ref_code: string
+          source: string
+          source_path: string | null
+          status: string
+          utm: Json
+          vehicle_id: string | null
+          visitor_token: string
+        }
+        Insert: {
+          advisor_id?: string | null
+          assigned_at?: string
+          attempt?: number
+          catalog_vehicle_id?: string | null
+          contact_signal?: string | null
+          contacted_at?: string | null
+          contacted_by?: string | null
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          is_direct?: boolean
+          lead_id?: string | null
+          office_vehicle_id?: string | null
+          previous_request_id?: string | null
+          ref_code: string
+          source?: string
+          source_path?: string | null
+          status?: string
+          utm?: Json
+          vehicle_id?: string | null
+          visitor_token: string
+        }
+        Update: {
+          advisor_id?: string | null
+          assigned_at?: string
+          attempt?: number
+          catalog_vehicle_id?: string | null
+          contact_signal?: string | null
+          contacted_at?: string | null
+          contacted_by?: string | null
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          is_direct?: boolean
+          lead_id?: string | null
+          office_vehicle_id?: string | null
+          previous_request_id?: string | null
+          ref_code?: string
+          source?: string
+          source_path?: string | null
+          status?: string
+          utm?: Json
+          vehicle_id?: string | null
+          visitor_token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'web_contact_requests_advisor_id_fkey'
+            columns: ['advisor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_catalog_vehicle_id_fkey'
+            columns: ['catalog_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'catalog_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_contacted_by_fkey'
+            columns: ['contacted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_office_vehicle_id_fkey'
+            columns: ['office_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'office_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_previous_request_id_fkey'
+            columns: ['previous_request_id']
+            isOneToOne: false
+            referencedRelation: 'web_contact_requests'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles_scoped'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_contact_requests_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      web_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          origen: string | null
+          path: string | null
+          ref_id: string | null
+          utm: Json
+          visitor_token: string | null
+        }
+        Insert: {
+          created_at?: string
+          event: string
+          id?: number
+          origen?: string | null
+          path?: string | null
+          ref_id?: string | null
+          utm?: Json
+          visitor_token?: string | null
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: number
+          origen?: string | null
+          path?: string | null
+          ref_id?: string | null
+          utm?: Json
+          visitor_token?: string | null
+        }
+        Relationships: []
+      }
+      web_faqs: {
+        Row: {
+          answer: string
+          category: string
+          created_at: string
+          id: string
+          is_published: boolean
+          question: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          answer: string
+          category?: string
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          question: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          answer?: string
+          category?: string
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          question?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      web_settings: {
+        Row: {
+          contact_ttl_minutes: number
+          facebook_url: string | null
+          id: number
+          max_open_requests_default: number
+          office_address: string | null
+          office_city: string | null
+          office_hours: string | null
+          queue_enabled: boolean
+          show_china: boolean
+          show_office: boolean
+          show_prices_bob: boolean
+          show_usa: boolean
+          site_name: string
+          site_tagline: string | null
+          sticky_days: number
+          tiktok_url: string | null
+          updated_at: string
+          updated_by: string | null
+          whatsapp_fallback: string | null
+        }
+        Insert: {
+          contact_ttl_minutes?: number
+          facebook_url?: string | null
+          id?: number
+          max_open_requests_default?: number
+          office_address?: string | null
+          office_city?: string | null
+          office_hours?: string | null
+          queue_enabled?: boolean
+          show_china?: boolean
+          show_office?: boolean
+          show_prices_bob?: boolean
+          show_usa?: boolean
+          site_name?: string
+          site_tagline?: string | null
+          sticky_days?: number
+          tiktok_url?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_fallback?: string | null
+        }
+        Update: {
+          contact_ttl_minutes?: number
+          facebook_url?: string | null
+          id?: number
+          max_open_requests_default?: number
+          office_address?: string | null
+          office_city?: string | null
+          office_hours?: string | null
+          queue_enabled?: boolean
+          show_china?: boolean
+          show_office?: boolean
+          show_prices_bob?: boolean
+          show_usa?: boolean
+          site_name?: string
+          site_tagline?: string | null
+          sticky_days?: number
+          tiktok_url?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_fallback?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'web_settings_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      web_testimonials: {
+        Row: {
+          city: string | null
+          client_name: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_published: boolean
+          lead_id: string | null
+          photo_url: string | null
+          quote: string
+          sort_order: number
+          updated_at: string
+          vehicle_label: string | null
+        }
+        Insert: {
+          city?: string | null
+          client_name: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_published?: boolean
+          lead_id?: string | null
+          photo_url?: string | null
+          quote: string
+          sort_order?: number
+          updated_at?: string
+          vehicle_label?: string | null
+        }
+        Update: {
+          city?: string | null
+          client_name?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_published?: boolean
+          lead_id?: string | null
+          photo_url?: string | null
+          quote?: string
+          sort_order?: number
+          updated_at?: string
+          vehicle_label?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'web_testimonials_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_testimonials_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'web_testimonials_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
             referencedColumns: ['id']
           },
         ]
@@ -5397,6 +6062,44 @@ export type Database = {
           },
         ]
       }
+      web_funnel_diario: {
+        Row: {
+          clics_contacto: number | null
+          dia: string | null
+          fichas_vistas: number | null
+          guias_leidas: number | null
+          visitantes: number | null
+          visitas: number | null
+        }
+        Relationships: []
+      }
+      web_queue_status: {
+        Row: {
+          abiertas: number | null
+          advisor_id: string | null
+          assigned_total: number | null
+          avatar_url: string | null
+          contacted_total: number | null
+          cupo: number | null
+          expired_total: number | null
+          full_name: string | null
+          is_available: boolean | null
+          is_enabled: boolean | null
+          is_public_profile: boolean | null
+          last_assigned_at: string | null
+          tasa_contacto_pct: number | null
+          tiene_whatsapp_publico: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'web_advisor_queue_advisor_id_fkey'
+            columns: ['advisor_id']
+            isOneToOne: true
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Functions: {
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
@@ -5432,6 +6135,7 @@ export type Database = {
         Args: { p_create_payment?: boolean; p_reservation_id: string }
         Returns: undefined
       }
+      confirm_web_contact: { Args: { p_ref_code: string }; Returns: string }
       convert_quote_to_sale: {
         Args: { p_quote_id: string }
         Returns: undefined
@@ -5499,6 +6203,10 @@ export type Database = {
       get_registration_open: { Args: never; Returns: boolean }
       get_vehicle_estimate: { Args: { p_vehicle_id: string }; Returns: Json }
       get_vehicle_margin: { Args: { p_vehicle_id: string }; Returns: Json }
+      grant_lead_portal_access: {
+        Args: { p_lead_id: string; p_password: string }
+        Returns: string
+      }
       has_permission: { Args: { p_key: string }; Returns: boolean }
       is_event_creator: { Args: { p_event_id: string }; Returns: boolean }
       is_event_recipient: { Args: { p_event_id: string }; Returns: boolean }
@@ -5506,6 +6214,10 @@ export type Database = {
       link_vehicle_to_lead: {
         Args: { p_lead_id: string; p_notes?: string; p_vehicle_id: string }
         Returns: undefined
+      }
+      link_web_contact_to_lead: {
+        Args: { p_lead_id: string; p_ref_code: string }
+        Returns: string
       }
       mark_all_notifications_read: { Args: never; Returns: undefined }
       mark_notification_read: {
@@ -5687,6 +6399,10 @@ export type Database = {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
       }
+      revoke_lead_portal_access: {
+        Args: { p_lead_id: string }
+        Returns: undefined
+      }
       search_catalog_vehicles: {
         Args: { p_limit?: number; p_q: string }
         Returns: {
@@ -5852,8 +6568,29 @@ export type Database = {
         Args: { p_vehicle_id: string }
         Returns: Json
       }
+      web_expire_stale_requests: { Args: { p_limit?: number }; Returns: number }
+      web_new_ref_code: { Args: never; Returns: string }
+      web_slugify: { Args: { p_text: string }; Returns: string }
+      web_unique_slug: {
+        Args: { p_base: string; p_table: string }
+        Returns: string
+      }
     }
     Enums: {
+      catalog_body_style:
+        | 'auto'
+        | 'crossover'
+        | 'vagoneta'
+        | 'vagoneta_grande'
+        | 'camioneta'
+        | 'camioneta_grande'
+        | 'camion'
+        | 'tracto_camion'
+        | 'utv'
+        | 'atv'
+        | 'motocicleta'
+      catalog_drivetrain:
+        'delantera' | 'trasera' | 'awd' | '4x4' | '6x6' | 'otra'
       catalog_fuel_type:
         | 'gasoline'
         | 'hybrid'
@@ -5861,6 +6598,9 @@ export type Database = {
         | 'diesel'
         | 'electric'
         | 'other'
+        | 'gnv'
+        | 'glp'
+        | 'hidrogeno'
       event_visibility: 'private' | 'public' | 'selected'
       follow_up_detail_format: 'text' | 'html'
       follow_up_status: 'pending' | 'completed' | 'cancelled'
@@ -5919,6 +6659,12 @@ export type Database = {
         | 'user_role_granted'
         | 'user_role_revoked'
         | 'visited_ttl_updated'
+        | 'web_contact_assigned'
+        | 'web_contact_confirmed'
+        | 'web_contact_expired'
+        | 'portal_access_granted'
+        | 'portal_access_revoked'
+        | 'portal_login'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -5933,6 +6679,9 @@ export type Database = {
         | 'customs_tax_due'
         | 'vehicle_stalled'
         | 'shipment_eta_due'
+        | 'web_contact_assigned'
+        | 'web_contact_expiring'
+        | 'web_contact_lost'
       payment_method: 'cash' | 'transfer' | 'card' | 'check' | 'other'
       sale_status:
         | 'FUTURE'
@@ -5943,7 +6692,8 @@ export type Database = {
         | 'PENDING'
         | 'CANCELLED'
         | 'UNKNOWN'
-      transmission_type: 'automatic' | 'manual' | 'cvt' | 'other'
+      transmission_type:
+        'automatic' | 'manual' | 'cvt' | 'other' | 'robotizada' | 'secuencial'
       user_role: 'owner' | 'admin' | 'advisor'
     }
     CompositeTypes: {
@@ -6069,6 +6819,20 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      catalog_body_style: [
+        'auto',
+        'crossover',
+        'vagoneta',
+        'vagoneta_grande',
+        'camioneta',
+        'camioneta_grande',
+        'camion',
+        'tracto_camion',
+        'utv',
+        'atv',
+        'motocicleta',
+      ],
+      catalog_drivetrain: ['delantera', 'trasera', 'awd', '4x4', '6x6', 'otra'],
       catalog_fuel_type: [
         'gasoline',
         'hybrid',
@@ -6076,6 +6840,9 @@ export const Constants = {
         'diesel',
         'electric',
         'other',
+        'gnv',
+        'glp',
+        'hidrogeno',
       ],
       event_visibility: ['private', 'public', 'selected'],
       follow_up_detail_format: ['text', 'html'],
@@ -6142,6 +6909,12 @@ export const Constants = {
         'user_role_granted',
         'user_role_revoked',
         'visited_ttl_updated',
+        'web_contact_assigned',
+        'web_contact_confirmed',
+        'web_contact_expired',
+        'portal_access_granted',
+        'portal_access_revoked',
+        'portal_login',
       ],
       notification_type: [
         'auction_ended',
@@ -6157,6 +6930,9 @@ export const Constants = {
         'customs_tax_due',
         'vehicle_stalled',
         'shipment_eta_due',
+        'web_contact_assigned',
+        'web_contact_expiring',
+        'web_contact_lost',
       ],
       payment_method: ['cash', 'transfer', 'card', 'check', 'other'],
       sale_status: [
@@ -6169,7 +6945,14 @@ export const Constants = {
         'CANCELLED',
         'UNKNOWN',
       ],
-      transmission_type: ['automatic', 'manual', 'cvt', 'other'],
+      transmission_type: [
+        'automatic',
+        'manual',
+        'cvt',
+        'other',
+        'robotizada',
+        'secuencial',
+      ],
       user_role: ['owner', 'admin', 'advisor'],
     },
   },

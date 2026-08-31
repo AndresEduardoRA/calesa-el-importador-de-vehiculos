@@ -131,6 +131,10 @@ export const notificationTypeLabel: Record<NotificationType, string> = {
   vehicle_stalled: 'Vehículo trabado',
   shipment_eta_due: 'Embarque por llegar',
   general: 'General',
+  // Contactos de la web pública (20260901005000_web_enums.sql).
+  web_contact_assigned: 'Contacto web asignado',
+  web_contact_expiring: 'Contacto web por vencer',
+  web_contact_lost: 'Contacto web perdido',
 }
 
 /**
