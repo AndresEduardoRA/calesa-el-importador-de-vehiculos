@@ -3,6 +3,11 @@
 import { Pencil } from 'lucide-react'
 import { fmtUsd } from '@/lib/utils'
 import { PriceEditor } from '@/features/catalogo/components/price-editor'
+import {
+  CATALOG_DRIVETRAIN_LABEL,
+  CATALOG_TRANSMISSION_LABEL,
+  CATALOG_BODY_STYLE_LABEL,
+} from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 const CONDITION_LABEL: Record<string, string> = { new: 'Nuevo', used: 'Usado' }
@@ -38,6 +43,7 @@ export function ResumenTab({
   onEdit?: (() => void) | undefined
 }) {
   const rows: [string, string][] = [
+    ...(v.brand ? [['Marca', v.brand] as [string, string]] : []),
     ...(v.model ? [['Modelo', v.model] as [string, string]] : []),
     ...(v.year != null ? [['Año', String(v.year)] as [string, string]] : []),
     ...(v.condition
@@ -48,7 +54,44 @@ export function ResumenTab({
           ],
         ]
       : []),
+    // Solo tiene sentido en usados: se ignora en 'new' aunque la columna
+    // traiga un valor viejo de cuando el vehículo era usado.
+    ...(v.condition === 'used' && v.mileage_km != null
+      ? [
+          ['Kilometraje', `${v.mileage_km.toLocaleString('es-BO')} km`] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
     ...(v.fuel_type ? [['Combustible', v.fuel_type] as [string, string]] : []),
+    ...(v.displacement_cc != null
+      ? [['Cilindrada', `${v.displacement_cc} cc`] as [string, string]]
+      : []),
+    ...(v.drivetrain
+      ? [
+          [
+            'Tracción',
+            CATALOG_DRIVETRAIN_LABEL[v.drivetrain] ?? v.drivetrain,
+          ] as [string, string],
+        ]
+      : []),
+    ...(v.transmission
+      ? [
+          [
+            'Transmisión',
+            CATALOG_TRANSMISSION_LABEL[v.transmission] ?? v.transmission,
+          ] as [string, string],
+        ]
+      : []),
+    ...(v.body_style
+      ? [
+          [
+            'Carrocería',
+            CATALOG_BODY_STYLE_LABEL[v.body_style] ?? v.body_style,
+          ] as [string, string],
+        ]
+      : []),
     ...(v.dimensions
       ? [['Dimensiones', v.dimensions] as [string, string]]
       : []),
