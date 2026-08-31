@@ -54,6 +54,7 @@ export type Database = {
           quote_transfer_percent: number
           quote_unified_dollar: number
           quote_utility: number
+          rates_updated_at: string | null
           registration_open: boolean
           updated_at: string
           updated_by: string | null
@@ -102,6 +103,7 @@ export type Database = {
           quote_transfer_percent?: number
           quote_unified_dollar?: number
           quote_utility?: number
+          rates_updated_at?: string | null
           registration_open?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -150,6 +152,7 @@ export type Database = {
           quote_transfer_percent?: number
           quote_unified_dollar?: number
           quote_utility?: number
+          rates_updated_at?: string | null
           registration_open?: boolean
           updated_at?: string
           updated_by?: string | null

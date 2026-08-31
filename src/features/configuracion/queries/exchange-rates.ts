@@ -10,6 +10,8 @@ export interface ExchangeRates {
   blue: number
   /** Qué valores mostrar: `quote_exchange_mode`, con fallback a `both`. */
   mode: ExchangeMode
+  /** Última vez que `blue`/`official` cambiaron de valor real. `null` = sin registro. */
+  ratesUpdatedAt: string | null
 }
 
 /**
@@ -30,7 +32,9 @@ export const getExchangeRates = cache(
 
     const { data } = await supabase
       .from('app_settings')
-      .select('quote_official_dollar, quote_blue_dollar, quote_exchange_mode')
+      .select(
+        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode, rates_updated_at',
+      )
       .eq('id', 1)
       .maybeSingle<AppSettings>()
 
@@ -42,6 +46,7 @@ export const getExchangeRates = cache(
       official: data.quote_official_dollar,
       blue: data.quote_blue_dollar,
       mode: (data.quote_exchange_mode as ExchangeMode) ?? 'both',
+      ratesUpdatedAt: data.rates_updated_at,
     }
   },
 )

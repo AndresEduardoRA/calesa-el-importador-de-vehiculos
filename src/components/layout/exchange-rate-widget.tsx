@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { Modal } from '@/components/ui/modal'
 import { DollarInputs } from '@/features/configuracion/components/subs/dollar-inputs'
 import type { ExchangeRates } from '@/features/configuracion/queries/exchange-rates'
+import { fmtDateTime, relativeTime } from '@/lib/dates'
 
 /** Bs por dólar: dos decimales siempre, para que el ancho no baile al guardar. */
 const RATE = new Intl.NumberFormat('es-BO', {
@@ -35,9 +36,22 @@ export function ExchangeRateWidget({
   const [open, setOpen] = useState(false)
   const router = useRouter()
 
+  // Gate client-only (false en server, true en cliente) sin setState-en-efecto,
+  // igual que `live-camera-overlay.tsx`: evita mostrar `relativeTime()` en la
+  // pasada de hidratación, donde server y cliente pueden calcular textos
+  // distintos (ver docblock de `visited.tsx`).
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+
   if (!rates) {
     return null
   }
+
+  const ratesRelative =
+    mounted && rates.ratesUpdatedAt ? relativeTime(rates.ratesUpdatedAt) : null
 
   const showOfficial = rates.mode === 'official' || rates.mode === 'both'
   const showBlue = rates.mode === 'blue' || rates.mode === 'both'
@@ -66,27 +80,42 @@ export function ExchangeRateWidget({
 
   const shared = 'flex items-center gap-1.5 text-sm font-medium'
 
+  const lastUpdated = rates.ratesUpdatedAt && ratesRelative && (
+    <span
+      className="hidden text-xs text-(--color-ink-faint) md:inline"
+      title={fmtDateTime(rates.ratesUpdatedAt)}
+    >
+      Actualizado {ratesRelative}
+    </span>
+  )
+
   if (!canEdit) {
     return (
-      <span
-        className={`${shared} text-(--color-ink-soft)`}
-        title="Tipo de cambio"
-      >
-        {values}
+      <span className="flex items-center gap-2">
+        <span
+          className={`${shared} text-(--color-ink-soft)`}
+          title="Tipo de cambio"
+        >
+          {values}
+        </span>
+        {lastUpdated}
       </span>
     )
   }
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Editar tipo de cambio"
-        className={`${shared} btn btn-secondary rounded-lg px-2 py-1 transition-colors hover:bg-(--color-surface-2)`}
-      >
-        {values}
-      </button>
+      <span className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          title="Editar tipo de cambio"
+          className={`${shared} btn btn-secondary rounded-lg px-2 py-1 transition-colors hover:bg-(--color-surface-2)`}
+        >
+          {values}
+        </button>
+        {lastUpdated}
+      </span>
 
       <Modal
         open={open}
