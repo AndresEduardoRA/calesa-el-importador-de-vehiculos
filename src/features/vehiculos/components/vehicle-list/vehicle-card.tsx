@@ -99,7 +99,7 @@ export function VehicleCard({
 
           {visitedAt != null && (
             <span className="absolute left-2 top-2">
-              <VisitedBadge at={visitedAt} last={isLastVisited} />
+              <VisitedBadge at={visitedAt} last={isLastVisited} onImage />
             </span>
           )}
         </div>

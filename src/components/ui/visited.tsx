@@ -21,6 +21,17 @@ import { relativeTime } from '@/lib/dates'
  * `vehicle-card.tsx`); las que no tienen esa cabecera usan `VisitedBadgeSlot`
  * de abajo, que reserva el espacio siempre en vez de montar el chip
  * condicionalmente.
+ *
+ * **Sobre foto** (`onImage` en `VisitedBadge`): el fondo traslúcido normal
+ * (`--color-visited-soft` al 15%) asume que detrás hay `--color-surface`,
+ * previsible por tema. Sobre la portada de un vehículo eso no es cierto —el
+ * color de atrás es el de la foto, cualquiera— así que un fondo alfa se
+ * vuelve ilegible sobre capot blanco, cielo o estudio claro. `onImage` cambia
+ * a `--color-visited-chip-bg`/`--color-last-visited-chip-bg` (`globals.css`):
+ * la misma mezcla pero fijada como color opaco, no alfa, así que no depende
+ * de lo que haya debajo. Solo lo usan las tres cards con foto de los
+ * listados de vehículos; `VisitedBadgeSlot` no lo necesita porque ninguno de
+ * sus consumidores tiene cabecera de imagen.
  */
 
 /** Punto delante del título. `shrink-0` porque el título suele ser `truncate`. */
@@ -54,14 +65,21 @@ export function VisitedDot() {
 export function VisitedBadge({
   at,
   last = false,
+  onImage = false,
 }: {
   at: number
   last?: boolean | undefined
+  /** Va sobre una foto de fondo arbitrario: fondo opaco en vez de alfa. */
+  onImage?: boolean | undefined
 }) {
   if (last) {
     return (
       <span
-        className="badge inline-flex shrink-0 items-center gap-1 border-(--color-last-visited)/40 bg-(--color-last-visited)/15 text-(--color-last-visited)"
+        className={
+          onImage
+            ? 'badge inline-flex shrink-0 items-center gap-1 border-(--color-last-visited)/60 bg-(--color-last-visited-chip-bg) text-(--color-last-visited)'
+            : 'badge inline-flex shrink-0 items-center gap-1 border-(--color-last-visited)/40 bg-(--color-last-visited)/15 text-(--color-last-visited)'
+        }
         title={`Último visto ${relativeTime(new Date(at).toISOString())}`}
       >
         <Bookmark size={11} />
@@ -71,7 +89,11 @@ export function VisitedBadge({
   }
   return (
     <span
-      className="badge inline-flex shrink-0 items-center gap-1 border-(--color-visited)/40 bg-(--color-visited)/15 text-(--color-visited)"
+      className={
+        onImage
+          ? 'badge inline-flex shrink-0 items-center gap-1 border-(--color-visited)/60 bg-(--color-visited-chip-bg) text-(--color-visited)'
+          : 'badge inline-flex shrink-0 items-center gap-1 border-(--color-visited)/40 bg-(--color-visited)/15 text-(--color-visited)'
+      }
       title={`Visto ${relativeTime(new Date(at).toISOString())}`}
     >
       <Eye size={11} />

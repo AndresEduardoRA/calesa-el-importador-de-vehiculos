@@ -88,7 +88,7 @@ export function OfficeVehicleCard({
           )}
           {visitedAt != null && (
             <span className="absolute bottom-2 left-2">
-              <VisitedBadge at={visitedAt} last={isLastVisited} />
+              <VisitedBadge at={visitedAt} last={isLastVisited} onImage />
             </span>
           )}
         </div>

@@ -114,6 +114,13 @@
      --color-theme-purple-500 no tiene override en .dark. */
   --color-visited: #7a5af8;
   --color-visited-soft: rgba(122, 90, 248, 0.07);
+  /* Fondo OPACO (no alfa) para el chip de VisitedBadge cuando va sobre una
+     foto (`onImage`): mezcla fija de --color-visited con --color-surface de
+     este tema. --color-visited-soft es traslúcido a propósito y depende de
+     que haya --color-surface detrás; sobre una portada de color arbitrario
+     ese supuesto se rompe y el chip se vuelve ilegible. Switch propio en
+     .dark, igual que --color-visited. */
+  --color-visited-chip-bg: #ebe6fd;
 
   /* "Último visto": marcador de posición, un solo hue teal sin usar en el
      resto del tema (no compite con el púrpura de arriba, ni con verde/azul/
@@ -122,6 +129,8 @@
      diferencia de pine/copper/rust, cuyo hue base NO cambia en dark). */
   --color-last-visited: #0e7490;
   --color-last-visited-soft: rgba(14, 116, 144, 0.07);
+  /* Mismo motivo que --color-visited-chip-bg, para el chip "Último visto". */
+  --color-last-visited-chip-bg: #dceaef;
 
   /* Jerarquía de fondos (dashboard): canvas (body) < section < card */
   --color-paper-soft: #fafbfc;
@@ -234,8 +243,10 @@
     --color-rust-ink: #fda29b;
     --color-visited: #a78bfa;
     --color-visited-soft: rgba(167, 139, 250, 0.1);
+    --color-visited-chip-bg: #3d3d5d;
     --color-last-visited: #22d3ee;
     --color-last-visited-soft: rgba(34, 211, 238, 0.1);
+    --color-last-visited-chip-bg: #234b5b;
 
     --color-section-bg: var(--color-paper-soft);
     --color-section-line: var(--color-line);
