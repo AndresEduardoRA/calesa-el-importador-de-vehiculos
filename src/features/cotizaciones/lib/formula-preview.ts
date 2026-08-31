@@ -23,8 +23,12 @@ import type {
  * está "bendecido" como canónico por ese script, pero produce un CIF y unos
  * impuestos no triviales sin ser un caso límite, que es lo único que le pide
  * esta vista previa.
+ *
+ * Exportado para que `FormulaWalkthrough` (el ejemplo de principio a fin del
+ * editor) use la MISMA referencia — así el ejemplo numérico y esta vista
+ * previa de publicación nunca hablan de casos distintos.
  */
-const REFERENCE_FOB_USD = 20000
+export const REFERENCE_FOB_USD = 20000
 
 /** Las cuatro filas que vale la pena comparar lado a lado: alcanza para ver
  * la FORMA del cambio sin reconstruir la tarjeta de resumen completa del

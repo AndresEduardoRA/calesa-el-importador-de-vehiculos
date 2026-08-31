@@ -71,6 +71,9 @@ export function FormulaEditor({
                     {m.label}
                     {m.format === 'pct' && ' (%)'}
                   </span>
+                  <span className="mb-1 block text-[11px] text-(--color-ink-faint)">
+                    {m.description}
+                  </span>
                   <input
                     type="number"
                     step={

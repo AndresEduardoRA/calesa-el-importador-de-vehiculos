@@ -249,6 +249,14 @@ export function readFormulaParams<S extends ImportSource>(
 export interface FormulaFieldMeta {
   label: string
   format: 'usd' | 'pct' | 'raw'
+  /**
+   * Una línea, lenguaje llano (sin jerga contable ni notación matemática):
+   * qué hace este parámetro — si suma o multiplica, y sobre qué. Se muestra
+   * SIEMPRE visible junto al input en `FormulaEditor`, no en un tooltip.
+   * `quote-formula.test.ts` revienta si falta una, o si sobra una de un
+   * parámetro que ya no existe.
+   */
+  description: string
 }
 
 /**
@@ -266,33 +274,128 @@ export const USA_FIELD_META: Record<
   (typeof USA_FORMULA_KEYS)[number],
   FormulaFieldMeta
 > = {
-  quote_commission: { label: 'Comisión', format: 'usd' },
-  quote_documentation: { label: 'Documentación de ingreso', format: 'usd' },
-  quote_fees_percent: { label: 'Fees / Tarifa USA', format: 'pct' },
+  quote_commission: {
+    label: 'Comisión',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, tal cual.',
+  },
+  quote_documentation: {
+    label: 'Documentación de ingreso',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos.',
+  },
+  quote_fees_percent: {
+    label: 'Fees / Tarifa USA',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el precio de subasta, para un cargo extra que se suma a los costos del lado de Estados Unidos.',
+  },
   quote_hybrid_export_cost: {
     label: 'Costo export. híbrido / eléctrico',
     format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, sólo cuando el vehículo es híbrido o eléctrico.',
   },
-  quote_special_usa_account: { label: 'Cuenta especial USA', format: 'usd' },
-  quote_ga_percent: { label: 'GA', format: 'pct' },
-  quote_iva_percent: { label: 'IVA', format: 'pct' },
-  quote_ice_percent: { label: 'ICE', format: 'pct' },
+  quote_special_usa_account: {
+    label: 'Cuenta especial USA',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, pero sólo si esta cuenta está activada en la cotización — apagada, no afecta el total.',
+  },
+  quote_ga_percent: {
+    label: 'GA',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el CIF (el vehículo puesto en Bolivia, antes de impuestos) para calcular el primer impuesto de importación.',
+  },
+  quote_iva_percent: {
+    label: 'IVA',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el CIF MÁS el GA ya sumado, no por el CIF solo.',
+  },
+  quote_ice_percent: {
+    label: 'ICE',
+    format: 'pct',
+    description:
+      'Igual que el IVA: porcentaje que se multiplica por el CIF más el GA ya sumado, no por el CIF solo.',
+  },
   quote_participation_guarantee_percent: {
     label: 'Garantía de participación',
     format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el precio de subasta. Se muestra aparte: nunca se suma al total de la cotización.',
   },
-  quote_gasoline_dp_factor: { label: 'Factor DP gasolina', format: 'raw' },
-  quote_transfer_percent: { label: 'Transferencia a USA', format: 'pct' },
-  quote_sure_percent: { label: 'Seguro', format: 'pct' },
-  quote_flete: { label: 'Flete marítimo', format: 'usd' },
-  quote_gto_pto: { label: 'Gastos PTO', format: 'usd' },
-  quote_gto_garage: { label: 'Gastos garaje', format: 'usd' },
-  quote_utility: { label: 'Utilidad', format: 'usd' },
-  quote_policy_garage_invoice: { label: 'Factura garaje', format: 'usd' },
-  quote_policy_agencia: { label: 'Agencia', format: 'usd' },
-  quote_policy_gas_and_sao: { label: 'Gas y SAO', format: 'usd' },
-  quote_policy_sales_invoice: { label: 'Factura ventas', format: 'usd' },
-  quote_policy_storage: { label: 'Almacenaje', format: 'usd' },
+  quote_gasoline_dp_factor: {
+    label: 'Factor DP gasolina',
+    format: 'raw',
+    description:
+      'Es lo primero que se aplica: multiplica el FOB (o la subasta, si todavía no hay FOB cargado) antes de cualquier otro cálculo — con 0.80 el sistema arranca usando el 80% del valor declarado.',
+  },
+  quote_transfer_percent: {
+    label: 'Transferencia a USA',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por la subasta más el fee ya calculado, para un cargo que se suma a los costos del lado de Estados Unidos.',
+  },
+  quote_sure_percent: {
+    label: 'Seguro',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el FOB YA ajustado por el factor DP de gasolina, no por el FOB original — el resultado se suma al CIF.',
+  },
+  quote_flete: {
+    label: 'Flete marítimo',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma directo al CIF.',
+  },
+  quote_gto_pto: {
+    label: 'Gastos PTO',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma al CIF.',
+  },
+  quote_gto_garage: {
+    label: 'Gastos garaje',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma al CIF.',
+  },
+  quote_utility: {
+    label: 'Utilidad',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma al CIF.',
+  },
+  quote_policy_garage_invoice: {
+    label: 'Factura garaje',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_agencia: {
+    label: 'Agencia',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_gas_and_sao: {
+    label: 'Gas y SAO',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_sales_invoice: {
+    label: 'Factura ventas',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_storage: {
+    label: 'Almacenaje',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
 }
 
 export const CHINA_FIELD_META: Record<
@@ -302,25 +405,113 @@ export const CHINA_FIELD_META: Record<
   quote_china_export_docs: {
     label: 'Documentos de exportación',
     format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo, y también entra en el cálculo de la transferencia.',
   },
-  quote_china_crane: { label: 'Grúa', format: 'usd' },
-  quote_china_logistics_commission: { label: 'Comisión', format: 'usd' },
-  quote_china_entry_docs: { label: 'Documentos de ingreso', format: 'usd' },
-  quote_china_ga_percent: { label: 'GA China', format: 'pct' },
-  quote_china_iva_percent: { label: 'IVA China', format: 'pct' },
-  quote_china_ice_percent: { label: 'ICE China', format: 'pct' },
-  quote_gasoline_dp_factor: { label: 'Factor DP gasolina', format: 'raw' },
-  quote_transfer_percent: { label: 'Transferencia', format: 'pct' },
-  quote_sure_percent: { label: 'Seguro', format: 'pct' },
-  quote_flete: { label: 'Flete marítimo', format: 'usd' },
-  quote_gto_pto: { label: 'Gastos PTO', format: 'usd' },
-  quote_gto_garage: { label: 'Gastos garaje', format: 'usd' },
-  quote_utility: { label: 'Utilidad', format: 'usd' },
-  quote_policy_garage_invoice: { label: 'Factura garaje', format: 'usd' },
-  quote_policy_agencia: { label: 'Agencia', format: 'usd' },
-  quote_policy_gas_and_sao: { label: 'Gas y SAO', format: 'usd' },
-  quote_policy_sales_invoice: { label: 'Factura ventas', format: 'usd' },
-  quote_policy_storage: { label: 'Almacenaje', format: 'usd' },
+  quote_china_crane: {
+    label: 'Grúa',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo.',
+  },
+  quote_china_logistics_commission: {
+    label: 'Comisión',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo.',
+  },
+  quote_china_entry_docs: {
+    label: 'Documentos de ingreso',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los gastos que se pagan al tipo de cambio paralelo.',
+  },
+  quote_china_ga_percent: {
+    label: 'GA China',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el CIF para calcular el primer impuesto de importación (hoy en 0%; el campo existe por si cambia).',
+  },
+  quote_china_iva_percent: {
+    label: 'IVA China',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el CIF MÁS el GA ya sumado, no por el CIF solo.',
+  },
+  quote_china_ice_percent: {
+    label: 'ICE China',
+    format: 'pct',
+    description:
+      'Igual que el IVA: porcentaje que se multiplica por el CIF más el GA ya sumado, no por el CIF solo (hoy en 0%).',
+  },
+  quote_gasoline_dp_factor: {
+    label: 'Factor DP gasolina',
+    format: 'raw',
+    description:
+      'Es lo primero que se aplica: multiplica la compra en China antes de cualquier otro cálculo — con 0.80 el sistema arranca usando el 80% del valor declarado.',
+  },
+  quote_transfer_percent: {
+    label: 'Transferencia',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por la compra en China más los documentos de exportación, para un cargo que se paga al tipo de cambio paralelo.',
+  },
+  quote_sure_percent: {
+    label: 'Seguro',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por la compra en China YA ajustada por el factor DP de gasolina, no por el valor original — el resultado se suma al CIF.',
+  },
+  quote_flete: {
+    label: 'Flete marítimo',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma directo al CIF.',
+  },
+  quote_gto_pto: {
+    label: 'Gastos PTO',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma al CIF.',
+  },
+  quote_gto_garage: {
+    label: 'Gastos garaje',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma al CIF.',
+  },
+  quote_utility: {
+    label: 'Utilidad',
+    format: 'usd',
+    description: 'Monto fijo en dólares que se suma al CIF.',
+  },
+  quote_policy_garage_invoice: {
+    label: 'Factura garaje',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_agencia: {
+    label: 'Agencia',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_gas_and_sao: {
+    label: 'Gas y SAO',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_sales_invoice: {
+    label: 'Factura ventas',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
+  quote_policy_storage: {
+    label: 'Almacenaje',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
+  },
 }
 
 /**

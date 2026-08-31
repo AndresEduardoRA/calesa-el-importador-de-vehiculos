@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { usePrompt } from '@/components/ui/use-confirm'
 import { OriginTabs } from './origin-tabs'
 import { FormulaEditor } from './formula-editor'
+import { FormulaWalkthrough } from './formula-walkthrough'
 import { FormulaHistoryList } from './formula-history-list'
 import { PublishConfirmModal } from './publish-confirm-modal'
 import { OfficeEmptyState } from './office-empty-state'
@@ -182,6 +183,8 @@ export function FormulasAdmin({
             onChange={(key, v) => setValues((prev) => ({ ...prev, [key]: v }))}
             disabled={busy}
           />
+
+          <FormulaWalkthrough source={active} values={values} rates={rates} />
         </>
       )}
 
