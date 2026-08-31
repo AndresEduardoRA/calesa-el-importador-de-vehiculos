@@ -1,0 +1,307 @@
+# Web pública — lo que se agregó al sistema interno
+
+Cinco migraciones (`20260901*`) abren una superficie de solo lectura para
+elimportadordevehiculos.com sin tocar una sola policy de `public`. Este
+documento explica qué hace cada una, qué hay que configurar antes de que el
+sitio funcione, y por qué el reparto de turnos está diseñado así.
+
+Se probaron aplicando el dump completo (`20260824040742_remote_schema.sql`)
+más las 20 migraciones existentes sobre un Postgres 16 limpio, y corriendo
+después las pruebas funcionales de la sección [Verificación](#verificación).
+
+## Índice
+
+| Migración                                | Qué agrega                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `20260901000000_web_publicacion.sql`     | Schema `web`, `web_settings`, flags de publicación, slugs, vistas públicas |
+| `20260901005000_web_enums.sql`           | Valores nuevos de `notification_type` y `log_action`                       |
+| `20260901010000_web_turnos_asesores.sql` | Cola de asesores, solicitudes de contacto, RPC del botón                   |
+| `20260901020000_web_portal_cliente.sql`  | Credenciales del portal, ingreso, foto del expediente                      |
+| `20260901030000_web_contenido.sql`       | Guías, preguntas frecuentes, testimonios, medición propia                  |
+
+`20260901005000` va sola a propósito: `ALTER TYPE ... ADD VALUE` no puede
+usarse en la misma transacción que consume el valor nuevo. Es la misma
+lección que ya está registrada en `20260827020000` / `20260827020001`.
+
+---
+
+## Pasos obligatorios después de aplicar
+
+### 1. Exponer el schema `web` en PostgREST
+
+Sin esto las vistas existen pero el sitio no las ve.
+
+- **Local** — `supabase/config.toml`:
+  ```toml
+  [api]
+  schemas = ["public", "graphql_public", "web"]
+  ```
+- **Nube** — Dashboard › Settings › API › _Exposed schemas_ › agregar `web`.
+
+Desde el cliente: `supabase.schema('web').from('vehiculos')`.
+
+### 2. Decidir qué estados de vehículo son vitrina
+
+```sql
+update public.vehicle_states
+   set is_public_listing = true
+ where name in ('Disponible', 'En subasta');   -- ajustar a los estados reales
+```
+
+`is_public_listing` arranca en `false` para **todos**, incluidos los que ya
+existen. Es deliberado: hasta que alguien lo decida, ningún vehículo sale a
+internet. Mientras esta tabla no se toque, `web.vehiculos_usa` devuelve cero
+filas — y eso es correcto, no un error.
+
+### 3. Publicar a los asesores
+
+```sql
+update public.profiles
+   set is_public_profile = true,
+       public_title      = 'Asesor de importación',
+       public_whatsapp   = '59171234567'
+ where handle = 'ana';
+```
+
+Para aparecer en `web.asesores` hacen falta las cinco condiciones a la vez:
+`is_public_profile`, `is_active`, `not is_blocked`, `handle` no nulo y
+`role = 'advisor'`. Sin `public_whatsapp` el asesor **no entra en la cola**:
+un turno asignado a alguien sin número deja al visitante sin a quién escribir.
+
+### 4. Llenar `web_settings`
+
+```sql
+update public.web_settings
+   set whatsapp_fallback  = '59170000000',
+       office_address     = '...',
+       office_city        = 'Santa Cruz de la Sierra',
+       office_hours       = 'Lunes a sábado, 8:30 a 18:30',
+       contact_ttl_minutes = 30,
+       sticky_days         = 30,
+       max_open_requests_default = 3
+ where id = 1;
+```
+
+`whatsapp_fallback` es el único que no puede quedar vacío: es lo que se
+muestra cuando la cola no puede asignar a nadie.
+
+### 5. Regenerar tipos
+
+```bash
+pnpm gen:types
+```
+
+Los tipos del schema `web` no salen por defecto. Si se los quiere tipados en
+`ip-public`, generarlos aparte:
+
+```bash
+supabase gen types typescript --local --schema web > types/web.ts
+```
+
+---
+
+## El reparto de turnos
+
+### La regla
+
+> El puntero del turno avanza en el instante de la asignación, pero el asesor
+> que no confirma pierde el contacto.
+
+`web_advisor_queue.last_assigned_at` se mueve al **asignar**, no al confirmar.
+Por eso dos visitantes simultáneos nunca caen en la misma persona.
+
+### Por qué no se reserva al asesor hasta que cierre
+
+La lectura literal de «que cada cliente vea un asesor hasta que complete el
+contacto» sería sacarlo de la cola apenas recibe uno. Con 5 asesores y una
+tarde de tráfico, la cola se vacía al quinto clic y el sexto visitante mira un
+botón muerto. En vez de eso, dos mecanismos consiguen el mismo efecto:
+
+1. quien tiene solicitudes sin confirmar **se hunde** en el orden, y
+2. al llegar a `max_open_requests` **sale** de la rueda hasta confirmar.
+
+El orden completo, tal como lo escribe el RPC:
+
+```sql
+order by (abiertas >= cupo),                    -- (a) primero los que tienen cupo
+         abiertas,                              -- (b) entre esos, el menos cargado
+         last_assigned_at asc nulls first,      -- (c) y recién ahí, turno circular
+         sort_order, advisor_id
+```
+
+Si **todos** están en el tope, (a) empata en `true` y gana el menos cargado
+igual. Preferimos un asesor saturado a un visitante sin nadie a quien escribir.
+
+La asignación se serializa con `pg_advisory_xact_lock` en lugar de
+`FOR UPDATE SKIP LOCKED`. Asignar es una operación rarísima (un clic humano) y
+barata: pagar serialización total compra una rotación demostrablemente
+correcta en vez de una aproximada.
+
+### Las cuatro salidas del RPC
+
+| Situación                      | Qué devuelve                              | Consume turno |
+| ------------------------------ | ----------------------------------------- | ------------- |
+| Ya tiene una solicitud abierta | la misma, con el reloj en cero            | no            |
+| Volvió dentro de `sticky_days` | el mismo asesor de la vez pasada          | sí            |
+| Entró por `/a/<handle>`        | ese asesor, sin vencimiento (`is_direct`) | no            |
+| Nadie con cupo                 | `whatsapp_fallback`, fila `unassigned`    | no            |
+
+Las filas con `status = 'unassigned'` son la métrica más importante de toda la
+cola: cada una es un visitante que casi se pierde. Si aparecen seguido, faltan
+asesores disponibles o sobra tráfico para el equipo que hay.
+
+### Confirmación del contacto — sin API de WhatsApp
+
+**No hay integración con la API de Meta y no se planea.** El botón abre un
+chat contra el número del asesor, con un código de referencia en el texto
+(`#WEB-4F2K`). La confirmación es doble señal, las dos internas:
+
+- **(a) manual** — el asesor toca «Contacté» → `confirm_web_contact(ref_code)`.
+- **(b) por seguimiento** — vincula la solicitud a un lead con
+  `link_web_contact_to_lead(ref_code, lead_id)` y el primer `follow_ups` sobre
+  ese lead la cierra sola (trigger `trg_follow_ups_web_contact`).
+
+La señal (b) exige el vínculo a propósito. Confirmar con «cualquier follow_up
+del asesor» sería demasiado laxo: un asesor registra seguimientos todo el día
+sobre leads que no vienen de la web.
+
+Si en `contact_ttl_minutes` no llega ninguna, `web_expire_stale_requests()`
+vence la solicitud y la reasigna al siguiente asesor **que no haya estado en
+esa misma cadena** (hasta 3 intentos), y le avisa al que la dejó pasar.
+
+Esa función corre por dos vías: `pg_cron` cada 5 minutos y, además, acotada a
+20 filas al principio de cada `web.solicitar_asesor`. La segunda existe para
+que el mecanismo funcione aunque `pg_cron` esté caído: en una web con tráfico,
+el propio tráfico barre la cola.
+
+### Lo que hay que construir en el CRM
+
+Nada de esto existe todavía en la UI:
+
+1. **Notificación accionable** — la campanita ya recibe
+   `web_contact_assigned`. Falta el botón «Contacté» y el selector de lead.
+2. **Switch de disponibilidad** — en `/perfil`, sobre
+   `web_advisor_queue.is_available` (la policy ya permite que cada asesor
+   cambie solo su propia fila).
+3. **Tablero de la cola** — en `/configuracion`, sobre la vista
+   `public.web_queue_status`. La columna que importa es `tasa_contacto_pct`:
+   un asesor con 40 asignados y 12 contactados está dejando ir clientes, y eso
+   no se ve en ninguna otra pantalla.
+4. **Alta del portal del cliente** — en la ficha del lead, botón que llama a
+   `grant_lead_portal_access(lead_id, clave)` y muestra el código `IPV-XXXXX`
+   para dictarlo por WhatsApp.
+5. **Marcar visible para el cliente** — casillas `is_client_visible` en
+   `vehicle_states` (con su `client_label`), `vehicle_follow_ups` y
+   `vehicle_documents`.
+
+---
+
+## Portal del cliente
+
+### Arquitectura de seguridad
+
+`web.portal_login` y `web.portal_snapshot` se otorgan **únicamente a
+`service_role`**. `anon` no puede llamarlas.
+
+```
+navegador → route handler de Next (servidor)
+          → portal_login(codigo, clave)          [service_role]
+          → si valida, Next firma su cookie JWT con CLIENT_SESSION_SECRET
+          → en cada request posterior verifica esa cookie
+          → recién ahí llama a portal_snapshot(lead_id)   [service_role]
+```
+
+`portal_snapshot` recibe el `lead_id` por parámetro: cualquiera con un uuid
+leería el expediente ajeno. La cookie firmada del lado servidor es lo que ata
+la sesión a un lead concreto, y por eso la clave de servicio nunca sale al
+browser.
+
+### Qué ve y qué no
+
+Todo lo que el cliente ve pasa por un flag `is_client_visible` que arranca en
+`false`. Un estado, una nota o un documento nuevo **no** aparece hasta que
+alguien lo marque. Preferimos un portal que muestre de menos.
+
+`vehicle_states.client_label` traduce la jerga interna: «En yarda Anai» o
+«Esperando título ZAC» no le dicen nada al cliente y encima revelan con qué
+proveedores trabaja la empresa. Ahí va «En camino al puerto».
+
+Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
+`storage_path`. Los buckets `vehicle-files` y `quote-files` son privados y el
+archivo se sirve con `createSignedUrl()` desde el servidor, previa
+verificación de la sesión.
+
+### Seguridad de las credenciales
+
+- Clave con bcrypt (`extensions.crypt` + `gen_salt('bf')`). Ni el dueño puede
+  leerla, solo reemplazarla.
+- Código `IPV-XXXXX` con alfabeto de 32 símbolos sin `I`, `O`, `0` ni `1`: se
+  dicta por teléfono sin ambigüedad.
+- Bloqueo de 15 minutos tras 5 intentos fallidos. Es lo que compensa que el
+  espacio de códigos sea chico a propósito.
+- Código inexistente, acceso revocado y clave incorrecta devuelven
+  **exactamente lo mismo** (cero filas). Distinguirlos le confirmaría a un
+  atacante qué códigos existen.
+- `must_change_password` arranca en `true`: el asesor eligió esa clave y la
+  dictó, así que la sabe una segunda persona.
+
+---
+
+## Precios: qué sale y qué no
+
+El schema `web` corre como su dueño (`security_invoker = false`), así que la
+cláusula `WHERE` de cada vista **es** la frontera de seguridad. No hay una
+segunda red debajo. Por eso:
+
+| Nunca sale de `public`                             | Por qué                      |
+| -------------------------------------------------- | ---------------------------- |
+| `catalog_vehicles.fob_usd`, `purchase_price_china` | costo de compra              |
+| `office_vehicles.min_price_usd`                    | piso de negociación          |
+| `office_vehicles.sold_price_usd`                   | margen realizado             |
+| `office_vehicles.reserved_for_lead_id`             | dato de lead                 |
+| `*.note`, `*.created_by`, `*.updated_by`           | notas internas y autoría     |
+| `vehicles.vin` completo                            | se enmascara: `JTM·····8A31` |
+
+Lo que sí se publica es `public_price_usd`, una columna nueva que **escribe un
+humano**. No se calcula sola.
+
+### Pendiente conocido: precio automático
+
+`quote_formula_versions` (migración `20260827000000`) ya tiene el motor de
+fórmulas versionadas. Una fase 2 puede exponer un
+`web.estimar_precio(vehiculo_id)` que corra la fórmula vigente sobre un precio
+de martillo estimado y llene `public_price_usd`. **No está hecho**, y el
+riesgo de hacerlo mal es publicar el margen; conviene que lo diseñe quien
+conoce la fórmula.
+
+---
+
+## Verificación
+
+Las migraciones se probaron con este procedimiento, reproducible:
+
+```bash
+# 1. Base limpia con el schema real completo
+supabase db reset
+
+# 2. Semilla de 4 asesores publicados con whatsapp
+# 3. Cuatro visitantes distintos → cuatro asesores distintos
+select ref, asesor_nombre from web.solicitar_asesor('visitanteAAAAAAAAAAA1');
+-- ... repetir con ...2, ...3, ...4
+
+# 4. El mismo visitante vuelve → mismo asesor
+# 5. Cupo lleno → cae en el menos cargado, nunca devuelve vacío
+# 6. Contacto directo por handle → esa persona, sin vencimiento,
+#    y sin mover assigned_total
+# 7. Vencer y reasignar → nunca vuelve al mismo de la cadena
+update public.web_contact_requests set expires_at = now() - interval '1 minute'
+ where visitor_token = 'visitanteAAAAAAAAAAA1' and status = 'assigned';
+select public.web_expire_stale_requests(10);
+
+# 8. Confirmación manual y por follow_up
+# 9. Nadie disponible → respaldo + fila 'unassigned'
+# 10. Token de visitante deforme → excepción
+```
+
+Resultados obtenidos en la corrida de referencia: los 10 casos pasan; el
+portal no filtra ninguna nota interna ni la jerga de `vehicle_states.name`.

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Building2 } from 'lucide-react'
@@ -62,6 +62,41 @@ export function OfficeCatalogClient({
   const [editing, setEditing] = useState<OfficeVehicle | null>(null)
   const [busy, setBusy] = useState(false)
 
+  // El botón "+" de la fila de búsqueda (fuera de este componente, ver
+  // `NewVehicleButton`) abre el editor escribiendo `?nuevo=1`. El ref marca
+  // que ESTA apertura vino de la URL, para no interferir con aperturas
+  // locales (EmptyState, editar una fila): si el param desaparece por fuera
+  // (Back) solo cerramos si fuimos nosotros quienes lo abrimos por URL.
+  const [nuevoParam, setNuevoParam] = useUrlState('nuevo', {
+    history: 'push',
+  })
+  const openedViaUrl = useRef(false)
+
+  useEffect(() => {
+    if (canManage && nuevoParam === '1') {
+      openedViaUrl.current = true
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEditing(null)
+      setEditorOpen(true)
+      // `nuevo` gana sobre `ovid`: abrir "+" es una acción deliberada de
+      // empezar de cero, tiene sentido incluso con un detalle abierto, y
+      // evita apilar el modal de alta sobre el drawer de detalle.
+      setDetailId(null)
+    } else if (openedViaUrl.current && nuevoParam !== '1') {
+      openedViaUrl.current = false
+      setEditorOpen(false)
+    }
+  }, [canManage, nuevoParam, setDetailId])
+
+  function closeEditor() {
+    openedViaUrl.current = false
+    setEditorOpen(false)
+    setEditing(null)
+    if (nuevoParam) {
+      setNuevoParam(null)
+    }
+  }
+
   function openCreate() {
     setEditing(null)
     setEditorOpen(true)
@@ -110,19 +145,6 @@ export function OfficeCatalogClient({
 
   return (
     <div className="space-y-4">
-      {canManage && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={openCreate}
-            disabled={busy}
-            className="btn btn-copper btn-sm gap-1"
-          >
-            <Plus size={15} /> Nuevo vehículo
-          </button>
-        </div>
-      )}
-
       {rows.length === 0 ? (
         <EmptyState
           icon={<Building2 size={32} />}
@@ -185,7 +207,7 @@ export function OfficeCatalogClient({
       {editorOpen && (
         <OfficeVehicleModal
           open={editorOpen}
-          onClose={() => setEditorOpen(false)}
+          onClose={closeEditor}
           vehicle={editing}
         />
       )}

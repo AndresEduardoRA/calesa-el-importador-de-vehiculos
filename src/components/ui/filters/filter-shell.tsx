@@ -46,6 +46,8 @@ export function FilterShell({
   toolbarTop,
   /** Contenido debajo de los chips, antes del listado (banners, avisos de la página). */
   toolbarExtra,
+  /** Acción a la derecha del buscador (ej. "Nuevo"), fuera del flujo de refinar la lista. */
+  searchTrailing,
 }: {
   groups: FilterGroupDef[]
   children: React.ReactNode
@@ -56,6 +58,7 @@ export function FilterShell({
   storageKey: string
   toolbarTop?: React.ReactNode
   toolbarExtra?: React.ReactNode
+  searchTrailing?: React.ReactNode
 }) {
   const api = useFilterParams(groups, {
     searchParam,
@@ -250,6 +253,12 @@ export function FilterShell({
               )}
             </button>
           )}
+
+          {/* Acción de crear: siempre al final de la fila, sea cual sea la
+              combinación de sort/filtros presente en esta página — no forma
+              parte de "refinar la lista", así que no compite por orden con
+              esos controles. */}
+          {searchTrailing}
         </div>
 
         {sort && (

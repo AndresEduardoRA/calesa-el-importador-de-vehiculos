@@ -14,6 +14,7 @@ import {
 import { CatalogoTabs } from '@/features/catalogo/components/catalogo-tabs'
 import { ChinaCatalogClient } from '@/features/catalogo/components/china-catalog-client'
 import { OfficeCatalogClient } from '@/features/catalogo/components/office-catalog-client'
+import { NewVehicleButton } from '@/features/catalogo/components/new-vehicle-button'
 import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
 import {
   buildChinaFilterGroups,
@@ -74,6 +75,7 @@ export default async function VehiculosPage({
           searchPlaceholder="Buscar por descripción o modelo…"
           groups={buildChinaFilterGroups(categories)}
           toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
+          {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
         >
           <ChinaCatalogClient
             categories={categories}
@@ -125,6 +127,7 @@ export default async function VehiculosPage({
           searchPlaceholder="Buscar por marca, modelo o título…"
           groups={buildOfficeFilterGroups()}
           toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
+          {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
         >
           <OfficeCatalogClient
             rows={rows}

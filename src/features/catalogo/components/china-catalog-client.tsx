@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus, Ship } from 'lucide-react'
+import { Loader2, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { useUrlState } from '@/hooks/use-url-state'
@@ -87,6 +87,37 @@ export function ChinaCatalogClient({
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<CatalogVehicleCard | null>(null)
 
+  // Ver el comentario equivalente en `office-catalog-client.tsx`: mismo
+  // contrato `?nuevo=1`, mismo motivo para el ref (distinguir apertura por
+  // URL de apertura local vía "editar"), mismo criterio de precedencia
+  // sobre `cvid`.
+  const [nuevoParam, setNuevoParam] = useUrlState('nuevo', {
+    history: 'push',
+  })
+  const openedViaUrl = useRef(false)
+
+  useEffect(() => {
+    if (canManage && nuevoParam === '1') {
+      openedViaUrl.current = true
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setEditing(null)
+      setEditorOpen(true)
+      setDetailId(null)
+    } else if (openedViaUrl.current && nuevoParam !== '1') {
+      openedViaUrl.current = false
+      setEditorOpen(false)
+    }
+  }, [canManage, nuevoParam, setDetailId])
+
+  function closeEditor() {
+    openedViaUrl.current = false
+    setEditorOpen(false)
+    setEditing(null)
+    if (nuevoParam) {
+      setNuevoParam(null)
+    }
+  }
+
   const searching = q.trim().length > 0
 
   // Un cambio de búsqueda o de categoría (ambos llegan por la URL) vuelve a
@@ -130,21 +161,6 @@ export function ChinaCatalogClient({
 
   return (
     <div className="space-y-4">
-      {canManage && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null)
-              setEditorOpen(true)
-            }}
-            className="btn btn-copper btn-sm gap-1"
-          >
-            <Plus size={15} /> Nuevo vehículo
-          </button>
-        </div>
-      )}
-
       {!loaded ? (
         <p className="py-12 text-center text-sm text-(--color-ink-faint)">
           <Loader2 size={15} className="mr-1 inline animate-spin" />
@@ -217,7 +233,7 @@ export function ChinaCatalogClient({
       {editorOpen && (
         <CatalogVehicleModal
           open={editorOpen}
-          onClose={() => setEditorOpen(false)}
+          onClose={closeEditor}
           categories={categories}
           vehicle={editing}
           onSaved={() => {
