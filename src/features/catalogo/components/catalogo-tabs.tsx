@@ -8,8 +8,8 @@ import type { CatalogOrigin } from '@/features/catalogo/types'
 
 const TABS: { origin: CatalogOrigin; label: string; icon: typeof Ship }[] = [
   { origin: 'usa', label: 'USA', icon: Car },
-  { origin: 'oficina', label: 'Oficina', icon: Building2 },
   { origin: 'china', label: 'China', icon: Ship },
+  { origin: 'oficina', label: 'Oficina', icon: Building2 },
 ]
 
 /**

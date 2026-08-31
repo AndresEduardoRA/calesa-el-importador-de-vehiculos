@@ -65,9 +65,9 @@ export default async function VehiculosPage({
     return (
       <div className="section space-y-6">
         <PageHeader
-          kicker="Catálogo"
-          title="Catálogo China"
-          subtitle="Vehículos disponibles para importar desde China."
+          kicker="Vehículos"
+          title="Vehículos China"
+          subtitle="Disponibles para importar desde China."
         />
         <CatalogoTabs active={origen} />
         <FilterShell
@@ -116,8 +116,8 @@ export default async function VehiculosPage({
     return (
       <div className="section space-y-6">
         <PageHeader
-          kicker="Catálogo"
-          title="Vehículos en oficina"
+          kicker="Vehículos"
+          title="Vehículos Oficina"
           subtitle="Vehículos que ya están en oficina, listos para vender."
         />
         <CatalogoTabs active={origen} />
@@ -166,7 +166,8 @@ export default async function VehiculosPage({
   return (
     <section className="section space-y-6">
       <PageHeader
-        title="Vehículos"
+        kicker="Vehículos"
+        title="Vehículos USA"
         subtitle="Administra el inventario de vehículos, su disponibilidad y estado."
       />
       <CatalogoTabs active={origen} />
