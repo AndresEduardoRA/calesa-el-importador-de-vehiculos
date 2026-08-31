@@ -20,6 +20,7 @@ import { AccordionSection } from '@/components/ui/accordion-section'
 import type { DetailTabItem } from '@/components/ui/detail-tabs'
 import { fmtDate, fmtDateTime } from '@/lib/dates'
 import { fmtUsd } from '@/lib/utils'
+import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import {
   getOfficeVehicle,
   getOfficeVehicleForEdit,
@@ -48,10 +49,14 @@ export const dynamic = 'force-dynamic'
 
 export default async function OfficeVehicleDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
   const { id } = await params
+  const sp = await searchParams
+  const returnTo = sanitizeReturnTo(sp[RETURN_TO_PARAM])
   await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
@@ -104,7 +109,10 @@ export default async function OfficeVehicleDetailPage({
   return (
     <div className="section space-y-6">
       <MarkVisited kind="catalog-office" id={id} />
-      <BackLink href="/vehiculos?origen=oficina" label="Vehículos en oficina" />
+      <BackLink
+        href={returnTo ?? '/vehiculos?origen=oficina'}
+        label="Vehículos en oficina"
+      />
 
       <div className="sticky card top-20 z-20 px-4 py-4 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-4">

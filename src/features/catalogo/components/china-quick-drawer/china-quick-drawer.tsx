@@ -1,11 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { ExternalLink } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { OriginTag } from '@/components/ui/origin-tag'
 import { QuoteButton } from '@/components/ui/quote-button'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
+import { withReturnTo } from '@/lib/return-to'
 import { chinaQuoteHref } from '@/features/catalogo/lib/quote-links'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import { ChinaQuickDrawerBody } from './china-quick-drawer-body'
@@ -29,9 +33,13 @@ export function ChinaQuickDrawer({
   onSaved?: (() => void) | undefined
   onEdit?: (() => void) | undefined
 }) {
+  const router = useRouter()
   const returnTo = useCurrentReturnTo()
   const [dirty, setDirty] = useState(false)
   const { confirm, dialog } = useConfirm()
+  const fullPageHref = vehicle
+    ? withReturnTo(`/vehiculos/china/${vehicle.id}`, returnTo)
+    : ''
 
   // Cambiar de vehículo siempre pasa por un cierre del drawer (la grilla de
   // atrás queda tapada por el backdrop), pero por las dudas: no arrastrar un
@@ -54,18 +62,24 @@ export function ChinaQuickDrawer({
   // hacia el body — no vale la pena para una colisión que requiere varios
   // pasos deliberados.
 
-  async function requestClose() {
-    if (dirty) {
-      const ok = await confirm(
-        'Tenés cambios sin guardar en el precio. ¿Descartarlos?',
-        { title: 'Cambios sin guardar', confirmLabel: 'Descartar' },
-      )
-      if (!ok) {
-        return
-      }
+  async function confirmDiscardIfDirty(): Promise<boolean> {
+    if (!dirty) {
+      return true
     }
-    setDirty(false)
-    onClose()
+    const ok = await confirm(
+      'Tenés cambios sin guardar en el precio. ¿Descartarlos?',
+      { title: 'Cambios sin guardar', confirmLabel: 'Descartar' },
+    )
+    if (ok) {
+      setDirty(false)
+    }
+    return ok
+  }
+
+  async function requestClose() {
+    if (await confirmDiscardIfDirty()) {
+      onClose()
+    }
   }
 
   return (
@@ -79,10 +93,47 @@ export function ChinaQuickDrawer({
         size="lg"
         footer={
           vehicle && (
-            <QuoteButton
-              href={chinaQuoteHref(vehicle, returnTo)}
-              ready={quoteReady ?? false}
-            />
+            <div className="space-y-1.5">
+              <QuoteButton
+                href={chinaQuoteHref(vehicle, returnTo)}
+                ready={quoteReady ?? false}
+              />
+              <Link
+                href={fullPageHref}
+                onClick={(e) => {
+                  // Click derecho / cmd·ctrl·shift·alt / no-izquierdo: el
+                  // navegador abre en pestaña o ventana nueva y ESTA pestaña
+                  // nunca navega — no hay nada que descartar, dejar pasar tal
+                  // cual (mismo chequeo que ya usa BackLink).
+                  if (
+                    e.button !== 0 ||
+                    e.metaKey ||
+                    e.ctrlKey ||
+                    e.shiftKey ||
+                    e.altKey
+                  ) {
+                    return
+                  }
+                  if (!dirty) {
+                    return
+                  }
+                  e.preventDefault()
+                  void (async () => {
+                    const ok = await confirmDiscardIfDirty()
+                    // Si cancela: el preventDefault de arriba ya frenó la
+                    // navegación, así que no hacer nada alcanza — el drawer
+                    // sigue abierto y el draft de precio, intacto. Solo si
+                    // confirma se navega de forma programática.
+                    if (ok) {
+                      router.push(fullPageHref)
+                    }
+                  })()
+                }}
+                className="btn btn-secondary w-full justify-center gap-2"
+              >
+                <ExternalLink size={13} /> Ver página completa
+              </Link>
+            </div>
           )
         }
       >

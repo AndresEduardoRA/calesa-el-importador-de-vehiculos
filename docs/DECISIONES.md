@@ -1371,9 +1371,13 @@ Desde ayer eso lo escribe `convert_quote_to_sale`
   distintas. Motivo del tooltip: «Este vehículo tiene una cotización final; no se
   puede eliminar.»
 
-  **Esta trampa ya existe hoy en el drawer y en la card**, que ofrecen Eliminar
-  sin ese gate. El diseño la corrige donde vive el botón compartido, no sólo en
-  la ficha nueva (ver el plan, paso 8).
+  **Esta trampa ya existe hoy en el drawer**, que ofrece Eliminar sin ese
+  gate. (Corrección: la card, `office-vehicle-card.tsx`, no tiene ningún
+  Eliminar — se le quitaron los botones de acción en un encargo previo y las
+  acciones viven en el drawer; una versión anterior de esta entrada decía lo
+  contrario.) El diseño la corrige donde vive el botón compartido —el
+  drawer— y en `deleteOfficeVehicle`, no sólo en la ficha nueva (ver el plan,
+  paso 8).
 
 ### 4 · El tag de origen en las tres fichas, incluida la de USA
 
@@ -1601,8 +1605,9 @@ bloques de UI son independientes entre sí una vez hecho 1-3.
    `<dl>` de Resumen.
 8. **[DRAWERS]** Gate de Eliminar por cotización `final` (punto 3): la
    comprobación va en `deleteOfficeVehicle` como chequeo previo con mensaje en
-   español —la trampa ya existe hoy en el drawer y en la card, no sólo en la
-   ficha nueva— y se refleja en el botón deshabilitado de las tres superficies.
+   español —la trampa ya existe hoy en el drawer, no sólo en la ficha nueva
+   (la card no tiene Eliminar, nunca lo tuvo)— y se refleja en el botón
+   deshabilitado de las dos superficies reales: el drawer y la ficha nueva.
 9. **[DRAWERS]** Footer con «Ver página completa» en `ChinaQuickDrawer` y
    `OfficeQuickDrawer`, con la intercepción del `dirty` del punto 7.
 10. **[USA]** `vehiculos/[id]/page.tsx:187-189`: `<OriginTag source="usa" />`
