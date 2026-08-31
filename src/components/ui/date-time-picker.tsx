@@ -27,9 +27,20 @@ export interface DateTimePickerProps {
   inline?: boolean
 }
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i)
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1)
 const MINUTES = Array.from({ length: 60 }, (_, i) => i)
 const pad2 = (n: number) => String(n).padStart(2, '0')
+
+function to12h(h24: number): { h12: number; ampm: 'AM' | 'PM' } {
+  const ampm = h24 >= 12 ? 'PM' : 'AM'
+  const h12 = h24 % 12 || 12
+  return { h12, ampm }
+}
+
+function to24h(h12: number, ampm: 'AM' | 'PM'): number {
+  const base = h12 % 12
+  return ampm === 'PM' ? base + 12 : base
+}
 
 /**
  * Selector de fecha (+ hora) reutilizable: trigger tipo `.input` con icono,
@@ -84,16 +95,32 @@ export function DateTimePicker({
     }
   }
 
-  function handleTimeChange(part: 'h' | 'm', raw: string) {
+  function handleMinuteChange(raw: string) {
     const base = value ? new Date(value) : new Date(new Date().setSeconds(0, 0))
     if (!value) {
       base.setHours(0, 0, 0, 0)
     }
-    if (part === 'h') {
-      base.setHours(Number(raw))
-    } else {
-      base.setMinutes(Number(raw))
+    base.setMinutes(Number(raw))
+    onChange(base)
+  }
+
+  function handleHourChange(raw: string) {
+    const base = value ? new Date(value) : new Date(new Date().setSeconds(0, 0))
+    if (!value) {
+      base.setHours(0, 0, 0, 0)
     }
+    const { ampm } = to12h(base.getHours())
+    base.setHours(to24h(Number(raw), ampm))
+    onChange(base)
+  }
+
+  function handleAmPmChange(ampm: 'AM' | 'PM') {
+    const base = value ? new Date(value) : new Date(new Date().setSeconds(0, 0))
+    if (!value) {
+      base.setHours(0, 0, 0, 0)
+    }
+    const { h12 } = to12h(base.getHours())
+    base.setHours(to24h(h12, ampm))
     onChange(base)
   }
 
@@ -123,10 +150,10 @@ export function DateTimePicker({
           <select
             aria-label="Hora"
             className="select w-auto"
-            value={value ? value.getHours() : 0}
-            onChange={(e) => handleTimeChange('h', e.target.value)}
+            value={value ? to12h(value.getHours()).h12 : 12}
+            onChange={(e) => handleHourChange(e.target.value)}
           >
-            {HOURS.map((h) => (
+            {HOURS_12.map((h) => (
               <option key={h} value={h}>
                 {pad2(h)}
               </option>
@@ -137,13 +164,22 @@ export function DateTimePicker({
             aria-label="Minutos"
             className="select w-auto"
             value={value ? value.getMinutes() : 0}
-            onChange={(e) => handleTimeChange('m', e.target.value)}
+            onChange={(e) => handleMinuteChange(e.target.value)}
           >
             {MINUTES.map((m) => (
               <option key={m} value={m}>
                 {pad2(m)}
               </option>
             ))}
+          </select>
+          <select
+            aria-label="AM/PM"
+            className="select w-auto"
+            value={value ? to12h(value.getHours()).ampm : 'AM'}
+            onChange={(e) => handleAmPmChange(e.target.value as 'AM' | 'PM')}
+          >
+            <option value="AM">AM</option>
+            <option value="PM">PM</option>
           </select>
           {!inline && (
             <button
