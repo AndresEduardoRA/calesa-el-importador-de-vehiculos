@@ -43,20 +43,7 @@ export function ResumenTab({
 
   return (
     <div className="space-y-3 text-sm">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="kicker">Contacto</p>
-        {phones !== undefined && (
-          <EditLeadButton
-            leadId={lead.id}
-            initial={lead}
-            initialPhones={phones?.aux ?? []}
-            initialPrimaryPhone={phones?.primary ?? null}
-            isCreator={lead.created_by === currentProfileId}
-            canManageOrigins={isAdmin}
-            className="btn btn-ghost btn-sm gap-1.5"
-          />
-        )}
-      </div>
+      <p className="mb-1 kicker">Contacto</p>
 
       <div className="flex items-center justify-between">
         <span className="text-(--color-ink-soft)">Nombre</span>
@@ -118,6 +105,18 @@ export function ResumenTab({
         <span className="text-(--color-ink-soft)">Actualizado el</span>
         <span>{fmtDateTime(lead.updated_at)}</span>
       </div>
+
+      {phones !== undefined && (
+        <EditLeadButton
+          leadId={lead.id}
+          initial={lead}
+          initialPhones={phones?.aux ?? []}
+          initialPrimaryPhone={phones?.primary ?? null}
+          isCreator={lead.created_by === currentProfileId}
+          canManageOrigins={isAdmin}
+          className="btn btn-primary w-full justify-center gap-2"
+        />
+      )}
 
       <div className="border-t border-(--color-line) pt-3">
         <p className="mb-1.5 text-xs font-medium tracking-wide text-(--color-ink-soft) uppercase">
