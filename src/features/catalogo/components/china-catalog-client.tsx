@@ -6,6 +6,7 @@ import { Loader2, Plus, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { SimplePagination } from '@/components/ui/simple-pagination'
 import { useUrlState } from '@/hooks/use-url-state'
+import { shouldClearStaleDetailId } from '@/features/catalogo/lib/china-detail-reconcile'
 import {
   fetchCatalogVehicles,
   CATALOG_VEHICLES_PAGE_SIZE,
@@ -62,17 +63,27 @@ export function ChinaCatalogClient({
   // recargar o compartir el enlace reabre el mismo detalle. Limitación
   // reconocida: la lista pagina del lado del cliente, así que un deep-link a
   // un id fuera de la página actual no resuelve (igual que ya le pasa a la
-  // lista de vehículos USA con un id fuera del filtro/página vigente).
+  // lista de vehículos USA con un id fuera del filtro/página vigente) — eso
+  // sí se limpia de la URL (ver `shouldClearStaleDetailId`), pero solo una
+  // vez que el fetch resolvió: en el primer render tras cualquier montaje
+  // `rows` todavía está vacío, y eso no es lo mismo que "no existe".
   const [detailId, setDetailId] = useUrlState('cvid', { history: 'push' })
   const detail = detailId ? (rows.find((v) => v.id === detailId) ?? null) : null
   const visited = useVisitedSnapshot()
   const lastVisitedAt = visited.lastAt('catalog-china')
 
   useEffect(() => {
-    if (detailId && !detail) {
+    if (
+      shouldClearStaleDetailId({
+        detailId,
+        found: detail !== null,
+        loaded,
+        error,
+      })
+    ) {
       setDetailId(null)
     }
-  }, [detailId, detail, setDetailId])
+  }, [detailId, detail, loaded, error, setDetailId])
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<CatalogVehicleCard | null>(null)
 
