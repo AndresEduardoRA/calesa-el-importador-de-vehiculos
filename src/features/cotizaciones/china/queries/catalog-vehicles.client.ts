@@ -1,6 +1,12 @@
 import { createClient } from '@/lib/supabase/client'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
+import type {
+  CatalogBodyStyle,
+  CatalogDrivetrain,
+  CatalogFuelType,
+  TransmissionType,
+} from '@/types/database'
 
 export const CATALOG_VEHICLES_PAGE_SIZE = 10
 
@@ -29,10 +35,28 @@ export interface CatalogVehiclesResult {
 export async function fetchCatalogVehicles({
   q,
   categoryId,
+  brands,
+  yearMin,
+  yearMax,
+  fuelTypes,
+  drivetrains,
+  transmissions,
+  bodyStyles,
+  condition,
   page,
 }: {
   q?: string | undefined
   categoryId?: string | undefined
+  /** Ficha técnica: los siete criterios de `/vehiculos?origen=china`, todos
+   * opcionales y ANDeados sobre lo que produzca `q`/`categoryId`. */
+  brands?: string[] | undefined
+  yearMin?: number | undefined
+  yearMax?: number | undefined
+  fuelTypes?: CatalogFuelType[] | undefined
+  drivetrains?: CatalogDrivetrain[] | undefined
+  transmissions?: TransmissionType[] | undefined
+  bodyStyles?: CatalogBodyStyle[] | undefined
+  condition?: string | undefined
   page: number
 }): Promise<CatalogVehiclesResult> {
   const supabase = createClient()
@@ -59,6 +83,34 @@ export async function fetchCatalogVehicles({
     query = query.or(`description.ilike.${pattern},model.ilike.${pattern}`)
   } else if (categoryId) {
     query = query.eq('category_id', categoryId)
+  }
+
+  // Ficha técnica: sin filtro no se agrega cláusula (pasan filas con NULL
+  // incluidas); con filtro, `.in()`/`.eq()`/`.gte()`/`.lte()` ya excluyen
+  // NULL por semántica de Postgres, sin código extra.
+  if (brands && brands.length > 0) {
+    query = query.in('brand', brands)
+  }
+  if (yearMin != null) {
+    query = query.gte('year', yearMin)
+  }
+  if (yearMax != null) {
+    query = query.lte('year', yearMax)
+  }
+  if (fuelTypes && fuelTypes.length > 0) {
+    query = query.in('fuel_type', fuelTypes)
+  }
+  if (drivetrains && drivetrains.length > 0) {
+    query = query.in('drivetrain', drivetrains)
+  }
+  if (transmissions && transmissions.length > 0) {
+    query = query.in('transmission', transmissions)
+  }
+  if (bodyStyles && bodyStyles.length > 0) {
+    query = query.in('body_style', bodyStyles)
+  }
+  if (condition) {
+    query = query.eq('condition', condition)
   }
 
   const { data, count, error } = await query

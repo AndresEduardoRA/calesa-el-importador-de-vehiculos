@@ -15,7 +15,13 @@ import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/qu
 import { ChinaQuickDrawer } from '@/features/catalogo/components/china-quick-drawer'
 import { ChinaVehicleCard } from '@/features/catalogo/components/china-vehicle-card'
 import { markVisited, useVisitedSnapshot } from '@/lib/visited-store'
-import type { CatalogCategory } from '@/types/database'
+import type {
+  CatalogBodyStyle,
+  CatalogCategory,
+  CatalogDrivetrain,
+  CatalogFuelType,
+  TransmissionType,
+} from '@/types/database'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 
 /**
@@ -42,12 +48,29 @@ export function ChinaCatalogClient({
   categories,
   q,
   categoryId,
+  brands,
+  yearMin,
+  yearMax,
+  fuelTypes,
+  drivetrains,
+  transmissions,
+  bodyStyles,
+  condition,
   canManage,
   quoteReady,
 }: {
   categories: CatalogCategory[]
   q: string
   categoryId: string
+  /** Ficha técnica: los seis campos + condición ya parseados de la URL. */
+  brands: string[]
+  yearMin: number | null
+  yearMax: number | null
+  fuelTypes: CatalogFuelType[]
+  drivetrains: CatalogDrivetrain[]
+  transmissions: TransmissionType[]
+  bodyStyles: CatalogBodyStyle[]
+  condition: string | null
   canManage: boolean
   quoteReady?: boolean | undefined
 }) {
@@ -120,13 +143,23 @@ export function ChinaCatalogClient({
 
   const searching = q.trim().length > 0
 
-  // Un cambio de búsqueda o de categoría (ambos llegan por la URL) vuelve a
-  // página 1.
-  const [prevQ, setPrevQ] = useState(q)
-  const [prevCategoryId, setPrevCategoryId] = useState(categoryId)
-  if (q !== prevQ || categoryId !== prevCategoryId) {
-    setPrevQ(q)
-    setPrevCategoryId(categoryId)
+  // Un cambio de cualquier filtro (todos llegan por la URL) vuelve a página
+  // 1. Una sola clave compuesta en vez de un `prevX` por campo: son 9 ahora.
+  const filtersKey = JSON.stringify({
+    q,
+    categoryId,
+    brands,
+    yearMin,
+    yearMax,
+    fuelTypes,
+    drivetrains,
+    transmissions,
+    bodyStyles,
+    condition,
+  })
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey)
+  if (filtersKey !== prevFiltersKey) {
+    setPrevFiltersKey(filtersKey)
     setPage(1)
   }
 
@@ -135,6 +168,14 @@ export function ChinaCatalogClient({
     fetchCatalogVehicles({
       q,
       ...(searching ? {} : categoryId ? { categoryId } : {}),
+      brands,
+      yearMin: yearMin ?? undefined,
+      yearMax: yearMax ?? undefined,
+      fuelTypes,
+      drivetrains,
+      transmissions,
+      bodyStyles,
+      condition: condition ?? undefined,
       page,
     })
       .then((res) => {
@@ -155,7 +196,21 @@ export function ChinaCatalogClient({
     return () => {
       active = false
     }
-  }, [q, searching, categoryId, page, refreshToken])
+  }, [
+    q,
+    searching,
+    categoryId,
+    brands,
+    yearMin,
+    yearMax,
+    fuelTypes,
+    drivetrains,
+    transmissions,
+    bodyStyles,
+    condition,
+    page,
+    refreshToken,
+  ])
 
   const totalPages = Math.ceil(total / CATALOG_VEHICLES_PAGE_SIZE)
 

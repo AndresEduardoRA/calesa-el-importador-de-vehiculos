@@ -1,6 +1,6 @@
 'use client'
 
-import { ImageOff } from 'lucide-react'
+import { ImageOff, Gauge } from 'lucide-react'
 import { cn, fmtUsd } from '@/lib/utils'
 import {
   VisitedBadge,
@@ -8,6 +8,7 @@ import {
   visitedCardClass,
   visitedTitleClass,
 } from '@/components/ui/visited'
+import { CATALOG_BODY_STYLE_LABEL } from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
 import type { CatalogVehicleCard as Card } from '@/features/cotizaciones/types'
 
 /** Card del grid del catálogo China: portada, título, modelo/año y precio FOB. */
@@ -76,6 +77,19 @@ export function ChinaVehicleCard({
           <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
             {fmtUsd(v.fob_usd)}
           </p>
+          {(v.body_style != null || v.mileage_km != null) && (
+            <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs text-(--color-ink-faint)">
+              {v.body_style != null && (
+                <span>{CATALOG_BODY_STYLE_LABEL[v.body_style]}</span>
+              )}
+              {v.mileage_km != null && (
+                <span className="flex items-center gap-1">
+                  <Gauge size={12} />
+                  {v.mileage_km.toLocaleString('es-BO')} km
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </button>
     </div>

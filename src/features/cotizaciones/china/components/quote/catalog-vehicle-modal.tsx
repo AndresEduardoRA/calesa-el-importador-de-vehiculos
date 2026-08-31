@@ -32,6 +32,18 @@ import {
   draftToPayload,
   type VehicleDraft,
 } from '@/features/cotizaciones/china/lib/catalog-vehicle-draft'
+import {
+  CATALOG_CONDITIONS,
+  CATALOG_CONDITION_LABEL,
+  CATALOG_FUEL_TYPES,
+  CATALOG_FUEL_TYPE_LABEL,
+  CATALOG_DRIVETRAINS,
+  CATALOG_DRIVETRAIN_LABEL,
+  CATALOG_TRANSMISSIONS,
+  CATALOG_TRANSMISSION_LABEL,
+  CATALOG_BODY_STYLES,
+  CATALOG_BODY_STYLE_LABEL,
+} from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
 import type { CatalogCategory, CatalogVehicle } from '@/types/database'
 import { CatalogCategoryModal } from './catalog-category-modal'
 
@@ -42,58 +54,42 @@ type ImgItem =
 
 const CONDITION_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'new', label: 'Nuevo' },
-  { value: 'used', label: 'Usado' },
+  ...CATALOG_CONDITIONS.map((v) => ({
+    value: v,
+    label: CATALOG_CONDITION_LABEL[v],
+  })),
 ] as const
 
 const FUEL_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'electric', label: 'Eléctrico' },
-  { value: 'hybrid', label: 'Híbrido' },
-  { value: 'plugin_hybrid', label: 'Híbrido enchufable' },
-  { value: 'gasoline', label: 'Gasolina' },
-  { value: 'diesel', label: 'Diésel' },
-  { value: 'other', label: 'Otro' },
+  ...CATALOG_FUEL_TYPES.map((v) => ({
+    value: v,
+    label: CATALOG_FUEL_TYPE_LABEL[v],
+  })),
 ] as const
 
-// Sin mapa de labels centralizado en el repo para estos tres enums (ídem
-// FUEL_OPTIONS arriba): se duplican acá en vez de importar
-// catalogo/types.ts, por la dirección de dependencia documentada en
-// catalog-actions.ts ("cotizaciones" es de quien "catalogo" depende, nunca
-// al revés).
 const DRIVETRAIN_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'delantera', label: 'Delantera' },
-  { value: 'trasera', label: 'Trasera' },
-  { value: 'awd', label: 'AWD' },
-  { value: '4x4', label: '4x4' },
-  { value: '6x6', label: '6x6' },
-  { value: 'otra', label: 'Otra' },
+  ...CATALOG_DRIVETRAINS.map((v) => ({
+    value: v,
+    label: CATALOG_DRIVETRAIN_LABEL[v],
+  })),
 ] as const
 
 const BODY_STYLE_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'auto', label: 'Auto' },
-  { value: 'crossover', label: 'Crossover' },
-  { value: 'vagoneta', label: 'Vagoneta' },
-  { value: 'vagoneta_grande', label: 'Vagoneta grande' },
-  { value: 'camioneta', label: 'Camioneta' },
-  { value: 'camioneta_grande', label: 'Camioneta grande' },
-  { value: 'camion', label: 'Camión' },
-  { value: 'tracto_camion', label: 'Tracto camión' },
-  { value: 'utv', label: 'UTV' },
-  { value: 'atv', label: 'ATV' },
-  { value: 'motocicleta', label: 'Motocicleta' },
+  ...CATALOG_BODY_STYLES.map((v) => ({
+    value: v,
+    label: CATALOG_BODY_STYLE_LABEL[v],
+  })),
 ] as const
 
 const TRANSMISSION_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'automatic', label: 'Automática' },
-  { value: 'manual', label: 'Manual' },
-  { value: 'cvt', label: 'CVT' },
-  { value: 'robotizada', label: 'Robotizada' },
-  { value: 'secuencial', label: 'Secuencial' },
-  { value: 'other', label: 'Otra' },
+  ...CATALOG_TRANSMISSIONS.map((v) => ({
+    value: v,
+    label: CATALOG_TRANSMISSION_LABEL[v],
+  })),
 ] as const
 
 /** Un arrastre de ficheros (vs. el reorden interno de las miniaturas). */

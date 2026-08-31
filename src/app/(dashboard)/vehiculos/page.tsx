@@ -19,10 +19,11 @@ import { ChinaCatalogClient } from '@/features/catalogo/components/china-catalog
 import { OfficeCatalogClient } from '@/features/catalogo/components/office-catalog-client'
 import { NewVehicleButton } from '@/features/catalogo/components/new-vehicle-button'
 import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
+import { getCatalogFilterOptions } from '@/features/catalogo/queries/catalog-filter-options'
 import {
   buildChinaFilterGroups,
   buildOfficeFilterGroups,
-  CATALOG_FILTER_PARAMS,
+  parseChinaFilters,
 } from '@/features/catalogo/lib/catalog-filters'
 import {
   getOfficeVehicles,
@@ -64,8 +65,11 @@ export default async function VehiculosPage({
   const quoteReady = await isQuotingReady()
 
   if (origen === 'china') {
-    const categories = await getCatalogCategories()
-    const categoryId = sp[CATALOG_FILTER_PARAMS.category] ?? ''
+    const [categories, filterOptions] = await Promise.all([
+      getCatalogCategories(),
+      getCatalogFilterOptions(),
+    ])
+    const filters = parseChinaFilters(sp)
     return (
       <div className="section space-y-6">
         <PageHeader
@@ -76,14 +80,14 @@ export default async function VehiculosPage({
         <FilterShell
           storageKey="catalogo-china"
           searchPlaceholder="Buscar por descripción o modelo…"
-          groups={buildChinaFilterGroups(categories)}
+          groups={buildChinaFilterGroups(categories, filterOptions.brands)}
           toolbarTop={<CatalogoTabs key="catalogo-tabs" active={origen} />}
           {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
         >
           <ChinaCatalogClient
             categories={categories}
             q={q}
-            categoryId={categoryId}
+            {...filters}
             canManage={canManage}
             quoteReady={quoteReady}
           />
