@@ -25,8 +25,11 @@ export interface VehicleSectionProps {
   onTitleChange: (value: string) => void
   /** Vincula un vehículo ya en BD (elegido en la lista). */
   onSelectVehicle: (vehicle: SearchResult) => void
-  /** Abre el modal de crear vehículo en modo alta manual. */
-  onOpenCreate: () => void
+  /**
+   * Abre el modal de crear vehículo en modo alta manual, con el texto
+   * tecleado/pegado como semilla (lote o URL, tal cual).
+   */
+  onOpenCreate: (raw: string) => void
   /** Datos importados de Copart listos para confirmar (abre el form). */
   onImported: (payload: ImportedPayload) => void
   onUnlinkVehicle: () => void

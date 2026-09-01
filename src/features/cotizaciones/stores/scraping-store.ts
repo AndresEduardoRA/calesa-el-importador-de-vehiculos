@@ -33,9 +33,16 @@ const EMPTY_LOT: LotScrape = {
 interface ScrapingState {
   /** Último lote consultado (para restaurar el modal al reabrir). */
   currentLot: string | null
+  /**
+   * Texto original pegado por el usuario (URL) asociado a `currentLot`, tal
+   * cual — no una URL reconstruida del lote. `null` si tecleó solo el
+   * número de lote (no hay URL de origen que guardar).
+   */
+  currentSourceUrl: string | null
   /** Resultado por lote (caché de sesión). */
   byLot: Record<string, LotScrape>
   setCurrentLot: (lot: string | null) => void
+  setCurrentSourceUrl: (url: string | null) => void
   importLot: (lot: string, opts?: { force?: boolean }) => Promise<void>
   scrapeImages: (lot: string) => Promise<void>
   clearLot: (lot: string) => void
@@ -53,9 +60,11 @@ const inFlight = new Map<string, Promise<void>>()
  */
 export const useScrapingStore = create<ScrapingState>((set, get) => ({
   currentLot: null,
+  currentSourceUrl: null,
   byLot: {},
 
   setCurrentLot: (lot) => set({ currentLot: lot }),
+  setCurrentSourceUrl: (url) => set({ currentSourceUrl: url }),
 
   clearLot: (lot) =>
     set((s) => {

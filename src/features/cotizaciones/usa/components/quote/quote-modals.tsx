@@ -28,8 +28,12 @@ export function QuoteModals({
   fob,
   tax,
 }: QuoteModalsProps) {
-  const lot = extractLot(state.lotOrUrl)
-  const sourceUrl = state.lotOrUrl.includes('://') ? state.lotOrUrl : undefined
+  // Alta manual: el texto tecleado/pegado en VehicleQuickFind es la fuente
+  // (manualSeed); state.lotOrUrl queda como fallback para el único otro
+  // escritor con URL potencial (prefill de "cotizar de nuevo").
+  const raw = (vehicle.manualSeed || state.lotOrUrl).trim()
+  const lot = extractLot(raw)
+  const sourceUrl = raw.includes('://') ? raw : undefined
   const imported = vehicle.importPayload
 
   return (

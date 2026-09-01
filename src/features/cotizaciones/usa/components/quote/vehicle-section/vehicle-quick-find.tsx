@@ -15,10 +15,7 @@ import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-cop
 import { lookupVehicleByLot } from '@/features/vehiculos/actions/vehicle-crud'
 import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
 import { normalizeCopartInput } from '@/features/cotizaciones/usa/utils/copart-input'
-import {
-  isAuctionUrl,
-  toCopartUrl,
-} from '@/features/cotizaciones/usa/utils/url'
+import { isAuctionUrl } from '@/features/cotizaciones/usa/utils/url'
 import type { LinkedVehicle } from '../../../types'
 
 const INPUT_DEBOUNCE_MS = 350
@@ -74,14 +71,20 @@ export function VehicleQuickFind({
   onImported: (payload: ImportedPayload) => void
   onSelectExisting: (vehicle: ExistingVehicle) => void
   onSearchQueryChange: (query: string) => void
-  onOpenCreate: () => void
+  onOpenCreate: (raw: string) => void
 }) {
   const byLot = useScrapingStore((s) => s.byLot)
   const setCurrentLot = useScrapingStore((s) => s.setCurrentLot)
+  const setCurrentSourceUrl = useScrapingStore((s) => s.setCurrentSourceUrl)
   const importLot = useScrapingStore((s) => s.importLot)
   // Restaura el lote en curso/resuelto al reabrir el modal (no relanza nada).
   const [activeLot, setActiveLot] = useState<string | null>(
     () => useScrapingStore.getState().currentLot,
+  )
+  // Texto original pegado (URL), asociado a activeLot — lo que se persiste
+  // como source_url, no una URL reconstruida del lote.
+  const [activeSourceUrl, setActiveSourceUrl] = useState<string | undefined>(
+    () => useScrapingStore.getState().currentSourceUrl ?? undefined,
   )
   const [importInput, setImportInput] = useState('')
   const [importError, setImportError] = useState<string | null>(null)
@@ -116,9 +119,11 @@ export function VehicleQuickFind({
   }, [linkedVehicleId])
 
   // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear.
-  async function checkExisting(lot: string) {
+  async function checkExisting(lot: string, original?: string) {
     setActiveLot(lot)
+    setActiveSourceUrl(original)
     setCurrentLot(lot)
+    setCurrentSourceUrl(original ?? null)
     setChecking(true)
     const { vehicle } = await lookupVehicleByLot(lot)
     setChecking(false)
@@ -158,7 +163,7 @@ export function VehicleQuickFind({
         setImportError(parsed.error)
         return
       }
-      checkExisting(parsed.lot)
+      checkExisting(parsed.lot, parsed.original)
     }, INPUT_DEBOUNCE_MS)
   }
 
@@ -172,13 +177,17 @@ export function VehicleQuickFind({
     setNotFound(false)
     const targetLot = parsed.lot
     setActiveLot(targetLot)
+    setActiveSourceUrl(parsed.original)
     setCurrentLot(targetLot)
+    setCurrentSourceUrl(parsed.original ?? null)
     await importLot(targetLot, { force })
   }
 
   function clearImport() {
     setActiveLot(null)
+    setActiveSourceUrl(undefined)
     setCurrentLot(null)
+    setCurrentSourceUrl(null)
     setImportInput('')
     setImportError(null)
     setExisting(null)
@@ -193,7 +202,7 @@ export function VehicleQuickFind({
     onImported({
       lot: importedData.lot ?? activeLot,
       data: importedData,
-      sourceUrl: toCopartUrl(activeLot),
+      sourceUrl: activeSourceUrl,
     })
   }
 
@@ -232,7 +241,7 @@ export function VehicleQuickFind({
               if (notFound) {
                 handleScrape(false)
               } else if (!existing) {
-                checkExisting(parsed.lot)
+                checkExisting(parsed.lot, parsed.original)
               }
             }}
             placeholder="Link/lote de Copart o nombre del vehículo…"
@@ -247,7 +256,7 @@ export function VehicleQuickFind({
         </div>
         <button
           type="button"
-          onClick={onOpenCreate}
+          onClick={() => onOpenCreate(importInput)}
           title="Crear vehículo manualmente"
           aria-label="Crear vehículo manualmente"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-(--color-line) bg-(--color-surface) text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
@@ -328,7 +337,7 @@ export function VehicleQuickFind({
           </button>
           <button
             type="button"
-            onClick={onOpenCreate}
+            onClick={() => onOpenCreate(importInput)}
             className="btn btn-secondary btn-sm shrink-0 gap-1.5"
           >
             <Plus size={14} />

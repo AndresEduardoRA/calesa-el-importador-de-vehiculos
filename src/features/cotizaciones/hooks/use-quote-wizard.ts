@@ -50,6 +50,10 @@ export function useVehicleSearch({
   const [importPayload, setImportPayload] = useState<ImportedPayload | null>(
     null,
   )
+  // Texto tecleado/pegado que sembró el alta manual (lote o URL, tal cual) —
+  // lo que `QuoteModals` usa para prellenar lote/source_url cuando no hay
+  // `importPayload` (alta manual, sin scraping).
+  const [manualSeed, setManualSeed] = useState('')
 
   const handleSelectVehicle = useCallback(
     (vehicle: LinkedVehicle) => {
@@ -62,8 +66,9 @@ export function useVehicleSearch({
     [update],
   )
 
-  const handleOpenManual = useCallback(() => {
+  const handleOpenManual = useCallback((raw: string) => {
     setImportPayload(null)
+    setManualSeed(raw)
     setShowManualModal(true)
   }, [])
 
@@ -94,6 +99,7 @@ export function useVehicleSearch({
       update({ linkedVehicle: vehicle })
       setShowManualModal(false)
       setImportPayload(null)
+      setManualSeed('')
     },
     [update],
   )
@@ -127,6 +133,7 @@ export function useVehicleSearch({
   const closeManualModal = useCallback(() => {
     setShowManualModal(false)
     setImportPayload(null)
+    setManualSeed('')
   }, [])
   const closeEditModal = useCallback(() => {
     setShowEditModal(false)
@@ -138,6 +145,7 @@ export function useVehicleSearch({
     handleOpenManual,
     handleOpenImported,
     importPayload,
+    manualSeed,
     handleUnlinkVehicle,
     handleEditVehicle,
     showManualModal,

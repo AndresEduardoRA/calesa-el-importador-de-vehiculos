@@ -137,5 +137,9 @@ export function extractLot(input: string): string {
   if (query) {
     return query[1]!
   }
+  const iaai = input.match(/\/VehicleDetail\/(\d+)/i)
+  if (iaai) {
+    return iaai[1]!
+  }
   return input.trim()
 }
