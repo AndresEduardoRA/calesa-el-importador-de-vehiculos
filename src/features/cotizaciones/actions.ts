@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 export async function reportQuote(quoteId: string, reason: string | null) {
   const supabase = await createClient()
@@ -158,4 +160,33 @@ export async function deleteQuoteComment(commentId: string) {
     return { error: error.message }
   }
   return { ok: true }
+}
+
+// ── Última cotización entregada de un vehículo vinculado ────────────────────
+// "Entregada" = kind='final' AND status='active'. Generalizada por columna de
+// vínculo para que cada origen (USA: vehicle_id, Oficina: office_vehicle_id)
+// mantenga su propia acción con el mismo nombre/comportamiento de siempre.
+
+export async function getDeliveredQuoteForVehicleLink(
+  id: string,
+  column: 'vehicle_id' | 'office_vehicle_id',
+): Promise<QuoteDetail | null> {
+  const clean = id.trim()
+  if (!clean) {
+    return null
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('quotes')
+    .select(QUOTE_DETAIL_SELECT)
+    .eq(column, clean)
+    .eq('kind', 'final')
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error || !data) {
+    return null
+  }
+  return data as unknown as QuoteDetail
 }

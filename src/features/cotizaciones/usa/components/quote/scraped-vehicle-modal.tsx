@@ -161,8 +161,10 @@ export function ScrapedVehicleModal({
 
   const isEdit = !!vehicleId
 
-  const defaults: VehicleFormDefaults =
-    editDefaults ?? scrapedToDefaults(lot, data)
+  const defaults: VehicleFormDefaults = editDefaults ?? {
+    ...scrapedToDefaults(lot, data),
+    source_url: sourceUrl,
+  }
 
   // ── Estado de "campo importante vacío" (antes vivía en VehicleFormCards) ──
   const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {

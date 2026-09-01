@@ -10,7 +10,7 @@ import {
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
-import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
+import { getDeliveredQuoteForVehicleLink } from '@/features/cotizaciones/actions'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 // ── Save quote ──────────────────────────────────────────────────────────────
@@ -158,22 +158,5 @@ export async function updateQuote(
 export async function getDeliveredQuoteForVehicle(
   vehicleId: string,
 ): Promise<QuoteDetail | null> {
-  const clean = vehicleId.trim()
-  if (!clean) {
-    return null
-  }
-  const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('quotes')
-    .select(QUOTE_DETAIL_SELECT)
-    .eq('vehicle_id', clean)
-    .eq('kind', 'final')
-    .eq('status', 'active')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error || !data) {
-    return null
-  }
-  return data as unknown as QuoteDetail
+  return getDeliveredQuoteForVehicleLink(vehicleId, 'vehicle_id')
 }

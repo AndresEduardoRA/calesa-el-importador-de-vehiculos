@@ -4,12 +4,14 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
+import { getDeliveredQuoteForVehicleLink } from '@/features/cotizaciones/actions'
 import {
   computeOfficeQuote,
   officeQuoteRow,
   type OfficeInputs,
   type OfficeLinks,
 } from '@/features/cotizaciones/office/lib/build-quote-office'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 export type SaveOfficeQuoteResult =
   { id: string; error?: undefined } | { id?: undefined; error: string }
@@ -128,4 +130,14 @@ export async function updateOfficeQuote(
 
   revalidatePath('/cotizaciones')
   return { ok: true }
+}
+
+// ── Última cotización entregada de un vehículo de oficina ───────────────────
+// "Entregada" = kind='final' AND status='active'. Avisa antes de cotizar de
+// nuevo el mismo vehículo (mismo criterio que USA, ver `cotizaciones/actions.ts`).
+
+export async function getDeliveredQuoteForOfficeVehicle(
+  officeVehicleId: string,
+): Promise<QuoteDetail | null> {
+  return getDeliveredQuoteForVehicleLink(officeVehicleId, 'office_vehicle_id')
 }

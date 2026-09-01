@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Building2,
   Eye,
@@ -28,8 +28,9 @@ import {
 import { OfficeVehiclePicker } from '@/features/cotizaciones/components/office-vehicle-picker'
 import { OfficeQuoteExportCard } from '@/features/cotizaciones/office/components/quote/client-quote-result-image'
 import { useOfficeQuote } from '@/features/cotizaciones/office/hooks/use-office-quote'
+import { getDeliveredQuoteForOfficeVehicle } from '@/features/cotizaciones/office/actions'
 import type { AppSettings } from '@/types/database'
-import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { OfficePrefill } from '@/features/cotizaciones/office/types'
 
 // API pública de la carpeta: el wizard + su prefill (lo consumen
@@ -111,6 +112,24 @@ export function OfficeQuote({
   const [officeModalOpen, setOfficeModalOpen] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
 
+  // ── Cotización entregada previa del vehículo de oficina vinculado ────────
+  const officeVehicleId = state.office_vehicle_id
+  const [deliveredQuote, setDeliveredQuote] = useState<QuoteDetail | null>(null)
+  useEffect(() => {
+    let active = true
+    ;(async () => {
+      const q = officeVehicleId
+        ? await getDeliveredQuoteForOfficeVehicle(officeVehicleId)
+        : null
+      if (active) {
+        setDeliveredQuote(q)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [officeVehicleId])
+
   return (
     <div className="space-y-4">
       <QuoteConfigHeader
@@ -155,7 +174,7 @@ export function OfficeQuote({
         <QuoteVehiclePostButton
           title={state.title}
           placeholder="Selecciona un vehículo de la oficina"
-          warning={state.office_vehicle_id == null}
+          warning={deliveredQuote != null}
           onClick={() => setOfficeModalOpen(true)}
         />
 
