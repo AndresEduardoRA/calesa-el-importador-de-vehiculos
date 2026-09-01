@@ -223,6 +223,12 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
   (`requireProfile`).
 - **`@/components/ui`** (Modal, FilterBar, PaginationBar, use-confirm,
   use-reorderable-list) y **`@/lib`** (supabase, dates, utils).
+- **`@/features/configuracion/lib/tax-transport-resolver`** (solo lectura):
+  `resolveTaxVehicleType`/`resolveTransportRate`, usadas por
+  `china/hooks/use-china-quote.ts` para **sugerir** GA/IVA/ICE y el precio de
+  transporte a partir de `body_style`/`fuel_type` del vehículo China
+  vinculado (sugerencia editable, nunca corre al editar una cotización ya
+  guardada).
 
 ## Exportar: DOS puntos de decisión por origen, no uno
 

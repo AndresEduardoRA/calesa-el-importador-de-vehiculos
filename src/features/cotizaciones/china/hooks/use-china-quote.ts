@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLive } from '@/features/live/components/live-provider'
@@ -13,12 +13,18 @@ import {
   updateChinaQuote,
 } from '@/features/cotizaciones/china/actions'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
+import { fetchTaxReference } from '@/features/cotizaciones/queries/tax-reference.client'
+import { fetchTransportRoute } from '@/features/cotizaciones/queries/transport-routes.client'
 import { useReturnTo } from '@/hooks/use-return-to'
 import type { AppSettings } from '@/types/database'
 import {
   quoteRates,
   type ChinaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import {
+  resolveTaxVehicleType,
+  resolveTransportRate,
+} from '@/features/configuracion/lib/tax-transport-resolver'
 import type {
   CatalogVehicleCard,
   ExchangeMode,
@@ -168,6 +174,42 @@ export function useChinaQuote({
     }
   }, [prefillVehicleId])
 
+  // ── Sugerencia de tipo fiscal / transporte al vincular un vehículo ──────
+  // Editable siempre: el asesor puede pisar la sugerencia, y una vez que lo
+  // hace (`manualRef`) no se le vuelve a sugerir nada en esa celda, ni al
+  // cambiar de vehículo. Es estado de sesión del wizard, no de `ChinaState`:
+  // nunca sobrevive a un guardado ni hace falta que lo haga, porque editar
+  // una cotización ya guardada (`editQuoteId`) nunca dispara esto.
+  const manualRef = useRef({
+    ga: false,
+    iva: false,
+    ice: false,
+    transport: false,
+  })
+  const latestVehicleIdRef = useRef<string | null>(null)
+  const [gaSuggested, setGaSuggested] = useState(false)
+  const [ivaSuggested, setIvaSuggested] = useState(false)
+  const [iceSuggested, setIceSuggested] = useState(false)
+  const [transportSuggested, setTransportSuggested] = useState(false)
+
+  const markTaxManual = useCallback((field: 'ga' | 'iva' | 'ice') => {
+    manualRef.current[field] = true
+    if (field === 'ga') {
+      setGaSuggested(false)
+    }
+    if (field === 'iva') {
+      setIvaSuggested(false)
+    }
+    if (field === 'ice') {
+      setIceSuggested(false)
+    }
+  }, [])
+
+  const markTransportManual = useCallback(() => {
+    manualRef.current.transport = true
+    setTransportSuggested(false)
+  }, [])
+
   // Al elegir un vehículo del catálogo: prellena título + compra + id (editable).
   const selectCatalogVehicle = useCallback(
     (v: CatalogVehicleCard) => {
@@ -179,13 +221,96 @@ export function useChinaQuote({
         negotiated_price: v.purchase_price_china ?? 0,
         negotiated_linked: true,
       })
+      latestVehicleIdRef.current = v.id
+
+      // Editar una cotización ya guardada nunca recalcula un tributo solo:
+      // esa cotización ya tiene un número que vio un cliente.
+      if (editQuoteId != null) {
+        return
+      }
+
+      const attrs = { bodyStyle: v.body_style, fuelType: v.fuel_type }
+
+      if (
+        !manualRef.current.ga ||
+        !manualRef.current.iva ||
+        !manualRef.current.ice
+      ) {
+        fetchTaxReference()
+          .then(({ vehicleTypes }) => {
+            if (latestVehicleIdRef.current !== v.id) {
+              return
+            }
+            const match = resolveTaxVehicleType(attrs, vehicleTypes)
+            if (!match) {
+              return
+            }
+            const patch: Partial<ChinaState> = {}
+            if (!manualRef.current.ga) {
+              patch.ga_percent = match.ga
+            }
+            if (!manualRef.current.iva) {
+              patch.iva_percent = match.iva
+            }
+            // ice === null => "variable": depende de la tabla de tramos por
+            // año/cilindrada, no de carrocería/combustible. No se sugiere.
+            if (!manualRef.current.ice && match.ice != null) {
+              patch.ice_percent = match.ice
+            }
+            if (Object.keys(patch).length === 0) {
+              return
+            }
+            update(patch)
+            if (!manualRef.current.ga) {
+              setGaSuggested(true)
+            }
+            if (!manualRef.current.iva) {
+              setIvaSuggested(true)
+            }
+            if (!manualRef.current.ice && match.ice != null) {
+              setIceSuggested(true)
+            }
+          })
+          .catch(() => {})
+      }
+
+      if (!manualRef.current.transport) {
+        fetchTransportRoute('china')
+          .then((route) => {
+            if (latestVehicleIdRef.current !== v.id || !route) {
+              return
+            }
+            const match = resolveTransportRate(
+              { bodyStyle: v.body_style },
+              route.rates,
+            )
+            // office_price es el costo real de transporte (alimenta
+            // `i.transport` del motor); client_price ("Para vendedores") es
+            // otro concepto y no participa del cálculo.
+            if (
+              !match ||
+              match.office_price == null ||
+              manualRef.current.transport
+            ) {
+              return
+            }
+            update({ transport: match.office_price })
+            setTransportSuggested(true)
+          })
+          .catch(() => {})
+      }
     },
-    [update],
+    [update, editQuoteId],
   )
 
   const unlinkCatalogVehicle = useCallback(() => {
     setSelectedVehicle(null)
     update({ catalog_vehicle_id: null })
+    latestVehicleIdRef.current = null
+    setGaSuggested(false)
+    setIvaSuggested(false)
+    setIceSuggested(false)
+    setTransportSuggested(false)
   }, [update])
 
   // ── Logo para la vista previa ───────────────────────────────────────────
@@ -349,6 +474,12 @@ export function useChinaQuote({
     selectedVehicle,
     selectCatalogVehicle,
     unlinkCatalogVehicle,
+    gaSuggested,
+    ivaSuggested,
+    iceSuggested,
+    transportSuggested,
+    markTaxManual,
+    markTransportManual,
     saving,
     saveError,
     handleSave,

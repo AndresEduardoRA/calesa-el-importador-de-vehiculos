@@ -34,6 +34,7 @@ export function XCell({
   disabledReason,
   defaultSetting,
   formulaDefaultSetting,
+  suggested,
 }: {
   value: number
   onChange: (v: number) => void
@@ -71,6 +72,12 @@ export function XCell({
   defaultSetting?: QuoteDefaultSetting
   /** Igual que `defaultSetting`, pero para el valor secundario (fórmula). */
   formulaDefaultSetting?: QuoteDefaultSetting
+  /**
+   * El valor actual vino de una sugerencia automática (no de un clic ni una
+   * edición del asesor). Solo cambia un punto discreto en la esquina — nunca
+   * un banner — y desaparece en cuanto el asesor toca la celda.
+   */
+  suggested?: boolean
 }) {
   const [mode, setMode] = useState<XMode>('view')
   const [draft, setDraft] = useState<string | null>(null)
@@ -187,6 +194,14 @@ export function XCell({
         className,
       )}
     >
+      {/* Punto discreto: el valor vino de una sugerencia, no de un clic. */}
+      {suggested && !editing && (
+        <span
+          title="Sugerido según el vehículo vinculado — se puede cambiar"
+          className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-(--color-copper) ring-2 ring-(--color-surface)"
+        />
+      )}
+
       {/* Floating label */}
       {label && (
         <span

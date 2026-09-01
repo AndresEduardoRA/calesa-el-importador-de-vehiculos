@@ -110,6 +110,12 @@ export function ChinaQuote({
     selectedVehicle,
     selectCatalogVehicle,
     unlinkCatalogVehicle,
+    gaSuggested,
+    ivaSuggested,
+    iceSuggested,
+    transportSuggested,
+    markTaxManual,
+    markTransportManual,
     saving,
     saveError,
     handleSave,
@@ -152,62 +158,77 @@ export function ChinaQuote({
       <XCell
         label="GA %"
         value={state.ga_percent}
-        onChange={(v) => update({ ga_percent: v })}
+        onChange={(v) => {
+          markTaxManual('ga')
+          update({ ga_percent: v })
+        }}
         defaultValue={defaults.ga_percent}
         format="pct"
         inputStep={0.001}
         formulaValue={computed.poliza.computed_tax_ga}
-        onFormulaChange={(v) =>
+        onFormulaChange={(v) => {
+          markTaxManual('ga')
           update({
             ga_percent:
               computed.poliza.computed_cif > 0
                 ? v / computed.poliza.computed_cif
                 : state.ga_percent,
           })
-        }
+        }}
         formulaFormat="usd"
         formulaHint="Editar monto GA en USD (recalcula el %)"
         onHelp={() => setTaxHelpOpen(true)}
         defaultSetting={{ key: 'quote_china_ga_percent', label: 'GA China' }}
+        suggested={gaSuggested}
       />
       <XCell
         label="IVA %"
         value={state.iva_percent}
-        onChange={(v) => update({ iva_percent: v })}
+        onChange={(v) => {
+          markTaxManual('iva')
+          update({ iva_percent: v })
+        }}
         defaultValue={defaults.iva_percent}
         format="pct"
         inputStep={0.001}
         formulaValue={computed.poliza.computed_tax_iva}
-        onFormulaChange={(v) =>
+        onFormulaChange={(v) => {
+          markTaxManual('iva')
           update({
             iva_percent:
               taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.iva_percent,
           })
-        }
+        }}
         formulaFormat="usd"
         formulaHint="Editar monto IVA en USD (recalcula el %)"
         onHelp={() => setTaxHelpOpen(true)}
         defaultSetting={{ key: 'quote_china_iva_percent', label: 'IVA China' }}
+        suggested={ivaSuggested}
       />
       <XCell
         label="ICE %"
         value={state.ice_percent}
-        onChange={(v) => update({ ice_percent: v })}
+        onChange={(v) => {
+          markTaxManual('ice')
+          update({ ice_percent: v })
+        }}
         defaultValue={defaults.ice_percent}
         format="pct"
         color="green"
         inputStep={0.001}
         formulaValue={computed.poliza.computed_tax_ice}
-        onFormulaChange={(v) =>
+        onFormulaChange={(v) => {
+          markTaxManual('ice')
           update({
             ice_percent:
               taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
           })
-        }
+        }}
         formulaFormat="usd"
         formulaHint="Editar monto ICE en USD (recalcula el %)"
         onHelp={() => setTaxHelpOpen(true)}
         defaultSetting={{ key: 'quote_china_ice_percent', label: 'ICE China' }}
+        suggested={iceSuggested}
       />
     </div>
   )
@@ -465,9 +486,13 @@ export function ChinaQuote({
               <XCell
                 label="Transporte"
                 value={state.transport}
-                onChange={(v) => update({ transport: v })}
+                onChange={(v) => {
+                  markTransportManual()
+                  update({ transport: v })
+                }}
                 onHelp={() => setTransportHelpOpen(true)}
                 color="green"
+                suggested={transportSuggested}
               />
               <div className="col-span-2">
                 <XCell
@@ -670,7 +695,10 @@ export function ChinaQuote({
       <ChinaTransportModal
         open={transportHelpOpen}
         onClose={() => setTransportHelpOpen(false)}
-        onSelect={(price) => update({ transport: price })}
+        onSelect={(price) => {
+          markTransportManual()
+          update({ transport: price })
+        }}
       />
 
       {/* ── Modal ayuda de comisiones (valores China) ───────────────────── */}
@@ -684,9 +712,18 @@ export function ChinaQuote({
       <TaxModal
         open={taxHelpOpen}
         onClose={() => setTaxHelpOpen(false)}
-        onSelectGa={(v) => update({ ga_percent: v })}
-        onSelectIva={(v) => update({ iva_percent: v })}
-        onSelectIce={(v) => update({ ice_percent: v })}
+        onSelectGa={(v) => {
+          markTaxManual('ga')
+          update({ ga_percent: v })
+        }}
+        onSelectIva={(v) => {
+          markTaxManual('iva')
+          update({ iva_percent: v })
+        }}
+        onSelectIce={(v) => {
+          markTaxManual('ice')
+          update({ ice_percent: v })
+        }}
       />
     </>
   )
