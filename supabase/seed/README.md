@@ -24,6 +24,7 @@ anteriores. No reordenar sin revisar las dependencias de FK.
 | `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                     |
 | `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                |
 | `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                |
+| `08_web_publica.sql`   | Puesta en marcha de la web pública: 3 asesores publicados, datos legales de `web_settings` y precios de vitrina de los 8 vehículos USA            |
 
 ## Dos cosas que hay que saber antes de tocarlos
 

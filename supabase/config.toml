@@ -8,6 +8,10 @@ project_id = "ip"
 
 [api]
 port = 54341
+# El esquema `web` (vistas públicas de solo lectura, migraciones 20260901*/20260902*)
+# tiene que estar acá o PostgREST no lo sirve: las vistas existen, el sitio no las ve.
+# En la nube es el equivalente manual: Panel > Settings > API > Exposed schemas.
+schemas = ["public", "graphql_public", "web"]
 
 [db]
 port = 54342
@@ -51,4 +55,5 @@ sql_paths = [
   "./seed/05_logistica_ops.sql",
   "./seed/06_comercial.sql",
   "./seed/07_actividad.sql",
+  "./seed/08_web_publica.sql",
 ]

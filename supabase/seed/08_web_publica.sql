@@ -1,0 +1,114 @@
+-- =============================================================================
+-- 08_web_publica.sql — Puesta en marcha de la superficie pública (esquema `web`)
+--
+-- Qué siembra: lo que el paso 0 de ../elimportador-web/docs/PENDIENTES-CRM.md
+-- pide hacer a mano una vez por base. Acá vive como seed para que sobreviva a
+-- cada `supabase db reset`; en producción NO corre ningún seed y hay que
+-- hacerlo a mano con los datos reales.
+--
+-- Depende de: 01_base.sql (profiles, web_settings, vehicle_states),
+--             03_inventario.sql (vehicles).
+-- No trunca nada. Todo es UPDATE sobre filas que ya existen.
+--
+-- Qué NO está acá y por qué:
+--   · vehicle_states.is_public_listing — ya lo pone 01_base.sql (En subasta,
+--     En patio). Ponerlo dos veces sería una segunda fuente de verdad.
+--   · web_advisor_queue — la fila de cada asesor la crea el trigger
+--     trg_profiles_web_queue al insertarse el perfil. Ya están las 9.
+--   · catalog_vehicles.is_public / public_price_usd — los pone 03_inventario.sql.
+-- =============================================================================
+
+BEGIN;
+
+-- -----------------------------------------------------------------------------
+-- 1. ASESORES PUBLICADOS
+--
+-- web.asesores exige is_public_profile AND is_active AND NOT is_blocked AND
+-- handle IS NOT NULL AND role = 'advisor'. De los 9 perfiles solo 4 califican
+-- (Pedro está bloqueado, Valeria inactiva, y owner/admin no son asesores).
+-- Se publican 3 de esos 4 a propósito: dejar a Miguel Torrez sin publicar deja
+-- vivo el caso «asesor que existe en el CRM pero no sale en la web», que es el
+-- que hay que poder distinguir de un bug.
+--
+-- public_whatsapp NO es decorativo: web.solicitar_asesor lo exige
+-- (`and p.public_whatsapp is not null`) para meter a alguien en la rueda. Un
+-- asesor publicado sin número aparece en /asesores y nunca recibe un turno.
+--
+-- Formato del número: el CHECK profiles_public_whatsapp_chk es
+-- '^\+?[0-9]{8,15}$' — sin espacios ni guiones. Distinto de profiles.phone,
+-- que en el seed va como '+591 70012345' y NO pasaría este CHECK.
+-- -----------------------------------------------------------------------------
+UPDATE public.profiles p
+   SET is_public_profile = true,
+       public_title      = v.cargo,
+       public_whatsapp   = v.whatsapp,
+       public_specialties = v.especialidades,
+       public_started_at  = v.desde,
+       public_sort_order  = v.orden
+  FROM (VALUES
+    ('sofia-ramos',    'Asesora de importación',  '+59170034567',
+     ARRAY['Subastas EE. UU.', 'Camionetas 4x4'],          DATE '2021-03-01', 10),
+    ('ricardo-suarez', 'Asesor de importación',   '+59170045678',
+     ARRAY['Vehículos chinos', 'Eléctricos e híbridos'],   DATE '2022-07-15', 20),
+    ('diego-vargas',   'Asesor comercial',        '+59170056789',
+     ARRAY['Venta en plaza', 'Financiamiento'],            DATE '2023-01-10', 30)
+  ) AS v(handle, cargo, whatsapp, especialidades, desde, orden)
+ WHERE p.handle = v.handle;
+
+-- -----------------------------------------------------------------------------
+-- 2. WEB_SETTINGS — lo que falta para las páginas legales
+--
+-- La fila id = 1 ya la siembra 01_base.sql (whatsapp_fallback, dirección,
+-- ciudad, horario). Acá van solo las dos columnas que agrega la migración
+-- 20260902030000 más el lema.
+--
+-- legal_business_name y tax_id son datos DE PRUEBA. El aviso legal, los
+-- términos y la política de privacidad de la web los imprimen tal cual: en
+-- producción hay que reemplazarlos por la razón social y el NIT reales antes
+-- de publicar esas páginas.
+-- -----------------------------------------------------------------------------
+UPDATE public.web_settings
+   SET site_tagline         = 'Importamos el auto que buscás, desde EE. UU. y China',
+       legal_business_name  = 'Importadora de Vehículos S.R.L. (DATO DE PRUEBA)',
+       tax_id               = '1234567890',
+       updated_at           = now()
+ WHERE id = 1;
+
+-- -----------------------------------------------------------------------------
+-- 3. PRECIOS DE VITRINA — origen USA
+--
+-- 03_inventario.sql no toca public_price_usd, así que las 70 filas quedan en
+-- NULL y las 8 que salen en web.vehiculos_usa se publican sin precio: el
+-- catálogo público muestra ocho autos con «Cotizar» y nada más. Eso hace
+-- imposible probar del otro lado el ordenamiento y el filtro por precio.
+--
+-- Los 8 ids son exactamente los que hoy cumplen el WHERE de web.vehiculos_usa
+-- (is_public AND deleted_at IS NULL AND estado con is_public_listing):
+-- 27-30 en «En subasta» y 61-63 + 70 en «En patio». Si cambia el reparto de
+-- estados en 03_inventario.sql, esta lista queda corta y no pasa nada malo —
+-- el UPDATE simplemente no encuentra la fila.
+--
+-- Los montos son números de vitrina, no salen de ninguna fórmula.
+-- public_price_note acompaña a los que están en subasta: ahí el precio es una
+-- referencia, no un valor cerrado, y la web tiene que poder mostrar esa
+-- distinción.
+-- -----------------------------------------------------------------------------
+UPDATE public.vehicles v
+   SET public_price_usd  = d.precio,
+       public_price_note = d.nota,
+       public_highlight  = d.destacado
+  FROM (VALUES
+    -- En patio (nacionalizados, precio cerrado)
+    ('d0000000-0000-0000-0000-000000000061'::uuid, 28900.00, NULL,                                    true ), -- Chevrolet Silverado
+    ('d0000000-0000-0000-0000-000000000062'::uuid, 14500.00, NULL,                                    false), -- Nissan Sentra
+    ('d0000000-0000-0000-0000-000000000063'::uuid, 19900.00, NULL,                                    false), -- Toyota Prius
+    ('d0000000-0000-0000-0000-000000000070'::uuid, 31500.00, NULL,                                    true ), -- Toyota Hilux
+    -- En subasta (referencia: todavía se está importando)
+    ('d0000000-0000-0000-0000-000000000027'::uuid, 17800.00, 'Precio estimado, puesto en Santa Cruz', false), -- Kia Sportage
+    ('d0000000-0000-0000-0000-000000000028'::uuid, 30200.00, 'Precio estimado, puesto en Santa Cruz', false), -- Toyota Hilux
+    ('d0000000-0000-0000-0000-000000000029'::uuid, 24600.00, 'Precio estimado, puesto en Santa Cruz', true ), -- Toyota RAV4
+    ('d0000000-0000-0000-0000-000000000030'::uuid, 16400.00, 'Precio estimado, puesto en Santa Cruz', false)  -- Toyota Corolla
+  ) AS d(id, precio, nota, destacado)
+ WHERE v.id = d.id;
+
+COMMIT;

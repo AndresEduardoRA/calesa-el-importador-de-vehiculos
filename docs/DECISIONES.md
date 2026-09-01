@@ -1684,3 +1684,153 @@ derogada e inactiva; `camion`/`tracto_camion` solo por la tarifa
 "Furgón (descontinuado)" inactiva de la ruta `china`) para que sirvan como
 evidencia viva de la regla "fila inactiva nunca gana". Cotizador, UI de
 `/configuracion` y `web.vehiculos_china` quedan fuera de esta entrega.
+
+## 2026-09-01 — Superficie pública conectada: marca/modelo en `vehicles`, grants explícitos y las cuatro migraciones que llegaron desde el repo de la web
+
+**Commit**: sin commit todavía al escribir esto — migraciones
+`20260902000000_web_marca_modelo.sql`,
+`20260902010000_web_vistas_ficha_completa.sql`,
+`20260902020000_web_grants_explicitos.sql`,
+`20260902030000_web_settings_legal.sql`, seed `08_web_publica.sql`,
+`supabase/config.toml`.
+
+**Problema**: el sitio público (`../elimportador-web`) no podía conectarse por
+dos razones independientes. Una, el esquema `web` nunca se expuso en PostgREST
+— las nueve vistas existían y ningún cliente las veía. Dos, faltaban cuatro
+migraciones que el repositorio de la web escribió pero que nunca se aplicaron
+acá. **El CRM es el dueño del esquema**: la web lo consume y no lo modifica, así
+que las migraciones se copian a este repositorio y se aplican desde acá.
+
+### 1 · Por qué las cuatro migraciones no se copiaron verbatim
+
+Venían escritas contra un estado del esquema que ya había avanzado. Tres
+correcciones, ninguna cosmética:
+
+**La vista `web.vehiculos_china` se fusionó, no se reemplazó.** La
+`20260902010000` la reescribía con `c.transmission::text`,
+`c.body_style::text` y `displacement_cc || ' cc'` — porque en el repositorio de
+la web la última versión conocida era la de `20260901000000`, que devolvía NULL
+en esos campos. Pero acá ya estaba la `20260901070000`, que los había cableado
+con los labels en español (`transmission_type_label`,
+`catalog_body_style_label`, `catalog_drivetrain_label`), motor en litros, `km`
+solo si `condition = 'used'` y `tipo` con el label de carrocería. Aplicada tal
+cual, la migración habría **regresado** la vista: «Otra» → `other`, «Camioneta»
+→ `camioneta`, «2.8L» → «2800 cc», y `tipo` a NULL. Y lo habría hecho en
+silencio, porque los tipos de columna coinciden y `CREATE OR REPLACE VIEW` no
+protesta. Se conservaron las expresiones de la `070000` y la migración quedó
+haciendo lo único que de verdad faltaba: agregar `marca` y `modelo` al final.
+
+**Lección que vale más que el caso**: dos repositorios que escriben migraciones
+sobre el mismo esquema no pueden confiar en el número de versión para saber qué
+hay del otro lado. Antes de traer una migración de la web hay que mirar qué
+tocó el CRM desde entonces sobre los mismos objetos. Un `CREATE OR REPLACE VIEW`
+que no falla no significa que no haya roto nada.
+
+**El `UPDATE` del backfill no compilaba.** Venía como
+`UPDATE public.vehicles v ... FROM LATERAL public.web_partir_nombre_vehiculo(v.name) p`,
+que falla con «invalid reference to FROM-clause entry for table "v"»
+(SQLSTATE 42P10): en un `UPDATE`, la tabla destino **no** es visible desde la
+lista `FROM`, así que `LATERAL` no puede referenciarla. Se resolvió con un
+self-join (`FROM public.vehicles src CROSS JOIN LATERAL ...(src.name) WHERE
+src.id = v.id`). Nunca se había ejecutado contra una base: de haberse aplicado
+directo a producción, habría abortado el `db push` a mitad de camino.
+
+**Se agregó `v_siglas` a `web_partir_nombre_vehiculo`.** La función parte
+«2021 TOYOTA RAV4 XLE» en marca y modelo y cierra con `initcap()`. Eso produce
+«Bmw», «Gmc», «Byd», «Jac» — mientras `office_vehicles.brand` y
+`catalog_vehicles.brand` guardan «BYD» y «JAC» en mayúscula. Como
+`web.vehiculos` une los tres orígenes en una sola vista, el filtro por marca
+—el primero que usa cualquiera que entra a un catálogo— habría listado «Byd» y
+«BYD» como dos marcas distintas. `v_siglas` restaura la mayúscula después del
+`initcap`, con el mismo patrón que el `v_dobles` que la función ya traía para
+las marcas de dos palabras. Por la misma razón se canoniza
+`Mercedes Benz` → `Mercedes-Benz`: los remates escriben la marca de las dos
+formas y ambas están en `v_dobles`, así que sin canonizar salían dos facetas
+para el mismo fabricante.
+
+**Alcance de la corrección: solo la marca, no el modelo.** El modelo sigue
+saliendo con `initcap` («RAV4» → «Rav4», «CR-V» → «Cr-V»), y por eso
+`web.vehiculos` muestra `Toyota / Rav4` en origen `usa` y `Toyota / RAV4` en
+`oficina`. Es visible y es a propósito: el modelo es texto de presentación, no
+una faceta de filtro, y una lista de siglas de modelos no tiene fin. La marca
+—que sí es faceta— quedó consistente entre los tres orígenes.
+
+### 2 · Por qué se apagan dos triggers durante el backfill
+
+El `UPDATE` que rellena `brand`/`model` toca **todas** las filas existentes de
+`public.vehicles`. Sobre esa tabla hay dos triggers que convierten eso en un
+problema:
+
+- `trg_log_vehicles` escribe una fila en `audit_logs` **por vehículo**, con
+  `to_jsonb(old)` **y** `to_jsonb(new)` completos. En producción eso es la
+  bitácora entera llena de `vehicle_updated` falsos, cada uno con dos copias
+  JSON de la fila.
+- `trg_vehicles_upd` bumpea `updated_at`. Rellenar una columna derivada no es
+  una modificación del vehículo: sin apagarlo, todo el inventario aparece como
+  «modificado hoy» en cada pantalla ordenada por esa columna.
+
+Se apagan los dos alrededor del `UPDATE`, mismo patrón que ya usan
+`04_crm.sql` y `06_comercial.sql`. `trg_vehicles_public_slug` se deja
+**corriendo** a propósito: es no-op cuando `public_slug` ya tiene valor, así que
+no puede cambiar una URL pública viva.
+
+### 3 · Grants explícitos por vista: una frontera que falla cerrada
+
+La `20260901000000` cerraba con
+`ALTER DEFAULT PRIVILEGES IN SCHEMA web GRANT SELECT ON TABLES TO anon`. Eso
+significa que **cualquier tabla o vista que alguien cree en `web` de ahí en más
+queda legible desde internet**, sin que nadie lo decida y sin que nada avise:
+alcanza con un `create table web.borrador_precios` para depurar algo. La
+`20260902020000` lo revoca y otorga `SELECT` vista por vista.
+
+**Costo asumido**: cada vista nueva de `web` necesita su `GRANT` a mano. Si una
+vista nueva devuelve «permission denied for view», no es un bug de PostgREST:
+falta el grant.
+
+**Sobre la verificación de que `anon` no lee nada fuera de `web`**: la consulta
+obvia —`role_table_grants where grantee = 'anon' and table_schema <> 'web'`—
+**no puede dar cero filas**, y eso no es un fallo. Devuelve 79 filas, todas de
+dos clases inofensivas: los grants de plataforma de Supabase (`storage`,
+`realtime`, `supabase_functions` — revocar `storage.objects` rompería los
+buckets públicos, o sea las fotos del catálogo) y once vistas de `public` donde
+`anon` tiene `REFERENCES`/`TRIGGER`/`TRUNCATE` heredados del
+`ALTER DEFAULT PRIVILEGES` que Supabase trae de fábrica, **sin `SELECT`**
+(verificado en `relacl`: `anon=Dxtm/postgres`, sin `r` ni `a`). No hay lectura
+posible. El control que sí corresponde es el acotado a privilegios que leen o
+escriben, y ese da cero:
+
+```sql
+select grantee, table_schema, table_name, privilege_type
+  from information_schema.role_table_grants
+ where grantee = 'anon'
+   and table_schema not in ('web','storage','realtime','supabase_functions')
+   and privilege_type in ('SELECT','INSERT','UPDATE','DELETE');
+```
+
+La `20260902020000` declina barrer todo `public` a propósito, y hace bien: un
+`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon` podría romper lo poco que
+el CRM sirve sin sesión.
+
+### 4 · Exponer el esquema no lo hace ninguna migración, y `db reset` no alcanza
+
+`[api] schemas = ["public", "graphql_public", "web"]` en
+`supabase/config.toml`. **`supabase db reset` no basta**: reinicia los
+contenedores pero no regenera la configuración de PostgREST, así que las vistas
+quedan aplicadas y el endpoint sigue contestando
+`PGRST106 Invalid schema: web`. Hace falta `supabase stop && supabase start`.
+En la nube el equivalente es manual: Panel › Settings › API › _Exposed schemas_.
+
+### 5 · El historial de migraciones del proyecto remoto está vacío
+
+`supabase migration list` conecta bien contra `baursalbatwztsaevlef`, y
+devuelve las 33 migraciones locales con la columna `remote` **vacía**: la tabla
+`supabase_migrations.schema_migrations` del remoto no tiene ni una fila. Como la
+línea base `20260824040742_remote_schema.sql` es un dump tomado de ese mismo
+proyecto, el esquema remoto casi con seguridad existe — lo que no existe es el
+registro de qué se aplicó.
+
+**Consecuencia práctica**: `supabase db push` intentaría aplicar las 33 desde el
+dump de 468 KB y fallaría con «already exists». Antes de cualquier push hay que
+averiguar con `supabase db diff --linked` qué tiene realmente el remoto y
+sincronizar el historial con `supabase migration repair --status applied`. No se
+hizo nada de esto todavía: esta entrega es solo local.
