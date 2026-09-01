@@ -27,6 +27,7 @@ export type PaymentMethod = Enums<'payment_method'>
 export type NotificationType = Enums<'notification_type'>
 export type LogAction = Enums<'log_action'>
 export type SaleStatus = Enums<'sale_status'>
+export type AuctionPlatform = Enums<'auction_platform'>
 
 // ── RBAC dinámico ─────────────────────────────────────────────────────────────
 // Convención de nombres: prefijo `Rbac` para las 4 tablas del modelo dinámico

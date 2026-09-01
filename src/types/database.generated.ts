@@ -5020,6 +5020,7 @@ export type Database = {
           lot: string
           mileage: number | null
           name: string
+          platform: Database['public']['Enums']['auction_platform'] | null
           port_id: string | null
           primary_damage: string | null
           public_highlight: boolean
@@ -5075,6 +5076,7 @@ export type Database = {
           lot: string
           mileage?: number | null
           name: string
+          platform?: Database['public']['Enums']['auction_platform'] | null
           port_id?: string | null
           primary_damage?: string | null
           public_highlight?: boolean
@@ -5130,6 +5132,7 @@ export type Database = {
           lot?: string
           mileage?: number | null
           name?: string
+          platform?: Database['public']['Enums']['auction_platform'] | null
           port_id?: string | null
           primary_damage?: string | null
           public_highlight?: boolean
@@ -6598,6 +6601,7 @@ export type Database = {
       }
     }
     Enums: {
+      auction_platform: 'copart' | 'iaai'
       catalog_body_style:
         | 'auto'
         | 'crossover'
@@ -6840,6 +6844,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      auction_platform: ['copart', 'iaai'],
       catalog_body_style: [
         'auto',
         'crossover',

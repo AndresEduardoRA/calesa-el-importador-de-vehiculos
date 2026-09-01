@@ -7,7 +7,8 @@ import {
   findSourceUrlMatch,
   normalizedVinOrNull,
 } from '@/features/vehiculos/lib/duplicate-detection'
-import type { Vehicle } from '@/types/database'
+import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
+import type { Vehicle, AuctionPlatform } from '@/types/database'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -28,13 +29,17 @@ function readSaleFlags(formData: FormData): string[] {
 
 // ── Lookup vehicle by lot ───────────────────────────────────────────────────
 
-// NOTA: `lot` no está scoped por plataforma (ni acá ni en el índice único de
-// la tabla) — si Copart e IAAI llegan a asignar el mismo número de lote,
-// esta consulta puede devolver el vehículo de la otra plataforma. Riesgo
-// preexistente, documentado en docs/ESTADO.md, no resuelto acá (requiere
-// columna de plataforma + índice compuesto, fuera del alcance de cambiar el
-// proveedor de datos).
-export async function lookupVehicleByLot(lot: string): Promise<{
+// `lot` por sí solo no es único entre plataformas (índice único real es
+// (platform, lot), ver migración 20260901080000_vehicles_platform.sql). Si
+// el caller conoce la plataforma (URL pegada resuelta con
+// `detectPlatformFromUrl`), pasarla acota la búsqueda y evita el falso
+// positivo de devolver el vehículo de la otra plataforma. Sin plataforma
+// (lote suelto, sin URL) sigue siendo ambiguo — no hay forma honesta de
+// resolverlo sin esa evidencia.
+export async function lookupVehicleByLot(
+  lot: string,
+  platform?: AuctionPlatform,
+): Promise<{
   vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
   error?: string
 }> {
@@ -43,12 +48,15 @@ export async function lookupVehicleByLot(lot: string): Promise<{
     return { vehicle: null }
   }
   const supabase = await createClient()
-  const { data, error } = await supabase
+  let query = supabase
     .from('vehicles')
     .select('id, lot, name, image_url')
     .eq('lot', clean)
     .is('deleted_at', null)
-    .maybeSingle()
+  if (platform) {
+    query = query.eq('platform', platform)
+  }
+  const { data, error } = await query.maybeSingle()
   if (error) {
     return { vehicle: null, error: error.message }
   }
@@ -274,6 +282,8 @@ export async function updateVehicleFromForm(
   const hkRaw = fd('has_key')
   const hasKey = hkRaw === 'true' ? true : hkRaw === 'false' ? false : null
 
+  const sourceUrlValue = fd('source_url')
+
   const { error } = await supabase
     .from('vehicles')
     .update({
@@ -298,7 +308,8 @@ export async function updateVehicleFromForm(
       image_url_3: fd('image_url_3'),
       image_url_4: fd('image_url_4'),
       image_url_5: fd('image_url_5'),
-      source_url: fd('source_url'),
+      source_url: sourceUrlValue,
+      platform: detectPlatformFromUrl(sourceUrlValue),
       auction_date: fd('auction_date'),
       auction_end_at: fd('auction_end_at'),
       yard_time_zone: fd('yard_time_zone'),
@@ -364,6 +375,8 @@ export async function createVehicleFromForm(
   const hkRaw = fd('has_key')
   const hasKey = hkRaw === 'true' ? true : hkRaw === 'false' ? false : null
 
+  const sourceUrlValue = fd('source_url') ?? sourceUrl ?? null
+
   const { data, error } = await supabase
     .from('vehicles')
     .insert({
@@ -400,7 +413,8 @@ export async function createVehicleFromForm(
       secondary_damage: fd('secondary_damage'),
       vehicle_type: fd('vehicle_type'),
       body_style: fd('body_style'),
-      source_url: fd('source_url') ?? sourceUrl ?? null,
+      source_url: sourceUrlValue,
+      platform: detectPlatformFromUrl(sourceUrlValue),
       created_by: user.id,
     })
     .select('id')

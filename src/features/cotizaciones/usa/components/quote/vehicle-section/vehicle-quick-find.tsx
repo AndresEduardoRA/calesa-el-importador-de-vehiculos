@@ -17,6 +17,7 @@ import {
   lookupVehicleByLot,
   lookupVehicleBySourceUrl,
 } from '@/features/vehiculos/actions/vehicle-crud'
+import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import {
   lotCacheKey,
   secondsUntil,
@@ -171,7 +172,8 @@ export function VehicleQuickFind({
     setCurrentLot(lot)
     setCurrentSourceUrl(original ?? null)
     setChecking(true)
-    let { vehicle } = await lookupVehicleByLot(lot)
+    const platform = original ? detectPlatformFromUrl(original) : null
+    let { vehicle } = await lookupVehicleByLot(lot, platform ?? undefined)
     if (!vehicle && original) {
       ;({ vehicle } = await lookupVehicleBySourceUrl(original))
     }

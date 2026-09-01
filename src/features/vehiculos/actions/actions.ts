@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { boliviaToday } from '@/lib/dates'
 import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
+import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type { ActionResult } from '@/features/vehiculos/types'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -69,6 +70,8 @@ export async function updateVehicle(
     redirect('/auth/login')
   }
 
+  const sourceUrlValue = s(formData.get('source_url'))
+
   const { error } = await supabase
     .from('vehicles')
     .update({
@@ -105,7 +108,8 @@ export async function updateVehicle(
       auction_auto_state_id: s(formData.get('auction_auto_state_id')),
       sale_status: (s(formData.get('sale_status')) ?? 'UNKNOWN') as never,
       sale_flags: flags(formData, 'sale_flags'),
-      source_url: s(formData.get('source_url')),
+      source_url: sourceUrlValue,
+      platform: detectPlatformFromUrl(sourceUrlValue),
       updated_by: user.id,
     })
     .eq('id', id)

@@ -40,7 +40,9 @@ BEGIN;
 --     Se eligen repartidos, no al final: los últimos índices son los estados
 --     finales de venta y quedarían sin unidades vivas.
 --
--- `lot` es el número de lote de la subasta y tiene índice único.
+-- `lot` es el número de lote de la subasta; el índice único real es
+-- compuesto (platform, lot) — dos plataformas pueden asignar el mismo
+-- número. Acá todo es Copart, así que platform va fijo.
 -- -----------------------------------------------------------------------------
 INSERT INTO public.vehicles (
   id, lot, name, year, transmission, color, location, vin, mileage,
@@ -48,7 +50,7 @@ INSERT INTO public.vehicles (
   title_code, primary_damage, secondary_damage, run_and_drive, has_key,
   estimated_retail_value, buy_now_price, sale_status, sale_flags,
   auction_date, auction_end_at, auction_end_utc, yard_time_zone,
-  source_url, image_url, image_url_2, image_url_3,
+  source_url, platform, image_url, image_url_2, image_url_3,
   port_id, current_state_id, created_by, updated_by, last_scraped_at,
   created_at, updated_at, deleted_at, deleted_by
 )
@@ -83,6 +85,7 @@ SELECT
   s.auction_end_at,
   'America/Los_Angeles',
   'https://www.copart.com/lot/' || (56000000 + i * 137)::text,
+  'copart',
   'https://picsum.photos/seed/veh' || i || 'a/800/600',
   'https://picsum.photos/seed/veh' || i || 'b/800/600',
   'https://picsum.photos/seed/veh' || i || 'c/800/600',

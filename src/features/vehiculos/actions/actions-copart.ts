@@ -6,6 +6,7 @@ import {
   validateTitleCode,
   MIN_VEHICLE_YEAR,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
+import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type { ScrapeResult } from '@/features/vehiculos/lib/vehicle-auction/types'
 import { lookupVehicleByVin } from '@/features/vehiculos/actions/vehicle-crud'
 import { normalizedVinOrNull } from '@/features/vehiculos/lib/duplicate-detection'
@@ -13,8 +14,6 @@ import { normalizedVinOrNull } from '@/features/vehiculos/lib/duplicate-detectio
 // Re-export del tipo para mantener estable `@/features/vehiculos/actions/actions-copart`
 // como origen de `CopartScrapedData` (lo importan cotizaciones y este módulo).
 export type { CopartScrapedData } from '@/features/vehiculos/lib/vehicle-auction/types'
-
-const SUPPORTED_HOSTS = ['copart.com', 'iaai.com']
 
 // ──────────────────────────────────────────────────────────────────────────────
 // ENTRY POINT PÚBLICO
@@ -32,13 +31,12 @@ export async function scrapeVehicle(input: {
   original?: string | undefined
 }): Promise<ScrapeResult> {
   if (input.original) {
-    let host: string
     try {
-      host = new URL(input.original).hostname.replace(/^www\./, '')
+      new URL(input.original)
     } catch {
       return { error: 'URL inválida.', errorKind: 'bad_request' }
     }
-    if (!SUPPORTED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) {
+    if (detectPlatformFromUrl(input.original) == null) {
       return {
         error: 'La URL debe ser de copart.com o iaai.com.',
         errorKind: 'bad_request',
