@@ -314,17 +314,24 @@ INSERT INTO public.contact_person_categories (person_id, category_id) VALUES
 -- reproducen el arancel boliviano de importación de vehículos: GA e IVA fijos
 -- por tipo, e ICE por antigüedad y cilindrada.
 -- =============================================================================
-INSERT INTO public.tax_vehicle_types (id, label, ga, iva, ice, sort_order, is_active, created_by) VALUES
-  ('a5100000-0000-0000-0000-000000000001', 'Automóvil / station wagon',        0.100000, 0.149400, 0.150000, 10, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000002', 'Camioneta / SUV',                  0.100000, 0.149400, 0.150000, 20, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000003', 'Pickup de trabajo',                0.050000, 0.149400, 0.000000, 30, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000004', 'Vehículo híbrido',                 0.050000, 0.149400, 0.000000, 40, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000005', 'Vehículo eléctrico',               0.000000, 0.149400, 0.000000, 50, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000006', 'Motocicleta',                      0.100000, 0.149400, 0.180000, 60, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000007', 'Camión / transporte de carga',     0.050000, 0.149400, NULL,     70, true,  '00000000-0000-0000-0000-000000000001'),
-  ('a5100000-0000-0000-0000-000000000008', 'Bus / minibús',                    0.050000, 0.149400, NULL,     80, true,  '00000000-0000-0000-0000-000000000001'),
+-- body_styles/fuel_types: mapeo a resolveTaxVehicleType
+-- (configuracion/lib/tax-transport-resolver.ts). El combustible manda sobre
+-- la carrocería, así que híbrido/eléctrico solo llevan fuel_types. UTV/ATV
+-- solo están cubiertos por la fila derogada (inactiva) a propósito: hoy no
+-- hay bracket fiscal vigente para esa categoría — caso de test "fila
+-- desactivada que sería el único match".
+INSERT INTO public.tax_vehicle_types (id, label, ga, iva, ice, sort_order, is_active, created_by, body_styles, fuel_types) VALUES
+  ('a5100000-0000-0000-0000-000000000001', 'Automóvil / station wagon',        0.100000, 0.149400, 0.150000, 10, true,  '00000000-0000-0000-0000-000000000001', ARRAY['auto','vagoneta']::public.catalog_body_style[],                            ARRAY[]::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000002', 'Camioneta / SUV',                  0.100000, 0.149400, 0.150000, 20, true,  '00000000-0000-0000-0000-000000000001', ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[],    ARRAY[]::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000003', 'Pickup de trabajo',                0.050000, 0.149400, 0.000000, 30, true,  '00000000-0000-0000-0000-000000000001', ARRAY['camioneta_grande']::public.catalog_body_style[],                           ARRAY[]::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000004', 'Vehículo híbrido',                 0.050000, 0.149400, 0.000000, 40, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY['hybrid','plugin_hybrid']::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000005', 'Vehículo eléctrico',               0.000000, 0.149400, 0.000000, 50, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY['electric']::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000006', 'Motocicleta',                      0.100000, 0.149400, 0.180000, 60, true,  '00000000-0000-0000-0000-000000000001', ARRAY['motocicleta']::public.catalog_body_style[],                                ARRAY[]::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000007', 'Camión / transporte de carga',     0.050000, 0.149400, NULL,     70, true,  '00000000-0000-0000-0000-000000000001', ARRAY['camion','tracto_camion']::public.catalog_body_style[],                     ARRAY[]::public.catalog_fuel_type[]),
+  ('a5100000-0000-0000-0000-000000000008', 'Bus / minibús',                    0.050000, 0.149400, NULL,     80, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY[]::public.catalog_fuel_type[]),
   -- Caso borde: fila desactivada. Solo la ven admin/owner (includeInactive).
-  ('a5100000-0000-0000-0000-000000000009', 'Cuadratrack / UTV (derogado 2025)',0.100000, 0.149400, 0.180000, 90, false, '00000000-0000-0000-0000-000000000001');
+  -- utv/atv solo aparecen acá: sin cobertura fiscal activa a propósito.
+  ('a5100000-0000-0000-0000-000000000009', 'Cuadratrack / UTV (derogado 2025)',0.100000, 0.149400, 0.180000, 90, false, '00000000-0000-0000-0000-000000000001', ARRAY['utv','atv']::public.catalog_body_style[],                                  ARRAY[]::public.catalog_fuel_type[]);
 
 -- year_offset = años de antigüedad respecto del año en curso (0 = del año).
 INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_order, is_active, created_by) VALUES
@@ -357,22 +364,28 @@ INSERT INTO public.transport_routes (id, key, name, origins, note, sort_order, i
   ('a6000000-0000-0000-0000-000000000002', 'usa_bolivia', 'USA → Bolivia (puerta a puerta)', ARRAY['California','Nevada','Texas','Georgia','Florida'],          'Marítimo + terrestre hasta Santa Cruz, con nacionalización aparte.', 20, true, '00000000-0000-0000-0000-000000000001'),
   ('a6000000-0000-0000-0000-000000000003', 'china',       'China → Bolivia',                 ARRAY['Shanghái','Guangzhou','Qingdao'],                            'Consolidado en contenedor 40 HQ. El precio se reparte por unidad.', 30, true, '00000000-0000-0000-0000-000000000001');
 
-INSERT INTO public.transport_rates (route_id, category, office_price, client_price, sort_order, is_active) VALUES
-  ('a6000000-0000-0000-0000-000000000001', 'Sedán / hatchback',        850.00,  1050.00, 10, true),
-  ('a6000000-0000-0000-0000-000000000001', 'SUV / camioneta',          950.00,  1200.00, 20, true),
-  ('a6000000-0000-0000-0000-000000000001', 'Pickup doble cabina',     1050.00,  1300.00, 30, true),
-  ('a6000000-0000-0000-0000-000000000001', 'Motocicleta',              320.00,   450.00, 40, true),
-  ('a6000000-0000-0000-0000-000000000001', 'Vehículo siniestrado',    1150.00,  1450.00, 50, true),
-  ('a6000000-0000-0000-0000-000000000002', 'Sedán / hatchback',       1450.00,  1800.00, 10, true),
-  ('a6000000-0000-0000-0000-000000000002', 'SUV / camioneta',         1600.00,  1980.00, 20, true),
-  ('a6000000-0000-0000-0000-000000000002', 'Pickup doble cabina',     1750.00,  2150.00, 30, true),
-  ('a6000000-0000-0000-0000-000000000002', 'Motocicleta',              540.00,   720.00, 40, true),
-  ('a6000000-0000-0000-0000-000000000003', 'Auto eléctrico compacto',  980.00,  1250.00, 10, true),
-  ('a6000000-0000-0000-0000-000000000003', 'SUV eléctrica',           1180.00,  1480.00, 20, true),
-  ('a6000000-0000-0000-0000-000000000003', 'Motocicleta eléctrica',    260.00,   390.00, 30, true),
-  ('a6000000-0000-0000-0000-000000000003', 'Triciclo de carga',        310.00,   470.00, 40, true),
-  -- Caso borde: tarifa desactivada, para probar el filtro is_active.
-  ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false);
+-- body_styles: mapeo a resolveTransportRate (configuracion/lib/tax-transport-resolver.ts).
+-- camion/tracto_camion solo están cubiertos por la fila inactiva "Furgón" de
+-- la ruta china, y utv/atv solo existen en la ruta china (no en
+-- usa_chile/usa_bolivia) — cubre el caso "ruta que no cubre esa carrocería"
+-- con datos reales de seed.
+INSERT INTO public.transport_rates (route_id, category, office_price, client_price, sort_order, is_active, body_styles) VALUES
+  ('a6000000-0000-0000-0000-000000000001', 'Sedán / hatchback',        850.00,  1050.00, 10, true,  ARRAY['auto','vagoneta']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000001', 'SUV / camioneta',          950.00,  1200.00, 20, true,  ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000001', 'Pickup doble cabina',     1050.00,  1300.00, 30, true,  ARRAY['camioneta_grande']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000001', 'Motocicleta',              320.00,   450.00, 40, true,  ARRAY['motocicleta']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000001', 'Vehículo siniestrado',    1150.00,  1450.00, 50, true,  ARRAY[]::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000002', 'Sedán / hatchback',       1450.00,  1800.00, 10, true,  ARRAY['auto','vagoneta']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000002', 'SUV / camioneta',         1600.00,  1980.00, 20, true,  ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000002', 'Pickup doble cabina',     1750.00,  2150.00, 30, true,  ARRAY['camioneta_grande']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000002', 'Motocicleta',              540.00,   720.00, 40, true,  ARRAY['motocicleta']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000003', 'Auto eléctrico compacto',  980.00,  1250.00, 10, true,  ARRAY['auto','vagoneta']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000003', 'SUV eléctrica',           1180.00,  1480.00, 20, true,  ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000003', 'Motocicleta eléctrica',    260.00,   390.00, 30, true,  ARRAY['motocicleta']::public.catalog_body_style[]),
+  ('a6000000-0000-0000-0000-000000000003', 'Triciclo de carga',        310.00,   470.00, 40, true,  ARRAY['utv','atv']::public.catalog_body_style[]),
+  -- Caso borde: tarifa desactivada, para probar el filtro is_active. También
+  -- es la única cobertura de camion/tracto_camion en toda la tabla.
+  ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false, ARRAY['camion','tracto_camion']::public.catalog_body_style[]);
 
 
 -- =============================================================================

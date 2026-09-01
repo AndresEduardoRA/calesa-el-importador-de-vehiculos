@@ -3653,8 +3653,10 @@ export type Database = {
       }
       tax_vehicle_types: {
         Row: {
+          body_styles: Database['public']['Enums']['catalog_body_style'][]
           created_at: string
           created_by: string | null
+          fuel_types: Database['public']['Enums']['catalog_fuel_type'][]
           ga: number
           ice: number | null
           id: string
@@ -3666,8 +3668,10 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          body_styles?: Database['public']['Enums']['catalog_body_style'][]
           created_at?: string
           created_by?: string | null
+          fuel_types?: Database['public']['Enums']['catalog_fuel_type'][]
           ga: number
           ice?: number | null
           id?: string
@@ -3679,8 +3683,10 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          body_styles?: Database['public']['Enums']['catalog_body_style'][]
           created_at?: string
           created_by?: string | null
+          fuel_types?: Database['public']['Enums']['catalog_fuel_type'][]
           ga?: number
           ice?: number | null
           id?: string
@@ -3710,6 +3716,7 @@ export type Database = {
       }
       transport_rates: {
         Row: {
+          body_styles: Database['public']['Enums']['catalog_body_style'][]
           category: string
           client_price: number | null
           created_at: string
@@ -3721,6 +3728,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          body_styles?: Database['public']['Enums']['catalog_body_style'][]
           category: string
           client_price?: number | null
           created_at?: string
@@ -3732,6 +3740,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          body_styles?: Database['public']['Enums']['catalog_body_style'][]
           category?: string
           client_price?: number | null
           created_at?: string

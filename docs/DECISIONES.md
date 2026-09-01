@@ -1622,3 +1622,65 @@ filtros del listado de cotizaciones — hoy sólo existe `vehicle_id`
 `features/share` para fichas de catálogo, que el README de `catalogo` ya lista
 como punto de extensión; (c) unificar la asimetría de `note` (interno en
 Oficina, visible en China).
+
+## 2026-08-31 — Mapeo carrocería/combustible → tipo fiscal y transporte: por qué vive en las filas y por qué el combustible manda
+
+**Commit**: sin commit todavía — cambios en working tree (migración
+`20260901060000_tax_transport_body_fuel_mapping.sql`, seed
+`02_catalogos.sql`, `configuracion/lib/tax-transport-resolver.ts` + test).
+
+**Problema**: `catalog_vehicles.body_style`/`fuel_type` (los enums
+`catalog_body_style`/`catalog_fuel_type` de la ficha técnica de China,
+2026-08-31) no tenían ningún vínculo programático con `tax_vehicle_types` ni
+con `transport_rates`. Elegir GA/IVA/ICE y la tarifa de transporte de un
+vehículo China seguía siendo 100% manual: un admin abre `TaxModal` o mira
+`transport_rates` y decide a ojo qué fila de texto libre (`label`/`category`)
+"se parece" al vehículo. Se pidió resolver esto con datos y una regla pura,
+sin tocar todavía el cotizador ni la UI de `/configuracion`.
+
+**Por qué el mapeo vive en las filas de los catálogos existentes, y no en una
+tabla de mapeo aparte**: `tax_vehicle_types`/`transport_rates` ya son la
+fuente editable por admin/owner desde el cotizador (`TaxModal`,
+`transport-rates-table.tsx`); una tabla `body_style_tax_mapping` separada
+introduciría una segunda fuente de verdad que sincronizar cada vez que se
+agrega o reordena un tipo fiscal. Agregando `body_styles`/`fuel_types` como
+columnas array **en la misma fila**, el vínculo queda atado al `id` de la
+fila, no a su `label`: renombrar "Camioneta / SUV" a "SUV" desde
+`/configuracion` no rompe nada, porque lo que matchea `resolveTaxVehicleType`
+es el valor del enum guardado en el array, nunca el texto del label. Mismo
+razonamiento para `transport_rates.body_styles` sobre `category`.
+
+**Por qué el combustible tiene precedencia sobre la carrocería**: el caso que
+lo obliga es la SUV eléctrica. Por carrocería, una SUV cae en "Camioneta /
+SUV" (GA 10%). Pero el beneficio fiscal boliviano para vehículos eléctricos
+(GA 0%, fila "Vehículo eléctrico") depende del tren motriz, no de la forma de
+la carrocería — así que si el combustible del vehículo matchea de forma
+inequívoca el `fuel_types` de alguna fila, esa gana **sin mirar** carrocería.
+Solo cuando ninguna fila matchea por combustible se cae al criterio de
+carrocería. `resolveTransportRate` no tiene este problema (no existe
+"transporte eléctrico" como categoría fiscal), así que resuelve solo por
+carrocería, dentro de la ruta que le pasa el llamador.
+
+**Por qué "sin match, o con más de uno igual de bueno" siempre es `null`**:
+sugerir mal un tipo fiscal es peor que no sugerir nada — un admin corrigiendo
+un `null` es un flujo normal; un admin confiando en una sugerencia incorrecta
+de GA/IVA/ICE es un error de negocio silencioso. Por eso ambas funciones
+filtran `is_active` antes de matchear (una fila desactivada nunca gana aunque
+sea el único candidato nominal) y devuelven `null` ante cualquier ambigüedad,
+en vez de "el primero" o "el de `sort_order` más bajo".
+
+**Veredicto**: el mapeo es dos columnas array (`tax_vehicle_types.body_styles`/
+`fuel_types`, `transport_rates.body_styles`, ambas `DEFAULT '{}'`) + dos
+funciones puras en `configuracion/lib/tax-transport-resolver.ts`
+(`resolveTaxVehicleType`, `resolveTransportRate`), sin I/O propio — reciben
+los arrays que el llamador ya obtuvo (`fetchTaxReference()`/
+`fetchTransportRoute()`). La migración es solo schema: no hay backfill de
+datos reales de producción, esas filas quedan en `{}` (fuera de la
+resolución automática) hasta que una UI futura las cargue. El seed de
+desarrollo (`02_catalogos.sql`) sí queda con cobertura completa de las 11
+carrocerías en ambos catálogos, incluyendo a propósito los casos límite ya
+existentes en el seed (`utv`/`atv` solo alcanzables por la fila fiscal
+derogada e inactiva; `camion`/`tracto_camion` solo por la tarifa
+"Furgón (descontinuado)" inactiva de la ruta `china`) para que sirvan como
+evidencia viva de la regla "fila inactiva nunca gana". Cotizador, UI de
+`/configuracion` y `web.vehiculos_china` quedan fuera de esta entrega.
