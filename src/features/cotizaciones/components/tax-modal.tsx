@@ -1,12 +1,28 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { Card } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { useTaxReference } from '@/features/cotizaciones/hooks/use-tax-reference'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
+import { CatalogEnumCheckboxGroup } from '@/features/cotizaciones/components/catalog-enum-checkboxes'
+import {
+  CATALOG_BODY_STYLES,
+  CATALOG_BODY_STYLE_LABEL,
+  CATALOG_FUEL_TYPES,
+  CATALOG_FUEL_TYPE_LABEL,
+} from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
 import {
   createTaxVehicleType,
   updateTaxVehicleType,
@@ -15,10 +31,46 @@ import {
   updateTaxIceBracket,
   deleteTaxIceBracket,
 } from '@/features/configuracion/actions/tax-actions'
+import {
+  findAmbiguousBodyStyles,
+  findAmbiguousFuelTypes,
+  findUncoveredBodyStyles,
+} from '@/features/configuracion/lib/catalog-coverage'
 import type {
   TaxIceBracketInput,
   TaxVehicleTypeInput,
 } from '@/features/configuracion/types'
+import type { CatalogBodyStyle, CatalogFuelType } from '@/types/database'
+
+const BODY_STYLE_OPTIONS = CATALOG_BODY_STYLES.map((value) => ({
+  value,
+  label: CATALOG_BODY_STYLE_LABEL[value],
+}))
+
+const FUEL_TYPE_OPTIONS = CATALOG_FUEL_TYPES.map((value) => ({
+  value,
+  label: CATALOG_FUEL_TYPE_LABEL[value],
+}))
+
+function summarizeAttrs(
+  bodyStyles: readonly CatalogBodyStyle[],
+  fuelTypes: readonly CatalogFuelType[],
+): string {
+  const parts: string[] = []
+  if (bodyStyles.length > 0) {
+    parts.push(
+      `Carrocerías: ${bodyStyles.map((b) => CATALOG_BODY_STYLE_LABEL[b]).join(', ')}`,
+    )
+  }
+  if (fuelTypes.length > 0) {
+    parts.push(
+      `Combustible: ${fuelTypes.map((f) => CATALOG_FUEL_TYPE_LABEL[f]).join(', ')}`,
+    )
+  }
+  return parts.length > 0
+    ? parts.join(' · ')
+    : 'Sin carrocerías ni combustible asignados'
+}
 
 function pct(n: number): string {
   return `${parseFloat((n * 100).toFixed(2))}%`.replace('.', ',')
@@ -58,6 +110,8 @@ interface TypeDraft {
   ice: string
   sort_order: string
   is_active: boolean
+  body_styles: CatalogBodyStyle[]
+  fuel_types: CatalogFuelType[]
 }
 
 /** Borrador de fila de «ICE por año y cilindrada». */
@@ -76,6 +130,8 @@ const EMPTY_TYPE: TypeDraft = {
   ice: '',
   sort_order: '',
   is_active: true,
+  body_styles: [],
+  fuel_types: [],
 }
 
 const EMPTY_BRACKET: BracketDraft = {
@@ -160,6 +216,8 @@ export function TaxModal({
       ice: fromPctInput(d.ice),
       sort_order: Number(d.sort_order) || 0,
       is_active: d.is_active,
+      body_styles: d.body_styles,
+      fuel_types: d.fuel_types,
     }
   }
 
@@ -235,6 +293,17 @@ export function TaxModal({
   const typeCols = canEdit ? 5 : 4
   const bracketCols = canEdit ? 4 : 3
 
+  // Diagnóstico del mapeo — solo tiene sentido para quien puede arreglarlo.
+  const ambiguousBody = canEdit
+    ? findAmbiguousBodyStyles(vehicleTypes, CATALOG_BODY_STYLES)
+    : []
+  const ambiguousFuel = canEdit
+    ? findAmbiguousFuelTypes(vehicleTypes, CATALOG_FUEL_TYPES)
+    : []
+  const uncoveredBody = canEdit
+    ? findUncoveredBodyStyles(vehicleTypes, CATALOG_BODY_STYLES)
+    : []
+
   return (
     <Modal
       open={open}
@@ -256,6 +325,44 @@ export function TaxModal({
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)">
               Impuestos por tipo de vehículo
             </p>
+
+            {(ambiguousBody.length > 0 || ambiguousFuel.length > 0) && (
+              <Card className="mb-2 flex items-start gap-3 border-(--color-rust) p-3">
+                <AlertTriangle
+                  size={16}
+                  className="mt-0.5 shrink-0 text-(--color-rust)"
+                />
+                <div className="text-xs">
+                  <p className="font-medium">
+                    Mapeo ambiguo: el resolver no va a sugerir nada para estos
+                    valores hasta que quede una sola fila activa por valor.
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-(--color-ink-soft)">
+                    {ambiguousBody.map((b) => (
+                      <li key={b}>
+                        Carrocería «{CATALOG_BODY_STYLE_LABEL[b]}»
+                      </li>
+                    ))}
+                    {ambiguousFuel.map((f) => (
+                      <li key={f}>
+                        Combustible «{CATALOG_FUEL_TYPE_LABEL[f]}»
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Card>
+            )}
+
+            {uncoveredBody.length > 0 && (
+              <p className="mb-2 text-xs text-(--color-ink-faint)">
+                Sin cobertura:{' '}
+                {uncoveredBody
+                  .map((b) => CATALOG_BODY_STYLE_LABEL[b])
+                  .join(', ')}
+                .
+              </p>
+            )}
+
             <div className="overflow-x-auto rounded-lg border border-(--color-line)">
               <table className="w-full text-sm">
                 <thead>
@@ -274,88 +381,124 @@ export function TaxModal({
 
                     if (editingType === id) {
                       return (
-                        <tr key={id} className={border}>
-                          <td className="px-3 py-2">
-                            <input
-                              className={editInput}
-                              value={typeDraft.label}
-                              onChange={(e) =>
-                                setTypeDraft({
-                                  ...typeDraft,
-                                  label: e.target.value,
-                                })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              className={`${editInput} text-right`}
-                              type="number"
-                              step="0.01"
-                              value={typeDraft.ga}
-                              onChange={(e) =>
-                                setTypeDraft({
-                                  ...typeDraft,
-                                  ga: e.target.value,
-                                })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              className={`${editInput} text-right`}
-                              type="number"
-                              step="0.01"
-                              value={typeDraft.iva}
-                              onChange={(e) =>
-                                setTypeDraft({
-                                  ...typeDraft,
-                                  iva: e.target.value,
-                                })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <input
-                              className={`${editInput} text-right`}
-                              type="number"
-                              step="0.01"
-                              placeholder="variable"
-                              value={typeDraft.ice}
-                              onChange={(e) =>
-                                setTypeDraft({
-                                  ...typeDraft,
-                                  ice: e.target.value,
-                                })
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-2">
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => saveType(id)}
-                                title="Guardar"
-                                className={iconBtn}
-                              >
-                                {busy ? (
-                                  <Loader2 size={13} className="animate-spin" />
-                                ) : (
-                                  <Check size={13} />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingType(null)}
-                                title="Cancelar"
-                                className={iconBtn}
-                              >
-                                <X size={13} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                        <Fragment key={id}>
+                          <tr className={border}>
+                            <td className="px-3 py-2">
+                              <input
+                                className={editInput}
+                                value={typeDraft.label}
+                                onChange={(e) =>
+                                  setTypeDraft({
+                                    ...typeDraft,
+                                    label: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                className={`${editInput} text-right`}
+                                type="number"
+                                step="0.01"
+                                value={typeDraft.ga}
+                                onChange={(e) =>
+                                  setTypeDraft({
+                                    ...typeDraft,
+                                    ga: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                className={`${editInput} text-right`}
+                                type="number"
+                                step="0.01"
+                                value={typeDraft.iva}
+                                onChange={(e) =>
+                                  setTypeDraft({
+                                    ...typeDraft,
+                                    iva: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                className={`${editInput} text-right`}
+                                type="number"
+                                step="0.01"
+                                placeholder="variable"
+                                value={typeDraft.ice}
+                                onChange={(e) =>
+                                  setTypeDraft({
+                                    ...typeDraft,
+                                    ice: e.target.value,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => saveType(id)}
+                                  title="Guardar"
+                                  className={iconBtn}
+                                >
+                                  {busy ? (
+                                    <Loader2
+                                      size={13}
+                                      className="animate-spin"
+                                    />
+                                  ) : (
+                                    <Check size={13} />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingType(null)}
+                                  title="Cancelar"
+                                  className={iconBtn}
+                                >
+                                  <X size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          <tr className={border}>
+                            <td
+                              colSpan={typeCols}
+                              className="bg-(--color-surface-2)/40 px-3 py-2"
+                            >
+                              <div className="flex flex-wrap gap-4">
+                                <CatalogEnumCheckboxGroup
+                                  label="Carrocerías"
+                                  options={BODY_STYLE_OPTIONS}
+                                  selected={typeDraft.body_styles}
+                                  onChange={(v) =>
+                                    setTypeDraft({
+                                      ...typeDraft,
+                                      body_styles: v,
+                                    })
+                                  }
+                                />
+                                <CatalogEnumCheckboxGroup
+                                  label="Combustible"
+                                  options={FUEL_TYPE_OPTIONS}
+                                  selected={typeDraft.fuel_types}
+                                  onChange={(v) =>
+                                    setTypeDraft({
+                                      ...typeDraft,
+                                      fuel_types: v,
+                                    })
+                                  }
+                                />
+                              </div>
+                            </td>
+                          </tr>
+                        </Fragment>
                       )
                     }
 
@@ -367,6 +510,11 @@ export function TaxModal({
                             <span className="ml-1.5 rounded bg-(--color-surface-2) px-1 text-[10px] text-(--color-ink-faint)">
                               Inactivo
                             </span>
+                          )}
+                          {canEdit && (
+                            <p className="mt-0.5 text-[10px] text-(--color-ink-faint)">
+                              {summarizeAttrs(row.body_styles, row.fuel_types)}
+                            </p>
                           )}
                         </td>
                         <td className="px-3 py-2.5 text-center">
@@ -419,6 +567,8 @@ export function TaxModal({
                                     ice: toPctInput(ice),
                                     sort_order: String(row.sort_order ?? 0),
                                     is_active,
+                                    body_styles: [...row.body_styles],
+                                    fuel_types: [...row.fuel_types],
                                   })
                                 }}
                               >
@@ -440,83 +590,122 @@ export function TaxModal({
                   })}
 
                   {canEdit && addingType && (
-                    <tr className="border-t border-(--color-line) bg-(--color-surface-2)/40">
-                      <td className="px-3 py-2">
-                        <input
-                          autoFocus
-                          className={editInput}
-                          placeholder="Tipo de vehículo"
-                          value={typeDraft.label}
-                          onChange={(e) =>
-                            setTypeDraft({
-                              ...typeDraft,
-                              label: e.target.value,
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <input
-                          className={`${editInput} text-right`}
-                          type="number"
-                          step="0.01"
-                          placeholder="GA %"
-                          value={typeDraft.ga}
-                          onChange={(e) =>
-                            setTypeDraft({ ...typeDraft, ga: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <input
-                          className={`${editInput} text-right`}
-                          type="number"
-                          step="0.01"
-                          placeholder="IVA %"
-                          value={typeDraft.iva}
-                          onChange={(e) =>
-                            setTypeDraft({ ...typeDraft, iva: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <input
-                          className={`${editInput} text-right`}
-                          type="number"
-                          step="0.01"
-                          placeholder="variable"
-                          value={typeDraft.ice}
-                          onChange={(e) =>
-                            setTypeDraft({ ...typeDraft, ice: e.target.value })
-                          }
-                        />
-                      </td>
-                      <td className="px-2 py-2">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => saveType(null)}
-                            title="Añadir"
-                            className={iconBtn}
-                          >
-                            {busy ? (
-                              <Loader2 size={13} className="animate-spin" />
-                            ) : (
-                              <Check size={13} />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAddingType(false)}
-                            title="Cancelar"
-                            className={iconBtn}
-                          >
-                            <X size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                    <>
+                      <tr className="border-t border-(--color-line) bg-(--color-surface-2)/40">
+                        <td className="px-3 py-2">
+                          <input
+                            autoFocus
+                            className={editInput}
+                            placeholder="Tipo de vehículo"
+                            value={typeDraft.label}
+                            onChange={(e) =>
+                              setTypeDraft({
+                                ...typeDraft,
+                                label: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            className={`${editInput} text-right`}
+                            type="number"
+                            step="0.01"
+                            placeholder="GA %"
+                            value={typeDraft.ga}
+                            onChange={(e) =>
+                              setTypeDraft({
+                                ...typeDraft,
+                                ga: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            className={`${editInput} text-right`}
+                            type="number"
+                            step="0.01"
+                            placeholder="IVA %"
+                            value={typeDraft.iva}
+                            onChange={(e) =>
+                              setTypeDraft({
+                                ...typeDraft,
+                                iva: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            className={`${editInput} text-right`}
+                            type="number"
+                            step="0.01"
+                            placeholder="variable"
+                            value={typeDraft.ice}
+                            onChange={(e) =>
+                              setTypeDraft({
+                                ...typeDraft,
+                                ice: e.target.value,
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => saveType(null)}
+                              title="Añadir"
+                              className={iconBtn}
+                            >
+                              {busy ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Check size={13} />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAddingType(false)}
+                              title="Cancelar"
+                              className={iconBtn}
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr className="bg-(--color-surface-2)/40">
+                        <td colSpan={typeCols} className="px-3 py-2">
+                          <div className="flex flex-wrap gap-4">
+                            <CatalogEnumCheckboxGroup
+                              label="Carrocerías"
+                              options={BODY_STYLE_OPTIONS}
+                              selected={typeDraft.body_styles}
+                              onChange={(v) =>
+                                setTypeDraft({
+                                  ...typeDraft,
+                                  body_styles: v,
+                                })
+                              }
+                            />
+                            <CatalogEnumCheckboxGroup
+                              label="Combustible"
+                              options={FUEL_TYPE_OPTIONS}
+                              selected={typeDraft.fuel_types}
+                              onChange={(v) =>
+                                setTypeDraft({
+                                  ...typeDraft,
+                                  fuel_types: v,
+                                })
+                              }
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    </>
                   )}
 
                   {canEdit && !addingType && (

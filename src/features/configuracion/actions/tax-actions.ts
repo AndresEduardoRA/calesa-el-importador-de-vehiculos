@@ -29,6 +29,8 @@ export async function createTaxVehicleType(input: TaxVehicleTypeInput) {
     iva: input.iva,
     ice: input.ice,
     sort_order: input.sort_order,
+    body_styles: input.body_styles,
+    fuel_types: input.fuel_types,
     created_by: user?.id ?? null,
   })
   if (error) {
@@ -60,6 +62,8 @@ export async function updateTaxVehicleType(
       ice: input.ice,
       sort_order: input.sort_order,
       is_active: input.is_active ?? true,
+      body_styles: input.body_styles,
+      fuel_types: input.fuel_types,
       updated_by: user?.id ?? null,
       updated_at: new Date().toISOString(),
     })

@@ -1,19 +1,49 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import {
+  AlertTriangle,
+  Check,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { fmtUsd } from '@/lib/utils'
+import { Card } from '@/components/ui/ui'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
+import { CatalogEnumCheckboxGroup } from '@/features/cotizaciones/components/catalog-enum-checkboxes'
+import {
+  CATALOG_BODY_STYLES,
+  CATALOG_BODY_STYLE_LABEL,
+} from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
 import {
   createTransportRate,
   updateTransportRate,
   deleteTransportRate,
 } from '@/features/configuracion/actions/transport-actions'
+import {
+  findAmbiguousBodyStyles,
+  findUncoveredBodyStyles,
+} from '@/features/configuracion/lib/catalog-coverage'
 import type { RouteWithRates } from '@/features/cotizaciones/queries/transport-routes.client'
 import type { TransportRateInput } from '@/features/configuracion/types'
+import type { CatalogBodyStyle } from '@/types/database'
+
+const BODY_STYLE_OPTIONS = CATALOG_BODY_STYLES.map((value) => ({
+  value,
+  label: CATALOG_BODY_STYLE_LABEL[value],
+}))
+
+function summarizeBodyStyles(bodyStyles: readonly CatalogBodyStyle[]): string {
+  return bodyStyles.length > 0
+    ? `Carrocerías: ${bodyStyles.map((b) => CATALOG_BODY_STYLE_LABEL[b]).join(', ')}`
+    : 'Sin carrocerías asignadas'
+}
 
 const thCls =
   'px-3 py-2 text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)'
@@ -30,6 +60,7 @@ interface RateDraft {
   client_price: string
   sort_order: string
   is_active: boolean
+  body_styles: CatalogBodyStyle[]
 }
 
 const EMPTY: RateDraft = {
@@ -38,6 +69,7 @@ const EMPTY: RateDraft = {
   client_price: '',
   sort_order: '',
   is_active: true,
+  body_styles: [],
 }
 
 function toPrice(v: string): number | null {
@@ -86,6 +118,16 @@ export function TransportRatesTable({
   // Los inactivos sólo se muestran a quien puede reactivarlos.
   const rows = (route?.rates ?? []).filter((r) => canEdit || r.is_active)
 
+  // Diagnóstico del mapeo carrocería → tarifa — solo tiene sentido para quien
+  // puede arreglarlo. `route.rates` ya trae inactivas siempre (la query solo
+  // filtra `is_active` sobre la ruta, no sobre las tarifas embebidas).
+  const ambiguousBody = canEdit
+    ? findAmbiguousBodyStyles(route?.rates ?? [], CATALOG_BODY_STYLES)
+    : []
+  const uncoveredBody = canEdit
+    ? findUncoveredBodyStyles(route?.rates ?? [], CATALOG_BODY_STYLES)
+    : []
+
   async function run(fn: () => Promise<{ ok?: boolean; error?: string }>) {
     setBusy(true)
     const res = await fn()
@@ -113,6 +155,7 @@ export function TransportRatesTable({
       client_price: toPrice(draft.client_price),
       sort_order: Number(draft.sort_order) || 0,
       is_active: draft.is_active,
+      body_styles: draft.body_styles,
     }
     const ok = await run(() =>
       id
@@ -214,6 +257,35 @@ export function TransportRatesTable({
         ]}
         ariaLabel="Tipo de precio"
       />
+
+      {ambiguousBody.length > 0 && (
+        <Card className="mb-2 flex items-start gap-3 border-(--color-rust) p-3">
+          <AlertTriangle
+            size={16}
+            className="mt-0.5 shrink-0 text-(--color-rust)"
+          />
+          <div className="text-xs">
+            <p className="font-medium">
+              Mapeo ambiguo: el resolver no va a sugerir nada para estas
+              carrocerías hasta que quede una sola tarifa activa por valor en
+              esta ruta.
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-(--color-ink-soft)">
+              {ambiguousBody.map((b) => (
+                <li key={b}>Carrocería «{CATALOG_BODY_STYLE_LABEL[b]}»</li>
+              ))}
+            </ul>
+          </div>
+        </Card>
+      )}
+
+      {uncoveredBody.length > 0 && (
+        <p className="mb-2 text-xs text-(--color-ink-faint)">
+          Sin cobertura en esta ruta:{' '}
+          {uncoveredBody.map((b) => CATALOG_BODY_STYLE_LABEL[b]).join(', ')}.
+        </p>
+      )}
+
       <div className="overflow-x-auto rounded-lg border border-(--color-line)">
         <table className="w-full text-sm">
           <thead>
@@ -230,9 +302,24 @@ export function TransportRatesTable({
 
               if (editingId === row.id) {
                 return (
-                  <tr key={row.id} className={border}>
-                    {editRow(row.id)}
-                  </tr>
+                  <Fragment key={row.id}>
+                    <tr className={border}>{editRow(row.id)}</tr>
+                    <tr className={border}>
+                      <td
+                        colSpan={columnCount}
+                        className="bg-(--color-surface-2)/40 px-3 py-2"
+                      >
+                        <CatalogEnumCheckboxGroup
+                          label="Carrocerías"
+                          options={BODY_STYLE_OPTIONS}
+                          selected={draft.body_styles}
+                          onChange={(v) =>
+                            setDraft({ ...draft, body_styles: v })
+                          }
+                        />
+                      </td>
+                    </tr>
+                  </Fragment>
                 )
               }
 
@@ -253,6 +340,11 @@ export function TransportRatesTable({
                       <span className="ml-1.5 rounded bg-(--color-surface-2) px-1 text-[10px] text-(--color-ink-faint)">
                         Inactivo
                       </span>
+                    )}
+                    {canEdit && (
+                      <p className="mt-0.5 text-[10px] text-(--color-ink-faint)">
+                        {summarizeBodyStyles(row.body_styles)}
+                      </p>
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-right font-mono font-semibold">
@@ -297,6 +389,7 @@ export function TransportRatesTable({
                                   : String(row.client_price),
                               sort_order: String(row.sort_order ?? 0),
                               is_active: row.is_active,
+                              body_styles: [...row.body_styles],
                             })
                           }}
                         >
@@ -318,9 +411,21 @@ export function TransportRatesTable({
             })}
 
             {canEdit && adding && (
-              <tr className="border-t border-(--color-line) bg-(--color-surface-2)/40">
-                {editRow(null)}
-              </tr>
+              <>
+                <tr className="border-t border-(--color-line) bg-(--color-surface-2)/40">
+                  {editRow(null)}
+                </tr>
+                <tr className="bg-(--color-surface-2)/40">
+                  <td colSpan={columnCount} className="px-3 py-2">
+                    <CatalogEnumCheckboxGroup
+                      label="Carrocerías"
+                      options={BODY_STYLE_OPTIONS}
+                      selected={draft.body_styles}
+                      onChange={(v) => setDraft({ ...draft, body_styles: v })}
+                    />
+                  </td>
+                </tr>
+              </>
             )}
 
             {canEdit && !adding && route && (

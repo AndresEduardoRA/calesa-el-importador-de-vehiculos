@@ -1,3 +1,5 @@
+import type { CatalogBodyStyle, CatalogFuelType } from '@/types/database'
+
 /**
  * Payloads de las ayudas del cotizador (impuestos, transporte y depreciación).
  * Viven aquí y no junto a sus actions porque un módulo `'use server'` sólo debe
@@ -15,6 +17,11 @@ export interface TaxVehicleTypeInput {
   ice: number | null
   sort_order: number
   is_active?: boolean
+  /** Carrocerías/combustibles que resuelven a este tipo fiscal — ver
+   * `lib/tax-transport-resolver.ts`. Vacío = no participa en la resolución
+   * automática. */
+  body_styles: CatalogBodyStyle[]
+  fuel_types: CatalogFuelType[]
 }
 
 export interface TaxIceBracketInput {
@@ -33,6 +40,10 @@ export interface TransportRateInput {
   client_price: number | null
   sort_order: number
   is_active?: boolean
+  /** Carrocerías que resuelven a esta tarifa dentro de su ruta — ver
+   * `lib/tax-transport-resolver.ts`. Vacío = no participa en la resolución
+   * automática. Sin `fuel_types`: el combustible no aplica a transporte. */
+  body_styles: CatalogBodyStyle[]
 }
 
 export interface TransportRouteInput {

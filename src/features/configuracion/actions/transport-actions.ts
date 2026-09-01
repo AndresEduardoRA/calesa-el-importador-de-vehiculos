@@ -91,6 +91,7 @@ export async function createTransportRate(
     office_price: input.office_price,
     client_price: input.client_price,
     sort_order: input.sort_order,
+    body_styles: input.body_styles,
   })
   if (error) {
     return { error: error.message }
@@ -116,6 +117,7 @@ export async function updateTransportRate(
       client_price: input.client_price,
       sort_order: input.sort_order,
       is_active: input.is_active ?? true,
+      body_styles: input.body_styles,
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
