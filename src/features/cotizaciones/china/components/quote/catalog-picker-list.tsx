@@ -102,29 +102,31 @@ export function CatalogPickerList({
                 {categories.length > 0 && (
                   <div
                     className={cn(
-                      'flex flex-wrap gap-1.5',
+                      'overflow-x-auto pb-2',
                       searching && 'opacity-50',
                     )}
                   >
-                    {categories.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        disabled={searching}
-                        onClick={() => {
-                          setCategoryId(c.id)
-                          setPage(1)
-                        }}
-                        className={cn(
-                          'rounded-full border px-3 py-1 text-sm transition-colors',
-                          c.id === categoryId && !searching
-                            ? 'border-(--color-copper) bg-(--color-copper) text-white'
-                            : 'border-(--color-line) hover:border-(--color-copper)/60',
-                        )}
-                      >
-                        {c.name}
-                      </button>
-                    ))}
+                    <div className="flex w-max gap-1.5">
+                      {categories.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={searching}
+                          onClick={() => {
+                            setCategoryId(c.id)
+                            setPage(1)
+                          }}
+                          className={cn(
+                            'shrink-0 rounded-full border px-3 py-1 text-sm transition-colors',
+                            c.id === categoryId && !searching
+                              ? 'border-(--color-copper) bg-(--color-copper) text-white'
+                              : 'border-(--color-line) hover:border-(--color-copper)/60',
+                          )}
+                        >
+                          {c.name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 

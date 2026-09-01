@@ -332,7 +332,7 @@ export function VehicleQuickFind({
 
       {/* Lote ya existente en la BD */}
       {existing && (
-        <div className="flex items-center gap-3 rounded-md border border-amber-300/70 bg-amber-50 p-2.5 dark:border-amber-700/50 dark:bg-amber-900/20">
+        <div className="flex items-center gap-3 mt-3 rounded-md border border-amber-300/70 bg-amber-50 p-2.5 dark:border-amber-700/50 dark:bg-amber-900/20">
           {existing.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
