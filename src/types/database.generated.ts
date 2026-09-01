@@ -6127,6 +6127,14 @@ export type Database = {
         Args: { p_vehicle_id: string }
         Returns: boolean
       }
+      catalog_body_style_label: {
+        Args: { p_value: Database['public']['Enums']['catalog_body_style'] }
+        Returns: string
+      }
+      catalog_drivetrain_label: {
+        Args: { p_value: Database['public']['Enums']['catalog_drivetrain'] }
+        Returns: string
+      }
       change_opportunity_stage: {
         Args: {
           p_note?: string
@@ -6550,6 +6558,10 @@ export type Database = {
       transfer_lead_ownership: {
         Args: { p_lead_id: string; p_to_advisor_id: string }
         Returns: Json
+      }
+      transmission_type_label: {
+        Args: { p_value: Database['public']['Enums']['transmission_type'] }
+        Returns: string
       }
       unaccent: { Args: { '': string }; Returns: string }
       unlink_vehicle_from_lead: {

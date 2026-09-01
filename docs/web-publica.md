@@ -276,6 +276,62 @@ conoce la fórmula.
 
 ---
 
+## Ficha técnica de China en `web.vehiculos_china`
+
+`20260901050000_catalog_ficha_tecnica.sql` agregó `brand`, `displacement_cc`,
+`drivetrain`, `transmission`, `body_style` y `mileage_km` a `catalog_vehicles`
+pero dejó anotado como follow-up que la vista pública seguía devolviendo
+`NULL` fijo en esos campos. `20260901070000_web_vehiculos_china_specs.sql`
+cierra ese follow-up sin cambiar el nombre/orden/tipo de ninguna columna de
+`web.vehiculos_china` — por eso no hizo falta recrear `web.vehiculos` (la
+vista unión), que solo hace `SELECT * FROM web.vehiculos_china` sin lógica
+propia.
+
+**Label en español, no la clave del enum.** El sitio público es otro
+repositorio: no puede mantener su propia copia del mapa de labels de estos
+enums. Como Postgres no puede importar TypeScript, la migración agrega tres
+funciones en `public` que traducen a mano lo que ya vive en
+`src/features/cotizaciones/china/lib/catalog-vehicle-options.ts`:
+
+| Función                             | Enum                 | Ejemplo                    |
+| ----------------------------------- | -------------------- | -------------------------- |
+| `public.transmission_type_label()`  | `transmission_type`  | `automatic` → `Automática` |
+| `public.catalog_drivetrain_label()` | `catalog_drivetrain` | `awd` → `AWD`              |
+| `public.catalog_body_style_label()` | `catalog_body_style` | `camion` → `Camión`        |
+
+Son dos copias del mismo mapa (una en TS, una en SQL) que hay que mantener
+sincronizadas a mano — no hay forma de compartir código entre ambos lados.
+Cada función tiene un `ELSE p_value::text`: si se agrega un valor de enum
+nuevo y alguien olvida actualizar el `CASE`, la fila sale con la clave cruda
+en vez de romperse o volver `NULL`.
+
+**Qué cambió en cada columna:**
+
+- `km` — solo si `condicion = 'used'`, igual que el drawer
+  (`china-quick-drawer/resumen-tab.tsx`) y el formulario
+  (`catalog-vehicle-draft.ts`). Un vehículo nuevo con `mileage_km` cargado
+  (dato viejo de cuando era usado) sale con `km = NULL`.
+- `motor` — litros, no cc: `round(displacement_cc / 1000, 1) || 'L'` (ej.
+  `2755` cc → `"2.8L"`). `NULL` si `displacement_cc` es `NULL` (eléctricos y
+  filas sin dato).
+- `titulo` — antes `COALESCE(model, description)`, sin marca. Ahora arma
+  marca + modelo sin duplicar la marca cuando el modelo ya la trae (ej.
+  `brand = "Toyota"`, `model = "Toyota Hilux"` → `"Toyota Hilux"`, no
+  `"Toyota Toyota Hilux"`), con el mismo fallback a `description` que antes
+  si no hay ni marca ni modelo.
+- `tipo` — repite el label de `carroceria` (mismo `body_style`) a propósito:
+  `catalog_vehicles` no tiene una columna de tipo de vehículo separada de la
+  carrocería, a diferencia de `vehicles.vehicle_type` en USA (texto libre
+  scrapeado de la subasta, no existe para China).
+- `color`, `cilindros` — se quedan `NULL`: no hay columna de origen en
+  `catalog_vehicles` para ninguno de los dos, no se inventan.
+- `combustible`, `condicion` — **siguen** devolviendo la clave cruda del enum
+  (`gasoline`, `used`), no un label. Es el mismo gap que ya tiene hoy
+  `web.vehiculos_oficina` para sus propios campos de enum; no se tocó en esta
+  migración porque no eran parte de lo pedido (no estaban en `NULL`).
+
+---
+
 ## Verificación
 
 Las migraciones se probaron con este procedimiento, reproducible:
