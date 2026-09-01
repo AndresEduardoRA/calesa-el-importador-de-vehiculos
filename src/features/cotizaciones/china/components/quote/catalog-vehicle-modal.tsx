@@ -12,7 +12,7 @@ import {
   Plus,
   ImagePlus,
 } from 'lucide-react'
-import { Card, Field } from '@/components/ui/ui'
+import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Switch } from '@/components/ui/switch'
@@ -95,6 +95,67 @@ const TRANSMISSION_OPTIONS = [
 /** Un arrastre de ficheros (vs. el reorden interno de las miniaturas). */
 function isFileDrag(e: React.DragEvent) {
   return Array.from(e.dataTransfer.types).includes('Files')
+}
+
+/**
+ * Agrupador plano de campos: título pequeño en mayúsculas + línea divisoria,
+ * sin envolver en `Card` (evita tarjetas dentro de tarjetas en el layout de
+ * dos columnas). Local a este modal a propósito — no se replica todavía en
+ * otros formularios de cotizaciones.
+ */
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 border-b border-(--color-line) pb-2">
+        <h3 className="kicker">{title}</h3>
+        {action}
+      </div>
+      <div className="mt-4 space-y-4">{children}</div>
+    </div>
+  )
+}
+
+/** Input con prefijo/sufijo fijo dentro de la caja (ej. "$", "cc"). */
+function AffixInput({
+  prefix,
+  suffix,
+  className,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & {
+  prefix?: string
+  suffix?: string
+}) {
+  return (
+    <div className="relative">
+      {prefix && (
+        <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-(--color-ink-faint)">
+          {prefix}
+        </span>
+      )}
+      <input
+        {...props}
+        className={cn(
+          'input text-sm',
+          prefix && 'pl-6',
+          suffix && 'pr-8',
+          className,
+        )}
+      />
+      {suffix && (
+        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-(--color-ink-faint)">
+          {suffix}
+        </span>
+      )}
+    </div>
+  )
 }
 
 export function CatalogVehicleModal({
@@ -269,52 +330,78 @@ export function CatalogVehicleModal({
       open={open}
       onClose={onClose}
       title={vehicle ? 'Editar vehículo' : 'Nuevo vehículo'}
+      subtitle={
+        vehicle
+          ? 'Actualiza los datos del vehículo en el catálogo.'
+          : 'Completa los datos para agregarlo al catálogo.'
+      }
       size="xl"
+      maxWidth="max-w-[1060px]"
+      noPadding
     >
-      <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-4">
-            {/* ── Identificación ── */}
-            <Card className="p-6">
-              <h2 className="mb-4 font-semibold">Identificación</h2>
-              <div className="space-y-4">
-                <Field label="Categoría *">
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={draft.category_id}
-                      onChange={(e) => set('category_id', e.target.value)}
-                      className="select text-sm"
-                    >
-                      <option value="">—</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                          {c.is_active ? '' : ' (inactiva)'}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setCategoryModalOpen(true)}
-                      title="Gestionar categorías"
-                      className="btn btn-ghost btn-sm shrink-0"
-                    >
-                      <Plus size={14} />
-                    </button>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-x-8 gap-y-6">
+            {/* ── Columna izquierda: el vehículo ── */}
+            <div className="flex min-w-0 flex-col gap-6">
+              <Section title="Identificación">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
+                  <div className="sm:col-span-3">
+                    <Field label="Categoría *">
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={draft.category_id}
+                          onChange={(e) => set('category_id', e.target.value)}
+                          className="select text-sm"
+                        >
+                          <option value="">—</option>
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                              {c.is_active ? '' : ' (inactiva)'}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setCategoryModalOpen(true)}
+                          title="Gestionar categorías"
+                          className="btn btn-ghost btn-sm shrink-0"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                    </Field>
                   </div>
-                </Field>
+                  <div className="sm:col-span-2">
+                    <Field label="Condición">
+                      <SegmentedControl
+                        value={draft.condition}
+                        onChange={(v) => {
+                          const condition = v as VehicleDraft['condition']
+                          setDraft((d) => ({
+                            ...d,
+                            condition,
+                            mileage_km:
+                              condition === 'used' ? d.mileage_km : '',
+                          }))
+                        }}
+                        options={CONDITION_OPTIONS}
+                        size="sm"
+                        ariaLabel="Condición"
+                      />
+                    </Field>
+                  </div>
+                </div>
 
-                <Field label="Descripción / nombre *">
-                  <input
-                    value={draft.description}
-                    onChange={(e) => set('description', e.target.value)}
-                    placeholder="Ej. BYD Song Plus DM-i 2025 Champion Edition"
-                    className="input text-sm"
-                    autoFocus
-                  />
-                </Field>
-
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Marca">
+                    <input
+                      value={draft.brand}
+                      onChange={(e) => set('brand', e.target.value)}
+                      className="input text-sm"
+                    />
+                  </Field>
                   <Field label="Modelo">
                     <input
                       value={draft.model}
@@ -333,441 +420,455 @@ export function CatalogVehicleModal({
                   </Field>
                 </div>
 
-                <Field label="Condición">
-                  <SegmentedControl
-                    value={draft.condition}
-                    onChange={(v) => {
-                      const condition = v as VehicleDraft['condition']
-                      setDraft((d) => ({
-                        ...d,
-                        condition,
-                        mileage_km: condition === 'used' ? d.mileage_km : '',
-                      }))
-                    }}
-                    options={CONDITION_OPTIONS}
-                    size="sm"
-                    ariaLabel="Condición"
-                  />
-                </Field>
-
-                <Field label="Combustible">
-                  <select
-                    value={draft.fuel_type}
-                    onChange={(e) => {
-                      const fuel_type = e.target
-                        .value as VehicleDraft['fuel_type']
-                      setDraft((d) => ({
-                        ...d,
-                        fuel_type,
-                        displacement_cc:
-                          fuel_type === 'electric' ? '' : d.displacement_cc,
-                      }))
-                    }}
-                    className="select text-sm"
-                  >
-                    {FUEL_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-            </Card>
-
-            {/* ── Nota y estado ── */}
-            <Card className="p-6">
-              <h2 className="mb-4 font-semibold">Nota y estado</h2>
-              <div className="space-y-4">
-                <Field label="Nota">
-                  <textarea
-                    value={draft.note}
-                    onChange={(e) => set('note', e.target.value)}
-                    rows={3}
-                    className="input text-sm"
-                  />
-                </Field>
-                {/* `sort_order` sigue en el draft y se envía igual; solo se oculta. */}
-                <Switch
-                  checked={draft.is_active}
-                  onChange={(v) => set('is_active', v)}
-                  label="Activo"
-                  hint="Los inactivos no aparecen al elegir del catálogo."
-                  size="sm"
-                />
-              </div>
-            </Card>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            {/* ── Precios y carga ── */}
-            <Card className="p-6">
-              <h2 className="mb-4 font-semibold">Precios y carga</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Precio compra China (USD)">
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={draft.purchase_price_china}
-                    onChange={(e) =>
-                      set('purchase_price_china', e.target.value)
-                    }
-                    className="input tabular text-sm"
-                  />
-                </Field>
-                <Field label="FOB (USD)">
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={draft.fob_usd}
-                    onChange={(e) => set('fob_usd', e.target.value)}
-                    className="input tabular text-sm"
-                  />
-                </Field>
-                <Field label="Dimensiones">
-                  <input
-                    value={draft.dimensions}
-                    onChange={(e) => set('dimensions', e.target.value)}
-                    className="input text-sm"
-                  />
-                </Field>
-                <Field label="Cantidad / 40HQ">
-                  <input
-                    type="number"
-                    value={draft.qty_per_40hq}
-                    onChange={(e) => set('qty_per_40hq', e.target.value)}
-                    className="input tabular text-sm"
-                  />
-                </Field>
-              </div>
-            </Card>
-
-            {/* ── Campos adicionales ── */}
-            <Card className="p-6">
-              <div className="mb-4 flex items-center justify-between gap-2">
-                <h2 className="font-semibold">Campos adicionales</h2>
-                <button
-                  type="button"
-                  onClick={() =>
-                    set('custom_fields', [
-                      ...draft.custom_fields,
-                      { key: '', value: '' },
-                    ])
-                  }
-                  className="btn btn-ghost btn-sm gap-1"
+                <Field
+                  label="Descripción / nombre *"
+                  hint="Así se ve en el catálogo."
                 >
-                  <Plus size={14} /> Agregar
-                </button>
-              </div>
-              {draft.custom_fields.length === 0 ? (
-                <p className="text-sm italic text-(--color-ink-faint)">
-                  Sin campos adicionales.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {draft.custom_fields.map((f, i) => (
-                    <div key={i} className="flex gap-1.5">
-                      <input
-                        value={f.key}
-                        onChange={(e) => {
-                          const next = [...draft.custom_fields]
-                          next[i] = { ...next[i]!, key: e.target.value }
-                          set('custom_fields', next)
-                        }}
-                        placeholder="Clave"
-                        className="input w-32 text-sm"
+                  <input
+                    value={draft.description}
+                    onChange={(e) => set('description', e.target.value)}
+                    placeholder="Ej. BYD Song Plus DM-i 2025 Champion Edition"
+                    className="input text-sm"
+                    autoFocus
+                  />
+                </Field>
+              </Section>
+
+              <Section title="Ficha técnica">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Combustible">
+                    <select
+                      value={draft.fuel_type}
+                      onChange={(e) => {
+                        const fuel_type = e.target
+                          .value as VehicleDraft['fuel_type']
+                        setDraft((d) => ({
+                          ...d,
+                          fuel_type,
+                          displacement_cc:
+                            fuel_type === 'electric' ? '' : d.displacement_cc,
+                        }))
+                      }}
+                      className="select text-sm"
+                    >
+                      {FUEL_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  <Field label="Carrocería">
+                    <select
+                      value={draft.body_style}
+                      onChange={(e) =>
+                        set(
+                          'body_style',
+                          e.target.value as VehicleDraft['body_style'],
+                        )
+                      }
+                      className="select text-sm"
+                    >
+                      {BODY_STYLE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+
+                  {draft.fuel_type !== 'electric' && (
+                    <Field label="Cilindrada">
+                      <AffixInput
+                        suffix="cc"
+                        type="number"
+                        value={draft.displacement_cc}
+                        onChange={(e) => set('displacement_cc', e.target.value)}
+                        className="tabular"
                       />
-                      <input
-                        value={f.value}
-                        onChange={(e) => {
-                          const next = [...draft.custom_fields]
-                          next[i] = { ...next[i]!, value: e.target.value }
-                          set('custom_fields', next)
-                        }}
-                        placeholder="Valor"
-                        className="input flex-1 text-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          set(
-                            'custom_fields',
-                            draft.custom_fields.filter((_, idx) => idx !== i),
-                          )
-                        }
-                        title="Quitar campo"
-                        className="btn btn-ghost btn-sm shrink-0 px-2 text-(--color-rust)"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ))}
+                    </Field>
+                  )}
                 </div>
-              )}
-            </Card>
-          </div>
-        </div>
 
-        {/* ── Ficha técnica ── */}
-        <Card className="p-6">
-          <h2 className="mb-4 font-semibold">Ficha técnica</h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Marca">
-              <input
-                value={draft.brand}
-                onChange={(e) => set('brand', e.target.value)}
-                className="input text-sm"
-              />
-            </Field>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Tracción">
+                    <select
+                      value={draft.drivetrain}
+                      onChange={(e) =>
+                        set(
+                          'drivetrain',
+                          e.target.value as VehicleDraft['drivetrain'],
+                        )
+                      }
+                      className="select text-sm"
+                    >
+                      {DRIVETRAIN_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
 
-            {draft.fuel_type !== 'electric' && (
-              <Field label="Cilindrada (cc)">
-                <input
-                  type="number"
-                  value={draft.displacement_cc}
-                  onChange={(e) => set('displacement_cc', e.target.value)}
-                  className="input tabular text-sm"
-                />
-              </Field>
-            )}
+                  <Field label="Transmisión">
+                    <select
+                      value={draft.transmission}
+                      onChange={(e) =>
+                        set(
+                          'transmission',
+                          e.target.value as VehicleDraft['transmission'],
+                        )
+                      }
+                      className="select text-sm"
+                    >
+                      {TRANSMISSION_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
 
-            <Field label="Tracción">
-              <select
-                value={draft.drivetrain}
-                onChange={(e) =>
-                  set(
-                    'drivetrain',
-                    e.target.value as VehicleDraft['drivetrain'],
-                  )
-                }
-                className="select text-sm"
-              >
-                {DRIVETRAIN_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field label="Transmisión">
-              <select
-                value={draft.transmission}
-                onChange={(e) =>
-                  set(
-                    'transmission',
-                    e.target.value as VehicleDraft['transmission'],
-                  )
-                }
-                className="select text-sm"
-              >
-                {TRANSMISSION_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field label="Carrocería">
-              <select
-                value={draft.body_style}
-                onChange={(e) =>
-                  set(
-                    'body_style',
-                    e.target.value as VehicleDraft['body_style'],
-                  )
-                }
-                className="select text-sm"
-              >
-                {BODY_STYLE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            {draft.condition === 'used' && (
-              <Field label="Kilometraje (km) *">
-                <input
-                  type="number"
-                  value={draft.mileage_km}
-                  onChange={(e) => set('mileage_km', e.target.value)}
-                  className="input tabular text-sm"
-                />
-              </Field>
-            )}
-          </div>
-        </Card>
-
-        {/* ── Imágenes ── */}
-        <Card className="p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold">Imágenes</h2>
-              <p className="text-xs text-(--color-ink-faint)">
-                Arrastra para reordenar · la primera es la principal · se suben
-                al guardar
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {imgItems.length > 0 && (
-                <span className="text-xs text-(--color-ink-faint)">
-                  {imgItems.length}{' '}
-                  {imgItems.length === 1 ? 'imagen' : 'imágenes'}
-                  {pendingCount > 0 && ` · ${pendingCount} sin subir`}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="btn btn-ghost btn-sm gap-1"
-              >
-                <Upload size={14} /> Subir
-              </button>
-            </div>
-          </div>
-          {fileInput}
-
-          <div
-            onDragOver={(e) => {
-              if (!isFileDrag(e)) {
-                return
-              }
-              e.preventDefault()
-              setDropActive(true)
-            }}
-            onDragLeave={(e) => {
-              if (!isFileDrag(e)) {
-                return
-              }
-              setDropActive(false)
-            }}
-            onDrop={(e) => {
-              if (!isFileDrag(e)) {
-                return
-              }
-              e.preventDefault()
-              setDropActive(false)
-              addFiles(Array.from(e.dataTransfer.files))
-            }}
-            className={cn(
-              'rounded-lg border-2 border-dashed p-3 transition-colors',
-              dropActive
-                ? 'border-(--color-copper) bg-(--color-copper)/5'
-                : 'border-(--color-line)',
-            )}
-          >
-            {imgLoading ? (
-              <p className="py-8 text-center text-sm text-(--color-ink-faint)">
-                <Loader2 size={14} className="mr-1 inline animate-spin" />
-                Cargando imágenes…
-              </p>
-            ) : imgItems.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex w-full flex-col items-center justify-center gap-2 py-8 text-(--color-ink-faint) transition-colors hover:text-(--color-copper)"
-              >
-                <ImagePlus size={26} />
-                <span className="text-sm font-medium">
-                  Arrastra imágenes aquí o haz clic para elegirlas
-                </span>
-                <span className="text-xs">PNG o JPG · se suben al guardar</span>
-              </button>
-            ) : (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                {imgItems.map((it, i) => {
-                  const src = it.kind === 'existing' ? it.url : it.preview
-                  return (
-                    <div
-                      key={i}
-                      draggable
-                      onDragStart={() => onDragStart(i)}
-                      onDragOver={(e) => onDragOver(e, i)}
-                      onDrop={(e) => onDrop(e, i)}
-                      onDragEnd={onDragEnd}
+                  {/* Siempre montado (celda reservada): `condition` ya limpia
+                      `mileage_km` al salir de 'used' (ver el onChange del
+                      SegmentedControl más arriba), así que deshabilitado acá
+                      coincide con lo que se envía — draftToPayload también
+                      lo descarta salvo `condition === 'used'`. */}
+                  <Field label="Kilometraje (km) *">
+                    <input
+                      type="number"
+                      value={draft.mileage_km}
+                      onChange={(e) => set('mileage_km', e.target.value)}
+                      disabled={draft.condition !== 'used'}
                       className={cn(
-                        'group relative cursor-grab overflow-hidden rounded-lg border-2 transition-all active:cursor-grabbing',
-                        overIndex === i && dragIndex !== i
-                          ? 'border-(--color-copper) ring-1 ring-(--color-copper)'
-                          : i === 0
-                            ? 'border-(--color-copper)'
-                            : 'border-(--color-line)',
-                        dragIndex === i && 'opacity-40',
+                        'input tabular text-sm',
+                        draft.condition !== 'used' &&
+                          'opacity-50 disabled:cursor-not-allowed',
+                      )}
+                    />
+                  </Field>
+                </div>
+              </Section>
+
+              <Section
+                title="Campos adicionales"
+                action={
+                  <button
+                    type="button"
+                    onClick={() =>
+                      set('custom_fields', [
+                        ...draft.custom_fields,
+                        { key: '', value: '' },
+                      ])
+                    }
+                    className="btn btn-ghost btn-sm gap-1"
+                  >
+                    <Plus size={14} /> Agregar
+                  </button>
+                }
+              >
+                {draft.custom_fields.length === 0 ? (
+                  <p className="text-sm italic text-(--color-ink-faint)">
+                    Sin campos adicionales.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {draft.custom_fields.map((f, i) => (
+                      <div key={i} className="flex gap-1.5">
+                        <input
+                          value={f.key}
+                          onChange={(e) => {
+                            const next = [...draft.custom_fields]
+                            next[i] = { ...next[i]!, key: e.target.value }
+                            set('custom_fields', next)
+                          }}
+                          placeholder="Clave"
+                          className="input w-32 text-sm"
+                        />
+                        <input
+                          value={f.value}
+                          onChange={(e) => {
+                            const next = [...draft.custom_fields]
+                            next[i] = { ...next[i]!, value: e.target.value }
+                            set('custom_fields', next)
+                          }}
+                          placeholder="Valor"
+                          className="input flex-1 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            set(
+                              'custom_fields',
+                              draft.custom_fields.filter((_, idx) => idx !== i),
+                            )
+                          }
+                          title="Quitar campo"
+                          className="btn btn-ghost btn-sm shrink-0 px-2 text-(--color-rust)"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Section>
+            </div>
+
+            {/* ── Columna derecha: comercial y logística ── */}
+            <div className="flex min-w-0 flex-col gap-6">
+              <Section title="Precios y carga">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Compra China">
+                    <AffixInput
+                      prefix="$"
+                      type="number"
+                      step="0.01"
+                      value={draft.purchase_price_china}
+                      onChange={(e) =>
+                        set('purchase_price_china', e.target.value)
+                      }
+                      className="tabular"
+                    />
+                  </Field>
+                  <Field label="FOB">
+                    <AffixInput
+                      prefix="$"
+                      type="number"
+                      step="0.01"
+                      value={draft.fob_usd}
+                      onChange={(e) => set('fob_usd', e.target.value)}
+                      className="tabular"
+                    />
+                  </Field>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Dimensiones">
+                    <input
+                      value={draft.dimensions}
+                      onChange={(e) => set('dimensions', e.target.value)}
+                      className="input text-sm"
+                    />
+                  </Field>
+                  <Field label="Cant. / 40HQ">
+                    <input
+                      type="number"
+                      value={draft.qty_per_40hq}
+                      onChange={(e) => set('qty_per_40hq', e.target.value)}
+                      className="input tabular text-sm"
+                    />
+                  </Field>
+                </div>
+              </Section>
+
+              <Section
+                title="Imágenes"
+                action={
+                  <div className="flex items-center gap-2">
+                    {imgItems.length > 0 && (
+                      <span className="text-xs text-(--color-ink-faint)">
+                        {imgItems.length}{' '}
+                        {imgItems.length === 1 ? 'imagen' : 'imágenes'}
+                        {pendingCount > 0 && ` · ${pendingCount} sin subir`}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="btn btn-ghost btn-sm gap-1"
+                    >
+                      <Upload size={14} /> Subir
+                    </button>
+                  </div>
+                }
+              >
+                {fileInput}
+                <p className="-mt-2 text-xs text-(--color-ink-faint)">
+                  Arrastra para reordenar · la primera es la principal · se
+                  suben al guardar
+                </p>
+
+                {imgLoading ? (
+                  <p className="py-4 text-center text-sm text-(--color-ink-faint)">
+                    <Loader2 size={14} className="mr-1 inline animate-spin" />
+                    Cargando imágenes…
+                  </p>
+                ) : (
+                  <>
+                    {imgItems.length > 0 && (
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {imgItems.map((it, i) => {
+                          const src =
+                            it.kind === 'existing' ? it.url : it.preview
+                          return (
+                            <div
+                              key={i}
+                              draggable
+                              onDragStart={() => onDragStart(i)}
+                              onDragOver={(e) => onDragOver(e, i)}
+                              onDrop={(e) => onDrop(e, i)}
+                              onDragEnd={onDragEnd}
+                              className={cn(
+                                'group relative h-20 w-20 shrink-0 cursor-grab overflow-hidden rounded-lg border-2 transition-all active:cursor-grabbing',
+                                overIndex === i && dragIndex !== i
+                                  ? 'border-(--color-copper) ring-1 ring-(--color-copper)'
+                                  : i === 0
+                                    ? 'border-(--color-copper)'
+                                    : 'border-(--color-line)',
+                                dragIndex === i && 'opacity-40',
+                              )}
+                            >
+                              <span className="pointer-events-none absolute top-1 left-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-[11px] font-bold text-white">
+                                {i + 1}
+                              </span>
+                              <span className="absolute top-1 left-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                                <GripVertical size={12} />
+                              </span>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={src}
+                                alt={`Foto ${i + 1}`}
+                                draggable={false}
+                                className="h-full w-full object-cover"
+                              />
+                              {saving && it.kind === 'new' && (
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white">
+                                  <Loader2 size={16} className="animate-spin" />
+                                </span>
+                              )}
+                              {it.kind === 'new' && !saving && (
+                                <span className="absolute top-1 right-1 rounded bg-black/60 px-1 py-0.5 text-[0.55rem] font-semibold text-white transition-opacity group-hover:opacity-0">
+                                  Nueva
+                                </span>
+                              )}
+                              {i === 0 ? (
+                                <span className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded bg-(--color-copper)/90 px-1 py-0.5 text-[0.55rem] font-semibold text-white">
+                                  <Star size={8} fill="currentColor" />
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => moveToFront(i)}
+                                  title="Hacer principal"
+                                  className="absolute bottom-1 left-1 rounded-full bg-black/60 p-0.5 text-white opacity-0 transition-opacity hover:bg-(--color-copper) group-hover:opacity-100"
+                                >
+                                  <Star size={10} />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => removeImg(i)}
+                                title="Eliminar"
+                                className="absolute right-1 bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100"
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    <div
+                      onDragOver={(e) => {
+                        if (!isFileDrag(e)) {
+                          return
+                        }
+                        e.preventDefault()
+                        setDropActive(true)
+                      }}
+                      onDragLeave={(e) => {
+                        if (!isFileDrag(e)) {
+                          return
+                        }
+                        setDropActive(false)
+                      }}
+                      onDrop={(e) => {
+                        if (!isFileDrag(e)) {
+                          return
+                        }
+                        e.preventDefault()
+                        setDropActive(false)
+                        addFiles(Array.from(e.dataTransfer.files))
+                      }}
+                      className={cn(
+                        'rounded-lg border-2 border-dashed transition-colors',
+                        dropActive
+                          ? 'border-(--color-copper) bg-(--color-copper)/5'
+                          : 'border-(--color-line)',
                       )}
                     >
-                      <span className="pointer-events-none absolute left-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 text-[11px] font-bold text-white">
-                        {i + 1}
-                      </span>
-                      <span className="absolute left-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                        <GripVertical size={12} />
-                      </span>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={src}
-                        alt={`Foto ${i + 1}`}
-                        draggable={false}
-                        className="aspect-square w-full object-cover"
-                      />
-                      {saving && it.kind === 'new' && (
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white">
-                          <Loader2 size={18} className="animate-spin" />
-                        </span>
-                      )}
-                      {it.kind === 'new' && !saving && (
-                        <span className="absolute right-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[0.6rem] font-semibold text-white transition-opacity group-hover:opacity-0">
-                          Nueva
-                        </span>
-                      )}
-                      {i === 0 ? (
-                        <span className="absolute bottom-1 left-1 flex items-center gap-0.5 rounded bg-(--color-copper)/90 px-1.5 py-0.5 text-[0.6rem] font-semibold text-white">
-                          <Star size={9} fill="currentColor" /> Principal
-                        </span>
+                      {imgItems.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => fileRef.current?.click()}
+                          className="flex w-full flex-col items-center justify-center gap-2 py-6 text-(--color-ink-faint) transition-colors hover:text-(--color-copper)"
+                        >
+                          <ImagePlus size={22} />
+                          <span className="text-sm font-medium">
+                            Arrastra imágenes aquí o haz clic para elegirlas
+                          </span>
+                          <span className="text-xs">
+                            PNG o JPG · se suben al guardar
+                          </span>
+                        </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => moveToFront(i)}
-                          title="Hacer principal"
-                          className="absolute bottom-1 left-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-(--color-copper) group-hover:opacity-100"
+                          onClick={() => fileRef.current?.click()}
+                          className="flex w-full items-center justify-center gap-2 py-2 text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-copper)"
                         >
-                          <Star size={11} />
+                          <ImagePlus size={14} />
+                          Arrastra imágenes aquí o haz clic para agregar
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => removeImg(i)}
-                        title="Eliminar"
-                        className="absolute right-1 bottom-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity hover:bg-red-600 group-hover:opacity-100"
-                      >
-                        <X size={12} />
-                      </button>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </Card>
+                  </>
+                )}
+              </Section>
 
-        <div className="flex gap-2 border-t border-(--color-line) pt-4">
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="btn btn-copper btn-sm"
-          >
-            {saving && <Loader2 size={14} className="animate-spin" />}{' '}
-            {vehicle ? 'Guardar cambios' : 'Crear vehículo'}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn btn-ghost btn-sm"
-          >
-            Cancelar
-          </button>
+              <Section title="Nota interna">
+                <Field label="Nota" hint="Solo visible para el equipo.">
+                  <textarea
+                    value={draft.note}
+                    onChange={(e) => set('note', e.target.value)}
+                    rows={4}
+                    className="input text-sm"
+                  />
+                </Field>
+              </Section>
+            </div>
+          </div>
+        </div>
+
+        {/* `sort_order` sigue en el draft y se envía igual; solo se oculta. */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-(--color-line) p-4">
+          <Switch
+            checked={draft.is_active}
+            onChange={(v) => set('is_active', v)}
+            label="Activo"
+            hint="Los inactivos no aparecen al elegir del catálogo."
+            size="sm"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn btn-ghost btn-sm"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="btn btn-copper btn-sm"
+            >
+              {saving && <Loader2 size={14} className="animate-spin" />}{' '}
+              {vehicle ? 'Guardar cambios' : 'Crear vehículo'}
+            </button>
+          </div>
         </div>
       </div>
 

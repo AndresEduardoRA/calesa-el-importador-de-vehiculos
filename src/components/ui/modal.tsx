@@ -51,6 +51,7 @@ export function Modal({
   open,
   onClose,
   title,
+  subtitle,
   children,
   size = 'md',
   maxWidth,
@@ -60,6 +61,8 @@ export function Modal({
   open: boolean
   onClose: () => void
   title: string
+  /** Línea secundaria bajo el título, en el header (no en el body). */
+  subtitle?: string
   children: React.ReactNode
   /**
    * Preset de ancho. `full` además fuerza altura completa (ver `heightClass`);
@@ -124,8 +127,15 @@ export function Modal({
         className={`flex w-full flex-col ${maxW} ${heightClass} overflow-hidden rounded-xl border border-(--color-line) bg-(--color-paper) shadow-xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-(--color-line) p-4">
-          <h2 className="truncate font-semibold">{title}</h2>
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-(--color-line) p-4">
+          <div className="min-w-0">
+            <h2 className="truncate font-semibold">{title}</h2>
+            {subtitle && (
+              <p className="truncate text-xs text-(--color-ink-faint)">
+                {subtitle}
+              </p>
+            )}
+          </div>
 
           <button
             type="button"
