@@ -228,6 +228,36 @@ FROM s
 WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_source = 'office');
 
 -- -----------------------------------------------------------------------------
+-- 1c. WEB_SETTINGS — mismo problema que app_settings: el TRUNCATE de arriba
+--     no la lista, pero la arrastra igual (web_settings.updated_by → profiles
+--     por FK, y profiles sí está truncada). Sin este INSERT, después de
+--     `supabase db reset` la fila singleton (id = 1) que crea la propia
+--     migración 20260901000000_web_publicacion.sql queda vacía, y las tres
+--     vistas públicas (web.vehiculos_usa/china/oficina) devuelven cero filas
+--     para siempre: su WHERE exige web_settings.show_usa/show_china/
+--     show_office, que sale NULL sin esta fila.
+--
+--     updated_by se deja NULL a propósito (mismo truco que usa app_settings
+--     arriba): así no depende de que profiles ya exista en este punto del
+--     archivo. show_usa/show_china/show_office/show_prices_bob/
+--     contact_ttl_minutes/sticky_days/max_open_requests_default no se listan:
+--     sus defaults de columna (true/true/true/true/30/30/3) ya son los
+--     valores "razonables para desarrollo" que sugiere docs/web-publica.md.
+-- -----------------------------------------------------------------------------
+INSERT INTO public.web_settings (
+  id, whatsapp_fallback, office_address, office_city, office_hours
+) VALUES (
+  1, '+59170000000', 'Av. Banzer 3er anillo #450, Santa Cruz de la Sierra',
+  'Santa Cruz de la Sierra', 'Lunes a sábado, 8:30 a 18:30'
+)
+ON CONFLICT (id) DO UPDATE SET
+  whatsapp_fallback = EXCLUDED.whatsapp_fallback,
+  office_address    = EXCLUDED.office_address,
+  office_city       = EXCLUDED.office_city,
+  office_hours      = EXCLUDED.office_hours,
+  updated_at        = now();
+
+-- -----------------------------------------------------------------------------
 -- 2. USUARIOS (auth.users) — 9
 --    El trigger handle_new_user crea el profile, rbac_sync_user_primary_role le
 --    asigna el rol primario en user_roles y trg_seed_pipeline_on_profile le crea
@@ -388,6 +418,21 @@ INSERT INTO public.vehicle_state_transitions (
   ('b0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-000000000003', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
   ('b0000000-0000-0000-0000-000000000012', 'b0000000-0000-0000-0000-000000000013', ARRAY['owner','admin']::public.user_role[], '00000000-0000-0000-0000-000000000001'),
   ('b0000000-0000-0000-0000-000000000009', 'b0000000-0000-0000-0000-000000000010', ARRAY['owner','admin','advisor']::public.user_role[], '00000000-0000-0000-0000-000000000001');
+
+-- Vitrina: qué estados son "vistos por el público" en la web
+-- (vehicle_states.is_public_listing, 20260901000000_web_publicacion.sql).
+-- Arranca en false por columna para los 15 sembrados arriba a propósito; sin
+-- este UPDATE, web.vehiculos_usa devuelve cero filas pase lo que pase con
+-- web_settings.show_usa. 'En patio' es el estado final real tras
+-- nacionalización (no 'En patio/warehouse USA', sembrado en 02_catalogos.sql:
+-- ese es un estado temprano, el vehículo todavía ni salió de EE. UU. — no
+-- corresponde publicarlo como disponible). 'En subasta' suma las unidades que
+-- todavía se están importando.
+UPDATE public.vehicle_states SET is_public_listing = true
+ WHERE id IN (
+   'b0000000-0000-0000-0000-000000000001', -- En subasta
+   'b0000000-0000-0000-0000-000000000009'  -- En patio
+ );
 
 -- -----------------------------------------------------------------------------
 -- 6. Cerrar el registro de la app. Cambia a `true` si quieres dejarlo abierto.

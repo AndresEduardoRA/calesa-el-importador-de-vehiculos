@@ -213,6 +213,24 @@ SELECT cv.id,
 FROM public.catalog_vehicles cv
 CROSS JOIN generate_series(1, 3) AS n;
 
+-- Vitrina China: is_public arranca en false por columna a propósito (estas
+-- filas cargan fob_usd/purchase_price_china, costo puro), así que se publica
+-- de a una. Sin este UPDATE, web.vehiculos_china devuelve cero filas pase lo
+-- que pase con web_settings.show_china. Se eligen 4 activas y variadas
+-- (hatchback, crossover, camioneta con transmission NULL —buen caso de
+-- borde—, motocicleta); public_price_usd es un número fijo de vitrina, no
+-- sale de ninguna fórmula real. No se toca la fila JAC iEV7S (used,
+-- is_active = false): ese false es a propósito ("discontinuado, se
+-- mantiene para el histórico"), no un bug a arreglar acá.
+UPDATE public.catalog_vehicles SET is_public = true, public_price_usd = v.precio
+  FROM (VALUES
+    ('a6100000-0000-0000-0000-000000000001'::uuid, 21500.00), -- BYD Dolphin
+    ('a6100000-0000-0000-0000-000000000005'::uuid, 31900.00), -- BYD Atto 3
+    ('a6100000-0000-0000-0000-000000000008'::uuid, 26900.00), -- Great Wall Poer
+    ('a6100000-0000-0000-0000-000000000009'::uuid,  2200.00)  -- Sunra Robo-S
+  ) AS v(id, precio)
+ WHERE public.catalog_vehicles.id = v.id;
+
 
 -- -----------------------------------------------------------------------------
 -- 3. CATÁLOGO OFICINA (office_vehicles + imágenes)
