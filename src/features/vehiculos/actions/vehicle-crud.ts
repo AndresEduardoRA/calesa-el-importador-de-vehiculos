@@ -24,6 +24,12 @@ function readSaleFlags(formData: FormData): string[] {
 
 // ── Lookup vehicle by lot ───────────────────────────────────────────────────
 
+// NOTA: `lot` no está scoped por plataforma (ni acá ni en el índice único de
+// la tabla) — si Copart e IAAI llegan a asignar el mismo número de lote,
+// esta consulta puede devolver el vehículo de la otra plataforma. Riesgo
+// preexistente, documentado en docs/ESTADO.md, no resuelto acá (requiere
+// columna de plataforma + índice compuesto, fuera del alcance de cambiar el
+// proveedor de datos).
 export async function lookupVehicleByLot(lot: string): Promise<{
   vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
   error?: string
@@ -51,6 +57,7 @@ export async function fetchVehicleById(id: string): Promise<{
   error?: string
   lot?: string | undefined
   name?: string | undefined
+  vin?: string | undefined
   year?: string | undefined
   transmission?: string | undefined
   color?: string | undefined
@@ -86,7 +93,7 @@ export async function fetchVehicleById(id: string): Promise<{
   const { data, error } = await supabase
     .from('vehicles')
     .select(
-      'lot, name, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, auction_note, sale_status, sale_flags',
+      'lot, name, vin, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, auction_note, sale_status, sale_flags',
     )
     .eq('id', id)
     .is('deleted_at', null)
@@ -100,6 +107,7 @@ export async function fetchVehicleById(id: string): Promise<{
   return {
     lot: data.lot,
     name: data.name,
+    vin: data.vin ?? undefined,
     year: data.year != null ? String(data.year) : undefined,
     transmission: data.transmission ?? undefined,
     color: data.color ?? undefined,
@@ -184,6 +192,7 @@ export async function updateVehicleFromForm(
     .update({
       lot,
       name,
+      vin: fd('vin'),
       year: fdNum('year'),
       color: fd('color'),
       transmission: fd('transmission') as
@@ -273,6 +282,7 @@ export async function createVehicleFromForm(
     .insert({
       lot,
       name,
+      vin: fd('vin'),
       year: fdNum('year'),
       color: fd('color'),
       transmission: fd('transmission') as

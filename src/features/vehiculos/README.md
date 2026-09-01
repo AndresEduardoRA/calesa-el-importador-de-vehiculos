@@ -2,15 +2,16 @@
 
 ## Propósito
 
-Inventario de vehículos: alta/edición (manual o **scrapeada desde Copart**),
-listado con filtros, detalle con estado de venta, pagos, reservas, seguimientos,
-vehículos de interés y vinculación a leads. Incluye además la **ficha
-logística** (documentos, gastos reales, timeline de estados) del módulo de
-logística — el resto del módulo, transversal a varios vehículos (tablero de
-operaciones por fase, embarques, nacionalización, márgenes) vive en
-`@/features/logistica` (el tablero ya construido; el resto, todavía no).
-Provee además la búsqueda de vehículos (`VehicleCombobox`) y el scraper de
-Copart que consume `cotizaciones`.
+Inventario de vehículos: alta/edición (manual o **importada desde Copart/IAAI
+vía apibara.tech**), listado con filtros, detalle con estado de venta, pagos,
+reservas, seguimientos, vehículos de interés y vinculación a leads. Incluye
+además la **ficha logística** (documentos, gastos reales, timeline de
+estados) del módulo de logística — el resto del módulo, transversal a varios
+vehículos (tablero de operaciones por fase, embarques, nacionalización,
+márgenes) vive en `@/features/logistica` (el tablero ya construido; el
+resto, todavía no). Provee además la búsqueda de vehículos
+(`VehicleCombobox`) y el importador de Copart/IAAI que consume
+`cotizaciones`.
 
 ## Estructura de carpetas
 
@@ -21,7 +22,7 @@ vehiculos/
 │   ├── actions.ts                   #   updateVehicle, changeVehicleState, link/unlink a lead, pagos, reservas, follow-ups (add/update), interés
 │   ├── vehicle-crud.ts              #   create/updateVehicleFromForm, fetchVehicleById, lookupVehicleByLot
 │   ├── search.ts                    #   searchVehicles (para VehicleCombobox)
-│   ├── actions-copart.ts            #   scrapeVehicle/scrapeCopart*, checkLotExists; re-exporta CopartScrapedData
+│   ├── actions-copart.ts            #   scrapeVehicle (Copart+IAAI vía apibara.tech); re-exporta CopartScrapedData
 │   └── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
@@ -37,7 +38,7 @@ vehiculos/
 ├── hooks/
 │   └── use-vehicle-documents.ts     #   subir/revisar/borrar con toast + refresh, envuelve vehicle-documents.client.ts
 ├── lib/
-│   ├── copart/                      #   scraper aislado: fetch.ts (transporte+extracción), parse.ts (JSON→schema puro), types.ts
+│   ├── vehicle-auction/             #   proveedor aislado (apibara.tech): fetch.ts (transporte), parse.ts (mapeo puro), types.ts
 │   ├── vehicle-images.ts            #   fuente única de image_url..image_url_5 (IMAGE_URL_COLUMNS, vehicleImageUrls…)
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
 │   ├── auction-options.ts           #   SALE_STATUS_OPTIONS / SALE_FLAG_OPTIONS (formulario + panel de filtros)
@@ -67,9 +68,10 @@ en `queries/` (las 3 páginas quedaron sin ninguna query directa):
   logística completa (documentos/gastos editables).
 - **`[id]/editar/page.tsx`**: `getVehicleForEdit(id)` → `vehicle-form.tsx`.
 
-Alta/scraping: `vehicle-form.tsx` puede prellenarse scrapeando Copart
-(`actions-copart.ts` → `lib/copart/fetch.ts` hace el único `fetch()` de la
-feature, `parse.ts` convierte el JSON al schema). Guardar usa
+Alta/importación: `vehicle-form.tsx` puede prellenarse importando de
+Copart o IAAI vía apibara.tech (`actions-copart.ts` → `lib/vehicle-auction/fetch.ts`
+hace el único `fetch()` de la feature, `parse.ts` convierte el JSON
+normalizado al schema). Guardar usa
 `create/updateVehicleFromForm` (`vehicle-crud.ts`). Las imágenes pasan siempre
 por `lib/vehicle-images.ts` (columnas `image_url..image_url_5`). El formulario
 se arma con descriptores de `lib/form-fields.ts` renderizados por
@@ -277,8 +279,9 @@ normal) — sin eso, ambos casos se ven idénticos.
   `/vehiculos/{id}` (overview/follow-ups/quote-history/state-history son
   cards server de solo lectura; `logistica-tab.tsx` combina timeline +
   paneles interactivos, como Cotizaciones/Seguimientos).
-- **`lib/copart/`** — scraper aislado; `parse.ts` es el único punto a tocar si
-  Copart cambia su formato.
+- **`lib/vehicle-auction/`** — proveedor de datos de subasta aislado
+  (apibara.tech, Copart + IAAI); `parse.ts` es el único punto a tocar si
+  apibara cambia su contrato.
 - **`subs/vehicle-combobox.tsx` (`VehicleCombobox`)** — buscador de vehículos
   reutilizado por `leads`, `oportunidades` y ahora `logistica` (asignar
   vehículos a un embarque, API pública deliberada). Tiene un prop opcional
@@ -333,8 +336,9 @@ normal) — sin eso, ambos casos se ven idénticos.
   `vehicle-detail-sections/vehicle-overview-card.tsx`.
 - **Nueva imagen/columna de imagen**: `lib/vehicle-images.ts` (fuente única) —
   se propaga a form, galería y modal.
-- **Cambio en el scraper Copart**: `lib/copart/parse.ts` (mapeo) y
-  `lib/copart/fetch.ts` (transporte); las actions orquestan, no parsean.
+- **Cambio en el proveedor de datos de subasta**: `lib/vehicle-auction/parse.ts`
+  (mapeo) y `lib/vehicle-auction/fetch.ts` (transporte); las actions
+  orquestan, no parsean.
 - **Nuevo estado de venta / transición**: enum `sale_status` en BD →
   `state-changer.tsx` + `actions/actions.ts` (`changeVehicleState`).
 - **Nueva acción del detalle** (ej. otro tipo de pago): `actions/actions.ts` +

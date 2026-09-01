@@ -26,6 +26,7 @@ function scrapedToDefaults(
   return {
     lot: data.lot ?? lot,
     name: data.name,
+    vin: data.vin,
     year: data.year != null ? String(data.year) : undefined,
     color: data.color,
     transmission: data.transmission,
@@ -45,9 +46,12 @@ function scrapedToDefaults(
     image_url_3: data.images?.[2],
     image_url_4: data.images?.[3],
     image_url_5: data.images?.[4],
+    all_images: data.images,
     auction_date: data.auction_date,
     auction_end_at: data.auction_end_at,
     yard_time_zone: data.yard_time_zone,
+    sale_status: data.sale_status,
+    sale_flags: data.sale_flags,
     buy_now_price:
       data.buy_now_price != null ? String(data.buy_now_price) : undefined,
     estimated_retail_value:

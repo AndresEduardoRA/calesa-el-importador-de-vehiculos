@@ -35,10 +35,14 @@ describe('normalizeCopartInput', () => {
     })
   })
 
-  it('rechaza URLs que no son de copart.com (ej. iaai) — scraping sigue siendo solo Copart', () => {
-    const result = normalizeCopartInput(
-      'https://www.iaai.com/VehicleDetail/12345678',
-    )
+  it('URL de iaai.com: se acepta igual que copart.com (apibara.tech cubre ambas)', () => {
+    const url = 'https://www.iaai.com/VehicleDetail/12345678'
+    const result = normalizeCopartInput(url)
+    expect(result).toEqual({ lot: '12345678', original: url })
+  })
+
+  it('rechaza URLs que no son de copart.com ni iaai.com', () => {
+    const result = normalizeCopartInput('https://www.google.com/search?q=x')
     expect('error' in result).toBe(true)
   })
 

@@ -13,7 +13,10 @@ import {
 } from 'lucide-react'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import { lookupVehicleByLot } from '@/features/vehiculos/actions/vehicle-crud'
-import { useScrapingStore } from '@/features/cotizaciones/stores/scraping-store'
+import {
+  lotCacheKey,
+  useScrapingStore,
+} from '@/features/cotizaciones/stores/scraping-store'
 import { normalizeCopartInput } from '@/features/cotizaciones/usa/utils/copart-input'
 import { isAuctionUrl } from '@/features/cotizaciones/usa/utils/url'
 import type { LinkedVehicle } from '../../../types'
@@ -102,7 +105,9 @@ export function VehicleQuickFind({
   }, [])
 
   const mode = looksLikeImportInput(importInput) ? 'import' : 'search'
-  const lotState = activeLot ? byLot[activeLot] : undefined
+  const lotState = activeLot
+    ? byLot[lotCacheKey({ lot: activeLot, original: activeSourceUrl })]
+    : undefined
   const scraping = lotState?.status === 'loading'
   const importing = scraping || checking
   const importedData = lotState?.status === 'done' ? lotState.data : null
@@ -180,7 +185,7 @@ export function VehicleQuickFind({
     setActiveSourceUrl(parsed.original)
     setCurrentLot(targetLot)
     setCurrentSourceUrl(parsed.original ?? null)
-    await importLot(targetLot, { force })
+    await importLot({ lot: targetLot, original: parsed.original }, { force })
   }
 
   function clearImport() {
@@ -353,7 +358,7 @@ export function VehicleQuickFind({
             size={14}
             className="shrink-0 animate-spin text-(--color-copper)"
           />
-          Trayendo datos de Copart…
+          Trayendo datos de la subasta…
         </div>
       )}
 
@@ -369,7 +374,13 @@ export function VehicleQuickFind({
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-300/70 bg-green-50 p-2.5 text-xs text-green-700 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400">
           <Check size={14} className="shrink-0" />
           <span className="min-w-0 flex-1">
-            Datos importados de Copart. Revísalos.
+            Datos importados
+            {lotState?.source === 'iaai'
+              ? ' de IAAI'
+              : lotState?.source === 'copart'
+                ? ' de Copart'
+                : ''}
+            . Revísalos.
           </span>
           <button
             type="button"

@@ -8,6 +8,12 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      // 'server-only' solo existe en el entorno de build de Next.js — ver
+      // test/stubs/server-only.ts.
+      'server-only': path.resolve(
+        import.meta.dirname,
+        './test/stubs/server-only.ts',
+      ),
     },
   },
 })

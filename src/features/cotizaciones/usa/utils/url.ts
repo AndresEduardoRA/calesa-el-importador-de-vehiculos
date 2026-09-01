@@ -3,21 +3,29 @@ export function isAuctionUrl(input: string): boolean {
   return (
     /^https?:\/\//i.test(input) ||
     input.includes('copart.com') ||
-    input.includes('/lot/')
+    input.includes('iaai.com') ||
+    input.includes('/lot/') ||
+    input.includes('/VehicleDetail/')
   )
 }
 
-/** ¿El texto es un número de lote de Copart (7-9 dígitos)? */
-export function isCopartLot(input: string): boolean {
-  return /^\d{7,9}$/.test(input.trim())
+/**
+ * Detecta la plataforma de subasta a partir de la URL, o `undefined` si no
+ * es ninguna de las soportadas (Copart o IAAI).
+ */
+export function detectAuctionPlatform(
+  url: string,
+): 'copart' | 'iaai' | undefined {
+  if (url.includes('copart.com') || url.includes('/lot/')) {
+    return 'copart'
+  }
+  if (url.includes('iaai.com') || url.includes('/VehicleDetail/')) {
+    return 'iaai'
+  }
+  return undefined
 }
 
-/** Construye la URL de Copart a partir de un número de lote. */
-export function toCopartUrl(lot: string): string {
-  return `https://www.copart.com/lot/${lot}`
-}
-
-/** ¿La URL es de Copart (soporta scraping automático)? */
-export function isCopartUrl(url: string): boolean {
-  return url.includes('copart.com') || url.includes('/lot/')
+/** ¿La URL es de una plataforma de subasta soportada (Copart o IAAI)? */
+export function isSupportedAuctionUrl(url: string): boolean {
+  return detectAuctionPlatform(url) != null
 }

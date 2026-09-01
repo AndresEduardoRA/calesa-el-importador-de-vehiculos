@@ -1,18 +1,24 @@
-import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
-import type { CopartScrapedData } from './types'
-import type { SaleStatus } from '@/types/database'
+import type { ApibaraVehicle, CopartScrapedData } from './types'
 
 /**
- * Parsing puro del JSON SOLR de Copart → `CopartScrapedData` (mapeo al schema de
- * `vehicles`). No hace red ni toca la base: es la única pieza a modificar si
- * Copart cambia sus claves o el formato de su respuesta. El transporte vive en
- * `fetch.ts` y la orquestación/persistencia en `actions/actions-copart.ts`.
+ * Mapeo puro de `ApibaraVehicle` (Copart o IAAI, ya normalizado por
+ * apibara.tech) → `CopartScrapedData` (schema de `vehicles`). No hace red ni
+ * toca la base: es la única pieza a modificar si apibara cambia su contrato.
+ * El transporte vive en `fetch.ts` y la orquestación/persistencia en
+ * `actions/actions-copart.ts`.
  */
 
 export const MIN_VEHICLE_YEAR = 2025
 
 // ──────────────────────────────────────────────────────────────────────────────
 // VALIDACIÓN DE TÍTULO
+//
+// Regla de negocio real (no cosmética): rechaza títulos salvage/junk/flood.
+// apibara no documenta un campo equivalente al `tcd` de Copart/Decodo — esta
+// función queda lista para cuando se confirme uno (ver `title_code` abajo),
+// pero mientras tanto recibe `undefined` y no rechaza nada. Es una pérdida
+// real de protección para vehículos importados desde apibara hasta que se
+// confirme el campo con una llamada real a la API.
 // ──────────────────────────────────────────────────────────────────────────────
 
 const REJECTED_TITLE_KEYWORDS = [
@@ -51,444 +57,128 @@ export function validateTitleCode(titleCode?: string): string | null {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// PARSEO DEL JSON SOLR DE COPART
-// Campos conocidos:
-//   ld=nombre  lcy=año  mkn=marca  lm=modelo  clr=color  tsmn=transmisión
-//   yn=patio   orr=odómetro  ad=fecha subasta
-//   egn=motor  drv=tren motriz  ft=combustible  tcd=título  rd=run&drive
-//   dd=daño primario  sdd/sddr=daño secundario  cy=cilindros  hk=llave
-//   vehTypDesc=tipo vehículo  bstl=carrocería
-//   hb=puja actual  bnp=precio buy-now  lotPlugAcv=valor retail estimado
-//   dynamicLotDetails.currentBid=puja actual  dynamicLotDetails.buyTodayBid=buy now
+// MAPEO DEL VEHICLE DE APIBARA
+//
+// Campos documentados por el OpenAPI spec de apibara y mapeados acá:
+//   lot_number, vin, title, year, color, transmission, drive_type,
+//   fuel_type, type, odometer, damage, auction.auction_at,
+//   pricing.buy_now_usd, location.display, media.photos.
+//
+// Campos que el parser de Copart/Decodo daba por sentados y que apibara NO
+// documenta (`additionalProperties: true` permite que existan sin listar,
+// pero no se adivina el nombre): engine_type, title_code, run_and_drive,
+// estimated_retail_value, secondary_damage, cylinders, has_key, body_style.
+// Quedan vacíos hasta confirmarlos con una llamada real a la API (bloqueado
+// hoy: la API key en .env está expirada — ver docs/ESTADO.md).
+//
+// sale_status/sale_flags: el spec no documenta el vocabulario real de
+// auction.state/lot_status/lot_sub_status (solo da un ejemplo suelto de cada
+// uno, sin enum) — mapear sin datos reales sería adivinar un enum de
+// negocio. Quedan sin setear (el formulario ya cae a 'UNKNOWN'/sin flags por
+// defecto cuando el campo falta) hasta poder confirmarlos.
+//
+// yard_time_zone: apibara no da la zona IANA del yard — queda vacío a
+// propósito, sin tabla estado→timezone inventada. `auction_date` se deriva
+// como la fecha de calendario EN UTC de `auction_at` (puede correrse un día
+// cerca de medianoche respecto a la fecha local real del yard).
 // ──────────────────────────────────────────────────────────────────────────────
 
-export function parseLotDetailsJson(
-  payload: Record<string, unknown>,
+export function mapApibaraVehicleToScrapedData(
+  vehicle: ApibaraVehicle,
 ): CopartScrapedData {
-  const data = payload.data as Record<string, unknown> | undefined
-  const lot = (data?.lotDetails ?? data ?? payload) as Record<string, unknown>
-  const dld = (data?.dynamicLotDetails ?? {}) as Record<string, unknown>
   const result: CopartScrapedData = {}
 
-  const ld = str(lot.ld)
-  if (ld) {
-    result.name = toTitleCase(ld)
-  } else {
-    const parts = [num(lot.lcy), str(lot.mkn), str(lot.lm)].filter(Boolean)
-    if (parts.length) {
-      result.name = toTitleCase(parts.join(' '))
-    }
+  const lot = str(vehicle.lot_number)
+  if (lot) {
+    result.lot = lot
   }
 
-  const year = num(lot.lcy)
+  const title = str(vehicle.title)
+  if (title) {
+    result.name = title
+  }
+
+  const vin = str(vehicle.vin)
+  if (vin) {
+    result.vin = vin
+  }
+
+  const year = num(vehicle.year)
   if (year && year > 1980) {
     result.year = year
   }
 
-  const clr = str(lot.clr)
-  if (clr) {
-    result.color = toTitleCase(clr)
+  const color = str(vehicle.color)
+  if (color) {
+    result.color = color
   }
 
-  const tsmn = str(lot.tsmn)
-  if (tsmn) {
-    result.transmission = normTransmission(tsmn)
+  const transmission = str(vehicle.transmission)
+  if (transmission) {
+    result.transmission = normTransmission(transmission)
   }
 
-  const yn = str(lot.yn)
-  if (yn) {
-    result.location = yn
+  // Unidad no confirmada (mi o km) — el spec no la documenta. Se toma tal
+  // cual, igual que el comportamiento anterior con Copart/Decodo (que
+  // también asumía millas sin confirmación explícita del proveedor).
+  const odometer = num(vehicle.odometer)
+  if (odometer && odometer > 0) {
+    result.mileage = Math.round(odometer)
   }
 
-  const odo = pickOdometer(lot)
-  if (odo) {
-    result.mileage = odo
+  const location = str(vehicle.location?.display)
+  if (location) {
+    result.location = location
   }
 
-  // Zona horaria del yard: SIEMPRE preferir ianaTimeZone del payload, luego la
-  // abreviatura `tz` (p.ej. "EDT"), y sólo si faltan ambas el default.
-  const yardTz = resolveYardTimeZone(str(lot.ianaTimeZone), str(lot.tz))
-  result.yard_time_zone = yardTz
-
-  // Fecha/hora de subasta = `ad` (epoch UTC). La hora del día viene de `at`
-  // ("HH:mm:ss", hora local del yard). NO usar `lad` (subasta anterior) ni `lu`.
-  const ad = num(lot.ad)
-  if (ad && ad > 0) {
-    const inst = buildAuctionInstant(ad, str(lot.at), yardTz)
-    if (inst) {
-      result.auction_date = inst.date
-      result.auction_end_at = inst.endAt
+  const photos = vehicle.media?.photos
+  if (Array.isArray(photos)) {
+    const urls = photos.filter((u): u is string => typeof u === 'string' && !!u)
+    if (urls.length) {
+      result.images = urls
     }
   }
 
-  const egn = str(lot.egn)
-  if (egn) {
-    result.engine_type = toTitleCase(egn)
-  }
-
-  const drv = str(lot.drv)
-  if (drv) {
-    result.drivetrain = drv.toUpperCase()
-  }
-
-  const ft = str(lot.ft)
-  if (ft) {
-    result.fuel_type = toTitleCase(ft)
-  }
-
-  const tcd = str(lot.tcd) ?? str(lot.titl) ?? str(lot.td)
-  if (tcd) {
-    result.title_code = tcd
-  }
-
-  const rdVal = lot.rd ?? dld.rd
-  if (rdVal != null && rdVal !== '') {
-    if (typeof rdVal === 'boolean') {
-      result.run_and_drive = rdVal
-    } else if (typeof rdVal === 'number') {
-      result.run_and_drive = rdVal !== 0
-    } else {
-      const rdStr = String(rdVal).toLowerCase().trim()
-      if (/^(yes|y|true|1)$/.test(rdStr)) {
-        result.run_and_drive = true
-      } else if (/^(no|n|false|0)$/.test(rdStr)) {
-        result.run_and_drive = false
-      }
+  const auctionAt = str(vehicle.auction?.auction_at)
+  if (auctionAt) {
+    const d = new Date(auctionAt)
+    if (!isNaN(d.getTime())) {
+      result.auction_end_at = d.toISOString()
+      result.auction_date = d.toISOString().slice(0, 10)
     }
   }
 
-  const bnp = num(lot.bnp) ?? num(dld.buyTodayBid)
-  if (bnp && bnp > 0) {
-    result.buy_now_price = bnp
+  const driveType = str(vehicle.drive_type)
+  if (driveType) {
+    result.drivetrain = driveType
   }
 
-  const acv = num(lot.lotPlugAcv)
-  if (acv && acv > 0) {
-    result.estimated_retail_value = acv
+  const fuelType = str(vehicle.fuel_type)
+  if (fuelType) {
+    result.fuel_type = fuelType
   }
 
-  // ── Daños ────────────────────────────────────────────────────────────────
-  const dd = str(lot.dd)
-  if (dd) {
-    result.primary_damage = toTitleCase(dd)
+  const buyNow = num(vehicle.pricing?.buy_now_usd)
+  if (buyNow && buyNow > 0) {
+    result.buy_now_price = buyNow
   }
 
-  const sdd = str(lot.sdd) ?? str(lot.sddr)
-  if (sdd) {
-    result.secondary_damage = toTitleCase(sdd)
+  const damage = str(vehicle.damage)
+  if (damage) {
+    result.primary_damage = damage
   }
 
-  // ── Características ──────────────────────────────────────────────────────
-  const cy = str(lot.cy)
-  if (cy) {
-    result.cylinders = cy
+  const vehicleType = str(vehicle.type)
+  if (vehicleType) {
+    result.vehicle_type = vehicleType
   }
-
-  const hk = str(lot.hk)
-  if (hk !== undefined) {
-    result.has_key = hk.toUpperCase() === 'YES'
-  }
-
-  const vehType = str(lot.vehTypDesc) ?? str(lot.vehicleTypeCode)
-  if (vehType) {
-    result.vehicle_type = toTitleCase(vehType)
-  }
-
-  const bstl = str(lot.bstl)
-  if (bstl) {
-    result.body_style = toTitleCase(bstl)
-  }
-
-  const ln = str(lot.ln)
-  if (ln) {
-    result.lot = ln
-  }
-
-  // ── Estados de Copart (dos ejes) ───────────────────────────────────────────
-  result.sale_status = normalizeStatus(lot, dld, yardTz)
-  result.sale_flags = normalizeFlags(lot, dld)
 
   return result
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// NORMALIZACIÓN DE ESTADOS DE COPART
-// Mapea los valores crudos del scrape a las columnas sale_status / sale_flags.
-// Claves confirmadas (payload data.lotDetails / dynamicLotDetails):
-//   saleStatus (dld), lotSold (lot/dld), ess, lsts, pbf, bnp.
-// ──────────────────────────────────────────────────────────────────────────────
-
-/** Lee el estado de venta crudo de Copart (dynamicLotDetails.saleStatus). */
-function rawSaleStatus(
-  lot: Record<string, unknown>,
-  dld: Record<string, unknown>,
-): string {
-  return (str(dld.saleStatus) ?? str(lot.saleStatus) ?? '').toUpperCase()
-}
-
-function normalizeStatus(
-  lot: Record<string, unknown>,
-  dld: Record<string, unknown>,
-  yardTz: string,
-): SaleStatus {
-  // Vendida: lotSold en lot o en dynamicLotDetails.
-  if (boolish(lot.lotSold) || boolish(dld.lotSold)) {
-    return 'SOLD'
-  }
-
-  const status = rawSaleStatus(lot, dld)
-  const ess = (str(lot.ess) ?? '').toUpperCase()
-  const lsts = (str(lot.lsts) ?? '').toUpperCase()
-
-  if (status.includes('NO_SALE')) {
-    return 'NO_SALE'
-  }
-  if (status.includes('CANCEL')) {
-    return 'CANCELLED'
-  }
-
-  // Pendiente de aprobación. Espejos: ess "On Approval", lsts "O".
-  if (status === 'ON_APPROVAL' || ess === 'ON APPROVAL' || lsts === 'O') {
-    return 'PENDING'
-  }
-  // ON_MINIMUM_BID / cualquier variante con "MINIMUM_BID" ⇒ pendiente.
-  if (status.includes('MINIMUM_BID')) {
-    return 'PENDING'
-  }
-
-  // Venta libre (sin reserva): LIVE si la subasta es hoy, si no FUTURE.
-  if (status === 'PURE_SALE') {
-    return isAuctionToday(num(lot.ad), yardTz) ? 'LIVE' : 'FUTURE'
-  }
-
-  if (status) {
-    console.warn(
-      `[copart] saleStatus no reconocido: "${status}" (lote ${str(lot.ln) ?? '?'})`,
-    )
-  }
-  return 'UNKNOWN'
-}
-
-function normalizeFlags(
-  lot: Record<string, unknown>,
-  dld: Record<string, unknown>,
-): string[] {
-  const flags = new Set<string>()
-  const status = rawSaleStatus(lot, dld)
-
-  // Puja preliminar abierta.
-  if (boolish(lot.pbf)) {
-    flags.add('PRE_BID_OPEN')
-  }
-
-  // Compra inmediata: precio buy-now > 0 (en muchos lotes bnp === 0).
-  const buyNow = num(lot.bnp)
-  if (buyNow && buyNow > 0) {
-    flags.add('BUY_NOW')
-  }
-
-  // Con reserva: estados ON_APPROVAL / ON_MINIMUM_BID.
-  if (status === 'ON_APPROVAL' || status === 'ON_MINIMUM_BID') {
-    flags.add('HAS_RESERVE')
-  }
-
-  // Venta libre (sin reserva).
-  if (status === 'PURE_SALE') {
-    flags.add('PURE_SALE')
-  }
-
-  // Nota: sbf/sealedBid (sealed bid) no tiene flag en el enum actual; se omite.
-
-  return [...flags]
-}
-
-/** ¿La fecha de subasta (`ad`) cae hoy según el calendario local del yard? */
-function isAuctionToday(ad: number | undefined, yardTz: string): boolean {
-  if (!ad || ad <= 0) {
-    return false
-  }
-  const dayIn = (ms: number) =>
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: yardTz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(ms))
-  return dayIn(ad) === dayIn(Date.now())
-}
-
-function boolish(v: unknown): boolean {
-  if (typeof v === 'boolean') {
-    return v
-  }
-  if (typeof v === 'number') {
-    return v !== 0
-  }
-  if (typeof v === 'string') {
-    return /^(yes|y|true|1)$/i.test(v.trim())
-  }
-  return false
-}
-
-function pickOdometer(lot: Record<string, unknown>): number | undefined {
-  for (const key of ['orr', 'ord', 'odometer', 'odo']) {
-    const v = lot[key]
-    if (typeof v === 'number' && v > 0) {
-      return Math.round(v)
-    }
-    if (typeof v === 'string') {
-      const m = parseInt(v.replace(/[^0-9]/g, ''), 10)
-      if (m > 0) {
-        return m
-      }
-    }
-  }
-  return undefined
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// PARSEO DE IMÁGENES COPART
-// ──────────────────────────────────────────────────────────────────────────────
-
-export function parseLotImagesJson(payload: Record<string, unknown>): string[] {
-  const data = payload.data as Record<string, unknown> | undefined
-  const imagesList = data?.imagesList as Record<string, unknown> | undefined
-  const content = imagesList?.content
-  if (!Array.isArray(content)) {
-    return []
-  }
-
-  const sorted = [...content].sort((a, b) => {
-    const aSeq =
-      typeof (a as Record<string, unknown>)?.imageSeqNumber === 'number'
-        ? ((a as Record<string, unknown>).imageSeqNumber as number)
-        : 0
-    const bSeq =
-      typeof (b as Record<string, unknown>)?.imageSeqNumber === 'number'
-        ? ((b as Record<string, unknown>).imageSeqNumber as number)
-        : 0
-    return aSeq - bSeq
-  })
-
-  const urls: string[] = []
-  for (const item of sorted) {
-    if (!item || typeof item !== 'object') {
-      continue
-    }
-    const img = item as Record<string, unknown>
-    const url =
-      (typeof img.highResUrl === 'string' && img.highResUrl) ||
-      (typeof img.fullUrl === 'string' && img.fullUrl) ||
-      (typeof img.thumbnailUrl === 'string' && img.thumbnailUrl) ||
-      ''
-    if (url && isCopartImageUrl(url)) {
-      urls.push(url)
-    }
-  }
-  return urls
-}
-
-function isCopartImageUrl(u: string): boolean {
-  return u.startsWith('https://cs.copart.com/') && u.length > 40
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
 // HELPERS GENÉRICOS
 // ──────────────────────────────────────────────────────────────────────────────
-
-// Huso por defecto del yard cuando el payload no informa una zona reconocible.
-// Debe coincidir con DEFAULT_YARD_TZ del componente VehicleAuctionCard.
-const DEFAULT_YARD_TZ = 'America/Los_Angeles'
-
-// Abreviaturas de zona que Copart suele incluir en el campo `tz`.
-const TZ_ABBR: Record<string, string> = {
-  PST: 'America/Los_Angeles',
-  PDT: 'America/Los_Angeles',
-  PT: 'America/Los_Angeles',
-  MST: 'America/Denver',
-  MDT: 'America/Denver',
-  MT: 'America/Denver',
-  CST: 'America/Chicago',
-  CDT: 'America/Chicago',
-  CT: 'America/Chicago',
-  EST: 'America/New_York',
-  EDT: 'America/New_York',
-  ET: 'America/New_York',
-}
-
-/**
- * Resuelve la zona IANA del yard. Prioridad:
- *   1. `ianaTimeZone` del payload (si es un IANA con "/").
- *   2. Abreviatura `tz` (p.ej. "EDT") mapeada a IANA.
- *   3. Default sólo si faltan ambas.
- */
-function resolveYardTimeZone(iana?: string, tzAbbr?: string): string {
-  if (iana && iana.includes('/')) {
-    return iana.trim()
-  }
-  if (tzAbbr) {
-    const key = tzAbbr.trim().toUpperCase()
-    if (TZ_ABBR[key]) {
-      return TZ_ABBR[key]
-    }
-  }
-  return DEFAULT_YARD_TZ
-}
-
-/**
- * Devuelve la fecha de calendario del yard y el INSTANTE UTC del fin de subasta.
- * `ad` es el epoch UTC de la subasta; `at` ("HH:mm:ss") la hora local del yard.
- * Si hay `at`, se combina la FECHA del yard (derivada de `ad` en `yardTz`) con
- * esa hora de pared y se convierte al instante absoluto con `fromZonedTime`. Si
- * falta `at`, el propio `ad` ya es el instante. `date` = fecha de calendario del
- * yard ("YYYY-MM-DD"), calculada EN LA ZONA DEL YARD (no en UTC) para evitar el
- * corrimiento de día cerca de medianoche.
- */
-function buildAuctionInstant(
-  ad: number,
-  at: string | undefined,
-  yardTz: string,
-): { date: string; endAt: string } | null {
-  const d = new Date(ad)
-  if (isNaN(d.getTime())) {
-    return null
-  }
-
-  const yardDate = formatInTimeZone(d, yardTz, 'yyyy-MM-dd')
-
-  const tm = at?.match(/(\d{1,2}):(\d{2})/)
-  if (tm) {
-    const hh = String(Number(tm[1])).padStart(2, '0')
-    const wallClock = `${yardDate}T${hh}:${tm[2]}:00`
-    const instant = fromZonedTime(wallClock, yardTz)
-    if (!isNaN(instant.getTime())) {
-      return { date: yardDate, endAt: instant.toISOString() }
-    }
-  }
-
-  // Sin `at`: `ad` ya es el instante correcto.
-  return { date: yardDate, endAt: d.toISOString() }
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// EXTRACCIÓN DE LOTE + NORMALIZACIÓN DE CAMPOS
-// ──────────────────────────────────────────────────────────────────────────────
-
-export function extractCopartLot(input: string): string | null {
-  const path = input.match(/\/lot\/(\d{6,})/)
-  if (path) {
-    return path[1]!
-  }
-  const query = input.match(/[?&]lot(?:Number)?=(\d{6,})/i)
-  if (query) {
-    return query[1]!
-  }
-  const bare = input.trim().match(/^(\d{6,})$/)
-  if (bare) {
-    return bare[1]!
-  }
-  return null
-}
 
 function normTransmission(
   raw: string,
@@ -510,9 +200,6 @@ function str(v: unknown): string | undefined {
   if (typeof v === 'string' && v.trim()) {
     return v.trim()
   }
-  if (typeof v === 'number') {
-    return String(v)
-  }
   return undefined
 }
 
@@ -520,15 +207,5 @@ function num(v: unknown): number | undefined {
   if (typeof v === 'number' && Number.isFinite(v)) {
     return v
   }
-  if (typeof v === 'string') {
-    const n = Number(v.replace(/[^0-9.]/g, ''))
-    if (Number.isFinite(n)) {
-      return n
-    }
-  }
   return undefined
-}
-
-function toTitleCase(s: string): string {
-  return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 }

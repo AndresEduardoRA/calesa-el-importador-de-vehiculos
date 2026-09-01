@@ -1,258 +1,115 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
-import { decodoFetchJson } from '@/features/vehiculos/lib/copart/fetch'
+import { fetchApibaraVehicle } from '@/features/vehiculos/lib/vehicle-auction/fetch'
 import {
-  parseLotDetailsJson,
-  parseLotImagesJson,
-  extractCopartLot,
+  mapApibaraVehicleToScrapedData,
   validateTitleCode,
   MIN_VEHICLE_YEAR,
-} from '@/features/vehiculos/lib/copart/parse'
-import type {
-  CopartScrapedData,
-  ScrapeResult,
-} from '@/features/vehiculos/lib/copart/types'
+} from '@/features/vehiculos/lib/vehicle-auction/parse'
+import type { ScrapeResult } from '@/features/vehiculos/lib/vehicle-auction/types'
 
 // Re-export del tipo para mantener estable `@/features/vehiculos/actions/actions-copart`
 // como origen de `CopartScrapedData` (lo importan cotizaciones y este módulo).
-export type { CopartScrapedData } from '@/features/vehiculos/lib/copart/types'
+export type { CopartScrapedData } from '@/features/vehiculos/lib/vehicle-auction/types'
 
-// ──────────────────────────────────────────────────────────────────────────────
-// VERIFICAR LOTE EXISTENTE
-// ──────────────────────────────────────────────────────────────────────────────
-
-export async function checkLotExists(
-  lot: string,
-): Promise<{ exists: boolean; error?: string }> {
-  const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('vehicles')
-    .select('id')
-    .eq('lot', lot)
-    .is('deleted_at', null)
-    .maybeSingle()
-  if (error) {
-    return { exists: false, error: error.message }
-  }
-  return { exists: !!data }
-}
+const SUPPORTED_HOSTS = ['copart.com', 'iaai.com']
 
 // ──────────────────────────────────────────────────────────────────────────────
 // ENTRY POINT PÚBLICO
 // ──────────────────────────────────────────────────────────────────────────────
 
-export async function scrapeVehicle(url: string): Promise<ScrapeResult> {
-  let host: string
-  try {
-    host = new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return { error: 'URL inválida.' }
-  }
-
-  // if (host === "iaai.com") {
-  //   const lot = extractIaaiLot(url);
-  //   if (!lot)
-  //     return { error: "No se pudo extraer el número de lote de la URL de IAAI." };
-
-  //   const auth = process.env.DECODO_BASIC_AUTH;
-  //   if (!auth) return { error: "Servicio de importación no configurado." };
-
-  //   try {
-  //     const result = await scrapeViaCopartJsonApi(lot, auth);
-  //     if (result?.name) {
-  //       const titleErr = validateTitleCode(result.title_code);
-  //       if (titleErr) return { error: titleErr };
-  //       if (!result.lot) result.lot = lot;
-  //       return { data: result, source: "iaai", partial: false };
-  //     }
-  //   } catch {
-  //     // fall through to partial
-  //   }
-  //   return { data: { lot }, partial: true, source: "iaai" };
-  // }
-
-  if (host === 'copart.com') {
-    const result = await scrapeCopartVehicle(url)
-    if (result.data) {
-      const imagesOk = (result.data.images?.length ?? 0) > 0
+/**
+ * Importa un vehículo desde apibara.tech (Copart o IAAI). `input.original`
+ * (URL completa pegada por el usuario) tiene prioridad; si falta, se busca
+ * por `input.lot` suelto. `normalizeCopartInput` (`cotizaciones/usa/utils/`)
+ * ya validó el shape del input del lado del cliente — acá se revalida el
+ * host por las dudas, porque una server action es un endpoint público.
+ */
+export async function scrapeVehicle(input: {
+  lot: string
+  original?: string | undefined
+}): Promise<ScrapeResult> {
+  if (input.original) {
+    let host: string
+    try {
+      host = new URL(input.original).hostname.replace(/^www\./, '')
+    } catch {
+      return { error: 'URL inválida.', errorKind: 'bad_request' }
+    }
+    if (!SUPPORTED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) {
       return {
-        ...result,
-        source: 'copart',
-        partial: !imagesOk,
-        imagesError: !imagesOk,
+        error: 'La URL debe ser de copart.com o iaai.com.',
+        errorKind: 'bad_request',
       }
     }
-    return { ...result, source: 'copart', partial: false }
   }
 
-  return { error: 'La URL debe ser de copart.com' }
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// SCRAPING COPART — solo endpoints JSON
-// ──────────────────────────────────────────────────────────────────────────────
-
-export async function scrapeCopartVehicle(
-  copartUrl: string,
-): Promise<{ data?: CopartScrapedData; error?: string }> {
-  const auth = process.env.DECODO_BASIC_AUTH
-  if (!auth) {
-    return { error: 'Servicio de importación no configurado.' }
-  }
-
-  const lot = extractCopartLot(copartUrl)
-  if (!lot) {
-    return { error: 'No se pudo extraer el número de lote de la URL.' }
-  }
-
-  try {
-    const result = await scrapeViaCopartJsonApi(lot, auth)
-    if (!result?.name) {
-      return { error: 'No se pudo obtener la información del lote.' }
+  const apiKey = process.env.APIBARA_API_KEY
+  if (!apiKey) {
+    return {
+      error: 'Servicio de importación no configurado.',
+      errorKind: 'unauthorized',
     }
+  }
 
-    const titleErr = validateTitleCode(result.title_code)
-    if (titleErr) {
-      return { error: titleErr }
-    }
+  const fetched = await fetchApibaraVehicle(input, apiKey)
 
-    if (result.year != null && result.year < MIN_VEHICLE_YEAR) {
+  switch (fetched.kind) {
+    case 'not_found':
       return {
-        error: `Vehículo del año ${result.year} no permitido. Solo se importan vehículos del año ${MIN_VEHICLE_YEAR} en adelante.`,
+        error: 'El lote no existe o ya no está disponible.',
+        errorKind: 'not_found',
       }
-    }
-
-    return { data: result }
-  } catch {
-    return { error: 'Error de conexión con el servicio de importación.' }
-  }
-}
-
-/** Orquesta el scrape completo de un lote: detalles + imágenes (con reintento). */
-async function scrapeViaCopartJsonApi(
-  lot: string,
-  auth: string,
-): Promise<CopartScrapedData | null> {
-  const detailsUrl = `https://www.copart.com/public/data/lotdetails/solr/${lot}`
-  const imagesUrl = `https://www.copart.com/public/data/lotdetails/solr/lotImages/${lot}`
-
-  const [detailsPayload, imagesPayload] = await Promise.all([
-    decodoFetchJson(detailsUrl, auth),
-    decodoFetchJson(imagesUrl, auth),
-  ])
-
-  if (!detailsPayload) {
-    return null
-  }
-
-  const result = parseLotDetailsJson(detailsPayload)
-  if (!result.name) {
-    return null
-  }
-  if (!result.lot) {
-    result.lot = lot
-  }
-
-  // Retry images once if the parallel fetch failed (transient Decodo error).
-  const finalImagesPayload =
-    imagesPayload ?? (await decodoFetchJson(imagesUrl, auth))
-  if (finalImagesPayload) {
-    const imgs = parseLotImagesJson(finalImagesPayload)
-    if (imgs.length) {
-      result.images = imgs
-    }
-  }
-
-  return result
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// SCRAPING PARCIAL: solo imágenes / solo información
-// ──────────────────────────────────────────────────────────────────────────────
-
-/** Fetches only the images for an already-known Copart lot number. */
-export async function scrapeCopartImagesOnly(
-  lot: string,
-): Promise<{ images: string[]; error?: string }> {
-  const auth = process.env.DECODO_BASIC_AUTH
-  if (!auth) {
-    return { images: [], error: 'Servicio de importación no configurado.' }
-  }
-
-  const imagesUrl = `https://www.copart.com/public/data/lotdetails/solr/lotImages/${lot}`
-  try {
-    // Two attempts — first parallel, then serial retry.
-    let payload = await decodoFetchJson(imagesUrl, auth)
-    if (!payload) {
-      payload = await decodoFetchJson(imagesUrl, auth)
-    }
-    if (!payload) {
+    case 'unauthorized':
       return {
-        images: [],
-        error: 'No se pudieron cargar las imágenes. Intenta nuevamente.',
+        error: 'La clave de apibara.tech no es válida.',
+        errorKind: 'unauthorized',
       }
-    }
-    const images = parseLotImagesJson(payload)
-    if (!images.length) {
+    case 'quota_exceeded':
       return {
-        images: [],
-        error: 'El lote no tiene imágenes disponibles en Copart.',
+        error: 'Se agotó la cuota de apibara.tech de este mes.',
+        errorKind: 'quota_exceeded',
       }
+    case 'bad_request':
+      return {
+        error: 'No se pudo leer esa URL o lote.',
+        errorKind: 'bad_request',
+      }
+    case 'provider_error':
+      return {
+        error: 'Error de conexión con el servicio de importación.',
+        errorKind: 'provider_error',
+      }
+  }
+
+  const data = mapApibaraVehicleToScrapedData(fetched.vehicle)
+  if (!data.lot) {
+    data.lot = input.lot
+  }
+  if (!data.name) {
+    return {
+      error: 'El lote no devolvió información válida.',
+      errorKind: 'provider_error',
     }
-    return { images }
-  } catch {
-    return { images: [], error: 'Error de conexión al cargar imágenes.' }
+  }
+
+  const titleErr = validateTitleCode(data.title_code)
+  if (titleErr) {
+    return { error: titleErr, errorKind: 'validation' }
+  }
+
+  if (data.year != null && data.year < MIN_VEHICLE_YEAR) {
+    return {
+      error: `Vehículo del año ${data.year} no permitido. Solo se importan vehículos del año ${MIN_VEHICLE_YEAR} en adelante.`,
+      errorKind: 'validation',
+    }
+  }
+
+  const imagesOk = (data.images?.length ?? 0) > 0
+  return {
+    data,
+    ...(fetched.vehicle.platform ? { source: fetched.vehicle.platform } : {}),
+    partial: !imagesOk,
+    imagesError: !imagesOk,
   }
 }
-
-/** Fetches only the vehicle details (no images) for a Copart URL. */
-export async function scrapeCopartInfoOnly(
-  copartUrl: string,
-): Promise<{ data?: CopartScrapedData; error?: string }> {
-  const auth = process.env.DECODO_BASIC_AUTH
-  if (!auth) {
-    return { error: 'Servicio de importación no configurado.' }
-  }
-
-  const lot = extractCopartLot(copartUrl)
-  if (!lot) {
-    return { error: 'No se pudo extraer el número de lote de la URL.' }
-  }
-
-  const detailsUrl = `https://www.copart.com/public/data/lotdetails/solr/${lot}`
-  try {
-    const detailsPayload = await decodoFetchJson(detailsUrl, auth)
-    if (!detailsPayload) {
-      return { error: 'No se pudo obtener la información del lote.' }
-    }
-
-    const result = parseLotDetailsJson(detailsPayload)
-    if (!result.name) {
-      return { error: 'El lote no devolvió información válida.' }
-    }
-
-    const titleErr = validateTitleCode(result.title_code)
-    if (titleErr) {
-      return { error: titleErr }
-    }
-
-    if (result.year != null && result.year < MIN_VEHICLE_YEAR) {
-      return {
-        error: `Vehículo del año ${result.year} no permitido. Solo se importan vehículos del año ${MIN_VEHICLE_YEAR} en adelante.`,
-      }
-    }
-
-    if (!result.lot) {
-      result.lot = lot
-    }
-    return { data: result }
-  } catch {
-    return { error: 'Error de conexión con el servicio de importación.' }
-  }
-}
-
-// function extractIaaiLot(url: string): string | null {
-//   const match = url.match(/\/VehicleDetail\/(\d+)/i);
-//   return match ? match[1] : null;
-// }
