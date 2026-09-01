@@ -94,6 +94,7 @@ export default async function OfficeVehicleDetailPage({
     {
       key: 'cotizaciones',
       label: 'Cotizaciones',
+      showLabel: false,
       icon: <FileText size={14} />,
       content: (
         <CatalogLinkQuotesTab

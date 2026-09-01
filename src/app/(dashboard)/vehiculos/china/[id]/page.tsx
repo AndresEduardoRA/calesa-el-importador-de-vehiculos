@@ -47,6 +47,7 @@ export default async function ChinaVehicleDetailPage({
     {
       key: 'cotizaciones',
       label: 'Cotizaciones',
+      showLabel: false,
       icon: <FileText size={14} />,
       content: (
         <CatalogLinkQuotesTab
