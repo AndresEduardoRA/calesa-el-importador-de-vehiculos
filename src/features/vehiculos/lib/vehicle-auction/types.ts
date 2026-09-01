@@ -168,4 +168,17 @@ export interface ScrapeResult {
   partial?: boolean
   imagesError?: boolean
   source?: 'copart' | 'iaai'
+  /**
+   * Vehículo ya guardado con el mismo VIN (capa 2 de detección de
+   * duplicados, ver `lib/duplicate-detection.ts`). Presente solo cuando
+   * apibara trajo VIN y matcheó contra un vehículo existente no borrado —
+   * es un AVISO, no bloquea el guardado. Mismo shape que `ExistingVehicle`
+   * en `vehicle-quick-find.tsx`, para pasarlo directo a `onSelectExisting`.
+   */
+  possibleDuplicate?: {
+    id: string
+    lot: string
+    name: string
+    image_url: string | null
+  }
 }

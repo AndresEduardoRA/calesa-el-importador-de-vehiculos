@@ -7,6 +7,8 @@ import {
   MIN_VEHICLE_YEAR,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
 import type { ScrapeResult } from '@/features/vehiculos/lib/vehicle-auction/types'
+import { lookupVehicleByVin } from '@/features/vehiculos/actions/vehicle-crud'
+import { normalizedVinOrNull } from '@/features/vehiculos/lib/duplicate-detection'
 
 // Re-export del tipo para mantener estable `@/features/vehiculos/actions/actions-copart`
 // como origen de `CopartScrapedData` (lo importan cotizaciones y este módulo).
@@ -105,11 +107,20 @@ export async function scrapeVehicle(input: {
     }
   }
 
+  // Capa 2 de duplicados: por VIN, la identidad real del vehículo — agarra
+  // el mismo auto pegado desde Copart y desde IAAI, que la capa 1 (por URL,
+  // ver checkExisting en vehicle-quick-find.tsx) no puede cruzar. Solo
+  // cuesta la llamada extra cuando apibara trajo VIN. Avisa, no bloquea: el
+  // caller decide con el vehículo existente a la vista.
+  const vin = normalizedVinOrNull(data.vin)
+  const duplicate = vin ? await lookupVehicleByVin(vin) : { vehicle: null }
+
   const imagesOk = (data.images?.length ?? 0) > 0
   return {
     data,
     ...(fetched.vehicle.platform ? { source: fetched.vehicle.platform } : {}),
     partial: !imagesOk,
     imagesError: !imagesOk,
+    ...(duplicate.vehicle ? { possibleDuplicate: duplicate.vehicle } : {}),
   }
 }

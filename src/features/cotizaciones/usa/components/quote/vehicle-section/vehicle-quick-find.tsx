@@ -13,7 +13,10 @@ import {
   X,
 } from 'lucide-react'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
-import { lookupVehicleByLot } from '@/features/vehiculos/actions/vehicle-crud'
+import {
+  lookupVehicleByLot,
+  lookupVehicleBySourceUrl,
+} from '@/features/vehiculos/actions/vehicle-crud'
 import {
   lotCacheKey,
   secondsUntil,
@@ -156,14 +159,22 @@ export function VehicleQuickFind({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedVehicleId])
 
-  // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear.
+  // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear. El
+  // lote sigue siendo el chequeo primario (Copart funciona igual que
+  // siempre) — solo si no encuentra nada Y hay una URL pegada, un segundo
+  // chequeo por source_url (capa 1 de duplicados): arregla IAAI, cuya URL
+  // trae un itemID que no es el lot_number que apibara devuelve, así que el
+  // chequeo por lote nunca matchea ahí.
   async function checkExisting(lot: string, original?: string) {
     setActiveLot(lot)
     setActiveSourceUrl(original)
     setCurrentLot(lot)
     setCurrentSourceUrl(original ?? null)
     setChecking(true)
-    const { vehicle } = await lookupVehicleByLot(lot)
+    let { vehicle } = await lookupVehicleByLot(lot)
+    if (!vehicle && original) {
+      ;({ vehicle } = await lookupVehicleBySourceUrl(original))
+    }
     setChecking(false)
     if (vehicle?.id) {
       setExisting({ ...vehicle, id: vehicle.id })
@@ -242,6 +253,14 @@ export function VehicleQuickFind({
       data: importedData,
       sourceUrl: activeSourceUrl,
     })
+  }
+
+  function selectDuplicateInstead() {
+    if (!lotState?.possibleDuplicate) {
+      return
+    }
+    onSelectExisting(lotState.possibleDuplicate)
+    clearImport()
   }
 
   return (
@@ -447,6 +466,40 @@ export function VehicleQuickFind({
             <AlertTriangle size={13} /> {lotState.errorMessage}
           </p>
         )}
+
+      {/* Posible duplicado (capa 2, por VIN): avisa, no bloquea */}
+      {importedData && lotState?.possibleDuplicate && (
+        <div className="mt-3 flex items-center gap-3 rounded-md border border-amber-300/70 bg-amber-50 p-2.5 dark:border-amber-700/50 dark:bg-amber-900/20">
+          {lotState.possibleDuplicate.image_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={lotState.possibleDuplicate.image_url}
+              alt=""
+              className="h-11 w-14 shrink-0 rounded object-cover"
+            />
+          ) : (
+            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-3) text-(--color-ink-faint)">
+              <Car size={16} />
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">
+              Posible duplicado: {lotState.possibleDuplicate.name}
+            </p>
+            <p className="text-xs text-(--color-ink-soft)">
+              Mismo VIN que el lote {lotState.possibleDuplicate.lot} — puede ser
+              un relistado. Revisá antes de guardar.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={selectDuplicateInstead}
+            className="btn btn-ghost btn-sm shrink-0"
+          >
+            Seleccionar en su lugar
+          </button>
+        </div>
+      )}
 
       {/* Importado con éxito */}
       {importedData && (

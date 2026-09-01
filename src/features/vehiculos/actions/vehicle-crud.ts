@@ -3,6 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
+import {
+  findSourceUrlMatch,
+  normalizedVinOrNull,
+} from '@/features/vehiculos/lib/duplicate-detection'
 import type { Vehicle } from '@/types/database'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -43,6 +47,89 @@ export async function lookupVehicleByLot(lot: string): Promise<{
     .from('vehicles')
     .select('id, lot, name, image_url')
     .eq('lot', clean)
+    .is('deleted_at', null)
+    .maybeSingle()
+  if (error) {
+    return { vehicle: null, error: error.message }
+  }
+  return { vehicle: data }
+}
+
+// ── Lookup vehicle by pasted URL (capa 1 de duplicados) ─────────────────────
+
+/**
+ * Busca un vehículo ya guardado cuya `source_url` apunte al mismo listado
+ * que `sourceUrl` (mismo host+path, ignorando parámetros de tracking — ver
+ * `sameAuctionListing`). Es el fallback que arregla la detección de
+ * duplicados para IAAI: su URL trae el itemID interno, no el `lot_number`
+ * que apibara devuelve y que se guarda en `vehicles.lot`, así que
+ * `lookupVehicleByLot` nunca encuentra coincidencias ahí. Para Copart el
+ * lote sigue siendo el chequeo primario (sin cambios) — este es solo el
+ * segundo intento cuando el lote no encontró nada.
+ */
+export async function lookupVehicleBySourceUrl(sourceUrl: string): Promise<{
+  vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
+  error?: string
+}> {
+  let host: string
+  try {
+    host = new URL(sourceUrl).hostname.replace(/^www\./, '').toLowerCase()
+  } catch {
+    return { vehicle: null }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('vehicles')
+    .select('id, lot, name, image_url, source_url')
+    .ilike('source_url', `%${host}%`)
+    .is('deleted_at', null)
+  if (error) {
+    return { vehicle: null, error: error.message }
+  }
+
+  const match = findSourceUrlMatch(sourceUrl, data ?? [])
+  return {
+    vehicle: match
+      ? {
+          id: match.id,
+          lot: match.lot,
+          name: match.name,
+          image_url: match.image_url,
+        }
+      : null,
+  }
+}
+
+// ── Lookup vehicle by VIN (capa 2 de duplicados) ─────────────────────────────
+
+/**
+ * Busca un vehículo ya guardado con el mismo VIN — la identidad real del
+ * vehículo, agnóstica a plataforma/lote. Es la única capa que agarra el
+ * mismo auto pegado desde Copart y desde IAAI (URLs de host distinto, que
+ * `lookupVehicleBySourceUrl` correctamente NO cruza). Avisa, no bloquea: el
+ * caller decide qué hacer con el resultado, esta función solo informa.
+ *
+ * `vehicles.vin` no tiene constraint de unicidad (texto libre, columna
+ * comentada así en el schema) — la garantía de "VIN vacío nunca es
+ * duplicado" vive en `normalizedVinOrNull`, no acá: si da `null`, esta
+ * función NUNCA consulta la BD (evita comparar dos vehículos sin VIN).
+ */
+export async function lookupVehicleByVin(
+  vin: string | null | undefined,
+): Promise<{
+  vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
+  error?: string
+}> {
+  const clean = normalizedVinOrNull(vin)
+  if (!clean) {
+    return { vehicle: null }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('vehicles')
+    .select('id, lot, name, image_url')
+    .eq('vin', clean)
     .is('deleted_at', null)
     .maybeSingle()
   if (error) {

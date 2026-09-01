@@ -43,6 +43,8 @@ export interface LotScrape {
   retriesExhausted?: boolean
   /** Timestamp hasta el que se bloquea un reintento NO forzado tras fallo. */
   cooldownUntil: number
+  /** Vehículo existente con el mismo VIN (capa 2 de duplicados) — aviso, no bloquea. */
+  possibleDuplicate?: ScrapeResult['possibleDuplicate']
 }
 
 const EMPTY_LOT: LotScrape = {
@@ -159,6 +161,9 @@ function buildDoneEntry(result: ScrapeResult): LotScrape {
     status: 'done',
     data: result.data!,
     ...(result.source ? { source: result.source } : {}),
+    ...(result.possibleDuplicate
+      ? { possibleDuplicate: result.possibleDuplicate }
+      : {}),
     partial: result.partial ?? false,
     imagesError: result.imagesError ?? false,
     errorMessage: null,
