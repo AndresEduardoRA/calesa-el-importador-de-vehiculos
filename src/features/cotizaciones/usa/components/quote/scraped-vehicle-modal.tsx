@@ -1,20 +1,88 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Field } from '@/components/ui/ui'
+import { Modal } from '@/components/ui/modal'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import {
   createVehicleFromForm,
   updateVehicleFromForm,
 } from '@/features/vehiculos/actions/vehicle-crud'
+import { FormField } from '@/features/vehiculos/components/vehicle-form/form-field'
+import { InlineError } from '@/features/vehiculos/components/vehicle-form/inline-error'
+import { VehicleAuctionCard } from '@/features/vehiculos/components/vehicle-form/vehicle-auction-card'
+import { ImageGallery } from '@/features/vehiculos/components/vehicle-form/image-gallery'
+import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
 import {
-  VehicleFormCards,
-  type VehicleFormDefaults,
-} from '@/features/vehiculos/components/subs/vehicle-form-cards'
-import { Modal } from '@/components/ui/modal'
+  WARN_KEYS,
+  IDENTITY_EXTRA_FIELDS,
+  TECHNICAL_FIELDS,
+  CONDITION_FIELDS,
+  DAMAGE_FIELDS,
+} from '@/features/vehiculos/lib/form-fields'
 import type { LinkedVehicle } from '../../types'
 
 const MIN_YEAR = 2025
+
+// Campos por descriptor de `form-fields.ts`, elegidos uno por uno (no
+// mapeando el array entero) porque esta agrupación reparte los campos entre
+// secciones distinto de como los agrupa `VehicleFormCards`.
+const colorField = IDENTITY_EXTRA_FIELDS.find((f) => f.name === 'color')!
+const vehicleTypeField = IDENTITY_EXTRA_FIELDS.find(
+  (f) => f.name === 'vehicle_type',
+)!
+const bodyStyleField = IDENTITY_EXTRA_FIELDS.find(
+  (f) => f.name === 'body_style',
+)!
+const vinField = IDENTITY_EXTRA_FIELDS.find((f) => f.name === 'vin')!
+
+const transmissionField = TECHNICAL_FIELDS.find(
+  (f) => f.name === 'transmission',
+)!
+const drivetrainField = TECHNICAL_FIELDS.find((f) => f.name === 'drivetrain')!
+const engineTypeField = TECHNICAL_FIELDS.find((f) => f.name === 'engine_type')!
+const cylindersField = TECHNICAL_FIELDS.find((f) => f.name === 'cylinders')!
+const fuelTypeField = TECHNICAL_FIELDS.find((f) => f.name === 'fuel_type')!
+const hasKeyField = TECHNICAL_FIELDS.find((f) => f.name === 'has_key')!
+const mileageField = TECHNICAL_FIELDS.find((f) => f.name === 'mileage')!
+const locationField = TECHNICAL_FIELDS.find((f) => f.name === 'location')!
+
+const titleCodeField = CONDITION_FIELDS.find((f) => f.name === 'title_code')!
+const runAndDriveField = CONDITION_FIELDS.find(
+  (f) => f.name === 'run_and_drive',
+)!
+
+const primaryDamageField = DAMAGE_FIELDS.find(
+  (f) => f.name === 'primary_damage',
+)!
+const secondaryDamageField = DAMAGE_FIELDS.find(
+  (f) => f.name === 'secondary_damage',
+)!
+
+/**
+ * Agrupador plano de campos: kicker en mayúsculas + línea divisoria, sin
+ * envolver en `Card` (evita tarjetas dentro de tarjetas en el layout de dos
+ * columnas). Local a este modal a propósito, igual que en
+ * `catalog-vehicle-modal.tsx` (China) — mismo patrón, duplicado adrede.
+ */
+function Section({
+  title,
+  children,
+}: {
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <div className="border-b border-(--color-line) pb-2">
+        <h3 className="kicker">{title}</h3>
+      </div>
+      <div className="mt-4 space-y-4">{children}</div>
+    </div>
+  )
+}
 
 function scrapedToDefaults(
   lot: string,
@@ -92,17 +160,76 @@ export function ScrapedVehicleModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const isEdit = !!vehicleId
-  // Alta manual: sin scrape (data) ni edición. El importador de Copart vive
-  // ahora en el modal de vehículo; aquí solo se confirma/crea/edita.
 
   const defaults: VehicleFormDefaults =
     editDefaults ?? scrapedToDefaults(lot, data)
+
+  // ── Estado de "campo importante vacío" (antes vivía en VehicleFormCards) ──
+  const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
+    if (!warnEmpty) {
+      return new Set<string>()
+    }
+    const warned = new Set<string>()
+    for (const key of WARN_KEYS) {
+      if (!defaults[key as keyof VehicleFormDefaults]) {
+        warned.add(key)
+      }
+    }
+    return warned
+  })
+  const [localYearError, setLocalYearError] = useState<string | null>(null)
+
+  const clearWarn = useCallback((key: string) => {
+    setWarnedFields((prev) => {
+      if (!prev.has(key)) {
+        return prev
+      }
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
+  }, [])
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      const { [key]: _drop, ...rest } = prev
+      return rest
+    })
+  }
+
+  const clearOn = (key: string) => () => {
+    clearFieldError(key)
+    clearWarn(key)
+  }
+
+  const err = (key: string) => fieldErrors[key]
+
+  const inputCls = (key: string) =>
+    cn(
+      'input',
+      fieldErrors[key]
+        ? 'border-(--color-rust)'
+        : warnedFields.has(key)
+          ? 'border-orange-400 dark:border-orange-600'
+          : '',
+    )
+
+  const combinedYearError = fieldErrors.year || localYearError || undefined
+
+  const showIncompleteBanner =
+    warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0
 
   const modalTitle = isEdit
     ? 'Editar vehículo'
     : data
       ? 'Confirmar vehículo importado'
       : 'Crear vehículo'
+
+  const modalSubtitle = isEdit
+    ? 'Actualiza los datos del vehículo.'
+    : data
+      ? 'Revisa los datos importados desde Copart antes de guardar.'
+      : 'Completa los datos para crear el vehículo.'
 
   async function handleSave(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -169,40 +296,299 @@ export function ScrapedVehicleModal({
   }
 
   return (
-    <Modal open={true} onClose={onClose} title={modalTitle} size="2xl">
-      <form ref={formRef} onSubmit={handleSave}>
-        <div className="max-h-[65vh] space-y-4 overflow-y-auto pb-2">
-          <VehicleFormCards
-            defaults={defaults}
-            fieldErrors={fieldErrors}
-            onClearError={(k) =>
-              setFieldErrors((prev) => {
-                const { [k]: _drop, ...rest } = prev
-                return rest
-              })
-            }
-            onIgnoreIncomplete={onIgnoreIncomplete}
-            warnEmpty={warnEmpty}
-          />
-          {error && <p className="text-sm text-(--color-rust)">{error}</p>}
-        </div>
-
-        <div className="mt-2 -mx-4 flex justify-end gap-2 border-t border-(--color-line) px-4 pt-3">
-          <button type="button" onClick={onClose} className="btn btn-ghost">
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn btn-copper gap-1.5"
-          >
-            {saving ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Check size={14} />
+    <Modal
+      open={true}
+      onClose={onClose}
+      title={modalTitle}
+      subtitle={modalSubtitle}
+      size="2xl"
+      noPadding
+    >
+      <form ref={formRef} onSubmit={handleSave} className="contents">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            {showIncompleteBanner && (
+              <div className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-sm dark:border-orange-700 dark:bg-orange-950/20">
+                <span className="text-orange-700 dark:text-orange-400">
+                  Algunos campos importantes están vacíos — se muestran en
+                  naranja.
+                </span>
+                <button
+                  type="button"
+                  onClick={onIgnoreIncomplete}
+                  className="shrink-0 rounded px-2 py-1 text-xs font-medium text-orange-700 hover:bg-orange-100 dark:text-orange-400 dark:hover:bg-orange-900/30"
+                >
+                  Ignorar
+                </button>
+              </div>
             )}
-            {isEdit ? 'Guardar cambios' : 'Guardar y vincular'}
-          </button>
+
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-x-8 gap-y-6">
+              {/* ── Columna izquierda ── */}
+              <div className="flex min-w-0 flex-col gap-6">
+                <Section title="El lote">
+                  <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
+                    <Field label="Lote *">
+                      <input
+                        name="lot"
+                        required
+                        defaultValue={defaults.lot}
+                        className={inputCls('lot')}
+                        onChange={clearOn('lot')}
+                      />
+                      <InlineError message={err('lot')} />
+                    </Field>
+                    <Field label="Nombre *">
+                      <input
+                        name="name"
+                        required
+                        defaultValue={defaults.name}
+                        placeholder="Toyota RAV4 2025"
+                        className={inputCls('name')}
+                        onChange={clearOn('name')}
+                      />
+                      <InlineError message={err('name')} />
+                    </Field>
+                  </div>
+
+                  <Field label="Enlace">
+                    <input
+                      name="source_url"
+                      type="url"
+                      defaultValue={defaults.source_url}
+                      placeholder="https://www.copart.com/lot/…"
+                      className="input"
+                    />
+                  </Field>
+
+                  <VehicleAuctionCard
+                    bare
+                    defaults={defaults}
+                    fieldErrors={fieldErrors}
+                    onClearError={clearFieldError}
+                    warnedFields={warnedFields}
+                    onClearWarn={clearWarn}
+                    lotNumber={defaults.lot}
+                    yardTimeZone={defaults.yard_time_zone}
+                  />
+                </Section>
+
+                <Section title="Datos del vehículo">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <Field label="Año">
+                      <input
+                        name="year"
+                        type="number"
+                        defaultValue={defaults.year}
+                        className={cn(
+                          'input',
+                          combinedYearError
+                            ? 'border-(--color-rust)'
+                            : warnedFields.has('year')
+                              ? 'border-orange-400 dark:border-orange-600'
+                              : '',
+                        )}
+                        onChange={(e) => {
+                          clearOn('year')()
+                          setLocalYearError(null)
+                          const yr = parseInt(e.target.value, 10)
+                          if (!isNaN(yr) && yr < MIN_YEAR) {
+                            setLocalYearError(
+                              `Año ${yr} no permitido. Solo vehículos del año ${MIN_YEAR} en adelante.`,
+                            )
+                          }
+                        }}
+                      />
+                      <InlineError message={combinedYearError} />
+                    </Field>
+                    <FormField
+                      descriptor={colorField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={vinField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                      descriptor={vehicleTypeField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={bodyStyleField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                  </div>
+                </Section>
+              </div>
+
+              {/* ── Columna derecha ── */}
+              <div className="flex min-w-0 flex-col gap-6">
+                <Section title="Ficha técnica">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <FormField
+                      descriptor={transmissionField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={drivetrainField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={engineTypeField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <FormField
+                      descriptor={cylindersField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={fuelTypeField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={mileageField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                  </div>
+                  <FormField
+                    descriptor={locationField}
+                    defaults={defaults}
+                    fieldErrors={fieldErrors}
+                    warnedFields={warnedFields}
+                    onClear={clearOn}
+                  />
+                </Section>
+
+                <Section title="Condición y título">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <FormField
+                      descriptor={titleCodeField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={runAndDriveField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={hasKeyField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                      descriptor={primaryDamageField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                    <FormField
+                      descriptor={secondaryDamageField}
+                      defaults={defaults}
+                      fieldErrors={fieldErrors}
+                      warnedFields={warnedFields}
+                      onClear={clearOn}
+                    />
+                  </div>
+                  {/* No controlado (defaultValue): a diferencia de sale_status/
+                      sale_flags, este campo no vive detrás de un modal-portal,
+                      así que no necesita estado de React ni hidden input. */}
+                  <Field label="Nota de subasta">
+                    <textarea
+                      name="auction_note"
+                      rows={3}
+                      defaultValue={defaults.auction_note ?? ''}
+                      className="textarea"
+                    />
+                  </Field>
+                </Section>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <Section title="Imágenes">
+                <ImageGallery
+                  variant="strip"
+                  defaults={defaults}
+                  fieldErrors={fieldErrors}
+                  onClearError={clearFieldError}
+                  allImages={defaults.all_images}
+                />
+              </Section>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-(--color-line) p-4">
+            <div className="min-w-0">
+              {error && (
+                <p className="truncate text-sm text-(--color-rust)">{error}</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="btn btn-ghost btn-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn btn-copper btn-sm gap-1.5"
+              >
+                {saving ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Check size={14} />
+                )}
+                {isEdit ? 'Guardar cambios' : 'Guardar y vincular'}
+              </button>
+            </div>
+          </div>
         </div>
       </form>
     </Modal>

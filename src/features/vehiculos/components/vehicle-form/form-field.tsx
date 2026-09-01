@@ -58,6 +58,7 @@ export function FormField({
           options={options ?? []}
           size="sm"
           {...(onChange ? { onChange } : {})}
+          {...(emptyDefault ? { inactiveValue: '' } : {})}
           {...(warn && isWarned
             ? { className: 'border-orange-400 dark:border-orange-600' }
             : {})}

@@ -116,6 +116,12 @@ interface ImageGalleryProps {
   onClearError?: ((key: string) => void) | undefined
   /** Todas las URLs scrapeadas de Copart: habilita el selector "elegir 5". */
   allImages?: string[] | undefined
+  /**
+   * 'grid' (por defecto): grilla de 2-5 columnas, celdas `aspect-square`.
+   * 'strip': tira horizontal compacta de miniaturas de ~80px, con los slots
+   * vacíos al final — usada por el modal de vehículo de USA.
+   */
+  variant?: 'grid' | 'strip'
 }
 
 export function ImageGallery({
@@ -123,6 +129,7 @@ export function ImageGallery({
   fieldErrors = {},
   onClearError,
   allImages,
+  variant = 'grid',
 }: ImageGalleryProps) {
   const [images, setImages] = useState<string[]>([
     defaults.image_url ?? '',
@@ -333,16 +340,33 @@ export function ImageGallery({
         </div>
       )}
 
+      {variant === 'strip' && (
+        <p className="text-xs text-(--color-ink-faint)">
+          Arrastra para reordenar · ★ principal · máximo 5 imágenes
+        </p>
+      )}
+
       {/* ── Fotos seleccionadas: orden final (1 = principal), arrastra para reordenar ── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+      <div
+        className={cn(
+          variant === 'strip'
+            ? 'flex gap-2 overflow-x-auto pb-1'
+            : 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5',
+        )}
+      >
         {images.map((url, i) => {
           const isPrimary = i === 0
           const isEmpty = !url
           const isEditing = editIdx === i
           const hasError = !!fieldErrors[IMAGE_URL_COLUMNS[i]!]
+          const strip = variant === 'strip'
 
           return (
-            <div key={i} title={url || undefined}>
+            <div
+              key={i}
+              title={url || undefined}
+              className={strip ? 'shrink-0' : undefined}
+            >
               <div
                 draggable={!isEmpty && !isEditing}
                 onDragStart={() => onDragStart(i)}
@@ -360,6 +384,7 @@ export function ImageGallery({
                   isEmpty && 'border-dashed',
                   overIndex === i && 'border-(--color-copper) bg-amber-50/20',
                   hasError && 'border-(--color-rust)',
+                  strip && (isEditing ? 'h-auto w-56' : 'h-20 w-20'),
                 )}
               >
                 {isEditing ? (
@@ -412,14 +437,22 @@ export function ImageGallery({
                   <button
                     type="button"
                     onClick={() => startEdit(i)}
-                    className="flex aspect-square w-full flex-col items-center justify-center gap-1 text-(--color-text-muted) hover:text-(--color-text)"
+                    className={cn(
+                      'flex w-full flex-col items-center justify-center gap-1 text-(--color-text-muted) hover:text-(--color-text)',
+                      strip ? 'h-full' : 'aspect-square',
+                    )}
                   >
                     <ImageIcon size={18} />
                     <span className="text-xs">Foto {i + 1}</span>
                   </button>
                 ) : (
                   /* ── Filled slot ───────────────────────────────── */
-                  <div className="relative aspect-square">
+                  <div
+                    className={cn(
+                      'relative',
+                      strip ? 'h-full' : 'aspect-square',
+                    )}
+                  >
                     <SlotImage url={url} onClick={() => setLightboxUrl(url)} />
 
                     <span

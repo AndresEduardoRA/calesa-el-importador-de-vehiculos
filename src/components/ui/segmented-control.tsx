@@ -28,6 +28,12 @@ export interface SegmentedControlProps {
   size?: 'sm' | 'md'
   className?: string
   ariaLabel?: string
+  /**
+   * Valor que, aunque sea el actual, no se pinta como activo (ej. el "—" sin
+   * elegir de un segmentado de 3 estados). Sin esto, todo `value === current`
+   * se resalta — comportamiento por defecto sin cambios.
+   */
+  inactiveValue?: string
 }
 
 export function SegmentedControl({
@@ -40,6 +46,7 @@ export function SegmentedControl({
   size = 'md',
   className,
   ariaLabel,
+  inactiveValue,
 }: SegmentedControlProps) {
   const isControlled = value !== undefined
   const [internal, setInternal] = useState(
@@ -69,7 +76,9 @@ export function SegmentedControl({
     >
       {name && <input type="hidden" name={name} value={current} />}
       {options.map((o) => {
-        const active = o.value === current
+        const isInactiveCurrent =
+          inactiveValue !== undefined && current === inactiveValue
+        const active = !isInactiveCurrent && o.value === current
         return (
           <button
             key={o.value}

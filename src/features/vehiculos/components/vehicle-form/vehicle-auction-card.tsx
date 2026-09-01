@@ -48,6 +48,12 @@ interface VehicleAuctionCardProps {
   lotNumber?: string | undefined
   /** Zona horaria IANA del yard (origen de la hora escrapeada). */
   yardTimeZone?: string | undefined
+  /**
+   * Renderiza sin el `Card` exterior ni el `<h2>Subasta</h2>` — para cuando el
+   * layout dueño ya provee su propia agrupación visual (ej. una `Section` del
+   * modal). El estado, los hidden inputs y el botón de detalles quedan iguales.
+   */
+  bare?: boolean
 }
 
 export function VehicleAuctionCard({
@@ -58,6 +64,7 @@ export function VehicleAuctionCard({
   onClearWarn,
   lotNumber,
   yardTimeZone,
+  bare = false,
 }: VehicleAuctionCardProps) {
   const yardTz = yardTimeZone || DEFAULT_YARD_TZ
 
@@ -125,23 +132,31 @@ export function VehicleAuctionCard({
   const detailsCount =
     saleFlags.length + (saleStatus && saleStatus !== 'UNKNOWN' ? 1 : 0)
 
-  return (
-    <Card className="p-6">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="font-semibold">Subasta</h2>
+  const gearButton = (
+    <button
+      type="button"
+      onClick={() => setDetailsOpen(true)}
+      className="btn btn-ghost btn-sm gap-1.5"
+      aria-label="Detalles de la subasta"
+      title="Estado y modalidades de venta"
+    >
+      <Settings2 size={15} />
+      {detailsCount > 0 && (
+        <span className="text-xs tabular-nums">{detailsCount}</span>
+      )}
+    </button>
+  )
 
-        <button
-          type="button"
-          onClick={() => setDetailsOpen(true)}
-          className="btn btn-ghost btn-sm ml-auto gap-1.5"
-          aria-label="Detalles de la subasta"
-          title="Estado y modalidades de venta"
-        >
-          <Settings2 size={15} />
-          {detailsCount > 0 && (
-            <span className="text-xs tabular-nums">{detailsCount}</span>
-          )}
-        </button>
+  const content = (
+    <>
+      <div
+        className={cn(
+          'mb-3 flex items-center gap-2',
+          bare ? 'justify-end' : 'justify-between',
+        )}
+      >
+        {!bare && <h2 className="font-semibold">Subasta</h2>}
+        {gearButton}
       </div>
 
       {/* price / buy_now_price / estimated_retail_value — saved from scrape, not shown */}
@@ -244,6 +259,8 @@ export function VehicleAuctionCard({
         onToggleFlag={toggleFlag}
         statusWarned={warnedFields?.has('sale_status') ?? false}
       />
-    </Card>
+    </>
   )
+
+  return bare ? content : <Card className="p-6">{content}</Card>
 }

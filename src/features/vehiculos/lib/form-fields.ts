@@ -92,7 +92,7 @@ export const IDENTITY_EXTRA_FIELDS: readonly VehicleFieldDescriptor[] = [
   },
   {
     name: 'body_style',
-    label: 'Carrocería (Body style)',
+    label: 'Carrocería',
     kind: 'text',
     placeholder: 'SUV, Sedan, Coupe…',
   },
@@ -117,7 +117,7 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
   // Tracción: cómo se transmite la potencia.
   {
     name: 'transmission',
-    label: 'Transmisión (Transmission)',
+    label: 'Transmisión',
     kind: 'select',
     options: TRANSMISSION_OPTIONS,
     warn: true,
@@ -125,14 +125,14 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
   },
   {
     name: 'drivetrain',
-    label: 'Tren motriz (Drivetrain)',
+    label: 'Tren motriz',
     kind: 'text',
     placeholder: 'FWD, RWD, AWD, 4WD…',
   },
   // Motor: descripción + cilindros.
   {
     name: 'engine_type',
-    label: 'Motor (Engine type)',
+    label: 'Motor',
     kind: 'text',
     placeholder: '3.5L V-6 DOHC',
     warn: true,
@@ -147,7 +147,7 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
   // Otros atributos cortos del vehículo.
   {
     name: 'fuel_type',
-    label: 'Combustible (Fuel type)',
+    label: 'Combustible',
     kind: 'text',
     placeholder: 'Gasoline, Electric, Hybrid…',
     warn: true,
@@ -165,7 +165,7 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
   // Uso y ubicación de la unidad.
   {
     name: 'mileage',
-    label: 'Kilometraje (Odometer)',
+    label: 'Kilometraje',
     kind: 'number',
     min: '0',
     step: '1',
@@ -176,7 +176,7 @@ export const TECHNICAL_FIELDS: readonly VehicleFieldDescriptor[] = [
   },
   {
     name: 'location',
-    label: 'Ubicación (Location)',
+    label: 'Ubicación',
     kind: 'text',
     placeholder: 'Patio / Aduana / EE.UU.',
   },
