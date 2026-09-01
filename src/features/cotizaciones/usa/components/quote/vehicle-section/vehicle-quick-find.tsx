@@ -10,11 +10,13 @@ import {
   Plus,
   RotateCcw,
   Search,
+  X,
 } from 'lucide-react'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import { lookupVehicleByLot } from '@/features/vehiculos/actions/vehicle-crud'
 import {
   lotCacheKey,
+  secondsUntil,
   useScrapingStore,
 } from '@/features/cotizaciones/stores/scraping-store'
 import { normalizeCopartInput } from '@/features/cotizaciones/usa/utils/copart-input'
@@ -80,6 +82,7 @@ export function VehicleQuickFind({
   const setCurrentLot = useScrapingStore((s) => s.setCurrentLot)
   const setCurrentSourceUrl = useScrapingStore((s) => s.setCurrentSourceUrl)
   const importLot = useScrapingStore((s) => s.importLot)
+  const cancelRetry = useScrapingStore((s) => s.cancelRetry)
   // Restaura el lote en curso/resuelto al reabrir el modal (no relanza nada).
   const [activeLot, setActiveLot] = useState<string | null>(
     () => useScrapingStore.getState().currentLot,
@@ -105,12 +108,42 @@ export function VehicleQuickFind({
   }, [])
 
   const mode = looksLikeImportInput(importInput) ? 'import' : 'search'
-  const lotState = activeLot
-    ? byLot[lotCacheKey({ lot: activeLot, original: activeSourceUrl })]
-    : undefined
+  const cacheKey = activeLot
+    ? lotCacheKey({ lot: activeLot, original: activeSourceUrl })
+    : null
+  const lotState = cacheKey ? byLot[cacheKey] : undefined
   const scraping = lotState?.status === 'loading'
-  const importing = scraping || checking
+  const waiting = lotState?.status === 'waiting'
+  const importing = scraping || waiting || checking
   const importedData = lotState?.status === 'done' ? lotState.data : null
+
+  // Cancela el reintento pendiente (si lo hay) cuando el usuario deja de
+  // mirar este lote — cierra el modal (unmount) o pega otro lote/URL
+  // (cacheKey cambia antes de apuntar al nuevo). Un reintento agendado no
+  // debe seguir disparando en background para una clave que nadie mira.
+  useEffect(() => {
+    return () => {
+      if (cacheKey) {
+        cancelRetry(cacheKey)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey])
+
+  // Countdown en vivo del próximo reintento automático. `retryAt` es un
+  // timestamp fijo en el store; este interval solo fuerza el re-render.
+  const [nowTick, setNowTick] = useState(() => Date.now())
+  useEffect(() => {
+    if (!waiting) {
+      return
+    }
+    const id = setInterval(() => setNowTick(Date.now()), 500)
+    return () => clearInterval(id)
+    // Reinicia el interval en cada nueva espera (retryAt cambia por reintento),
+    // así el primer tick del countdown llega rápido en vez de tardar hasta
+    // 500ms del interval anterior.
+  }, [waiting, lotState?.retryAt])
+  const retrySecondsLeft = secondsUntil(lotState?.retryAt, nowTick)
 
   // Tras vincular un vehículo (creado o ya existente), deja el campo de
   // importación listo para el siguiente en vez de mostrar el estado previo.
@@ -313,6 +346,7 @@ export function VehicleQuickFind({
           <button
             type="button"
             onClick={() => handleScrape(true)}
+            disabled={scraping}
             className="btn btn-ghost btn-sm shrink-0 gap-1"
             title="Scrapear de nuevo aunque ya exista"
           >
@@ -351,7 +385,7 @@ export function VehicleQuickFind({
         </div>
       )}
 
-      {/* Scraping en curso: feedback visual mientras trae los datos de Copart */}
+      {/* Scraping en curso: feedback visual mientras trae los datos de la subasta */}
       {scraping && (
         <div className="mt-3 flex items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs text-(--color-ink-soft)">
           <Loader2
@@ -359,15 +393,60 @@ export function VehicleQuickFind({
             className="shrink-0 animate-spin text-(--color-copper)"
           />
           Trayendo datos de la subasta…
+          {lotState?.attempt != null && ` (intento ${lotState.attempt} de 5)`}
         </div>
       )}
 
-      {/* Error de scraping */}
-      {lotState?.status === 'error' && lotState.errorMessage && (
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-(--color-rust)">
-          <AlertTriangle size={13} /> {lotState.errorMessage}
-        </p>
+      {/* Reintento automático agendado: el proveedor falló pero puede mejorar solo */}
+      {waiting && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs text-(--color-ink-soft)">
+          <Loader2
+            size={14}
+            className="shrink-0 animate-spin text-(--color-copper)"
+          />
+          <span className="min-w-0 flex-1">
+            No se pudo traer los datos (intento {lotState?.attempt} de 5).
+            Reintentando en {retrySecondsLeft}s…
+          </span>
+          <button
+            type="button"
+            onClick={() => cacheKey && cancelRetry(cacheKey)}
+            className="btn btn-ghost btn-sm shrink-0 gap-1"
+          >
+            <X size={13} /> Cancelar
+          </button>
+        </div>
       )}
+
+      {/* Se agotaron los reintentos automáticos: ofrecer el alta manual */}
+      {lotState?.status === 'error' && lotState.retriesExhausted && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs">
+          <span className="min-w-0 flex-1 text-(--color-ink-soft)">
+            <AlertTriangle
+              size={13}
+              className="mr-1 inline shrink-0 text-(--color-rust)"
+            />
+            La extracción automática no funcionó. Cargá el vehículo a mano.
+          </span>
+          <button
+            type="button"
+            onClick={() => onOpenCreate(importInput)}
+            className="btn btn-secondary btn-sm shrink-0 gap-1.5"
+          >
+            <Plus size={14} />
+            Crear manualmente
+          </button>
+        </div>
+      )}
+
+      {/* Error de scraping (no reintentable, o reintentos agotados) */}
+      {lotState?.status === 'error' &&
+        !lotState.retriesExhausted &&
+        lotState.errorMessage && (
+          <p className="mt-3 flex items-center gap-1.5 text-xs text-(--color-rust)">
+            <AlertTriangle size={13} /> {lotState.errorMessage}
+          </p>
+        )}
 
       {/* Importado con éxito */}
       {importedData && (

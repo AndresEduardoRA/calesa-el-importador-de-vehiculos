@@ -6,10 +6,15 @@
 
 /**
  * Vehicle normalizado que devuelve apibara.tech (`GET /vehicles/{slugVin}` y
- * `GET /vehicles/urltodetails`), tal como lo documenta su OpenAPI spec. Cada
- * objeto anidado admite claves extra sin tipar (`additionalProperties: true`
- * en el spec) — `parse.ts` es el único lugar que puede leerlas, siempre de
- * forma defensiva (nunca asumir que existen).
+ * `GET /vehicles/urltodetails`). El shape acá es el de la API VIVA, no el
+ * del OpenAPI spec publicado (que está desactualizado — no documenta
+ * `vehicle_specs`/`condition`/`odometer.{mi,km}` correctamente; ver
+ * docs/ESTADO.md). Verificado con 3 respuestas reales capturadas en sesión
+ * (2 Copart, 1 IAAI) vía el mismo endpoint que usa `fetch.ts`. Cada objeto
+ * anidado admite claves extra sin tipar — el shape real trae mucho más de
+ * lo que `parse.ts` lee (pricing.estimated_cost, seller, auction.countdown,
+ * `details` crudo de IAAI, etc.) — nunca asumir que un campo no tipado acá
+ * existe sin confirmarlo con una respuesta real primero.
  */
 export interface ApibaraVehicle {
   platform?: 'copart' | 'iaai'
@@ -19,38 +24,68 @@ export interface ApibaraVehicle {
   year?: number
   make?: string
   model?: string
-  type?: string
-  color?: string
-  fuel_type?: string
-  transmission?: string
-  drive_type?: string
-  /** Unidad no documentada en el spec — ver nota en parse.ts. */
-  odometer?: number
-  /** Un solo string (sin distinción primary/secondary damage). */
-  damage?: string
+  /** Puede ser `null` según la fuente (confirmado en Copart real). */
+  type?: string | null
   auction?: {
     state?: string
     auction_at?: string // ISO 8601 con offset
-    lot_status?: string
-    lot_sub_status?: string
     [extra: string]: unknown
   }
   pricing?: {
-    current_bid_usd?: number
+    current_bid_usd?: number | null
     buy_now_usd?: number | null
-    sale_price_usd?: number | null
     [extra: string]: unknown
   }
   location?: {
     display?: string
-    state?: string
-    facility_id?: string
+    [extra: string]: unknown
+  }
+  /** Daño y llave — NO están en la raíz, viven acá. */
+  condition?: {
+    run_condition?: { value?: string } | null
+    has_key?: boolean | null
+    primary_damage?: string | null
+    secondary_damage?: string | null
+    [extra: string]: unknown
+  }
+  /**
+   * Ambas unidades vienen juntas cuando hay odómetro real. `{mi:0, km:0}`
+   * es un vehículo sin odómetro real (ej. un trailer), no "cero millas".
+   */
+  odometer?: {
+    mi?: number | null
+    km?: number | null
+    [extra: string]: unknown
+  }
+  /** Color, motor, transmisión, combustible, tracción, carrocería — todo acá. */
+  vehicle_specs?: {
+    exterior_color?: string | null
+    engine?: { raw?: string | null; [extra: string]: unknown } | null
+    transmission?: string | null
+    fuel_type?: string | null
+    drive_type?: string | null
+    body_style?: string | null
+    [extra: string]: unknown
+  }
+  /** El nombre del documento de venta — equivalente al `tcd`/título de Copart/Decodo. */
+  sale_document?: {
+    name?: string | null
     [extra: string]: unknown
   }
   media?: {
-    thumbs_count?: number
-    has_360?: boolean
-    photos?: string[]
+    thumbs?: string[]
+    /**
+     * Mezcla imágenes con video/vr360 en el mismo array — filtrar por
+     * `type === 'image'` antes de leer `thumb`/`full`/`large`. Las entradas
+     * de video/vr360 traen `url` en vez de esos tres.
+     */
+    items?: Array<{
+      type?: string
+      thumb?: string
+      full?: string
+      large?: string
+      url?: string
+    }>
     [extra: string]: unknown
   }
   [extra: string]: unknown
@@ -61,8 +96,8 @@ export interface ApibaraVehicle {
  * desenlace HTTP posible (el spec no documenta un shape de body de error,
  * así que el `kind` se decide solo por status code). Es el seam que separa
  * "el lote no existe" de "el proveedor falló", para que la política de
- * reintentos (próximo prompt) pueda decidir sobre qué kind reintentar sin
- * tener que re-derivar nada.
+ * reintentos pueda decidir sobre qué kind reintentar sin tener que
+ * re-derivar nada.
  */
 export type ProviderFetchResult =
   | { kind: 'ok'; vehicle: ApibaraVehicle }
@@ -90,9 +125,11 @@ export interface CopartScrapedData {
   auction_end_at?: string // ISO 8601, instante UTC (timestamptz)
   /** apibara no da zona IANA del yard — queda vacío a propósito. */
   yard_time_zone?: string
-  // Estados de subasta (dos ejes simultáneos)
-  sale_status?: string // uno solo (enum sale_status)
-  sale_flags?: string[] // varias a la vez
+  // Estados de subasta (dos ejes simultáneos) — sin mapear todavía, ver
+  // parse.ts: no hay evidencia real suficiente del vocabulario de
+  // auction.state para armar el mapeo completo sin adivinar.
+  sale_status?: string
+  sale_flags?: string[]
   // Campos de detalle del lote
   engine_type?: string
   drivetrain?: string
@@ -115,9 +152,9 @@ export interface ScrapeResult {
   data?: CopartScrapedData
   error?: string
   /**
-   * Clasificación accionable del error (para la política de reintentos del
-   * próximo prompt). Nada río abajo debe parsear el string `error` para
-   * decidir comportamiento — todo lo accionable vive acá.
+   * Clasificación accionable del error (para la política de reintentos).
+   * Nada río abajo debe parsear el string `error` para decidir
+   * comportamiento — todo lo accionable vive acá.
    */
   errorKind?:
     | 'not_found'

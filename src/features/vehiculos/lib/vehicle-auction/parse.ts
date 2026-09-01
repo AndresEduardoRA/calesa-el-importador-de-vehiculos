@@ -14,11 +14,8 @@ export const MIN_VEHICLE_YEAR = 2025
 // VALIDACIÓN DE TÍTULO
 //
 // Regla de negocio real (no cosmética): rechaza títulos salvage/junk/flood.
-// apibara no documenta un campo equivalente al `tcd` de Copart/Decodo — esta
-// función queda lista para cuando se confirme uno (ver `title_code` abajo),
-// pero mientras tanto recibe `undefined` y no rechaza nada. Es una pérdida
-// real de protección para vehículos importados desde apibara hasta que se
-// confirme el campo con una llamada real a la API.
+// `title_code` (abajo) lee `sale_document.name` — confirmado con datos
+// reales que esta función ya está activa (ver parse.test.ts).
 // ──────────────────────────────────────────────────────────────────────────────
 
 const REJECTED_TITLE_KEYWORDS = [
@@ -59,28 +56,24 @@ export function validateTitleCode(titleCode?: string): string | null {
 // ──────────────────────────────────────────────────────────────────────────────
 // MAPEO DEL VEHICLE DE APIBARA
 //
-// Campos documentados por el OpenAPI spec de apibara y mapeados acá:
-//   lot_number, vin, title, year, color, transmission, drive_type,
-//   fuel_type, type, odometer, damage, auction.auction_at,
-//   pricing.buy_now_usd, location.display, media.photos.
+// Rutas verificadas contra 3 respuestas REALES capturadas en sesión (2
+// Copart, 1 IAAI, vía `GET /vehicles/urltodetails` — el mismo endpoint que
+// usa `fetch.ts`), no contra el OpenAPI spec publicado (desactualizado: no
+// documenta `vehicle_specs`/`condition`/`odometer.{mi,km}` correctamente).
+// Detalle campo por campo en docs/ESTADO.md.
 //
-// Campos que el parser de Copart/Decodo daba por sentados y que apibara NO
-// documenta (`additionalProperties: true` permite que existan sin listar,
-// pero no se adivina el nombre): engine_type, title_code, run_and_drive,
-// estimated_retail_value, secondary_damage, cylinders, has_key, body_style.
-// Quedan vacíos hasta confirmarlos con una llamada real a la API (bloqueado
-// hoy: la API key en .env está expirada — ver docs/ESTADO.md).
-//
-// sale_status/sale_flags: el spec no documenta el vocabulario real de
-// auction.state/lot_status/lot_sub_status (solo da un ejemplo suelto de cada
-// uno, sin enum) — mapear sin datos reales sería adivinar un enum de
-// negocio. Quedan sin setear (el formulario ya cae a 'UNKNOWN'/sin flags por
-// defecto cuando el campo falta) hasta poder confirmarlos.
-//
-// yard_time_zone: apibara no da la zona IANA del yard — queda vacío a
-// propósito, sin tabla estado→timezone inventada. `auction_date` se deriva
-// como la fecha de calendario EN UTC de `auction_at` (puede correrse un día
-// cerca de medianoche respecto a la fecha local real del yard).
+// Sin mapear a propósito, por falta de evidencia real suficiente (no por
+// pereza):
+//   - cylinders: no existe en el shape normalizado (solo aparece dentro del
+//     volcado crudo `details.attributes.Cylinders` de IAAI, que Copart no
+//     trae — no es un campo uniforme entre plataformas).
+//   - estimated_retail_value: el shape real trae `pricing.estimated_cost.
+//     {from,to,text}`, un RANGO de costo de reparación — semánticamente
+//     distinto de "valor de reventa estimado", no hay un número único
+//     equivalente sin inventar uno.
+//   - sale_status/sale_flags/yard_time_zone: las 3 capturas reales solo
+//     cubren 2-3 valores de auction.state — insuficiente para armar el
+//     mapeo completo al enum sale_status sin adivinar el resto.
 // ──────────────────────────────────────────────────────────────────────────────
 
 export function mapApibaraVehicleToScrapedData(
@@ -108,22 +101,23 @@ export function mapApibaraVehicleToScrapedData(
     result.year = year
   }
 
-  const color = str(vehicle.color)
+  const color = str(vehicle.vehicle_specs?.exterior_color)
   if (color) {
     result.color = color
   }
 
-  const transmission = str(vehicle.transmission)
+  const transmission = str(vehicle.vehicle_specs?.transmission)
   if (transmission) {
     result.transmission = normTransmission(transmission)
   }
 
-  // Unidad no confirmada (mi o km) — el spec no la documenta. Se toma tal
-  // cual, igual que el comportamiento anterior con Copart/Decodo (que
-  // también asumía millas sin confirmación explícita del proveedor).
-  const odometer = num(vehicle.odometer)
-  if (odometer && odometer > 0) {
-    result.mileage = Math.round(odometer)
+  // vehicles.mileage ya se consume en 3 lugares del código asumiendo
+  // millas (sufijo " mi") — se lee `mi` directo, sin convertir `km`.
+  // {mi:0, km:0} es un vehículo sin odómetro real (ej. un trailer), no
+  // "cero millas": el guard > 0 ya lo trata como vacío.
+  const mileage = num(vehicle.odometer?.mi)
+  if (mileage && mileage > 0) {
+    result.mileage = Math.round(mileage)
   }
 
   const location = str(vehicle.location?.display)
@@ -131,12 +125,9 @@ export function mapApibaraVehicleToScrapedData(
     result.location = location
   }
 
-  const photos = vehicle.media?.photos
-  if (Array.isArray(photos)) {
-    const urls = photos.filter((u): u is string => typeof u === 'string' && !!u)
-    if (urls.length) {
-      result.images = urls
-    }
+  const images = extractImages(vehicle.media)
+  if (images.length) {
+    result.images = images
   }
 
   const auctionAt = str(vehicle.auction?.auction_at)
@@ -148,14 +139,24 @@ export function mapApibaraVehicleToScrapedData(
     }
   }
 
-  const driveType = str(vehicle.drive_type)
+  const driveType = str(vehicle.vehicle_specs?.drive_type)
   if (driveType) {
     result.drivetrain = driveType
   }
 
-  const fuelType = str(vehicle.fuel_type)
+  const fuelType = str(vehicle.vehicle_specs?.fuel_type)
   if (fuelType) {
     result.fuel_type = fuelType
+  }
+
+  const engineType = str(vehicle.vehicle_specs?.engine?.raw)
+  if (engineType) {
+    result.engine_type = engineType
+  }
+
+  const bodyStyle = str(vehicle.vehicle_specs?.body_style)
+  if (bodyStyle) {
+    result.body_style = bodyStyle
   }
 
   const buyNow = num(vehicle.pricing?.buy_now_usd)
@@ -163,9 +164,32 @@ export function mapApibaraVehicleToScrapedData(
     result.buy_now_price = buyNow
   }
 
-  const damage = str(vehicle.damage)
-  if (damage) {
-    result.primary_damage = damage
+  const primaryDamage = str(vehicle.condition?.primary_damage)
+  if (primaryDamage) {
+    result.primary_damage = primaryDamage
+  }
+
+  const secondaryDamage = str(vehicle.condition?.secondary_damage)
+  if (secondaryDamage) {
+    result.secondary_damage = secondaryDamage
+  }
+
+  if (typeof vehicle.condition?.has_key === 'boolean') {
+    result.has_key = vehicle.condition.has_key
+  }
+
+  // Único valor confirmado contra datos reales: "RUNS AND DRIVES" → true.
+  // "Unknown" también es un valor real observado — no se mapea a `false`
+  // porque no hay evidencia de qué otros valores existen (STATIONARY? sin
+  // confirmar) para poder decir con confianza que significan "no arranca".
+  const runCondition = str(vehicle.condition?.run_condition?.value)
+  if (runCondition?.toUpperCase() === 'RUNS AND DRIVES') {
+    result.run_and_drive = true
+  }
+
+  const titleDoc = str(vehicle.sale_document?.name)
+  if (titleDoc) {
+    result.title_code = titleDoc
   }
 
   const vehicleType = str(vehicle.type)
@@ -174,6 +198,30 @@ export function mapApibaraVehicleToScrapedData(
   }
 
   return result
+}
+
+/**
+ * `media.items` mezcla imágenes con video/vr360 en el mismo array — solo
+ * `type === 'image'` trae `thumb`/`full`/`large`; el resto trae `url` en su
+ * lugar. Prioriza la más grande disponible. Si `items` falta, cae a
+ * `media.thumbs` (array plano de URLs).
+ */
+function extractImages(media: ApibaraVehicle['media']): string[] {
+  const items = media?.items
+  if (Array.isArray(items) && items.length) {
+    const urls = items
+      .filter((it) => it?.type === 'image')
+      .map((it) => it.large ?? it.full ?? it.thumb)
+      .filter((u): u is string => typeof u === 'string' && !!u)
+    if (urls.length) {
+      return urls
+    }
+  }
+  const thumbs = media?.thumbs
+  if (Array.isArray(thumbs)) {
+    return thumbs.filter((u): u is string => typeof u === 'string' && !!u)
+  }
+  return []
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
