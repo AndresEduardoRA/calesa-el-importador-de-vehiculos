@@ -1,5 +1,6 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { num, s } from './form-helpers'
 
@@ -27,6 +28,7 @@ export async function createState(formData: FormData) {
   if (error) {
     return { error: error.message }
   }
+  revalidatePath('/configuracion/flujos')
   return { ok: true }
 }
 
@@ -45,6 +47,7 @@ export async function updateState(
   if (error) {
     return { error: error.message }
   }
+  revalidatePath('/configuracion/flujos')
   return { ok: true }
 }
 
@@ -65,6 +68,7 @@ export async function addTransition(fromStateId: string, toStateId: string) {
   if (error) {
     return { error: error.message }
   }
+  revalidatePath('/configuracion/flujos')
   return { ok: true }
 }
 
@@ -74,5 +78,6 @@ export async function removeTransition(id: string) {
   if (error) {
     return { error: error.message }
   }
+  revalidatePath('/configuracion/flujos')
   return { ok: true }
 }

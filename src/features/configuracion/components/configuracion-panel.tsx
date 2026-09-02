@@ -3,13 +3,7 @@ import { Card } from '@/components/ui/ui'
 import { RegistrationToggle } from '@/features/configuracion/components/subs/settings/registration-toggle'
 import { VisitedTtlForm } from '@/features/configuracion/components/subs/settings/visited-ttl-form'
 import { CompanyInfoForm } from '@/features/configuracion/components/subs/settings/company-info-form'
-import { StatesManager } from '@/features/configuracion/components/subs/settings/states-manager'
 import { HelpLinksManager } from '@/features/configuracion/components/subs/settings/help-links-manager'
-import {
-  createState,
-  addTransition,
-  removeTransition,
-} from '@/features/configuracion/actions/vehicle-state-actions'
 import {
   createGlobalHelpLink,
   updateGlobalHelpLink,
@@ -32,7 +26,7 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
   const isAdminOrOwner = role === 'admin' || role === 'owner'
 
   const [
-    { settings, vStates, vTrans, helpLinks },
+    { settings, helpLinks },
     can,
     usaHistory,
     chinaHistory,
@@ -94,16 +88,15 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
       {isOwner && (
         <section className="space-y-4">
           <h2 className="kicker">Flujos de estado</h2>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <StatesManager
-              label="Estados de vehículo"
-              states={vStates}
-              transitions={vTrans}
-              onCreate={createState.bind(null)}
-              onAddTransition={addTransition.bind(null, 'vehicle')}
-              onRemoveTransition={removeTransition.bind(null, 'vehicle')}
-            />
-          </div>
+          <p className="text-sm text-(--color-ink-soft)">
+            Estados de vehículo y las transiciones permitidas entre ellos.
+          </p>
+          <Link
+            href="/configuracion/flujos"
+            className="btn btn-secondary btn-sm"
+          >
+            Ir a flujos de estado
+          </Link>
         </section>
       )}
 

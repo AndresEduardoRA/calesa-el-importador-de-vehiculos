@@ -49,7 +49,7 @@ share/
     ├── lib/                        # doc.ts, base-template.ts, assets.ts, canvas-src.ts,
     │                               # fit-image.ts, auction-text.ts — puros, sin React ni I/O
     ├── hooks/                      # use-editor-doc, use-stage-size, use-canvas-image,
-    │                               # use-media-query, use-logo-data-url, use-share-text
+    │                               # use-logo-data-url, use-share-text
     └── components/
         ├── share-editor.tsx        # raíz 'use client': dueño de TODO el estado del editor
         ├── editor-canvas.tsx       # Stage/Layer/Transformer (se carga con ssr:false)
@@ -133,7 +133,7 @@ saldrían horneadas en el PNG.
 
 ### Responsive
 
-El layout se elige en JS (`use-media-query.ts` con `useSyncExternalStore`), no
+El layout se elige en JS (`@/hooks/use-media-query` con `useSyncExternalStore`), no
 con clases: en `lg` hay riel de añadir + lienzo + inspector; por debajo, el
 lienzo se queda con la pantalla y los paneles bajan a `editor-mobile-sheet.tsx`,
 que se pliega. Pintar los dos árboles y ocultar uno duplicaría inspectores y
