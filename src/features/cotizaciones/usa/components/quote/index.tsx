@@ -107,6 +107,7 @@ function buildWizardPreview(
     computed_tax_ice: computed.computed_tax_ice,
     computed_tax_iva: computed.computed_tax_iva,
     computed_total_usd_blue: computed.computed_total_usd_blue,
+    computed_total_usd: computed.computed_total_usd,
     computed_total_bob: computed.computed_total_bob,
     garantiaValue: computed.computed_participation_guarantee,
     showParticipationGuarantee: state.showParticipationGuarantee,

@@ -354,20 +354,15 @@ export function QuoteExportCard({ data: d }: { data: QuoteExportData }) {
         {/* ── Filas de totales según exchangeMode ── */}
         {(() => {
           const mode = d.exchangeMode ?? 'both'
-          const showBlue = mode === 'both' || mode === 'blue'
-          const showOfficial = mode === 'both' || mode === 'official'
+          const showOfficial = mode === 'official'
           const showBob = d.showBob ?? mode === 'both'
 
           const totalRows = [
-            showBlue && {
+            {
               label: 'TOTAL DÓLARES:',
-              value: fmtUsd(d.totalUsd),
-              style: totalValueCell,
-              labelStyle: totalLabelCell,
-            },
-            showOfficial && {
-              label: 'TOTAL DÓLARES:',
-              value: fmtUsd(d.totalUsdOfficial ?? d.totalUsd),
+              value: showOfficial
+                ? fmtUsd(d.totalUsdOfficial ?? d.totalUsd)
+                : fmtUsd(d.totalUsd),
               style: totalValueCell,
               labelStyle: totalLabelCell,
             },
