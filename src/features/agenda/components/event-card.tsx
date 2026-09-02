@@ -10,9 +10,9 @@ import { fmtDateTime } from '@/lib/utils'
 
 /**
  * Item del listado: por defecto deliberadamente mínimo (nombre + fecha) —
- * ese es el único modo que usa `/agenda`, vía `AgendaListClient`. Todo el
- * resto —estado, visibilidad, lugar, descripción y las acciones— vive en
- * `EventQuickDrawer`, que se abre al pulsar la tarjeta.
+ * ese es el único modo que usa `/agenda`, vía la vista Día del calendario
+ * (`DayView`). Todo el resto —estado, visibilidad, lugar, descripción y las
+ * acciones— vive en `EventQuickDrawer`, que se abre al pulsar la tarjeta.
  *
  * Las props `originLabel`/`originIcon`/`subtitle`/`note`/`external`/`urgent`
  * son opcionales y solo las usa el feed de recordatorios del asesor

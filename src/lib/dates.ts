@@ -114,6 +114,15 @@ export function boliviaToday(): string {
 }
 
 /**
+ * Clave de calendario en Bolivia ("YYYY-MM-DD") de un instante UTC. Para
+ * ubicar un evento en la celda correcta de una grilla mes/semana/día — un
+ * evento a las 23:00 hora de Bolivia no debe caer en el día siguiente.
+ */
+export function boliviaDateKey(iso: string): string {
+  return formatInTimeZone(new Date(iso), TZ, 'yyyy-MM-dd')
+}
+
+/**
  * Instante ISO → valor para `<input type="datetime-local">` en hora de Bolivia.
  * Reemplaza a los getters locales (`getHours()`…) que dependían de la zona del
  * navegador.

@@ -128,8 +128,8 @@ status)` unifica tres fuentes en un tipo normalizado (`AdvisorReminder`,
   30 días (tope de 50).
 - **`components/advisor-reminders.tsx`** — `AdvisorReminders`, dueño del
   filtro de estado (`SegmentedControl`, estado en la URL vía `router.push`,
-  mismo patrón que `AgendaTabs`) y de qué evento tiene el drawer abierto
-  (mismo patrón id-based que `AgendaListClient`). Para `pending` agrupa en
+  mismo patrón que `AgendaToolbar`) y de qué evento tiene el drawer abierto
+  (mismo patrón id-based que `AgendaCalendarScreen`). Para `pending` agrupa en
   secciones Vencidos/Hoy/Próximos (`reminderBucket`). Cada item usa
   `EventCard` de `agenda` (generalizado con props opcionales de origen —
   ver abajo): los eventos abren el `EventQuickDrawer` de agenda tal cual

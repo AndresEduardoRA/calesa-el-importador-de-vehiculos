@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest'
+import {
+  computeMonthGrid,
+  computeVisibleRange,
+  computeWeekDays,
+  computeWeekEventLayout,
+  formatDayTitle,
+  formatMonthTitle,
+  formatWeekTitle,
+  groupByDateKey,
+  isDateKey,
+  shiftAnchor,
+} from './calendar-grid'
+
+const TODAY = '2026-09-02' // miércoles
+
+describe('isDateKey', () => {
+  it('acepta el formato YYYY-MM-DD', () => {
+    expect(isDateKey('2026-09-02')).toBe(true)
+  })
+
+  it('rechaza strings vacíos, undefined o con formato distinto', () => {
+    expect(isDateKey('')).toBe(false)
+    expect(isDateKey(undefined)).toBe(false)
+    expect(isDateKey('02/09/2026')).toBe(false)
+  })
+})
+
+describe('computeMonthGrid', () => {
+  it('cambia de mes: septiembre 2026 (arranca martes) necesita 5 filas', () => {
+    const weeks = computeMonthGrid(new Date(2026, 8, 1), TODAY)
+    expect(weeks).toHaveLength(5)
+  })
+
+  it('cambia de mes: noviembre 2026 (arranca domingo) necesita 6 filas', () => {
+    const weeks = computeMonthGrid(new Date(2026, 10, 1), TODAY)
+    expect(weeks).toHaveLength(6)
+  })
+
+  it('un mes de 31 días que arranca sábado también necesita 6 filas (agosto 2026)', () => {
+    const weeks = computeMonthGrid(new Date(2026, 7, 1), TODAY)
+    expect(weeks).toHaveLength(6)
+  })
+
+  it('un mes de 28 días que arranca justo en lunes necesita solo 4 filas, sin arrastre (febrero 2027)', () => {
+    const weeks = computeMonthGrid(new Date(2027, 1, 1), TODAY)
+    expect(weeks).toHaveLength(4)
+    expect(weeks[0]!.cells[0]).toMatchObject({
+      dateKey: '2027-02-01',
+      inCurrentMonth: true,
+    })
+  })
+
+  it('cambia de año: diciembre 2025 y diciembre 2026 difieren en offset pese a compartir el mes', () => {
+    const dec2025 = computeMonthGrid(new Date(2025, 11, 1), TODAY)
+    const dec2026 = computeMonthGrid(new Date(2026, 11, 1), TODAY)
+
+    // Diciembre 2025 arranca lunes: sin arrastre antes del día 1.
+    expect(dec2025[0]!.cells[0]).toMatchObject({
+      dateKey: '2025-12-01',
+      inCurrentMonth: true,
+    })
+
+    // Diciembre 2026 arranca martes: un día de arrastre de noviembre antes del día 1.
+    expect(dec2026[0]!.cells[0]).toMatchObject({
+      dateKey: '2026-11-30',
+      inCurrentMonth: false,
+    })
+    expect(dec2026[0]!.cells[1]).toMatchObject({
+      dateKey: '2026-12-01',
+      inCurrentMonth: true,
+    })
+  })
+
+  it('la primera columna de cada fila cae siempre en lunes', () => {
+    const weeks = computeMonthGrid(new Date(2026, 8, 1), TODAY)
+    for (const week of weeks) {
+      const d = new Date(`${week.cells[0]!.dateKey}T12:00:00`)
+      expect(d.getDay()).toBe(1)
+    }
+  })
+
+  it('marca isToday=true solo en la celda de la fecha dada, y false en el resto', () => {
+    const weeks = computeMonthGrid(new Date(2026, 8, 1), TODAY)
+    const todayCells = weeks.flatMap((w) => w.cells).filter((c) => c.isToday)
+    expect(todayCells).toHaveLength(1)
+    expect(todayCells[0]!.dateKey).toBe(TODAY)
+  })
+
+  it('los días antes del día 1 pertenecen al mes anterior (inCurrentMonth=false)', () => {
+    const weeks = computeMonthGrid(new Date(2026, 8, 1), TODAY)
+    expect(weeks[0]!.cells[0]).toMatchObject({
+      dateKey: '2026-08-31',
+      inCurrentMonth: false,
+    })
+  })
+
+  it('los días después del último día pertenecen al mes siguiente (inCurrentMonth=false)', () => {
+    const weeks = computeMonthGrid(new Date(2026, 8, 1), TODAY)
+    const lastWeek = weeks[weeks.length - 1]!
+    const lastCell = lastWeek.cells[6]!
+    expect(lastCell.inCurrentMonth).toBe(false)
+    expect(lastCell.dateKey).toBe('2026-10-04')
+  })
+})
+
+describe('computeWeekDays', () => {
+  it('una semana que cruza de agosto a septiembre 2026 coloca lunes 31/ago … domingo 6/sep', () => {
+    const days = computeWeekDays(new Date(2026, 8, 2), TODAY)
+    expect(days.map((d) => d.dateKey)).toEqual([
+      '2026-08-31',
+      '2026-09-01',
+      '2026-09-02',
+      '2026-09-03',
+      '2026-09-04',
+      '2026-09-05',
+      '2026-09-06',
+    ])
+  })
+
+  it('siempre empieza en lunes sin importar el día ancla dado (ancla en domingo)', () => {
+    const days = computeWeekDays(new Date(2026, 8, 6), TODAY)
+    expect(days[0]!.dateKey).toBe('2026-08-31')
+    expect(days[0]!.weekdayIndex).toBe(0)
+  })
+
+  it('marca isToday cuando la fecha dada cae en esa semana', () => {
+    const days = computeWeekDays(new Date(2026, 8, 2), TODAY)
+    expect(days.find((d) => d.isToday)?.dateKey).toBe(TODAY)
+  })
+})
+
+describe('computeVisibleRange', () => {
+  it('vista día: el rango es exactamente ese día', () => {
+    expect(computeVisibleRange('dia', new Date(2026, 8, 2))).toEqual({
+      startKey: '2026-09-02',
+      endKeyExclusive: '2026-09-03',
+    })
+  })
+
+  it('vista semana: el rango cubre lunes–domingo de esa semana', () => {
+    expect(computeVisibleRange('semana', new Date(2026, 8, 2))).toEqual({
+      startKey: '2026-08-31',
+      endKeyExclusive: '2026-09-07',
+    })
+  })
+
+  it('vista mes: el rango cubre la grilla completa (con arrastre), no solo el mes calendario', () => {
+    expect(computeVisibleRange('mes', new Date(2026, 8, 1))).toEqual({
+      startKey: '2026-08-31',
+      endKeyExclusive: '2026-10-05',
+    })
+  })
+})
+
+describe('shiftAnchor', () => {
+  it('vista mes: avanza al día 1 del mes siguiente', () => {
+    expect(shiftAnchor('2026-09-15', 'mes', 1)).toBe('2026-10-01')
+  })
+
+  it('vista mes: retrocede al día 1 del mes anterior, incluso cruzando de enero a diciembre del año previo', () => {
+    expect(shiftAnchor('2026-01-15', 'mes', -1)).toBe('2025-12-01')
+  })
+
+  it('vista semana: avanza/retrocede exactamente 7 días', () => {
+    expect(shiftAnchor('2026-09-02', 'semana', 1)).toBe('2026-09-09')
+    expect(shiftAnchor('2026-09-02', 'semana', -1)).toBe('2026-08-26')
+  })
+
+  it('vista día: avanza/retrocede exactamente 1 día', () => {
+    expect(shiftAnchor('2026-09-02', 'dia', 1)).toBe('2026-09-03')
+    expect(shiftAnchor('2026-09-02', 'dia', -1)).toBe('2026-09-01')
+  })
+})
+
+describe('groupByDateKey', () => {
+  it('agrupa varios items bajo la misma clave preservando el orden de entrada', () => {
+    const items = [
+      { id: '1', key: 'a' },
+      { id: '2', key: 'b' },
+      { id: '3', key: 'a' },
+    ]
+    const grouped = groupByDateKey(items, (item) => item.key)
+    expect(grouped.get('a')?.map((i) => i.id)).toEqual(['1', '3'])
+    expect(grouped.get('b')?.map((i) => i.id)).toEqual(['2'])
+  })
+
+  it('una lista vacía produce un Map vacío', () => {
+    const grouped = groupByDateKey<{ key: string }>([], (item) => item.key)
+    expect(grouped.size).toBe(0)
+  })
+})
+
+describe('computeWeekEventLayout', () => {
+  // Bolivia es UTC-4 sin horario de verano: 13:00 UTC = 09:00 Bolivia.
+  const NINE_AM_BOLIVIA = '2026-09-02T13:00:00.000Z'
+
+  it('un evento a las 09:00 hora de Bolivia se ubica en el offset correspondiente a esa hora', () => {
+    const layout = computeWeekEventLayout(NINE_AM_BOLIVIA, null)
+    expect(layout.topPx).toBe(112) // (9 - 7) * 56
+  })
+
+  it('un evento sin ends_at usa una duración por defecto de 30 minutos, no de 0', () => {
+    const layout = computeWeekEventLayout(NINE_AM_BOLIVIA, null)
+    expect(layout.timeRange).toBe('09:00–09:30')
+  })
+
+  it('un evento corto respeta la altura mínima visual (34px)', () => {
+    const layout = computeWeekEventLayout(
+      NINE_AM_BOLIVIA,
+      '2026-09-02T13:10:00.000Z',
+    )
+    expect(layout.heightPx).toBe(34)
+  })
+
+  it('un evento de una hora calcula la altura a partir de la duración real', () => {
+    const layout = computeWeekEventLayout(
+      NINE_AM_BOLIVIA,
+      '2026-09-02T14:00:00.000Z',
+    )
+    expect(layout.heightPx).toBe(53) // (60 / 60) * 56 - 3
+  })
+})
+
+describe('formatMonthTitle / formatWeekTitle / formatDayTitle', () => {
+  it('formatMonthTitle da "Septiembre 2026"', () => {
+    expect(formatMonthTitle(new Date(2026, 8, 1))).toBe('Septiembre 2026')
+  })
+
+  it('formatWeekTitle da un rango dentro del mismo mes', () => {
+    const days = computeWeekDays(new Date(2026, 8, 15), TODAY)
+    expect(formatWeekTitle(days)).toContain('sep 2026')
+  })
+
+  it('formatWeekTitle da un rango que cruza de mes (semana del 31/ago–6/sep 2026)', () => {
+    const days = computeWeekDays(new Date(2026, 8, 2), TODAY)
+    const title = formatWeekTitle(days)
+    expect(title).toContain('ago')
+    expect(title).toContain('sep 2026')
+  })
+
+  it('formatDayTitle da el nombre del día en español para 2026-09-02 (miércoles), sin poner en mayúscula los conectores', () => {
+    expect(formatDayTitle('2026-09-02')).toBe(
+      'Miércoles 2 de septiembre de 2026',
+    )
+  })
+})

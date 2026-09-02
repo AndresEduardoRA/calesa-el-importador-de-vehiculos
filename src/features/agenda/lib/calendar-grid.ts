@@ -1,0 +1,316 @@
+import {
+  instantToZonedInput,
+  parseDateOnly,
+  serializeDateOnly,
+} from '@/lib/dates'
+
+export type CalendarView = 'mes' | 'semana' | 'dia'
+
+export interface MonthGridCell {
+  dateKey: string
+  dayNumber: number
+  inCurrentMonth: boolean
+  isToday: boolean
+}
+
+export interface MonthGridWeek {
+  cells: MonthGridCell[]
+}
+
+export interface WeekGridDay {
+  dateKey: string
+  dayNumber: number
+  /** 0 = lunes … 6 = domingo. */
+  weekdayIndex: number
+  isToday: boolean
+}
+
+export interface VisibleRange {
+  /** "YYYY-MM-DD", inclusive. */
+  startKey: string
+  /** "YYYY-MM-DD", exclusivo — el día siguiente al último visible. */
+  endKeyExclusive: string
+}
+
+export interface WeekEventLayout {
+  topPx: number
+  heightPx: number
+  /** "09:00–10:00", hora de Bolivia. */
+  timeRange: string
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Solo valida el formato — un componente fuera de rango hace rollover vía
+ * `Date` en vez de fallar, igual que el resto de esta app degrada parámetros
+ * inválidos en la URL (clamp, no crash).
+ */
+export function isDateKey(value: string | null | undefined): value is string {
+  return !!value && DATE_KEY_RE.test(value)
+}
+
+function addDays(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+}
+
+/** Offset del día de la semana con lunes = 0 (Date.getDay() tiene domingo = 0). */
+function mondayOffset(d: Date): number {
+  return (d.getDay() + 6) % 7
+}
+
+/**
+ * Grilla mensual completa (lunes primero), incluyendo arrastre antes/después
+ * del mes real. Filas dinámicas (4 a 6 según el mes) a partir del offset del
+ * día 1 y el largo real del mes — nunca hardcodeadas.
+ */
+export function computeMonthGrid(
+  anchor: Date,
+  todayKey: string,
+): MonthGridWeek[] {
+  const year = anchor.getFullYear()
+  const month = anchor.getMonth()
+  const offset = mondayOffset(new Date(year, month, 1))
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const rows = Math.ceil((offset + daysInMonth) / 7)
+
+  const weeks: MonthGridWeek[] = []
+  for (let w = 0; w < rows; w++) {
+    const cells: MonthGridCell[] = []
+    for (let d = 0; d < 7; d++) {
+      const dayNum = w * 7 + d - offset + 1
+      const date = new Date(year, month, dayNum) // rollover automático a mes anterior/siguiente
+      const dateKey = serializeDateOnly(date)
+      cells.push({
+        dateKey,
+        dayNumber: date.getDate(),
+        inCurrentMonth: dayNum >= 1 && dayNum <= daysInMonth,
+        isToday: dateKey === todayKey,
+      })
+    }
+    weeks.push({ cells })
+  }
+  return weeks
+}
+
+/** Los 7 días (lunes → domingo) de la semana que contiene `anchor`. */
+export function computeWeekDays(anchor: Date, todayKey: string): WeekGridDay[] {
+  const monday = addDays(anchor, -mondayOffset(anchor))
+  const days: WeekGridDay[] = []
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(monday, i)
+    const dateKey = serializeDateOnly(date)
+    days.push({
+      dateKey,
+      dayNumber: date.getDate(),
+      weekdayIndex: i,
+      isToday: dateKey === todayKey,
+    })
+  }
+  return days
+}
+
+/**
+ * Rango de días visible según la vista, para acotar la query — no solo el
+ * mes calendario: en vista Mes incluye los días de arrastre del mes anterior
+ * y siguiente que también se muestran en la grilla.
+ */
+export function computeVisibleRange(
+  view: CalendarView,
+  anchor: Date,
+): VisibleRange {
+  if (view === 'dia') {
+    return {
+      startKey: serializeDateOnly(anchor),
+      endKeyExclusive: serializeDateOnly(addDays(anchor, 1)),
+    }
+  }
+  if (view === 'semana') {
+    const monday = addDays(anchor, -mondayOffset(anchor))
+    return {
+      startKey: serializeDateOnly(monday),
+      endKeyExclusive: serializeDateOnly(addDays(monday, 7)),
+    }
+  }
+  const year = anchor.getFullYear()
+  const month = anchor.getMonth()
+  const offset = mondayOffset(new Date(year, month, 1))
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const rows = Math.ceil((offset + daysInMonth) / 7)
+  return {
+    startKey: serializeDateOnly(new Date(year, month, 1 - offset)),
+    endKeyExclusive: serializeDateOnly(
+      new Date(year, month, 1 - offset + rows * 7),
+    ),
+  }
+}
+
+/**
+ * Nueva fecha ancla para ‹/›. En vista mes resetea siempre al día 1 (evita
+ * el bug clásico de "31 ene + 1 mes" saltando a marzo por rollover de Date).
+ */
+export function shiftAnchor(
+  anchorKey: string,
+  view: CalendarView,
+  direction: -1 | 1,
+): string {
+  const d = parseDateOnly(anchorKey)
+  if (!d) {
+    return anchorKey
+  }
+  if (view === 'mes') {
+    return serializeDateOnly(
+      new Date(d.getFullYear(), d.getMonth() + direction, 1),
+    )
+  }
+  if (view === 'semana') {
+    return serializeDateOnly(addDays(d, direction * 7))
+  }
+  return serializeDateOnly(addDays(d, direction))
+}
+
+// Nombres en español como constantes locales (mismo criterio que el propio
+// prototipo con sus `dows`/`MONTH_DOW`), indexados genéricamente por
+// Date.getDay()/getMonth() en vez de hardcodeados a un mes/año particular.
+const MONTH_NAMES = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+]
+const MONTH_SHORT = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+]
+const WEEKDAY_NAMES = [
+  'domingo',
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+]
+
+export const WEEKDAY_HEADER_FULL = [
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+  'domingo',
+]
+export const WEEKDAY_HEADER_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
+
+/**
+ * Mayúscula solo en la primera letra (mismo criterio que el `cap1` del
+ * prototipo) — un `text-transform: capitalize` en CSS pondría en mayúscula
+ * cada palabra, incluidos los conectores ("de") de `formatDayTitle`.
+ */
+function cap1(s: string): string {
+  return s.length > 0 ? s[0]!.toUpperCase() + s.slice(1) : s
+}
+
+export function formatMonthTitle(anchor: Date): string {
+  return cap1(`${MONTH_NAMES[anchor.getMonth()]!} ${anchor.getFullYear()}`)
+}
+
+export function formatWeekTitle(days: WeekGridDay[]): string {
+  const first = parseDateOnly(days[0]!.dateKey)!
+  const last = parseDateOnly(days[6]!.dateKey)!
+  const sameMonth =
+    first.getMonth() === last.getMonth() &&
+    first.getFullYear() === last.getFullYear()
+  const firstPart = sameMonth
+    ? `${first.getDate()}`
+    : `${first.getDate()} ${MONTH_SHORT[first.getMonth()]!}`
+  const yearPart =
+    first.getFullYear() === last.getFullYear() ? '' : ` ${first.getFullYear()}`
+  return cap1(
+    `${firstPart}${yearPart} – ${last.getDate()} ${MONTH_SHORT[last.getMonth()]!} ${last.getFullYear()}`,
+  )
+}
+
+export function formatDayTitle(dateKey: string): string {
+  const d = parseDateOnly(dateKey)!
+  return cap1(
+    `${WEEKDAY_NAMES[d.getDay()]!} ${d.getDate()} de ${MONTH_NAMES[d.getMonth()]!} de ${d.getFullYear()}`,
+  )
+}
+
+/** Agrupa por clave, preservando el orden de entrada. */
+export function groupByDateKey<T>(
+  items: T[],
+  keyOf: (item: T) => string,
+): Map<string, T[]> {
+  const map = new Map<string, T[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const list = map.get(key)
+    if (list) {
+      list.push(item)
+    } else {
+      map.set(key, [item])
+    }
+  }
+  return map
+}
+
+export const WEEK_VIEW_START_HOUR = 7
+export const WEEK_VIEW_END_HOUR = 19
+export const WEEK_VIEW_ROW_HEIGHT_PX = 56
+export const WEEK_VIEW_MIN_BLOCK_HEIGHT_PX = 34
+const DEFAULT_BLOCK_MINUTES = 30 // eventos sin ends_at (nullable en BD)
+
+/**
+ * Posición/alto en px (escala 56px por hora desde las 07:00) y el rótulo de
+ * rango horario, en hora de Bolivia — nunca la del navegador ni la del
+ * servidor.
+ */
+export function computeWeekEventLayout(
+  startsAt: string,
+  endsAt: string | null,
+): WeekEventLayout {
+  const start = instantToZonedInput(startsAt, 'America/La_Paz')
+  if (!start) {
+    return { topPx: 0, heightPx: WEEK_VIEW_MIN_BLOCK_HEIGHT_PX, timeRange: '' }
+  }
+  const end = endsAt ? instantToZonedInput(endsAt, 'America/La_Paz') : null
+  const durationMin = end
+    ? Math.max(0, (end.getTime() - start.getTime()) / 60_000)
+    : DEFAULT_BLOCK_MINUTES
+
+  const topPx =
+    (start.getHours() - WEEK_VIEW_START_HOUR) * WEEK_VIEW_ROW_HEIGHT_PX +
+    (start.getMinutes() / 60) * WEEK_VIEW_ROW_HEIGHT_PX
+  const heightPx = Math.max(
+    WEEK_VIEW_MIN_BLOCK_HEIGHT_PX,
+    (durationMin / 60) * WEEK_VIEW_ROW_HEIGHT_PX - 3,
+  )
+
+  const endForLabel =
+    end ?? new Date(start.getTime() + DEFAULT_BLOCK_MINUTES * 60_000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const time = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+  return { topPx, heightPx, timeRange: `${time(start)}–${time(endForLabel)}` }
+}
