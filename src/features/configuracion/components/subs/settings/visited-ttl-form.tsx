@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Loader2 } from 'lucide-react'
+import { Check, Eye, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { updateVisitedTtl } from '@/features/configuracion/actions/settings-actions'
 
 const MIN_HOURS = 1
@@ -48,45 +49,49 @@ export function VisitedTtlForm({ hours }: { hours: number }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="card space-y-4 p-5">
-      <p className="text-xs text-(--color-ink-faint)">
-        Horas que una card queda marcada como &quot;visto&quot; antes de
-        descontarse sola. Afecta a todos los usuarios.
-      </p>
-
-      <div>
-        <label className="label" htmlFor="visited_ttl_hours">
-          Ventana de vigencia (horas)
+    <form onSubmit={onSubmit} className="card flex items-center gap-3 p-4">
+      <div className="flex h-8.5 w-8.5 flex-none items-center justify-center rounded-[9px] bg-(--color-surface-3)">
+        <Eye size={16} className="text-(--color-ink-soft)" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <label
+          className="m-0 block text-[13.5px] font-medium"
+          htmlFor="visited_ttl_hours"
+        >
+          Caducidad del «visto»
         </label>
+        <p className="m-0 mt-0.5 text-xs text-(--color-ink-faint)">
+          Afecta a todo el equipo
+        </p>
+        {error && (
+          <p className="m-0 mt-1 text-xs text-(--color-rust)">{error}</p>
+        )}
+      </div>
+      <div className="flex flex-none items-center gap-1.5">
         <input
           id="visited_ttl_hours"
           name="visited_ttl_hours"
           type="number"
           min={MIN_HOURS}
           max={MAX_HOURS}
-          className="input w-32"
+          className="input w-14 px-2 text-center font-mono"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           disabled={saving}
         />
-      </div>
-
-      <div className="flex items-center gap-3">
+        <span className="text-xs text-(--color-ink-faint)">horas</span>
         <button
           type="submit"
-          className="btn btn-copper btn-sm"
           disabled={saving}
+          aria-label="Guardar"
+          className={cn('btn-icon h-7 w-7', done && 'btn-icon-success')}
         >
-          {saving && <Loader2 size={14} className="animate-spin" />}
-          Guardar
+          {saving ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <Check size={14} />
+          )}
         </button>
-
-        {done && (
-          <span className="flex items-center gap-1 text-sm text-pine">
-            <Check size={15} /> Guardado
-          </span>
-        )}
-        {error && <span className="text-sm text-(--color-rust)">{error}</span>}
       </div>
     </form>
   )

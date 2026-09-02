@@ -2,12 +2,12 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { AppSettings, HelpLink } from '@/types/database'
 
-export type ConfiguracionPanelData = {
+export type ConfigHubData = {
   settings: AppSettings | null
   helpLinks: HelpLink[]
 }
 
-export async function getConfiguracionPanelData(): Promise<ConfiguracionPanelData> {
+export async function getConfigHubData(): Promise<ConfigHubData> {
   const supabase = await createClient()
 
   const [{ data: settings }, { data: helpLinks }] = await Promise.all([

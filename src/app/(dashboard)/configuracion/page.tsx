@@ -1,6 +1,6 @@
 import { requireRole } from '@/features/auth/lib/auth'
 import { PageHeader } from '@/components/ui/ui'
-import { ConfiguracionPanel } from '@/features/configuracion/components/configuracion-panel'
+import { ConfigHub } from '@/features/configuracion/components/hub'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,10 +12,10 @@ export default async function ConfiguracionPage() {
       <PageHeader
         kicker="Administración"
         title="Configuración"
-        subtitle="Flujos de estado, acceso, roles y permisos, y links de ayuda."
+        subtitle="Lo que define cómo trabaja el equipo. Cada sección vive en su propia página."
       />
 
-      <ConfiguracionPanel role={profile.role} />
+      <ConfigHub role={profile.role} />
     </div>
   )
 }

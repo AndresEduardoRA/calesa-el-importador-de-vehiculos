@@ -23,7 +23,16 @@ const FIELDS: { key: keyof AppSettings; label: string; hint?: string }[] = [
  * haya. No se les pone valor de ejemplo a propósito: un NIT inventado impreso
  * en un documento real sería peor que un hueco.
  */
-export function CompanyInfoForm({ settings }: { settings: AppSettings }) {
+export function CompanyInfoForm({
+  settings,
+  onSaved,
+}: {
+  settings: AppSettings
+  /** Se llama tras un guardado exitoso — por ejemplo, `CompanyInfoCard` lo usa
+   * para volver a la vista de sólo lectura. Opcional: sin consumidor, no
+   * cambia nada. */
+  onSaved?: () => void
+}) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
@@ -44,6 +53,7 @@ export function CompanyInfoForm({ settings }: { settings: AppSettings }) {
     }
     setDone(true)
     router.refresh()
+    onSaved?.()
     setTimeout(() => setDone(false), 2000)
   }
 
