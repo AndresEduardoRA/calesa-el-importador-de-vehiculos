@@ -5,10 +5,9 @@ import { useRouter } from 'next/navigation'
 import { Check, Eye, EyeOff, Loader2, Pencil, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/ui/use-confirm'
-import {
-  DEPRECIATION_SCOPES,
-  type DepreciationScope,
-  type QuoteDepreciationFactorInput,
+import type {
+  DepreciationScope,
+  QuoteDepreciationFactorInput,
 } from '@/features/configuracion/types'
 import type { DepreciationFactorRows } from '@/features/cotizaciones/queries/depreciation'
 import type { QuoteDepreciationFactor } from '@/types/database'
@@ -42,24 +41,32 @@ interface FactorDraft {
 const EMPTY_DRAFT: FactorDraft = { year: '', factor: '' }
 
 /**
- * Editor de `quote_depreciation_factors`: tres tablas — USA, USA moto y China
- * —, cada una con alta, edición inline y baja lógica (Desactivar/Reactivar).
- * Solo se monta en `/cotizaciones/depreciacion`, que ya niega el acceso con
- * `requireRole('admin', 'owner')`, así que a diferencia de `TaxModal` no hay
- * modo de solo lectura acá: todo el que llega a esta pantalla puede editar.
+ * Editor de `quote_depreciation_factors`: hasta tres tablas — USA, USA moto y
+ * China —, cada una con alta, edición inline y baja lógica
+ * (Desactivar/Reactivar). Qué variantes pinta lo decide `scopes`, para que
+ * `DepreciationModal` le pida solo las que aplican al origen abierto (nunca
+ * las tres juntas).
+ *
+ * Se monta dentro de `DepreciationModal`, cuyo disparador ya filtra por
+ * `canEdit` — a diferencia de `TaxModal` no hay modo de solo lectura acá:
+ * quien llega a verlo puede editar.
  *
  * Mismo patrón visual que `TaxModal` (`thCls` / `editInput` / `iconBtn`,
  * edición inline con Check/X, fila «Añadir»), con dos diferencias: el refresco
- * es `router.refresh()` en vez de un `reload()` de cliente —acá la data baja
- * de un Server Component—, y la papelera es un toggle Desactivar/Reactivar en
- * vez de un borrado.
+ * es `router.refresh()` en vez de un `reload()` de cliente —el modal vive
+ * dentro de la página del cotizador, un Server Component, así que
+ * `router.refresh()` trae `tables` fresco sin perder el estado del wizard—, y
+ * la papelera es un toggle Desactivar/Reactivar en vez de un borrado.
  */
 export function DepreciationTableEditor({
+  scopes,
   tables,
   onCreate,
   onUpdate,
   onDelete,
 }: {
+  /** Qué variantes mostrar, y en qué orden. */
+  scopes: readonly DepreciationScope[]
   tables: DepreciationFactorRows
   onCreate: (input: QuoteDepreciationFactorInput) => Promise<MutationResult>
   onUpdate: (
@@ -72,7 +79,7 @@ export function DepreciationTableEditor({
 
   return (
     <div className="space-y-6">
-      {DEPRECIATION_SCOPES.map((scope) => (
+      {scopes.map((scope) => (
         <ScopeTable
           key={scope}
           scope={scope}

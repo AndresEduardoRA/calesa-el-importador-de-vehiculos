@@ -52,11 +52,12 @@ cotizaciones/
 │   ├── quote-export-template.ts      #   resolveExportTemplate(import_source): elige la TARJETA (usa/china/office)
 │   ├── quote-total-summary-card.tsx  #   resumen USD + Bs del wizard (compartido por los tres subdominios)
 │   ├── quote-share-editor.tsx        #   puente 'use client' hacia el editor de share (le inyecta la tarjeta)
-│   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings, depreciation, source, published } que consume el XCell
+│   ├── quote-defaults-provider.tsx   #   contexto { canEdit, settings, depreciation, depreciationRows, source, published } que consume el XCell
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
 │   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
-│   └── depreciation-table-editor.tsx  #   editor de /cotizaciones/depreciacion (tres tablas: usa/usa_moto/china)
+│   ├── depreciation-modal.tsx        #   modal del wizard (disparador junto a las pills «Factor DP»): tabs usa/usa_moto o solo china
+│   └── depreciation-table-editor.tsx  #   tablas reusadas por el modal, filtradas por el prop `scopes`
 ├── list/                        # piezas del ítem de cotización
 │   ├── components/quote-item/   # comentarios, modales de confirmar/reportar, utils del snapshot
 │   ├── components/status-semaphore.tsx
@@ -328,13 +329,14 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
 - **Nuevo tipo de impuesto/regla fiscal**: `constants.ts` +
   `lib/build-quote-*.ts`; las tablas de referencia fiscal se editan inline en
   `components/tax-modal.tsx` (ver abajo).
-- **Cambiar un factor de depreciación**: no se toca código. Se edita en
-  `/cotizaciones/depreciacion` (solo admin/owner), que escribe en
-  `quote_depreciation_factors` vía `configuracion/actions/depreciation-actions.ts`.
-  Se lee con `queries/depreciation.ts`; `depreciation.ts` (raíz de la feature)
-  solo aporta los tipos y `mapFactorAcrossTables`. Dar de baja una fila es
-  lógico (`is_active`), nunca `DELETE`, y no afecta cotizaciones ya guardadas:
-  el factor usado queda congelado en `constants_snapshot`/`china_snapshot`.
+- **Cambiar un factor de depreciación**: no se toca código. Se edita desde
+  `DepreciationModal`, dentro del propio wizard (disparador junto a las pills
+  «Factor DP», solo admin/owner), que escribe en `quote_depreciation_factors`
+  vía `configuracion/actions/depreciation-actions.ts`. Se lee con
+  `queries/depreciation.ts`; `depreciation.ts` (raíz de la feature) solo
+  aporta los tipos y `mapFactorAcrossTables`. Dar de baja una fila es lógico
+  (`is_active`), nunca `DELETE`, y no afecta cotizaciones ya guardadas: el
+  factor usado queda congelado en `constants_snapshot`/`china_snapshot`.
 - **Nuevo valor por defecto editable desde el wizard**: la clave a
   `QUOTE_SETTING_TYPES` (`configuracion/lib/quote-settings.ts`),
   **clasificarla** en uno de los cinco conjuntos de
@@ -458,14 +460,21 @@ Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `TransportModal`— con lápiz/papelera por fila y una fila «+ Añadir», también
 sólo para admin/owner. Las actions siguen viviendo en `configuracion/actions/`.
 
-`quote_depreciation_factors` es la excepción: no tiene modal dentro del
-wizard, tiene **ruta propia** (`/cotizaciones/depreciacion`), porque el enlace
-desde `nuevo/page.tsx` necesita un gate server-side previo al render
-(`requireRole`) y no solo el ocultamiento de un botón — mismo razonamiento que
-llevó a `/configuracion/roles` a tener ruta propia en vez de vivir en un
-`Modal`. `DepreciationTableEditor` sigue el patrón visual de `TaxModal`
-(lápiz/papelera por fila, fila «+ Añadir»), con la papelera reemplazada por un
-toggle Desactivar/Reactivar: la baja es lógica, no `DELETE`.
+`quote_depreciation_factors` también se edita en un modal del wizard
+(`DepreciationModal`, disparador junto a las pills «Factor DP», antes tenía
+ruta propia en `/cotizaciones/depreciacion` — movido el 2026-09-01). A
+diferencia de `/configuracion/roles`, que sí necesita ruta propia, acá no
+hacía falta un gate server-side previo al render: alcanza con esconder el
+botón tras `canEdit` (mismo gate que el ⚙ del `XCell`), porque las tres
+actions ya validan `checkAdminOrOwner()` en el servidor — no hay nada que "ya
+se haya enviado" con solo ver un botón oculto. `DepreciationTableEditor`
+sigue el patrón visual de `TaxModal` (lápiz/papelera por fila, fila «+
+Añadir»), con la papelera reemplazada por un toggle Desactivar/Reactivar: la
+baja es lógica, no `DELETE`. Recibe qué variantes pintar por el prop
+`scopes`: el modal le pasa `['usa']`/`['usa_moto']` (con
+`SegmentedControl` para elegir, abriendo en la que corresponde al
+`vehicleType` actual) para USA, o `['china']` sin pestañas para China —nunca
+las tres juntas.
 
 - **Nueva acción de moderación**: `actions.ts` +
   `components/quote-quick-drawer/moderacion-tab.tsx` (el estado optimista vive

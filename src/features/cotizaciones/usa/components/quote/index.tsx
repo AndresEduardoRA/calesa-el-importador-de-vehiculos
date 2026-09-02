@@ -1,7 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Eye, Loader2, Receipt, Save, UserRound } from 'lucide-react'
+import {
+  Building2,
+  Eye,
+  Loader2,
+  Receipt,
+  Save,
+  Settings2,
+  UserRound,
+} from 'lucide-react'
 import {
   computeQuote,
   type QuoteComputed,
@@ -149,7 +157,7 @@ export function UsaQuote({
   const live = useLive()
   // Las tablas de depreciación llegan por contexto, no por props: son un dato
   // global del cotizador, igual que `settings`.
-  const { depreciation } = useQuoteDefaults()
+  const { depreciation, canEdit } = useQuoteDefaults()
 
   // En live: cotización siempre en paralelo (blue) y sin bolivianos.
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
@@ -241,6 +249,7 @@ export function UsaQuote({
   const [showTransportModal, setShowTransportModal] = useState(false)
   const [showFobModal, setShowFobModal] = useState(false)
   const [showTaxModal, setShowTaxModal] = useState(false)
+  const [showDepreciationModal, setShowDepreciationModal] = useState(false)
   const [showPreview, setShowPreview] = useState(false)
 
   // ── Modales de datos (vehículo / cliente / invoice) ─────────────────────
@@ -573,8 +582,18 @@ export function UsaQuote({
           ? { disabledReason: 'No aplica para USA → Chile' }
           : {})}
       />
-      {dpTable.length > 0 && (
-        <div className="flex flex-wrap gap-1">
+      {(canEdit || dpTable.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setShowDepreciationModal(true)}
+              title="Editar factores de depreciación"
+              className="flex items-center rounded-full border border-dashed border-(--color-line) px-2 py-0.5 text-(--color-ink-faint) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
+            >
+              <Settings2 size={11} />
+            </button>
+          )}
           {dpTable.map(({ year, factor }) => (
             <button
               key={year}
@@ -1038,6 +1057,11 @@ export function UsaQuote({
         }}
         fob={{ open: showFobModal, onClose: () => setShowFobModal(false) }}
         tax={{ open: showTaxModal, onClose: () => setShowTaxModal(false) }}
+        depreciation={{
+          open: showDepreciationModal,
+          onClose: () => setShowDepreciationModal(false),
+          initialScope: state.vehicleType === 'moto' ? 'usa_moto' : 'usa',
+        }}
       />
 
       {/* ── Preview de la cotización exportable ──────────────────────────── */}

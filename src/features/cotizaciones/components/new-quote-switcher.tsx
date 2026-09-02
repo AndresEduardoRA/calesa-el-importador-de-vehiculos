@@ -16,6 +16,7 @@ import type { ImportSource } from '@/features/cotizaciones/components/quote-conf
 import type { WizardPrefill } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
+import type { DepreciationFactorRows } from '@/features/cotizaciones/queries/depreciation'
 import type {
   FormulaVersion,
   PublishedFormulas,
@@ -33,6 +34,7 @@ export function NewQuoteSwitcher({
   chinaPrefill,
   officePrefill,
   depreciation,
+  depreciationRows,
   canManageCatalog = false,
   initialSource = 'usa',
   currentUserId,
@@ -62,6 +64,8 @@ export function NewQuoteSwitcher({
   officePrefill?: OfficePrefill | undefined
   /** Requerida: sin ella el cotizador se queda sin pills de depreciación. */
   depreciation: DepreciationTables
+  /** Requerida: filas completas para `DepreciationModal` (ver el provider). */
+  depreciationRows: DepreciationFactorRows
   canManageCatalog?: boolean
   initialSource?: ImportSource
   currentUserId?: string
@@ -139,6 +143,7 @@ export function NewQuoteSwitcher({
       canEdit={canEditDefaults}
       settings={settings}
       depreciation={depreciation}
+      depreciationRows={depreciationRows}
       source={source}
       published={formulas}
     >

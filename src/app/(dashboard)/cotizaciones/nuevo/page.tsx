@@ -1,5 +1,3 @@
-import Link from 'next/link'
-import { Settings2 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
@@ -11,6 +9,7 @@ import {
   type ChinaConstantField,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
+import { getDepreciationFactorRows } from '@/features/cotizaciones/queries/depreciation'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
 import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
 
@@ -38,12 +37,21 @@ export default async function NuevoPage({
   const sp = await searchParams
 
   // Sale de la perspectiva, no del rol real: un dueño simulando asesor no ve
-  // el enlace, igual que `canManageCatalog` más abajo. El gate real es el
-  // `requireRole` de `/cotizaciones/depreciacion`.
+  // el disparador del modal de depreciación, igual que `canManageCatalog` más
+  // abajo. El gate real es `canEdit` en el propio botón (ver `dpSection` en
+  // usa/china `quote/index.tsx`) + `checkAdminOrOwner()` en las actions.
   const canManageDepreciation = role === 'admin' || role === 'owner'
 
-  const { settings, formulas, vehicles, categories, depreciation } =
-    await getNewQuoteData()
+  const [
+    { settings, formulas, vehicles, categories, depreciation },
+    depreciationRows,
+  ] = await Promise.all([
+    getNewQuoteData(),
+    // Sólo se trae si puede editar: nadie más necesita las filas inactivas.
+    canManageDepreciation
+      ? getDepreciationFactorRows(true)
+      : Promise.resolve({ usa: [], usa_moto: [], china: [] }),
+  ])
 
   const prefill = buildWizardPrefillFromParams(sp)
 
@@ -120,21 +128,7 @@ export default async function NuevoPage({
 
   return (
     <div className="section space-y-6">
-      <PageHeader
-        title="Cotizador de importación"
-        {...(canManageDepreciation
-          ? {
-              action: (
-                <Link
-                  href="/cotizaciones/depreciacion"
-                  className="btn btn-secondary btn-sm"
-                >
-                  <Settings2 size={14} /> Factores de depreciación
-                </Link>
-              ),
-            }
-          : {})}
-      />
+      <PageHeader title="Cotizador de importación" />
 
       {settings && formulas ? (
         <NewQuoteSwitcher
@@ -147,6 +141,7 @@ export default async function NuevoPage({
           chinaPrefill={chinaPrefill}
           officePrefill={officePrefill}
           depreciation={depreciation}
+          depreciationRows={depreciationRows}
           canManageCatalog={role === 'admin' || role === 'owner'}
           initialSource={initialSource}
           currentUserId={profile.id}

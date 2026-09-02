@@ -17,7 +17,7 @@ import type { ImportSource } from '@/types/database'
 // para el toast en vez de un redirect.
 
 function revalidateFormulas() {
-  revalidatePath('/cotizaciones/formulas')
+  revalidatePath('/configuracion')
   revalidatePath('/cotizaciones/nuevo')
 }
 

@@ -2,9 +2,11 @@ import { ScrapedVehicleModal } from './scraped-vehicle-modal'
 import { TransportModal } from './transport-modal'
 import { FobModal } from './fob-modal'
 import { TaxModal } from '../../../components/tax-modal'
+import { DepreciationModal } from '../../../components/depreciation-modal'
 import { extractLot } from '../../utils'
 import type { WizardState, WizardUpdate } from '../../types'
 import type { useVehicleSearch } from '../../../hooks/use-quote-wizard'
+import type { DepreciationScope } from '@/features/configuracion/types'
 
 interface ToggleModal {
   open: boolean
@@ -18,6 +20,7 @@ interface QuoteModalsProps {
   transport: ToggleModal & { isChile: boolean }
   fob: ToggleModal
   tax: ToggleModal
+  depreciation: ToggleModal & { initialScope: DepreciationScope }
 }
 
 export function QuoteModals({
@@ -27,6 +30,7 @@ export function QuoteModals({
   transport,
   fob,
   tax,
+  depreciation,
 }: QuoteModalsProps) {
   // Alta manual: el texto tecleado/pegado en VehicleQuickFind es la fuente
   // (manualSeed); state.lotOrUrl queda como fallback para el único otro
@@ -80,6 +84,13 @@ export function QuoteModals({
         onSelectGa={(v) => update({ ga_percent: v })}
         onSelectIva={(v) => update({ iva_percent: v })}
         onSelectIce={(v) => update({ ice_percent: v })}
+      />
+
+      {/* Factores de depreciación */}
+      <DepreciationModal
+        open={depreciation.open}
+        onClose={depreciation.onClose}
+        initialScope={depreciation.initialScope}
       />
 
       {/* Editar vehículo vinculado */}

@@ -7,6 +7,7 @@ import {
   FileText,
   Loader2,
   Save,
+  Settings2,
   UserRound,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -14,6 +15,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import { Modal } from '@/components/ui/modal'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
+import { DepreciationModal } from '@/features/cotizaciones/components/depreciation-modal'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { ChinaTransportModal } from '@/features/cotizaciones/china/components/quote/transport-modal'
 import { ChinaCommissionModal } from '@/features/cotizaciones/china/components/quote/commission-modal'
@@ -92,7 +94,7 @@ export function ChinaQuote({
   // Igual que en USA: las tablas de depreciación son un dato global del
   // cotizador y llegan por contexto. China solo usa la variante `china` — no
   // tiene tipo de vehículo, así que tampoco hay cruce entre tablas.
-  const { depreciation } = useQuoteDefaults()
+  const { depreciation, canEdit } = useQuoteDefaults()
   const effExchangeMode: ExchangeMode = live ? 'blue' : exchangeMode
   const effShowBob = live ? false : showBob
 
@@ -140,6 +142,7 @@ export function ChinaQuote({
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [commissionHelpOpen, setCommissionHelpOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
+  const [depreciationHelpOpen, setDepreciationHelpOpen] = useState(false)
   const [vehicleModal, setVehicleModal] = useState<{
     open: boolean
     vehicle: CatalogVehicle | null
@@ -249,8 +252,18 @@ export function ChinaQuote({
           label: 'Factor DP gasolina',
         }}
       />
-      {depreciation.china.length > 0 && (
-        <div className="flex flex-wrap gap-1">
+      {(canEdit || depreciation.china.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setDepreciationHelpOpen(true)}
+              title="Editar factores de depreciación"
+              className="flex items-center rounded-full border border-dashed border-(--color-line) px-2 py-0.5 text-(--color-ink-faint) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
+            >
+              <Settings2 size={11} />
+            </button>
+          )}
           {depreciation.china.map(({ year, factor }) => (
             <button
               key={year}
@@ -724,6 +737,13 @@ export function ChinaQuote({
           markTaxManual('ice')
           update({ ice_percent: v })
         }}
+      />
+
+      {/* ── Factores de depreciación ──────────────────────────────────────── */}
+      <DepreciationModal
+        open={depreciationHelpOpen}
+        onClose={() => setDepreciationHelpOpen(false)}
+        initialScope="china"
       />
     </>
   )

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo } from 'react'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
+import type { DepreciationFactorRows } from '@/features/cotizaciones/queries/depreciation'
 import type { PublishedFormulas } from '@/features/cotizaciones/queries/formula-versions'
 import type { AppSettings, ImportSource } from '@/types/database'
 
@@ -17,6 +18,15 @@ interface QuoteDefaultsContext {
   settings: AppSettings | null
   /** Factores de depreciación activos que alimentan las pills del wizard. */
   depreciation: DepreciationTables
+  /**
+   * Filas completas (con `id`/`is_active`/`sort_order`, incluidas las
+   * inactivas) que consume `DepreciationModal` para editar. Sólo la page la
+   * puebla con datos reales cuando `canEdit`; para todos los demás llega
+   * vacía por diseño, para no traer la tabla completa a quien no puede
+   * tocarla — el disparador del modal ya está gateado por `canEdit`, así que
+   * nunca se llega a necesitar de todos modos.
+   */
+  depreciationRows: DepreciationFactorRows
   /**
    * Origen del wizard abierto. El ⚙ lo necesita para dos cosas: decir a QUÉ
    * origen afecta el cambio, y saber qué versión publicar — 12 de las 28 claves
@@ -37,6 +47,7 @@ const Ctx = createContext<QuoteDefaultsContext>({
   canEdit: false,
   settings: null,
   depreciation: { usa: [], usa_moto: [], china: [] },
+  depreciationRows: { usa: [], usa_moto: [], china: [] },
   source: 'usa',
   published: null,
 })
@@ -54,6 +65,7 @@ export function QuoteDefaultsProvider({
   canEdit,
   settings,
   depreciation,
+  depreciationRows,
   source,
   published,
   children,
@@ -68,13 +80,22 @@ export function QuoteDefaultsProvider({
    * fuera del cotizador, que no renderizan pills.
    */
   depreciation: DepreciationTables
+  /** Ídem, para las filas completas que consume `DepreciationModal`. */
+  depreciationRows: DepreciationFactorRows
   source: ImportSource
   published: PublishedFormulas
   children: React.ReactNode
 }) {
   const value = useMemo(
-    () => ({ canEdit, settings, depreciation, source, published }),
-    [canEdit, settings, depreciation, source, published],
+    () => ({
+      canEdit,
+      settings,
+      depreciation,
+      depreciationRows,
+      source,
+      published,
+    }),
+    [canEdit, settings, depreciation, depreciationRows, source, published],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

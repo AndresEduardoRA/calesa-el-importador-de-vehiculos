@@ -578,19 +578,22 @@ directo», hace falta que no exista la política.
 
 **Sección inline dentro de `/configuracion`, sin ruta propia** (movido el
 2026-09-01; antes vivía en `/cotizaciones/formulas`). El razonamiento que
-llevó a `/cotizaciones/depreciacion` y a `/configuracion/roles` a necesitar
-ruta propia — gate server-side previo al render, no solo un botón oculto —
-sigue siendo válido, pero acá ya está resuelto sin agregar una ruta:
+lleva a `/configuracion/roles` a necesitar ruta propia — gate server-side
+previo al render, no solo un botón oculto — sigue siendo válido para roles,
+pero acá ya está resuelto sin agregar una ruta:
 `ConfiguracionPanel` cuelga de un único caller,
 `app/(dashboard)/configuracion/page.tsx`, que hace
 `requireRole('admin', 'owner')` antes de renderizar cualquier sección del
-panel. No hace falta el gate que sí exigieron depreciación y roles porque el
-problema de fondo ahí nunca fue «vivir en `/configuracion`», fue vivir
-dentro de un `Modal` sin URL propia — perdiendo cambios pendientes al cerrar
-con Escape o un clic en el backdrop. Ese modal ya no existe:
-`ConfiguracionPanel` es hoy un Server Component gateado por una página real,
-así que meter acá un editor con borrador propio y modales de confirmación
-no repite el problema que sí tuvieron que resolver depreciación y roles.
+panel. No hace falta el gate que sí exigió roles porque el problema de fondo
+ahí nunca fue «vivir en `/configuracion`», fue vivir dentro de un `Modal` sin
+URL propia — perdiendo cambios pendientes al cerrar con Escape o un clic en
+el backdrop. Ese modal ya no existe: `ConfiguracionPanel` es hoy un Server
+Component gateado por una página real, así que meter acá un editor con
+borrador propio y modales de confirmación no repite el problema que sí tuvo
+que resolver roles. Depreciación no comparte este riesgo aunque también
+terminó en un modal (`DepreciationModal`, dentro del cotizador): cada fila se
+guarda de inmediato al confirmarla (Check/X por fila), sin un borrador
+multi-campo que perder al cerrar de golpe.
 
 Las **actions** siguen en `configuracion/actions/formula-actions.ts` —no se
 tocaron para este movimiento—, que sigue siendo la feature dueña de las

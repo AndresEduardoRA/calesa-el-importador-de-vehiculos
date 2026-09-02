@@ -39,12 +39,13 @@ cambios.
 Las constantes de `app_settings` (impuestos, costos, tipo de cambio), las
 tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_routes`/`transport_rates`) y los factores de depreciación
-(`quote_depreciation_factors`) se editan desde el propio cotizador — las
-primeras en la celda o el modal de ayuda de cada valor, la depreciación en
-su ruta propia `/cotizaciones/depreciacion` (mismo motivo que roles: un gate
-server-side antes del render, no solo un botón oculto). Esta feature sigue
-siendo dueña de las **actions** que las escriben; el consumidor es
-`cotizaciones`.
+(`quote_depreciation_factors`) se editan desde el propio cotizador — todas en
+la celda o el modal de ayuda de cada valor, incluida la depreciación
+(`DepreciationModal`, antes ruta propia en `/cotizaciones/depreciacion`,
+movida el 2026-09-01: a diferencia de roles no necesitaba un gate
+server-side antes del render, alcanza con esconder el disparador tras
+`canEdit`). Esta feature sigue siendo dueña de las **actions** que las
+escriben; el consumidor es `cotizaciones`.
 
 ## Estructura de carpetas
 
@@ -216,7 +217,7 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   `tax-actions`, `transport-actions`, `depreciation-actions`,
   `lib/quote-settings` y `types.ts` (incluido `isDepreciationScope`/
   `DEPRECIATION_SCOPES`) para editar los defaults, las tablas de ayuda y los
-  factores de depreciación desde el wizard y desde `/cotizaciones/depreciacion`.
+  factores de depreciación, todo desde modales del propio wizard.
 - Importa de **`cotizaciones`** (dirección nueva, `configuracion → cotizaciones`):
   `components/formulas` (`FormulasAdmin`, composición de UI para la sección
   Fórmulas del panel) y `queries/formula-versions#getFormulaVersionHistory`

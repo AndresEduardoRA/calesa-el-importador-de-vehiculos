@@ -10,9 +10,10 @@ import {
 
 // ── Ayuda del cotizador: factores de depreciación ──────────────────────────
 //
-// Se editan desde `/cotizaciones/depreciacion`, no desde el panel de
-// configuración. Esta feature es dueña de la escritura; el consumidor es
-// `cotizaciones` (mismo reparto que `tax-actions` y `transport-actions`).
+// Se editan desde `DepreciationModal`, montado dentro del propio cotizador
+// (alta y edición), no desde el panel de configuración. Esta feature es
+// dueña de la escritura; el consumidor es `cotizaciones` (mismo reparto que
+// `tax-actions` y `transport-actions`).
 //
 // ⚠ Ninguna de estas mutaciones altera una cotización guardada: el factor que
 // se usó al cotizar queda congelado en `quotes.constants_snapshot` /
@@ -22,24 +23,21 @@ import {
 // `set_updated_at()` lo pisa con `now()` igual— pero se manda para no divergir
 // de `tax-actions` y `transport-actions`, que hacen exactamente lo mismo.
 
-/** La ruta del editor y la del cotizador, que es la que consume las pills. */
-const EDITOR_PATH = '/cotizaciones/depreciacion'
-const QUOTE_PATH = '/cotizaciones/nuevo'
-
 /**
- * Invalida las dos rutas que leen la tabla.
+ * Invalida las rutas del cotizador que leen la tabla: `/cotizaciones/nuevo`
+ * (alta) y `/cotizaciones/[id]/editar` (edición) — el modal vive en las dos.
  *
- * El editor ya se refresca solo con `router.refresh()`, pero `/cotizaciones/nuevo`
- * es **otra ruta**: aunque declara `dynamic = 'force-dynamic'` —así que no hay
- * Full Route Cache que pueda quedar vieja—, el **Router Cache del cliente** sí
- * puede servir las pills anteriores en una navegación blanda o con el botón
- * atrás. El `revalidatePath` emitido desde la Server Action es lo que lo
- * invalida. Mismo criterio que `updateDollarRates`, acotado a las dos rutas que
- * consumen el dato en vez de a todo el layout.
+ * El modal ya se refresca solo con `router.refresh()`, pero eso no alcanza a
+ * otra pestaña/navegación: aunque ambas rutas declaran `dynamic =
+ * 'force-dynamic'` —así que no hay Full Route Cache que pueda quedar vieja—,
+ * el **Router Cache del cliente** sí puede servir las pills anteriores en una
+ * navegación blanda o con el botón atrás. El `revalidatePath` emitido desde la
+ * Server Action es lo que lo invalida. Mismo criterio que `updateDollarRates`,
+ * acotado a las rutas que consumen el dato en vez de a todo el layout.
  */
 function revalidateDepreciation() {
-  revalidatePath(EDITOR_PATH)
-  revalidatePath(QUOTE_PATH)
+  revalidatePath('/cotizaciones/nuevo')
+  revalidatePath('/cotizaciones/[id]/editar', 'page')
 }
 
 /** Valida el payload antes de tocar la BD. Devuelve el motivo, o `null`. */

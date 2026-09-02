@@ -25,10 +25,10 @@ function emptyGroups<T>(): Record<DepreciationScope, T[]> {
 /**
  * Un solo `select` a `quote_depreciation_factors`, agrupado por `scope`.
  *
- * `includeInactive` sólo lo usa el editor (`/cotizaciones/depreciacion`), que
- * necesita ver también las filas dadas de baja para poder reactivarlas; el
- * cotizador lee sin él y recibe únicamente las activas. Mismo contrato que
- * `fetchTaxReference`.
+ * `includeInactive` sólo lo usa el editor (`DepreciationModal`, dentro del
+ * cotizador), que necesita ver también las filas dadas de baja para poder
+ * reactivarlas; las pills del wizard leen sin él y reciben únicamente las
+ * activas. Mismo contrato que `fetchTaxReference`.
  */
 async function fetchGroupedRows(
   includeInactive: boolean,
@@ -82,9 +82,9 @@ export async function getDepreciationFactors(
 
 /**
  * Las filas completas (con `id`, `sort_order`, `is_active`…), agrupadas por
- * variante. Consumidor: el editor de `/cotizaciones/depreciacion`, que
- * necesita el `id` de cada fila para editarla o darla de baja — a diferencia
- * del cotizador, que solo pinta pills y no muta nada.
+ * variante. Consumidor: `DepreciationModal`, que necesita el `id` de cada
+ * fila para editarla o darla de baja — a diferencia de las pills del wizard,
+ * que solo pintan y no mutan nada.
  */
 export async function getDepreciationFactorRows(
   includeInactive = false,

@@ -6,6 +6,7 @@ import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
+import { getDepreciationFactorRows } from '@/features/cotizaciones/queries/depreciation'
 import { getFormulaVersionById } from '@/features/cotizaciones/queries/formula-versions'
 import { getQuoteForEdit } from '@/features/cotizaciones/queries/quote-for-edit'
 import {
@@ -26,8 +27,12 @@ export const dynamic = 'force-dynamic'
  * Editar una cotización FINAL es privilegio de admin/owner, y ese permiso hay
  * que resolverlo **antes de renderizar** (`requireRole` más abajo), no
  * escondiendo un botón: un modal montado dentro del listado ya habría enviado
- * el formulario al cliente. Es el mismo razonamiento que llevó a
- * `/cotizaciones/depreciacion` y a `/configuracion/roles` a tener ruta propia.
+ * el formulario al cliente. Es el mismo razonamiento que lleva a
+ * `/configuracion/roles` a tener ruta propia — a diferencia de los factores
+ * de depreciación, que SÍ se editan desde un modal dentro de este mismo
+ * wizard (`DepreciationModal`): ahí alcanza con esconder el botón tras
+ * `canEdit`, porque las actions ya validan `checkAdminOrOwner()` en el
+ * servidor y no hay nada que "ya se haya enviado" con solo ver el botón.
  *
  * Además el wizard necesita `getNewQuoteData()` —ajustes, vehículos, categorías
  * y factores de depreciación— igual que `/cotizaciones/nuevo`. En un modal
@@ -66,8 +71,20 @@ export default async function EditarCotizacionPage({
     await requireRole('admin', 'owner')
   }
 
-  const { settings, formulas, vehicles, categories, depreciation } =
-    await getNewQuoteData()
+  // Rol real, no perspectiva: esta página no simula, ya se ve en
+  // `currentUserRole={profile.role}` más abajo.
+  const canManageDepreciation =
+    profile.role === 'admin' || profile.role === 'owner'
+
+  const [
+    { settings, formulas, vehicles, categories, depreciation },
+    depreciationRows,
+  ] = await Promise.all([
+    getNewQuoteData(),
+    canManageDepreciation
+      ? getDepreciationFactorRows(true)
+      : Promise.resolve({ usa: [], usa_moto: [], china: [] }),
+  ])
 
   // La cotización se recalcula con SU versión, no con la vigente
   // (docs/formulas-versionadas.md §4.2): corregir un título no puede mover un
@@ -119,6 +136,7 @@ export default async function EditarCotizacionPage({
           vehicles={vehicles}
           categories={categories}
           depreciation={depreciation}
+          depreciationRows={depreciationRows}
           asesor={profile.full_name ?? '—'}
           currentUserId={profile.id}
           currentUserRole={profile.role}
