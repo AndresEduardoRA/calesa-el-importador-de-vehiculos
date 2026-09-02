@@ -36,7 +36,11 @@ export function QuoteModals({
   // (manualSeed); state.lotOrUrl queda como fallback para el único otro
   // escritor con URL potencial (prefill de "cotizar de nuevo").
   const raw = (vehicle.manualSeed || state.lotOrUrl).trim()
-  const lot = extractLot(raw)
+  // `extractLot` devuelve el input entero cuando no reconoce ningún patrón,
+  // así que sin este filtro el alta manual tras un enlace no soportado (o una
+  // URL de búsqueda) sembraba el campo obligatorio "Lote" con la URL completa.
+  const extracted = extractLot(raw)
+  const lot = /^\d{6,9}$/.test(extracted) ? extracted : ''
   const sourceUrl = raw.includes('://') ? raw : undefined
   const imported = vehicle.importPayload
 

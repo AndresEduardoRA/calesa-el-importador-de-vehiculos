@@ -1,0 +1,560 @@
+import { describe, expect, it } from 'vitest'
+import type { LotScrape } from '@/features/cotizaciones/stores/scraping-store'
+import type { CopartScrapedData } from '@/features/vehiculos/lib/vehicle-auction/types'
+import {
+  resolveQuickFindSituation,
+  type QuickFindExisting,
+  type QuickFindInput,
+  type QuickFindSituation,
+} from './quick-find-situation'
+
+const NOW = Date.parse('2026-09-01T12:00:00Z')
+
+const DATA: CopartScrapedData = { lot: '12345678', name: 'Honda Civic 2025' }
+
+const EXISTING: QuickFindExisting = {
+  id: 'veh-1',
+  lot: '12345678',
+  name: 'Honda Civic 2025',
+  image_url: null,
+  auction_end_at: '2026-09-05T12:00:00Z',
+  sale_status: 'FUTURE',
+}
+
+function input(over: Partial<QuickFindInput> = {}): QuickFindInput {
+  return {
+    inputDirty: false,
+    inputBlock: null,
+    checking: false,
+    lookupFailed: false,
+    scrapeCrashed: false,
+    existing: null,
+    notFound: false,
+    hasSourceUrl: true,
+    retrySecondsLeft: 0,
+    forcedByUser: false,
+    ...over,
+  }
+}
+
+function loading(attempt = 1): LotScrape {
+  return {
+    status: 'loading',
+    data: null,
+    partial: false,
+    imagesError: false,
+    errorMessage: null,
+    errorKind: null,
+    attempt,
+    cooldownUntil: 0,
+  }
+}
+
+function waiting(attempt = 2): LotScrape {
+  return {
+    status: 'waiting',
+    data: null,
+    partial: false,
+    imagesError: false,
+    errorMessage: 'Error de conexión con el servicio de importación.',
+    errorKind: 'provider_error',
+    attempt,
+    retryAt: NOW + 5000,
+    cooldownUntil: 0,
+  }
+}
+
+function errored(
+  errorKind: LotScrape['errorKind'],
+  over: Partial<LotScrape> = {},
+): LotScrape {
+  return {
+    status: 'error',
+    data: null,
+    partial: false,
+    imagesError: false,
+    errorMessage: 'mensaje del servidor',
+    errorKind,
+    attempt: 1,
+    cooldownUntil: 0,
+    ...over,
+  }
+}
+
+function done(over: Partial<LotScrape> = {}): LotScrape {
+  return {
+    status: 'done',
+    data: DATA,
+    source: 'copart',
+    partial: false,
+    imagesError: false,
+    errorMessage: null,
+    errorKind: null,
+    cooldownUntil: 0,
+    ...over,
+  }
+}
+
+function resolve(over: Partial<QuickFindInput> = {}): QuickFindSituation {
+  return resolveQuickFindSituation(input(over), NOW)
+}
+
+const actions = (s: QuickFindSituation) =>
+  [s.primary?.action, s.secondary?.action].filter(Boolean)
+
+describe('resolveQuickFindSituation — precedencia', () => {
+  it('un scrape en curso gana sobre el texto que se está tecleando', () => {
+    const s = resolve({ lotState: loading(2), inputDirty: true })
+    expect(s.kind).toBe('scraping')
+    expect(s.detail).toBe('Intento 2 de 5.')
+    expect(s.note).toContain('Estás escribiendo otro lote')
+  })
+
+  it('la espera del reintento gana sobre el input sucio: el "Cancelar" nunca se esconde', () => {
+    const s = resolve({
+      lotState: waiting(),
+      inputDirty: true,
+      retrySecondsLeft: 3,
+    })
+    expect(s.kind).toBe('retry-waiting')
+    expect(actions(s)).toContain('cancel-retry')
+  })
+
+  it('con input sucio no se muestra a medias la situación del lote anterior', () => {
+    const s = resolve({
+      inputDirty: true,
+      existing: EXISTING,
+      lotState: done(),
+    })
+    expect(s.kind).toBe('none')
+  })
+
+  it('el bloqueo de entrada gana sobre un resultado viejo en la caché', () => {
+    const s = resolve({ inputBlock: 'unsupported_host', lotState: done() })
+    expect(s.kind).toBe('input-blocked')
+  })
+
+  it('la entrada vacía no es un bloqueo que valga la pena mostrar', () => {
+    expect(resolve({ inputBlock: 'empty' }).kind).toBe('none')
+  })
+
+  it('el chequeo en la base gana sobre el resultado cacheado del mismo lote', () => {
+    const s = resolve({ checking: true, lotState: done() })
+    expect(s.kind).toBe('checking')
+    expect(actions(s)).toHaveLength(0)
+  })
+
+  it('sin nada que decir no muestra ninguna situación', () => {
+    expect(resolve().kind).toBe('none')
+  })
+})
+
+describe('resolveQuickFindSituation — bloqueos de entrada', () => {
+  it('plataforma no soportada: lo dice y ofrece el alta manual', () => {
+    const s = resolve({ inputBlock: 'unsupported_host' })
+    expect(s.title).toContain('no es de Copart ni de IAAI')
+    expect(s.primary).toEqual({
+      action: 'create-manual',
+      label: 'Crear manualmente',
+    })
+  })
+
+  it('URL de búsqueda sin lote: lo distingue de una plataforma no soportada', () => {
+    const s = resolve({ inputBlock: 'no_lot_in_url' })
+    expect(s.title).toContain('no apunta a un lote')
+    expect(s.primary?.action).toBe('create-manual')
+  })
+
+  it('texto que no es lote ni enlace: lo dice con el formato esperado', () => {
+    const s = resolve({ inputBlock: 'not_a_lot' })
+    expect(s.detail).toContain('6 a 9 dígitos')
+  })
+})
+
+describe('resolveQuickFindSituation — errores del scrape', () => {
+  it('not_found: la subasta no tiene ese lote', () => {
+    const s = resolve({ lotState: errored('not_found') })
+    expect(s.title).toBe('Esa subasta no tiene ese lote.')
+    expect(actions(s)).toEqual(['create-manual', 'clear'])
+  })
+
+  it('bad_request: el enlace no es de un lote legible', () => {
+    const s = resolve({ lotState: errored('bad_request') })
+    expect(s.title).toContain('no es de un lote que se pueda leer')
+  })
+
+  it('los tres fracasos que antes compartían texto dicen cosas distintas', () => {
+    const titles = new Set(
+      (['not_found', 'bad_request', 'provider_error'] as const).map(
+        (kind) => resolve({ lotState: errored(kind) }).title,
+      ),
+    )
+    expect(titles.size).toBe(3)
+  })
+
+  it('provider_error con los reintentos agotados: alta manual primero, reintentar después', () => {
+    const s = resolve({
+      lotState: errored('provider_error', {
+        retriesExhausted: true,
+        attempt: 5,
+      }),
+    })
+    expect(s.title).toContain('5 intentos')
+    expect(actions(s)).toEqual(['create-manual', 'rescrape'])
+  })
+
+  it('provider_error sin agotar (cancelado, o drawer cerrado en la espera): reintentar es lo principal', () => {
+    const s = resolve({ lotState: errored('provider_error', { attempt: 3 }) })
+    expect(s.title).toBe('Búsqueda automática detenida.')
+    expect(s.detail).toContain('intento 3 de 5')
+    expect(s.primary?.action).toBe('rescrape')
+  })
+
+  it('el reintento SIEMPRE es forzado: nunca la acción que respeta el cooldown', () => {
+    for (const kind of ['provider_error', null] as const) {
+      const s = resolve({ lotState: errored(kind) })
+      expect(actions(s)).not.toContain('scrape')
+    }
+  })
+
+  it('unauthorized: es problema del servicio y hay que avisarle al admin', () => {
+    const s = resolve({ lotState: errored('unauthorized') })
+    expect(s.detail).toContain('admin')
+    expect(actions(s)).not.toContain('rescrape')
+  })
+
+  it('quota_exceeded: mensaje accionable y sin reintentos', () => {
+    const s = resolve({ lotState: errored('quota_exceeded') })
+    expect(s.title).toContain('cuota')
+    expect(s.detail).toContain('admin')
+    expect(actions(s)).not.toContain('rescrape')
+  })
+
+  it('validation: es advertencia, no error, y deja seguir el flujo normal', () => {
+    const s = resolve({
+      lotState: errored('validation', {
+        errorMessage: 'Vehículo del año 2019 no permitido.',
+      }),
+    })
+    expect(s.tone).toBe('warn')
+    expect(s.title).toBe('Vehículo del año 2019 no permitido.')
+    expect(s.primary?.action).toBe('create-manual')
+  })
+
+  it('errorKind nulo: cae al mensaje del servidor con reintento', () => {
+    const s = resolve({
+      lotState: errored(null, { errorMessage: 'Algo raro pasó.' }),
+    })
+    expect(s.title).toBe('Algo raro pasó.')
+    expect(s.primary?.action).toBe('rescrape')
+  })
+})
+
+describe('resolveQuickFindSituation — datos importados', () => {
+  it('importado limpio: una sola primaria y dice de qué subasta vino', () => {
+    const s = resolve({ lotState: done() })
+    expect(s.kind).toBe('imported-ok')
+    expect(s.title).toBe('Datos importados de Copart.')
+    expect(s.primary).toEqual({
+      action: 'confirm-import',
+      label: 'Revisar y confirmar',
+    })
+  })
+
+  it('importado de IAAI: lo dice, no asume Copart', () => {
+    expect(resolve({ lotState: done({ source: 'iaai' }) }).title).toContain(
+      'de IAAI',
+    )
+  })
+
+  it('sin lote ni nombre: bloquea la confirmación y manda a completarlos', () => {
+    const s = resolve({ lotState: done({ data: { lot: '12345678' } }) })
+    expect(s.kind).toBe('imported-incomplete')
+    expect(s.detail).toContain('el nombre')
+    expect(s.primary).toEqual({
+      action: 'confirm-import',
+      label: 'Completar datos',
+    })
+  })
+
+  it('faltando los dos campos, los nombra a los dos', () => {
+    const s = resolve({ lotState: done({ data: {} }) })
+    expect(s.detail).toContain('el lote y el nombre')
+  })
+
+  it('partial/imagesError: avisa qué faltó ANTES de confirmar, y deja confirmar', () => {
+    const s = resolve({ lotState: done({ partial: true, imagesError: true }) })
+    expect(s.kind).toBe('imported-partial')
+    expect(s.title).toContain('sin fotos')
+    expect(s.primary?.action).toBe('confirm-import')
+  })
+
+  it('posible duplicado: gana sobre "faltan fotos", que baja a nota', () => {
+    const s = resolve({
+      lotState: done({
+        partial: true,
+        imagesError: true,
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '99999999',
+          name: 'Honda Civic 2025',
+          image_url: null,
+        },
+      }),
+    })
+    expect(s.kind).toBe('imported-duplicate')
+    expect(s.note).toContain('sin fotos')
+    expect(actions(s)).toEqual(['confirm-import', 'select-duplicate'])
+  })
+
+  it('el duplicado sigue avisando aunque la situación sea la de datos incompletos', () => {
+    const s = resolve({
+      lotState: done({
+        data: {},
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '99999999',
+          name: 'Honda Civic 2025',
+          image_url: null,
+        },
+      }),
+    })
+    expect(s.kind).toBe('imported-incomplete')
+    expect(s.note).toContain('99999999')
+  })
+
+  it('el duplicado que es el propio vehículo que se está actualizando se ignora', () => {
+    const s = resolve({
+      forcedByUser: true,
+      existing: EXISTING,
+      lotState: done({
+        possibleDuplicate: {
+          id: EXISTING.id,
+          lot: EXISTING.lot,
+          name: EXISTING.name,
+          image_url: null,
+        },
+      }),
+    })
+    expect(s.kind).toBe('imported-ok')
+    expect(s.note).toBeUndefined()
+  })
+
+  it('el duplicado que es el vehículo ya vinculado se ignora', () => {
+    const s = resolve({
+      linkedVehicleId: 'otro',
+      lotState: done({
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '99999999',
+          name: 'Honda Civic 2025',
+          image_url: null,
+        },
+      }),
+    })
+    expect(s.kind).toBe('imported-ok')
+  })
+
+  it('actualizar un existente: dice que actualiza, no que crea', () => {
+    const s = resolve({
+      forcedByUser: true,
+      existing: EXISTING,
+      lotState: done(),
+    })
+    expect(s.detail).toContain('actualizar el vehículo que ya está')
+    expect(s.primary?.label).toBe('Revisar y actualizar')
+  })
+
+  it('un done cacheado sin haber pedido el scrape no le gana al vehículo ya vinculado', () => {
+    const s = resolve({
+      existing: EXISTING,
+      linkedVehicleId: EXISTING.id,
+      lotState: done(),
+    })
+    expect(s.kind).toBe('existing-linked')
+  })
+})
+
+describe('resolveQuickFindSituation — vehículo existente', () => {
+  it('existente sano: seleccionar es lo principal, actualizar la salida secundaria', () => {
+    const s = resolve({ existing: EXISTING })
+    expect(s.kind).toBe('existing-ok')
+    expect(actions(s)).toEqual(['select-existing', 'rescrape'])
+  })
+
+  it('ya vinculado: píldora "Ya seleccionado" y ninguna acción redundante', () => {
+    const s = resolve({ existing: EXISTING, linkedVehicleId: EXISTING.id })
+    expect(s.badge).toBe('Ya seleccionado')
+    expect(actions(s)).toEqual(['rescrape'])
+  })
+
+  it('con el remate ya pasado: avisa e invierte la primaria', () => {
+    const s = resolve({
+      existing: { ...EXISTING, auction_end_at: '2026-08-30T12:00:00Z' },
+    })
+    expect(s.kind).toBe('existing-stale')
+    expect(s.detail).toContain('remate ya pasó')
+    expect(actions(s)).toEqual(['rescrape', 'select-existing'])
+  })
+
+  it('vendido: lo dice con sus palabras, no con las del remate vencido', () => {
+    const s = resolve({ existing: { ...EXISTING, sale_status: 'SOLD' } })
+    expect(s.detail).toContain('vendido')
+  })
+
+  it('sin fecha de remate no se inventa que está vencido', () => {
+    const s = resolve({ existing: { ...EXISTING, auction_end_at: null } })
+    expect(s.kind).toBe('existing-ok')
+  })
+})
+
+describe('resolveQuickFindSituation — no encontrado y espera', () => {
+  it('lote suelto sin URL: avisa de la ambigüedad de plataforma pero deja importar', () => {
+    const s = resolve({ notFound: true, hasSourceUrl: false })
+    expect(s.detail).toContain('Copart o de IAAI')
+    expect(actions(s)).toEqual(['scrape', 'create-manual'])
+  })
+
+  it('con la URL pegada no hay ambigüedad que avisar', () => {
+    const s = resolve({ notFound: true, hasSourceUrl: true })
+    expect(s.detail).toBeUndefined()
+  })
+
+  it('la comprobación fallida nunca afirma que el lote no está en la base', () => {
+    const s = resolve({ lookupFailed: true, notFound: true })
+    expect(s.kind).toBe('lookup-failed')
+    expect(s.primary?.action).toBe('recheck')
+  })
+
+  it('durante la espera hay salida manual además de cancelar', () => {
+    const s = resolve({ lotState: waiting(), retrySecondsLeft: 4 })
+    expect(s.detail).toContain('4s')
+    expect(actions(s)).toEqual(['create-manual', 'cancel-retry'])
+  })
+
+  it('durante la espera de un vehículo ya vinculado, cancelar es lo único que queda', () => {
+    const s = resolve({
+      lotState: waiting(),
+      existing: EXISTING,
+      linkedVehicleId: EXISTING.id,
+    })
+    expect(actions(s)).toEqual(['cancel-retry'])
+  })
+
+  it('la llamada caída no deja el panel en un spinner sin salida', () => {
+    const s = resolve({ scrapeCrashed: true })
+    expect(s.kind).toBe('scrape-crashed')
+    expect(actions(s)).toEqual(['rescrape', 'create-manual'])
+  })
+})
+
+describe('resolveQuickFindSituation — invariantes', () => {
+  // Todas las situaciones alcanzables, para comprobarlas de una sola pasada.
+  const ALL: QuickFindInput[] = [
+    input({ lotState: loading() }),
+    input({ lotState: waiting() }),
+    input({ lotState: waiting(), existing: EXISTING }),
+    input({
+      lotState: waiting(),
+      existing: EXISTING,
+      linkedVehicleId: EXISTING.id,
+    }),
+    input({ scrapeCrashed: true }),
+    input({ scrapeCrashed: true, existing: EXISTING }),
+    input({ checking: true }),
+    input({ lookupFailed: true }),
+    ...(['unsupported_host', 'no_lot_in_url', 'not_a_lot'] as const).map((c) =>
+      input({ inputBlock: c }),
+    ),
+    ...(
+      [
+        'not_found',
+        'bad_request',
+        'provider_error',
+        'unauthorized',
+        'quota_exceeded',
+        'validation',
+        null,
+      ] as const
+    ).flatMap((kind) => [
+      input({ lotState: errored(kind) }),
+      input({
+        lotState: errored(kind),
+        existing: EXISTING,
+        forcedByUser: true,
+      }),
+      input({
+        lotState: errored(kind, { retriesExhausted: true }),
+        existing: EXISTING,
+        linkedVehicleId: EXISTING.id,
+        forcedByUser: true,
+      }),
+    ]),
+    input({ lotState: done() }),
+    input({ lotState: done({ partial: true, imagesError: true }) }),
+    input({ lotState: done({ data: {} }) }),
+    input({
+      lotState: done({
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '99999999',
+          name: 'Otro',
+          image_url: null,
+        },
+      }),
+    }),
+    input({ lotState: done(), existing: EXISTING, forcedByUser: true }),
+    input({ existing: EXISTING }),
+    input({ existing: EXISTING, linkedVehicleId: EXISTING.id }),
+    input({ existing: { ...EXISTING, sale_status: 'SOLD' } }),
+    input({ notFound: true }),
+    input({ notFound: true, hasSourceUrl: false }),
+  ]
+
+  const resolved = ALL.map((i) => resolveQuickFindSituation(i, NOW))
+
+  it('ninguna situación tiene dos acciones que parezcan la misma', () => {
+    for (const s of resolved) {
+      if (s.primary && s.secondary) {
+        expect(s.primary.action).not.toBe(s.secondary.action)
+        expect(s.primary.label).not.toBe(s.secondary.label)
+      }
+    }
+  })
+
+  it('nunca hay una secundaria suelta sin primaria', () => {
+    for (const s of resolved) {
+      if (s.secondary) {
+        expect(s.primary).toBeDefined()
+      }
+    }
+  })
+
+  it('nunca más de dos acciones, y toda situación visible tiene título', () => {
+    for (const s of resolved) {
+      expect(s.title).not.toBe('')
+      expect(
+        [s.primary, s.secondary].filter(Boolean).length,
+      ).toBeLessThanOrEqual(2)
+    }
+  })
+
+  it('con un vehículo ya en la base, ninguna acción es crear uno nuevo a mano', () => {
+    for (const [i, s] of resolved.entries()) {
+      if (ALL[i]!.existing) {
+        expect(
+          [s.primary?.action, s.secondary?.action].includes('create-manual'),
+        ).toBe(false)
+      }
+    }
+  })
+
+  it('nunca ofrece a la vez seleccionar dos vehículos distintos', () => {
+    for (const s of resolved) {
+      const picks = [s.primary?.action, s.secondary?.action].filter(
+        (a) => a === 'select-existing' || a === 'select-duplicate',
+      )
+      expect(picks.length).toBeLessThanOrEqual(1)
+    }
+  })
+})

@@ -199,7 +199,13 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
   los dos wizards; dueños del estado del formulario, orquestan secciones/modales
   y el resultado exportable (`client-quote-result-image.tsx`).
 - **`usa/components/quote/vehicle-section/`** — búsqueda/scraping del vehículo
-  de subasta (banner, feedback, retry countdown, `scraping-store`).
+  de subasta, sobre `scraping-store`. El panel de estado muestra **una sola
+  situación a la vez** (una frase de qué pasó y como mucho dos acciones, una
+  claramente principal): la decisión vive entera en la función pura
+  `usa/utils/quick-find-situation.ts#resolveQuickFindSituation` — con sus
+  invariantes testeadas — y el dibujo en `quick-find-status-panel.tsx`;
+  `vehicle-quick-find.tsx` se queda solo con el estado, los handlers y el
+  mapeo de cada acción.
 - **`components/quote-quick-drawer/`** — el detalle: cascarón `Drawer`, body con
   las tabs y los modales, footer de acciones, y una tab por archivo.
 - **`list/components/quote-item/`** — piezas compartidas del ítem: hilo de

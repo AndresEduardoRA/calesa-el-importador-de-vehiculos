@@ -29,6 +29,19 @@ function readSaleFlags(formData: FormData): string[] {
 
 // ── Lookup vehicle by lot ───────────────────────────────────────────────────
 
+/**
+ * Lo que las tres funciones de lookup devuelven: lo justo para pintar la
+ * ficha mínima de un vehículo ya guardado, más las dos columnas de subasta
+ * que el importador necesita para avisar de que seleccionarlo sería un error
+ * (remate ya pasado / vendido). No es la fila entera a propósito.
+ */
+export type LookupVehicle = Pick<
+  Vehicle,
+  'id' | 'lot' | 'name' | 'image_url' | 'auction_end_at' | 'sale_status'
+>
+
+const LOOKUP_COLUMNS = 'id, lot, name, image_url, auction_end_at, sale_status'
+
 // `lot` por sí solo no es único entre plataformas (índice único real es
 // (platform, lot), ver migración 20260901080000_vehicles_platform.sql). Si
 // el caller conoce la plataforma (URL pegada resuelta con
@@ -39,10 +52,7 @@ function readSaleFlags(formData: FormData): string[] {
 export async function lookupVehicleByLot(
   lot: string,
   platform?: AuctionPlatform,
-): Promise<{
-  vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
-  error?: string
-}> {
+): Promise<{ vehicle: LookupVehicle | null; error?: string }> {
   const clean = lot.trim()
   if (!clean) {
     return { vehicle: null }
@@ -50,7 +60,7 @@ export async function lookupVehicleByLot(
   const supabase = await createClient()
   let query = supabase
     .from('vehicles')
-    .select('id, lot, name, image_url')
+    .select(LOOKUP_COLUMNS)
     .eq('lot', clean)
     .is('deleted_at', null)
   if (platform) {
@@ -75,10 +85,9 @@ export async function lookupVehicleByLot(
  * lote sigue siendo el chequeo primario (sin cambios) — este es solo el
  * segundo intento cuando el lote no encontró nada.
  */
-export async function lookupVehicleBySourceUrl(sourceUrl: string): Promise<{
-  vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
-  error?: string
-}> {
+export async function lookupVehicleBySourceUrl(
+  sourceUrl: string,
+): Promise<{ vehicle: LookupVehicle | null; error?: string }> {
   let host: string
   try {
     host = new URL(sourceUrl).hostname.replace(/^www\./, '').toLowerCase()
@@ -89,7 +98,7 @@ export async function lookupVehicleBySourceUrl(sourceUrl: string): Promise<{
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('vehicles')
-    .select('id, lot, name, image_url, source_url')
+    .select(`${LOOKUP_COLUMNS}, source_url`)
     .ilike('source_url', `%${host}%`)
     .is('deleted_at', null)
   if (error) {
@@ -104,6 +113,8 @@ export async function lookupVehicleBySourceUrl(sourceUrl: string): Promise<{
           lot: match.lot,
           name: match.name,
           image_url: match.image_url,
+          auction_end_at: match.auction_end_at,
+          sale_status: match.sale_status,
         }
       : null,
   }
@@ -125,10 +136,7 @@ export async function lookupVehicleBySourceUrl(sourceUrl: string): Promise<{
  */
 export async function lookupVehicleByVin(
   vin: string | null | undefined,
-): Promise<{
-  vehicle: Pick<Vehicle, 'id' | 'lot' | 'name' | 'image_url'> | null
-  error?: string
-}> {
+): Promise<{ vehicle: LookupVehicle | null; error?: string }> {
   const clean = normalizedVinOrNull(vin)
   if (!clean) {
     return { vehicle: null }
@@ -136,7 +144,7 @@ export async function lookupVehicleByVin(
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('vehicles')
-    .select('id, lot, name, image_url')
+    .select(LOOKUP_COLUMNS)
     .eq('vin', clean)
     .is('deleted_at', null)
     .maybeSingle()

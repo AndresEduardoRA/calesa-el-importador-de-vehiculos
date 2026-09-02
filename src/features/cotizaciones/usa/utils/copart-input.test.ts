@@ -43,17 +43,40 @@ describe('normalizeCopartInput', () => {
 
   it('rechaza URLs que no son de copart.com ni iaai.com', () => {
     const result = normalizeCopartInput('https://www.google.com/search?q=x')
-    expect('error' in result).toBe(true)
+    expect(result).toEqual({
+      error: 'Solo se admiten enlaces de copart.com o iaai.com.',
+      code: 'unsupported_host',
+    })
+  })
+
+  it('un acortador es una plataforma no soportada, no un lote ilegible', () => {
+    const result = normalizeCopartInput('https://bit.ly/3xYz')
+    expect('error' in result && result.code).toBe('unsupported_host')
+  })
+
+  it('una URL de búsqueda de Copart no es la de un lote', () => {
+    const result = normalizeCopartInput(
+      'https://www.copart.com/lotSearchResults/?query=honda',
+    )
+    expect(result).toEqual({
+      error: 'No se pudo leer el número de lote del enlace.',
+      code: 'no_lot_in_url',
+    })
   })
 
   it('rechaza texto que no es ni URL ni número de lote', () => {
     const result = normalizeCopartInput('toyota corolla 2020')
-    expect('error' in result).toBe(true)
+    expect('error' in result && result.code).toBe('not_a_lot')
+  })
+
+  it('un lote de menos de 6 dígitos no es un lote válido', () => {
+    const result = normalizeCopartInput('12345')
+    expect('error' in result && result.code).toBe('not_a_lot')
   })
 
   it('rechaza entrada vacía', () => {
     const result = normalizeCopartInput('   ')
-    expect('error' in result).toBe(true)
+    expect('error' in result && result.code).toBe('empty')
   })
 })
 

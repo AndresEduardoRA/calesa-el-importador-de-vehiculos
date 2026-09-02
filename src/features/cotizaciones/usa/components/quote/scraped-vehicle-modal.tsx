@@ -22,7 +22,10 @@ import {
   CONDITION_FIELDS,
   DAMAGE_FIELDS,
 } from '@/features/vehiculos/lib/form-fields'
-import { resolveVehicleSaveMode } from '../../utils/vehicle-save-mode'
+import {
+  resolveVehicleModalMode,
+  resolveVehicleSaveMode,
+} from '../../utils/vehicle-save-mode'
 import type { LinkedVehicle } from '../../types'
 
 const MIN_YEAR = 2025
@@ -161,6 +164,13 @@ export function ScrapedVehicleModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const isEdit = resolveVehicleSaveMode(vehicleId) === 'update'
+  // El copy sale del modo REAL (importado nuevo / actualizando uno que ya
+  // existía / alta manual / edición manual), no de `isEdit`, que colapsaba
+  // los dos primeros. `isEdit` sigue mandando en la rama de guardado.
+  const modalMode = resolveVehicleModalMode({
+    hasScrapedData: data != null,
+    vehicleId,
+  })
 
   const defaults: VehicleFormDefaults = editDefaults ?? {
     ...scrapedToDefaults(lot, data),
@@ -169,10 +179,20 @@ export function ScrapedVehicleModal({
 
   // ── Estado de "campo importante vacío" (antes vivía en VehicleFormCards) ──
   const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
-    if (!warnEmpty) {
-      return new Set<string>()
-    }
     const warned = new Set<string>()
+    // Un scrape que llegó sin lote o sin nombre no se descarta: se abre acá
+    // con esos dos campos (los únicos obligatorios) marcados, que es lo que
+    // el importador promete al mandar a "Completar datos".
+    if (data) {
+      for (const key of ['lot', 'name'] as const) {
+        if (!defaults[key]) {
+          warned.add(key)
+        }
+      }
+    }
+    if (!warnEmpty) {
+      return warned
+    }
     for (const key of WARN_KEYS) {
       if (!defaults[key as keyof VehicleFormDefaults]) {
         warned.add(key)
@@ -222,17 +242,34 @@ export function ScrapedVehicleModal({
   const showIncompleteBanner =
     warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0
 
-  const modalTitle = isEdit
-    ? 'Editar vehículo'
-    : data
-      ? 'Confirmar vehículo importado'
-      : 'Crear vehículo'
-
-  const modalSubtitle = isEdit
-    ? 'Actualiza los datos del vehículo.'
-    : data
-      ? 'Revisa los datos importados desde Copart antes de guardar.'
-      : 'Completa los datos para crear el vehículo.'
+  const MODAL_COPY: Record<
+    typeof modalMode,
+    { title: string; subtitle: string; submit: string }
+  > = {
+    'import-create': {
+      title: 'Confirmar vehículo importado',
+      subtitle: 'Revisá los datos traídos de la subasta antes de guardar.',
+      submit: 'Guardar y vincular',
+    },
+    'import-update': {
+      title: 'Confirmar datos actualizados',
+      subtitle:
+        'Este lote ya estaba en la base: revisá los datos traídos antes de sobrescribirlos.',
+      submit: 'Actualizar y vincular',
+    },
+    'manual-create': {
+      title: 'Crear vehículo',
+      subtitle: 'Completa los datos para crear el vehículo.',
+      submit: 'Guardar y vincular',
+    },
+    'manual-edit': {
+      title: 'Editar vehículo',
+      subtitle: 'Actualiza los datos del vehículo.',
+      submit: 'Guardar cambios',
+    },
+  }
+  const modalTitle = MODAL_COPY[modalMode].title
+  const modalSubtitle = MODAL_COPY[modalMode].subtitle
 
   async function handleSave(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -588,7 +625,7 @@ export function ScrapedVehicleModal({
                 ) : (
                   <Check size={14} />
                 )}
-                {isEdit ? 'Guardar cambios' : 'Guardar y vincular'}
+                {MODAL_COPY[modalMode].submit}
               </button>
             </div>
           </div>

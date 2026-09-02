@@ -1,17 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import {
-  AlertTriangle,
-  Car,
-  Check,
-  Download,
-  Loader2,
-  Plus,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react'
+import { Download, Loader2, Plus, Search } from 'lucide-react'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import {
   lookupVehicleByLot,
@@ -23,16 +13,21 @@ import {
   secondsUntil,
   useScrapingStore,
 } from '@/features/cotizaciones/stores/scraping-store'
-import { normalizeCopartInput } from '@/features/cotizaciones/usa/utils/copart-input'
+import {
+  normalizeCopartInput,
+  type CopartInputErrorCode,
+} from '@/features/cotizaciones/usa/utils/copart-input'
 import { isAuctionUrl } from '@/features/cotizaciones/usa/utils/url'
-import type { LinkedVehicle } from '../../../types'
+import {
+  resolveQuickFindSituation,
+  type QuickFindAction,
+  type QuickFindExisting,
+} from '@/features/cotizaciones/usa/utils/quick-find-situation'
+import { QuickFindStatusPanel } from './quick-find-status-panel'
 
 const INPUT_DEBOUNCE_MS = 350
 
-export type ExistingVehicle = Pick<
-  LinkedVehicle,
-  'id' | 'lot' | 'name' | 'image_url'
-> & { id: string }
+export type ExistingVehicle = QuickFindExisting
 
 export interface ImportedPayload {
   lot: string
@@ -54,22 +49,24 @@ function looksLikeImportInput(input: string): boolean {
 
 /**
  * Campo único: fusiona el buscador de vehículos en BD con el importador de
- * Copart. El modo se decide por el formato de lo tecleado/pegado
+ * Copart/IAAI. El modo se decide por el formato de lo tecleado/pegado
  * (`looksLikeImportInput`):
  *
  * - Texto libre → busca en BD (con debounce, vía `onSearchQueryChange`, que
  *   filtra `VehiclePickerList` en el componente padre).
- * - Link/lote de Copart → comprueba PRIMERO en BD (`lookupVehicleByLot`,
- *   obligatorio antes de scrapear, la API es cara):
- *   - Si existe: se ofrece seleccionarlo directamente y además se refleja
- *     como búsqueda (aparece resaltado en la lista de abajo si está "en
- *     subasta").
- *   - Si no existe: dos acciones explícitas — "Traer datos automáticamente"
- *     (scraping) o "Crear manualmente" (`onOpenCreate`).
+ * - Link/lote de subasta → comprueba PRIMERO en BD (`lookupVehicleByLot`,
+ *   obligatorio antes de scrapear, la API es cara).
  *
- * Conserva 1:1 el resto de protecciones del antiguo `CopartImporter`:
- * `useScrapingStore` (dedup en vuelo, caché por lote, cooldown, resiliencia
- * al cierre del modal) y bloqueo de doble submit (`disabled={importing}`).
+ * Este componente es el **dueño del estado**: la decisión de qué mostrar vive
+ * entera en `resolveQuickFindSituation` (pura y testeada) y el dibujo en
+ * `QuickFindStatusPanel`. Acá quedan el estado, los handlers y el mapeo de
+ * cada acción de la situación a su handler — por eso el panel muestra
+ * siempre UNA situación y no la pila de bloques condicionales que había
+ * antes.
+ *
+ * Conserva 1:1 las protecciones del importador: `useScrapingStore` (dedup en
+ * vuelo, caché por lote, cooldown, resiliencia al cierre del modal) y el
+ * chequeo en BD antes de gastar una llamada al proveedor.
  */
 export function VehicleQuickFind({
   linkedVehicleId,
@@ -90,7 +87,14 @@ export function VehicleQuickFind({
   const setCurrentSourceUrl = useScrapingStore((s) => s.setCurrentSourceUrl)
   const importLot = useScrapingStore((s) => s.importLot)
   const cancelRetry = useScrapingStore((s) => s.cancelRetry)
-  // Restaura el lote en curso/resuelto al reabrir el modal (no relanza nada).
+
+  // Texto con el que se reabre el modal: el store recuerda el lote/URL en
+  // curso, y sin sembrarlo acá el campo queda vacío y las acciones que
+  // re-parsean el input ("Reintentar", "Crear manualmente") arrancan rotas.
+  const [seed] = useState(() => {
+    const s = useScrapingStore.getState()
+    return s.currentSourceUrl ?? s.currentLot ?? ''
+  })
   const [activeLot, setActiveLot] = useState<string | null>(
     () => useScrapingStore.getState().currentLot,
   )
@@ -99,12 +103,28 @@ export function VehicleQuickFind({
   const [activeSourceUrl, setActiveSourceUrl] = useState<string | undefined>(
     () => useScrapingStore.getState().currentSourceUrl ?? undefined,
   )
-  const [importInput, setImportInput] = useState('')
-  const [importError, setImportError] = useState<string | null>(null)
+  // Texto crudo que produjo `activeLot`: comparar contra él (y no re-parsear)
+  // es lo que dice si el asesor está tecleando OTRA cosa.
+  const [activeRaw, setActiveRaw] = useState<string | null>(seed || null)
+  const [importInput, setImportInput] = useState(seed)
+  const [inputBlock, setInputBlock] = useState<CopartInputErrorCode | null>(
+    null,
+  )
   const [checking, setChecking] = useState(false)
   const [existing, setExisting] = useState<ExistingVehicle | null>(null)
   const [notFound, setNotFound] = useState(false)
+  const [lookupFailed, setLookupFailed] = useState(false)
+  const [scrapeCrashed, setScrapeCrashed] = useState(false)
+  // Clave que el asesor pidió scrapear explícitamente. Guardar la CLAVE y no
+  // un booleano hace que se auto-invalide al cambiar de lote: un `done`
+  // cacheado de otro lote nunca puede hacerse pasar por un scrape pedido.
+  const [scrapeRequestedKey, setScrapeRequestedKey] = useState<string | null>(
+    null,
+  )
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Secuencia de comprobaciones en BD: dos búsquedas encabalgadas no pueden
+  // pintar el vehículo de la primera bajo el lote de la segunda.
+  const seq = useRef(0)
 
   useEffect(() => {
     return () => {
@@ -121,7 +141,6 @@ export function VehicleQuickFind({
   const lotState = cacheKey ? byLot[cacheKey] : undefined
   const scraping = lotState?.status === 'loading'
   const waiting = lotState?.status === 'waiting'
-  const importing = scraping || waiting || checking
   const importedData = lotState?.status === 'done' ? lotState.data : null
 
   // Cancela el reintento pendiente (si lo hay) cuando el usuario deja de
@@ -163,24 +182,66 @@ export function VehicleQuickFind({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedVehicleId])
 
+  // Al reabrir el modal con un lote en curso, `existing` se perdió con el
+  // desmontaje. Sin re-comprobarlo, confirmar un `done` restaurado mandaría
+  // `vehicleId: undefined` y crearía una fila nueva para un lote que YA está
+  // en la base. Es una lectura de Supabase, nunca del proveedor.
+  const remounted = useRef(false)
+  useEffect(() => {
+    if (remounted.current) {
+      return
+    }
+    remounted.current = true
+    if (activeLot) {
+      checkExisting(activeLot, activeSourceUrl, seed)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear. El
   // lote sigue siendo el chequeo primario (Copart funciona igual que
   // siempre) — solo si no encuentra nada Y hay una URL pegada, un segundo
   // chequeo por source_url (capa 1 de duplicados): arregla IAAI, cuya URL
   // trae un itemID que no es el lot_number que apibara devuelve, así que el
   // chequeo por lote nunca matchea ahí.
-  async function checkExisting(lot: string, original?: string) {
+  async function checkExisting(lot: string, original?: string, raw?: string) {
+    const mine = ++seq.current
     setActiveLot(lot)
     setActiveSourceUrl(original)
+    setActiveRaw((raw ?? original ?? lot).trim())
     setCurrentLot(lot)
     setCurrentSourceUrl(original ?? null)
     setChecking(true)
+    setLookupFailed(false)
     const platform = original ? detectPlatformFromUrl(original) : null
-    let { vehicle } = await lookupVehicleByLot(lot, platform ?? undefined)
+    let { vehicle, error } = await lookupVehicleByLot(
+      lot,
+      platform ?? undefined,
+    )
     if (!vehicle && original) {
-      ;({ vehicle } = await lookupVehicleBySourceUrl(original))
+      // El chequeo por URL corre también cuando el del lote falló: un lote
+      // suelto que existe en las dos plataformas hace fallar el
+      // `.maybeSingle()`, y la URL es justamente lo que lo desambigua.
+      const byUrl = await lookupVehicleBySourceUrl(original)
+      if (byUrl.vehicle) {
+        vehicle = byUrl.vehicle
+        error = undefined
+      } else if (!error) {
+        error = byUrl.error
+      }
+    }
+    if (mine !== seq.current) {
+      return
     }
     setChecking(false)
+    if (error) {
+      // No se sabe si existe: afirmar "no está en la base" acá es lo que
+      // termina creando el duplicado.
+      setExisting(null)
+      setNotFound(false)
+      setLookupFailed(true)
+      return
+    }
     if (vehicle?.id) {
       setExisting({ ...vehicle, id: vehicle.id })
       setNotFound(false)
@@ -192,11 +253,20 @@ export function VehicleQuickFind({
     }
   }
 
-  function handleInputChange(value: string) {
-    setImportInput(value)
-    setImportError(null)
+  /** Todo lo que invalida la situación actual al cambiar lo tecleado. */
+  function resetResolvedState() {
+    seq.current++
+    setInputBlock(null)
     setExisting(null)
     setNotFound(false)
+    setLookupFailed(false)
+    setScrapeCrashed(false)
+    setScrapeRequestedKey(null)
+  }
+
+  function handleInputChange(value: string) {
+    setImportInput(value)
+    resetResolvedState()
     if (debounce.current) {
       clearTimeout(debounce.current)
     }
@@ -212,40 +282,59 @@ export function VehicleQuickFind({
 
     onSearchQueryChange('')
     debounce.current = setTimeout(() => {
-      const parsed = normalizeCopartInput(value)
-      if ('error' in parsed) {
-        setImportError(parsed.error)
+      // Un lote a medio teclear es un prefijo plausible, no un error: sin
+      // esto el bloqueo más ruidoso del panel parpadea en cada tecla.
+      if (/^\d{1,5}$/.test(value.trim())) {
         return
       }
-      checkExisting(parsed.lot, parsed.original)
+      const parsed = normalizeCopartInput(value)
+      if ('error' in parsed) {
+        setInputBlock(parsed.code)
+        return
+      }
+      checkExisting(parsed.lot, parsed.original, value)
     }, INPUT_DEBOUNCE_MS)
   }
 
-  async function handleScrape(force = false) {
-    const parsed = normalizeCopartInput(importInput)
+  /** Texto con el que trabajar cuando el campo se restauró vacío. */
+  function rawForActions(): string {
+    return importInput.trim() || activeSourceUrl || activeLot || ''
+  }
+
+  async function handleScrape(force: boolean) {
+    const parsed = normalizeCopartInput(rawForActions())
     if ('error' in parsed) {
-      setImportError(parsed.error)
+      setInputBlock(parsed.code)
       return
     }
-    setImportError(null)
+    setInputBlock(null)
     setNotFound(false)
+    setScrapeCrashed(false)
     const targetLot = parsed.lot
     setActiveLot(targetLot)
     setActiveSourceUrl(parsed.original)
+    setActiveRaw(rawForActions())
     setCurrentLot(targetLot)
     setCurrentSourceUrl(parsed.original ?? null)
-    await importLot({ lot: targetLot, original: parsed.original }, { force })
+    setScrapeRequestedKey(
+      lotCacheKey({ lot: targetLot, original: parsed.original }),
+    )
+    // Sin este catch, una server action caída deja la entrada en 'loading'
+    // para siempre y el panel en un spinner sin salida.
+    await importLot(
+      { lot: targetLot, original: parsed.original },
+      { force },
+    ).catch(() => setScrapeCrashed(true))
   }
 
   function clearImport() {
     setActiveLot(null)
     setActiveSourceUrl(undefined)
+    setActiveRaw(null)
     setCurrentLot(null)
     setCurrentSourceUrl(null)
     setImportInput('')
-    setImportError(null)
-    setExisting(null)
-    setNotFound(false)
+    resetResolvedState()
     onSearchQueryChange('')
   }
 
@@ -261,12 +350,90 @@ export function VehicleQuickFind({
     })
   }
 
-  function selectDuplicateInstead() {
-    if (!lotState?.possibleDuplicate) {
-      return
+  /** El wizard solo quiere la ficha mínima: las columnas de subasta que el
+   * lookup trae para avisar de un remate vencido no viajan a su estado. */
+  function selectVehicle(v: ExistingVehicle) {
+    onSelectExisting({
+      id: v.id,
+      lot: v.lot,
+      name: v.name,
+      image_url: v.image_url,
+    })
+  }
+
+  function openCreateManual() {
+    // Salir al alta manual no debe dejar la cadena de reintentos gastando
+    // llamadas detrás del modal (que es hermano del drawer, no lo reemplaza).
+    if (waiting && cacheKey) {
+      cancelRetry(cacheKey)
     }
-    onSelectExisting(lotState.possibleDuplicate)
-    clearImport()
+    onOpenCreate(rawForActions())
+  }
+
+  const situation = resolveQuickFindSituation(
+    {
+      inputDirty: activeLot != null && importInput.trim() !== (activeRaw ?? ''),
+      inputBlock,
+      checking,
+      lookupFailed,
+      scrapeCrashed,
+      existing,
+      linkedVehicleId,
+      notFound,
+      hasSourceUrl: activeSourceUrl != null,
+      lotState,
+      retrySecondsLeft,
+      forcedByUser:
+        scrapeRequestedKey != null && scrapeRequestedKey === cacheKey,
+    },
+    nowTick,
+  )
+
+  function runAction(action: QuickFindAction) {
+    switch (action) {
+      case 'scrape':
+        handleScrape(false)
+        return
+      case 'rescrape':
+        // Siempre forzado: un `importLot` normal se lo traga el cooldown de
+        // 5s y el botón queda muerto sin decir nada.
+        handleScrape(true)
+        return
+      case 'select-existing':
+        if (existing) {
+          selectVehicle(existing)
+        }
+        return
+      case 'select-duplicate':
+        if (lotState?.possibleDuplicate) {
+          selectVehicle(lotState.possibleDuplicate)
+          clearImport()
+        }
+        return
+      case 'create-manual':
+        openCreateManual()
+        return
+      case 'cancel-retry':
+        if (cacheKey) {
+          cancelRetry(cacheKey)
+        }
+        return
+      case 'confirm-import':
+        confirmImported()
+        return
+      case 'recheck': {
+        const parsed = normalizeCopartInput(rawForActions())
+        if ('error' in parsed) {
+          setInputBlock(parsed.code)
+          return
+        }
+        checkExisting(parsed.lot, parsed.original, rawForActions())
+        return
+      }
+      case 'clear':
+        clearImport()
+        return
+    }
   }
 
   return (
@@ -298,14 +465,22 @@ export function VehicleQuickFind({
               }
               const parsed = normalizeCopartInput(importInput)
               if ('error' in parsed) {
-                setImportError(parsed.error)
+                setInputBlock(parsed.code)
                 return
               }
-              if (notFound) {
-                handleScrape(false)
-              } else if (!existing) {
-                checkExisting(parsed.lot, parsed.original)
+              // Enter ejecuta la acción principal de la situación a la vista,
+              // menos las destructivas: un Enter de más no debe borrar el
+              // estado ni cancelar una búsqueda en curso.
+              const primary = situation.primary?.action
+              if (
+                primary &&
+                primary !== 'clear' &&
+                primary !== 'cancel-retry'
+              ) {
+                runAction(primary)
+                return
               }
+              checkExisting(parsed.lot, parsed.original, importInput)
             }}
             placeholder="Link/lote de Copart o nombre del vehículo…"
             className="input h-9 w-full pl-8 text-sm"
@@ -319,7 +494,7 @@ export function VehicleQuickFind({
         </div>
         <button
           type="button"
-          onClick={() => onOpenCreate(importInput)}
+          onClick={openCreateManual}
           title="Crear vehículo manualmente"
           aria-label="Crear vehículo manualmente"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-(--color-line) bg-(--color-surface) text-(--color-ink-soft) transition-colors hover:border-(--color-copper) hover:text-(--color-copper)"
@@ -328,214 +503,11 @@ export function VehicleQuickFind({
         </button>
       </div>
 
-      {importError && (
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-(--color-rust)">
-          <AlertTriangle size={13} /> {importError}
-        </p>
-      )}
-
-      {/* Lote ya existente en la BD */}
-      {existing && (
-        <div className="flex items-center gap-3 mt-3 rounded-md border border-amber-300/70 bg-amber-50 p-2.5 dark:border-amber-700/50 dark:bg-amber-900/20">
-          {existing.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={existing.image_url}
-              alt=""
-              className="h-11 w-14 shrink-0 rounded object-cover"
-            />
-          ) : (
-            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-3) text-(--color-ink-faint)">
-              <Car size={16} />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{existing.name}</p>
-            <p className="text-xs text-(--color-ink-soft)">
-              Ya existe · Lote {existing.lot}
-            </p>
-          </div>
-          {existing.id === linkedVehicleId ? (
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-(--color-copper)/15 px-2.5 py-1 text-xs font-medium text-(--color-copper)">
-              Ya seleccionado
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onSelectExisting(existing)}
-              className="btn btn-copper btn-sm shrink-0"
-            >
-              Seleccionar
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => handleScrape(true)}
-            disabled={scraping}
-            className="btn btn-ghost btn-sm shrink-0 gap-1"
-            title="Scrapear de nuevo aunque ya exista"
-          >
-            <RotateCcw size={13} /> Actualizar
-          </button>
-        </div>
-      )}
-
-      {/* Lote no encontrado: ofrecer las dos acciones */}
-      {notFound && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs">
-          <span className="min-w-0 flex-1 text-(--color-ink-soft)">
-            No está en la base todavía.
-          </span>
-          <button
-            type="button"
-            onClick={() => handleScrape(false)}
-            disabled={importing}
-            className="btn btn-copper btn-sm shrink-0 gap-1.5"
-          >
-            {importing ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <Download size={14} />
-            )}
-            Importar datos
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenCreate(importInput)}
-            className="btn btn-secondary btn-sm shrink-0 gap-1.5"
-          >
-            <Plus size={14} />
-            Crear manualmente
-          </button>
-        </div>
-      )}
-
-      {/* Scraping en curso: feedback visual mientras trae los datos de la subasta */}
-      {scraping && (
-        <div className="mt-3 flex items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs text-(--color-ink-soft)">
-          <Loader2
-            size={14}
-            className="shrink-0 animate-spin text-(--color-copper)"
-          />
-          Trayendo datos de la subasta…
-          {lotState?.attempt != null && ` (intento ${lotState.attempt} de 5)`}
-        </div>
-      )}
-
-      {/* Reintento automático agendado: el proveedor falló pero puede mejorar solo */}
-      {waiting && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs text-(--color-ink-soft)">
-          <Loader2
-            size={14}
-            className="shrink-0 animate-spin text-(--color-copper)"
-          />
-          <span className="min-w-0 flex-1">
-            No se pudo traer los datos (intento {lotState?.attempt} de 5).
-            Reintentando en {retrySecondsLeft}s…
-          </span>
-          <button
-            type="button"
-            onClick={() => cacheKey && cancelRetry(cacheKey)}
-            className="btn btn-ghost btn-sm shrink-0 gap-1"
-          >
-            <X size={13} /> Cancelar
-          </button>
-        </div>
-      )}
-
-      {/* Se agotaron los reintentos automáticos: ofrecer el alta manual */}
-      {lotState?.status === 'error' && lotState.retriesExhausted && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-(--color-line) bg-(--color-surface) p-2.5 text-xs">
-          <span className="min-w-0 flex-1 text-(--color-ink-soft)">
-            <AlertTriangle
-              size={13}
-              className="mr-1 inline shrink-0 text-(--color-rust)"
-            />
-            La extracción automática no funcionó. Cargá el vehículo a mano.
-          </span>
-          <button
-            type="button"
-            onClick={() => onOpenCreate(importInput)}
-            className="btn btn-secondary btn-sm shrink-0 gap-1.5"
-          >
-            <Plus size={14} />
-            Crear manualmente
-          </button>
-        </div>
-      )}
-
-      {/* Error de scraping (no reintentable, o reintentos agotados) */}
-      {lotState?.status === 'error' &&
-        !lotState.retriesExhausted &&
-        lotState.errorMessage && (
-          <p className="mt-3 flex items-center gap-1.5 text-xs text-(--color-rust)">
-            <AlertTriangle size={13} /> {lotState.errorMessage}
-          </p>
-        )}
-
-      {/* Posible duplicado (capa 2, por VIN): avisa, no bloquea */}
-      {importedData && lotState?.possibleDuplicate && (
-        <div className="mt-3 flex items-center gap-3 rounded-md border border-amber-300/70 bg-amber-50 p-2.5 dark:border-amber-700/50 dark:bg-amber-900/20">
-          {lotState.possibleDuplicate.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={lotState.possibleDuplicate.image_url}
-              alt=""
-              className="h-11 w-14 shrink-0 rounded object-cover"
-            />
-          ) : (
-            <div className="flex h-11 w-14 shrink-0 items-center justify-center rounded bg-(--color-surface-3) text-(--color-ink-faint)">
-              <Car size={16} />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">
-              Posible duplicado: {lotState.possibleDuplicate.name}
-            </p>
-            <p className="text-xs text-(--color-ink-soft)">
-              Mismo VIN que el lote {lotState.possibleDuplicate.lot} — puede ser
-              un relistado. Revisá antes de guardar.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={selectDuplicateInstead}
-            className="btn btn-ghost btn-sm shrink-0"
-          >
-            Seleccionar en su lugar
-          </button>
-        </div>
-      )}
-
-      {/* Importado con éxito */}
-      {importedData && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-green-300/70 bg-green-50 p-2.5 text-xs text-green-700 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400">
-          <Check size={14} className="shrink-0" />
-          <span className="min-w-0 flex-1">
-            Datos importados
-            {lotState?.source === 'iaai'
-              ? ' de IAAI'
-              : lotState?.source === 'copart'
-                ? ' de Copart'
-                : ''}
-            . Revísalos.
-          </span>
-          <button
-            type="button"
-            onClick={confirmImported}
-            className="btn btn-copper btn-sm shrink-0"
-          >
-            Revisar y confirmar
-          </button>
-          <button
-            type="button"
-            onClick={clearImport}
-            className="font-medium underline hover:no-underline"
-          >
-            Limpiar
-          </button>
-        </div>
-      )}
+      <QuickFindStatusPanel
+        situation={situation}
+        busy={checking || scraping}
+        onAction={runAction}
+      />
     </>
   )
 }
