@@ -1,7 +1,3 @@
-import type { Database } from '@/types/database'
-
-type SaleStatus = Database['public']['Enums']['sale_status']
-
 /**
  * ¿El remate de este vehículo ya pasó? `now` se pasa por parámetro para que
  * la función sea pura (y testeable sin timers falsos).
@@ -25,16 +21,12 @@ export function isAuctionOver(
   return end <= now
 }
 
-/**
- * ¿El lote ya se vendió?
- *
- * Ojo con las expectativas: apibara **no** devuelve `sale_status` (ver el
- * comentario de `mapApibaraVehicleToScrapedData` en `vehicle-auction/parse.ts`)
- * y tanto el alta como la edición lo dejan en `'UNKNOWN'` por defecto, así que
- * en la práctica esta rama solo se enciende si alguien lo editó a mano. Se
- * mantiene porque cuesta nada y es la única señal explícita de "vendido" que
- * hay en la fila.
- */
-export function isSold(saleStatus: SaleStatus | null | undefined): boolean {
-  return saleStatus === 'SOLD'
-}
+// No hay un `isSold()` al lado a propósito, y no es un olvido: **hubo uno** y
+// se borró (2026-09-02). Leía `vehicles.sale_status`, una columna que solo se
+// llena a mano — apibara no devuelve el desenlace de la subasta, así que en un
+// vehículo importado el valor es siempre `'UNKNOWN'` y el predicado era
+// permanentemente falso. Un helper así no informa: aparenta una señal que la
+// fila no tiene. Qué evidencia haría falta para volver a tener uno honesto:
+// ver el bloque de campos sin mapear en `vehicle-auction/parse.ts`. Mientras
+// tanto `auction_end_at` (y por lo tanto `isAuctionOver`) es la única señal de
+// subasta que un scrape sí provee.

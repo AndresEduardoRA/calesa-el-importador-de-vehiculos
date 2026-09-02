@@ -1,7 +1,6 @@
 import type { LotScrape } from '@/features/cotizaciones/stores/scraping-store'
 import type { CopartInputErrorCode } from '@/features/cotizaciones/usa/utils/copart-input'
-import { isAuctionOver, isSold } from '@/features/vehiculos/lib/auction-state'
-import type { Database } from '@/types/database'
+import { isAuctionOver } from '@/features/vehiculos/lib/auction-state'
 
 /**
  * Espejo de `MAX_ATTEMPTS` de `scraping-store.ts`, que es privado del módulo.
@@ -67,15 +66,12 @@ export interface QuickFindSituation {
   secondary?: QuickFindButton | undefined
 }
 
-type SaleStatus = Database['public']['Enums']['sale_status']
-
 export interface QuickFindExisting {
   id: string
   lot: string
   name: string
   image_url: string | null
   auction_end_at?: string | null | undefined
-  sale_status?: SaleStatus | null | undefined
 }
 
 export interface QuickFindInput {
@@ -536,16 +532,19 @@ function resolveExistingSituation(
     })
   }
 
-  const over = isAuctionOver(existing.auction_end_at, now)
-  const sold = isSold(existing.sale_status)
-  if (over || sold) {
+  // Solo el remate vencido, derivado de `auction_end_at`. NO se avisa de
+  // "vendido": apibara no devuelve el desenlace de la subasta, y el único
+  // campo de estado que sí manda (`auction.state`) responde otra pregunta —
+  // `open`/`finished`, ciclo de vida, no desenlace —, así que `finished` no
+  // distingue vendido de no vendido ni de cancelado, y "terminó" ya lo dice
+  // esta misma fecha. Qué evidencia reabriría la rama: ver el bloque de
+  // campos sin mapear en `vehiculos/lib/vehicle-auction/parse.ts`.
+  if (isAuctionOver(existing.auction_end_at, now)) {
     return situation({
       kind: 'existing-stale',
       tone: 'warn',
       title: existing.name,
-      detail: sold
-        ? `Lote ${existing.lot} · ya figura vendido — seleccionarlo casi siempre es un error.`
-        : `Lote ${existing.lot} · su remate ya pasó — seleccionarlo casi siempre es un error.`,
+      detail: `Lote ${existing.lot} · su remate ya pasó — seleccionarlo casi siempre es un error.`,
       thumb,
       primary: { action: 'rescrape', label: 'Actualizar datos' },
       secondary: { action: 'select-existing', label: 'Seleccionar igual' },

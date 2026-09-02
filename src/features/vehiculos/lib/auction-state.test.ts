@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAuctionOver, isSold } from './auction-state'
+import { isAuctionOver } from './auction-state'
 
 const NOW = Date.parse('2026-09-01T12:00:00Z')
 
@@ -23,30 +23,5 @@ describe('isAuctionOver', () => {
 
   it('el instante exacto del cierre ya cuenta como pasado', () => {
     expect(isAuctionOver('2026-09-01T12:00:00Z', NOW)).toBe(true)
-  })
-})
-
-describe('isSold', () => {
-  it('SOLD es vendido', () => {
-    expect(isSold('SOLD')).toBe(true)
-  })
-
-  it('el resto de estados no son vendido, ni siquiera NO_SALE o CANCELLED', () => {
-    const others = [
-      'FUTURE',
-      'PRE_BID',
-      'LIVE',
-      'NO_SALE',
-      'CANCELLED',
-      'PENDING',
-      'UNKNOWN',
-    ] as const
-    for (const status of others) {
-      expect(isSold(status)).toBe(false)
-    }
-  })
-
-  it('sin estado no es vendido', () => {
-    expect(isSold(null)).toBe(false)
   })
 })

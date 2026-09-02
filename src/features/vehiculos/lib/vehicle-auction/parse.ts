@@ -71,9 +71,38 @@ export function validateTitleCode(titleCode?: string): string | null {
 //     {from,to,text}`, un RANGO de costo de reparación — semánticamente
 //     distinto de "valor de reventa estimado", no hay un número único
 //     equivalente sin inventar uno.
-//   - sale_status/sale_flags/yard_time_zone: las 3 capturas reales solo
-//     cubren 2-3 valores de auction.state — insuficiente para armar el
-//     mapeo completo al enum sale_status sin adivinar el resto.
+//   - yard_time_zone: apibara no da la zona IANA del yard en ninguna de las
+//     3 capturas (ver el comentario de `auction_end_at` en types.ts).
+//   - sale_status/sale_flags: no es que falten valores del mismo vocabulario,
+//     es que el vocabulario disponible contesta OTRA pregunta. El único campo
+//     de estado que manda apibara es `auction.state`, y los valores realmente
+//     observados en las 3 capturas de `parse.test.ts` son exactamente dos:
+//     `'finished'` (Copart 51015256) y `'open'` (Copart 98436375, IAAI
+//     45364479). Eso es el CICLO DE VIDA del remate (sigue abierto / terminó),
+//     no su DESENLACE: `finished` no distingue `SOLD` de `NO_SALE` ni de
+//     `CANCELLED`, que son 3 de los 8 valores del enum destino
+//     `public.sale_status` (FUTURE, PRE_BID, LIVE, SOLD, NO_SALE, PENDING,
+//     CANCELLED, UNKNOWN). Y "el remate terminó" ya lo dice `auction_end_at`,
+//     que sí se mapea acá abajo — mapear `finished → SOLD` no agregaría
+//     información, agregaría una afirmación falsa la mitad de las veces.
+//
+//     QUÉ EVIDENCIA HARÍA FALTA para mapearlo (para el próximo que lo
+//     intente, y para no volver a descubrirlo desde cero):
+//       a) Respuestas reales de lotes cuyo remate YA TERMINÓ, unas vendidas y
+//          otras no — al menos un par de cada una, para poder comparar. Con
+//          `finished` en ambas y ningún otro campo que difiera, la conclusión
+//          es que apibara no expone el desenlace y el mapeo queda cerrado
+//          para siempre, no pendiente.
+//       b) Si algo sí difiere: el nombre y los valores exactos de ese campo,
+//          observados (no supuestos), cubriendo cada valor del enum que se
+//          pretenda escribir. Un valor del enum sin un valor observado que lo
+//          produzca no se mapea: se deja fuera.
+//     Lo que NO cuenta como evidencia: el OpenAPI spec publicado ni la lista
+//     de estados de su documentación — este mismo archivo (líneas de arriba)
+//     documenta que el spec está desactualizado y describe campos donde no
+//     están. Tampoco cuenta el vocabulario de Copart/IAAI en sí: lo que
+//     importa es qué manda ESTE proveedor en ESTE endpoint.
+//     Ojo con capturar: cada llamada a apibara es paga.
 // ──────────────────────────────────────────────────────────────────────────────
 
 export function mapApibaraVehicleToScrapedData(

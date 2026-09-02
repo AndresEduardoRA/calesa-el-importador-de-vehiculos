@@ -18,7 +18,6 @@ const EXISTING: QuickFindExisting = {
   name: 'Honda Civic 2025',
   image_url: null,
   auction_end_at: '2026-09-05T12:00:00Z',
-  sale_status: 'FUTURE',
 }
 
 function input(over: Partial<QuickFindInput> = {}): QuickFindInput {
@@ -408,11 +407,6 @@ describe('resolveQuickFindSituation — vehículo existente', () => {
     expect(actions(s)).toEqual(['rescrape', 'select-existing'])
   })
 
-  it('vendido: lo dice con sus palabras, no con las del remate vencido', () => {
-    const s = resolve({ existing: { ...EXISTING, sale_status: 'SOLD' } })
-    expect(s.detail).toContain('vendido')
-  })
-
   it('sin fecha de remate no se inventa que está vencido', () => {
     const s = resolve({ existing: { ...EXISTING, auction_end_at: null } })
     expect(s.kind).toBe('existing-ok')
@@ -517,7 +511,6 @@ describe('resolveQuickFindSituation — invariantes', () => {
     input({ lotState: done(), existing: EXISTING, forcedByUser: true }),
     input({ existing: EXISTING }),
     input({ existing: EXISTING, linkedVehicleId: EXISTING.id }),
-    input({ existing: { ...EXISTING, sale_status: 'SOLD' } }),
     input({ notFound: true }),
     input({ notFound: true, hasSourceUrl: false }),
   ]
@@ -566,6 +559,19 @@ describe('resolveQuickFindSituation — invariantes', () => {
         (a) => a === 'select-existing' || a === 'select-duplicate',
       )
       expect(picks.length).toBeLessThanOrEqual(1)
+    }
+  })
+
+  // Guarda contra la regresión que este archivo acompaña: el panel decía "ya
+  // figura vendido" leyendo `vehicles.sale_status`, una columna que ningún
+  // scrape llena (apibara manda el ciclo de vida del remate, no su
+  // desenlace). Si alguien quiere reponer esa frase, este test le va a pedir
+  // primero la evidencia que documenta `vehicle-auction/parse.ts`.
+  it('ninguna situación afirma que el vehículo se vendió', () => {
+    for (const s of resolved) {
+      for (const text of [s.title, s.detail, s.note, s.badge]) {
+        expect(text ?? '').not.toMatch(/vendid/i)
+      }
     }
   })
 })

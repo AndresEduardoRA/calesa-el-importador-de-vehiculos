@@ -31,16 +31,23 @@ function readSaleFlags(formData: FormData): string[] {
 
 /**
  * Lo que las tres funciones de lookup devuelven: lo justo para pintar la
- * ficha mínima de un vehículo ya guardado, más las dos columnas de subasta
- * que el importador necesita para avisar de que seleccionarlo sería un error
- * (remate ya pasado / vendido). No es la fila entera a propósito.
+ * ficha mínima de un vehículo ya guardado, más la columna de subasta que el
+ * importador necesita para avisar de que seleccionarlo sería un error (su
+ * remate ya pasó). No es la fila entera a propósito.
+ *
+ * `sale_status` estaba acá y se sacó (2026-09-02): se traía solo para la
+ * mitad "o ya figura vendido" de ese aviso, que se eliminó por no tener
+ * evidencia que la sostenga (ver `lib/auction-state.ts` y el bloque de
+ * campos sin mapear de `lib/vehicle-auction/parse.ts`). La columna sigue
+ * existiendo, editándose a mano y filtrándose en el inventario — lo que se
+ * fue es leerla acá.
  */
 export type LookupVehicle = Pick<
   Vehicle,
-  'id' | 'lot' | 'name' | 'image_url' | 'auction_end_at' | 'sale_status'
+  'id' | 'lot' | 'name' | 'image_url' | 'auction_end_at'
 >
 
-const LOOKUP_COLUMNS = 'id, lot, name, image_url, auction_end_at, sale_status'
+const LOOKUP_COLUMNS = 'id, lot, name, image_url, auction_end_at'
 
 // `lot` por sí solo no es único entre plataformas (índice único real es
 // (platform, lot), ver migración 20260901080000_vehicles_platform.sql). Si
@@ -114,7 +121,6 @@ export async function lookupVehicleBySourceUrl(
           name: match.name,
           image_url: match.image_url,
           auction_end_at: match.auction_end_at,
-          sale_status: match.sale_status,
         }
       : null,
   }

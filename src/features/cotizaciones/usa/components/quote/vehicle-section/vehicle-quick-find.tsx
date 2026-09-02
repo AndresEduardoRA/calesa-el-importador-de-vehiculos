@@ -350,8 +350,8 @@ export function VehicleQuickFind({
     })
   }
 
-  /** El wizard solo quiere la ficha mínima: las columnas de subasta que el
-   * lookup trae para avisar de un remate vencido no viajan a su estado. */
+  /** El wizard solo quiere la ficha mínima: la columna de subasta que el
+   * lookup trae para avisar de un remate vencido no viaja a su estado. */
   function selectVehicle(v: ExistingVehicle) {
     onSelectExisting({
       id: v.id,

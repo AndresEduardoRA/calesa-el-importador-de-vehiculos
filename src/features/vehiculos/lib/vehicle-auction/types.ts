@@ -125,9 +125,13 @@ export interface CopartScrapedData {
   auction_end_at?: string // ISO 8601, instante UTC (timestamptz)
   /** apibara no da zona IANA del yard — queda vacío a propósito. */
   yard_time_zone?: string
-  // Estados de subasta (dos ejes simultáneos) — sin mapear todavía, ver
-  // parse.ts: no hay evidencia real suficiente del vocabulario de
-  // auction.state para armar el mapeo completo sin adivinar.
+  // Estados de subasta (dos ejes simultáneos) — sin mapear, y no por falta de
+  // ganas: el único campo de estado que manda apibara (`auction.state`) habla
+  // del ciclo de vida del remate (`open`/`finished`, los dos únicos valores
+  // observados), no de su desenlace, así que no puede decir "vendido". Un
+  // scrape los deja siempre `undefined` y la fila cae en su default
+  // `'UNKNOWN'`; se llenan solo a mano. Qué evidencia haría falta para
+  // mapearlos, en detalle: el bloque de campos sin mapear de parse.ts.
   sale_status?: string
   sale_flags?: string[]
   // Campos de detalle del lote
