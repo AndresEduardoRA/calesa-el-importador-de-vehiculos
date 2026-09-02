@@ -25,6 +25,7 @@ import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catal
 import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-total-summary-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
+import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
 import type { ChinaFormulaParams } from '@/features/configuracion/lib/quote-formula'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import {
@@ -112,6 +113,7 @@ export function ChinaQuote({
     selectedVehicle,
     selectCatalogVehicle,
     unlinkCatalogVehicle,
+    refreshSelectedVehicle,
     gaSuggested,
     ivaSuggested,
     iceSuggested,
@@ -688,7 +690,18 @@ export function ChinaQuote({
           categories={categories}
           defaultCategoryId={selectedVehicle?.category_id}
           vehicle={vehicleModal.vehicle}
-          onSaved={() => setCatalogRefreshToken((t) => t + 1)}
+          onSaved={(id) => {
+            setCatalogRefreshToken((t) => t + 1)
+            if (id) {
+              fetchCatalogVehicleById(id)
+                .then((v) => {
+                  if (v) {
+                    refreshSelectedVehicle(v)
+                  }
+                })
+                .catch(() => {})
+            }
+          }}
         />
       )}
 

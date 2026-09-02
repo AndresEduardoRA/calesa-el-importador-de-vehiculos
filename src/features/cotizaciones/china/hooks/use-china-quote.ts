@@ -313,6 +313,16 @@ export function useChinaQuote({
     setTransportSuggested(false)
   }, [update])
 
+  /**
+   * Refresca la card del vinculado (título/precio/foto) tras editarlo desde
+   * el catálogo, sin tocar `state` — el precio acordado de la cotización es
+   * independiente del precio publicado una vez vinculado. No-op si el id
+   * editado no es el vinculado actual (p.ej. se acaba de crear uno nuevo).
+   */
+  const refreshSelectedVehicle = useCallback((v: CatalogVehicleCard) => {
+    setSelectedVehicle((prev) => (v.id === prev?.id ? v : prev))
+  }, [])
+
   // ── Logo para la vista previa ───────────────────────────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
   useEffect(() => {
@@ -474,6 +484,7 @@ export function useChinaQuote({
     selectedVehicle,
     selectCatalogVehicle,
     unlinkCatalogVehicle,
+    refreshSelectedVehicle,
     gaSuggested,
     ivaSuggested,
     iceSuggested,

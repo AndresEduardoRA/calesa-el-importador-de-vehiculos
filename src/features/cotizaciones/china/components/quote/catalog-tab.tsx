@@ -56,6 +56,19 @@ export function CatalogTab({
   )
   const [q, setQ] = useState('')
 
+  // Si se edita el vinculado mientras se lo está previsualizando, reflejarlo
+  // sin salir del detalle. Ajuste en render (mismo patrón que `prevQ` en
+  // `CatalogPickerList` y `prevVehicleId` en `ChinaQuickDrawer`), no en un
+  // efecto.
+  if (
+    detailVehicle &&
+    selectedVehicle &&
+    detailVehicle.id === selectedVehicle.id &&
+    detailVehicle !== selectedVehicle
+  ) {
+    setDetailVehicle(selectedVehicle)
+  }
+
   const list = (
     <div className="flex h-full min-h-0 flex-col gap-5">
       <section className="shrink-0">
