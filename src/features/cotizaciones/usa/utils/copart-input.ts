@@ -2,6 +2,16 @@ import { extractLot } from './index'
 import { isAuctionUrl, isSupportedAuctionUrl } from './url'
 
 /**
+ * Antepone `https://` si el texto no arranca ya con `http://`/`https://`.
+ * No reescribe nada más — mismo host/path/query que pegó el usuario, solo
+ * garantiza una URL absoluta parseable con `new URL()` río abajo (server
+ * action, `lookupVehicleBySourceUrl`, `duplicate-detection.ts`).
+ */
+function withScheme(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`
+}
+
+/**
  * Motivo por el que la entrada NO se puede importar, clasificado. Existe para
  * que la UI decida qué decir y qué salida ofrecer **sin parsear el string**
  * `error` — misma disciplina que `ScrapeResult.errorKind` del lado del
@@ -28,9 +38,12 @@ export type CopartInput =
  * lo mismo.
  *
  * - URL: debe ser de copart.com o iaai.com y contener un lote de 6–9
- *   dígitos. `original` lleva el texto tal cual lo pegó el usuario (solo
- *   bordes recortados) — es lo que se persiste como `source_url`, no una
- *   URL reconstruida del lote.
+ *   dígitos. `original` lleva el texto que pegó el usuario, con bordes
+ *   recortados y `https://` antepuesto si vino sin esquema (ej.
+ *   `copart.com/lot/123456` → `https://copart.com/lot/123456`) — necesario
+ *   para que sea una URL absoluta parseable con `new URL()` río abajo. Sigue
+ *   sin ser una URL reconstruida del lote: mismo host/path/query tal cual
+ *   los pegó el usuario, solo se garantiza el esquema.
  * - Número: 6–9 dígitos (tolera espacios/guiones). Sin `original`: un lote
  *   suelto no tiene URL de origen que guardar (y tampoco hay forma de saber
  *   de qué plataforma es — ver `lotCacheKey` en `scraping-store.ts`).
@@ -60,7 +73,7 @@ export function normalizeCopartInput(raw: string): CopartInput {
         code: 'no_lot_in_url',
       }
     }
-    return { lot, original: input }
+    return { lot, original: withScheme(input) }
   }
 
   const digits = input.replace(/[\s-]/g, '')

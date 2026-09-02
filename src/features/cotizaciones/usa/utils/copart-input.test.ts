@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { sameAuctionListing } from '@/features/vehiculos/lib/duplicate-detection'
 import { normalizeCopartInput } from './copart-input'
 import { extractLot } from './index'
 
@@ -39,6 +40,56 @@ describe('normalizeCopartInput', () => {
     const url = 'https://www.iaai.com/VehicleDetail/12345678'
     const result = normalizeCopartInput(url)
     expect(result).toEqual({ lot: '12345678', original: url })
+  })
+
+  it('URL de copart.com sin esquema: se antepone https:// en original', () => {
+    const result = normalizeCopartInput('copart.com/lot/12345678')
+    expect(result).toEqual({
+      lot: '12345678',
+      original: 'https://copart.com/lot/12345678',
+    })
+  })
+
+  it('URL de copart.com sin esquema, con www: se antepone https:// en original', () => {
+    const result = normalizeCopartInput('www.copart.com/lot/12345678')
+    expect(result).toEqual({
+      lot: '12345678',
+      original: 'https://www.copart.com/lot/12345678',
+    })
+  })
+
+  it('URL de iaai.com sin esquema: se antepone https:// en original', () => {
+    const result = normalizeCopartInput('iaai.com/VehicleDetail/12345678')
+    expect(result).toEqual({
+      lot: '12345678',
+      original: 'https://iaai.com/VehicleDetail/12345678',
+    })
+  })
+
+  it('URL de iaai.com sin esquema, con www: se antepone https:// en original', () => {
+    const result = normalizeCopartInput('www.iaai.com/VehicleDetail/12345678')
+    expect(result).toEqual({
+      lot: '12345678',
+      original: 'https://www.iaai.com/VehicleDetail/12345678',
+    })
+  })
+
+  it('pegar dos veces la misma URL sin esquema (source_url ahora absoluto): se reconoce como el mismo listado', () => {
+    const guardado = normalizeCopartInput('copart.com/lot/12345678')
+    const pegadoDeNuevo = normalizeCopartInput(
+      'www.copart.com/lot/12345678?utm_source=email',
+    )
+    if (
+      !('lot' in guardado) ||
+      !guardado.original ||
+      !('lot' in pegadoDeNuevo) ||
+      !pegadoDeNuevo.original
+    ) {
+      throw new Error('se esperaba original en ambos resultados')
+    }
+    expect(sameAuctionListing(guardado.original, pegadoDeNuevo.original)).toBe(
+      true,
+    )
   })
 
   it('rechaza URLs que no son de copart.com ni iaai.com', () => {

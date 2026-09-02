@@ -162,7 +162,11 @@ export interface ScrapeResult {
     | 'quota_exceeded'
     | 'bad_request'
     | 'provider_error'
-    /** Título rechazado / año fuera de rango — local, nunca reintentable. */
+    /**
+     * Título rechazado, año fuera de rango, o respuesta de apibara sin
+     * `name` (lote sin datos utilizables) — todos locales, nunca
+     * reintentables.
+     */
     | 'validation'
   /** true when vehicle info loaded but images failed to fetch */
   partial?: boolean

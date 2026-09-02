@@ -241,6 +241,17 @@ describe('resolveQuickFindSituation — errores del scrape', () => {
     expect(s.primary?.action).toBe('create-manual')
   })
 
+  it('validation por lote sin datos (apibara sin name): misma advertencia, deja seguir', () => {
+    const s = resolve({
+      lotState: errored('validation', {
+        errorMessage: 'El lote no devolvió información válida.',
+      }),
+    })
+    expect(s.tone).toBe('warn')
+    expect(s.title).toBe('El lote no devolvió información válida.')
+    expect(s.primary?.action).toBe('create-manual')
+  })
+
   it('errorKind nulo: cae al mensaje del servidor con reintento', () => {
     const s = resolve({
       lotState: errored(null, { errorMessage: 'Algo raro pasó.' }),

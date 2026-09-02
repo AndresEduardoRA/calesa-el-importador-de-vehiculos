@@ -89,7 +89,7 @@ export async function scrapeVehicle(input: {
   if (!data.name) {
     return {
       error: 'El lote no devolvió información válida.',
-      errorKind: 'provider_error',
+      errorKind: 'validation',
     }
   }
 
