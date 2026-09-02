@@ -359,6 +359,9 @@ export async function updateVehicleFromForm(
     }
   }
   revalidatePath(`/vehiculos/usa/${id}`)
+  // El listado también: ahora que nadie navega, la fila detrás del drawer
+  // tiene que reflejar el cambio.
+  revalidatePath('/vehiculos')
   return {}
 }
 

@@ -19,7 +19,7 @@ resto, todavía no). Provee además la búsqueda de vehículos
 vehiculos/
 ├── types.ts                         # ActionResult, ResSummary (reservas), VehicleFollowUpPreview
 ├── actions/                         # mutaciones ('use server')
-│   ├── actions.ts                   #   updateVehicle, changeVehicleState, link/unlink a lead, pagos, reservas, follow-ups (add/update), interés
+│   ├── actions.ts                   #   changeVehicleState, link/unlink a lead, pagos, reservas, follow-ups (add/update), interés
 │   ├── vehicle-crud.ts              #   create/updateVehicleFromForm, fetchVehicleById, lookupVehicleByLot
 │   ├── search.ts                    #   searchVehicles (para VehicleCombobox)
 │   ├── actions-copart.ts            #   scrapeVehicle (Copart+IAAI vía apibara.tech); re-exporta CopartScrapedData
@@ -28,7 +28,6 @@ vehiculos/
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
 │   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y distintos acotados para el panel de filtros)
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
-│   ├── vehicle-edit.ts              #   getVehicleForEdit
 │   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
 │   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos+embarque/declaración activos) — tab "Logística"
@@ -43,8 +42,9 @@ vehiculos/
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
 │   ├── auction-options.ts           #   SALE_STATUS_OPTIONS / SALE_FLAG_OPTIONS (formulario + panel de filtros)
 │   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
+│   ├── vehicle-form-defaults.ts     #   vehicleToFormDefaults (Vehicle → VehicleFormDefaults, para el editDefaults del modal de edición)
 └── components/
-    ├── vehicle-form.tsx + vehicle-form/     # form-cards, image-gallery, form-field, auction-card, advanced-section, inline-error, types
+    ├── vehicle-form/                # form-cards, image-gallery, form-field, auction-card, advanced-section, inline-error, types — consumidos por el ScrapedVehicleModal de cotizaciones, no por un formulario propio de vehiculos
     ├── vehicle-detail/              # 12 componentes + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal, margin-card)
     ├── vehicle-detail-sections/     # 5 piezas server + index.ts (overview, follow-ups, quote-history, state-history, logistica-tab) — página completa
     ├── vehicle-list/                # vehicles-list-client + vehicle-card (altura fija, solo prioridad 1) + vehicle-quick-drawer/ (drawer con tabs) + lib/list-helpers + index.ts
@@ -66,17 +66,24 @@ en `queries/` (las 3 páginas quedaron sin ninguna query directa):
   el drawer del listado (ver abajo) — y cubre secciones que el drawer no
   duplica: reservas, pagos, vinculación a lead, historial de estado, la ficha
   logística completa (documentos/gastos editables).
-- **`[id]/editar/page.tsx`**: `getVehicleForEdit(id)` → `vehicle-form.tsx`.
 
-Alta/importación: `vehicle-form.tsx` puede prellenarse importando de
-Copart o IAAI vía apibara.tech (`actions-copart.ts` → `lib/vehicle-auction/fetch.ts`
-hace el único `fetch()` de la feature, `parse.ts` convierte el JSON
-normalizado al schema). Guardar usa
-`create/updateVehicleFromForm` (`vehicle-crud.ts`). Las imágenes pasan siempre
-por `lib/vehicle-images.ts` (columnas `image_url..image_url_5`). El formulario
-se arma con descriptores de `lib/form-fields.ts` renderizados por
-`vehicle-form/form-field.tsx`. Todas las mutaciones hacen `revalidatePath` +
-`router.refresh()` en cliente.
+No existe una ruta `[id]/editar`: alta y edición de un vehículo USA se hacen
+siempre con el mismo modal, `ScrapedVehicleModal` de `cotizaciones/usa`
+(`create/updateVehicleFromForm` en `vehicle-crud.ts`). El **alta**
+(`create`, con o sin datos importados de Copart/IAAI vía apibara.tech —
+`actions-copart.ts` → `lib/vehicle-auction/fetch.ts` hace el único `fetch()`
+de la feature, `parse.ts` convierte el JSON normalizado al schema) vive
+enteramente en el cotizador (ver su README). La **edición** de un vehículo ya
+existente se abre desde `vehiculos` mismo: el botón "Editar" del detalle
+(`vehicle-detail/edit-vehicle-modal.tsx`) y el drawer del listado (ver abajo)
+montan ese mismo `ScrapedVehicleModal` en modo `'manual-edit'`, con
+`editDefaults` armado desde `lib/vehicle-form-defaults.ts`
+(`vehicleToFormDefaults`, síncrono a partir del `Vehicle` ya cargado — sin
+fetch extra). Las imágenes pasan siempre por `lib/vehicle-images.ts`
+(columnas `image_url..image_url_5`). El formulario se arma con descriptores
+de `lib/form-fields.ts` renderizados por `vehicle-form/form-field.tsx`. Ninguna
+de las dos acciones navega: revalidan y devuelven el resultado; quien las
+llama hace `router.refresh()` en cliente.
 
 ### Card + drawer del listado
 
@@ -91,9 +98,10 @@ El drawer reagrupa todo lo demás en 5 tabs (`@/components/ui/detail-tabs`,
 `DetailTabs`, genérico y compartido con `leads`):
 
 - **Resumen** (`resumen-tab.tsx`) — imagen principal, botón "Editar vehículo"
-  (`edit-vehicle-modal.tsx`, el mismo `VehicleForm`/`updateVehicle` de
-  `[id]/editar` pero dentro de un `Modal`; al guardar sigue redirigiendo a
-  `/vehiculos/{id}`, sin cambios ahí), specs visibles (Año/Fin subasta/VIN) y
+  (`edit-vehicle-modal.tsx`, reutiliza el `ScrapedVehicleModal` del cotizador
+  USA en modo `'manual-edit'` — `updateVehicleFromForm`, no navega: toast +
+  `onClose()` + `router.refresh()`, igual desde el detalle que desde el
+  drawer), specs visibles (Año/Fin subasta/VIN) y
   el resto en `AccordionSection` (`@/components/ui/accordion-section`,
   colapsados: Especificaciones, Costos y ubicación, Origen, Metadatos —
   creador/fechas). Todo sale de las columnas ya cargadas en `Vehicle`, sin
@@ -252,17 +260,16 @@ normal) — sin eso, ambos casos se ven idénticos.
 
 ## Componentes/hooks principales
 
-- **`vehicle-form.tsx` (+ `vehicle-form/`)** — formulario plano por tarjetas de
-  alta/edición; `form-field.tsx` renderiza los descriptores de
-  `lib/form-fields.ts`; `image-gallery` y `vehicle-auction-card` a mano.
-  `vehicle-form-cards.tsx` acepta `mode: 'full' | 'manual'`: en **`manual`**
-  (alta manual sin scrape — lo activa `scraped-vehicle-modal.tsx` cuando no hay
-  datos ni edición) solo quedan visibles los básicos (lote, nombre, enlace) más
-  la tarjeta **Subasta**, y identidad/imágenes/técnicos/daños se colapsan en
-  "Datos avanzados"; en **`full`** todo va visible. Controles: los Sí/No de tres
-  estados (`run_and_drive`, `has_key`) usan el `SegmentedControl` compartido
-  (`@/components/ui`) y las modalidades de venta (`sale_flags`, multi) son chips
-  toggle — ambos conservan el mismo `name=`/contrato de `FormData`.
+- **`vehicle-form/`** — formulario por tarjetas (`vehicle-form-cards.tsx`);
+  `form-field.tsx` renderiza los descriptores de `lib/form-fields.ts`;
+  `image-gallery` y `vehicle-auction-card` a mano. No tiene formulario propio
+  de `vehiculos` alrededor: lo consume directamente `ScrapedVehicleModal` de
+  `cotizaciones/usa` (alta, con o sin scrape, y edición), y `edit-vehicle-modal.tsx`
+  monta ese mismo modal en vez de envolver estas cards. Controles: los Sí/No
+  de tres estados (`run_and_drive`, `has_key`) usan el `SegmentedControl`
+  compartido (`@/components/ui`) y las modalidades de venta (`sale_flags`,
+  multi) son chips toggle — ambos conservan el mismo `name=`/contrato de
+  `FormData`.
 - **`vehicle-list/vehicles-list-client.tsx`** — grid del listado; dueño del
   estado compartido entre card y drawer (`selected`, `ShareModal`,
   `PhotoSwipeViewer`).
@@ -295,6 +302,10 @@ normal) — sin eso, ambos casos se ven idénticos.
 - **`@/features/cotizaciones`** (solo lectura): tipos (`cotizaciones/types`,
   `usa/lib/export-data`) y `client-quote-result-image` para mostrar la cotización
   entregada de un vehículo — relación bidireccional de dominio, documentada.
+  `edit-vehicle-modal.tsx` además **compone** (no consume datos)
+  `usa/components/quote/scraped-vehicle-modal` — el modal de edición del
+  detalle/drawer es literalmente el mismo `ScrapedVehicleModal` del
+  cotizador en modo `'manual-edit'`, no un formulario propio.
 - **`@/features/share`** (solo lectura): compartir vehículo desde el listado.
 - **`@/features/live`** (solo lectura, `useLive`).
 - **`@/components/ui`**: `Modal`, `Drawer`, `SearchCombobox`,
