@@ -22,6 +22,7 @@ import {
   CONDITION_FIELDS,
   DAMAGE_FIELDS,
 } from '@/features/vehiculos/lib/form-fields'
+import { resolveVehicleSaveMode } from '../../utils/vehicle-save-mode'
 import type { LinkedVehicle } from '../../types'
 
 const MIN_YEAR = 2025
@@ -159,7 +160,7 @@ export function ScrapedVehicleModal({
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
-  const isEdit = !!vehicleId
+  const isEdit = resolveVehicleSaveMode(vehicleId) === 'update'
 
   const defaults: VehicleFormDefaults = editDefaults ?? {
     ...scrapedToDefaults(lot, data),
@@ -235,7 +236,7 @@ export function ScrapedVehicleModal({
 
   async function handleSave(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!formRef.current) {
+    if (saving || !formRef.current) {
       return
     }
     const fd = new FormData(formRef.current)

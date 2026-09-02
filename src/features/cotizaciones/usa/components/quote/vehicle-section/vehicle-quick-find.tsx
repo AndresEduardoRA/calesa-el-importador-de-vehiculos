@@ -38,6 +38,9 @@ export interface ImportedPayload {
   lot: string
   data: CopartScrapedData
   sourceUrl?: string | undefined
+  /** Id del vehículo ya existente que este scrape debe actualizar (en vez de
+   * crear uno nuevo), resuelto por `checkExisting()`. */
+  vehicleId?: string | undefined
 }
 
 /** ¿Lo pegado/tecleado parece un link o lote de Copart (en vez de texto de búsqueda)? */
@@ -254,6 +257,7 @@ export function VehicleQuickFind({
       lot: importedData.lot ?? activeLot,
       data: importedData,
       sourceUrl: activeSourceUrl,
+      vehicleId: existing?.id,
     })
   }
 

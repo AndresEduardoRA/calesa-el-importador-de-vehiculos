@@ -284,7 +284,7 @@ export async function updateVehicleFromForm(
 
   const sourceUrlValue = fd('source_url')
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('vehicles')
     .update({
       lot,
@@ -325,9 +325,24 @@ export async function updateVehicleFromForm(
       updated_by: user.id,
     })
     .eq('id', id)
+    .is('deleted_at', null)
+    .select('id')
+    .maybeSingle()
 
   if (error) {
+    if (error.code === '23505') {
+      return {
+        error:
+          'Ya existe otro vehículo con ese lote y esa plataforma. Revisá el lote antes de guardar.',
+      }
+    }
     return { error: error.message }
+  }
+  if (!data) {
+    return {
+      error:
+        'Este vehículo fue eliminado del inventario y ya no se puede actualizar.',
+    }
   }
   revalidatePath(`/vehiculos/usa/${id}`)
   return {}
@@ -421,6 +436,12 @@ export async function createVehicleFromForm(
     .single()
 
   if (error) {
+    if (error.code === '23505') {
+      return {
+        error:
+          'Ya existe un vehículo con ese lote y esa plataforma. Buscalo y actualizalo en vez de crear uno nuevo.',
+      }
+    }
     return { error: error.message }
   }
   return { id: data.id }
