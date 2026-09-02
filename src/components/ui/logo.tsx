@@ -22,7 +22,7 @@ export function Logo({ href = '/', className }: LogoProps) {
         src="/img/logo-text-dark.png"
         alt="Logo"
         width={150}
-        height={40}
+        height={38}
         priority
       />
     </Link>

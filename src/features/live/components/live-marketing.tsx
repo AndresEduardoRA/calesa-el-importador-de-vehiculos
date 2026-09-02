@@ -113,7 +113,7 @@ export function LiveMarketing({ advisor }: { advisor: LiveAdvisor }) {
           src="/img/logo-text-dark.png"
           alt="Logo"
           width={120}
-          height={32}
+          height={30}
         />
       </div>
 
