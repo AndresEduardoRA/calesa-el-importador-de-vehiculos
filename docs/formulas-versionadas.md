@@ -576,19 +576,34 @@ directo», hace falta que no exista la política.
 
 ### 7.2 Dónde vive la pantalla
 
-**Ruta propia: `/cotizaciones/formulas`.** Es el mismo razonamiento que ya
-llevó a `/cotizaciones/depreciacion` y a `/configuracion/roles` a tener ruta en
-vez de vivir en un `Modal`: es un editor con cambios pendientes, modales
-propios y una lista que se navega, y necesita un gate server-side previo al
-render, no solo un botón oculto.
+**Sección inline dentro de `/configuracion`, sin ruta propia** (movido el
+2026-09-01; antes vivía en `/cotizaciones/formulas`). El razonamiento que
+llevó a `/cotizaciones/depreciacion` y a `/configuracion/roles` a necesitar
+ruta propia — gate server-side previo al render, no solo un botón oculto —
+sigue siendo válido, pero acá ya está resuelto sin agregar una ruta:
+`ConfiguracionPanel` cuelga de un único caller,
+`app/(dashboard)/configuracion/page.tsx`, que hace
+`requireRole('admin', 'owner')` antes de renderizar cualquier sección del
+panel. No hace falta el gate que sí exigieron depreciación y roles porque el
+problema de fondo ahí nunca fue «vivir en `/configuracion`», fue vivir
+dentro de un `Modal` sin URL propia — perdiendo cambios pendientes al cerrar
+con Escape o un clic en el backdrop. Ese modal ya no existe:
+`ConfiguracionPanel` es hoy un Server Component gateado por una página real,
+así que meter acá un editor con borrador propio y modales de confirmación
+no repite el problema que sí tuvieron que resolver depreciación y roles.
 
-Va bajo `/cotizaciones` y no bajo `/configuracion` porque
-[`configuracion/README.md`](../src/features/configuracion/README.md) es
-explícito: «La configuración del cotizador no vive aquí». Las **actions** sí van
-en `configuracion/actions/formula-actions.ts`, que es la feature dueña de las
-escrituras de configuración — misma repartición que `depreciation-actions.ts`,
-y la misma dirección de dependencia que ya está documentada
-(`cotizaciones → configuracion`).
+Las **actions** siguen en `configuracion/actions/formula-actions.ts` —no se
+tocaron para este movimiento—, que sigue siendo la feature dueña de las
+escrituras de configuración, misma repartición que `depreciation-actions.ts`.
+Lo que cambió es la dirección de la UI: `configuracion-panel.tsx` importa
+`FormulasAdmin` (`cotizaciones/components/formulas`, composición de UI, puede
+ir en cualquier sentido) y `getFormulaVersionHistory`
+(`cotizaciones/queries/formula-versions`, una query puntual que `cotizaciones`
+expone a propósito, mismo patrón que
+`logistica/queries/shipments#getVehicleActiveShipment`). La dirección de
+escritura sigue siendo `cotizaciones → configuracion` (las actions); esta es
+una dirección de lectura/composición nueva, documentada en
+`configuracion/README.md`.
 
 ### 7.3 Por qué NO una clave de permiso nueva
 

@@ -108,8 +108,8 @@ export const FORMULA_KEYS_BY_SOURCE: Record<
 /**
  * ¿La clave es una de las 12 que hoy comparten nombre entre USA y China
  * (§1.4)? Cada origen ya lleva su propio valor independiente desde
- * `quote_formula_versions` — esto es sólo para que el editor de
- * `/cotizaciones/formulas` avise inline que tocar acá no mueve el otro
+ * `quote_formula_versions` — esto es sólo para que el editor de la sección
+ * Fórmulas de `/configuracion` avise inline que tocar acá no mueve el otro
  * origen.
  */
 export function isSharedFormulaKey(key: string): boolean {
@@ -119,12 +119,12 @@ export function isSharedFormulaKey(key: string): boolean {
 /**
  * Sufijo estable de la nota autogenerada por `autoNote()` en
  * `settings-actions.ts` («flete: 900 → 950, desde el cotizador»). Extraído
- * acá —y no repetido como literal en los dos lados— para que
- * `/cotizaciones/formulas` pueda distinguir en el historial las versiones que
- * publicó el ⚙ del cotizador de las que publicó un admin desde esta pantalla,
- * sin arriesgar que los dos literales diverjan. Un módulo `'use server'` sólo
- * puede exportar funciones async, así que la constante vive acá y no junto a
- * `autoNote`.
+ * acá —y no repetido como literal en los dos lados— para que la sección
+ * Fórmulas de `/configuracion` pueda distinguir en el historial las
+ * versiones que publicó el ⚙ del cotizador de las que publicó un admin
+ * desde esta pantalla, sin arriesgar que los dos literales diverjan. Un
+ * módulo `'use server'` sólo puede exportar funciones async, así que la
+ * constante vive acá y no junto a `autoNote`.
  */
 export const AUTO_NOTE_SUFFIX = ', desde el cotizador'
 
@@ -244,7 +244,7 @@ export function readFormulaParams<S extends ImportSource>(
   return out as FormulaParamsBySource[S]
 }
 
-// ── Metadata para el editor de /cotizaciones/formulas ───────────────────────
+// ── Metadata para el editor de Fórmulas en /configuracion ──────────────────
 
 export interface FormulaFieldMeta {
   label: string

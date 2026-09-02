@@ -161,7 +161,7 @@ export async function getFormulaVersionById(
  * el ⚙ del `XCell`, así que aceptar una versión vieja pero real no habilita
  * nada que no se pueda hacer por la puerta de adelante.
  */
-// ── Historial completo, para /cotizaciones/formulas ─────────────────────────
+// ── Historial completo, para la sección Fórmulas de /configuracion ─────────
 
 export interface FormulaVersionActor {
   id: string
@@ -194,7 +194,8 @@ export interface FormulaVersionHistoryRow {
   publishedAt: string | null
   supersededAt: string | null
   /** `note` termina en el sufijo de `autoNote()`: la publicó el ⚙ del
-   * cotizador, no un admin escribiendo en /cotizaciones/formulas. */
+   * cotizador, no un admin escribiendo en la sección Fórmulas de
+   * `/configuracion`. */
   isAutoNote: boolean
 }
 
@@ -215,9 +216,10 @@ interface HistoryRaw {
 }
 
 /**
- * Todas las versiones de un origen —borrador, publicada, archivadas—, para el
- * historial de `/cotizaciones/formulas`. Nada se borra nunca, así que esto
- * crece con el tiempo pero despacio: una fila por publicación o revert.
+ * Todas las versiones de un origen —borrador, publicada, archivadas—, para
+ * el historial de la sección Fórmulas de `/configuracion`. Nada se borra
+ * nunca, así que esto crece con el tiempo pero despacio: una fila por
+ * publicación o revert.
  *
  * `created_by`/`published_by` NO tienen foreign key a `profiles` (a
  * propósito: ver el comentario de la migración

@@ -405,10 +405,15 @@ Dos cosas que conviene saber antes de tocar esto:
   pisar en silencio. El mensaje llega tal cual al toast.
 - El ⚙ publica con `quote_formula_save_draft` + `quote_formula_publish`, y
   `save_draft` **sobreescribe el borrador abierto** de ese origen
-  (`qfv_one_draft_uq`, a lo sumo uno). Hoy es inofensivo porque no existe la
-  pantalla que crea borradores; **el día que exista (`/cotizaciones/formulas`),
-  el ⚙ necesita otro camino** — una RPC propia de «cambiar un parámetro» — o
-  pisará el trabajo sin guardar de otro admin.
+  (`qfv_one_draft_uq`, a lo sumo uno). La sección Fórmulas de
+  `/configuracion` es la pantalla que crea esos borradores, y la colisión
+  con el ⚙ ya está guardada, no evitada: `saveFormulaDraft`
+  (`configuracion/actions/formula-actions.ts`) relee el publicado vigente y
+  lo compara contra el `expectedPublishedId` que tenía el editor al abrirse,
+  ANTES de llamar a la RPC — si el ⚙ publicó de por medio, el guardado del
+  admin falla pidiendo recargar en vez de pisar en silencio. La RPC en sí no
+  se tocó (no tiene ese parámetro); el guard vive en la action porque es la
+  única capa que puede hacer esa comparación.
 
 ### Con qué versión calcula el wizard, y cuál se guarda
 

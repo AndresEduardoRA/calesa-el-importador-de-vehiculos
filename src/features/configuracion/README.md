@@ -3,29 +3,48 @@
 ## Propósito
 
 Panel de ajustes globales del sistema: flujo de estados de vehículo, apertura
-de registros, links de ayuda globales, y un mapa de puertos de destino. Se
-monta entero dentro de `dashboard` (vista de admin), detrás de un modal.
+de registros, links de ayuda globales, y un mapa de puertos de destino. Vive
+en `app/(dashboard)/configuracion/page.tsx`, gateado con
+`requireRole('admin', 'owner')` antes de renderizar — `ConfiguracionPanel` no
+vive detrás de un modal ni se monta desde `dashboard`; eso describía un
+diseño anterior que ya no está en el código (ni `ConfiguracionModal` ni
+`dashboard/views/admin-view.tsx` la importan — grep confirma un único
+caller, la página de arriba).
 
 **Excepción: roles y permisos tiene ruta propia** (`/configuracion/roles`).
 Es el CRUD de roles + la matriz rol × permiso del RBAC. Vive en esta feature
 porque un rol es un objeto global del sistema —el mismo criterio que estados,
-fiscal o puertos— pero **no** dentro del modal: la matriz es un editor con
+fiscal o puertos— pero **no** dentro del panel: la matriz es un editor con
 cambios pendientes, modales propios (alta, edición, confirmaciones) y una
-lista que se navega. Meterla en el `Modal size="full"` significaba anidar
-modales sobre un contenedor que se cierra con Escape o con un clic en el
-backdrop —llevándose los cambios sin guardar—, sin URL a la que volver y sin
-un punto donde negar el acceso antes de renderizar. `ConfiguracionPanel`
-enlaza a la ruta cuando el usuario tiene `rbac.role.read`.
+lista que se navega, y necesita su propia URL y su propio punto donde negar
+el acceso antes de renderizar. `ConfiguracionPanel` enlaza a la ruta cuando
+el usuario tiene `rbac.role.read`.
 
-**La configuración del cotizador no vive aquí.** Las constantes de
-`app_settings` (impuestos, costos, tipo de cambio), las tablas de ayuda
-(`tax_vehicle_types`, `tax_ice_brackets`, `transport_routes`/`transport_rates`)
-y los factores de depreciación (`quote_depreciation_factors`) se editan desde
-el propio cotizador — las primeras en la celda o el modal de ayuda de cada
-valor, la depreciación en su ruta propia `/cotizaciones/depreciacion` (mismo
-motivo que roles: un gate server-side antes del render, no solo un botón
-oculto). Esta feature sigue siendo dueña de las **actions** que las escriben;
-el consumidor es `cotizaciones`.
+**Excepción inversa: fórmulas de cotización sí vive acá, aunque su dueña es
+`cotizaciones`.** La sección "Fórmulas de cotización" del panel
+(`configuracion-panel.tsx`) es la UI completa de historial/borrador/
+publicación de `quote_formula_versions` por origen (USA/China/Oficina) —
+antes vivía en su propia ruta, `/cotizaciones/formulas` (movida el
+2026-09-01). Es la excepción opuesta a roles: roles **sale** de acá a su
+propia ruta porque necesita URL y gate propios; fórmulas **entra** acá y
+**no** consigue ruta propia, porque el gate que necesitaba ya lo tiene
+gratis esta página (`requireRole('admin', 'owner')`, el mismo par de roles
+que exigía su `requireRole` cuando era standalone). Los datos
+(`getFormulaVersionHistory`) y el componente (`FormulasAdmin`) siguen
+viviendo en `cotizaciones` —esta feature solo los importa y compone—; las
+**actions** de escritura sí son de acá (`actions/formula-actions.ts`), sin
+cambios.
+
+**La configuración del cotizador no vive aquí** (con la excepción de arriba).
+Las constantes de `app_settings` (impuestos, costos, tipo de cambio), las
+tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
+`transport_routes`/`transport_rates`) y los factores de depreciación
+(`quote_depreciation_factors`) se editan desde el propio cotizador — las
+primeras en la celda o el modal de ayuda de cada valor, la depreciación en
+su ruta propia `/cotizaciones/depreciacion` (mismo motivo que roles: un gate
+server-side antes del render, no solo un botón oculto). Esta feature sigue
+siendo dueña de las **actions** que las escriben; el consumidor es
+`cotizaciones`.
 
 ## Estructura de carpetas
 
@@ -60,8 +79,7 @@ configuracion/
     │   ├── role-list.tsx            #   RoleList: filas con RoleBadge, contadores y acciones
     │   ├── role-form-modal.tsx      #   RoleFormModal: alta (plantilla + matriz) y edición de metadatos
     │   └── permission-matrix.tsx    #   PermissionMatrix: catálogo por módulo, un Switch por clave
-    └── subs/                        # API pública consumida por dashboard/
-        ├── configuracion-modal.tsx  # ConfiguracionModal: botón + Modal que envuelve el panel
+    └── subs/                        # managers internos + un atajo consumido por el topbar
         ├── dollar-inputs.tsx        # DollarInputs: edición rápida de tipo de cambio (oficial/paralelo)
         └── settings/                # managers internos de ConfiguracionPanel, uno por dominio
             ├── registration-toggle.tsx     # RegistrationToggle: abre/cierra el registro de usuarios
@@ -71,10 +89,9 @@ configuracion/
 
 ## Flujo de datos
 
-El panel de ajustes no tiene ruta propia bajo `src/app/(dashboard)/`. Se
-renderiza desde
-`src/features/dashboard/views/admin-view.tsx`, que importa `PortsMap`,
-`DollarInputs`, `ConfiguracionModal` y `ConfiguracionPanel` directamente.
+El panel de ajustes **sí tiene ruta propia**: `ConfiguracionPanel` se monta
+desde `src/app/(dashboard)/configuracion/page.tsx`, un Server Component que
+hace `requireRole('admin', 'owner')` antes de renderizarlo.
 `ConfiguracionPanel` es un Server Component: llama a
 `getConfiguracionPanelData()` (`queries/configuracion-panel.ts`, un solo
 `Promise.all`) y pasa cada slice al manager correspondiente, junto con las
@@ -101,13 +118,11 @@ con `router.refresh()`.
 
 - **`configuracion-panel.tsx` (`ConfiguracionPanel`)** — punto de entrada:
   Server Component que trae la data y compone las secciones (aviso de dónde
-  está la config del cotizador / Flujos de estado / Acceso / Links de ayuda).
+  está la config del cotizador / Fórmulas de cotización / Flujos de estado /
+  Acceso / Links de ayuda).
 - **`ports-map.tsx` (`PortsMap`)** — mapa interactivo (dibujar zonas, pines) +
   CRUD de puertos. Widget grande pero de una sola responsabilidad, no se
   dividió.
-- **`subs/configuracion-modal.tsx` (`ConfiguracionModal`)** — el punto de
-  entrada visible: botón "Ver configuración completa" que abre
-  `ConfiguracionPanel` dentro de un `Modal` de tamaño completo.
 - **`components/roles/` (`RolesAdmin` + 3 hijos)** — CRUD de roles y matriz
   rol × permiso. `RolesAdmin` es el único con estado (rol seleccionado,
   permisos marcados sin guardar, modal abierto); los otros tres son de
@@ -194,8 +209,6 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
 
 ## Dependencias
 
-- Consumida por **`dashboard`** (`dashboard/views/admin-view.tsx`): importa
-  `PortsMap`, `ConfiguracionModal`, `ConfiguracionPanel`.
 - Consumida por el **chrome** (`app/(dashboard)/layout.tsx` +
   `components/layout/exchange-rate-widget.tsx`): `getExchangeRates` y
   `DollarInputs`. Es el único consumidor de esta feature que no es una página.
@@ -204,6 +217,13 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   `lib/quote-settings` y `types.ts` (incluido `isDepreciationScope`/
   `DEPRECIATION_SCOPES`) para editar los defaults, las tablas de ayuda y los
   factores de depreciación desde el wizard y desde `/cotizaciones/depreciacion`.
+- Importa de **`cotizaciones`** (dirección nueva, `configuracion → cotizaciones`):
+  `components/formulas` (`FormulasAdmin`, composición de UI para la sección
+  Fórmulas del panel) y `queries/formula-versions#getFormulaVersionHistory`
+  (query puntual que `cotizaciones` expone a propósito). La dirección de
+  escritura sigue siendo la documentada arriba (`cotizaciones → configuracion`,
+  `updateQuoteSetting` y el resto); ésta es la dirección de
+  lectura/composición para una sola pantalla.
 - **`@/components/ui`** — `Field`, `Card`, `Modal`, `EmptyState`, `RoleBadge`,
   `ColorPicker`, `Switch`, `use-confirm`.
 - **`@/features/auth/lib/permissions`** — `getEffectivePermissions()` en la

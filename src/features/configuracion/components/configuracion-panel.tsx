@@ -15,18 +15,37 @@ import {
   updateGlobalHelpLink,
   deleteGlobalHelpLink,
 } from '@/features/configuracion/actions/help-links-actions'
+import {
+  saveFormulaDraft,
+  publishFormulaDraft,
+  revertFormulaVersion,
+} from '@/features/configuracion/actions/formula-actions'
+import { quoteRates } from '@/features/configuracion/lib/quote-formula'
 import { getConfiguracionPanelData } from '@/features/configuracion/queries/configuracion-panel'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
+import { getFormulaVersionHistory } from '@/features/cotizaciones/queries/formula-versions'
 import type { UserRole } from '@/types/database'
 
 export async function ConfiguracionPanel({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
   const isAdminOrOwner = role === 'admin' || role === 'owner'
 
-  const [{ settings, vStates, vTrans, helpLinks }, can] = await Promise.all([
+  const [
+    { settings, vStates, vTrans, helpLinks },
+    can,
+    usaHistory,
+    chinaHistory,
+    officeHistory,
+  ] = await Promise.all([
     getConfiguracionPanelData(),
     getEffectivePermissions(),
+    getFormulaVersionHistory('usa'),
+    getFormulaVersionHistory('china'),
+    getFormulaVersionHistory('office'),
   ])
+
+  const rates = settings ? quoteRates(settings) : null
 
   return (
     <div className="space-y-8">
@@ -46,6 +65,30 @@ export async function ConfiguracionPanel({ role }: { role: UserRole }) {
             Ir al cotizador
           </Link>
         </Card>
+      </section>
+
+      {/* Antes tenía ruta propia (`/cotizaciones/formulas`, movida el
+          2026-09-01). El gate real siempre fue admin/owner — el mismo par
+          que ya exige esta página entera — así que no hace falta un gate
+          extra acá. */}
+      <section className="space-y-4">
+        <h2 className="kicker">Fórmulas de cotización</h2>
+        <p className="text-sm text-(--color-ink-soft)">
+          Historial, borrador y publicación de los parámetros de cálculo
+          versionados, por origen (USA / China / Oficina). Cada versión queda
+          archivada, nunca se borra.
+        </p>
+        <FormulasAdmin
+          history={{
+            usa: usaHistory,
+            china: chinaHistory,
+            office: officeHistory,
+          }}
+          rates={rates}
+          onSaveDraft={saveFormulaDraft}
+          onPublish={publishFormulaDraft}
+          onRevert={revertFormulaVersion}
+        />
       </section>
 
       {isOwner && (
