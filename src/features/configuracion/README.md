@@ -12,13 +12,22 @@ grilla de tarjetas — cada sección grande vive en su propia ruta:
 | `/configuracion/cotizacion` | Fórmulas de cotización versionadas por origen (USA/China/Oficina)                                       | `requireRole('admin', 'owner')`                |
 | `/configuracion/flujos`     | Estados de vehículo + transiciones, grafo/lista                                                         | `requireRole('owner')`                         |
 | `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                                           | `getEffectivePermissions()` → `rbac.role.read` |
+| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                                  | `requireRole('admin', 'owner')`                |
 
-Las tres últimas necesitan URL y gate propios por el mismo motivo que roles
+Las cuatro últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
-con cambios pendientes, historial versionado), no entran cómodos en una
-sección apilada. El hub sólo las enlaza — con metadatos reales (conteos,
-versión publicada) sacados de `queries/config-hub-metadata.ts` — y muestra
-cada tarjeta sólo a quien tiene el permiso correspondiente.
+con cambios pendientes, historial versionado, búsqueda/filtro + drawer), no
+entran cómodos en una sección apilada. El hub sólo las enlaza — con
+metadatos reales (conteos, versión publicada) sacados de
+`queries/config-hub-metadata.ts` — y muestra cada tarjeta sólo a quien tiene
+el permiso correspondiente.
+
+**`/configuracion/equipo` vivió antes como la feature standalone
+`usuarios` (`/usuarios`)**, retirada en el rediseño: no tenía barrel raíz ni
+consumidores ajenos, y su forma —ruta propia, gate propio, estado propio—
+ya era idéntica a la de `flujos`/`roles`, así que se plegó acá en vez de
+mantener una feature aparte. `/usuarios` redirige (308 permanente, en
+`next.config.ts`) a `/configuracion/equipo`.
 
 **La configuración del cotizador (valores por defecto) no vive aquí.** Las
 constantes de `app_settings` (impuestos, costos, tipo de cambio), las tablas
@@ -50,14 +59,17 @@ configuracion/
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── flow-layout.ts              # capas (camino más largo desde is_initial) + posiciones + paths de arista del grafo de flujos — puro, con tests
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
-│   └── roles-ui.ts                 # moduleLabel + roleKeyFromName
+│   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
+│   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
+│   └── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
 ├── queries/
 │   ├── config-hub.ts               # getConfigHubData: settings + helpLinks para el hub (1 Promise.all)
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # getCotizacionConfigData: settings + historial de fórmula de los 3 orígenes
 │   ├── flujos.ts                   # getFlujosData: vehicle_states + vehicle_state_transitions
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
-│   └── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
+│   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia
+│   └── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
 ├── actions/
 │   ├── form-helpers.ts             # num()/s(): parseo de FormData compartido por las actions
 │   ├── role-actions.ts             # createRole/updateRole/deleteRole/setRolePermissions (4 de las 6 RPC del RBAC)
@@ -68,7 +80,8 @@ configuracion/
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
 │   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
 │   ├── help-links-actions.ts       # CRUD de help_links (globales, owner_id NULL)
-│   └── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability)
+│   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability)
+│   └── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
 └── components/
     ├── ports-map.tsx                # PortsMap: mapa interactivo + CRUD de puertos (un solo widget cohesivo)
     ├── hub/                         # el hub de /configuracion
@@ -91,6 +104,15 @@ configuracion/
     │   ├── role-list.tsx            #   RoleList: filas con RoleBadge, contadores y acciones
     │   ├── role-form-modal.tsx      #   RoleFormModal: alta (plantilla + matriz) y edición de metadatos
     │   └── permission-matrix.tsx    #   PermissionMatrix: catálogo por módulo, un Switch por clave
+    ├── equipo/                      # pantalla de equipo (ruta propia /configuracion/equipo)
+    │   ├── index.ts                 #   barrel
+    │   ├── equipo-screen.tsx        #   EquipoScreen: dueño del estado (búsqueda, filtro, drawer, importer modal)
+    │   ├── equipo-filters.tsx       #   buscador (ListSearch) + píldoras de filtro por rol/bloqueado con conteo
+    │   ├── equipo-table.tsx         #   tabla desktop (DataTable): Persona/Rol/Puede/Cartera
+    │   ├── equipo-card-list.tsx     #   tarjetas mobile, mismo contenido que la tabla
+    │   ├── person-drawer.tsx        #   detalle de una persona: roles, cartera, dar de baja/bloqueo
+    │   ├── role-editor.tsx          #   rol base (select) + roles aditivos (píldoras), dentro del drawer
+    │   └── importer-modal.tsx       #   fijar "El Importador" (perfil receptor por defecto)
     └── subs/                        # managers reutilizados por el hub + un atajo consumido por el topbar
         ├── dollar-inputs.tsx        # DollarInputs: edición rápida de tipo de cambio (oficial/paralelo)
         └── settings/
@@ -137,6 +159,68 @@ cierra con `router.refresh()`.
 `revalidatePath('/dashboard')`, heredado de cuando el mapa de puertos vivía
 en el panel — ver "Puntos de extensión".
 
+**`/configuracion/equipo`** hace `requireRole('admin', 'owner')` +
+`getEffectivePermissions()` + `getPerspective()` (mismo gate que tenía
+`/usuarios`), llama `getEquipoData()` y monta `EquipoScreen`, que trae la
+lista completa (no paginada) y filtra/busca en el cliente
+(`lib/equipo-filters.ts`, puro y testeado). Las cinco actions de
+`equipo-actions.ts` llaman cada una a su RPC (`rbac_grant_role`,
+`rbac_revoke_role`, `set_user_blocked`, `reassign_advisor`) o a un `update`
+directo (`setImporterProfile`) y hacen `revalidatePath('/configuracion/equipo')`;
+`setUserBlocked` además revalida `/configuracion` porque el hub cuenta
+`profiles.is_blocked` para el badge de la tarjeta "Equipo".
+
+## Equipo: quién puede qué, y con qué criterio
+
+- **Asignar/quitar roles** → clave de permiso `rbac.user_role.write`, resuelta
+  por `getEffectivePermissions()`. Con el seed vigente la tienen dueño y
+  admin, que es la misma población que la base ya habilitaba.
+- **Bloquear/desbloquear** y **reasignar asesores** → siguen expresados por
+  rol (`owner`, `admin`): no tienen clave de permiso todavía, llegan con las
+  Fases 4–7 del RBAC, hoy diferidas.
+
+`role-editor.tsx` distingue rol base y roles aditivos, porque la base los
+trata distinto:
+
+|            | Rol base                                            | Roles aditivos                                          |
+| ---------- | --------------------------------------------------- | ------------------------------------------------------- |
+| Cuáles     | los 3 de sistema                                    | los creados en `/configuracion/roles`                   |
+| Control    | un `<select>`                                       | píldoras (`TagPill`) con "+" para sumar                 |
+| Al asignar | **reemplaza** al anterior (escribe `profiles.role`) | se suma                                                 |
+| Al quitar  | no se quita: se reemplaza                           | se quita con la ✕                                       |
+| Primario   | sí                                                  | **no puede serlo** mientras `profiles.role` sea el enum |
+
+Tres reglas que la interfaz anticipa en vez de dejar fallar:
+
+1. **Cambiar el rol base reemplaza.** La confirmación dice con qué permisos
+   queda la persona y qué roles adicionales conserva. La versión ingenua de
+   esto —acumular— dejaba a un admin degradado a asesor con sus permisos.
+2. **Solo se ofrecen roles dominados** (`permisos(rol) ⊆ permisos(yo)`, §4.5).
+   El resto aparece deshabilitado con el motivo, no oculto.
+3. **El invariante anti-bloqueo** (§9.1) aborta cualquier transacción que deje
+   al sistema sin nadie capaz de administrar permisos. Si solo queda una
+   persona, la pantalla lo avisa arriba y la confirmación de quitar un rol lo
+   repite.
+
+La columna/sección **"Puede"** (`lib/equipo-can-copy.ts`) es un resumen fijo
+de 3 frases keyed por `profiles.role` — no la enumeración del catálogo RBAC
+(sólo 11 claves, todas `logistics.*`/`rbac.*`, no cubre leads/inventario/
+cotizador, que siguen gateados por el enum de rol vía `requireRole()`
+disperso en el resto de la app). Si esos `requireRole()` cambian, el
+diccionario se desalinea y hay que actualizarlo a mano.
+
+La columna **"Cartera"** cuenta `lead_advisors` por persona
+(`advisor_id`, sin `revoked_at`) con un `count: 'exact', head: true` acotado
+por fila — el trigger `trg_create_lead_owner_advisor` ya inserta ahí a quien
+crea un lead, así que no hace falta unir con `leads.created_by`. Se muestra
+para todas las personas, no solo asesores: un dueño/admin que crea un lead
+también aparece en `lead_advisors`.
+
+**"Último acceso" no se implementó**: `profiles` no tiene columna de último
+acceso y `auth.users.last_sign_in_at` no está expuesta en ninguna vista
+pública. **"Invitar persona" tampoco**: no hay flujo de invitación (ni action
+ni mecanismo de email) en ningún punto del código.
+
 ## Componentes/hooks principales
 
 - **`hub/config-hub.tsx` (`ConfigHub`)** — punto de entrada del hub: trae la
@@ -166,6 +250,16 @@ en el panel — ver "Puntos de extensión".
   permisos marcados sin guardar, modal abierto); los otros tres son de
   presentación. El guardado es **explícito**: la matriz acumula, el
   contador dice cuántos cambios hay y "Guardar" es lo único que escribe.
+- **`components/equipo/` (`EquipoScreen` + 6 hijos)** — mismo reparto que
+  `flujos`: `EquipoScreen` es el único con estado (búsqueda, filtro,
+  persona seleccionada, modal del importador); `equipo-table`/
+  `equipo-card-list` son la vista desktop/mobile de la misma lista filtrada
+  (`useMediaQuery`, igual que `flujos-screen.tsx`); `person-drawer.tsx` es
+  el detalle de una persona (usa el `Drawer` genérico de
+  `@/components/ui/drawer`, sin tocarlo) y monta `role-editor.tsx` adentro;
+  `importer-modal.tsx` es la única pieza de estado verdaderamente global de
+  la pantalla (el perfil receptor por defecto), por eso vive en un `Modal`
+  aparte y no dentro del drawer de una persona.
 - **`subs/dollar-inputs.tsx` (`DollarInputs`)** — atajo fuera del hub para
   editar rápido el tipo de cambio; llama a `updateDollarRates`
   (`actions/settings-actions.ts`), que escribe vía el mismo RPC
@@ -267,12 +361,19 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   `ClearVisitedSection` no se tocan; esta tarjeta es una presentación nueva
   y compacta de la misma action, porque su pantalla de origen estaba fuera
   de alcance para restilizar in-place.
-- **`@/components/ui`** — `Field`, `Card`, `Modal`, `EmptyState`, `RoleBadge`,
-  `ColorPicker`, `Switch`, `use-confirm`.
+- **`@/components/ui`** — `Field`, `Card`, `Modal`, `Drawer`, `EmptyState`,
+  `RoleBadge`, `TagPill`, `ColorPicker`, `Switch`, `use-confirm`,
+  `list-search`, `table` (`DataTable`).
 - **`@/features/auth/lib/permissions`** — `getEffectivePermissions()` en
-  `/configuracion/roles` y en `ConfigHub` (para decidir la tarjeta de roles).
-- **`@/features/auth/lib/roles`** — `getRoleContext()` en `queries/roles.ts`,
-  de donde sale la dominancia.
+  `/configuracion/roles`, `/configuracion/equipo` y en `ConfigHub` (para
+  decidir la tarjeta de roles).
+- **`@/features/auth/lib/roles`** — `getRoleContext()` en `queries/roles.ts`
+  y `queries/equipo.ts`, de donde sale la dominancia.
+- **`lead_advisors`** (consultada directamente en `queries/equipo.ts`, no vía
+  `leads/queries/lead-scope.ts#getOwnedLeadIds`): esa función es un helper de
+  scoping de seguridad para RLS, pensado para "qué leads puede VER un
+  asesor", no para la agregación administrativa "cuántos tiene" que necesita
+  la columna "Cartera".
 - **`@/features/auth/lib/auth`** — `requireRole` en cada `page.tsx` de esta
   feature y en `port-actions.ts`; `checkAdminOrOwner` (variante que devuelve
   `{error}` en vez de redirigir) en las actions llamadas desde el cliente,

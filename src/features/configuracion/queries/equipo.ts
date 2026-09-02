@@ -2,9 +2,33 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { getRoleContext } from '@/features/auth/lib/roles'
 import type { Profile, AppSettings } from '@/types/database'
-import type { AssignableRole } from '@/features/usuarios/types'
 
-export type UsuariosData = {
+/**
+ * Un rol del catálogo, tal como lo necesita el editor de roles del drawer.
+ *
+ * `isSystem` decide **cómo** se asigna, no solo cómo se ve:
+ *
+ * - **de sistema** ⇒ es el rol BASE. Asignarlo reemplaza al anterior (escribe
+ *   `profiles.role` y el sincronizador de la Fase 1 borra el rol viejo), no se
+ *   acumula, y no se revoca: se reemplaza por otro.
+ * - **aditivo** ⇒ se suma como secundario y sobrevive a los cambios de rol
+ *   base. Mientras `profiles.role` siga siendo el enum, un rol aditivo **no
+ *   puede ser primario** — la base lo enforza con el guardarraíl
+ *   `is_primary ⟺ is_system`, y la interfaz no lo ofrece siquiera.
+ */
+export interface AssignableRole {
+  id: string
+  key: string
+  name: string
+  /** Hex, o NULL en los roles de sistema (su insignia usa tokens CSS). */
+  color: string | null
+  isSystem: boolean
+  sortOrder: number
+  /** `permisos(rol) ⊆ permisos(yo)` — §4.5, calculada en SQL. */
+  isDominated: boolean
+}
+
+export type EquipoData = {
   users: Profile[]
   importerProfileId: string | null
   /** El catálogo de roles con la dominancia del usuario actual. */
@@ -17,9 +41,16 @@ export type UsuariosData = {
    * la transacción entera: se avisa antes de intentarlo.
    */
   permissionAdminCount: number
+  /**
+   * Leads activos por persona (`lead_advisors.advisor_id`, sin `revoked_at`).
+   * El trigger `trg_create_lead_owner_advisor` ya inserta ahí a quien crea un
+   * lead, así que el conteo cubre "creó" y "le asignaron" sin unir dos
+   * fuentes. Para la columna "Cartera" del drawer/tabla.
+   */
+  leadCounts: Record<string, number>
 }
 
-export async function getUsuariosData(): Promise<UsuariosData> {
+export async function getEquipoData(): Promise<EquipoData> {
   const supabase = await createClient()
 
   const [
@@ -79,6 +110,23 @@ export async function getUsuariosData(): Promise<UsuariosData> {
     }
   }
 
+  // Conteo de "Cartera" acotado por persona (`count: 'exact', head: true`),
+  // no un `.select('advisor_id')` sin límite: el equipo es chico (decenas),
+  // así que N conteos en paralelo es proporcional, y evita el riesgo de
+  // truncamiento silencioso de PostgREST que tendría un scan completo de
+  // `lead_advisors`. Mismo patrón que `countOrNull()` en
+  // `config-hub-metadata.ts`.
+  const leadCountEntries = await Promise.all(
+    (users ?? []).map(async (u) => {
+      const { count } = await supabase
+        .from('lead_advisors')
+        .select('lead_id', { count: 'exact', head: true })
+        .eq('advisor_id', u.id)
+        .is('revoked_at', null)
+      return [u.id, count ?? 0] as const
+    }),
+  )
+
   return {
     users: users ?? [],
     importerProfileId: settings?.importer_profile_id ?? null,
@@ -93,5 +141,6 @@ export async function getUsuariosData(): Promise<UsuariosData> {
     })),
     assignments,
     permissionAdminCount: adminCount ?? 0,
+    leadCounts: Object.fromEntries(leadCountEntries),
   }
 }

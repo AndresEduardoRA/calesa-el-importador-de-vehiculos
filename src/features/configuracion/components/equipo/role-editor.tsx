@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Loader2, X } from 'lucide-react'
 import { TagPill } from '@/components/ui/tag-pill'
 import { useConfirm } from '@/components/ui/use-confirm'
-import type { ActionResult, AssignableRole } from '@/features/usuarios/types'
+import type { EquipoActionResult } from '@/features/configuracion/actions/equipo-actions'
+import type { AssignableRole } from '@/features/configuracion/queries/equipo'
 import type { Profile } from '@/types/database'
 
 /** Color de respaldo para un rol aditivo sin color propio. */
@@ -14,7 +15,8 @@ const NEUTRAL = '#64748b'
 /**
  * Los roles de una persona: el **rol base** (uno de los de sistema) y los
  * **roles aditivos** como píldoras, el mismo patrón que las etiquetas de
- * leads.
+ * leads. Port de `usuarios/components/user-roles-editor.tsx` — misma lógica,
+ * contenedor vertical para el drawer en vez de una fila horizontal.
  *
  * Las tres reglas de la base que esta interfaz anticipa en vez de descubrir:
  *
@@ -28,7 +30,7 @@ const NEUTRAL = '#64748b'
  * ③ **Solo se ofrecen los roles que uno domina** (§4.5). Los demás aparecen
  *    deshabilitados con el motivo, no ocultos.
  */
-export function UserRolesEditor({
+export function RoleEditor({
   user,
   roles,
   assignedRoleIds,
@@ -45,8 +47,8 @@ export function UserRolesEditor({
   /** El usuario posee `rbac.user_role.write`. */
   canManageRoles: boolean
   permissionAdminCount: number
-  onGrant: (userId: string, roleId: string) => Promise<ActionResult>
-  onRevoke: (userId: string, roleId: string) => Promise<ActionResult>
+  onGrant: (userId: string, roleId: string) => Promise<EquipoActionResult>
+  onRevoke: (userId: string, roleId: string) => Promise<EquipoActionResult>
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -81,7 +83,7 @@ export function UserRolesEditor({
         ? `No podés cambiarle el rol base: su rol actual ("${base.name}") incluye permisos que vos no tenés.`
         : null
 
-  async function run(fn: () => Promise<ActionResult>) {
+  async function run(fn: () => Promise<EquipoActionResult>) {
     setBusy(true)
     setError(null)
     const res = await fn()
@@ -139,77 +141,102 @@ export function UserRolesEditor({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="space-y-3">
       {dialog}
 
-      <select
-        value={base?.id ?? ''}
-        disabled={baseReason != null || busy}
-        onChange={(e) => changeBase(e.target.value)}
-        {...(baseReason != null ? { title: baseReason } : {})}
-        aria-label={`Rol base de ${user.full_name}`}
-        className="select w-auto py-1.5 text-sm disabled:opacity-60"
-      >
-        {base == null && <option value="">Sin rol base</option>}
-        {systemRoles.map((r) => (
-          <option
-            key={r.id}
-            value={r.id}
-            disabled={!r.isDominated && r.id !== base?.id}
-          >
-            {r.name}
-            {!r.isDominated && r.id !== base?.id ? ' — no podés otorgarlo' : ''}
-          </option>
-        ))}
-      </select>
-
-      {assigned.map((role) => (
-        <TagPill
-          key={role.id}
-          tag={{ name: role.name, color: role.color ?? NEUTRAL }}
-          className="inline-flex items-center gap-1 py-0.5 pr-1 pl-2"
-        >
-          {canManageRoles && role.isDominated && (
-            <button
-              type="button"
-              onClick={() => remove(role)}
-              disabled={busy}
-              aria-label={`Quitar el rol ${role.name}`}
-              title={`Quitar el rol ${role.name}`}
-              className="rounded-full p-0.5 hover:bg-black/10"
-            >
-              <X size={11} />
-            </button>
-          )}
-        </TagPill>
-      ))}
-
-      {canManageRoles && available.length > 0 && (
+      <div className="card p-4">
+        <p className="kicker mb-2">Rol base</p>
         <select
-          value=""
-          disabled={busy}
-          onChange={(e) => add(e.target.value)}
-          aria-label={`Añadir un rol a ${user.full_name}`}
-          className="select w-auto py-1.5 text-sm"
+          value={base?.id ?? ''}
+          disabled={baseReason != null || busy}
+          onChange={(e) => changeBase(e.target.value)}
+          {...(baseReason != null ? { title: baseReason } : {})}
+          aria-label={`Rol base de ${user.full_name}`}
+          className="select w-full py-1.5 text-sm disabled:opacity-60"
         >
-          <option value="">+ Rol adicional…</option>
-          {available.map((r) => (
-            <option key={r.id} value={r.id}>
+          {base == null && <option value="">Sin rol base</option>}
+          {systemRoles.map((r) => (
+            <option
+              key={r.id}
+              value={r.id}
+              disabled={!r.isDominated && r.id !== base?.id}
+            >
               {r.name}
+              {!r.isDominated && r.id !== base?.id
+                ? ' — no podés otorgarlo'
+                : ''}
             </option>
           ))}
         </select>
-      )}
+        <p className="mt-1.5 text-xs text-(--color-ink-faint)">
+          {baseReason ?? 'El rol base reemplaza al anterior.'}
+        </p>
+      </div>
 
-      {busy && (
-        <Loader2 size={14} className="animate-spin text-(--color-ink-faint)" />
-      )}
+      <div className="card p-4">
+        <p className="kicker mb-2">Roles adicionales</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {assigned.map((role) => (
+            <TagPill
+              key={role.id}
+              tag={{ name: role.name, color: role.color ?? NEUTRAL }}
+              className="inline-flex items-center gap-1 py-0.5 pr-1 pl-2"
+            >
+              {canManageRoles && role.isDominated && (
+                <button
+                  type="button"
+                  onClick={() => remove(role)}
+                  disabled={busy}
+                  aria-label={`Quitar el rol ${role.name}`}
+                  title={`Quitar el rol ${role.name}`}
+                  className="rounded-full p-0.5 hover:bg-black/10"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </TagPill>
+          ))}
+
+          {canManageRoles && available.length > 0 && (
+            <select
+              value=""
+              disabled={busy}
+              onChange={(e) => add(e.target.value)}
+              aria-label={`Añadir un rol a ${user.full_name}`}
+              className="select w-auto py-1 text-xs"
+            >
+              <option value="">+ Rol adicional…</option>
+              {available.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {assigned.length === 0 &&
+            !(canManageRoles && available.length > 0) && (
+              <span className="text-xs text-(--color-ink-faint)">
+                Sin roles adicionales.
+              </span>
+            )}
+        </div>
+        <p className="mt-1.5 text-xs text-(--color-ink-faint)">
+          Se suman al rol base. No le quitan nada.
+        </p>
+      </div>
+
+      <div className="flex items-center justify-end gap-2">
+        {busy && (
+          <Loader2
+            size={14}
+            className="animate-spin text-(--color-ink-faint)"
+          />
+        )}
+      </div>
 
       {error && (
-        <p
-          role="alert"
-          className="w-full text-right text-xs text-(--color-rust)"
-        >
+        <p role="alert" className="text-xs text-(--color-rust)">
           {error}
         </p>
       )}

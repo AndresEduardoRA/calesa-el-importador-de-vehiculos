@@ -105,7 +105,7 @@ asignado de mayor `sort_order`, con caída al rol base. Un asesor con el rol
 "Asesor de logística" se ve como "Asesor de logística".
 
 `isSelectable` es además lo que consumen las dos pantallas de administración
-—`configuracion/queries/roles.ts` y `usuarios/queries/usuarios-list.ts`— para
+—`configuracion/queries/roles.ts` y `configuracion/queries/equipo.ts`— para
 saber qué roles se pueden editar, otorgar y quitar: es la regla de dominancia
 de §4.5 calculada en SQL para todo el catálogo de una vez, la misma que
 aplican las seis RPC. `rbac_role_is_dominated_by_me(uuid)` responde lo mismo

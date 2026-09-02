@@ -150,7 +150,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['admin', 'owner'],
       },
       {
-        href: '/usuarios',
+        href: '/configuracion/equipo',
         label: 'Usuarios',
         icon: UserCog,
         roles: ['admin', 'owner'],
@@ -202,7 +202,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
  * la lista —un rol aditivo, p. ej.— ve solo los items sin restricción, que es
  * la caída segura.
  *
- * Las restricciones por rol (`/actividad`, `/usuarios`, etc.) siguen
+ * Las restricciones por rol (`/actividad`, `/configuracion/equipo`, etc.) siguen
  * expresadas así porque las claves que les corresponden llegan con las Fases
  * 4–7, hoy diferidas. `/configuracion/roles` sí va por clave: la suya ya
  * existe.

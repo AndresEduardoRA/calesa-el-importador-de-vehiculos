@@ -3,6 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 
+export interface EquipoActionResult {
+  ok?: boolean
+  error?: string
+  result?: { leads_transferred: number; importer_id?: string }
+}
+
 /**
  * Le asigna un rol a una persona. **Una sola puerta para los dos casos**, que
  * es lo que hace `rbac_grant_role()`:
@@ -20,7 +26,10 @@ import { createClient } from '@/lib/supabase/server'
  * admin no otorga owner"), pero con un solo camino, el gate por clave
  * `rbac.user_role.write` y registro en `audit_logs`.
  */
-export async function grantRole(userId: string, roleId: string) {
+export async function grantRole(
+  userId: string,
+  roleId: string,
+): Promise<EquipoActionResult> {
   const supabase = await createClient()
   const { error } = await supabase.rpc('rbac_grant_role', {
     p_user_id: userId,
@@ -29,7 +38,7 @@ export async function grantRole(userId: string, roleId: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/usuarios')
+  revalidatePath('/configuracion/equipo')
   return { ok: true }
 }
 
@@ -42,7 +51,10 @@ export async function grantRole(userId: string, roleId: string) {
  * §9.1, que aborta la transacción si el sistema quedaría sin nadie capaz de
  * administrar permisos.
  */
-export async function revokeRole(userId: string, roleId: string) {
+export async function revokeRole(
+  userId: string,
+  roleId: string,
+): Promise<EquipoActionResult> {
   const supabase = await createClient()
   const { error } = await supabase.rpc('rbac_revoke_role', {
     p_user_id: userId,
@@ -51,7 +63,7 @@ export async function revokeRole(userId: string, roleId: string) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/usuarios')
+  revalidatePath('/configuracion/equipo')
   return { ok: true }
 }
 
@@ -59,7 +71,7 @@ export async function setUserBlocked(
   userId: string,
   blocked: boolean,
   reason: string | null,
-) {
+): Promise<EquipoActionResult> {
   const supabase = await createClient()
   const { error } = await supabase.rpc('set_user_blocked', {
     p_user_id: userId,
@@ -69,14 +81,19 @@ export async function setUserBlocked(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/usuarios')
+  revalidatePath('/configuracion/equipo')
+  // El hub cuenta `profiles.is_blocked` para el badge de la tarjeta
+  // "Equipo" (`getConfigHubMetadata`) — mismo precedente que
+  // `formula-actions.ts` revalidando `/configuracion` porque el hub muestra
+  // esa metadata.
+  revalidatePath('/configuracion')
   return { ok: true }
 }
 
 export async function reassignAdvisor(
   advisorId: string,
   toAdvisorId: string | null,
-) {
+): Promise<EquipoActionResult> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('reassign_advisor', {
     p_advisor_id: advisorId,
@@ -85,14 +102,16 @@ export async function reassignAdvisor(
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/usuarios')
+  revalidatePath('/configuracion/equipo')
   return {
     ok: true,
     result: data as { leads_transferred: number; importer_id: string },
   }
 }
 
-export async function setImporterProfile(profileId: string | null) {
+export async function setImporterProfile(
+  profileId: string | null,
+): Promise<EquipoActionResult> {
   const supabase = await createClient()
   const { error } = await supabase
     .from('app_settings')
@@ -101,6 +120,6 @@ export async function setImporterProfile(profileId: string | null) {
   if (error) {
     return { error: error.message }
   }
-  revalidatePath('/usuarios')
+  revalidatePath('/configuracion/equipo')
   return { ok: true }
 }

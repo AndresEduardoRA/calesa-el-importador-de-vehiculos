@@ -15,6 +15,15 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,
   },
+  async redirects() {
+    return [
+      {
+        source: '/usuarios',
+        destination: '/configuracion/equipo',
+        permanent: true,
+      },
+    ]
+  },
   async rewrites() {
     if (process.env.NODE_ENV !== 'production') {
       return {

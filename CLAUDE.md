@@ -301,9 +301,8 @@ componentes principales, dependencias y puntos de extensión.
 | [`catalogo`](src/features/catalogo/README.md)             | Orígenes china/oficina de `/vehiculos`: catálogo Oficina (venta en plaza) + tab China |
 | [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                                        |
 | [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)                        |
-| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos                           |
+| [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos, equipo (roles/bloqueo)   |
 | [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                                   |
-| [`usuarios`](src/features/usuarios/README.md)             | Gestión de usuarios/roles                                                             |
 | [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                                 |
 | [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                                 |
 | [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                                             |
