@@ -1,0 +1,2353 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  body { margin: 0; background: #eef0f4; color: #1c2333; font-family: 'Geist', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  * { box-sizing: border-box; }
+  a { color: #465fff; text-decoration: none; }
+  a:hover { color: #3641f5; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #465fff; box-shadow: 0 0 0 4px rgba(70,95,255,.12); }
+</style>
+</helmet>
+
+<div style="{{ rootStyle }}">
+
+  <aside style="{{ sidebarStyle }}">
+    <div style="display:flex;padding:32px 20px">
+      <img src="img/logo-text.png" alt="Logo" style="margin:0 auto;display:block;width:150px;height:40px;object-fit:contain" />
+    </div>
+    <nav style="flex:1;overflow-y:auto;padding:0 20px 32px">
+      <button type="button" style="margin-bottom:24px;display:flex;width:100%;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;background:#ffffff;padding:8px 12px;font-size:12px;font-weight:500;color:#48526b">
+        <img src="https://api.iconify.design/lucide/refresh-cw.svg?color=%2348526b" width="14" height="14" alt="" style="flex:none" />
+        Dueño
+      </button>
+      <button type="button" style="display:flex;width:100%;align-items:center;justify-content:center;gap:8px;margin-bottom:24px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:8px 16px;font-size:14px;font-weight:500;color:#ffffff;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+        <img src="https://api.iconify.design/lucide/plus.svg?color=%23ffffff" width="16" height="16" alt="" style="flex:none" />
+        Nueva cotización
+      </button>
+      <div style="margin-bottom:16px">
+        <p style="margin:0 0 16px;font-size:12px;line-height:20px;text-transform:uppercase;color:#717c93">Panel</p>
+        <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
+          <sc-for list="{{ navPanel }}" as="item" hint-placeholder-count="9">
+            <li>
+              <button type="button" onClick="{{ item.go }}" style="{{ item.style }}">
+                <img src="{{ item.iconSrc }}" width="20" height="20" alt="" style="flex:none" />
+                <span style="flex:1;text-align:left">{{ item.label }}</span>
+                <sc-if value="{{ item.chevron }}" hint-placeholder-val="{{ false }}">
+                  <img src="https://api.iconify.design/lucide/chevron-down.svg?color=%23475467" width="16" height="16" alt="" style="flex:none" />
+                </sc-if>
+              </button>
+            </li>
+          </sc-for>
+        </ul>
+      </div>
+      <div>
+        <p style="margin:0 0 16px;font-size:12px;line-height:20px;text-transform:uppercase;color:#717c93">Logística</p>
+        <ul style="list-style:none;margin:0;padding:0">
+          <li>
+            <button type="button" style="display:flex;width:100%;align-items:center;gap:12px;border-radius:8px;border:0;background:transparent;padding:8px 12px;font-size:14px;color:#475467">
+              <img src="https://api.iconify.design/lucide/truck.svg?color=%23475467" width="20" height="20" alt="" style="flex:none" />
+              Logística
+            </button>
+          </li>
+        </ul>
+      </div>
+    </nav>
+    <div style="border-top:1px solid #e7e9ee;padding:12px">
+      <div style="display:flex;align-items:center;gap:12px;border-radius:4px;padding:8px">
+        <div style="display:flex;height:32px;width:32px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font-size:12px;font-weight:700;color:#3641f5">C</div>
+        <div style="min-width:0">
+          <p style="margin:0;font-size:14px;font-weight:500">Carlos Mendoza</p>
+          <p style="margin:0;font-size:12px;color:#717c93">Dueño</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div style="display:flex;min-width:0;flex:1;flex-direction:column">
+    <header style="{{ topbarStyle }}">
+      <div style="display:flex;min-width:0;flex:1;align-items:center;gap:12px;overflow:hidden">
+        <button type="button" style="{{ collapseBtnStyle }}">
+          <img src="https://api.iconify.design/lucide/panel-left-close.svg?color=%2348526b" width="18" height="18" alt="" style="flex:none" />
+        </button>
+        <p style="{{ greetStyle }}">Hola, Carlos Mendoza 👋</p>
+        <button type="button" style="display:flex;flex:none;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#ffffff;padding:4px 8px;font-size:14px;font-weight:500;color:#344054">
+          <span style="font-family:'Geist Mono',monospace;letter-spacing:-.02em"><span style="color:#717c93">Of </span>6.97</span>
+          <span style="color:#717c93">·</span>
+          <span style="font-family:'Geist Mono',monospace;letter-spacing:-.02em"><span style="color:#717c93">Par </span>10.00</span>
+        </button>
+      </div>
+      <div style="display:flex;flex:none;align-items:center;gap:8px">
+        <button type="button" onClick="{{ toggleDevice }}" style="display:flex;align-items:center;gap:6px;border-radius:8px;border:1px dashed #98a2b3;background:transparent;padding:5px 10px;font-family:'Geist Mono',monospace;font-size:11px;color:#667085">
+          <img src="{{ deviceIcon }}" width="13" height="13" alt="" style="flex:none" />
+          {{ deviceLabel }}
+        </button>
+        <button type="button" style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent">
+          <img src="https://api.iconify.design/lucide/search.svg?color=%23667085" width="18" height="18" alt="" style="flex:none" />
+        </button>
+        <button type="button" style="position:relative;display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent">
+          <img src="https://api.iconify.design/lucide/bell.svg?color=%23667085" width="18" height="18" alt="" style="flex:none" />
+          <span style="position:absolute;top:5px;right:6px;height:8px;width:8px;border-radius:9999px;background:#465fff"></span>
+        </button>
+        <button type="button" onClick="{{ goPerfil }}" style="display:flex;height:44px;flex:none;align-items:center;gap:8px;border-radius:9999px;border:1px solid #d3d7e0;background:#fdfdfe;padding:4px 14px 4px 8px">
+          <span style="display:flex;height:28px;width:28px;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font-size:12px;font-weight:700;color:#3641f5">C</span>
+          <span style="{{ greetStyle }}">Carlos</span>
+        </button>
+      </div>
+    </header>
+
+    <main style="{{ mainStyle }}">
+
+      <!-- ══════════ USUARIOS ══════════ -->
+      <sc-if value="{{ isUsuarios }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+            <div>
+              <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Usuarios</h1>
+              <p style="margin:10px 0 0;font-size:14px;color:#48526b">Quién entra, con qué rol y qué puede hacer. <span style="color:#717c93">9 personas · 3 con acceso administrativo · 1 bloqueada</span></p>
+            </div>
+            <button type="button" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:9px 16px;font-size:14px;font-weight:500;color:#fff;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <img src="https://api.iconify.design/lucide/user-plus.svg?color=%23ffffff" width="16" height="16" alt="" style="flex:none" />
+              Invitar persona
+            </button>
+          </div>
+
+          <div style="{{ warnStyle }}">
+            <div style="display:flex;min-width:0;flex:1;align-items:center;gap:10px">
+              <img src="https://api.iconify.design/lucide/triangle-alert.svg?color=%23dc6803" width="16" height="16" alt="" style="flex:none" />
+              <p style="margin:0;min-width:0;flex:1;font-size:13px;line-height:1.5;color:#7a4a06">Solo <strong>Carlos Mendoza</strong> puede administrar permisos. Si se le quita el rol, la base rechaza la operación.</p>
+            </div>
+            <button type="button" style="flex:none;border-radius:8px;border:1px solid rgba(220,104,3,.4);background:#fff;padding:5px 10px;font-size:12px;font-weight:500;color:#dc6803">Dar el permiso a otra persona</button>
+          </div>
+
+          <div style="{{ toolbarStyle }}">
+            <div style="position:relative;min-width:0;flex:1">
+              <img src="https://api.iconify.design/lucide/search.svg?color=%23717c93" width="17" height="17" alt="" style="position:absolute;left:13px;top:13px;flex:none" />
+              <input placeholder="Buscar por nombre o correo…" style="width:100%;height:42px;border-radius:10px;border:1px solid #e4e7ec;background:#fff;padding:0 12px 0 38px;font-size:14px" />
+            </div>
+            <div style="{{ filtersWrapStyle }}">
+              <sc-for list="{{ userFilters }}" as="f" hint-placeholder-count="5">
+                <button type="button" onClick="{{ f.go }}" style="{{ f.style }}">
+                  {{ f.label }}
+                  <span style="{{ f.countStyle }}">{{ f.count }}</span>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+
+          <!-- tabla (escritorio) -->
+          <sc-if value="{{ isDesktop }}" hint-placeholder-val="{{ true }}">
+            <div style="margin-top:16px;overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <table style="width:100%;border-collapse:collapse;font-size:14px">
+                <thead>
+                  <tr style="border-bottom:1px solid #e7e9ee;background:#fbfcfd;text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#717c93">
+                    <th style="padding:11px 20px;font-weight:600">Persona</th>
+                    <th style="padding:11px 12px;font-weight:600">Rol</th>
+                    <th style="padding:11px 12px;font-weight:600">Puede</th>
+                    <th style="padding:11px 12px;font-weight:600;text-align:right">Cartera</th>
+                    <th style="padding:11px 12px;font-weight:600">Último acceso</th>
+                    <th style="padding:11px 20px;font-weight:600"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{ users }}" as="u" hint-placeholder-count="9">
+                    <tr onClick="{{ u.open }}" style="{{ u.rowStyle }}">
+                      <td style="padding:14px 20px">
+                        <div style="display:flex;align-items:center;gap:12px">
+                          <div style="{{ u.avatarStyle }}">{{ u.initials }}</div>
+                          <div style="min-width:0">
+                            <p style="margin:0;display:flex;align-items:center;gap:6px;font-weight:500">
+                              {{ u.name }}
+                              <sc-if value="{{ u.self }}" hint-placeholder-val="{{ false }}">
+                                <span style="font-size:11px;font-weight:400;color:#717c93">(tú)</span>
+                              </sc-if>
+                              <sc-if value="{{ u.blocked }}" hint-placeholder-val="{{ false }}">
+                                <span style="display:inline-flex;align-items:center;gap:3px;border-radius:9999px;background:#fef3f2;padding:2px 8px;font-size:11px;font-weight:500;color:#b42318">Bloqueado</span>
+                              </sc-if>
+                            </p>
+                            <p style="margin:1px 0 0;font-size:12.5px;color:#717c93">{{ u.email }}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td style="padding:14px 12px">
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px">
+                          <span style="{{ u.roleStyle }}">{{ u.role }}</span>
+                          <sc-for list="{{ u.extra }}" as="x" hint-placeholder-count="0">
+                            <span style="display:inline-flex;align-items:center;border-radius:9999px;border:1px solid #d3d7e0;background:#fff;padding:2px 8px;font-size:11px;color:#48526b">+ {{ x }}</span>
+                          </sc-for>
+                        </div>
+                      </td>
+                      <td style="padding:14px 12px;max-width:230px;font-size:12.5px;color:#48526b">{{ u.canShort }}</td>
+                      <td style="padding:14px 12px;text-align:right;font-family:'Geist Mono',monospace;font-size:13px;color:#1c2333">{{ u.leads }}</td>
+                      <td style="padding:14px 12px;font-size:12.5px;color:#717c93">{{ u.seen }}</td>
+                      <td style="padding:14px 20px;text-align:right">
+                        <img src="https://api.iconify.design/lucide/chevron-right.svg?color=%2398a2b3" width="16" height="16" alt="" style="flex:none" />
+                      </td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </sc-if>
+
+          <!-- lista (móvil) -->
+          <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">
+              <sc-for list="{{ users }}" as="u" hint-placeholder-count="3">
+                <button type="button" onClick="{{ u.open }}" style="display:block;width:100%;text-align:left;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:14px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="display:flex;align-items:center;gap:12px">
+                    <div style="{{ u.avatarStyle }}">{{ u.initials }}</div>
+                    <div style="min-width:0;flex:1">
+                      <p style="margin:0;font-weight:500">{{ u.name }}</p>
+                      <p style="margin:1px 0 0;font-size:12.5px;color:#717c93">{{ u.email }}</p>
+                    </div>
+                    <span style="{{ u.roleStyle }}">{{ u.role }}</span>
+                  </div>
+                  <div style="margin-top:10px;display:flex;align-items:center;gap:14px;border-top:1px solid #f2f4f7;padding-top:10px;font-size:12px;color:#717c93">
+                    <span><span style="font-family:'Geist Mono',monospace;color:#1c2333">{{ u.leads }}</span> leads</span>
+                    <span>{{ u.seen }}</span>
+                  </div>
+                </button>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <div style="margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-radius:12px;border:1px dashed #d3d7e0;background:#fbfcfd;padding:12px 16px">
+            <img src="https://api.iconify.design/lucide/git-compare-arrows.svg?color=%23717c93" width="16" height="16" alt="" style="flex:none" />
+            <p style="margin:0;flex:1;font-size:13px;color:#48526b">Los leads de un asesor dado de baja pasan a <strong style="color:#1c2333">Carlos Mendoza</strong>.</p>
+            <button type="button" style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:5px 10px;font-size:12px;font-weight:500;color:#344054">Cambiar receptor</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ══════════ AGENDA ══════════ -->
+      <sc-if value="{{ isAgenda }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+            <div>
+              <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Agenda</h1>
+              <p style="margin:10px 0 0;font-size:14px;color:#48526b">Reuniones, visitas y compromisos del equipo.</p>
+            </div>
+            <button type="button" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:9px 16px;font-size:14px;font-weight:500;color:#fff;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <img src="https://api.iconify.design/lucide/plus.svg?color=%23ffffff" width="16" height="16" alt="" style="flex:none" />
+              Nuevo evento
+            </button>
+          </div>
+
+          <div style="{{ agendaBarStyle }}">
+            <div style="display:flex;flex:none;align-items:center;gap:8px">
+              <div style="display:flex;overflow:hidden;border-radius:9px;border:1px solid #e4e7ec;background:#fff">
+                <button type="button" style="display:flex;height:34px;width:32px;align-items:center;justify-content:center;border:0;border-right:1px solid #e4e7ec;background:transparent">
+                  <img src="https://api.iconify.design/lucide/chevron-left.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+                </button>
+                <button type="button" style="height:34px;border:0;border-right:1px solid #e4e7ec;background:transparent;padding:0 12px;font-size:13px;font-weight:500;color:#344054">Hoy</button>
+                <button type="button" style="display:flex;height:34px;width:32px;align-items:center;justify-content:center;border:0;background:transparent">
+                  <img src="https://api.iconify.design/lucide/chevron-right.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+                </button>
+              </div>
+              <p style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em;white-space:nowrap">{{ agendaTitle }}</p>
+            </div>
+
+            <div style="display:flex;flex:none;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:4px">
+              <sc-for list="{{ agendaViews }}" as="v" hint-placeholder-count="3">
+                <button type="button" onClick="{{ v.go }}" style="{{ v.style }}">{{ v.label }}</button>
+              </sc-for>
+            </div>
+
+            <div style="display:flex;min-width:0;flex:1;align-items:center;justify-content:flex-end;gap:8px;overflow:hidden">
+              <div style="{{ advisorsStyle }}">
+                <sc-for list="{{ advisors }}" as="a" hint-placeholder-count="5">
+                  <span style="{{ a.style }}" title="{{ a.name }}">{{ a.initials }}</span>
+                </sc-for>
+              </div>
+              <button type="button" style="display:inline-flex;flex:none;align-items:center;gap:6px;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:7px 11px;font-size:12.5px;font-weight:500;color:#344054">
+                <img src="https://api.iconify.design/lucide/sliders-horizontal.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+                Estado
+              </button>
+            </div>
+          </div>
+
+          <!-- vista MES -->
+          <sc-if value="{{ viewMes }}" hint-placeholder-val="{{ true }}">
+            <div style="margin-top:14px;overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid #e7e9ee;background:#fbfcfd">
+                <sc-for list="{{ weekdayLabels }}" as="w" hint-placeholder-count="7">
+                  <p style="margin:0;padding:9px 10px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#717c93">{{ w }}</p>
+                </sc-for>
+              </div>
+              <sc-for list="{{ monthWeeks }}" as="row" hint-placeholder-count="5">
+                <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr))">
+                  <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="7">
+                    <div onClick="{{ c.pick }}" style="{{ c.cellStyle }}">
+                      <div style="display:flex;align-items:center;justify-content:space-between">
+                        <span style="{{ c.numStyle }}">{{ c.num }}</span>
+                        <sc-if value="{{ c.todayTag }}" hint-placeholder-val="{{ false }}">
+                          <span style="font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#465fff">hoy</span>
+                        </sc-if>
+                      </div>
+                      <div style="{{ c.dotsWrapStyle }}">
+                        <sc-for list="{{ c.dots }}" as="d" hint-placeholder-count="0">
+                          <span style="{{ d }}"></span>
+                        </sc-for>
+                      </div>
+                      <div style="margin-top:5px;display:flex;flex-direction:column;gap:3px">
+                        <sc-for list="{{ c.events }}" as="e" hint-placeholder-count="1">
+                          <button type="button" onClick="{{ e.open }}" style="{{ e.chipStyle }}">
+                            <span style="{{ e.dotStyle }}"></span>
+                            <span style="{{ e.labelStyle }}">{{ e.title }}</span>
+                          </button>
+                        </sc-for>
+                        <sc-if value="{{ c.hasMore }}" hint-placeholder-val="{{ false }}">
+                          <span style="padding-left:4px;font-size:10.5px;font-weight:500;color:#717c93">+{{ c.more }} más</span>
+                        </sc-if>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+
+            <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
+              <div style="margin-top:12px">
+                <p style="margin:0 0 8px;font-size:12.5px;font-weight:600;text-transform:capitalize">{{ dayListTitle }}</p>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <sc-for list="{{ dayList }}" as="e" hint-placeholder-count="2">
+                    <button type="button" onClick="{{ e.open }}" style="display:flex;width:100%;align-items:center;gap:10px;border-radius:12px;border:1px solid #e7e9ee;background:#fdfdfe;padding:11px 12px;text-align:left">
+                      <span style="{{ e.dotStyle }}"></span>
+                      <div style="min-width:0;flex:1">
+                        <p style="{{ e.labelStyle }}">{{ e.title }}</p>
+                        <p style="margin:2px 0 0;font-family:'Geist Mono',monospace;font-size:11px;color:#717c93">{{ e.range }}</p>
+                      </div>
+                      <img src="https://api.iconify.design/lucide/chevron-right.svg?color=%2398a2b3" width="15" height="15" alt="" style="flex:none" />
+                    </button>
+                  </sc-for>
+                  <sc-if value="{{ dayEmpty }}" hint-placeholder-val="{{ false }}">
+                    <p style="margin:0;border-radius:12px;border:1px dashed #d3d7e0;padding:16px;text-align:center;font-size:12.5px;color:#98a2b3">Nada agendado este día</p>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-if>
+          </sc-if>
+
+          <!-- vista SEMANA / DÍA -->
+          <sc-if value="{{ viewGrid }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:14px;overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <div style="display:flex;border-bottom:1px solid #e7e9ee;background:#fbfcfd">
+                <div style="width:56px;flex:none;border-right:1px solid #e7e9ee"></div>
+                <sc-for list="{{ gridCols }}" as="d" hint-placeholder-count="7">
+                  <div style="{{ d.headStyle }}">
+                    <p style="margin:0;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#717c93">{{ d.dow }}</p>
+                    <p style="{{ d.numStyle }}">{{ d.num }}</p>
+                  </div>
+                </sc-for>
+              </div>
+              <div style="display:flex;position:relative">
+                <div style="width:56px;flex:none;border-right:1px solid #e7e9ee">
+                  <sc-for list="{{ hours }}" as="h" hint-placeholder-count="13">
+                    <div style="height:56px;padding:2px 8px 0 0;text-align:right;font-family:'Geist Mono',monospace;font-size:10.5px;color:#98a2b3">{{ h }}</div>
+                  </sc-for>
+                </div>
+                <sc-for list="{{ gridCols }}" as="d" hint-placeholder-count="7">
+                  <div style="{{ d.colStyle }}">
+                    <sc-for list="{{ hours }}" as="h" hint-placeholder-count="13">
+                      <div style="height:56px;border-bottom:1px solid #f2f4f7"></div>
+                    </sc-for>
+                    <sc-for list="{{ d.events }}" as="e" hint-placeholder-count="1">
+                      <button type="button" onClick="{{ e.open }}" style="{{ e.blockStyle }}">
+                        <span style="{{ e.labelStyle }}">{{ e.title }}</span>
+                        <span style="display:block;font-family:'Geist Mono',monospace;font-size:10px;opacity:.7">{{ e.range }}</span>
+                        <sc-if value="{{ e.hasPlace }}" hint-placeholder-val="{{ false }}">
+                          <span style="display:block;margin-top:2px;font-size:10.5px;opacity:.8">{{ e.place }}</span>
+                        </sc-if>
+                      </button>
+                    </sc-for>
+                    <sc-if value="{{ d.isToday }}" hint-placeholder-val="{{ false }}">
+                      <div style="{{ nowLineStyle }}">
+                        <span style="position:absolute;left:-4px;top:-3.5px;height:8px;width:8px;border-radius:9999px;background:#f04438"></span>
+                      </div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- ══════════ ACTIVIDAD ══════════ -->
+      <sc-if value="{{ isActividad }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+            <div>
+              <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Actividad</h1>
+              <p style="margin:10px 0 0;font-size:14px;color:#48526b">Qué cambió, quién lo hizo y sobre qué registro. <span style="color:#717c93">417 movimientos</span></p>
+            </div>
+            <div style="display:flex;flex:none;align-items:center;gap:8px">
+              <select style="border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 11px;font-size:13px;color:#344054">
+                <option>Últimos 7 días</option>
+                <option>Hoy</option>
+                <option>Últimos 30 días</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="{{ toolbarStyle }}">
+            <div style="position:relative;min-width:0;flex:1">
+              <img src="https://api.iconify.design/lucide/search.svg?color=%23717c93" width="17" height="17" alt="" style="position:absolute;left:13px;top:13px;flex:none" />
+              <input placeholder="Buscar por persona, registro o campo…" style="width:100%;height:42px;border-radius:10px;border:1px solid #e4e7ec;background:#fff;padding:0 12px 0 38px;font-size:14px" />
+            </div>
+            <div style="{{ filtersWrapStyle }}">
+              <sc-for list="{{ auditFilters }}" as="f" hint-placeholder-count="5">
+                <button type="button" onClick="{{ f.go }}" style="{{ f.style }}">{{ f.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="margin-top:16px;display:flex;flex-direction:column;gap:18px">
+            <sc-for list="{{ auditDays }}" as="day" hint-placeholder-count="2">
+              <div>
+                <div style="display:flex;align-items:center;gap:10px;padding:0 2px 8px">
+                  <p style="margin:0;font-size:12.5px;font-weight:600">{{ day.label }}</p>
+                  <p style="margin:0;font-size:12.5px;color:#98a2b3">{{ day.sub }}</p>
+                  <div style="flex:1;height:1px;background:#e7e9ee"></div>
+                  <p style="margin:0;font-family:'Geist Mono',monospace;font-size:11.5px;color:#98a2b3">{{ day.count }}</p>
+                </div>
+
+                <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <sc-for list="{{ day.rows }}" as="r" hint-placeholder-count="4">
+                    <button type="button" onClick="{{ r.open }}" style="{{ r.rowStyle }}">
+                      <div style="{{ r.timeStyle }}">
+                        <p style="margin:0;font-family:'Geist Mono',monospace;font-size:12.5px;color:#1c2333">{{ r.time }}</p>
+                        <p style="margin:1px 0 0;font-size:11px;color:#98a2b3">{{ r.rel }}</p>
+                      </div>
+                      <div style="display:flex;min-width:0;flex:1;align-items:center;gap:10px">
+                        <span style="{{ r.actorStyle }}">{{ r.actorInitials }}</span>
+                        <div style="min-width:0;flex:1">
+                          <p style="margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px">
+                            <span style="font-weight:500">{{ r.actor }}</span>
+                            <span style="{{ r.actionStyle }}">{{ r.action }}</span>
+                            <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;border-radius:6px;border:1px solid #e7e9ee;background:#fbfcfd;padding:2px 8px">
+                              <img src="{{ r.entityIcon }}" width="12" height="12" alt="" style="flex:none" />
+                              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:#344054">{{ r.entityLabel }}</span>
+                            </span>
+                          </p>
+                          <p style="{{ r.keysWrapStyle }}">
+                            <span style="font-size:11.5px;color:#98a2b3">{{ r.changeSummary }}</span>
+                            <sc-for list="{{ r.keys }}" as="k" hint-placeholder-count="2">
+                              <span style="border-radius:4px;background:#f2f4f7;padding:1px 5px;font-family:'Geist Mono',monospace;font-size:10.5px;color:#48526b">{{ k }}</span>
+                            </sc-for>
+                          </p>
+                        </div>
+                      </div>
+                      <img src="https://api.iconify.design/lucide/chevron-right.svg?color=%2398a2b3" width="16" height="16" alt="" style="flex:none" />
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <p style="margin:0;font-size:13px;color:#717c93">1–10 de 417</p>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button type="button" style="display:flex;height:32px;width:32px;align-items:center;justify-content:center;border-radius:8px;border:1px solid #e4e7ec;background:#fff;opacity:.45">
+                <img src="https://api.iconify.design/lucide/chevron-left.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+              </button>
+              <span style="padding:0 4px;font-family:'Geist Mono',monospace;font-size:12px;color:#48526b">1 / 42</span>
+              <button type="button" style="display:flex;height:32px;width:32px;align-items:center;justify-content:center;border-radius:8px;border:1px solid #e4e7ec;background:#fff">
+                <img src="https://api.iconify.design/lucide/chevron-right.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ══════════ CONFIGURACIÓN ══════════ -->
+      <sc-if value="{{ isConfig }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <p style="margin:0 0 8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Administración</p>
+          <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Configuración</h1>
+          <p style="margin:10px 0 0;font-size:14px;color:#48526b">Lo que define cómo trabaja el equipo. Cada sección vive en su propia página.</p>
+
+          <!-- datos del negocio + controles rápidos -->
+          <div style="{{ negocioGridStyle }}">
+            <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                <div style="display:flex;align-items:center;gap:11px">
+                  <div style="display:flex;height:38px;width:38px;flex:none;align-items:center;justify-content:center;border-radius:10px;background:rgba(70,95,255,.1)">
+                    <img src="https://api.iconify.design/lucide/building-2.svg?color=%233641f5" width="18" height="18" alt="" style="flex:none" />
+                  </div>
+                  <div>
+                    <p style="margin:0;font-size:15px;font-weight:600">Datos del negocio</p>
+                    <p style="margin:1px 0 0;font-size:12.5px;color:#717c93">Se imprimen en la cabecera de cada comprobante</p>
+                  </div>
+                </div>
+                <button type="button" style="display:inline-flex;flex:none;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 11px;font-size:12.5px;font-weight:500;color:#344054">
+                  <img src="https://api.iconify.design/lucide/pencil.svg?color=%23344054" width="13" height="13" alt="" style="flex:none" />
+                  Editar
+                </button>
+              </div>
+              <div style="{{ negocioFieldsStyle }}">
+                <sc-for list="{{ companyFields }}" as="c" hint-placeholder-count="4">
+                  <div style="border-top:1px solid #f2f4f7;padding-top:11px">
+                    <p style="margin:0;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">{{ c.label }}</p>
+                    <p style="{{ c.valueStyle }}">{{ c.value }}</p>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;align-items:center;gap:12px;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;height:34px;width:34px;flex:none;align-items:center;justify-content:center;border-radius:9px;background:#f2f4f7">
+                  <img src="https://api.iconify.design/lucide/user-round-plus.svg?color=%2348526b" width="16" height="16" alt="" style="flex:none" />
+                </div>
+                <div style="min-width:0;flex:1">
+                  <p style="margin:0;font-size:13.5px;font-weight:500">Registro de cuentas nuevas</p>
+                  <p style="margin:1px 0 0;font-size:12px;color:#717c93">Cerrado: nadie puede crear cuenta desde el login</p>
+                </div>
+                <button type="button" onClick="{{ toggleReg }}" style="{{ regTrackStyle }}">
+                  <span style="{{ regKnobStyle }}"></span>
+                </button>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:12px;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;height:34px;width:34px;flex:none;align-items:center;justify-content:center;border-radius:9px;background:#f2f4f7">
+                  <img src="https://api.iconify.design/lucide/eye.svg?color=%2348526b" width="16" height="16" alt="" style="flex:none" />
+                </div>
+                <div style="min-width:0;flex:1">
+                  <p style="margin:0;font-size:13.5px;font-weight:500">Caducidad del «visto»</p>
+                  <p style="margin:1px 0 0;font-size:12px;color:#717c93">Afecta a todo el equipo</p>
+                </div>
+                <div style="display:flex;flex:none;align-items:center;gap:6px">
+                  <input value="36" style="width:56px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 8px;text-align:center;font-family:'Geist Mono',monospace;font-size:13px" />
+                  <span style="font-size:12.5px;color:#717c93">horas</span>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:12px;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;height:34px;width:34px;flex:none;align-items:center;justify-content:center;border-radius:9px;background:#f2f4f7">
+                  <img src="https://api.iconify.design/lucide/history.svg?color=%2348526b" width="16" height="16" alt="" style="flex:none" />
+                </div>
+                <div style="min-width:0;flex:1">
+                  <p style="margin:0;font-size:13.5px;font-weight:500">Mi historial de vistos</p>
+                  <p style="margin:1px 0 0;font-size:12px;color:#717c93">Borra tus marcas de «ya lo abriste». Solo las tuyas</p>
+                </div>
+                <button type="button" style="display:inline-flex;flex:none;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 11px;font-size:12.5px;font-weight:500;color:#344054">
+                  <img src="https://api.iconify.design/lucide/trash-2.svg?color=%23344054" width="13" height="13" alt="" style="flex:none" />
+                  Limpiar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p style="margin:28px 0 12px;font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#98a2b3">Secciones</p>
+          <div style="{{ configCardsStyle }}">
+            <sc-for list="{{ configCards }}" as="c" hint-placeholder-count="6">
+              <button type="button" onClick="{{ c.go }}" style="display:flex;flex-direction:column;align-items:flex-start;text-align:left;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)" style-hover="border-color:#465fff">
+                <div style="display:flex;width:100%;align-items:flex-start;justify-content:space-between;gap:10px">
+                  <div style="{{ c.tileStyle }}">
+                    <img src="{{ c.iconSrc }}" width="19" height="19" alt="" style="flex:none" />
+                  </div>
+                  <img src="https://api.iconify.design/lucide/arrow-up-right.svg?color=%2398a2b3" width="16" height="16" alt="" style="flex:none;margin-top:4px" />
+                </div>
+                <p style="margin:14px 0 0;font-size:15.5px;font-weight:600;letter-spacing:-.01em">{{ c.title }}</p>
+                <p style="margin:5px 0 0;font-size:13px;line-height:1.5;color:#48526b">{{ c.sub }}</p>
+                <div style="margin-top:14px;display:flex;width:100%;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid #f2f4f7;padding-top:12px">
+                  <sc-for list="{{ c.meta }}" as="mt" hint-placeholder-count="2">
+                    <span style="border-radius:6px;background:#f7f8fa;padding:3px 8px;font-size:11.5px;color:#48526b">{{ mt }}</span>
+                  </sc-for>
+                  <span style="margin-left:auto;font-family:'Geist Mono',monospace;font-size:10.5px;color:#c3c9d4">{{ c.route }}</span>
+                </div>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ══════════ CONFIGURACIÓN › COTIZACIÓN ══════════ -->
+      <sc-if value="{{ isCotizacion }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <button type="button" onClick="{{ goConfig }}" style="display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0;font-size:12.5px;color:#717c93">
+            <img src="https://api.iconify.design/lucide/chevron-left.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+            Configuración
+          </button>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+            <div>
+              <h1 style="margin:0;font-size:28px;font-weight:700;line-height:1.1;letter-spacing:-.025em">Fórmulas de cotización</h1>
+              <p style="margin:9px 0 0;font-size:14px;color:#48526b">Cada versión queda archivada, nunca se borra.</p>
+            </div>
+            <div style="display:flex;flex:none;align-items:center;gap:8px">
+              <span style="display:inline-flex;align-items:center;gap:5px;border-radius:9999px;border:1px solid rgba(2,122,72,.35);background:#ecfdf3;padding:4px 11px;font-size:12px;font-weight:500;color:#027a48">
+                <span style="height:6px;width:6px;border-radius:9999px;background:#12b76a"></span>
+                v5 publicada
+              </span>
+              <button type="button" style="border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 13px;font-size:13px;font-weight:500;color:#98a2b3">Guardar borrador</button>
+              <button type="button" style="border-radius:9px;border:1px solid #465fff;background:#465fff;padding:8px 15px;font-size:13px;font-weight:500;color:#fff">Publicar</button>
+            </div>
+          </div>
+
+          <div style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+            <div style="display:flex;flex:none;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:4px">
+              <sc-for list="{{ originTabs }}" as="t" hint-placeholder-count="3">
+                <button type="button" onClick="{{ t.go }}" style="{{ t.style }}">{{ t.label }}</button>
+              </sc-for>
+            </div>
+            <p style="margin:0;font-size:12.5px;color:#98a2b3">Editando sobre la versión publicada · los cambios van al borrador</p>
+          </div>
+
+          <div style="{{ cotGridStyle }}">
+            <div style="display:flex;min-width:0;flex-direction:column;gap:14px">
+              <sc-for list="{{ formulaGroups }}" as="g" hint-placeholder-count="4">
+                <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:12px 18px">
+                    <img src="{{ g.iconSrc }}" width="15" height="15" alt="" style="flex:none" />
+                    <p style="margin:0;font-size:13px;font-weight:600">{{ g.label }}</p>
+                    <p style="margin:0 0 0 auto;font-size:11.5px;color:#98a2b3">{{ g.note }}</p>
+                  </div>
+                  <sc-for list="{{ g.fields }}" as="f" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:center;gap:12px;border-bottom:1px solid #f2f4f7;padding:10px 18px">
+                      <div style="min-width:0;flex:1">
+                        <p style="margin:0;display:flex;align-items:center;gap:6px;font-size:13.5px">
+                          {{ f.label }}
+                          <span title="{{ f.hint }}" style="display:inline-flex;height:15px;width:15px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:#f2f4f7;font-size:9.5px;font-weight:700;color:#8b95a6">i</span>
+                          <sc-if value="{{ f.shared }}" hint-placeholder-val="{{ false }}">
+                            <span style="border-radius:5px;background:#fff6ed;padding:1px 6px;font-size:10.5px;color:#c2410c">también en China</span>
+                          </sc-if>
+                        </p>
+                      </div>
+                      <div style="display:flex;flex:none;align-items:center;gap:6px">
+                        <span style="width:12px;text-align:right;font-size:12px;color:#98a2b3">{{ f.prefix }}</span>
+                        <input value="{{ f.value }}" style="width:88px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 9px;text-align:right;font-family:'Geist Mono',monospace;font-size:13px" />
+                        <span style="width:14px;font-size:12px;color:#98a2b3">{{ f.suffix }}</span>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="display:flex;min-width:0;flex-direction:column;gap:14px">
+              <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <button type="button" onClick="{{ toggleSteps }}" style="display:flex;width:100%;align-items:center;gap:10px;border:0;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 18px;text-align:left">
+                  <img src="https://api.iconify.design/lucide/list-ordered.svg?color=%233641f5" width="15" height="15" alt="" style="flex:none" />
+                  <span style="flex:1;font-size:13px;font-weight:600">Cómo se arma el total</span>
+                  <img src="{{ stepsChevron }}" width="15" height="15" alt="" style="flex:none" />
+                </button>
+                <sc-if value="{{ stepsOpen }}" hint-placeholder-val="{{ true }}">
+                  <div style="padding:14px 18px">
+                    <p style="margin:0 0 10px;font-size:12px;color:#98a2b3">Ejemplo con un FOB de $20.000 y los valores cargados ahora mismo.</p>
+                    <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px">
+                      <sc-for list="{{ steps }}" as="s" hint-placeholder-count="10">
+                        <li style="font-size:12.5px;line-height:1.5;color:#48526b">{{ s }}</li>
+                      </sc-for>
+                    </ol>
+                  </div>
+                </sc-if>
+              </div>
+
+              <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 18px">
+                  <img src="https://api.iconify.design/lucide/history.svg?color=%233641f5" width="15" height="15" alt="" style="flex:none" />
+                  <p style="margin:0;font-size:13px;font-weight:600">Versiones</p>
+                </div>
+                <sc-for list="{{ versions }}" as="v" hint-placeholder-count="5">
+                  <div style="border-bottom:1px solid #f2f4f7;padding:12px 18px">
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <span style="font-family:'Geist Mono',monospace;font-size:13px;font-weight:500">{{ v.tag }}</span>
+                      <span style="{{ v.stateStyle }}">{{ v.state }}</span>
+                      <span style="margin-left:auto;font-size:11px;color:#98a2b3">{{ v.when }}</span>
+                    </div>
+                    <p style="margin:6px 0 0;font-size:12.5px;line-height:1.45;color:#48526b">{{ v.message }}</p>
+                    <div style="margin-top:7px;display:flex;align-items:center;gap:10px">
+                      <span style="font-size:11.5px;color:#98a2b3">{{ v.who }}</span>
+                      <sc-if value="{{ v.canRevert }}" hint-placeholder-val="{{ false }}">
+                        <button type="button" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;border-radius:7px;border:1px solid #e4e7ec;background:#fff;padding:4px 9px;font-size:11.5px;font-weight:500;color:#344054">
+                          <img src="https://api.iconify.design/lucide/rotate-ccw.svg?color=%23344054" width="12" height="12" alt="" style="flex:none" />
+                          Revertir
+                        </button>
+                      </sc-if>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ══════════ CONFIGURACIÓN › FLUJOS DE ESTADO ══════════ -->
+      <sc-if value="{{ isFlujos }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <button type="button" onClick="{{ goConfig }}" style="display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:0;font-size:12.5px;color:#717c93">
+            <img src="https://api.iconify.design/lucide/chevron-left.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+            Configuración
+          </button>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+            <div>
+              <h1 style="margin:0;font-size:28px;font-weight:700;line-height:1.1;letter-spacing:-.025em">Flujos de estado</h1>
+              <p style="margin:9px 0 0;max-width:38rem;font-size:14px;color:#48526b">El camino que recorre un vehículo, de la subasta al patio. De esto depende toda la logística.</p>
+            </div>
+            <button type="button" style="display:inline-flex;flex:none;align-items:center;gap:8px;border-radius:9px;border:1px solid #465fff;background:#465fff;padding:9px 15px;font-size:13.5px;font-weight:500;color:#fff">
+              <img src="https://api.iconify.design/lucide/plus.svg?color=%23ffffff" width="15" height="15" alt="" style="flex:none" />
+              Nuevo estado
+            </button>
+          </div>
+
+          <div style="margin-top:18px;display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+            <div style="display:flex;flex:none;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:4px">
+              <sc-for list="{{ flowModes }}" as="t" hint-placeholder-count="2">
+                <button type="button" onClick="{{ t.go }}" style="{{ t.style }}">
+                  <img src="{{ t.iconSrc }}" width="14" height="14" alt="" style="flex:none" />
+                  {{ t.label }}
+                </button>
+              </sc-for>
+            </div>
+            <div style="display:flex;flex:none;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:4px">
+              <sc-for list="{{ flowDirs }}" as="t" hint-placeholder-count="2">
+                <button type="button" onClick="{{ t.go }}" style="{{ t.style }}">{{ t.label }}</button>
+              </sc-for>
+            </div>
+            <p style="margin:0;flex:1;min-width:180px;font-size:12.5px;color:#98a2b3">{{ flowHint }}</p>
+            <div style="display:flex;flex:none;align-items:center;gap:12px">
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#717c93"><span style="height:2px;width:16px;background:#d3d7e0"></span> camino normal</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#717c93"><span style="height:2px;width:16px;background:#465fff"></span> sale de aquí</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#717c93"><span style="height:2px;width:16px;background:#0e7490"></span> entra aquí</span>
+              <div style="display:flex;align-items:center;overflow:hidden;border-radius:8px;border:1px solid #e4e7ec;background:#fff">
+                <button type="button" onClick="{{ zoomOut }}" style="display:flex;height:28px;width:26px;align-items:center;justify-content:center;border:0;border-right:1px solid #e4e7ec;background:transparent">
+                  <img src="https://api.iconify.design/lucide/minus.svg?color=%23344054" width="13" height="13" alt="" style="flex:none" />
+                </button>
+                <span style="padding:0 8px;font-family:'Geist Mono',monospace;font-size:11px;color:#48526b">{{ zoomLabel }}</span>
+                <button type="button" onClick="{{ zoomIn }}" style="display:flex;height:28px;width:26px;align-items:center;justify-content:center;border:0;border-left:1px solid #e4e7ec;background:transparent">
+                  <img src="https://api.iconify.design/lucide/plus.svg?color=%23344054" width="13" height="13" alt="" style="flex:none" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div style="{{ flowLayoutStyle }}">
+            <!-- lienzo -->
+            <sc-if value="{{ modeGraph }}" hint-placeholder-val="{{ true }}">
+              <div style="min-width:0;overflow:auto;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="{{ canvasStyle }}">
+                  <sc-for list="{{ phaseBands }}" as="p" hint-placeholder-count="6">
+                    <div style="{{ p.bandStyle }}">
+                      <p style="{{ p.labelStyle }}">{{ p.label }}</p>
+                    </div>
+                  </sc-for>
+                  <svg viewBox="{{ canvasViewBox }}" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible">
+                    <sc-for list="{{ edges }}" as="e" hint-placeholder-count="20">
+                      <path d="{{ e.d }}" fill="none" stroke="{{ e.stroke }}" stroke-width="{{ e.w }}" stroke-linecap="round" opacity="{{ e.o }}"></path>
+                    </sc-for>
+                    <sc-for list="{{ edgeDots }}" as="e" hint-placeholder-count="20">
+                      <circle cx="{{ e.x }}" cy="{{ e.y }}" r="{{ e.r }}" fill="{{ e.fill }}" opacity="{{ e.o }}"></circle>
+                    </sc-for>
+                  </svg>
+                  <sc-for list="{{ nodes }}" as="n" hint-placeholder-count="24">
+                    <button type="button" onClick="{{ n.go }}" style="{{ n.style }}">
+                      <span style="{{ n.dotStyle }}"></span>
+                      <span style="{{ n.labelStyle }}">{{ n.name }}</span>
+                      <sc-if value="{{ n.hasFlag }}" hint-placeholder-val="{{ false }}">
+                        <span style="{{ n.flagStyle }}">{{ n.flag }}</span>
+                      </sc-if>
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- lista -->
+            <sc-if value="{{ modeList }}" hint-placeholder-val="{{ false }}">
+              <div style="min-width:0;overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <sc-for list="{{ listRows }}" as="r" hint-placeholder-count="10">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-bottom:1px solid #f2f4f7;padding:12px 18px">
+                    <button type="button" onClick="{{ r.go }}" style="{{ r.pillStyle }}">{{ r.name }}</button>
+                    <img src="https://api.iconify.design/lucide/arrow-right.svg?color=%2398a2b3" width="14" height="14" alt="" style="flex:none" />
+                    <div style="display:flex;min-width:0;flex:1;flex-wrap:wrap;gap:5px">
+                      <sc-for list="{{ r.targets }}" as="t" hint-placeholder-count="2">
+                        <span style="{{ t.style }}">
+                          {{ t.name }}
+                          <img src="https://api.iconify.design/lucide/x.svg?color=%2398a2b3" width="10" height="10" alt="" style="flex:none" />
+                        </span>
+                      </sc-for>
+                      <sc-if value="{{ r.empty }}" hint-placeholder-val="{{ false }}">
+                        <span style="font-size:12px;color:#c3c9d4">sin salidas · estado final</span>
+                      </sc-if>
+                      <button type="button" style="display:inline-flex;align-items:center;gap:4px;border-radius:9999px;border:1px dashed #d3d7e0;background:transparent;padding:2px 9px;font-size:11.5px;color:#48526b">
+                        <img src="https://api.iconify.design/lucide/plus.svg?color=%2348526b" width="10" height="10" alt="" style="flex:none" />
+                        Añadir
+                      </button>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+
+            <!-- inspector -->
+            <div style="{{ inspectorStyle }}">
+              <sc-if value="{{ nodeSelected }}" hint-placeholder-val="{{ true }}">
+                <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 16px">
+                    <span style="{{ sn.dotStyle }}"></span>
+                    <p style="margin:0;flex:1;font-size:13px;font-weight:600">{{ sn.name }}</p>
+                    <button type="button" onClick="{{ clearNode }}" style="border:0;background:transparent;padding:0">
+                      <img src="https://api.iconify.design/lucide/x.svg?color=%2398a2b3" width="14" height="14" alt="" style="display:block" />
+                    </button>
+                  </div>
+                  <div style="padding:16px;display:flex;flex-direction:column;gap:14px">
+                    <div>
+                      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Nombre</p>
+                      <input value="{{ sn.name }}" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:7px 10px;font-size:13.5px" />
+                    </div>
+                    <div style="display:flex;gap:12px">
+                      <div style="flex:1">
+                        <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Color</p>
+                        <div style="display:flex;flex-wrap:wrap;gap:5px">
+                          <sc-for list="{{ sn.swatches }}" as="s" hint-placeholder-count="8">
+                            <span style="{{ s.style }}"></span>
+                          </sc-for>
+                        </div>
+                      </div>
+                      <div style="width:74px;flex:none">
+                        <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Orden</p>
+                        <input value="{{ sn.order }}" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:7px 10px;text-align:center;font-family:'Geist Mono',monospace;font-size:13px" />
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:8px">
+                      <span style="{{ sn.initialStyle }}">Estado inicial</span>
+                      <span style="{{ sn.finalStyle }}">Estado final</span>
+                    </div>
+
+                    <div style="border-top:1px solid #f2f4f7;padding-top:12px">
+                      <p style="margin:0 0 8px;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#3641f5">
+                        <img src="https://api.iconify.design/lucide/arrow-up-right.svg?color=%233641f5" width="13" height="13" alt="" style="flex:none" />
+                        Salta hacia ({{ sn.outCount }})
+                      </p>
+                      <div style="display:flex;flex-wrap:wrap;gap:5px">
+                        <sc-for list="{{ sn.out }}" as="t" hint-placeholder-count="3">
+                          <span style="{{ t.style }}">
+                            {{ t.name }}
+                            <img src="https://api.iconify.design/lucide/x.svg?color=%2398a2b3" width="10" height="10" alt="" style="flex:none" />
+                          </span>
+                        </sc-for>
+                        <button type="button" style="display:inline-flex;align-items:center;gap:4px;border-radius:9999px;border:1px dashed #9cb9ff;background:transparent;padding:3px 9px;font-size:11.5px;color:#3641f5">
+                          <img src="https://api.iconify.design/lucide/plus.svg?color=%233641f5" width="10" height="10" alt="" style="flex:none" />
+                          Añadir salto
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style="border-top:1px solid #f2f4f7;padding-top:12px">
+                      <p style="margin:0 0 8px;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#0e7490">
+                        <img src="https://api.iconify.design/lucide/arrow-down-left.svg?color=%230e7490" width="13" height="13" alt="" style="flex:none" />
+                        Llega desde ({{ sn.inCount }})
+                      </p>
+                      <div style="display:flex;flex-wrap:wrap;gap:5px">
+                        <sc-for list="{{ sn.into }}" as="t" hint-placeholder-count="2">
+                          <span style="{{ t.style }}">{{ t.name }}</span>
+                        </sc-for>
+                        <sc-if value="{{ sn.noIn }}" hint-placeholder-val="{{ false }}">
+                          <span style="font-size:12px;color:#c3c9d4">es un punto de entrada</span>
+                        </sc-if>
+                      </div>
+                    </div>
+
+                    <button type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid rgba(240,68,56,.3);background:#fffbfb;padding:8px 12px;font-size:12.5px;font-weight:500;color:#b42318">
+                      <img src="https://api.iconify.design/lucide/trash-2.svg?color=%23b42318" width="13" height="13" alt="" style="flex:none" />
+                      Eliminar estado
+                    </button>
+                  </div>
+                </div>
+              </sc-if>
+              <sc-if value="{{ noNode }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:16px;border:1px dashed #d3d7e0;background:#fbfcfd;padding:32px 20px;text-align:center">
+                  <img src="https://api.iconify.design/lucide/mouse-pointer-click.svg?color=%2398a2b3" width="22" height="22" alt="" style="flex:none" />
+                  <p style="margin:0;font-size:13.5px;font-weight:500">Elegí un estado</p>
+                  <p style="margin:0;font-size:12.5px;line-height:1.5;color:#717c93">Clic en cualquier estado del lienzo para ver de dónde llega, hacia dónde salta y editarlo.</p>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ══════════ PERFIL ══════════ -->
+      <sc-if value="{{ isPerfil }}" hint-placeholder-val="{{ true }}">
+        <div style="{{ sectionStyle }}">
+          <div style="{{ profileHeadStyle }}">
+            <div style="display:flex;min-width:0;align-items:center;gap:16px">
+              <div style="position:relative;flex:none">
+                <div style="display:flex;height:76px;width:76px;align-items:center;justify-content:center;overflow:hidden;border-radius:9999px;background:#98a2b3;font-size:24px;font-weight:600;color:#fff">CM</div>
+                <span style="position:absolute;right:-2px;bottom:-2px;display:flex;height:26px;width:26px;align-items:center;justify-content:center;border-radius:9999px;border:2px solid #fdfdfe;background:#f2f4f7">
+                  <img src="https://api.iconify.design/lucide/camera.svg?color=%2348526b" width="13" height="13" alt="" style="flex:none" />
+                </span>
+              </div>
+              <div style="min-width:0">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                  <h1 style="margin:0;font-size:23px;font-weight:700;letter-spacing:-.02em">Carlos Mendoza</h1>
+                  <span style="display:inline-flex;align-items:center;border-radius:9999px;background:rgba(70,95,255,.12);padding:3px 10px;font-size:12px;font-weight:500;color:#3641f5">Dueño</span>
+                </div>
+                <p style="margin:6px 0 0;font-size:13.5px;color:#48526b">Dueño de Importadora Mendoza. 15 años en el rubro automotriz.</p>
+                <div style="margin-top:9px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                  <span style="display:inline-flex;align-items:center;gap:5px;border-radius:7px;background:#f7f8fa;padding:4px 9px;font-family:'Geist Mono',monospace;font-size:11.5px;color:#48526b">
+                    /u/carlos-mendoza
+                    <img src="https://api.iconify.design/lucide/copy.svg?color=%2398a2b3" width="11" height="11" alt="" style="flex:none" />
+                  </span>
+                  <a href="#" style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:500;color:#465fff">
+                    Ver perfil público
+                    <img src="https://api.iconify.design/lucide/external-link.svg?color=%23465fff" width="12" height="12" alt="" style="flex:none" />
+                  </a>
+                </div>
+              </div>
+            </div>
+            <div style="{{ completionStyle }}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                <p style="margin:0;font-size:12.5px;font-weight:500">Perfil completo al 67 %</p>
+                <span style="font-family:'Geist Mono',monospace;font-size:11.5px;color:#98a2b3">6/9</span>
+              </div>
+              <div style="margin-top:8px;height:5px;overflow:hidden;border-radius:9999px;background:#eef0f4">
+                <div style="height:100%;width:67%;border-radius:9999px;background:#465fff"></div>
+              </div>
+              <p style="margin:8px 0 0;font-size:11.5px;line-height:1.45;color:#717c93">Falta sitio web, Instagram y Facebook. Aparecen en la tarjeta que ven tus clientes.</p>
+            </div>
+          </div>
+
+          <div style="{{ profileGridStyle }}">
+            <div style="display:flex;min-width:0;flex-direction:column;gap:14px">
+              <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 18px">
+                  <img src="https://api.iconify.design/lucide/user-round.svg?color=%233641f5" width="15" height="15" alt="" style="flex:none" />
+                  <p style="margin:0;font-size:13px;font-weight:600">Datos personales</p>
+                </div>
+                <div style="padding:18px">
+                  <div style="{{ formGridStyle }}">
+                    <div>
+                      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Nombre completo *</p>
+                      <input value="Carlos Mendoza" style="width:100%;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 11px;font-size:13.5px" />
+                    </div>
+                    <div>
+                      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Teléfono</p>
+                      <div style="display:grid;gap:7px;grid-template-columns:92px minmax(0,1fr)">
+                        <select style="min-width:0;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 6px;font-size:13px">
+                          <option>🇧🇴 +591</option>
+                        </select>
+                        <input value="70012345" style="min-width:0;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 11px;font-family:'Geist Mono',monospace;font-size:13.5px" />
+                      </div>
+                    </div>
+                    <div>
+                      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Usuario (handle)</p>
+                      <input value="carlos-mendoza" style="width:100%;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 11px;font-size:13.5px" />
+                      <p style="margin:6px 0 0;font-size:11.5px;color:#98a2b3">Define la dirección de tu perfil público</p>
+                    </div>
+                    <div>
+                      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Ubicación</p>
+                      <input value="Santa Cruz de la Sierra" style="width:100%;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 11px;font-size:13.5px" />
+                    </div>
+                  </div>
+                  <div style="margin-top:14px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                      <p style="margin:0 0 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3">Bio</p>
+                      <p style="margin:0 0 6px;font-family:'Geist Mono',monospace;font-size:10.5px;color:#c3c9d4">62/280</p>
+                    </div>
+                    <textarea rows="3" style="width:100%;resize:vertical;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:9px 11px;font-size:13.5px;line-height:1.5">Dueño de Importadora Mendoza. 15 años en el rubro automotriz.</textarea>
+                  </div>
+                </div>
+              </div>
+
+              <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 18px">
+                  <img src="https://api.iconify.design/lucide/share-2.svg?color=%233641f5" width="15" height="15" alt="" style="flex:none" />
+                  <p style="margin:0;flex:1;font-size:13px;font-weight:600">Redes y contacto</p>
+                  <p style="margin:0;font-size:11.5px;color:#98a2b3">Se muestran en tu perfil público</p>
+                </div>
+                <sc-for list="{{ socials }}" as="s" hint-placeholder-count="7">
+                  <div style="display:flex;align-items:center;gap:12px;border-bottom:1px solid #f2f4f7;padding:10px 18px">
+                    <div style="display:flex;height:30px;width:30px;flex:none;align-items:center;justify-content:center;border-radius:8px;background:#f7f8fa">
+                      <img src="{{ s.iconSrc }}" width="15" height="15" alt="" style="flex:none" />
+                    </div>
+                    <p style="margin:0;width:82px;flex:none;font-size:13px;color:#344054">{{ s.label }}</p>
+                    <input value="{{ s.value }}" placeholder="{{ s.placeholder }}" style="min-width:0;flex:1;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:7px 11px;font-size:13px" />
+                    <span style="{{ s.chipStyle }}">{{ s.chip }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="display:flex;min-width:0;flex-direction:column;gap:14px">
+              <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 18px">
+                  <img src="https://api.iconify.design/lucide/id-card.svg?color=%233641f5" width="15" height="15" alt="" style="flex:none" />
+                  <p style="margin:0;font-size:13px;font-weight:600">Cuenta</p>
+                </div>
+                <div style="padding:6px 18px 12px">
+                  <sc-for list="{{ accountRows }}" as="r" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:flex-start;gap:11px;border-bottom:1px solid #f2f4f7;padding:11px 0">
+                      <img src="{{ r.iconSrc }}" width="14" height="14" alt="" style="flex:none;margin-top:3px" />
+                      <div style="min-width:0">
+                        <p style="margin:0;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#98a2b3">{{ r.label }}</p>
+                        <p style="{{ r.valueStyle }}">{{ r.value }}</p>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+
+              <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;align-items:center;gap:9px;border-bottom:1px solid #e7e9ee;background:#fbfcfd;padding:13px 18px">
+                  <img src="https://api.iconify.design/lucide/settings-2.svg?color=%233641f5" width="15" height="15" alt="" style="flex:none" />
+                  <p style="margin:0;font-size:13px;font-weight:600">Sesión</p>
+                </div>
+                <div style="padding:16px 18px;display:flex;flex-direction:column;gap:14px">
+                  <div>
+                    <p style="margin:0 0 7px;font-size:12.5px;color:#48526b">Tema</p>
+                    <div style="display:flex;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:4px">
+                      <sc-for list="{{ themeOptions }}" as="t" hint-placeholder-count="2">
+                        <button type="button" onClick="{{ t.go }}" style="{{ t.style }}">
+                          <img src="{{ t.iconSrc }}" width="13" height="13" alt="" style="flex:none" />
+                          {{ t.label }}
+                        </button>
+                      </sc-for>
+                    </div>
+                  </div>
+                  <button type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:9px;border:1px solid rgba(240,68,56,.3);background:#fffbfb;padding:9px 12px;font-size:13px;font-weight:500;color:#b42318">
+                    <img src="https://api.iconify.design/lucide/log-out.svg?color=%23b42318" width="14" height="14" alt="" style="flex:none" />
+                    Cerrar sesión
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="{{ saveBarStyle }}">
+            <span style="display:flex;height:8px;width:8px;flex:none;border-radius:9999px;background:#f79009"></span>
+            <p style="margin:0;flex:1;font-size:13px;color:#48526b"><strong style="color:#1c2333">2 cambios sin guardar</strong> · teléfono y bio</p>
+            <button type="button" style="flex:none;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:8px 13px;font-size:13px;font-weight:500;color:#344054">Descartar</button>
+            <button type="button" style="flex:none;border-radius:9px;border:1px solid #465fff;background:#465fff;padding:8px 15px;font-size:13px;font-weight:500;color:#fff">Guardar cambios</button>
+          </div>
+        </div>
+      </sc-if>
+
+      <!--SCREENS-->
+
+    </main>
+
+    <!-- barra inferior (móvil) -->
+    <sc-if value="{{ isMobile }}" hint-placeholder-val="{{ false }}">
+      <nav style="position:sticky;bottom:0;display:flex;justify-content:space-around;border-top:1px solid #e7e9ee;background:#fdfdfe;padding:8px 4px 14px">
+        <sc-for list="{{ bottomNav }}" as="b" hint-placeholder-count="5">
+          <button type="button" onClick="{{ b.go }}" style="{{ b.style }}">
+            <img src="{{ b.iconSrc }}" width="20" height="20" alt="" style="flex:none" />
+            {{ b.label }}
+          </button>
+        </sc-for>
+      </nav>
+    </sc-if>
+  </div>
+
+  <!-- ══════════ DRAWER: PERSONA ══════════ -->
+  <sc-if value="{{ userOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;z-index:9999">
+      <div onClick="{{ closeUser }}" style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div>
+      <div style="position:absolute;top:0;bottom:0;right:0;display:flex;width:100%;max-width:480px;flex-direction:column;border-left:1px solid #e7e9ee;background:#f7f8fa;box-shadow:0 25px 50px -12px rgba(0,0,0,.25)">
+        <div style="display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:16px 20px">
+          <div style="display:flex;min-width:0;align-items:center;gap:12px">
+            <div style="{{ du.avatarStyle }}">{{ du.initials }}</div>
+            <div style="min-width:0">
+              <p style="margin:0;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600">{{ du.name }}</p>
+              <p style="margin:1px 0 0;font-size:12.5px;color:#717c93">{{ du.email }}</p>
+            </div>
+          </div>
+          <button type="button" onClick="{{ closeUser }}" style="flex:none;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px;color:#344054">
+            <img src="https://api.iconify.design/lucide/x.svg?color=%23344054" width="14" height="14" alt="" style="display:block" />
+          </button>
+        </div>
+
+        <div style="min-height:0;flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px">
+          <div style="flex:none;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px">
+            <p style="margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#717c93">Rol base</p>
+            <div style="display:flex;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#ffffff;padding:4px">
+              <sc-for list="{{ du.roleOptions }}" as="r" hint-placeholder-count="3">
+                <button type="button" onClick="{{ r.go }}" style="{{ r.style }}">{{ r.label }}</button>
+              </sc-for>
+            </div>
+            <p style="margin:10px 0 0;display:flex;gap:6px;font-size:12.5px;line-height:1.5;color:#48526b">
+              <img src="https://api.iconify.design/lucide/info.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none;margin-top:2px" />
+              <span>{{ du.can }} El rol base <strong>reemplaza</strong> al anterior.</span>
+            </p>
+          </div>
+
+          <div style="flex:none;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px">
+            <p style="margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#717c93">Roles adicionales</p>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <sc-for list="{{ du.extra }}" as="x" hint-placeholder-count="1">
+                <span style="display:inline-flex;align-items:center;gap:6px;border-radius:9999px;border:1px solid #d3d7e0;background:#fff;padding:4px 6px 4px 10px;font-size:12px;color:#344054">
+                  {{ x }}
+                  <img src="https://api.iconify.design/lucide/x.svg?color=%23717c93" width="11" height="11" alt="" style="flex:none" />
+                </span>
+              </sc-for>
+              <button type="button" style="display:inline-flex;align-items:center;gap:5px;border-radius:9999px;border:1px dashed #d3d7e0;background:transparent;padding:4px 10px;font-size:12px;color:#48526b">
+                <img src="https://api.iconify.design/lucide/plus.svg?color=%2348526b" width="11" height="11" alt="" style="flex:none" />
+                Añadir rol
+              </button>
+            </div>
+            <p style="margin:10px 0 0;font-size:12.5px;color:#717c93">Se <strong>suman</strong> al rol base. No le quitan nada.</p>
+          </div>
+
+          <div style="flex:none;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px">
+            <p style="margin:0 0 12px;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#717c93">Cartera</p>
+            <div style="display:flex;align-items:center;gap:16px">
+              <div>
+                <p style="margin:0;font-family:'Geist Mono',monospace;font-size:26px;line-height:1;font-weight:500">{{ du.leads }}</p>
+                <p style="margin:4px 0 0;font-size:12px;color:#717c93">leads activos</p>
+              </div>
+              <div style="height:36px;width:1px;background:#e7e9ee"></div>
+              <div>
+                <p style="margin:0;font-size:13px">Último acceso <strong>{{ du.seen }}</strong></p>
+                <p style="margin:2px 0 0;font-size:12px;color:#717c93">Miembro desde 1 sep 2026</p>
+              </div>
+            </div>
+          </div>
+
+          <div style="flex:none;border-radius:14px;border:1px solid rgba(240,68,56,.3);background:#fffbfb;padding:16px">
+            <p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#b42318">Dar de baja</p>
+            <p style="margin:0 0 12px;font-size:12.5px;line-height:1.5;color:#48526b">Transfiere sus {{ du.leads }} leads y revoca el acceso. Queda registrado en Actividad.</p>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+              <span style="font-size:12px;color:#48526b">Los leads pasan a</span>
+              <select style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 10px;font-size:12.5px">
+                <option>Carlos Mendoza (receptor por defecto)</option>
+                <option>Laura Quispe</option>
+                <option>Andrea Peñaloza</option>
+              </select>
+            </div>
+            <div style="margin-top:12px;display:flex;gap:8px">
+              <button type="button" style="border-radius:8px;border:1px solid #f04438;background:#f04438;padding:7px 12px;font-size:12.5px;font-weight:500;color:#fff">Reasignar y dar de baja</button>
+              <button type="button" style="{{ du.blockStyle }}">
+                <img src="{{ du.blockIcon }}" width="14" height="14" alt="" style="flex:none" />
+                {{ du.blockLabel }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ══════════ DRAWER: MOVIMIENTO ══════════ -->
+  <sc-if value="{{ auditOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;z-index:9999">
+      <div onClick="{{ closeAudit }}" style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div>
+      <div style="position:absolute;top:0;bottom:0;right:0;display:flex;width:100%;max-width:520px;flex-direction:column;border-left:1px solid #e7e9ee;background:#f7f8fa;box-shadow:0 25px 50px -12px rgba(0,0,0,.25)">
+        <div style="display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:18px 20px">
+          <div style="min-width:0">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <span style="{{ da.actionStyle }}">{{ da.action }}</span>
+              <span style="font-family:'Geist Mono',monospace;font-size:12px;color:#717c93">{{ da.stamp }}</span>
+            </div>
+            <h2 style="margin:9px 0 0;font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em">{{ da.entityLabel }}</h2>
+          </div>
+          <button type="button" onClick="{{ closeAudit }}" style="flex:none;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px;color:#344054">
+            <img src="https://api.iconify.design/lucide/x.svg?color=%23344054" width="14" height="14" alt="" style="display:block" />
+          </button>
+        </div>
+
+        <div style="min-height:0;flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:12px">
+          <div style="flex:none;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px">
+            <p style="margin:0 0 12px;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#717c93">Registro afectado</p>
+            <div style="display:flex;align-items:center;gap:12px">
+              <div style="{{ da.entityTileStyle }}">
+                <img src="{{ da.entityIconBig }}" width="18" height="18" alt="" style="flex:none" />
+              </div>
+              <div style="min-width:0;flex:1">
+                <p style="margin:0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#98a2b3">{{ da.entityKind }}</p>
+                <p style="margin:1px 0 0;font-size:14px;font-weight:500">{{ da.entityLabel }}</p>
+                <p style="margin:2px 0 0;font-family:'Geist Mono',monospace;font-size:11.5px;color:#98a2b3">{{ da.entityId }}</p>
+              </div>
+            </div>
+            <button type="button" style="margin-top:14px;display:flex;width:100%;align-items:center;justify-content:center;gap:7px;border-radius:9px;border:1px solid #465fff;background:#465fff;padding:9px 14px;font-size:13px;font-weight:500;color:#fff">
+              {{ da.cta }}
+              <img src="https://api.iconify.design/lucide/arrow-right.svg?color=%23ffffff" width="15" height="15" alt="" style="flex:none" />
+            </button>
+          </div>
+
+          <div style="flex:none;overflow:hidden;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e7e9ee;padding:14px 16px">
+              <p style="margin:0;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#717c93">Cambios</p>
+              <span style="border-radius:9999px;background:#f2f4f7;padding:2px 9px;font-family:'Geist Mono',monospace;font-size:11px;color:#48526b">{{ da.diffCount }}</span>
+            </div>
+            <sc-for list="{{ da.diff }}" as="d" hint-placeholder-count="3">
+              <div style="border-bottom:1px solid #f2f4f7;padding:12px 16px">
+                <p style="margin:0 0 7px;font-family:'Geist Mono',monospace;font-size:11.5px;color:#344054">{{ d.field }}</p>
+                <div style="display:flex;align-items:stretch;gap:8px">
+                  <div style="min-width:0;flex:1;border-radius:8px;border:1px solid rgba(240,68,56,.22);background:#fffbfa;padding:7px 10px">
+                    <p style="margin:0;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#d0837c">Antes</p>
+                    <p style="margin:2px 0 0;font-size:12.5px;word-break:break-word;color:#7a2620">{{ d.before }}</p>
+                  </div>
+                  <img src="https://api.iconify.design/lucide/arrow-right.svg?color=%2398a2b3" width="14" height="14" alt="" style="flex:none;align-self:center" />
+                  <div style="min-width:0;flex:1;border-radius:8px;border:1px solid rgba(2,122,72,.22);background:#f7fdf9;padding:7px 10px">
+                    <p style="margin:0;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5aa483">Después</p>
+                    <p style="margin:2px 0 0;font-size:12.5px;word-break:break-word;color:#05543a">{{ d.after }}</p>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="flex:none;display:flex;align-items:center;gap:10px;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:14px 16px">
+            <span style="{{ da.actorStyle }}">{{ da.actorInitials }}</span>
+            <div style="min-width:0;flex:1">
+              <p style="margin:0;font-size:13.5px;font-weight:500">{{ da.actor }}</p>
+              <p style="margin:1px 0 0;font-size:12px;color:#717c93">{{ da.actorNote }}</p>
+            </div>
+          </div>
+        </div>
+
+        <div style="flex:none;border-top:1px solid #e7e9ee;background:#fdfdfe;padding:14px 20px;display:flex;gap:8px">
+          <button type="button" style="display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:9px 14px;font-size:13px;font-weight:500;color:#344054">
+            <img src="https://api.iconify.design/lucide/copy.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+            Copiar ID
+          </button>
+          <button type="button" style="display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:9px 14px;font-size:13px;font-weight:500;color:#344054">
+            <img src="https://api.iconify.design/lucide/braces.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+            Copiar JSON
+          </button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ══════════ DRAWER: EVENTO ══════════ -->
+  <sc-if value="{{ eventOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;z-index:9999">
+      <div onClick="{{ closeEvent }}" style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div>
+      <div style="position:absolute;top:0;bottom:0;right:0;display:flex;width:100%;max-width:460px;flex-direction:column;border-left:1px solid #e7e9ee;background:#f7f8fa;box-shadow:0 25px 50px -12px rgba(0,0,0,.25)">
+        <div style="display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:18px 20px">
+          <div style="min-width:0">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <span style="{{ de.statusStyle }}">
+                <span style="{{ de.dotStyle }}"></span>
+                {{ de.status }}
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:4px;border-radius:9999px;border:1px solid #e4e7ec;background:#fff;padding:3px 10px;font-size:12px;color:#48526b">
+                <img src="https://api.iconify.design/lucide/eye.svg?color=%2348526b" width="11" height="11" alt="" style="flex:none" />
+                {{ de.vis }}
+              </span>
+            </div>
+            <h2 style="margin:10px 0 0;font-size:19px;font-weight:600;line-height:1.25;letter-spacing:-.01em">{{ de.title }}</h2>
+          </div>
+          <button type="button" onClick="{{ closeEvent }}" style="flex:none;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px;color:#344054">
+            <img src="https://api.iconify.design/lucide/x.svg?color=%23344054" width="14" height="14" alt="" style="display:block" />
+          </button>
+        </div>
+
+        <div style="min-height:0;flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:12px">
+          <div style="flex:none;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px">
+            <div style="display:flex;align-items:flex-start;gap:10px">
+              <img src="https://api.iconify.design/lucide/calendar-clock.svg?color=%23465fff" width="17" height="17" alt="" style="flex:none;margin-top:1px" />
+              <div>
+                <p style="margin:0;font-size:14px;font-weight:500">{{ de.day }}</p>
+                <p style="margin:3px 0 0;font-family:'Geist Mono',monospace;font-size:13px;color:#48526b">{{ de.range }} <span style="color:#98a2b3">· {{ de.dur }}</span></p>
+              </div>
+            </div>
+            <div style="margin-top:14px;display:flex;align-items:flex-start;gap:10px;border-top:1px solid #f2f4f7;padding-top:14px">
+              <img src="https://api.iconify.design/lucide/map-pin.svg?color=%23717c93" width="17" height="17" alt="" style="flex:none;margin-top:1px" />
+              <p style="margin:0;font-size:14px;color:#48526b">{{ de.place }}</p>
+            </div>
+            <div style="margin-top:14px;display:flex;align-items:center;gap:10px;border-top:1px solid #f2f4f7;padding-top:14px">
+              <span style="{{ de.whoStyle }}">{{ de.whoInitials }}</span>
+              <div>
+                <p style="margin:0;font-size:14px">{{ de.who }}</p>
+                <p style="margin:1px 0 0;font-size:12px;color:#717c93">Responsable</p>
+              </div>
+            </div>
+          </div>
+
+          <div style="flex:none;border-radius:14px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px">
+            <p style="margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#717c93">Notas</p>
+            <p style="margin:0;white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:#48526b">{{ de.desc }}</p>
+          </div>
+        </div>
+
+        <div style="flex:none;border-top:1px solid #e7e9ee;background:#fdfdfe;padding:14px 20px">
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <sc-if value="{{ de.isPending }}" hint-placeholder-val="{{ true }}">
+              <button type="button" style="display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid #027a48;background:#027a48;padding:9px 14px;font-size:13px;font-weight:500;color:#fff">
+                <img src="https://api.iconify.design/lucide/check.svg?color=%23ffffff" width="15" height="15" alt="" style="flex:none" />
+                Marcar completado
+              </button>
+            </sc-if>
+            <sc-if value="{{ de.isDone }}" hint-placeholder-val="{{ false }}">
+              <button type="button" style="display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:9px 14px;font-size:13px;font-weight:500;color:#344054">
+                <img src="https://api.iconify.design/lucide/rotate-ccw.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+                Reabrir
+              </button>
+            </sc-if>
+            <button type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:9px 14px;font-size:13px;font-weight:500;color:#344054">
+              <img src="https://api.iconify.design/lucide/clock.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+              Reprogramar
+            </button>
+            <button type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid #e4e7ec;background:#fff;padding:9px 12px;font-size:13px;font-weight:500;color:#344054">
+              <img src="https://api.iconify.design/lucide/pencil.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+              Editar
+            </button>
+            <button type="button" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid transparent;background:transparent;padding:9px 10px;font-size:13px;font-weight:500;color:#b42318">Cancelar evento</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900},&quot;device&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Escritorio&quot;,&quot;Móvil&quot;],&quot;default&quot;:&quot;Escritorio&quot;,&quot;tsType&quot;:&quot;'Escritorio' | 'Móvil'&quot;,&quot;section&quot;:&quot;Vista&quot;},&quot;vistaAgenda&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Mes&quot;,&quot;Semana&quot;,&quot;Día&quot;],&quot;default&quot;:&quot;Mes&quot;,&quot;tsType&quot;:&quot;'Mes' | 'Semana' | 'Día'&quot;,&quot;section&quot;:&quot;Vista&quot;},&quot;orientacionFlujos&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Horizontal&quot;,&quot;Vertical&quot;],&quot;default&quot;:&quot;Horizontal&quot;,&quot;tsType&quot;:&quot;'Horizontal' | 'Vertical'&quot;,&quot;section&quot;:&quot;Vista&quot;}}">
+const IC = (n, c) => 'https://api.iconify.design/lucide/' + n + '.svg?color=%23' + c.slice(1)
+
+const NAV = [
+  { label: 'Inicio', icon: 'layout-dashboard', screen: 'inicio' },
+  { label: 'Leads', icon: 'users', screen: 'leads' },
+  { label: 'Vehículos', icon: 'library', screen: 'vehiculos', chevron: true },
+  { label: 'Cotizaciones', icon: 'calculator', screen: 'cotizaciones' },
+  { label: 'Usuarios', icon: 'user-cog', screen: 'usuarios' },
+  { label: 'Agenda', icon: 'calendar-days', screen: 'agenda' },
+  { label: 'Actividad', icon: 'history', screen: 'actividad' },
+  { label: 'Configuración', icon: 'settings', screen: 'configuracion' },
+  { label: 'Roles y permisos', icon: 'shield-check', screen: 'roles' },
+]
+
+const SCREENS = ['usuarios', 'agenda', 'actividad', 'configuracion', 'cotizacion', 'flujos', 'perfil']
+
+const ROLES = {
+  'Dueño': { bg: 'rgba(70,95,255,.12)', fg: '#3641f5', can: 'Todo: inventario, leads, cotizador, configuración y facturación.', short: 'Todo, incluida la configuración' },
+  'Administrador': { bg: '#ecfdf3', fg: '#027a48', can: 'Inventario y leads de todo el equipo. No toca la configuración.', short: 'Inventario y leads del equipo' },
+  'Asesor': { bg: '#f2f4f7', fg: '#48526b', can: 'Solo sus leads, sus cotizaciones y su agenda.', short: 'Sus leads y cotizaciones' },
+}
+
+const USERS = [
+  { name: 'Carlos Mendoza', email: 'owner@importadora.bo', role: 'Dueño', self: true, leads: 12, seen: 'hace 4 min', extra: [] },
+  { name: 'Laura Quispe', email: 'admin@importadora.bo', role: 'Administrador', leads: 38, seen: 'hace 2 h', extra: ['Logística'] },
+  { name: 'Andrea Peñaloza', email: 'admin2@importadora.bo', role: 'Administrador', leads: 21, seen: 'ayer', extra: [] },
+  { name: 'Miguel Torrez', email: 'asesor1@importadora.bo', role: 'Asesor', leads: 42, seen: 'hace 25 min', extra: ['Cotizador China'] },
+  { name: 'Sofía Ramos', email: 'asesor2@importadora.bo', role: 'Asesor', leads: 31, seen: 'hace 3 h', extra: [] },
+  { name: 'Diego Vargas', email: 'asesor3@importadora.bo', role: 'Asesor', leads: 27, seen: 'hace 6 d', extra: [] },
+  { name: 'Ricardo Suárez', email: 'asesor4@importadora.bo', role: 'Asesor', leads: 19, seen: 'hace 2 d', extra: [] },
+  { name: 'Valeria Ortiz', email: 'asesor5@importadora.bo', role: 'Asesor', leads: 8, seen: 'nunca', extra: [] },
+  { name: 'Pedro Bloqueo', email: 'bloqueado@importadora.bo', role: 'Asesor', blocked: true, leads: 0, seen: 'hace 3 meses', extra: [] },
+]
+
+const FILTERS = [
+  { key: 'all', label: 'Todos', count: 9 },
+  { key: 'Dueño', label: 'Dueño', count: 1 },
+  { key: 'Administrador', label: 'Admins', count: 2 },
+  { key: 'Asesor', label: 'Asesores', count: 6 },
+  { key: 'blocked', label: 'Bloqueados', count: 1 },
+]
+
+const initials = (n) => n.split(' ').map((p) => p[0]).join('').slice(0, 2)
+const pad = (n) => String(n).padStart(2, '0')
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+
+const STATUS = {
+  pending: { bg: '#eef1ff', fg: '#2a31d8', dot: '#465fff', label: 'Pendiente' },
+  completed: { bg: '#ecfdf3', fg: '#027a48', dot: '#12b76a', label: 'Completado' },
+  cancelled: { bg: '#f2f4f7', fg: '#8b95a6', dot: '#98a2b3', label: 'Cancelado' },
+}
+
+const ADVISORS = [
+  { initials: 'CM', name: 'Carlos Mendoza', bg: 'rgba(70,95,255,.15)', fg: '#3641f5' },
+  { initials: 'LQ', name: 'Laura Quispe', bg: '#ecfdf3', fg: '#027a48' },
+  { initials: 'MT', name: 'Miguel Torrez', bg: '#fff6ed', fg: '#c2410c' },
+  { initials: 'SR', name: 'Sofía Ramos', bg: '#fdf2fa', fg: '#c11574' },
+  { initials: 'AP', name: 'Andrea Peñaloza', bg: '#f2f4f7', fg: '#48526b' },
+]
+
+const EVENTS = [
+  { id: 11, d: 1, h: 9, min: 0, dur: 60, title: 'Llamada: Sr. Aramayo — RAV4', status: 'pending', who: 'CM', vis: 'private' },
+  { id: 18, d: 2, h: 8, min: 30, dur: 60, title: 'Cierre de mes: revisión de márgenes', status: 'pending', who: 'CM', vis: 'public', place: 'Oficina central', desc: 'Revisar margen por unidad entregada en agosto y ajustar la utilidad del cotizador si hace falta.' },
+  { id: 12, d: 2, h: 11, min: 0, dur: 45, title: 'Visita al patio norte', status: 'completed', who: 'LQ', vis: 'selected', place: 'Patio norte' },
+  { id: 19, d: 2, h: 16, min: 0, dur: 90, title: 'Capacitación: nuevo cotizador China', status: 'pending', who: 'MT', vis: 'public', place: 'Sala 2', desc: 'Recorrido del catálogo China y de la celda de compra negociada.' },
+  { id: 13, d: 3, h: 10, min: 0, dur: 60, title: 'Inspección chapería Iquique', status: 'pending', who: 'MT', vis: 'selected' },
+  { id: 14, d: 4, h: 15, min: 0, dur: 30, title: 'Pago parcial: Kicks SV', status: 'completed', who: 'LQ', vis: 'private' },
+  { id: 21, d: 5, h: 9, min: 0, dur: 60, title: 'Entrega de unidad al cliente', status: 'pending', who: 'CM', vis: 'public', place: 'Patio norte', desc: 'Revisión del embudo y de las oportunidades trabadas.' },
+  { id: 23, d: 5, h: 17, min: 0, dur: 60, title: 'Cierre semanal comercial', status: 'pending', who: 'CM', vis: 'public' },
+  { id: 22, d: 6, h: 11, min: 0, dur: 60, title: 'Reunión de equipo comercial', status: 'pending', who: 'CM', vis: 'public', place: 'Oficina central' },
+  { id: 24, d: 8, h: 13, min: 0, dur: 30, title: 'Llamada de seguimiento programada', status: 'pending', who: 'SR', vis: 'private' },
+  { id: 25, d: 9, h: 9, min: 30, dur: 60, title: 'Embarque MSC — corte documental', status: 'pending', who: 'LQ', vis: 'selected' },
+  { id: 26, d: 10, h: 15, min: 0, dur: 60, title: 'Visita reprogramada por el cliente', status: 'cancelled', who: 'MT', vis: 'private' },
+  { id: 27, d: 11, h: 16, min: 0, dur: 60, title: 'Revisión de márgenes', status: 'pending', who: 'CM', vis: 'public' },
+  { id: 28, d: 15, h: 8, min: 30, dur: 60, title: 'Entrega Jetta 1.5T SE', status: 'pending', who: 'MT', vis: 'public' },
+  { id: 29, d: 17, h: 11, min: 0, dur: 120, title: 'Capacitación aduana', status: 'pending', who: 'AP', vis: 'public' },
+  { id: 30, d: 18, h: 14, min: 0, dur: 30, title: 'Llamada: financiamiento BNB', status: 'pending', who: 'SR', vis: 'private' },
+  { id: 31, d: 22, h: 9, min: 0, dur: 60, title: 'Comité de precios', status: 'pending', who: 'CM', vis: 'selected' },
+  { id: 32, d: 24, h: 14, min: 0, dur: 90, title: 'Auditoría de pólizas', status: 'pending', who: 'AP', vis: 'selected' },
+  { id: 33, d: 25, h: 10, min: 0, dur: 60, title: 'Entrega Corolla 2024', status: 'pending', who: 'DV', vis: 'public' },
+  { id: 34, d: 29, h: 17, min: 0, dur: 60, title: 'Cierre de mes', status: 'pending', who: 'CM', vis: 'public' },
+  { id: 35, d: 30, h: 11, min: 0, dur: 180, title: 'Inventario físico patio', status: 'pending', who: 'LQ', vis: 'public' },
+]
+
+const VIS = { private: 'Privado', public: 'Todo el equipo', selected: 'Seleccionados' }
+
+const ACTIONS = {
+  create: { label: 'creó', bg: '#ecfdf3', fg: '#027a48' },
+  update: { label: 'actualizó', bg: '#eef1ff', fg: '#2a31d8' },
+  delete: { label: 'eliminó', bg: '#fef3f2', fg: '#b42318' },
+  attempt: { label: 'registró intento en', bg: '#fffaeb', fg: '#b54708' },
+}
+
+const ENTITIES = {
+  vehicle: { icon: 'car', kind: 'Vehículo', cta: 'Ir al vehículo' },
+  lead: { icon: 'user-round', kind: 'Lead', cta: 'Ir al lead' },
+  quote: { icon: 'calculator', kind: 'Cotización', cta: 'Ir a la cotización' },
+  system: { icon: 'server-cog', kind: 'Sistema', cta: 'Ver detalle' },
+}
+
+const AUDIT = [
+  { id: 1, day: 'Hoy', time: '01:41', rel: 'hace 12 min', stampFull: '02 sep 2026 01:41', actor: 'Carlos Mendoza', action: 'update',
+    entity: { kind: 'vehicle', label: 'Toyota RAV4 2022 — full equipo', id: '97d00e50-4a11-4c2e-9a77-1f3b8e0c55d1' },
+    keys: ['name', 'notes'],
+    diff: [
+      { field: 'name', before: 'Toyota RAV4 2022', after: 'Toyota RAV4 2022 — full equipo' },
+      { field: 'notes', before: '(vacío)', after: 'Cliente pide entrega en Santa Cruz' },
+    ] },
+  { id: 2, day: 'Hoy', time: '01:38', rel: 'hace 15 min', stampFull: '02 sep 2026 01:38', actor: 'Carlos Mendoza', action: 'create',
+    entity: { kind: 'vehicle', label: '2025 VOLKSWAGEN JETTA 1.5T SE', id: 'be0ccce6-77a2-4d19-8f04-9a2c31de77b0' },
+    keys: [],
+    diff: [
+      { field: 'name', before: '—', after: '2025 VOLKSWAGEN JETTA 1.5T SE' },
+      { field: 'lot', before: '—', after: '48219371' },
+      { field: 'state_id', before: '—', after: 'En subasta' },
+    ] },
+  { id: 3, day: 'Hoy', time: '01:34', rel: 'hace 19 min', stampFull: '02 sep 2026 01:34', actor: 'Carlos Mendoza', action: 'update',
+    entity: { kind: 'vehicle', label: '2025 NISSAN KICKS SV', id: 'c551352a-1d0e-42b5-b1a9-6de0f7c4a812' },
+    keys: ['updated_at', 'updated_by'],
+    diff: [
+      { field: 'updated_at', before: '02 sep 2026 01:33', after: '02 sep 2026 01:34' },
+      { field: 'updated_by', before: 'Sistema', after: 'Carlos Mendoza' },
+    ] },
+  { id: 4, day: 'Hoy', time: '01:33', rel: 'hace 20 min', stampFull: '02 sep 2026 01:33', actor: 'Carlos Mendoza', action: 'create',
+    entity: { kind: 'vehicle', label: '2025 NISSAN KICKS SV', id: 'c551352a-1d0e-42b5-b1a9-6de0f7c4a812' },
+    keys: [],
+    diff: [
+      { field: 'name', before: '—', after: '2025 NISSAN KICKS SV' },
+      { field: 'state_id', before: '—', after: 'En subasta' },
+    ] },
+  { id: 5, day: 'Ayer', time: '22:57', rel: 'hace 3 h', stampFull: '01 sep 2026 22:57', actor: 'Carlos Mendoza', action: 'update',
+    entity: { kind: 'lead', label: 'Óscar Aramayo · oportunidad #142', id: 'a76167e3-9b12-4f77-8c31-2ad9e5b70c44' },
+    keys: ['note', 'status', 'stage_id'],
+    diff: [
+      { field: 'status', before: 'open', after: 'won' },
+      { field: 'stage_id', before: 'Negociación', after: 'Ganada' },
+      { field: 'note', before: '(vacío)', after: 'Cierra con anticipo del 30%' },
+    ] },
+  { id: 6, day: 'Ayer', time: '22:57', rel: 'hace 3 h', stampFull: '01 sep 2026 22:57', actor: 'Carlos Mendoza', action: 'update',
+    entity: { kind: 'lead', label: 'Marisol Vaca · oportunidad #141', id: 'a76167e3-9b12-4f77-8c31-2ad9e5b70c45' },
+    keys: ['note', 'status', 'stage_id'],
+    diff: [
+      { field: 'status', before: 'open', after: 'lost' },
+      { field: 'stage_id', before: 'Cotizado', after: 'Perdida' },
+      { field: 'note', before: '(vacío)', after: 'Compró en otra importadora' },
+    ] },
+  { id: 7, day: 'Ayer', time: '22:57', rel: 'hace 3 h', stampFull: '01 sep 2026 22:57', actor: 'Carlos Mendoza', action: 'update',
+    entity: { kind: 'lead', label: 'Iván Chávez · oportunidad #140', id: 'a76167e3-9b12-4f77-8c31-2ad9e5b70c46' },
+    keys: ['stage_id'],
+    diff: [{ field: 'stage_id', before: 'Contactado', after: 'Cotizado' }] },
+  { id: 8, day: 'Ayer', time: '20:50', rel: 'hace 5 h', stampFull: '01 sep 2026 20:50', actor: 'Sistema', action: 'attempt',
+    entity: { kind: 'quote', label: 'Cotización USA · RAV4 2022', id: '47ba1f9d-3c88-4a12-9f70-b2e1d5c33a90' },
+    keys: ['attempt', 'ref_code', 'advisor_id'],
+    diff: [
+      { field: 'attempt', before: '1', after: '2' },
+      { field: 'ref_code', before: '(nulo)', after: 'IP-2026-0912' },
+      { field: 'advisor_id', before: '(nulo)', after: 'Miguel Torrez' },
+    ] },
+  { id: 9, day: 'Ayer', time: '20:50', rel: 'hace 5 h', stampFull: '01 sep 2026 20:50', actor: 'Sistema', action: 'attempt',
+    entity: { kind: 'quote', label: 'Cotización China · Kicks SV', id: 'f53da734-6e01-4b55-83aa-71c0de2f4bb1' },
+    keys: ['attempt', 'ref_code', 'advisor_id'],
+    diff: [
+      { field: 'attempt', before: '1', after: '2' },
+      { field: 'ref_code', before: '(nulo)', after: 'IP-2026-0911' },
+      { field: 'advisor_id', before: '(nulo)', after: 'Sofía Ramos' },
+    ] },
+  { id: 10, day: 'Ayer', time: '20:50', rel: 'hace 5 h', stampFull: '01 sep 2026 20:50', actor: 'Sistema', action: 'attempt',
+    entity: { kind: 'quote', label: 'Cotización Oficina · Jetta 1.5T', id: '1b4ab5e6-95d4-4c07-a0f2-58bb7e9c1d22' },
+    keys: ['attempt', 'ref_code', 'advisor_id'],
+    diff: [
+      { field: 'attempt', before: '2', after: '3' },
+      { field: 'ref_code', before: '(nulo)', after: 'IP-2026-0910' },
+      { field: 'advisor_id', before: '(nulo)', after: 'Diego Vargas' },
+    ] },
+]
+
+const FORMULAS = [
+  { label: 'Fórmula base', icon: 'square-function', note: 'lado Estados Unidos', fields: [
+    ['Comisión', '502', '$', 'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, tal cual.'],
+    ['Documentación de ingreso', '700', '$', 'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos.'],
+    ['Fees / Tarifa USA', '13', '%', 'Porcentaje sobre el precio de subasta, para un cargo extra que se suma a los costos de Estados Unidos.'],
+    ['Transferencia a USA', '4', '%', 'Porcentaje sobre la subasta más el fee ya calculado.', true],
+    ['Costo export. híbrido / eléctrico', '0', '$', 'Monto fijo que se suma sólo cuando el vehículo es híbrido o eléctrico.'],
+    ['Cuenta especial USA', '1000', '$', 'Se suma sólo si esta cuenta está activada en la cotización.'],
+  ] },
+  { label: 'Impuestos', icon: 'landmark', note: 'sobre el CIF', fields: [
+    ['GA', '10', '%', 'Porcentaje sobre el CIF (el vehículo puesto en Bolivia, antes de impuestos).'],
+    ['IVA', '14,94', '%', 'Porcentaje sobre el CIF MÁS el GA ya sumado, no sobre el CIF solo.'],
+    ['ICE', '15', '%', 'Igual que el IVA: sobre el CIF más el GA ya sumado.'],
+    ['Garantía de participación', '15', '%', 'Porcentaje sobre el precio de subasta. Se muestra aparte: nunca se suma al total.'],
+  ] },
+  { label: 'CIF', icon: 'ship', note: 'vehículo puesto en Bolivia', fields: [
+    ['Factor DP gasolina', '0,8', '', 'Lo primero que se aplica: multiplica el FOB antes de cualquier otro cálculo.', true],
+    ['Seguro', '2', '%', 'Porcentaje sobre el FOB YA ajustado por el factor DP, no sobre el FOB original.', true],
+    ['Flete marítimo', '900', '$', 'Monto fijo que se suma directo al CIF.', true],
+    ['Gastos PTO', '35', '$', 'Monto fijo que se suma al CIF.', true],
+    ['Gastos garaje', '200', '$', 'Monto fijo que se suma al CIF.', true],
+    ['Utilidad', '20', '$', 'Monto fijo que se suma al CIF.', true],
+  ] },
+  { label: 'Póliza', icon: 'file-text', note: 'se convierte al cambio oficial', fields: [
+    ['Factura garaje', '100', '$', 'Se suma a los otros gastos de despacho; esa suma se convierte al tipo de cambio oficial.', true],
+    ['Agencia', '150', '$', 'Se suma a los otros gastos de despacho.', true],
+    ['Gas y SAO', '70', '$', 'Se suma a los otros gastos de despacho.', true],
+    ['Factura ventas', '300', '$', 'Se suma a los otros gastos de despacho.', true],
+    ['Almacenaje', '160', '$', 'Se suma a los otros gastos de despacho.', true],
+  ] },
+]
+
+const STEPS = [
+  'FOB de $20.000 × factor DP 0,8 = FOB ajustado $16.000. Si no hay FOB cargado se usa el valor de la subasta.',
+  'El seguro sale del FOB ya ajustado: $16.000 × 2% = $320.',
+  'CIF = FOB ajustado + seguro + flete ($900) + los tres costos fijos ($255) = $17.475.',
+  'GA = CIF × 10% = $1.748.',
+  'ICE e IVA NO salen del CIF solo: salen del CIF más el GA ($19.223). ICE $2.883 · IVA $2.872. Impuestos: $7.503.',
+  'Aparte se suman los gastos fijos de despacho (la póliza): $780.',
+  'Del lado de Estados Unidos: comisión, documentación y —si hay subasta— fees, transferencia, grúa y transporte: $1.202.',
+  'Dos tipos de cambio: los costos de USA al PARALELO (10) y los impuestos más la póliza al OFICIAL (6,97). Total Bs 69.751.',
+  'La garantía de participación se calcula aparte, sobre la subasta, y nunca se suma a ningún total.',
+  'Oficial / Paralelo / Ambos sólo deciden qué número se muestra: el total en bolivianos que se guarda es siempre el mismo.',
+]
+
+const VERSIONS = [
+  { tag: 'v5', state: 'Publicada', message: 'Test automatizado: revert de verificación', who: 'Carlos Mendoza', when: '01 sep 20:01' },
+  { tag: 'v4', state: 'Archivada', message: 'Test automatizado: verificación del movimiento a /configuracion', who: 'Carlos Mendoza', when: '01 sep 20:01' },
+  { tag: 'v3', state: 'Archivada', message: 'Test automatizado: verificación del movimiento a /configuracion', who: 'Carlos Mendoza', when: '01 sep 20:00' },
+  { tag: 'v2', state: 'Archivada', message: 'Test automatizado: verificación del movimiento a /configuracion', who: 'Carlos Mendoza', when: '01 sep 19:59' },
+  { tag: 'v1', state: 'Archivada', message: 'Versión inicial: migrada desde app_settings al crear el versionado.', who: 'Alguien', when: '01 sep 16:23' },
+]
+
+const PHASES = ['Subasta', 'Estados Unidos', 'Chile', 'Aduana Bolivia', 'Patio y venta', 'Cierre']
+const SWATCHES = ['#6366f1', '#8b5cf6', '#15803d', '#f97316', '#ef4444', '#0ea5e9', '#0d9488', '#eab308', '#6b7280', '#991b1b']
+
+const STATES2 = [
+  { id: 'en-subasta', name: 'En subasta', color: '#6366f1', phase: 0, flag: 'inicial', order: 0 },
+  { id: 'pendiente', name: 'Pendiente de resultado', color: '#8b5cf6', phase: 0, order: 1 },
+  { id: 'ganada', name: 'Subasta ganada', color: '#15803d', phase: 0, order: 2 },
+  { id: 'perdida', name: 'Subasta perdida', color: '#ef4444', phase: 0, flag: 'final', order: 3 },
+  { id: 'grua', name: 'Grúa a patio USA', color: '#f97316', phase: 1, order: 4 },
+  { id: 'patio-usa', name: 'En patio/warehouse USA', color: '#ea580c', phase: 1, order: 5 },
+  { id: 'embarcado', name: 'Embarcado (naviera)', color: '#0ea5e9', phase: 1, order: 6 },
+  { id: 'puerto-chile', name: 'Arribado a puerto Chile', color: '#0891b2', phase: 2, order: 7 },
+  { id: 'chaperia', name: 'En chapería (Chile)', color: '#0d9488', phase: 2, order: 8 },
+  { id: 'chaperia-fin', name: 'Chapería finalizada / QC', color: '#14b8a6', phase: 2, order: 9 },
+  { id: 'transito', name: 'En tránsito', color: '#f97316', phase: 2, order: 10 },
+  { id: 'transito-terrestre', name: 'En tránsito terrestre a Bolivia', color: '#f59e0b', phase: 3, order: 11 },
+  { id: 'aduana', name: 'En aduana', color: '#f59e0b', phase: 3, order: 12 },
+  { id: 'nacionalizacion', name: 'En nacionalización', color: '#eab308', phase: 3, order: 13 },
+  { id: 'ruat', name: 'RUAT en trámite', color: '#6366f1', phase: 3, order: 14 },
+  { id: 'liberado', name: 'Liberado de aduana', color: '#ca8a04', phase: 3, order: 15 },
+  { id: 'en-patio', name: 'En patio', color: '#0d9488', phase: 4, order: 16 },
+  { id: 'alistamiento', name: 'Alistamiento / preparación', color: '#8b5cf6', phase: 4, order: 17 },
+  { id: 'reservado', name: 'Reservado', color: '#7c3aed', phase: 4, order: 18 },
+  { id: 'pago-parcial', name: 'Pago parcial', color: '#16a34a', phase: 4, order: 19 },
+  { id: 'pago-completo', name: 'Pago completo', color: '#15803d', phase: 4, order: 20 },
+  { id: 'entrega', name: 'En proceso de entrega', color: '#0284c7', phase: 4, order: 21 },
+  { id: 'entregado', name: 'Entregado', color: '#6b7280', phase: 4, flag: 'final', order: 22 },
+  { id: 'cancelado', name: 'Cancelado', color: '#991b1b', phase: 5, flag: 'final', order: 23 },
+]
+
+const SPINE = ['en-subasta', 'pendiente', 'ganada', 'grua', 'patio-usa', 'embarcado', 'puerto-chile', 'chaperia', 'chaperia-fin', 'transito-terrestre', 'nacionalizacion', 'ruat', 'liberado', 'en-patio', 'alistamiento', 'reservado', 'pago-parcial', 'pago-completo', 'entrega', 'entregado']
+
+const TRANS2 = [
+  ['en-subasta', 'pendiente'], ['pendiente', 'ganada'], ['ganada', 'grua'], ['grua', 'patio-usa'], ['patio-usa', 'embarcado'],
+  ['embarcado', 'puerto-chile'], ['puerto-chile', 'chaperia'], ['chaperia', 'chaperia-fin'], ['chaperia-fin', 'transito-terrestre'],
+  ['transito-terrestre', 'nacionalizacion'], ['nacionalizacion', 'ruat'], ['ruat', 'liberado'], ['liberado', 'en-patio'],
+  ['en-patio', 'alistamiento'], ['alistamiento', 'reservado'], ['reservado', 'pago-parcial'], ['pago-parcial', 'pago-completo'],
+  ['pago-completo', 'entrega'], ['entrega', 'entregado'],
+  ['en-subasta', 'ganada'], ['en-subasta', 'perdida'], ['pendiente', 'perdida'], ['ganada', 'aduana'], ['ganada', 'transito'],
+  ['transito', 'aduana'], ['aduana', 'liberado'], ['liberado', 'alistamiento'], ['alistamiento', 'en-patio'],
+  ['en-patio', 'reservado'], ['en-patio', 'pago-parcial'], ['reservado', 'pago-completo'], ['pago-parcial', 'reservado'],
+  ['entrega', 'pago-completo'],
+  ['en-subasta', 'cancelado'], ['pendiente', 'cancelado'], ['ganada', 'cancelado'], ['transito', 'cancelado'],
+  ['aduana', 'cancelado'], ['liberado', 'cancelado'], ['en-patio', 'cancelado'], ['alistamiento', 'cancelado'],
+  ['reservado', 'cancelado'], ['pago-parcial', 'cancelado'], ['pago-completo', 'cancelado'], ['entrega', 'cancelado'],
+]
+
+const CONFIG_CARDS = [
+  { title: 'Cotización', icon: 'calculator', bg: 'rgba(70,95,255,.1)', fg: '#3641f5', screen: 'cotizacion', route: '/configuracion/cotizacion',
+    sub: 'Fórmulas versionadas por origen. Los valores por defecto se editan en el cotizador, con el ⚙ de cada celda.',
+    meta: ['v5 publicada', 'USA · China · Oficina'] },
+  { title: 'Flujos de estado', icon: 'git-branch', bg: '#ecfdf3', fg: '#027a48', screen: 'flujos', route: '/configuracion/flujos',
+    sub: 'El camino que puede recorrer un vehículo y los saltos permitidos entre estados.',
+    meta: ['24 estados', '45 transiciones'] },
+  { title: 'Roles y permisos', icon: 'shield-check', bg: '#fff6ed', fg: '#c2410c', screen: 'roles', route: '/configuracion/roles',
+    sub: 'Quién puede hacer qué. La matriz de permisos y los roles adicionales del equipo.',
+    meta: ['4 roles', '38 permisos'] },
+  { title: 'Equipo', icon: 'user-cog', bg: '#f2f4f7', fg: '#48526b', screen: 'usuarios', route: '/configuracion/equipo',
+    sub: 'Personas con acceso, su rol, su cartera de leads y las bajas.',
+    meta: ['9 personas', '1 bloqueada'] },
+  { title: 'Puertos y zonas', icon: 'ship', bg: '#eff8ff', fg: '#175cd3', screen: 'puertos', route: '/configuracion/puertos',
+    sub: 'Puertos de arribo, su color y la zona que ocupan en el mapa.',
+    meta: ['6 puertos', '4 con zona'] },
+  { title: 'Etiquetas del equipo', icon: 'tags', bg: '#fdf2fa', fg: '#c11574', screen: 'etiquetas', route: '/configuracion/etiquetas',
+    sub: 'Etiquetas compartidas para clasificar leads. Las personales viven en tu perfil.',
+    meta: ['12 etiquetas'] },
+]
+
+const EMPTY_AUDIT = { action: '', actionStyle: '', stamp: '', entityLabel: '', entityKind: '', entityId: '', entityIconBig: '', entityTileStyle: '', cta: '', diff: [], diffCount: '', actor: '', actorInitials: '', actorStyle: '', actorNote: '' }
+const MONTH_DOW = ['martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo', 'lunes']
+
+function eventDetail(e) {
+  const st = STATUS[e.status]
+  const end = pad(e.h + Math.floor((e.min + e.dur) / 60)) + ':' + pad((e.min + e.dur) % 60)
+  const a = ADVISORS.find((x) => x.initials === e.who) ?? ADVISORS[0]
+  return {
+    title: e.title,
+    status: st.label,
+    statusStyle:
+      'display:inline-flex;align-items:center;gap:5px;border-radius:9999px;padding:4px 11px;font-size:12px;font-weight:500;background:' +
+      st.bg + ';color:' + st.fg,
+    dotStyle: 'height:6px;width:6px;border-radius:9999px;background:' + st.dot,
+    vis: VIS[e.vis],
+    day: cap1(MONTH_DOW[(e.d - 1) % 7]) + ' ' + e.d + ' de septiembre, 2026',
+    range: pad(e.h) + ':' + pad(e.min) + ' – ' + end,
+    dur: e.dur >= 60 ? (e.dur / 60) + ' h' : e.dur + ' min',
+    place: e.place ?? 'Sin lugar definido',
+    desc: e.desc ?? 'Sin descripción.',
+    who: a.name,
+    whoInitials: a.initials,
+    whoStyle:
+      'display:flex;height:30px;width:30px;flex:none;align-items:center;justify-content:center;border-radius:9999px;font-size:11px;font-weight:600;background:' +
+      a.bg + ';color:' + a.fg,
+    isPending: e.status === 'pending',
+    isDone: e.status === 'completed',
+  }
+}
+
+const EMPTY_EVENT = { title: '', status: '', statusStyle: '', dotStyle: '', vis: '', day: '', range: '', dur: '', place: '', desc: '', who: '', whoInitials: '', whoStyle: '', isPending: false, isDone: false }
+
+class Component extends DCLogic {
+  state = { screen: 'usuarios', device: null, userFilter: 'all', openUser: null }
+
+  get mobile() {
+    return (this.state.device ?? (this.props.device === 'Móvil' ? 'mobile' : 'desktop')) === 'mobile'
+  }
+
+  go(screen) {
+    return () => this.setState({ screen: SCREENS.includes(screen) ? screen : this.state.screen })
+  }
+
+  renderVals() {
+    return { ...this.shell(), ...this.usuarios(), ...this.agenda(), ...this.actividad(), ...this.config(), ...this.cotizacion(), ...this.flujos(), ...this.perfil() }
+  }
+
+  perfil() {
+    const m = this.mobile
+    const theme = this.state.theme ?? 'Claro'
+    return {
+      profileHeadStyle: m
+        ? 'display:flex;flex-direction:column;gap:16px;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:18px;box-shadow:0 2px 6px rgba(15,23,42,.04)'
+        : 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:22px 24px;box-shadow:0 2px 6px rgba(15,23,42,.04)',
+      completionStyle: m
+        ? 'width:100%;border-top:1px solid #f2f4f7;padding-top:14px'
+        : 'width:266px;flex:none;border-left:1px solid #f2f4f7;padding-left:22px',
+      profileGridStyle: m
+        ? 'margin-top:14px;display:flex;flex-direction:column;gap:14px'
+        : 'margin-top:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start',
+      formGridStyle: m
+        ? 'display:grid;gap:14px;grid-template-columns:minmax(0,1fr)'
+        : 'display:grid;gap:14px 18px;grid-template-columns:repeat(2,minmax(0,1fr))',
+      saveBarStyle: m
+        ? 'position:sticky;bottom:8px;margin-top:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-radius:14px;border:1px solid #d3d7e0;background:#ffffff;padding:12px 14px;box-shadow:0 10px 24px rgba(15,23,42,.1)'
+        : 'position:sticky;bottom:16px;margin-top:16px;display:flex;align-items:center;gap:12px;border-radius:14px;border:1px solid #d3d7e0;background:#ffffff;padding:12px 16px;box-shadow:0 10px 24px rgba(15,23,42,.1)',
+      socials: [
+        ['Sitio web', 'globe', '', 'tusitio.com'],
+        ['WhatsApp', 'message-circle', '+59170012345', ''],
+        ['Facebook', 'facebook', '', 'usuario'],
+        ['Instagram', 'instagram', '', 'usuario'],
+        ['X / Twitter', 'twitter', 'carlosmza', ''],
+        ['TikTok', 'music-2', '', 'usuario'],
+        ['YouTube', 'youtube', 'importadoramendoza', ''],
+      ].map(([label, icon, value, placeholder]) => ({
+        label, value, placeholder,
+        iconSrc: IC(icon, value ? '#3641f5' : '#98a2b3'),
+        chip: value ? 'visible' : 'vacío',
+        chipStyle:
+          'flex:none;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:500;' +
+          (value ? 'background:#ecfdf3;color:#027a48' : 'background:#f7f8fa;color:#c3c9d4'),
+      })),
+      accountRows: [
+        ['mail', 'Correo electrónico', 'owner@importadora.bo', false],
+        ['circle-check', 'Estado', 'Activo', false],
+        ['calendar', 'Miembro desde', '1 de septiembre de 2026', false],
+        ['key-round', 'ID de cuenta', '00000000-0000-0000-0000-000000000001', true],
+      ].map(([icon, label, value, mono]) => ({
+        label, value,
+        iconSrc: IC(icon, '#98a2b3'),
+        valueStyle:
+          'margin:2px 0 0;word-break:break-all;font-size:13px;' +
+          (mono ? "font-family:'Geist Mono',monospace;font-size:11.5px;color:#717c93" : 'color:#1c2333'),
+      })),
+      themeOptions: [
+        { label: 'Claro', icon: 'sun' },
+        { label: 'Oscuro', icon: 'moon' },
+      ].map((t) => ({
+        label: t.label,
+        iconSrc: IC(t.icon, t.label === theme ? '#3641f5' : '#48526b'),
+        go: () => this.setState({ theme: t.label }),
+        style:
+          'display:inline-flex;flex:1;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:0;padding:7px 10px;font-size:12.5px;font-weight:500;' +
+          (t.label === theme ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+      })),
+    }
+  }
+
+  cotizacion() {
+    const m = this.mobile
+    const origin = this.state.origin ?? 'USA'
+    const stepsOpen = this.state.stepsOpen ?? true
+    return {
+      goConfig: this.go('configuracion'),
+      cotGridStyle: m
+        ? 'margin-top:16px;display:flex;flex-direction:column;gap:14px'
+        : 'margin-top:18px;display:grid;gap:16px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start',
+      originTabs: ['USA', 'China', 'Oficina'].map((label) => ({
+        label,
+        go: () => this.setState({ origin: label }),
+        style:
+          'border-radius:8px;border:0;padding:6px 14px;font-size:13px;font-weight:500;' +
+          (label === origin ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+      })),
+      formulaGroups: FORMULAS.map((g) => ({
+        label: g.label,
+        note: g.note,
+        iconSrc: IC(g.icon, '#3641f5'),
+        fields: g.fields.map((f) => ({
+          label: f[0], value: f[1], prefix: f[2] === '$' ? '$' : '', suffix: f[2] === '%' ? '%' : '',
+          shared: !!f[4], hint: f[3],
+        })),
+      })),
+      stepsOpen,
+      toggleSteps: () => this.setState({ stepsOpen: !stepsOpen }),
+      stepsChevron: IC(stepsOpen ? 'chevron-up' : 'chevron-down', '#98a2b3'),
+      steps: STEPS,
+      versions: VERSIONS.map((v) => ({
+        tag: v.tag, state: v.state, message: v.message, who: v.who, when: v.when,
+        canRevert: v.state === 'Archivada',
+        stateStyle:
+          'display:inline-flex;align-items:center;border-radius:9999px;padding:2px 9px;font-size:11px;font-weight:500;' +
+          (v.state === 'Publicada'
+            ? 'border:1px solid rgba(2,122,72,.35);background:#ecfdf3;color:#027a48'
+            : 'border:1px solid #e7e9ee;background:#f7f8fa;color:#8b95a6'),
+      })),
+    }
+  }
+
+  flujos() {
+    const m = this.mobile
+    const mode = this.state.flowMode ?? 'graph'
+    const dir = m ? 'v' : (this.state.flowDir ?? (this.props.orientacionFlujos === 'Vertical' ? 'v' : 'h'))
+    const sel = this.state.node === undefined ? 'en-patio' : this.state.node
+    const byId = {}
+    STATES2.forEach((s) => { byId[s.id] = s })
+
+    const zoom = this.state.zoom ?? 0.85
+    const COL_W = 212, NODE_W = 176, NODE_H = 42, ROW_H = 56
+    const rowsPerCol = {}
+    const pos = {}
+    STATES2.forEach((s) => {
+      if (dir === 'h') {
+        const r = rowsPerCol[s.phase] ?? 0
+        rowsPerCol[s.phase] = r + 1
+        pos[s.id] = { x: s.phase * COL_W + 19, y: 46 + r * ROW_H, w: NODE_W, h: NODE_H, col: s.phase }
+      }
+    })
+    if (dir === 'v') {
+      STATES2.forEach((s, i) => { pos[s.id] = { x: 18, y: 20 + i * 62, w: m ? 268 : 300, h: NODE_H, col: 0 } })
+    }
+    const maxRows = Math.max(...Object.values(rowsPerCol), 1)
+    const canvasW = dir === 'h' ? 6 * COL_W + 8 : (m ? 304 : 336)
+    const canvasH = dir === 'h' ? 46 + maxRows * ROW_H + 16 : 20 + STATES2.length * 62 + 8
+
+    const edge = (from, to, stroke, w, o) => {
+      const a = pos[from], b = pos[to]
+      if (!a || !b) return null
+      if (dir === 'h' && a.col !== b.col) {
+        const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2
+        const mx = (x1 + x2) / 2
+        return { d: 'M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ',' + mx + ' ' + y2 + ',' + x2 + ' ' + y2, stroke, w, o, ex: x2, ey: y2 }
+      }
+      const x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y
+      const bulge = dir === 'h' ? 26 : 18
+      if (y2 < y1) {
+        const side = a.x + a.w + 14
+        return { d: 'M' + (a.x + a.w) + ' ' + (a.y + a.h / 2) + ' C' + side + ' ' + (a.y + a.h / 2) + ',' + side + ' ' + (b.y + b.h / 2) + ',' + (b.x + b.w) + ' ' + (b.y + b.h / 2), stroke, w, o, ex: b.x + b.w, ey: b.y + b.h / 2 }
+      }
+      return { d: 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + (y1 + bulge) + ',' + x2 + ' ' + (y2 - bulge) + ',' + x2 + ' ' + y2, stroke, w, o, ex: x2, ey: y2 }
+    }
+
+    const spine = []
+    for (let i = 0; i < SPINE.length - 1; i++) spine.push([SPINE[i], SPINE[i + 1]])
+    const drawn = []
+    spine.forEach(([f, t]) => { const e = edge(f, t, '#d3d7e0', 1.5, 0.9); if (e) drawn.push(e) })
+    if (sel) {
+      TRANS2.filter(([f]) => f === sel).forEach(([f, t]) => { const e = edge(f, t, '#465fff', 2, 0.95); if (e) drawn.push(e) })
+      TRANS2.filter(([, t]) => t === sel).forEach(([f, t]) => { const e = edge(f, t, '#0e7490', 2, 0.85); if (e) drawn.push(e) })
+    }
+
+    const s = sel ? byId[sel] : null
+    const outs = s ? TRANS2.filter(([f]) => f === s.id).map(([, t]) => byId[t]) : []
+    const ins = s ? TRANS2.filter(([, t]) => t === s.id).map(([f]) => byId[f]) : []
+    const chip = (st, tone) =>
+      'display:inline-flex;align-items:center;gap:5px;border-radius:9999px;padding:3px 8px;font-size:11.5px;' +
+      (tone === 'out' ? 'border:1px solid #c2d6ff;background:#f5f7ff;color:#2a31d8' : 'border:1px solid #e4e7ec;background:#fbfcfd;color:#48526b')
+
+    return {
+      flowModes: [
+        { key: 'graph', label: 'Grafo', icon: 'git-branch' },
+        { key: 'list', label: 'Lista', icon: 'list' },
+      ].map((x) => ({
+        label: x.label,
+        iconSrc: IC(x.icon, x.key === mode ? '#3641f5' : '#48526b'),
+        go: () => this.setState({ flowMode: x.key }),
+        style:
+          'display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:0;padding:6px 12px;font-size:13px;font-weight:500;' +
+          (x.key === mode ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+      })),
+      flowDirs: [
+        { key: 'h', label: 'Horizontal' },
+        { key: 'v', label: 'Vertical' },
+      ].map((x) => ({
+        label: x.label,
+        go: () => this.setState({ flowDir: x.key }),
+        style:
+          'border-radius:8px;border:0;padding:6px 12px;font-size:13px;font-weight:500;' +
+          (x.key === dir ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+      })),
+      flowHint: mode === 'graph' ? 'Clic en un estado para ver sus saltos · arrastrá el lienzo para recorrerlo' : 'Cada fila es un estado y los saltos que salen de él',
+      modeGraph: mode === 'graph',
+      modeList: mode === 'list',
+      flowLayoutStyle: m
+        ? 'margin-top:14px;display:flex;flex-direction:column;gap:12px'
+        : 'position:relative;margin-top:14px',
+      inspectorStyle: m ? 'min-width:0' : 'position:absolute;right:14px;top:14px;width:302px;z-index:5',
+      canvasStyle:
+        'position:relative;flex:none;transform-origin:0 0;transform:scale(' + (m ? 1 : zoom) + ');width:' + canvasW +
+        'px;height:' + canvasH + 'px;margin-bottom:' + (m ? 0 : Math.round(canvasH * (zoom - 1))) + 'px;margin-right:' +
+        (m ? 0 : Math.round(canvasW * (zoom - 1))) + 'px',
+      zoomLabel: Math.round((m ? 1 : zoom) * 100) + '%',
+      zoomIn: () => this.setState({ zoom: Math.min(1.2, (this.state.zoom ?? 0.85) + 0.15) }),
+      zoomOut: () => this.setState({ zoom: Math.max(0.5, (this.state.zoom ?? 0.85) - 0.15) }),
+      canvasViewBox: '0 0 ' + canvasW + ' ' + canvasH,
+      phaseBands: dir === 'h'
+        ? PHASES.map((p, i) => ({
+            label: p,
+            bandStyle:
+              'position:absolute;left:' + (i * COL_W + 8) + 'px;top:8px;width:' + (COL_W - 16) + 'px;height:' + (canvasH - 16) +
+              'px;border-radius:12px;border:1px solid ' + (i % 2 ? '#f2f4f7' : '#eef0f4') + ';background:' + (i % 2 ? '#fdfdfe' : '#fbfcfd'),
+            labelStyle: 'margin:11px 0 0;text-align:center;font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#98a2b3',
+          }))
+        : [],
+      edges: drawn,
+      edgeDots: drawn.map((e) => ({ x: e.ex, y: e.ey, r: e.stroke === '#d3d7e0' ? 2.5 : 3.5, fill: e.stroke, o: e.o })),
+      nodes: STATES2.map((n) => {
+        const p = pos[n.id]
+        const on = n.id === sel
+        const related = sel && (TRANS2.some(([f, t]) => (f === sel && t === n.id) || (t === sel && f === n.id)))
+        return {
+          name: n.name,
+          go: () => this.setState({ node: n.id }),
+          style:
+            'position:absolute;left:' + p.x + 'px;top:' + p.y + 'px;width:' + p.w + 'px;height:' + p.h +
+            'px;display:flex;align-items:center;gap:8px;border-radius:10px;padding:0 10px;text-align:left;background:#ffffff;' +
+            (on
+              ? 'border:1.5px solid #465fff;box-shadow:0 0 0 4px rgba(70,95,255,.12),0 4px 10px rgba(15,23,42,.08);z-index:3'
+              : related
+                ? 'border:1px solid #9cb9ff;box-shadow:0 1px 3px rgba(15,23,42,.06);z-index:2'
+                : 'border:1px solid #e4e7ec;box-shadow:0 1px 2px rgba(15,23,42,.04);z-index:2;opacity:' + (sel ? '.72' : '1')),
+          dotStyle: 'flex:none;height:9px;width:9px;border-radius:9999px;background:' + n.color,
+          labelStyle: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:' + (on ? '600' : '500') + ';color:#1c2333',
+          hasFlag: !!n.flag,
+          flag: n.flag === 'inicial' ? 'inicio' : 'fin',
+          flagStyle:
+            'flex:none;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:600;' +
+            (n.flag === 'inicial' ? 'background:#ecfdf3;color:#027a48' : 'background:#f2f4f7;color:#8b95a6'),
+        }
+      }),
+      listRows: STATES2.map((n) => {
+        const t = TRANS2.filter(([f]) => f === n.id).map(([, to]) => byId[to])
+        return {
+          name: n.name,
+          go: () => this.setState({ node: n.id }),
+          pillStyle:
+            'flex:none;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;border:1px solid ' +
+            (n.id === sel ? '#465fff' : '#e4e7ec') + ';background:#fff;padding:4px 11px;font-size:12.5px;font-weight:500;color:#1c2333;box-shadow:inset 4px 0 0 ' + n.color,
+          targets: t.map((x) => ({ name: x.name, style: chip(x, 'out') })),
+          empty: t.length === 0,
+        }
+      }),
+      nodeSelected: !!s,
+      noNode: !s,
+      clearNode: () => this.setState({ node: null }),
+      sn: s
+        ? {
+            name: s.name,
+            order: s.order,
+            dotStyle: 'flex:none;height:10px;width:10px;border-radius:9999px;background:' + s.color,
+            swatches: SWATCHES.map((c) => ({
+              style:
+                'height:20px;width:20px;flex:none;border-radius:6px;background:' + c +
+                (c === s.color ? ';box-shadow:0 0 0 2px #fff,0 0 0 3.5px #465fff' : ''),
+            })),
+            initialStyle:
+              'display:inline-flex;align-items:center;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:500;' +
+              (s.flag === 'inicial' ? 'background:#ecfdf3;color:#027a48' : 'background:#f7f8fa;color:#c3c9d4'),
+            finalStyle:
+              'display:inline-flex;align-items:center;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:500;' +
+              (s.flag === 'final' ? 'background:#f2f4f7;color:#48526b' : 'background:#f7f8fa;color:#c3c9d4'),
+            out: outs.map((x) => ({ name: x.name, style: chip(x, 'out') })),
+            into: ins.map((x) => ({ name: x.name, style: chip(x, 'in') })),
+            outCount: outs.length,
+            inCount: ins.length,
+            noIn: ins.length === 0,
+          }
+        : { name: '', order: '', dotStyle: '', swatches: [], initialStyle: '', finalStyle: '', out: [], into: [], outCount: 0, inCount: 0, noIn: false },
+    }
+  }
+
+  config() {
+    const m = this.mobile
+    const reg = this.state.reg ?? false
+    return {
+      negocioGridStyle: m
+        ? 'margin-top:18px;display:flex;flex-direction:column;gap:12px'
+        : 'margin-top:22px;display:grid;gap:16px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start',
+      negocioFieldsStyle: m
+        ? 'margin-top:16px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)'
+        : 'margin-top:18px;display:grid;gap:14px 24px;grid-template-columns:repeat(2,minmax(0,1fr))',
+      companyFields: [
+        ['Razón social', 'Importadora Mendoza S.R.L.', false],
+        ['NIT', '1023456789', true],
+        ['Dirección', 'Av. Banzer 3er anillo #450, Santa Cruz', false],
+        ['Teléfono', '+591 3 3456789', true],
+      ].map(([label, value, mono]) => ({
+        label,
+        value,
+        valueStyle: 'margin:3px 0 0;font-size:13.5px;' + (mono ? "font-family:'Geist Mono',monospace;" : '') + 'color:#1c2333',
+      })),
+      toggleReg: () => this.setState({ reg: !reg }),
+      regTrackStyle:
+        'position:relative;flex:none;height:22px;width:40px;border-radius:9999px;border:0;padding:0;transition:background .15s;background:' +
+        (reg ? '#465fff' : '#d3d7e0'),
+      regKnobStyle:
+        'position:absolute;top:3px;left:' + (reg ? '21px' : '3px') +
+        ';height:16px;width:16px;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.2);transition:left .15s',
+      configCardsStyle: m
+        ? 'display:grid;gap:12px;grid-template-columns:minmax(0,1fr)'
+        : 'display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))',
+      configCards: CONFIG_CARDS.map((c) => ({
+        title: c.title,
+        sub: c.sub,
+        meta: c.meta,
+        route: c.route,
+        iconSrc: IC(c.icon, c.fg),
+        tileStyle:
+          'display:flex;height:40px;width:40px;flex:none;align-items:center;justify-content:center;border-radius:11px;background:' + c.bg,
+        go: this.go(c.screen),
+      })),
+    }
+  }
+
+  actividad() {
+    const m = this.mobile
+    const f = this.state.auditFilter ?? 'all'
+    const rows = AUDIT.filter((r) => f === 'all' || r.entity.kind === f)
+    const open = AUDIT.find((r) => r.id === this.state.openAudit)
+
+    const actorAv = (r) =>
+      'display:flex;height:28px;width:28px;flex:none;align-items:center;justify-content:center;border-radius:9999px;font-size:10.5px;font-weight:600;' +
+      (r.actor === 'Sistema' ? 'background:#f2f4f7;color:#8b95a6' : 'background:rgba(70,95,255,.12);color:#3641f5')
+
+    const actionPill = (r) => {
+      const a = ACTIONS[r.action]
+      return 'display:inline-flex;align-items:center;border-radius:5px;padding:2px 7px;font-size:11.5px;font-weight:500;background:' + a.bg + ';color:' + a.fg
+    }
+
+    const days = [
+      { key: 'Hoy', label: 'Hoy', sub: 'miércoles 2 de septiembre' },
+      { key: 'Ayer', label: 'Ayer', sub: 'martes 1 de septiembre' },
+    ].map((d) => {
+      const list = rows.filter((r) => r.day === d.key)
+      return {
+        label: d.label,
+        sub: d.sub,
+        count: list.length + ' movimientos',
+        rows: list.map((r) => ({
+          time: r.time,
+          rel: r.rel,
+          actor: r.actor,
+          actorInitials: r.actor === 'Sistema' ? 'SY' : initials(r.actor),
+          actorStyle: actorAv(r),
+          action: ACTIONS[r.action].label,
+          actionStyle: actionPill(r),
+          entityLabel: r.entity.label,
+          entityIcon: IC(ENTITIES[r.entity.kind].icon, '#717c93'),
+          keys: r.keys,
+          changeSummary: r.keys.length ? (r.keys.length === 1 ? 'cambió' : 'cambiaron') : ENTITIES[r.entity.kind].kind + ' nuevo',
+          keysWrapStyle: 'margin:3px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px',
+          timeStyle: m ? 'display:none' : 'width:78px;flex:none',
+          rowStyle:
+            'display:flex;width:100%;align-items:center;gap:12px;border:0;border-bottom:1px solid #f2f4f7;background:transparent;padding:' +
+            (m ? '12px 14px' : '13px 20px') + ';text-align:left;cursor:pointer',
+          open: () => this.setState({ openAudit: r.id }),
+        })),
+      }
+    }).filter((d) => d.rows.length > 0)
+
+    return {
+      auditFilters: [
+        { key: 'all', label: 'Todo' },
+        { key: 'vehicle', label: 'Vehículos' },
+        { key: 'lead', label: 'Leads' },
+        { key: 'quote', label: 'Cotizaciones' },
+        { key: 'system', label: 'Sistema' },
+      ].map((x) => ({
+        label: x.label,
+        go: () => this.setState({ auditFilter: x.key }),
+        style:
+          'border-radius:8px;border:0;padding:6px 11px;font-size:13px;font-weight:500;' +
+          (x.key === f ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+      })),
+      auditDays: days,
+      auditOpen: !!open,
+      closeAudit: () => this.setState({ openAudit: null }),
+      da: open
+        ? {
+            action: ACTIONS[open.action].label,
+            actionStyle: actionPill(open),
+            stamp: open.stampFull,
+            entityLabel: open.entity.label,
+            entityKind: ENTITIES[open.entity.kind].kind,
+            entityId: open.entity.id,
+            entityIconBig: IC(ENTITIES[open.entity.kind].icon, '#3641f5'),
+            entityTileStyle:
+              'display:flex;height:42px;width:42px;flex:none;align-items:center;justify-content:center;border-radius:11px;background:rgba(70,95,255,.1)',
+            cta: ENTITIES[open.entity.kind].cta,
+            diff: open.diff,
+            diffCount: open.diff.length + (open.diff.length === 1 ? ' campo' : ' campos'),
+            actor: open.actor,
+            actorInitials: open.actor === 'Sistema' ? 'SY' : initials(open.actor),
+            actorStyle: actorAv(open),
+            actorNote: open.actor === 'Sistema' ? 'Proceso automático · sin sesión' : 'Desde el panel · sesión web',
+          }
+        : EMPTY_AUDIT,
+    }
+  }
+
+  agenda() {
+    const m = this.mobile
+    const propView = { 'Mes': 'mes', 'Semana': 'semana', 'Día': 'dia' }[this.props.vistaAgenda] ?? 'mes'
+    const view = this.state.agendaView ?? propView
+    const openEv = EVENTS.find((e) => e.id === this.state.openEvent)
+
+    const chip = (e, compact) => {
+      const st = STATUS[e.status]
+      return {
+        title: e.title,
+        time: pad(e.h) + ':' + pad(e.min),
+        open: () => this.setState({ openEvent: e.id }),
+        chipStyle:
+          'display:flex;width:100%;align-items:center;gap:4px;overflow:hidden;border:0;border-radius:6px;padding:3px 6px;text-align:left;background:' +
+          st.bg + ';color:' + st.fg,
+        dotStyle: 'flex:none;height:5px;width:5px;border-radius:9999px;background:' + st.dot,
+        labelStyle:
+          'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:500;' +
+          (e.status === 'cancelled' ? 'text-decoration:line-through' : ''),
+      }
+    }
+
+    // ── mes ──
+    const pickedDay = this.state.day ?? 2
+    const first = new Date(2026, 8, 1)
+    const offset = (first.getDay() + 6) % 7 // lunes = 0
+    const weeks = []
+    for (let w = 0; w < 5; w++) {
+      const cells = []
+      for (let d = 0; d < 7; d++) {
+        const dayNum = w * 7 + d - offset + 1
+        const inMonth = dayNum >= 1 && dayNum <= 30
+        const date = new Date(2026, 8, dayNum)
+        const isToday = inMonth && dayNum === 2
+        const evs = inMonth ? EVENTS.filter((e) => e.d === dayNum) : []
+        const cap = m ? 0 : 2
+        const picked = m && inMonth && dayNum === pickedDay
+        cells.push({
+          num: date.getDate(),
+          todayTag: isToday && !m,
+          pick: inMonth ? () => this.setState({ day: dayNum }) : () => {},
+          cellStyle:
+            'min-height:' + (m ? '58px' : '112px') + ';padding:' + (m ? '5px 4px' : '7px 8px') + ';cursor:pointer;' +
+            (picked
+              ? 'border:1.5px solid #465fff;border-radius:8px;background:#f5f7ff'
+              : 'border-right:1px solid #f2f4f7;border-bottom:1px solid #f2f4f7;' + (inMonth ? 'background:#fdfdfe' : 'background:#fafbfc')),
+          numStyle: isToday
+            ? 'display:inline-flex;height:20px;min-width:20px;align-items:center;justify-content:center;border-radius:9999px;background:#465fff;font-size:11.5px;font-weight:600;color:#fff'
+            : 'font-size:11.5px;font-weight:500;color:' + (inMonth ? '#48526b' : '#c3c9d4'),
+          dotsWrapStyle: m ? 'margin-top:4px;display:flex;flex-wrap:wrap;justify-content:center;gap:3px' : 'display:none',
+          dots: m
+            ? evs.slice(0, 3).map((e) => 'height:5px;width:5px;border-radius:9999px;background:' + STATUS[e.status].dot)
+            : [],
+          events: evs.slice(0, cap).map((e) => chip(e)),
+          hasMore: !m && evs.length > cap,
+          more: evs.length - cap,
+        })
+      }
+      weeks.push({ cells })
+    }
+
+    // ── semana / día ──
+    const hours = []
+    for (let h = 7; h <= 19; h++) hours.push(pad(h) + ':00')
+    const weekDays = view === 'dia' ? [2] : [-1, 1, 2, 3, 4, 5, 6]
+    const dows = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']
+    const gridCols = weekDays.map((dn, i) => {
+      const isToday = dn === 2
+      const date = dn === -1 ? new Date(2026, 7, 31) : new Date(2026, 8, dn)
+      return {
+        dow: view === 'dia' ? 'miércoles' : dows[i],
+        num: date.getDate(),
+        isToday,
+        headStyle:
+          'min-width:0;flex:1;border-right:1px solid #e7e9ee;padding:8px 10px;' + (isToday ? 'background:#f5f7ff' : ''),
+        numStyle:
+          'margin:2px 0 0;font-size:16px;font-weight:600;color:' + (isToday ? '#465fff' : '#1c2333'),
+        colStyle: 'position:relative;min-width:0;flex:1;border-right:1px solid #e7e9ee;' + (isToday ? 'background:#fcfdff' : ''),
+        events: EVENTS.filter((e) => e.d === dn).map((e) => {
+          const st = STATUS[e.status]
+          const top = (e.h - 7) * 56 + (e.min / 60) * 56
+          const height = Math.max(34, (e.dur / 60) * 56 - 3)
+          return {
+            title: e.title,
+            range: pad(e.h) + ':' + pad(e.min) + '–' + pad(e.h + Math.floor((e.min + e.dur) / 60)) + ':' + pad((e.min + e.dur) % 60),
+            place: e.place ?? '',
+            hasPlace: !!e.place && e.dur >= 90,
+            open: () => this.setState({ openEvent: e.id }),
+            blockStyle:
+              'position:absolute;left:4px;right:4px;top:' + top + 'px;height:' + height + 'px;overflow:hidden;border:0;border-left:3px solid ' +
+              st.dot + ';border-radius:7px;padding:5px 7px;text-align:left;background:' + st.bg + ';color:' + st.fg,
+            labelStyle:
+              'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:' + (e.dur >= 60 ? 2 : 1) +
+              ';overflow:hidden;font-size:12px;line-height:1.25;font-weight:600;' +
+              (e.status === 'cancelled' ? 'text-decoration:line-through' : ''),
+          }
+        }),
+      }
+    })
+
+    return {
+      agendaTitle: 'septiembre 2026',
+      agendaBarStyle: m
+        ? 'margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px'
+        : 'margin-top:20px;display:flex;flex-wrap:wrap;align-items:center;gap:12px',
+      agendaViews: ['Mes', 'Semana', 'Día'].map((label) => {
+        const key = label === 'Mes' ? 'mes' : label === 'Semana' ? 'semana' : 'dia'
+        return {
+          label,
+          go: () => this.setState({ agendaView: key }),
+          style:
+            'border-radius:8px;border:0;padding:6px 14px;font-size:13px;font-weight:500;' +
+            (key === view ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+        }
+      }),
+      viewMes: view === 'mes',
+      viewGrid: view !== 'mes',
+      weekdayLabels: m ? ['L', 'M', 'M', 'J', 'V', 'S', 'D'] : ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'],
+      advisorsStyle: m ? 'display:none' : 'display:flex;flex:none;align-items:center',
+      dayListTitle: cap1(MONTH_DOW[(pickedDay - 1) % 7]) + ' ' + pickedDay + ' de septiembre',
+      dayEmpty: EVENTS.filter((e) => e.d === pickedDay).length === 0,
+      dayList: EVENTS.filter((e) => e.d === pickedDay).map((e) => {
+        const st = STATUS[e.status]
+        return {
+          title: e.title,
+          range: pad(e.h) + ':' + pad(e.min) + ' – ' + pad(e.h + Math.floor((e.min + e.dur) / 60)) + ':' + pad((e.min + e.dur) % 60),
+          open: () => this.setState({ openEvent: e.id }),
+          dotStyle: 'flex:none;height:8px;width:8px;border-radius:9999px;background:' + st.dot,
+          labelStyle:
+            'margin:0;font-size:13px;font-weight:500;' + (e.status === 'cancelled' ? 'text-decoration:line-through;color:#98a2b3' : ''),
+        }
+      }),
+      monthWeeks: weeks,
+      hours,
+      gridCols,
+      nowLineStyle: 'position:absolute;left:0;right:0;top:' + ((11 - 7) * 56 + 20) + 'px;height:1.5px;background:#f04438',
+      advisors: ADVISORS.map((a, i) => ({
+        name: a.name,
+        initials: a.initials,
+        style:
+          'display:inline-flex;height:28px;width:28px;align-items:center;justify-content:center;border-radius:9999px;border:2px solid #fdfdfe;font-size:10.5px;font-weight:600;background:' +
+          a.bg + ';color:' + a.fg + ';' + (i > 0 ? 'margin-left:-8px' : ''),
+      })),
+      eventOpen: !!openEv,
+      closeEvent: () => this.setState({ openEvent: null }),
+      de: openEv ? eventDetail(openEv) : EMPTY_EVENT,
+    }
+  }
+
+  shell() {
+    const m = this.mobile
+    const s = this.state.screen
+    return {
+      isMobile: m,
+      isDesktop: !m,
+      rootStyle: m
+        ? 'display:flex;flex-direction:column;width:390px;height:844px;margin:28px auto;overflow:hidden;border-radius:34px;border:1px solid #d3d7e0;background:#f7f8fa;box-shadow:0 30px 60px -20px rgba(15,23,42,.35)'
+        : 'display:flex;min-height:100vh;background:#f7f8fa',
+      sidebarStyle: m
+        ? 'display:none'
+        : 'position:sticky;top:0;height:100vh;flex:none;width:240px;display:flex;flex-direction:column;border-right:1px solid #e7e9ee;background:#fdfdfe',
+      topbarStyle:
+        'position:sticky;top:0;z-index:40;display:flex;height:' + (m ? '56px' : '64px') +
+        ';align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:0 ' + (m ? '12px' : '24px'),
+      mainStyle: m
+        ? 'flex:1;overflow-y:auto;padding:12px'
+        : 'flex:1;padding:24px',
+      sectionStyle: m
+        ? 'border-radius:12px;background:#fafbfc;padding:18px 14px'
+        : 'border-radius:8px;background:#fafbfc;padding:36px 32px;min-height:calc(100vh - 7rem)',
+      toolbarStyle: m
+        ? 'margin-top:16px;display:flex;flex-direction:column;gap:8px'
+        : 'margin-top:20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px',
+      collapseBtnStyle: m
+        ? 'display:none'
+        : 'display:flex;height:36px;width:36px;flex:none;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent',
+      greetStyle: m ? 'display:none' : 'margin:0;font-size:14px;font-weight:500;white-space:nowrap',
+      warnStyle:
+        'margin-top:' + (m ? '14px' : '20px') + ';display:flex;gap:10px;border-radius:12px;border:1px solid rgba(247,144,9,.35);background:#fffaeb;padding:' +
+        (m ? '12px 13px' : '10px 14px') + ';' + (m ? 'flex-direction:column;align-items:flex-start' : 'align-items:center'),
+      filtersWrapStyle:
+        'display:flex;gap:4px;border-radius:10px;border:1px solid #e7e9ee;background:#fff;padding:4px;' +
+        (m ? 'max-width:100%;overflow-x:auto' : 'flex:none'),
+
+      navPanel: NAV.map((n) => ({
+        label: n.label,
+        chevron: !!n.chevron,
+        go: this.go(n.screen),
+        style:
+          'display:flex;width:100%;align-items:center;gap:12px;border-radius:8px;border:0;padding:8px 12px;font-size:14px;' +
+          (n.screen === s || (n.screen === 'configuracion' && (s === 'cotizacion' || s === 'flujos'))
+            ? 'background:#ecf3ff;color:#2a31d8;font-weight:500'
+            : 'background:transparent;color:#475467'),
+        iconSrc: IC(n.icon, n.screen === s || (n.screen === 'configuracion' && (s === 'cotizacion' || s === 'flujos')) ? '#2a31d8' : '#475467'),
+      })),
+
+      bottomNav: [
+        { label: 'Usuarios', icon: 'user-cog', screen: 'usuarios' },
+        { label: 'Agenda', icon: 'calendar-days', screen: 'agenda' },
+        { label: 'Actividad', icon: 'history', screen: 'actividad' },
+        { label: 'Config', icon: 'settings', screen: 'configuracion' },
+        { label: 'Perfil', icon: 'user', screen: 'perfil' },
+      ].map((b) => {
+        const on = b.screen === s || (b.screen === 'configuracion' && (s === 'cotizacion' || s === 'flujos'))
+        return {
+          label: b.label,
+          go: this.go(b.screen),
+          iconSrc: IC(b.icon, on ? '#465fff' : '#717c93'),
+          style:
+            'display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:transparent;padding:2px 6px;font-size:10.5px;font-weight:500;color:' +
+            (on ? '#465fff' : '#717c93'),
+        }
+      }),
+
+      isUsuarios: s === 'usuarios',
+      isAgenda: s === 'agenda',
+      isActividad: s === 'actividad',
+      isConfig: s === 'configuracion',
+      isCotizacion: s === 'cotizacion',
+      isFlujos: s === 'flujos',
+      isPerfil: s === 'perfil',
+
+      goPerfil: this.go('perfil'),
+      toggleDevice: () => this.setState({ device: m ? 'desktop' : 'mobile' }),
+      deviceLabel: m ? 'móvil' : 'escritorio',
+      deviceIcon: IC(m ? 'smartphone' : 'monitor', '#667085'),
+    }
+  }
+
+  usuarios() {
+    const f = this.state.userFilter
+    const rows = USERS.filter((u) => (f === 'all' ? true : f === 'blocked' ? u.blocked : u.role === f && !u.blocked))
+    const du = USERS.find((u) => u.email === this.state.openUser)
+
+    const av = (u) =>
+      'display:flex;height:38px;width:38px;flex:none;align-items:center;justify-content:center;border-radius:9999px;font-size:13px;font-weight:600;' +
+      (u.blocked ? 'background:#fef3f2;color:#b42318' : u.role === 'Dueño' ? 'background:rgba(70,95,255,.12);color:#3641f5' : u.role === 'Administrador' ? 'background:#ecfdf3;color:#027a48' : 'background:#f2f4f7;color:#48526b')
+
+    const rolePill = (u) =>
+      'display:inline-flex;align-items:center;border-radius:9999px;padding:3px 10px;font-size:12px;font-weight:500;background:' +
+      ROLES[u.role].bg + ';color:' + ROLES[u.role].fg
+
+    return {
+      users: rows.map((u) => ({
+        name: u.name, email: u.email, role: u.role, leads: u.leads, seen: u.seen,
+        extra: u.extra ?? [], self: !!u.self, blocked: !!u.blocked,
+        initials: initials(u.name),
+        can: ROLES[u.role].can,
+        canShort: ROLES[u.role].short,
+        avatarStyle: av(u),
+        roleStyle: rolePill(u),
+        rowStyle: 'border-bottom:1px solid rgba(231,233,238,.7);cursor:pointer;' + (u.blocked ? 'opacity:.65' : ''),
+        open: () => this.setState({ openUser: u.email }),
+      })),
+
+      userFilters: FILTERS.map((x) => ({
+        label: x.label,
+        count: x.count,
+        go: () => this.setState({ userFilter: x.key }),
+        style:
+          'display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:0;padding:6px 10px;font-size:13px;font-weight:500;' +
+          (x.key === f ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+        countStyle:
+          'font-family:\'Geist Mono\',monospace;font-size:11px;' + (x.key === f ? 'color:#3641f5;opacity:.7' : 'color:#98a2b3'),
+      })),
+
+      userOpen: !!du,
+      closeUser: () => this.setState({ openUser: null }),
+      du: du
+        ? {
+            name: du.name, email: du.email, leads: du.leads, seen: du.seen,
+            initials: initials(du.name), can: ROLES[du.role].can,
+            extra: du.extra ?? [],
+            avatarStyle: av(du),
+            blockLabel: du.blocked ? 'Desbloquear' : 'Bloquear acceso',
+            blockIcon: IC(du.blocked ? 'shield-check' : 'ban', du.blocked ? '#027a48' : '#48526b'),
+            blockStyle:
+              'display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:7px 12px;font-size:12.5px;font-weight:500;color:' +
+              (du.blocked ? '#027a48' : '#48526b'),
+            roleOptions: Object.keys(ROLES).map((r) => ({
+              label: r,
+              go: () => {},
+              style:
+                'flex:1;border-radius:8px;border:0;padding:7px 8px;font-size:12.5px;font-weight:500;' +
+                (r === du.role ? 'background:rgba(70,95,255,.12);color:#3641f5' : 'background:transparent;color:#48526b'),
+            })),
+          }
+        : { name: '', email: '', initials: '', can: '', leads: 0, seen: '', extra: [], avatarStyle: '', blockLabel: '', blockIcon: '', blockStyle: '', roleOptions: [] },
+    }
+  }
+}
+</script>
+</body>
+</html>

@@ -13,6 +13,7 @@ export default defineConfig([
     'next-env.d.ts',
     'coverage/**',
     'dist/**',
+    'docs/**',
   ]),
 
   {

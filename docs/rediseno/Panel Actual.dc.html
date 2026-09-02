@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  body { margin: 0; background: #f7f8fa; color: #1c2333; font-family: 'Geist', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  * { box-sizing: border-box; }
+  a { color: #465fff; text-decoration: none; }
+  a:hover { color: #3641f5; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+</style>
+</helmet>
+
+<div style="display:flex;min-height:100vh;background:#f7f8fa">
+
+  <aside style="position:sticky;top:0;height:100vh;flex:none;width:240px;display:flex;flex-direction:column;border-right:1px solid #e7e9ee;background:#fdfdfe">
+    <div style="display:flex;padding:32px 20px">
+      <img src="img/logo-text.png" alt="Logo" style="margin:0 auto;display:block;width:150px;height:40px;object-fit:contain" />
+    </div>
+    <nav style="flex:1;overflow-y:auto;padding:0 20px 32px">
+      <button type="button" style="margin-bottom:24px;display:flex;width:100%;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;background:#ffffff;padding:8px 12px;font-size:12px;font-weight:500;color:#48526b">
+        <img src="https://api.iconify.design/lucide/refresh-cw.svg?color=%2348526b" width="14" height="14" alt="" style="flex:none" />
+        Dueño
+      </button>
+      <button type="button" style="display:flex;width:100%;align-items:center;justify-content:center;gap:8px;margin-bottom:24px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:8px 16px;font-size:14px;font-weight:500;color:#ffffff;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+        <img src="https://api.iconify.design/lucide/plus.svg?color=%23ffffff" width="16" height="16" alt="" style="flex:none" />
+        Nueva cotización
+      </button>
+
+      <div style="margin-bottom:16px">
+        <p style="margin:0 0 16px;font-size:12px;line-height:20px;text-transform:uppercase;color:#717c93">Panel</p>
+        <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
+          <sc-for list="{{ navPanel }}" as="item" hint-placeholder-count="9">
+            <li>
+              <button type="button" onClick="{{ item.go }}" style="{{ item.style }}">
+                <img src="{{ item.iconSrc }}" width="20" height="20" alt="" style="flex:none" />
+                <span style="flex:1;text-align:left">{{ item.label }}</span>
+                <sc-if value="{{ item.chevron }}" hint-placeholder-val="{{ false }}">
+                  <img src="https://api.iconify.design/lucide/chevron-down.svg?color=%23475467" width="16" height="16" alt="" style="flex:none" />
+                </sc-if>
+              </button>
+            </li>
+          </sc-for>
+        </ul>
+      </div>
+
+      <div>
+        <p style="margin:0 0 16px;font-size:12px;line-height:20px;text-transform:uppercase;color:#717c93">Logística</p>
+        <ul style="list-style:none;margin:0;padding:0">
+          <li>
+            <button type="button" style="display:flex;width:100%;align-items:center;gap:12px;border-radius:8px;border:0;background:transparent;padding:8px 12px;font-size:14px;color:#475467">
+              <img src="https://api.iconify.design/lucide/truck.svg?color=%23475467" width="20" height="20" alt="" style="flex:none" />
+              Logística
+            </button>
+          </li>
+        </ul>
+      </div>
+    </nav>
+    <div style="border-top:1px solid #e7e9ee;padding:12px">
+      <div style="display:flex;align-items:center;gap:12px;border-radius:4px;padding:8px">
+        <div style="display:flex;height:32px;width:32px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font-size:12px;font-weight:700;color:#3641f5">C</div>
+        <div style="min-width:0">
+          <p style="margin:0;font-size:14px;font-weight:500">Carlos Mendoza</p>
+          <p style="margin:0;font-size:12px;color:#717c93">Dueño</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div style="display:flex;min-width:0;flex:1;flex-direction:column">
+    <header style="position:sticky;top:0;z-index:40;display:flex;height:64px;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e9ee;background:#fdfdfe;padding:0 24px">
+      <div style="display:flex;min-width:0;align-items:center;gap:12px">
+        <button type="button" style="display:flex;height:36px;width:36px;flex:none;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent;color:#48526b">
+          <img src="https://api.iconify.design/lucide/panel-left-close.svg?color=%2348526b" width="18" height="18" alt="" style="flex:none" />
+        </button>
+        <p style="margin:0;font-size:14px;font-weight:500;white-space:nowrap">Hola, Carlos Mendoza 👋</p>
+        <button type="button" style="display:flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#ffffff;padding:4px 8px;font-size:14px;font-weight:500;color:#344054">
+          <span style="font-family:'Geist Mono',monospace;letter-spacing:-.02em"><span style="color:#717c93">Of </span>6.97</span>
+          <span style="color:#717c93">·</span>
+          <span style="font-family:'Geist Mono',monospace;letter-spacing:-.02em"><span style="color:#717c93">Par </span>10.00</span>
+        </button>
+        <span style="font-size:12px;color:#717c93">Actualizado hace 2 h</span>
+      </div>
+      <div style="display:flex;flex:none;align-items:center;gap:8px">
+        <button type="button" style="display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent;color:#667085">
+          <img src="https://api.iconify.design/lucide/search.svg?color=%23717c93" width="18" height="18" alt="" style="flex:none" />
+        </button>
+        <button type="button" style="position:relative;display:flex;height:36px;width:36px;align-items:center;justify-content:center;border-radius:8px;border:0;background:transparent;color:#667085">
+          <img src="https://api.iconify.design/lucide/bell.svg?color=%23667085" width="18" height="18" alt="" style="flex:none" />
+          <span style="position:absolute;top:5px;right:6px;height:8px;width:8px;border-radius:9999px;background:#465fff"></span>
+        </button>
+        <button type="button" onClick="{{ goPerfil }}" style="display:flex;height:44px;align-items:center;gap:8px;border-radius:9999px;border:1px solid #d3d7e0;background:#fdfdfe;padding:4px 14px 4px 8px">
+          <span style="display:flex;height:28px;width:28px;align-items:center;justify-content:center;border-radius:9999px;background:rgba(70,95,255,.12);font-size:12px;font-weight:700;color:#3641f5">C</span>
+          <span style="font-size:14px;font-weight:500">Carlos</span>
+        </button>
+      </div>
+    </header>
+
+    <main style="flex:1;padding:24px">
+      <div style="margin:0 auto;width:100%">
+
+        <!-- ══ USUARIOS ══ -->
+        <sc-if value="{{ isUsuarios }}" hint-placeholder-val="{{ true }}">
+          <div style="border-radius:8px;background:#fafbfc;padding:40px 32px;min-height:calc(100vh - 7rem)">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
+              <div>
+                <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Usuarios</h1>
+                <p style="margin:12px 0 0;max-width:42rem;font-size:14px;color:#48526b">Gestiona los roles y accesos del equipo. El rol base reemplaza al anterior; los roles adicionales se suman.</p>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;border-radius:16px;border:1px solid #f04438;background:#fdfdfe;padding:16px;font-size:14px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <p style="margin:0;font-weight:500">Solo una persona puede administrar permisos.</p>
+              <p style="margin:4px 0 0;color:#48526b">Cualquier operación que se lo quite a la última —quitarle el rol o bloquearla— va a ser rechazada por la base de datos, y la transacción entera se aborta. Conviene que haya al menos dos.</p>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:12px">
+              <sc-for list="{{ users }}" as="u" hint-placeholder-count="9">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="display:flex;min-width:0;align-items:center;gap:12px">
+                    <div style="display:flex;height:40px;width:40px;flex:none;align-items:center;justify-content:center;border-radius:9999px;background:#ffffff;font-size:14px;font-weight:600;color:#48526b">{{ u.initials }}</div>
+                    <div style="min-width:0">
+                      <p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:500">
+                        {{ u.name }}
+                        <sc-if value="{{ u.isSelf }}" hint-placeholder-val="{{ false }}">
+                          <span style="font-size:12px;color:#717c93">(tú)</span>
+                        </sc-if>
+                        <sc-if value="{{ u.blocked }}" hint-placeholder-val="{{ false }}">
+                          <span style="display:inline-flex;align-items:center;border-radius:9999px;border:1px solid transparent;background:#fef3f2;padding:4px 10px;font-size:12px;font-weight:500;color:#f04438">Bloqueado</span>
+                        </sc-if>
+                      </p>
+                      <p style="margin:0;font-size:14px;color:#717c93">{{ u.email }}</p>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px">
+                    <select style="width:auto;border-radius:8px;border:1px solid #e4e7ec;background:#ffffff;padding:6px 12px;font-size:14px;color:#101828">
+                      <option>{{ u.role }}</option>
+                    </select>
+                    <sc-if value="{{ u.canBlock }}" hint-placeholder-val="{{ true }}">
+                      <button type="button" style="{{ u.blockStyle }}">
+                        <img src="{{ u.blockIcon }}" width="14" height="14" alt="" style="flex:none" />
+                        {{ u.blockLabel }}
+                      </button>
+                    </sc-if>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Reasignación de asesores</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;flex-direction:column;gap:16px">
+                  <div style="border-radius:12px;border:1px solid #e7e9ee;padding:16px">
+                    <p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600;color:#465fff">
+                      <img src="https://api.iconify.design/lucide/git-compare-arrows.svg?color=%23465fff" width="15" height="15" alt="" style="flex:none" />
+                      <span style="color:#1c2333">El Importador (perfil receptor)</span>
+                    </p>
+                    <p style="margin:6px 0 12px;font-size:13px;color:#48526b">Al dar de baja un asesor, sus leads se transfieren a este perfil. Si no se define, se usa el dueño más antiguo.</p>
+                    <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">PERFIL RECEPTOR</label>
+                    <div style="display:flex;gap:8px">
+                      <select style="flex:1;border-radius:8px;border:1px solid #e4e7ec;background:#ffffff;padding:8px 12px;font-size:14px">
+                        <option>Carlos Mendoza</option>
+                      </select>
+                      <button type="button" style="border-radius:8px;border:1px solid #465fff;background:#465fff;padding:6px 12px;font-size:12px;font-weight:500;color:#fff">Guardar</button>
+                    </div>
+                  </div>
+                  <div style="border-radius:12px;border:1px solid #e7e9ee;padding:16px">
+                    <p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600;color:#f04438">
+                      <img src="https://api.iconify.design/lucide/user-minus.svg?color=%23f04438" width="15" height="15" alt="" style="flex:none" />
+                      <span style="color:#1c2333">Dar de baja / Reasignar asesor</span>
+                    </p>
+                    <p style="margin:6px 0 12px;font-size:13px;color:#48526b">Transfiere todos los leads activos del asesor saliente al importador (o al perfil elegido) y revoca sus accesos.</p>
+                    <div style="display:grid;gap:16px;grid-template-columns:1fr 1fr">
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">ASESOR SALIENTE *</label>
+                        <select style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#ffffff;padding:8px 12px;font-size:14px;color:#667085">
+                          <option>— Elegir asesor —</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">DESTINO (OPCIONAL)</label>
+                        <select style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#ffffff;padding:8px 12px;font-size:14px;color:#667085">
+                          <option>— Usar El Importador —</option>
+                        </select>
+                      </div>
+                    </div>
+                    <button type="button" style="margin-top:12px;border-radius:8px;border:1px solid transparent;background:#f7a19a;padding:6px 12px;font-size:12px;font-weight:500;color:#fff">Reasignar y dar de baja</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ══ AGENDA ══ -->
+        <sc-if value="{{ isAgenda }}" hint-placeholder-val="{{ true }}">
+          <div style="border-radius:8px;background:#fafbfc;padding:40px 32px;min-height:calc(100vh - 7rem)">
+            <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Agenda</h1>
+            <p style="margin:12px 0 0;font-size:14px;color:#48526b">Reuniones, visitas y compromisos del equipo.</p>
+
+            <button type="button" style="margin-top:24px;display:inline-flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:8px 16px;font-size:14px;font-weight:500;color:#fff">
+              <img src="https://api.iconify.design/lucide/plus.svg?color=%23ffffff" width="15" height="15" alt="" style="flex:none" />
+              Nuevo evento
+            </button>
+
+            <div style="margin-top:24px;display:flex;width:100%;gap:4px;border-radius:8px;border:1px solid #e7e9ee;background:#ffffff;padding:4px">
+              <button type="button" onClick="{{ setUpcoming }}" style="{{ tabUpcomingStyle }}">Próximos</button>
+              <button type="button" onClick="{{ setPast }}" style="{{ tabPastStyle }}">Pasados · cerrados</button>
+            </div>
+
+            <div style="margin-top:24px;display:flex;flex-direction:column;gap:12px">
+              <sc-for list="{{ events }}" as="e" hint-placeholder-count="5">
+                <button type="button" onClick="{{ e.open }}" style="{{ e.cardStyle }}">
+                  <div style="margin-bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:26px">
+                    <sc-if value="{{ e.visited }}" hint-placeholder-val="{{ true }}">
+                      <span style="{{ e.badgeStyle }}">
+                        <img src="{{ e.badgeIcon }}" width="11" height="11" alt="" style="flex:none" />
+                        {{ e.badgeLabel }}
+                      </span>
+                    </sc-if>
+                  </div>
+                  <p style="{{ e.titleStyle }}">
+                    <sc-if value="{{ e.visited }}" hint-placeholder-val="{{ true }}">
+                      <span style="display:inline-block;width:6px;height:6px;flex:none;border-radius:9999px;background:#7a5af8"></span>
+                    </sc-if>
+                    <span>{{ e.title }}</span>
+                  </p>
+                  <p style="margin:4px 0 0;display:flex;align-items:center;gap:6px;font-size:14px;color:#48526b">
+                    <img src="https://api.iconify.design/lucide/calendar-clock.svg?color=%2348526b" width="13" height="13" alt="" style="flex:none" />
+                    {{ e.date }}
+                  </p>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ══ ACTIVIDAD ══ -->
+        <sc-if value="{{ isActividad }}" hint-placeholder-val="{{ true }}">
+          <div style="border-radius:8px;background:#fafbfc;padding:40px 32px;min-height:calc(100vh - 7rem)">
+            <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Actividad</h1>
+            <p style="margin:12px 0 0;font-size:14px;color:#48526b">Registro de auditoría del sistema.</p>
+
+            <div style="margin-top:24px;position:relative">
+              <img src="https://api.iconify.design/lucide/search.svg?color=%23717c93" width="18" height="18" alt="" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);flex:none" />
+              <input placeholder="Buscar por actor, tabla o ID…" style="width:100%;height:44px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:0 12px 0 40px;font-size:15px;box-shadow:0 2px 6px rgba(15,23,42,.04)" />
+            </div>
+
+            <div style="margin-top:24px;overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+              <table style="width:100%;border-collapse:collapse;font-size:14px">
+                <thead>
+                  <tr style="border-bottom:1px solid #e7e9ee;text-align:left;font-size:12px;color:#717c93">
+                    <th style="padding:12px 16px;font-weight:500">Fecha</th>
+                    <th style="padding:12px 16px;font-weight:500">Actor</th>
+                    <th style="padding:12px 16px;font-weight:500">ID</th>
+                    <th style="padding:12px 16px;font-weight:500">Detalle</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{ audit }}" as="r" hint-placeholder-count="10">
+                    <tr style="border-bottom:1px solid rgba(231,233,238,.6)">
+                      <td style="padding:12px 16px;white-space:nowrap">{{ r.date }}</td>
+                      <td style="padding:12px 16px">{{ r.actor }}</td>
+                      <td style="padding:12px 16px">{{ r.id }}</td>
+                      <td style="padding:12px 16px">{{ r.detail }}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0;font-size:14px">
+              <p style="margin:0;color:#717c93">1–10 de 417</p>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="opacity:.4;padding:6px 12px">
+                  <img src="https://api.iconify.design/lucide/chevron-left.svg?color=%23344054" width="14" height="14" alt="" style="display:block;flex:none" />
+                </span>
+                <span style="padding:0 8px;font-size:12px;color:#48526b">1 / 42</span>
+                <span style="padding:6px 12px">
+                  <img src="https://api.iconify.design/lucide/chevron-right.svg?color=%23344054" width="14" height="14" alt="" style="display:block;flex:none" />
+                </span>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ══ CONFIGURACIÓN ══ -->
+        <sc-if value="{{ isConfig }}" hint-placeholder-val="{{ true }}">
+          <div style="border-radius:8px;background:#fafbfc;padding:40px 32px;min-height:calc(100vh - 7rem)">
+            <p style="margin:0 0 8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Administración</p>
+            <h1 style="margin:0;font-size:30px;font-weight:700;line-height:1;letter-spacing:-.025em">Configuración</h1>
+            <p style="margin:12px 0 0;font-size:14px;color:#48526b">Flujos de estado, acceso, roles y permisos, y links de ayuda.</p>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Cotizador</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:24px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <p style="margin:0;font-size:14px;color:#48526b">Los valores por defecto del cotizador (impuestos, costos, tipo de cambio) y sus tablas de ayuda se editan desde el propio cotizador, en la celda o el modal de ayuda de cada valor. Busca el ⚙ junto a cada celda.</p>
+                <button type="button" style="margin-top:12px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">Ir al cotizador</button>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Fórmulas de cotización</h2>
+              <p style="margin:0;font-size:14px;color:#48526b">Historial, borrador y publicación de los parámetros de cálculo versionados, por origen (USA / China / Oficina). Cada versión queda archivada, nunca se borra.</p>
+              <div>
+                <div style="display:flex;gap:24px;border-bottom:1px solid #e7e9ee">
+                  <span style="padding:10px 4px;border-bottom:2px solid #465fff;font-size:14px;font-weight:500;color:#465fff">USA</span>
+                  <span style="padding:10px 4px;font-size:14px;color:#48526b">China</span>
+                  <span style="padding:10px 4px;font-size:14px;color:#48526b">Oficina</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0">
+                  <p style="margin:0;font-size:12px;color:#717c93">Editando sobre la versión publicada</p>
+                  <div style="display:flex;gap:8px">
+                    <button type="button" style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;color:#98a2b3">Guardar borrador</button>
+                    <button type="button" style="border-radius:8px;border:1px solid #9cb9ff;background:#9cb9ff;padding:6px 12px;font-size:12px;font-weight:500;color:#fff">Publicar</button>
+                  </div>
+                </div>
+                <sc-for list="{{ formulaGroups }}" as="g" hint-placeholder-count="2">
+                  <div style="margin-bottom:24px">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#344054">{{ g.label }}</p>
+                    <div style="display:grid;gap:24px;grid-template-columns:repeat(3,1fr)">
+                      <sc-for list="{{ g.fields }}" as="f" hint-placeholder-count="6">
+                        <div>
+                          <p style="margin:0;font-size:14px;font-weight:500">{{ f.label }}</p>
+                          <p style="margin:2px 0 8px;font-size:12px;line-height:1.45;color:#48526b">{{ f.hint }}</p>
+                          <input value="{{ f.value }}" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-family:'Geist Mono',monospace;font-size:13px" />
+                          <p style="margin:6px 0 0;font-size:12px;color:#717c93">{{ f.foot }}</p>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </div>
+                </sc-for>
+                <div style="display:flex;flex-direction:column;gap:12px">
+                  <sc-for list="{{ versions }}" as="v" hint-placeholder-count="5">
+                    <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                        <p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600">
+                          {{ v.tag }}
+                          <span style="{{ v.stateStyle }}">{{ v.state }}</span>
+                          <span style="font-size:12px;font-weight:400;color:#717c93">{{ v.note }}</span>
+                        </p>
+                        <p style="margin:0;font-size:12px;color:#717c93">{{ v.meta }}</p>
+                      </div>
+                      <p style="margin:8px 0 0;font-size:14px">{{ v.message }}</p>
+                      <p style="margin:8px 0 0;font-size:12px;color:#465fff">▸ Ver cambios</p>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Flujos de estado</h2>
+              <div style="display:grid;gap:24px;grid-template-columns:1fr 1fr">
+                <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between">
+                    <h3 style="margin:0;font-weight:600">Estados de vehículo</h3>
+                    <button type="button" style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">
+                      <img src="https://api.iconify.design/lucide/plus.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+                      Nuevo estado
+                    </button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <sc-for list="{{ states }}" as="s" hint-placeholder-count="22">
+                      <span style="{{ s.pillStyle }}">{{ s.label }}</span>
+                    </sc-for>
+                  </div>
+                  <div style="margin-top:20px;border-top:1px solid #e7e9ee;padding-top:16px">
+                    <p style="margin:0 0 12px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Transiciones permitidas</p>
+                    <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px">
+                      <select style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px;color:#667085"><option>Desde…</option></select>
+                      <img src="https://api.iconify.design/lucide/arrow-right.svg?color=%23717c93" width="16" height="16" alt="" style="margin-bottom:8px;flex:none" />
+                      <select style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px;color:#667085"><option>Hacia…</option></select>
+                      <button type="button" style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;color:#98a2b3">
+                        <img src="https://api.iconify.design/lucide/plus.svg?color=%2398a2b3" width="14" height="14" alt="" style="flex:none" />
+                        Agregar
+                      </button>
+                    </div>
+                    <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
+                      <sc-for list="{{ transitions }}" as="t" hint-placeholder-count="12">
+                        <li style="display:flex;align-items:center;justify-content:space-between;border-radius:4px;border:1px solid #e7e9ee;padding:8px 12px;font-size:14px">
+                          <span style="display:flex;align-items:center;gap:8px">
+                            {{ t.from }}
+                            <img src="https://api.iconify.design/lucide/arrow-right.svg?color=%23717c93" width="13" height="13" alt="" style="flex:none" />
+                            {{ t.to }}
+                          </span>
+                          <img src="https://api.iconify.design/lucide/trash-2.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+                        </li>
+                      </sc-for>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Datos del negocio</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <p style="margin:0 0 16px;font-size:12px;color:#717c93">Se imprimen en la cabecera de los comprobantes de venta. Podés dejar vacío lo que todavía no tengas.</p>
+                <div style="display:grid;gap:16px;grid-template-columns:1fr 1fr">
+                  <div>
+                    <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">RAZÓN SOCIAL</label>
+                    <input value="Importadora Mendoza S.R.L." style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                  </div>
+                  <div>
+                    <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">NIT</label>
+                    <input value="1023456789" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                  </div>
+                  <div>
+                    <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">DIRECCIÓN</label>
+                    <input value="Av. Banzer 3er anillo #450, Santa Cruz de la Sierra" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                  </div>
+                  <div>
+                    <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">TELÉFONO</label>
+                    <input value="+591 3 3456789" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                  </div>
+                </div>
+                <button type="button" style="margin-top:16px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:6px 12px;font-size:12px;font-weight:500;color:#fff">Guardar</button>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Acceso</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500">
+                  <input type="checkbox" />
+                  Permitir nuevos registros
+                </label>
+                <p style="margin:4px 0 0;max-width:24rem;font-size:12px;color:#717c93">Cuando está apagado, el botón «Continuar con Google» no aparece en /login/panel. Los asesores existentes siguen pudiendo entrar con email y contraseña.</p>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Historial de "visto"</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <p style="margin:0 0 16px;font-size:12px;color:#717c93">Horas que una card queda marcada como "visto" antes de descontarse sola. Afecta a todos los usuarios.</p>
+                <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">VENTANA DE VIGENCIA (HORAS)</label>
+                <input value="36" style="width:128px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                <div><button type="button" style="margin-top:16px;border-radius:8px;border:1px solid #465fff;background:#465fff;padding:6px 12px;font-size:12px;font-weight:500;color:#fff">Guardar</button></div>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Roles y permisos</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:24px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <p style="margin:0;font-size:14px;color:#48526b">Crear roles, marcarles permisos y asignárselos a las personas. Vive en su propia pantalla porque la matriz de permisos es un editor con cambios pendientes.</p>
+                <button type="button" style="margin-top:12px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">Ir a roles y permisos</button>
+              </div>
+            </div>
+
+            <div style="margin-top:32px;display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">Links de ayuda</h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:20px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                  <h3 style="margin:0;font-weight:600">Links de ayuda</h3>
+                  <button type="button" style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">
+                    <img src="https://api.iconify.design/lucide/plus.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+                    Nuevo link
+                  </button>
+                </div>
+                <p style="margin:8px 0 16px;font-size:12px;color:#717c93">Accesos globales del botón Ayuda del topbar. Cada usuario puede ocultarlos para sí desde el modal; el orden lo define "Orden".</p>
+                <div style="display:flex;flex-direction:column;gap:8px">
+                  <sc-for list="{{ helpLinks }}" as="l" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:4px;border:1px solid #e7e9ee;padding:10px 12px">
+                      <p style="margin:0;font-size:14px"><span style="font-weight:600">{{ l.name }}</span> <span style="color:#717c93">{{ l.url }}</span></p>
+                      <div style="display:flex;gap:8px">
+                        <img src="https://api.iconify.design/lucide/pencil.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+                        <img src="https://api.iconify.design/lucide/trash-2.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- ══ PERFIL ══ -->
+        <sc-if value="{{ isPerfil }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;gap:24px">
+            <div style="display:grid;gap:24px;grid-template-columns:2fr 1fr">
+              <div style="display:flex;flex-direction:column;gap:24px">
+                <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="padding:24px">
+                    <div style="display:flex;align-items:center;gap:16px">
+                      <div style="height:64px;width:64px;flex:none;border-radius:9999px;background:#98a2b3"></div>
+                      <div>
+                        <button type="button" style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">Quitar foto</button>
+                        <p style="margin:8px 0 0;font-size:12px;color:#717c93">Clic en la foto para cambiarla<br />JPG, PNG o WEBP · máx. 10 MB</p>
+                      </div>
+                    </div>
+                    <div style="margin-top:24px;display:grid;gap:16px;grid-template-columns:1fr 1fr">
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">NOMBRE COMPLETO *</label>
+                        <input value="Carlos Mendoza" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">TELÉFONO</label>
+                        <div style="display:flex;gap:8px">
+                          <select style="width:120px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px"><option>🇧🇴 +591</option></select>
+                          <input value="70012345" style="flex:1;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                        </div>
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">USUARIO (HANDLE)</label>
+                        <input value="carlos-mendoza" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                        <p style="margin:6px 0 0;font-size:12px;color:#717c93">⊕ http://localhost:3000/u/carlos-mendoza</p>
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">DIRECCIÓN / UBICACIÓN</label>
+                        <input value="Santa Cruz de la Sierra" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                    </div>
+                    <div style="margin-top:16px">
+                      <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">BIO</label>
+                      <textarea rows="4" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px">Dueño de Importadora Mendoza. 15 años en el rubro automotriz.</textarea>
+                    </div>
+                    <div style="margin-top:24px;border-top:1px solid #e7e9ee;padding-top:24px">
+                      <button type="button" style="border-radius:8px;border:1px solid #9cb9ff;background:#9cb9ff;padding:8px 16px;font-size:14px;font-weight:500;color:#fff">Guardar cambios</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="padding:24px">
+                    <div style="margin-bottom:24px;display:grid;gap:8px;grid-template-columns:1fr 1fr">
+                      <div style="display:flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #e7e9ee;padding:8px 12px;font-size:14px;color:#48526b">
+                        <img src="https://api.iconify.design/lucide/message-circle.svg?color=%2348526b" width="14" height="14" alt="" style="flex:none" />
+                        <span style="flex:1">+59170012345</span>
+                        <img src="https://api.iconify.design/lucide/external-link.svg?color=%2348526b" width="12" height="12" alt="" style="opacity:.5;flex:none" />
+                      </div>
+                    </div>
+                    <div style="display:grid;gap:16px;grid-template-columns:1fr 1fr">
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">SITIO WEB</label>
+                        <input placeholder="tusitio.com" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">WHATSAPP</label>
+                        <input value="+59170012345" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                        <p style="margin:6px 0 0;font-size:12px;color:#717c93">Solo número con código de país, ej. +59171234567 sin espacios ni guiones</p>
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">FACEBOOK</label>
+                        <input placeholder="usuario" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">INSTAGRAM</label>
+                        <input placeholder="usuario" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">X / TWITTER</label>
+                        <input placeholder="usuario" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">TIKTOK</label>
+                        <input placeholder="usuario" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                      <div>
+                        <label style="display:block;margin-bottom:6px;font-size:12px;font-weight:600;letter-spacing:.12em;color:#667085">YOUTUBE</label>
+                        <input placeholder="canal" style="width:100%;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 12px;font-size:14px" />
+                      </div>
+                    </div>
+                    <div style="margin-top:24px;border-top:1px solid #e7e9ee;padding-top:24px">
+                      <button type="button" style="border-radius:8px;border:1px solid #9cb9ff;background:#9cb9ff;padding:8px 16px;font-size:14px;font-weight:500;color:#fff">Guardar redes</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div style="overflow:hidden;border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                  <div style="padding:24px">
+                    <div style="margin-bottom:16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #e7e9ee;padding-bottom:16px">
+                      <div style="height:48px;width:48px;flex:none;border-radius:9999px;background:#98a2b3"></div>
+                      <div style="min-width:0">
+                        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                          <p style="margin:0;font-weight:600">Carlos Mendoza</p>
+                          <span style="display:inline-flex;align-items:center;border-radius:9999px;border:1px solid transparent;background:rgba(70,95,255,.12);padding:4px 10px;font-size:12px;font-weight:500;color:#3641f5">Dueño</span>
+                        </div>
+                        <p style="margin:0;font-size:12px;color:#717c93">carlos-mendoza</p>
+                      </div>
+                    </div>
+                    <p style="margin:0 0 16px;border-bottom:1px solid #e7e9ee;padding-bottom:16px;font-size:14px;line-height:1.6;color:#48526b">Dueño de Importadora Mendoza. 15 años en el rubro automotriz.</p>
+                    <sc-for list="{{ infoRows }}" as="row" hint-placeholder-count="6">
+                      <div style="display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid #e7e9ee;padding:14px 0">
+                        <img src="{{ row.iconStyle }}" width="14" height="14" alt="" style="flex:none;margin-top:3px" />
+                        <div style="min-width:0">
+                          <p style="margin:0;font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.04em;color:#717c93">{{ row.label }}</p>
+                          <p style="margin:2px 0 0;font-size:14px;word-break:break-all">{{ row.value }}</p>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">
+                <img src="https://api.iconify.design/lucide/tag.svg?color=%23465fff" width="14" height="14" alt="" style="flex:none" />
+                Mis etiquetas
+              </h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:24px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <p style="margin:0 0 16px;font-size:14px;color:#48526b">Las etiquetas son personales: solo tú las ves y puedes asignarlas a tus leads.</p>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:4px;border:1px solid #e7e9ee;padding:10px 12px">
+                  <span style="display:inline-flex;align-items:center;border-radius:9999px;border:1px solid #ec4899;background:rgba(236,72,153,.13);padding:3px 10px;font-size:12px;font-weight:500;color:#ec4899">VIP</span>
+                  <div style="display:flex;gap:8px">
+                    <img src="https://api.iconify.design/lucide/pencil.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+                    <img src="https://api.iconify.design/lucide/trash-2.svg?color=%23717c93" width="14" height="14" alt="" style="flex:none" />
+                  </div>
+                </div>
+                <button type="button" style="margin-top:16px;display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 16px;font-size:14px;font-weight:500;color:#344054">
+                  <img src="https://api.iconify.design/lucide/plus.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+                  Nueva etiqueta
+                </button>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <h2 style="margin:0;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.16em;color:#465fff">
+                <img src="https://api.iconify.design/lucide/history.svg?color=%23465fff" width="14" height="14" alt="" style="flex:none" />
+                Historial de vistos
+              </h2>
+              <div style="border-radius:16px;border:1px solid #e7e9ee;background:#fdfdfe;padding:24px;box-shadow:0 2px 6px rgba(15,23,42,.04)">
+                <p style="margin:0 0 16px;font-size:14px;color:#48526b">Borra las marcas de "ya lo abriste" que dejaste en los listados. No afecta a otros usuarios ni a los datos del negocio.</p>
+                <button type="button" style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:8px 16px;font-size:14px;font-weight:500;color:#344054">
+                  <img src="https://api.iconify.design/lucide/trash-2.svg?color=%23344054" width="15" height="15" alt="" style="flex:none" />
+                  Limpiar mis vistos
+                </button>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Drawer del evento (agenda actual) -->
+  <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;z-index:9999">
+      <div onClick="{{ closeDrawer }}" style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div>
+      <div style="position:absolute;top:0;bottom:0;right:0;display:flex;width:100%;max-width:448px;flex-direction:column;border-left:1px solid #e7e9ee;background:#f7f8fa;box-shadow:0 25px 50px -12px rgba(0,0,0,.25)">
+        <div style="display:flex;flex:none;align-items:center;justify-content:space-between;border-bottom:1px solid #e7e9ee;padding:16px">
+          <h2 style="margin:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ drawerTitle }}</h2>
+          <button type="button" onClick="{{ closeDrawer }}" style="border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;color:#344054">
+            <img src="https://api.iconify.design/lucide/x.svg?color=%23344054" width="14" height="14" alt="" style="display:block;flex:none" />
+          </button>
+        </div>
+        <div style="min-height:0;flex:1;overflow-y:auto;padding:16px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+            <span style="display:inline-flex;align-items:center;border-radius:9999px;border:1px solid #e4e7ec;padding:4px 10px;font-size:12px;font-weight:500;color:#344054">Pendiente</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;border-radius:9999px;border:1px solid #e4e7ec;padding:4px 10px;font-size:12px;font-weight:500;color:#344054">
+              <img src="https://api.iconify.design/lucide/eye.svg?color=%23344054" width="11" height="11" alt="" style="flex:none" />
+              Todos
+            </span>
+          </div>
+          <p style="margin:16px 0 0;display:flex;align-items:flex-start;gap:6px;font-size:14px;color:#48526b">
+            <img src="https://api.iconify.design/lucide/calendar-clock.svg?color=%2348526b" width="14" height="14" alt="" style="margin-top:2px;flex:none" />
+            <span>{{ drawerRange }}</span>
+          </p>
+          <p style="margin:16px 0 0;display:flex;align-items:flex-start;gap:6px;font-size:14px;color:#48526b">
+            <img src="https://api.iconify.design/lucide/map-pin.svg?color=%2348526b" width="14" height="14" alt="" style="margin-top:2px;flex:none" />
+            <span>Patio norte</span>
+          </p>
+          <div style="margin-top:16px;border-radius:4px;border:1px solid #e7e9ee;background:#ffffff;padding:12px">
+            <p style="margin:0;white-space:pre-wrap;font-size:14px;color:#48526b">{{ drawerDesc }}</p>
+          </div>
+          <div style="margin-top:16px;border-top:1px solid #e7e9ee;padding-top:12px">
+            <p style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#717c93">Acciones</p>
+            <div style="display:flex;gap:8px">
+              <button type="button" style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">
+                <img src="https://api.iconify.design/lucide/check.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+                Marcar completado
+              </button>
+              <button type="button" style="display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:#344054">
+                <img src="https://api.iconify.design/lucide/x.svg?color=%23344054" width="14" height="14" alt="" style="flex:none" />
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900}}">
+const IC = (n, c) => 'https://api.iconify.design/lucide/' + n + '.svg?color=%23' + c.slice(1)
+
+const NAV = [
+  { label: 'Inicio', icon: 'layout-dashboard', screen: 'inicio' },
+  { label: 'Leads', icon: 'users', screen: 'leads' },
+  { label: 'Vehículos', icon: 'library', screen: 'vehiculos', chevron: true },
+  { label: 'Cotizaciones', icon: 'calculator', screen: 'cotizaciones' },
+  { label: 'Usuarios', icon: 'user-cog', screen: 'usuarios' },
+  { label: 'Agenda', icon: 'calendar-days', screen: 'agenda' },
+  { label: 'Actividad', icon: 'history', screen: 'actividad' },
+  { label: 'Configuración', icon: 'settings', screen: 'configuracion' },
+  { label: 'Roles y permisos', icon: 'shield-check', screen: 'roles' },
+]
+
+const SCREENS = ['usuarios', 'agenda', 'actividad', 'configuracion', 'perfil']
+
+const USERS = [
+  ['Carlos Mendoza', 'owner@importadora.bo', 'Dueño', { self: true, canBlock: false }],
+  ['Laura Quispe', 'admin@importadora.bo', 'Administrador', {}],
+  ['Miguel Torrez', 'asesor1@importadora.bo', 'Asesor', {}],
+  ['Andrea Peñaloza', 'admin2@importadora.bo', 'Administrador', {}],
+  ['Pedro Bloqueo', 'bloqueado@importadora.bo', 'Asesor', { blocked: true }],
+  ['Valeria Ortiz', 'asesor5@importadora.bo', 'Asesor', {}],
+  ['Sofía Ramos', 'asesor2@importadora.bo', 'Asesor', {}],
+  ['Diego Vargas', 'asesor3@importadora.bo', 'Asesor', {}],
+  ['Ricardo Suárez', 'asesor4@importadora.bo', 'Asesor', {}],
+]
+
+const EVENTS = [
+  { id: 18, title: 'Cierre de mes: revisión de márgenes #18', date: '02 sep 2026 03:23', visited: 'seen' },
+  { id: 19, title: 'Capacitación: nuevo cotizador China #19', date: '03 sep 2026 04:23', visited: 'seen' },
+  { id: 21, title: 'Entrega de unidad al cliente #21', date: '05 sep 2026 06:23', visited: 'last', range: '05 sep 2026 06:23 – 05 sep 2026 07:23', desc: 'Revisión del embudo y de las oportunidades trabadas.' },
+  { id: 22, title: 'Reunión de equipo comercial #22', date: '06 sep 2026 07:23' },
+  { id: 24, title: 'Llamada de seguimiento programada #24', date: '08 sep 2026 01:23' },
+]
+
+const AUDIT = [
+  ['02 sep 2026 01:41', 'Carlos Mendoza', '97d00e50…', 'Toyota RAV4 2022 — full equipo'],
+  ['02 sep 2026 01:38', 'Carlos Mendoza', 'be0ccce6…', '2025 VOLKSWAGEN JETTA 1.5T SE'],
+  ['02 sep 2026 01:34', 'Carlos Mendoza', 'c551352a…', 'updated_at, updated_by'],
+  ['02 sep 2026 01:33', 'Carlos Mendoza', 'c551352a…', '2025 NISSAN KICKS SV'],
+  ['01 sep 2026 22:57', 'Carlos Mendoza', 'a76167e3…', 'note, status, stage_id'],
+  ['01 sep 2026 22:57', 'Carlos Mendoza', 'a76167e3…', 'note, status, stage_id'],
+  ['01 sep 2026 22:57', 'Carlos Mendoza', 'a76167e3…', 'note, status, stage_id'],
+  ['01 sep 2026 20:50', 'Sistema', '47ba1f9d…', 'attempt, ref_code, advisor_id'],
+  ['01 sep 2026 20:50', 'Sistema', 'f53da734…', 'attempt, ref_code, advisor_id'],
+  ['01 sep 2026 20:50', 'Sistema', '1b4ab5e6…', 'attempt, ref_code, advisor_id'],
+]
+
+const STATES = [
+  ['En subasta', '#6366f1', 'inicial'], ['Pendiente de resultado', '#8b5cf6'], ['Subasta ganada', '#15803d'], ['Grúa a patio USA', '#f97316'],
+  ['En patio/warehouse USA', '#ea580c'], ['Subasta perdida', '#ef4444', 'final'], ['Embarcado (naviera)', '#0ea5e9'], ['Arribado a puerto Chile', '#0891b2'],
+  ['En tránsito', '#f97316'], ['En chapería (Chile)', '#0d9488'], ['Chapería finalizada / control de calidad', '#14b8a6'], ['En tránsito terrestre a Bolivia', '#f59e0b'],
+  ['En aduana', '#f59e0b'], ['En nacionalización (aduana Bolivia)', '#eab308'], ['RUAT en trámite', '#6366f1'], ['Liberado de aduana', '#ca8a04'],
+  ['En patio', '#0d9488'], ['Alistamiento / preparación final', '#8b5cf6'], ['Reservado', '#7c3aed'], ['Pago parcial', '#16a34a'],
+  ['Pago completo', '#15803d'], ['En proceso de entrega', '#0284c7'], ['Entregado', '#6b7280', 'final'], ['Cancelado', '#991b1b', 'final'],
+]
+
+const TRANS = [
+  ['Liberado de aduana', 'Cancelado'], ['Pendiente de resultado', 'Subasta ganada'], ['En patio', 'Cancelado'], ['Pago completo', 'Cancelado'],
+  ['Subasta ganada', 'Cancelado'], ['En patio', 'Pago parcial'], ['En subasta', 'Cancelado'], ['En aduana', 'Cancelado'],
+  ['En proceso de entrega', 'Entregado'], ['Liberado de aduana', 'En patio'], ['Subasta ganada', 'En aduana'], ['Reservado', 'En patio'],
+  ['Pago parcial', 'Pago completo'], ['En patio', 'Alistamiento / preparación final'], ['En proceso de entrega', 'Cancelado'], ['En tránsito', 'Cancelado'],
+  ['Reservado', 'Cancelado'], ['Pago parcial', 'Cancelado'], ['Pendiente de resultado', 'Cancelado'], ['En proceso de entrega', 'Pago completo'],
+]
+
+const FORMULAS = [
+  { label: 'Fórmula base', fields: [
+    { label: 'Comisión', hint: 'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, tal cual.', value: '502' },
+    { label: 'Documentación de ingreso', hint: 'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos.', value: '700' },
+    { label: 'Fees / Tarifa USA (%)', hint: 'Porcentaje que se multiplica por el precio de subasta, para un cargo extra que se suma a los costos del lado de Estados Unidos.', value: '13' },
+    { label: 'Transferencia a USA (%)', hint: 'Porcentaje que se multiplica por la subasta más el fee ya calculado, para un cargo que se suma a los costos del lado de Estados Unidos.', value: '4', foot: 'También existe en China, con su propio valor — cambiarlo acá no lo mueve allá.' },
+    { label: 'Costo export. híbrido / eléctrico', hint: 'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, sólo cuando el vehículo es híbrido o eléctrico.', value: '0' },
+    { label: 'Cuenta especial USA', hint: 'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, pero sólo si esta cuenta está activada en la cotización — apagada, no afecta el total.', value: '1000' },
+  ] },
+  { label: 'Impuestos', fields: [
+    { label: 'GA (%)', hint: 'Porcentaje que se multiplica por el CIF (el vehículo puesto en Bolivia, antes de impuestos) para calcular el primer impuesto de importación.', value: '10' },
+    { label: 'IVA (%)', hint: 'Porcentaje que se multiplica por el CIF MÁS el GA ya sumado, no por el CIF solo.', value: '14,94' },
+    { label: 'ICE (%)', hint: 'Igual que el IVA: porcentaje que se multiplica por el CIF más el GA ya sumado, no por el CIF solo.', value: '15' },
+    { label: 'Garantía de participación (%)', hint: 'Porcentaje que se multiplica por el precio de subasta. Se muestra aparte: nunca se suma al total de la cotización.', value: '15' },
+  ] },
+]
+
+const VERSIONS = [
+  { tag: 'v5', state: 'Publicada', note: '(copia de la v2)', message: 'Test automatizado: revert de verificación', meta: '01 sep 2026 20:01 por Carlos Mendoza' },
+  { tag: 'v4', state: 'Archivada', message: 'Test automatizado: verificación del movimiento a /configuracion', meta: '01 sep 2026 20:01 por Carlos Mendoza' },
+  { tag: 'v3', state: 'Archivada', message: 'Test automatizado: verificación del movimiento a /configuracion', meta: '01 sep 2026 20:00 por Carlos Mendoza' },
+  { tag: 'v2', state: 'Archivada', message: 'Test automatizado: verificación del movimiento a /configuracion', meta: '01 sep 2026 19:59 por Carlos Mendoza' },
+  { tag: 'v1', state: 'Archivada', message: 'Versión inicial: migrada desde app_settings al crear el versionado (20260827000000).', meta: '01 sep 2026 16:23 por Alguien' },
+]
+
+const HELP = [
+  ['Copart — búsqueda de lotes', 'https://www.copart.com/lotSearchResults'],
+  ['IAAI — búsqueda', 'https://www.iaai.com/Search'],
+  ['Aduana Bolivia — arancel', 'https://www.aduana.gob.bo'],
+  ['Tipo de cambio BCB', 'https://www.bcb.gob.bo'],
+  ['Tracking MSC', 'https://www.msc.com/track-a-shipment'],
+]
+
+const INFO = [
+  ['mail', 'Correo electrónico', 'owner@importadora.bo'],
+  ['phone', 'Teléfono', '+591 70012345'],
+  ['map-pin', 'Ubicación', 'Santa Cruz de la Sierra'],
+  ['circle-check', 'Estado', 'Activo'],
+  ['calendar', 'Miembro desde', '1 de septiembre de 2026'],
+  ['key-round', 'ID de cuenta', '00000000…'],
+]
+
+class Component extends DCLogic {
+  state = { screen: 'usuarios', tab: 'upcoming', openId: null }
+
+  renderVals() {
+    const { screen, tab, openId } = this.state
+    const ev = EVENTS.find((e) => e.id === openId)
+
+    return {
+      navPanel: NAV.map((n) => ({
+        label: n.label,
+        chevron: !!n.chevron,
+        go: () => this.setState({ screen: SCREENS.includes(n.screen) ? n.screen : screen }),
+        style:
+          'display:flex;width:100%;align-items:center;gap:12px;border-radius:8px;border:0;padding:8px 12px;font-size:14px;' +
+          (n.screen === screen
+            ? 'background:#ecf3ff;color:#2a31d8;font-weight:500'
+            : 'background:transparent;color:#475467'),
+        iconSrc: IC(n.icon, n.screen === screen ? '#2a31d8' : '#475467'),
+      })),
+
+      isUsuarios: screen === 'usuarios',
+      isAgenda: screen === 'agenda',
+      isActividad: screen === 'actividad',
+      isConfig: screen === 'configuracion',
+      isPerfil: screen === 'perfil',
+
+      users: USERS.map(([name, email, role, o]) => ({
+        name, email, role,
+        initials: name.split(' ').map((p) => p[0]).join('').slice(0, 2),
+        isSelf: !!o.self,
+        blocked: !!o.blocked,
+        canBlock: o.canBlock !== false,
+        blockLabel: o.blocked ? 'Desbloquear' : 'Bloquear',
+        blockIcon: IC(o.blocked ? 'shield-check' : 'ban', o.blocked ? '#027a48' : '#f04438'),
+        blockStyle:
+          'display:inline-flex;align-items:center;gap:6px;border-radius:8px;border:1px solid #e4e7ec;background:#fff;padding:6px 12px;font-size:12px;font-weight:500;color:' +
+          (o.blocked ? '#027a48' : '#f04438'),
+      })),
+
+      events: EVENTS.map((e) => {
+        const v = !!e.visited
+        const last = e.visited === 'last'
+        return {
+          title: e.title,
+          date: e.date,
+          visited: v,
+          open: () => this.setState({ openId: e.id }),
+          cardStyle:
+            'display:block;width:100%;text-align:left;border-radius:16px;padding:16px;box-shadow:0 2px 6px rgba(15,23,42,.04);' +
+            (v
+              ? 'border:1px solid rgba(122,90,248,.35);background:#f5f2fd'
+              : 'border:1px solid #e7e9ee;background:#fdfdfe'),
+          titleStyle:
+            'margin:0;display:flex;min-width:0;align-items:center;gap:6px;font-weight:600;' +
+            (v ? 'color:#7a5af8' : 'color:#1c2333'),
+          badgeLabel: last ? 'Último visto' : 'Visto',
+          badgeIcon: IC(last ? 'bookmark' : 'eye', last ? '#0e7490' : '#7a5af8'),
+          badgeStyle:
+            'display:inline-flex;align-items:center;gap:4px;border-radius:9999px;padding:4px 10px;font-size:12px;font-weight:500;' +
+            (last
+              ? 'border:1px solid rgba(14,116,144,.4);background:rgba(14,116,144,.15);color:#0e7490'
+              : 'border:1px solid rgba(122,90,248,.4);background:rgba(122,90,248,.15);color:#7a5af8'),
+        }
+      }),
+
+      setUpcoming: () => this.setState({ tab: 'upcoming' }),
+      setPast: () => this.setState({ tab: 'past' }),
+      tabUpcomingStyle: this.tabStyle(tab === 'upcoming'),
+      tabPastStyle: this.tabStyle(tab === 'past'),
+
+      audit: AUDIT.map(([date, actor, id, detail]) => ({ date, actor, id, detail })),
+
+      formulaGroups: FORMULAS.map((g) => ({
+        label: g.label,
+        fields: g.fields.map((f) => ({ ...f, foot: f.foot ?? '' })),
+      })),
+
+      versions: VERSIONS.map((v) => ({
+        tag: v.tag, state: v.state, note: v.note ?? '', message: v.message, meta: v.meta,
+        stateStyle:
+          'display:inline-flex;align-items:center;border-radius:9999px;padding:3px 10px;font-size:12px;font-weight:500;' +
+          (v.state === 'Publicada'
+            ? 'border:1px solid rgba(2,122,72,.4);background:#ecfdf3;color:#027a48'
+            : 'border:1px solid #e4e7ec;background:#fff;color:#344054'),
+      })),
+
+      states: STATES.map(([label, color, flag]) => ({
+        label: label + (flag ? ' ·' + flag : ''),
+        pillStyle:
+          'display:inline-flex;align-items:center;border-radius:9999px;border:1px solid transparent;padding:4px 10px;font-size:12px;font-weight:500;background:' +
+          color + ';color:' + (this.light(color) ? '#101828' : '#fff'),
+      })),
+
+      transitions: TRANS.map(([from, to]) => ({ from, to })),
+      helpLinks: HELP.map(([name, url]) => ({ name, url })),
+      infoRows: INFO.map(([icon, label, value]) => ({ label, value, iconStyle: IC(icon, '#717c93') })),
+
+      drawerOpen: !!ev,
+      drawerTitle: ev ? ev.title : '',
+      drawerRange: ev ? (ev.range ?? ev.date) : '',
+      drawerDesc: ev ? (ev.desc ?? 'Sin descripción.') : '',
+      closeDrawer: () => this.setState({ openId: null }),
+      goPerfil: () => this.setState({ screen: 'perfil' }),
+    }
+  }
+
+  tabStyle(active) {
+    return (
+      'flex:1;border-radius:6px;border:0;padding:8px 16px;font-size:14px;font-weight:500;' +
+      (active ? 'background:#ecf3ff;color:#465fff' : 'background:transparent;color:#48526b')
+    )
+  }
+
+  light(hex) {
+    const n = parseInt(hex.slice(1), 16)
+    const l = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+    return l > 0.62
+  }
+}
+</script>
+</body>
+</html>
