@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import {
   Building2,
   Eye,
@@ -25,11 +26,14 @@ import {
   InvoiceTab,
   isInvoiceComplete,
 } from '@/features/cotizaciones/components/invoice-tab'
-import { OfficeVehiclePicker } from '@/features/cotizaciones/components/office-vehicle-picker'
+import { CatalogTab } from '@/features/cotizaciones/office/components/quote/catalog-tab'
+import { OfficeVehicleModal } from '@/features/catalogo/components/office-vehicle-modal'
+import { fetchOfficeVehicleCardById } from '@/features/catalogo/queries/office-vehicles.client'
+import { fetchOfficeVehicleForEdit } from '@/features/catalogo/queries/office-vehicle-edit.client'
 import { OfficeQuoteExportCard } from '@/features/cotizaciones/office/components/quote/client-quote-result-image'
 import { useOfficeQuote } from '@/features/cotizaciones/office/hooks/use-office-quote'
 import { getDeliveredQuoteForOfficeVehicle } from '@/features/cotizaciones/office/actions'
-import type { AppSettings } from '@/types/database'
+import type { AppSettings, OfficeVehicle } from '@/types/database'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { OfficePrefill } from '@/features/cotizaciones/office/types'
 
@@ -49,6 +53,7 @@ export function OfficeQuote({
   formulaVersionId,
   prefill,
   asesor = '—',
+  canManageCatalog = false,
   currentUserId,
   currentUserRole,
   source,
@@ -67,6 +72,7 @@ export function OfficeQuote({
   formulaVersionId: string | null
   prefill?: OfficePrefill | undefined
   asesor?: string
+  canManageCatalog?: boolean
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
   source: ImportSource
@@ -91,7 +97,9 @@ export function OfficeQuote({
     displayBobOfficial,
     selectedLead,
     setSelectedLead,
+    selectedVehicle,
     selectOfficeVehicle,
+    refreshSelectedVehicle,
     saving,
     saveError,
     handleSave,
@@ -111,6 +119,33 @@ export function OfficeQuote({
   const [clientOpen, setClientOpen] = useState(false)
   const [officeModalOpen, setOfficeModalOpen] = useState(false)
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
+
+  // ── Modal CRUD del catálogo Oficina (alta/edición) ──────────────────────
+  const [vehicleModal, setVehicleModal] = useState<{
+    open: boolean
+    vehicle: OfficeVehicle | null
+  }>({ open: false, vehicle: null })
+  const [editLoading, setEditLoading] = useState(false)
+  // La lista del catálogo pagina server-side: `router.refresh()` ya no la
+  // actualiza, así que tras crear/editar se le pide de nuevo su página.
+  const [catalogRefreshToken, setCatalogRefreshToken] = useState(0)
+
+  async function openEditSelected() {
+    if (!selectedVehicle || editLoading) {
+      return
+    }
+    setEditLoading(true)
+    try {
+      const full = await fetchOfficeVehicleForEdit(selectedVehicle.id)
+      if (!full) {
+        toast.error('No se encontró el vehículo.')
+        return
+      }
+      setVehicleModal({ open: true, vehicle: full })
+    } finally {
+      setEditLoading(false)
+    }
+  }
 
   // ── Cotización entregada previa del vehículo de oficina vinculado ────────
   const officeVehicleId = state.office_vehicle_id
@@ -256,26 +291,26 @@ export function OfficeQuote({
             </div>
           </div>
         </div>
+      </div>
 
+      {/* Guardar */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving}
+          className="btn btn-copper w-full gap-1.5 py-3"
+        >
+          {saving ? (
+            <Loader2 size={15} className="animate-spin" />
+          ) : (
+            <Save size={15} />
+          )}
+          {editQuoteId ? 'Guardar cambios' : 'Guardar cotización'}
+        </button>
         {saveError && (
-          <p className="text-sm text-red-600 dark:text-red-400">{saveError}</p>
+          <p className="text-sm text-(--color-rust)">{saveError}</p>
         )}
-
-        <div className="flex justify-end">
-          <button
-            type="button"
-            className="btn btn-copper btn-md gap-1.5"
-            disabled={saving}
-            onClick={handleSave}
-          >
-            {saving ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <Save size={16} />
-            )}
-            {editQuoteId ? 'Guardar cambios' : 'Guardar cotización'}
-          </button>
-        </div>
       </div>
 
       <Drawer
@@ -295,10 +330,18 @@ export function OfficeQuote({
         open={officeModalOpen}
         onClose={() => setOfficeModalOpen(false)}
         title="Vehículo de oficina"
+        size="lg"
       >
-        <OfficeVehiclePicker
-          selectedId={state.office_vehicle_id}
+        <CatalogTab
+          title={state.title}
+          onTitleChange={(t) => update({ title: t })}
+          selectedVehicle={selectedVehicle}
           onSelect={selectOfficeVehicle}
+          onUnlink={() => selectOfficeVehicle(null)}
+          canManageCatalog={canManageCatalog}
+          refreshToken={catalogRefreshToken}
+          onCreate={() => setVehicleModal({ open: true, vehicle: null })}
+          onEditSelected={() => void openEditSelected()}
           live={live}
         />
       </Drawer>
@@ -310,6 +353,28 @@ export function OfficeQuote({
       >
         <InvoiceTab state={state} update={update} live={live} />
       </Drawer>
+
+      {/* ── Modal CRUD de catálogo (admin/owner) ────────────────────────── */}
+      {canManageCatalog && vehicleModal.open && (
+        <OfficeVehicleModal
+          key={vehicleModal.vehicle?.id ?? 'new'}
+          open
+          onClose={() => setVehicleModal({ open: false, vehicle: null })}
+          vehicle={vehicleModal.vehicle}
+          onSaved={(id) => {
+            setCatalogRefreshToken((t) => t + 1)
+            if (id) {
+              fetchOfficeVehicleCardById(id)
+                .then((v) => {
+                  if (v) {
+                    refreshSelectedVehicle(v)
+                  }
+                })
+                .catch(() => {})
+            }
+          }}
+        />
+      )}
 
       <Modal
         open={showPreview}

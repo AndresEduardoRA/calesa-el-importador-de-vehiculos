@@ -78,15 +78,20 @@ cotizaciones/
 │   └── types.ts
 └── office/                      # subdominio Oficina (venta en plaza)
     ├── actions.ts               #   saveOfficeQuote, updateOfficeQuote
-    ├── components/quote/        #   index (wizard) + client-quote-result-image (tarjeta verde)
+    ├── components/quote/        #   index (wizard) + catalog-tab/catalog-picker-list/
+    │                            #   office-catalog-card (calco China) + client-quote-result-image
     ├── hooks/use-office-quote.ts
     ├── lib/                     #   build-quote-office(.export-data)
     └── types.ts                 #   OfficePrefill, OfficeState
 ```
 
 `office/` es deliberadamente más chico que sus hermanos: no tiene `queries/`
-(el selector de vehículos reusa `catalogo/queries/office-vehicles.client.ts`),
-ni configuración avanzada, ni constantes congeladas, ni modales de costo.
+propias (su `catalog-tab`/`catalog-picker-list` consumen
+`catalogo/queries/office-vehicles.client.ts`, ver [Dependencias](#dependencias)),
+ni configuración avanzada, ni constantes congeladas, ni modales de costo. Sí
+tiene, desde la paridad con el catálogo China, paginación server-side y
+maestro-detalle para su propio vehículo vinculado (alta/edición reusando los
+componentes de `catalogo`, nunca reescritos acá).
 
 ## Flujo de datos
 
@@ -230,6 +235,18 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
   transporte a partir de `body_style`/`fuel_type` del vehículo China
   vinculado (sugerencia editable, nunca corre al editar una cotización ya
   guardada).
+- **`@/features/catalogo`** (submódulos concretos, nunca el barrel raíz): el
+  drawer «Vehículo de oficina» de `office/components/quote/` (`catalog-tab.tsx`
+  - `catalog-picker-list.tsx`) consume `queries/office-vehicles.client.ts`
+    (lectura, paginada) y `queries/office-vehicle-edit.client.ts` (ficha
+    completa para editar), y monta `components/office-vehicle-modal.tsx`
+    (alta/edición, gateado por `canManageCatalog`) y
+    `components/office-quick-drawer/office-quick-drawer-body.tsx` (detalle,
+    reusado directo sin su `Drawer` propio — igual que China reusa
+    `CatalogDetailBody` en vez de `ChinaQuickDrawer` completo). Dirección
+    siempre `cotizaciones → catalogo`, la misma que ya usaba
+    `office-vehicle-picker.tsx` (sección secundaria "Oficina" de USA/China, sin
+    tocar) para su lectura sin paginar.
 
 ## Exportar: DOS puntos de decisión por origen, no uno
 
@@ -480,3 +497,7 @@ las tres juntas.
   `components/quote-quick-drawer/moderacion-tab.tsx` (el estado optimista vive
   en `list/hooks/use-quote-item-actions.ts`).
 - **Catálogo China**: `catalog-actions.ts` + `china/components/quote/catalog-*`.
+- **Catálogo Oficina**: `office/components/quote/catalog-*` — mismo patrón que
+  el de China, pero delegando alta/edición/detalle en `@/features/catalogo`
+  en vez de tener su propio CRUD (Oficina no tiene un `catalog-actions.ts`
+  propio; usa las actions de `catalogo`).

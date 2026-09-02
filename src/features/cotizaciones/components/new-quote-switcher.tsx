@@ -154,6 +154,7 @@ export function NewQuoteSwitcher({
           formulaVersionId={formulaVersionId}
           prefill={officePrefill}
           asesor={asesor}
+          canManageCatalog={canManageCatalog}
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}
           source={source}

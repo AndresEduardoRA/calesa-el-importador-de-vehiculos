@@ -17,7 +17,8 @@ import {
 } from '@/features/cotizaciones/office/actions'
 import { buildOfficeExportData } from '@/features/cotizaciones/office/lib/build-quote-office-export-data'
 import { useReturnTo } from '@/hooks/use-return-to'
-import type { OfficeVehicleOption } from '@/features/catalogo/queries/office-vehicles.client'
+import { fetchOfficeVehicleCardById } from '@/features/catalogo/queries/office-vehicles.client'
+import type { OfficeVehicleCard } from '@/features/catalogo/types'
 import type { AppSettings, QuoteKind } from '@/types/database'
 import { quoteRates } from '@/features/configuracion/lib/quote-formula'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -128,16 +129,41 @@ export function useOfficeQuote({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
+  // El vinculado es estado propio, no un `find` sobre la lista: la lista del
+  // catálogo pagina server-side, así que el vehículo puede no estar en la
+  // página visible — o venir de `?office_vehicle_id=` sin haberse listado.
+  const [selectedVehicle, setSelectedVehicle] =
+    useState<OfficeVehicleCard | null>(null)
+
+  const prefillVehicleId = prefill?.office_vehicle_id ?? null
+  useEffect(() => {
+    if (!prefillVehicleId) {
+      return
+    }
+    let active = true
+    fetchOfficeVehicleCardById(prefillVehicleId)
+      .then((v) => {
+        if (active && v) {
+          setSelectedVehicle(v)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [prefillVehicleId])
+
   /**
    * Al elegir un vehículo del catálogo Oficina: vincula, prellena el título y
    * arranca el precio acordado en el precio publicado (editable).
    *
    * `price_usd` y NUNCA `min_price_usd`: ese es el piso interno de negociación.
-   * `OfficeVehicleOption` ni siquiera lo trae — el fetcher lo excluye porque
+   * `OfficeVehicleCard` ni siquiera lo trae — el fetcher lo excluye porque
    * este selector se abre delante del cliente.
    */
   const selectOfficeVehicle = useCallback(
-    (v: OfficeVehicleOption | null) => {
+    (v: OfficeVehicleCard | null) => {
+      setSelectedVehicle(v)
       if (!v) {
         update({ office_vehicle_id: null })
         return
@@ -150,6 +176,16 @@ export function useOfficeQuote({
     },
     [update],
   )
+
+  /**
+   * Refresca la card del vinculado (título/precio/foto) tras editarlo desde
+   * el catálogo, sin tocar `state` — el precio acordado de la cotización es
+   * independiente del precio publicado una vez vinculado. No-op si el id
+   * editado no es el vinculado actual (p.ej. se acaba de crear uno nuevo).
+   */
+  const refreshSelectedVehicle = useCallback((v: OfficeVehicleCard) => {
+    setSelectedVehicle((prev) => (v.id === prev?.id ? v : prev))
+  }, [])
 
   // ── Logo para la vista previa ───────────────────────────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
@@ -257,7 +293,9 @@ export function useOfficeQuote({
     displayBobOfficial,
     selectedLead,
     setSelectedLead,
+    selectedVehicle,
     selectOfficeVehicle,
+    refreshSelectedVehicle,
     saving,
     saveError,
     handleSave,
