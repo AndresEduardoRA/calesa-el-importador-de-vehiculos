@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { PageHeader } from '@/components/ui/ui'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { parseDateOnly } from '@/lib/dates'
+import { boliviaDateKey, parseDateOnly } from '@/lib/dates'
 import {
   createEvent,
   deleteEvent,
@@ -17,11 +18,14 @@ import {
   computeWeekDays,
   formatDayTitle,
   formatMonthTitle,
+  formatPeriodSubtitle,
   formatWeekTitle,
+  inCurrentMonthDateKeys,
   shiftAnchor,
   type CalendarView,
 } from '@/features/agenda/lib/calendar-grid'
 import type { EventRow, Profile } from '@/types/database'
+import { AgendaHeaderActions } from './agenda-header-actions'
 import { AgendaToolbar } from './agenda-toolbar'
 import { DayView } from './day-view'
 import { MonthView } from './month-view'
@@ -31,7 +35,10 @@ import { WeekView } from './week-view'
  * Único borde 'use client' de la vista. `EventQuickDrawer` ahora ve, edita,
  * crea y borra — sigue siendo el único componente con estado del drawer,
  * acá solo se decide QUÉ mostrarle (evento a ver/editar, o un borrador de
- * alta con su fecha por defecto).
+ * alta con su fecha por defecto). El `PageHeader` se monta acá (no en
+ * `page.tsx`) para que su botón "Nuevo evento" pueda disparar el mismo
+ * `openCreate` que usa el resto de la pantalla, sin duplicar el camino de
+ * alta ni compartir estado entre dos client components hermanos.
  */
 export function AgendaCalendarScreen({
   vista,
@@ -42,6 +49,7 @@ export function AgendaCalendarScreen({
   creators,
   recipientsByEvent,
   profile,
+  headerCounts,
 }: {
   vista: CalendarView
   fecha: string
@@ -52,6 +60,8 @@ export function AgendaCalendarScreen({
   creators: Pick<Profile, 'id' | 'full_name'>[]
   recipientsByEvent: Record<string, string[]>
   profile: Pick<Profile, 'id' | 'role'>
+  /** "Hoy"/"esta semana" reales, ver `getAgendaHeaderCounts`. */
+  headerCounts: { today: number; week: number }
 }) {
   const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
@@ -80,6 +90,19 @@ export function AgendaCalendarScreen({
       : vista === 'semana'
         ? formatWeekTitle(days)
         : formatDayTitle(fecha)
+
+  const periodEventCount = useMemo(() => {
+    if (vista === 'mes') {
+      const monthKeys = inCurrentMonthDateKeys(weeks)
+      return events.filter((e) => monthKeys.has(boliviaDateKey(e.starts_at)))
+        .length
+    }
+    if (vista === 'dia') {
+      return events.filter((e) => boliviaDateKey(e.starts_at) === fecha).length
+    }
+    return events.length // semana: ya acotado por la query
+  }, [vista, weeks, events, fecha])
+  const periodSubtitle = formatPeriodSubtitle(vista, periodEventCount)
 
   const selected = events.find((e) => e.id === selectedId) ?? null
   const creatorsById = useMemo(
@@ -116,33 +139,49 @@ export function AgendaCalendarScreen({
   }
 
   return (
-    <div className="space-y-3">
-      <AgendaToolbar
-        vista={vista}
-        title={title}
-        onPrev={() => goTo(vista, shiftAnchor(fecha, vista, -1))}
-        onNext={() => goTo(vista, shiftAnchor(fecha, vista, 1))}
-        onToday={() => goTo(vista, todayKey)}
-        onChangeVista={(v) => goTo(v, fecha)}
-        onCreate={() => openCreate(defaultCreateDateKey)}
+    <div className="space-y-6">
+      <PageHeader
+        title="Agenda"
+        subtitle="Reuniones, visitas y compromisos del equipo."
+        action={
+          <AgendaHeaderActions
+            todayCount={headerCounts.today}
+            weekCount={headerCounts.week}
+            onCreate={() => openCreate(defaultCreateDateKey)}
+          />
+        }
       />
 
-      {vista === 'mes' && (
-        <MonthView
-          weeks={weeks}
-          events={events}
-          isMobile={isMobile}
-          onOpenEvent={openEvent}
-          onPickDay={(k) => goTo('dia', k)}
-          onCreateDay={openCreate}
+      <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-card-bg) shadow-theme-sm">
+        <AgendaToolbar
+          vista={vista}
+          title={title}
+          subtitle={periodSubtitle}
+          onPrev={() => goTo(vista, shiftAnchor(fecha, vista, -1))}
+          onNext={() => goTo(vista, shiftAnchor(fecha, vista, 1))}
+          onToday={() => goTo(vista, todayKey)}
+          onChangeVista={(v) => goTo(v, fecha)}
         />
-      )}
-      {vista === 'semana' && (
-        <WeekView days={days} events={events} onOpenEvent={openEvent} />
-      )}
-      {vista === 'dia' && (
-        <DayView fecha={fecha} events={events} onOpenEvent={openEvent} />
-      )}
+
+        {vista === 'mes' && (
+          <MonthView
+            weeks={weeks}
+            events={events}
+            isMobile={isMobile}
+            onOpenEvent={openEvent}
+            onPickDay={(k) => goTo('dia', k)}
+            onCreateDay={openCreate}
+          />
+        )}
+        {vista === 'semana' && (
+          <WeekView days={days} events={events} onOpenEvent={openEvent} />
+        )}
+        {vista === 'dia' && (
+          <div className="p-4">
+            <DayView fecha={fecha} events={events} onOpenEvent={openEvent} />
+          </div>
+        )}
+      </div>
 
       <EventQuickDrawer
         event={selected}

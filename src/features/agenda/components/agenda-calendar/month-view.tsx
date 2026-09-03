@@ -32,7 +32,7 @@ export function MonthView({
   const headerLabels = isMobile ? WEEKDAY_HEADER_LETTERS : WEEKDAY_HEADER_FULL
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-card-bg)">
+    <div>
       <div className="grid grid-cols-7 border-b border-(--color-line) bg-(--color-section-bg)">
         {headerLabels.map((label, i) => (
           <div

@@ -1,4 +1,3 @@
-import { PageHeader } from '@/components/ui/ui'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { AgendaCalendarScreen } from '@/features/agenda/components/agenda-calendar'
 import {
@@ -6,7 +5,10 @@ import {
   isDateKey,
   type CalendarView,
 } from '@/features/agenda/lib/calendar-grid'
-import { getAgendaCalendarData } from '@/features/agenda/queries/agenda-calendar'
+import {
+  getAgendaCalendarData,
+  getAgendaHeaderCounts,
+} from '@/features/agenda/queries/agenda-calendar'
 import { boliviaToday, parseDateOnly, zonedInputToInstant } from '@/lib/dates'
 
 export const dynamic = 'force-dynamic'
@@ -38,18 +40,45 @@ export default async function AgendaPage({
     'America/La_Paz',
   )
 
-  const { advisors, events, creators, recipientsByEvent } =
-    await getAgendaCalendarData(
-      startInstant.toISOString(),
-      endInstant.toISOString(),
-    )
+  // Rango de "hoy"/"esta semana" real (no el `anchor` navegado) — el chip
+  // del header necesita un número siempre correcto, no acotado a la vista
+  // activa (ver `getAgendaHeaderCounts`).
+  const todayAnchor = parseDateOnly(todayKey)!
+  const todayRange = computeVisibleRange('dia', todayAnchor)
+  const weekRange = computeVisibleRange('semana', todayAnchor)
+  const todayStartInstant = zonedInputToInstant(
+    parseDateOnly(todayRange.startKey)!,
+    'America/La_Paz',
+  )
+  const todayEndInstant = zonedInputToInstant(
+    parseDateOnly(todayRange.endKeyExclusive)!,
+    'America/La_Paz',
+  )
+  const weekStartInstant = zonedInputToInstant(
+    parseDateOnly(weekRange.startKey)!,
+    'America/La_Paz',
+  )
+  const weekEndInstant = zonedInputToInstant(
+    parseDateOnly(weekRange.endKeyExclusive)!,
+    'America/La_Paz',
+  )
+
+  const [{ advisors, events, creators, recipientsByEvent }, headerCounts] =
+    await Promise.all([
+      getAgendaCalendarData(
+        startInstant.toISOString(),
+        endInstant.toISOString(),
+      ),
+      getAgendaHeaderCounts(
+        todayStartInstant.toISOString(),
+        todayEndInstant.toISOString(),
+        weekStartInstant.toISOString(),
+        weekEndInstant.toISOString(),
+      ),
+    ])
 
   return (
-    <div className="section space-y-6">
-      <PageHeader
-        title="Agenda"
-        subtitle="Reuniones, visitas y compromisos del equipo."
-      />
+    <div className="section">
       <AgendaCalendarScreen
         vista={vista}
         fecha={fecha}
@@ -59,6 +88,7 @@ export default async function AgendaPage({
         creators={creators}
         recipientsByEvent={recipientsByEvent}
         profile={profile}
+        headerCounts={headerCounts}
       />
     </div>
   )

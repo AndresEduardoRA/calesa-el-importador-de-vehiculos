@@ -7,8 +7,10 @@ import {
   computeWeekViewHourRange,
   formatDayTitle,
   formatMonthTitle,
+  formatPeriodSubtitle,
   formatWeekTitle,
   groupByDateKey,
+  inCurrentMonthDateKeys,
   isDateKey,
   shiftAnchor,
 } from './calendar-grid'
@@ -315,5 +317,42 @@ describe('formatMonthTitle / formatWeekTitle / formatDayTitle', () => {
     expect(formatDayTitle('2026-09-02')).toBe(
       'Miércoles 2 de septiembre de 2026',
     )
+  })
+})
+
+describe('inCurrentMonthDateKeys', () => {
+  it('excluye el arrastre de los meses vecinos en septiembre 2026 (arranca martes)', () => {
+    const weeks = computeMonthGrid(new Date(2026, 8, 1), TODAY)
+    const keys = inCurrentMonthDateKeys(weeks)
+    expect(keys.has('2026-08-31')).toBe(false) // arrastre de agosto
+    expect(keys.has('2026-09-01')).toBe(true)
+    expect(keys.has('2026-09-30')).toBe(true)
+    expect(keys.has('2026-10-01')).toBe(false) // arrastre de octubre
+  })
+})
+
+describe('formatPeriodSubtitle', () => {
+  it('mes: 0 eventos da el texto vacío, no "0 eventos"', () => {
+    expect(formatPeriodSubtitle('mes', 0)).toBe('Sin eventos este mes')
+  })
+
+  it('mes: singular y plural', () => {
+    expect(formatPeriodSubtitle('mes', 1)).toBe('1 evento en el mes')
+    expect(formatPeriodSubtitle('mes', 14)).toBe('14 eventos en el mes')
+  })
+
+  it('semana: 0 eventos da el texto vacío, no "0 eventos"', () => {
+    expect(formatPeriodSubtitle('semana', 0)).toBe('Sin eventos esta semana')
+  })
+
+  it('semana: singular y plural', () => {
+    expect(formatPeriodSubtitle('semana', 1)).toBe('1 evento esta semana')
+    expect(formatPeriodSubtitle('semana', 3)).toBe('3 eventos esta semana')
+  })
+
+  it('día: sin texto vacío especial, incluido 0', () => {
+    expect(formatPeriodSubtitle('dia', 0)).toBe('0 eventos')
+    expect(formatPeriodSubtitle('dia', 1)).toBe('1 evento')
+    expect(formatPeriodSubtitle('dia', 2)).toBe('2 eventos')
   })
 })

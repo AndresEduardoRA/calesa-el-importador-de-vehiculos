@@ -275,6 +275,38 @@ export function groupByDateKey<T>(
   return map
 }
 
+/** Claves de fecha que pertenecen al mes calendario real, excluyendo el
+ *  arrastre de los meses vecinos que también trae la grilla (y que sí trae
+ *  la query, ver `computeVisibleRange`). */
+export function inCurrentMonthDateKeys(weeks: MonthGridWeek[]): Set<string> {
+  return new Set(
+    weeks.flatMap((w) =>
+      w.cells.filter((c) => c.inCurrentMonth).map((c) => c.dateKey),
+    ),
+  )
+}
+
+/**
+ * Subtítulo bajo el título de período (primera fila de la card). Mes y
+ * Semana muestran un texto distinto para 0 eventos ("Sin eventos..."), no
+ * "0 eventos" — Día no lo necesita (no lo pide el prototipo tampoco).
+ */
+export function formatPeriodSubtitle(
+  view: CalendarView,
+  count: number,
+): string {
+  const plural = count === 1 ? 'evento' : 'eventos'
+  if (view === 'mes') {
+    return count === 0 ? 'Sin eventos este mes' : `${count} ${plural} en el mes`
+  }
+  if (view === 'semana') {
+    return count === 0
+      ? 'Sin eventos esta semana'
+      : `${count} ${plural} esta semana`
+  }
+  return `${count} ${plural}`
+}
+
 export const WEEK_VIEW_START_HOUR = 7
 export const WEEK_VIEW_END_HOUR = 19
 export const WEEK_VIEW_ROW_HEIGHT_PX = 56

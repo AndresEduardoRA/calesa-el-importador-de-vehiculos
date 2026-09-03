@@ -92,3 +92,46 @@ export async function getAgendaCalendarData(
     recipientsByEvent,
   }
 }
+
+export interface AgendaHeaderCounts {
+  today: number
+  week: number
+}
+
+/**
+ * Contadores de "hoy"/"esta semana" para el chip del header de página —
+ * independientes del rango que trae `getAgendaCalendarData`, que está
+ * acotado a la vista activa (en Día ese rango es un solo día, insuficiente
+ * para "esta semana"; y si el usuario navegó a otro mes/semana, "hoy" ni
+ * siquiera cae dentro de ese rango). Los cuatro instantes ya vienen
+ * resueltos por el caller a partir de la semana real (lunes-domingo) que
+ * contiene hoy, no la que esté navegando el usuario.
+ */
+export async function getAgendaHeaderCounts(
+  todayStartISO: string,
+  todayEndExclusiveISO: string,
+  weekStartISO: string,
+  weekEndExclusiveISO: string,
+): Promise<AgendaHeaderCounts> {
+  const supabase = await createClient()
+
+  const [todayResult, weekResult] = await Promise.all([
+    supabase
+      .from('events')
+      .select('id', { count: 'exact', head: true })
+      .is('deleted_at', null)
+      .gte('starts_at', todayStartISO)
+      .lt('starts_at', todayEndExclusiveISO),
+    supabase
+      .from('events')
+      .select('id', { count: 'exact', head: true })
+      .is('deleted_at', null)
+      .gte('starts_at', weekStartISO)
+      .lt('starts_at', weekEndExclusiveISO),
+  ])
+
+  return {
+    today: todayResult.count ?? 0,
+    week: weekResult.count ?? 0,
+  }
+}

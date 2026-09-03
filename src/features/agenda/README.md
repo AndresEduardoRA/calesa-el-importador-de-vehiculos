@@ -21,12 +21,12 @@ agenda/
 ├── types.ts                          # ActionResult
 ├── actions.ts                        # createEvent, updateEventRecipients, setEventStatus (sin cambios) + updateEvent, deleteEvent (nuevas)
 ├── lib/
-│   ├── calendar-grid.ts              # cálculo puro de la grilla: mes/semana/día, navegación, formato de títulos
+│   ├── calendar-grid.ts              # cálculo puro de la grilla: mes/semana/día, navegación, formato de títulos y de subtítulo de período
 │   ├── calendar-grid.test.ts
 │   ├── event-permissions.ts          # canManageEvent, resolveStatusActions — puro, con test
 │   └── event-permissions.test.ts
 ├── queries/
-│   └── agenda-calendar.ts            # getAgendaCalendarData: asesores + eventos + creators + recipientsByEvent del rango visible
+│   └── agenda-calendar.ts            # getAgendaCalendarData (rango visible) + getAgendaHeaderCounts (hoy/esta semana reales, para el chip del header)
 └── components/
     ├── event-card.tsx                # EventCard: item mínimo (nombre + fecha), clickable — usado por DayView
     ├── event-quick-drawer/           # el drawer único: ve, edita, crea, borra
@@ -38,8 +38,9 @@ agenda/
     │   ├── index.tsx                 # NewEventForm: modal de alta standalone (usado hoy solo por /dashboard), sin cambios de API
     │   └── event-form-fields.tsx     # EventFormFields: campos del form, extraídos para reusar en NewEventForm y en el drawer
     └── agenda-calendar/
-        ├── agenda-calendar-screen.tsx # AgendaCalendarScreen: único 'use client', dueño del estado
-        ├── agenda-toolbar.tsx        # AgendaToolbar: ‹/›/Hoy + título + selector Mes/Semana/Día + botón "Nuevo evento"
+        ├── agenda-calendar-screen.tsx # AgendaCalendarScreen: único 'use client', dueño del estado — también monta PageHeader
+        ├── agenda-header-actions.tsx # AgendaHeaderActions: chip "N hoy · N esta semana" + botón "Nuevo evento" (header de página)
+        ├── agenda-toolbar.tsx        # AgendaToolbar: primera fila de la card — título de período + subtítulo (conteo) + ‹/›/Hoy + selector Mes/Semana/Día
         ├── month-view.tsx            # MonthView: grilla 7×N
         ├── month-cell.tsx            # MonthCell: chips+"+N más" en desktop (+ botón "+" en hover), puntos en mobile
         ├── week-view.tsx             # WeekView: gutter de horas + 7 columnas, eventos posicionados por hora
@@ -60,11 +61,25 @@ default `mes`) y `?fecha=` (`YYYY-MM-DD`, default `boliviaToday()`) de
 `searchParams` **crudos** — sin `nuqs`. Con eso calcula el rango de días
 visible (`computeVisibleRange`), lo convierte a instantes UTC
 (`zonedInputToInstant(parseDateOnly(key)!, 'America/La_Paz')`) y llama
-`getAgendaCalendarData(startISO, endISOExclusive)`. También captura
+`getAgendaCalendarData(startISO, endISOExclusive)`. En paralelo calcula el
+rango de "hoy" (`computeVisibleRange('dia', ...)`) y de la semana real que
+contiene hoy (`computeVisibleRange('semana', ...)`, **no** la vista/fecha
+que esté navegando el usuario) y llama `getAgendaHeaderCounts(...)` para el
+chip del header — dos `count`-only queries independientes del rango visible
+de `events`, necesarias porque ese rango está acotado a la vista activa (en
+Día es un solo día, insuficiente para "esta semana"; y si el usuario navegó
+a otro mes/semana, "hoy" ni siquiera cae dentro). También captura
 `profile = await requireProfile()` (antes se descartaba) para el gate de
 permisos. Todo baja como props a `AgendaCalendarScreen`, que:
 
-- Calcula la grilla de Mes/Semana con `useMemo` y arma el título del período.
+- Monta `PageHeader` (título "Agenda" + `AgendaHeaderActions` como
+  `action`) — vive acá y no en `page.tsx` porque el botón "Nuevo evento"
+  del header tiene que disparar el mismo `openCreate` que el resto de la
+  pantalla, y `page.tsx` (Server Component) no puede compartir estado de
+  React con un client component hermano.
+- Calcula la grilla de Mes/Semana con `useMemo`, arma el título del período
+  y su subtítulo (conteo de eventos vía `formatPeriodSubtitle` — en Mes,
+  excluyendo el arrastre de meses vecinos con `inCurrentMonthDateKeys`).
 - Navega con `router.push('/agenda?vista=…&fecha=…')`.
 - Es dueño de **qué** mostrarle al drawer: `selectedId` (ver/editar un
   evento existente) o `createDateKey` (alta, con la fecha por defecto ya
@@ -89,20 +104,33 @@ servidor.
 ## Componentes principales
 
 - **`agenda-calendar/agenda-calendar-screen.tsx` (`AgendaCalendarScreen`)**
-  — dueño del estado; compone el toolbar, la vista activa y el drawer.
-- **`agenda-calendar/agenda-toolbar.tsx` (`AgendaToolbar`)** — `‹/›/Hoy` +
-  título + `SegmentedControl` Mes/Semana/Día + botón "Nuevo evento" (abre
-  el drawer en modo alta, ya no monta `NewEventForm`).
+  — dueño del estado; monta `PageHeader` + `AgendaHeaderActions`, compone la
+  card (toolbar + vista activa) y el drawer.
+- **`agenda-calendar/agenda-header-actions.tsx` (`AgendaHeaderActions`)** —
+  vive en el `action` de `PageHeader`, no en la card: chip "N hoy · N esta
+  semana" (siempre real, ver `getAgendaHeaderCounts`) + el único botón
+  primario de la pantalla, "Nuevo evento" (abre el drawer en modo alta, ya
+  no monta `NewEventForm`).
+- **`agenda-calendar/agenda-toolbar.tsx` (`AgendaToolbar`)** — primera fila
+  de la card del calendario (no una fila suelta por encima): título del
+  período + subtítulo con el conteo de eventos de esa vista, `‹/›/Hoy`, y
+  `SegmentedControl` Mes/Semana/Día empujado a la derecha (`ml-auto`).
 - **`agenda-calendar/month-view.tsx` + `month-cell.tsx`** — grilla 7×N con
   arrastre; hasta 3 chips por celda + "+N más" en desktop (clic en la celda
   navega a Día; botón "+" en hover abre alta con esa fecha), hasta 3 puntos
-  de color sin título en mobile.
+  de color sin título en mobile. Ya no envuelve su propio borde de card —
+  lo da el wrapper compartido de `AgendaCalendarScreen` (mismo card que
+  `AgendaToolbar`).
 - **`agenda-calendar/week-view.tsx`** — gutter de horas dinámico (piso
   07:00–20:00, se estira hacia arriba/abajo si hay eventos de la semana
   fuera de esa franja vía `computeWeekViewHourRange`) + 7 columnas, eventos
-  posicionados por hora real (Bolivia), línea de "ahora".
+  posicionados por hora real (Bolivia), línea de "ahora". Conserva su propio
+  `overflow-x-auto` (scroll horizontal de la grilla de horas), pero ya no su
+  borde de card — mismo motivo que `month-view.tsx`.
 - **`agenda-calendar/day-view.tsx`** — lista cronológica simple del día
   (`EventCard`, sin modificar), con el vacío "Nada agendado este día".
+  `AgendaCalendarScreen` la envuelve en un `<div className="p-4">` para que
+  respire dentro de la card compartida, sin tocar este archivo.
 - **`event-quick-drawer/event-quick-drawer.tsx` (`EventQuickDrawer`)** —
   shell del drawer único: decide vista/edición/alta, dueño de `useConfirm()`
   para "Eliminar". Todas las capacidades nuevas (`onCreate`/`onUpdate`/

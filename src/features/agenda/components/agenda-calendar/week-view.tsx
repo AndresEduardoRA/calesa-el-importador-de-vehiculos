@@ -74,7 +74,7 @@ export function WeekView({
     nowTopPx != null && nowTopPx >= 0 && nowTopPx <= gridHeightPx
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-(--color-line) bg-(--color-card-bg)">
+    <div className="overflow-x-auto">
       <div className="flex min-w-[720px]">
         <div className="w-14 flex-none border-r border-(--color-line)">
           <div className="h-10 border-b border-(--color-line)" />
