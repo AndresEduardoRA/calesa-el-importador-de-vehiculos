@@ -34,7 +34,8 @@ const VISIBILITY_OPTIONS: {
   description: string
 }[] = EVENT_VISIBILITY_ORDER.map((value) => ({
   value,
-  ...EVENT_VISIBILITY_TREATMENT[value],
+  label: EVENT_VISIBILITY_TREATMENT[value].formLabel,
+  description: EVENT_VISIBILITY_TREATMENT[value].description,
 }))
 
 /**
