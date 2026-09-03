@@ -20,10 +20,15 @@ const CANNOT_MANAGE_REASON =
  * está en modo alta. `EventActions`/alta antes vivían separados; ahora un
  * solo panel cubre ver, editar, crear y borrar.
  *
- * Todas las capacidades nuevas (crear/editar/borrar/gate de permisos) son
- * props opcionales con default "no disponible" — `advisor-reminders.tsx`
- * (dashboard) sigue pasando solo `event`/`onClose`/`onStatus` y se comporta
- * exactamente igual que antes de este cambio.
+ * Todas las capacidades nuevas (crear/editar/borrar/duplicar/gate de
+ * permisos) son props opcionales con default "no disponible" —
+ * `advisor-reminders.tsx` (dashboard) sigue pasando solo
+ * `event`/`onClose`/`onStatus` y se comporta exactamente igual que antes de
+ * este cambio.
+ *
+ * "Duplicar" reabre este mismo drawer en modo alta (`createDraft.initial`)
+ * precargado con `eventInitialValues` del evento que se estaba viendo — no
+ * es un cuarto modo propio, reusa `creating` tal cual.
  */
 export function EventQuickDrawer({
   event,
@@ -33,18 +38,24 @@ export function EventQuickDrawer({
   onCreate,
   onUpdate,
   onDelete,
+  onDuplicate,
   advisors = [],
   currentProfile,
   creatorName = null,
   recipientsByEvent = {},
 }: {
   event: EventRow | null
-  createDraft?: { defaultDateKey: string } | null
+  createDraft?: {
+    defaultDateKey: string
+    initial?: EventFormInitialValues
+  } | null
   onClose: () => void
   onStatus: (id: string, status: FollowUpStatus) => Promise<ActionResult>
   onCreate?: (fd: FormData) => Promise<ActionResult>
   onUpdate?: (id: string, fd: FormData) => Promise<ActionResult>
   onDelete?: (id: string) => Promise<ActionResult>
+  /** undefined ⇒ no se ofrece duplicar (p. ej. sin alta disponible en este mount). */
+  onDuplicate?: (initial: EventFormInitialValues) => void
   advisors?: { id: string; full_name: string }[]
   currentProfile?: Pick<Profile, 'id' | 'role'>
   creatorName?: string | null
@@ -91,18 +102,21 @@ export function EventQuickDrawer({
   const canManage =
     currentProfile && event ? canManageEvent(currentProfile, event) : true
 
-  let editInitial: EventFormInitialValues | undefined
-  if (isEditingExisting && event) {
-    editInitial = {
-      title: event.title,
-      startsAtLocal: instantToLocalInput(event.starts_at),
-      endsAtLocal: instantToLocalInput(event.ends_at),
-      visibility: event.visibility ?? 'private',
-      recipientIds: recipientsByEvent[event.id] ?? [],
-      ...(event.location ? { location: event.location } : {}),
-      ...(event.description ? { description: event.description } : {}),
-    }
-  }
+  // Misma transformación para el modo edición y para "Duplicar" (arma un
+  // `EventFormInitialValues` a partir del evento abierto) — se calcula una
+  // sola vez acá porque ambos casos la necesitan idéntica.
+  const eventInitialValues: EventFormInitialValues | undefined = event
+    ? {
+        title: event.title,
+        startsAtLocal: instantToLocalInput(event.starts_at),
+        endsAtLocal: instantToLocalInput(event.ends_at),
+        visibility: event.visibility ?? 'private',
+        recipientIds: recipientsByEvent[event.id] ?? [],
+        ...(event.location ? { location: event.location } : {}),
+        ...(event.description ? { description: event.description } : {}),
+      }
+    : undefined
+  const editInitial = isEditingExisting ? eventInitialValues : undefined
 
   const footer = creating ? (
     <div className="flex gap-2">
@@ -133,6 +147,9 @@ export function EventQuickDrawer({
       onStatus={onStatus}
       {...(onUpdate ? { onEdit: () => setEditing(true) } : {})}
       {...(onDelete ? { onDelete: handleDelete } : {})}
+      {...(onDuplicate && eventInitialValues
+        ? { onDuplicate: () => onDuplicate(eventInitialValues) }
+        : {})}
       canManage={canManage}
       {...(canManage ? {} : { disabledReason: CANNOT_MANAGE_REASON })}
     />
@@ -152,7 +169,10 @@ export function EventQuickDrawer({
           <EventDrawerForm
             formId={formId}
             advisors={advisors}
-            initial={{ startsAtLocal: `${createDraft.defaultDateKey}T09:00` }}
+            initial={{
+              startsAtLocal: `${createDraft.defaultDateKey}T09:00`,
+              ...createDraft.initial,
+            }}
             onSubmit={onCreate}
             onSaved={onClose}
           />

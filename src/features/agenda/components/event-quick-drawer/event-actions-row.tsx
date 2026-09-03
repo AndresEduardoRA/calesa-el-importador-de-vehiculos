@@ -40,11 +40,12 @@ const MENU_ITEM_DESTRUCTIVE_CLASS =
  *
  * Layout: una acción primaria a ancho completo (`resolveStatusActions`),
  * "Editar" opcional al lado, y un kebab con "Cancelar evento" (solo si
- * `resolveStatusActions` lo ofrece), "Duplicar" (siempre visible pero
- * deshabilitada — no implementada acá) y "Eliminar evento" (destructiva,
- * opcional). El kebab siempre se renderiza: "Duplicar" garantiza que el
- * menú nunca queda vacío, incluso en el mount de solo lectura de
- * `advisor-reminders.tsx` (sin onEdit ni onDelete).
+ * `resolveStatusActions` lo ofrece), "Duplicar" (si se ofrece `onDuplicate`)
+ * y "Eliminar evento" (destructiva, opcional). El kebab solo se renderiza
+ * si tiene al menos un ítem usable — en el mount de solo lectura de
+ * `advisor-reminders.tsx` (sin onEdit/onDelete/onDuplicate) desaparece por
+ * completo para un evento completado/cancelado, en vez de mostrar un menú
+ * con un único ítem deshabilitado.
  */
 export function EventActionsRow({
   id,
@@ -52,6 +53,7 @@ export function EventActionsRow({
   onStatus,
   onEdit,
   onDelete,
+  onDuplicate,
   canManage = true,
   disabledReason,
 }: {
@@ -62,6 +64,8 @@ export function EventActionsRow({
   onEdit?: () => void
   /** Ya viene envuelto con confirmación + cierre del drawer por quien la pasa. */
   onDelete?: () => Promise<ActionResult>
+  /** undefined ⇒ no se puede duplicar (p. ej. sin alta disponible en este mount). */
+  onDuplicate?: () => void
   canManage?: boolean
   disabledReason?: string
 }) {
@@ -115,6 +119,7 @@ export function EventActionsRow({
   const { primary, menu } = resolveStatusActions(status)
   const PrimaryIcon = STATUS_ICON[primary.target]
   const canCancel = menu.some((action) => action.target === 'cancelled')
+  const hasMenuItems = canCancel || !!onDuplicate || !!onDelete
 
   return (
     <div className="space-y-2">
@@ -141,62 +146,68 @@ export function EventActionsRow({
           </button>
         )}
 
-        <div ref={menuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            disabled={disabled}
-            title={title}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label="Más acciones"
-            className={KEBAB_BUTTON_CLASS}
-          >
-            <MoreHorizontal size={14} className="mx-auto" />
-          </button>
-
-          {menuOpen && (
-            <div
-              role="menu"
-              className="absolute right-0 bottom-full z-50 mb-1 w-52 rounded-lg border border-(--color-line-strong) bg-(--color-surface) p-1 shadow-lg"
+        {hasMenuItems && (
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              disabled={disabled}
+              title={title}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="Más acciones"
+              className={KEBAB_BUTTON_CLASS}
             >
-              {canCancel && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => runFromMenu(() => onStatus(id, 'cancelled'))}
-                  className={MENU_ITEM_CLASS}
-                >
-                  <X size={14} /> Cancelar evento
-                </button>
-              )}
+              <MoreHorizontal size={14} className="mx-auto" />
+            </button>
 
-              {/* No implementada en este cambio — reservada a un prompt futuro. */}
-              <button
-                type="button"
-                role="menuitem"
-                disabled
-                className={`${MENU_ITEM_CLASS} cursor-not-allowed opacity-50`}
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 bottom-full z-50 mb-1 w-52 rounded-lg border border-(--color-line-strong) bg-(--color-surface) p-1 shadow-lg"
               >
-                <Copy size={14} /> Duplicar
-              </button>
-
-              {onDelete && (
-                <>
-                  <div className="my-1 border-t border-(--color-line)" />
+                {canCancel && (
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => runFromMenu(onDelete)}
-                    className={`${MENU_ITEM_CLASS} ${MENU_ITEM_DESTRUCTIVE_CLASS}`}
+                    onClick={() => runFromMenu(() => onStatus(id, 'cancelled'))}
+                    className={MENU_ITEM_CLASS}
                   >
-                    <Trash2 size={14} /> Eliminar evento
+                    <X size={14} /> Cancelar evento
                   </button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+                )}
+
+                {onDuplicate && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onDuplicate()
+                    }}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    <Copy size={14} /> Duplicar
+                  </button>
+                )}
+
+                {onDelete && (
+                  <>
+                    <div className="my-1 border-t border-(--color-line)" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => runFromMenu(onDelete)}
+                      className={`${MENU_ITEM_CLASS} ${MENU_ITEM_DESTRUCTIVE_CLASS}`}
+                    >
+                      <Trash2 size={14} /> Eliminar evento
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {!canManage && disabledReason && (

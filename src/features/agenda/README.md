@@ -119,16 +119,34 @@ servidor.
   jerarquía real: una sola acción primaria a ancho completo
   (`resolveStatusActions(status).primary` — "Marcar completado" en
   `pending`, "Reabrir evento" en `completed`/`cancelled`), "Editar" como
-  secundaria al lado (si hay `onEdit`), y un botón "⋯" que **siempre** se
-  renderiza y abre un menú con "Cancelar evento" (solo si
-  `resolveStatusActions(status).menu` lo ofrece — hoy solo en `pending`),
-  "Duplicar" (siempre visible, siempre deshabilitada — no implementada, ver
-  Puntos de extensión) y, tras un separador, "Eliminar evento" en rojo (solo
-  si hay `onDelete`). El menú es casero (`<div role="menu">` + hook
-  compartido, no un primitivo del proyecto — ver más abajo). Gate de
-  permisos visible (`canManageEvent`) aplicado a los tres controles del
-  footer, incluido el "⋯" — deshabilitado con motivo, nunca oculto sin
-  explicar.
+  secundaria al lado (si hay `onEdit`), y un botón "⋯" que abre un menú con
+  "Cancelar evento" (solo si `resolveStatusActions(status).menu` lo ofrece —
+  hoy solo en `pending`), "Duplicar" (solo si hay `onDuplicate`) y, tras un
+  separador, "Eliminar evento" en rojo (solo si hay `onDelete`). El "⋯" en sí
+  **solo se renderiza si el menú tiene al menos un ítem** — en
+  `advisor-reminders.tsx` (sin `onDuplicate` ni `onDelete`) un evento
+  `completed`/`cancelled` no ofrece nada y el kebab desaparece, en vez de
+  mostrar un menú de un solo ítem deshabilitado. El menú es casero
+  (`<div role="menu">` + hook compartido, no un primitivo del proyecto — ver
+  más abajo). Gate de permisos visible (`canManageEvent`) aplicado al botón
+  primario/"Editar"/"⋯" — deshabilitado con motivo, nunca oculto sin
+  explicar; "Duplicar" no lo respeta a propósito (crea un evento nuevo,
+  nunca toca el original, así que no hace falta poder "gestionar" este para
+  duplicarlo).
+- **"Duplicar"** reabre el drawer en modo alta (`creating`, el mismo que
+  "Nuevo evento") con `EventFormInitialValues` precargado desde el evento
+  abierto — título tal cual (sin prefijo), lugar, notas, visibilidad,
+  destinatarios (`recipientsByEvent[event.id]`) y misma fecha/hora. No es un
+  cuarto modo del drawer: `event-quick-drawer.tsx` arma ese `initial` con la
+  misma transformación que ya usaba para editar (`eventInitialValues`, único
+  cálculo compartido por ambos), y `agenda-calendar-screen.tsx` lo guarda en
+  `createDraft.initial` — `EventDrawerForm` lo fusiona con el default de
+  `defaultDateKey` (gana el de duplicar si está presente). El nuevo evento
+  nace siempre `pending`: `EventFormInitialValues` no tiene campo de estado
+  y `createEvent` nunca lo lee, así que es estructuralmente imposible
+  heredar `completed`/`cancelled`. Guardar llama `onCreate` (nunca
+  `onUpdate`/`onStatus` sobre el original); cancelar la alta solo cierra el
+  drawer, sin invocar ningún server action.
 - **`event-quick-drawer/event-drawer-form.tsx`** — alta/edición embebida:
   mismos campos que `NewEventForm` vía `EventFormFields`, botón de submit
   en el `footer` del `Drawer` asociado por `form={id}` (atributo HTML, no
@@ -296,9 +314,6 @@ git.
 - **Avatar en "Responsable"**: hoy es texto plano — no existe un primitivo
   de Avatar compartido en el proyecto; construir uno para esta sola fila
   sería alcance de más.
-- **"Duplicar" en el menú "⋯" del footer**: el ítem existe visualmente
-  (siempre presente, siempre deshabilitado) pero no tiene `onClick` —
-  a propósito, dejado como el siguiente prompt sobre este footer.
 - **"Nuevo evento" de `/dashboard` es inalcanzable hoy**: encontrado
   verificando el rediseño del formulario (2026-09-03), no arreglado —
   `AdvisorReminders` (dueño de `NewEventForm`) solo lo monta

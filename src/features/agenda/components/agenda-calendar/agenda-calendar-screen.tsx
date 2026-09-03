@@ -10,6 +10,7 @@ import {
   setEventStatus,
   updateEvent,
 } from '@/features/agenda/actions'
+import type { EventFormInitialValues } from '@/features/agenda/components/agenda-parts/event-form-fields'
 import { EventQuickDrawer } from '@/features/agenda/components/event-quick-drawer'
 import {
   computeMonthGrid,
@@ -55,7 +56,10 @@ export function AgendaCalendarScreen({
   const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [createDateKey, setCreateDateKey] = useState<string | null>(null)
+  const [createDraft, setCreateDraft] = useState<{
+    defaultDateKey: string
+    initial?: EventFormInitialValues
+  } | null>(null)
 
   const anchor = useMemo(
     () => parseDateOnly(fecha) ?? parseDateOnly(todayKey)!,
@@ -89,18 +93,26 @@ export function AgendaCalendarScreen({
   }
 
   function openEvent(id: string) {
-    setCreateDateKey(null)
+    setCreateDraft(null)
     setSelectedId(id)
   }
 
   function openCreate(dateKey: string) {
     setSelectedId(null)
-    setCreateDateKey(dateKey)
+    setCreateDraft({ defaultDateKey: dateKey })
+  }
+
+  function openDuplicate(initial: EventFormInitialValues) {
+    setSelectedId(null)
+    setCreateDraft({
+      defaultDateKey: initial.startsAtLocal?.slice(0, 10) ?? todayKey,
+      initial,
+    })
   }
 
   function closeDrawer() {
     setSelectedId(null)
-    setCreateDateKey(null)
+    setCreateDraft(null)
   }
 
   return (
@@ -134,12 +146,13 @@ export function AgendaCalendarScreen({
 
       <EventQuickDrawer
         event={selected}
-        createDraft={createDateKey ? { defaultDateKey: createDateKey } : null}
+        createDraft={createDraft}
         onClose={closeDrawer}
         onStatus={setEventStatus}
         onCreate={createEvent}
         onUpdate={updateEvent}
         onDelete={deleteEvent}
+        onDuplicate={openDuplicate}
         advisors={advisors}
         currentProfile={profile}
         creatorName={
