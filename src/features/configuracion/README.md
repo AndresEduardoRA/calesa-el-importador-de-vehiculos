@@ -119,7 +119,6 @@ configuracion/
             ├── registration-toggle.tsx     # RegistrationToggle: abre/cierra el registro de usuarios (fila compacta del hub)
             ├── visited-ttl-form.tsx        # VisitedTtlForm: caducidad del "visto" (fila compacta del hub)
             ├── company-info-form.tsx       # CompanyInfoForm: el formulario real que CompanyInfoCard revela al editar
-            ├── states-manager.tsx          # StatesManager: sin caller hoy — /configuracion/flujos la reemplazó; no se borró, ver README de flujos en el historial de PRs
             └── help-links-manager.tsx      # HelpLinksManager
 ```
 
@@ -413,6 +412,7 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   puertos; hoy `/dashboard` sigue siendo real y `/configuracion` ahora es el
   hub (no la tarjeta de puertos, que no existe). Si se toca esa action,
   revisar si sigue teniendo sentido.
-- `subs/settings/states-manager.tsx` quedó sin caller cuando
-  `/configuracion/flujos` lo reemplazó — no se borró porque no era parte de
-  ese cambio. Si nadie lo va a usar, es candidato a borrar en un PR aparte.
+- `subs/settings/states-manager.tsx` (`StatesManager`) quedó sin caller
+  cuando `/configuracion/flujos` lo reemplazó, y se borró por no tener
+  consumidor — el historial de git es la referencia si hace falta algo
+  parecido.

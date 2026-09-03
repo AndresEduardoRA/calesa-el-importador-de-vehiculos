@@ -26,7 +26,6 @@ agenda/
 │   ├── event-permissions.ts          # canManageEvent, resolveStatusActions — puro, con test
 │   └── event-permissions.test.ts
 ├── queries/
-│   ├── agenda-list.ts                # getAgendaData (server-only) — intacta pero sin consumidor hoy, ver nota abajo
 │   └── agenda-calendar.ts            # getAgendaCalendarData: asesores + eventos + creators + recipientsByEvent del rango visible
 └── components/
     ├── event-card.tsx                # EventCard: item mínimo (nombre + fecha), clickable — usado por DayView
@@ -47,12 +46,6 @@ agenda/
         ├── day-view.tsx              # DayView: lista cronológica del día
         └── event-chip.tsx            # EventChip: versión compacta de EventCard para Mes/Semana
 ```
-
-`queries/agenda-list.ts` (`getAgendaData`) queda **intacta y sin
-consumidor**: paginaba por índice de fila (`.range()`), un mecanismo que no
-tiene sentido para un calendario acotado por rango de fechas. Se dejó así a
-propósito en vez de borrarla o refactorizarla — si en el futuro hace falta
-un listado plano (ver "Qué se perdió" abajo), ya está.
 
 `agenda-parts/index.tsx` (`NewEventForm`) sigue siendo un modal
 autocontenido (trigger + `Modal`) con su API pública sin cambios — hoy solo
@@ -179,8 +172,10 @@ los eventos pasados/cancelados a la vez (paginada de a 20). Navegar con
 `‹`/`›` obliga a revisar período por período — ya no hay una forma de ver
 "todo lo cancelado en los últimos 6 meses" de un vistazo. No se reemplazó
 por nada: es un trade-off deliberado de pasar a una UI de calendario, no un
-descuido. `queries/agenda-list.ts` sigue intacta si en algún momento hace
-falta reconstruir algo parecido.
+descuido. `queries/agenda-list.ts` (`getAgendaData`, paginaba por índice de
+fila) se borró por no tener consumidor — si en algún momento hace falta
+reconstruir un listado plano parecido, es la referencia en el historial de
+git.
 
 ## Puntos de extensión
 

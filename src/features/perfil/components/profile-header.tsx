@@ -14,11 +14,9 @@ import { ProfileCompletenessMeter } from './profile-completeness-meter'
 export function ProfileHeader({
   profile,
   roles,
-  siteUrl,
 }: {
   profile: Profile
   roles: RoleContextEntry[]
-  siteUrl: string
 }) {
   return (
     <div className="flex flex-col gap-5 rounded-2xl border border-(--color-line) bg-(--color-card-bg) p-5.5 shadow-theme-sm sm:flex-row sm:items-center sm:justify-between">
@@ -49,9 +47,7 @@ export function ProfileHeader({
               {profile.bio}
             </p>
           )}
-          {profile.handle && (
-            <HandleChip handle={profile.handle} siteUrl={siteUrl} />
-          )}
+          {profile.handle && <HandleChip handle={profile.handle} />}
         </div>
       </div>
 

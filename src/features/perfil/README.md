@@ -3,7 +3,7 @@
 ## Propósito
 
 Página de perfil del usuario autenticado (`/perfil`): cabecera con avatar,
-roles, medidor de completitud y link al perfil público; editar datos
+roles, medidor de completitud y handle copiable; editar datos
 personales/avatar y redes sociales; ver un resumen de cuenta de solo
 lectura y el selector de tema; gestionar "mis etiquetas" (`lead_tags`
 propias); limpiar el historial de "visto".
@@ -71,11 +71,10 @@ tocar nada del servidor.
   campos opcionales reales de `profiles` (`avatar_url`, `phone`, `address`,
   `bio`, `handle`, `website`, los 6 `social_*`) — `full_name`/`email` quedan
   afuera por ser `NOT NULL`.
-- **`handle-chip.tsx` (`HandleChip`)** — copiar `/u/{handle}` + link "Ver
-  perfil público" a `{siteUrl}/u/{handle}`. **La ruta `/u/[handle]` no
-  existe en el proyecto** (decisión explícita, ver commit): se muestra el
-  link igual, puede dar 404 hasta que esa pantalla se construya como
-  feature aparte.
+- **`handle-chip.tsx` (`HandleChip`)** — botón para copiar `/u/{handle}`.
+  **No es un link**: la ruta pública `/u/[handle]` no existe en el proyecto
+  (decisión explícita) — mostrar un link ahí daría 404 siempre, así que el
+  chip queda como referencia rápida y copiable, sin apuntar a nada.
 - **`perfil-screen.tsx` (`PerfilScreen`)** — dueño de la barra de guardado
   unificada (ver "Flujo de datos" arriba) y del grid de dos columnas.
 - **`session-card.tsx` (`SessionCard`)** — `ThemeSegmented`
@@ -114,11 +113,12 @@ tocar nada del servidor.
 
 ## Puntos de extensión
 
-- **Ruta pública `/u/[handle]`**: no existe. `HandleChip` ya apunta ahí; si
-  se construye, las columnas `public_*` de `profiles` (`is_public_profile`,
-  `public_title`, `public_specialties`, `public_started_at`,
-  `public_whatsapp`, `public_sort_order`) ya existen en la BD sin usar en
-  ningún lado del código — parecen haber sido pensadas justo para esto.
+- **Ruta pública `/u/[handle]`**: no existe. Si se construye, `HandleChip`
+  es el lugar natural para agregar el link de vuelta; las columnas
+  `public_*` de `profiles` (`is_public_profile`, `public_title`,
+  `public_specialties`, `public_started_at`, `public_whatsapp`,
+  `public_sort_order`) ya existen en la BD sin usar en ningún lado del
+  código — parecen haber sido pensadas justo para esto.
 - **Nuevo campo de perfil**: `profile-form.tsx` (input) → `actions/
 actions.ts` (`updateProfile`/`updateSocial`) → si cuenta para el medidor,
   agregarlo a `FIELDS` en `lib/profile-completeness.ts`; si es de solo

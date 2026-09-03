@@ -27,11 +27,7 @@ export default async function PerfilPage() {
 
   return (
     <div className="space-y-6">
-      <ProfileHeader
-        profile={profile}
-        roles={myRoles}
-        siteUrl={process.env.NEXT_PUBLIC_SITE_URL!}
-      />
+      <ProfileHeader profile={profile} roles={myRoles} />
 
       <PerfilScreen
         profile={profile}

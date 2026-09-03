@@ -1,21 +1,15 @@
 'use client'
 
 import { toast } from 'sonner'
-import { Copy, ExternalLink } from 'lucide-react'
+import { Copy } from 'lucide-react'
 
 /**
- * Chip `/u/{handle}` con copiar + link "Ver perfil público". Apunta a
- * `{siteUrl}/u/{handle}` como en el prototipo, pero esa ruta pública todavía
- * no existe en el proyecto (decisión explícita: no se construye acá, es una
- * feature nueva fuera de alcance) — el link puede dar 404 hasta que exista.
+ * Chip `/u/{handle}` con botón de copiar. No es un link: la ruta pública
+ * `/u/[handle]` no existe en el proyecto (decisión explícita, fuera de
+ * alcance) — se muestra el handle como referencia rápida y copiable, sin
+ * apuntar a nada que pueda dar 404.
  */
-export function HandleChip({
-  handle,
-  siteUrl,
-}: {
-  handle: string
-  siteUrl: string
-}) {
+export function HandleChip({ handle }: { handle: string }) {
   async function copyHandle() {
     try {
       await navigator.clipboard.writeText(`/u/${handle}`)
@@ -35,15 +29,6 @@ export function HandleChip({
         /u/{handle}
         <Copy size={11} className="text-(--color-ink-faint)" />
       </button>
-      <a
-        href={`${siteUrl}/u/${handle}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-(--color-copper) hover:underline"
-      >
-        Ver perfil público
-        <ExternalLink size={12} />
-      </a>
     </div>
   )
 }
