@@ -4,10 +4,8 @@ import {
   Users,
   Calculator,
   CalendarDays,
-  UserCog,
   type LucideIcon,
   History,
-  ShieldCheck,
   Settings,
   Truck,
   Library,
@@ -150,12 +148,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['admin', 'owner'],
       },
       {
-        href: '/configuracion/equipo',
-        label: 'Usuarios',
-        icon: UserCog,
-        roles: ['admin', 'owner'],
-      },
-      {
         href: '/agenda',
         label: 'Agenda',
         icon: CalendarDays,
@@ -172,12 +164,6 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         label: 'Configuración',
         icon: Settings,
         roles: ['admin', 'owner'],
-      },
-      {
-        href: '/configuracion/roles',
-        label: 'Roles y permisos',
-        icon: ShieldCheck,
-        permission: 'rbac.role.read',
       },
     ],
   },
@@ -202,9 +188,9 @@ export const NAV: { section: string; items: NavItem[] }[] = [
  * la lista —un rol aditivo, p. ej.— ve solo los items sin restricción, que es
  * la caída segura.
  *
- * Las restricciones por rol (`/actividad`, `/configuracion/equipo`, etc.) siguen
+ * Las restricciones por rol (`/actividad`, etc.) siguen
  * expresadas así porque las claves que les corresponden llegan con las Fases
- * 4–7, hoy diferidas. `/configuracion/roles` sí va por clave: la suya ya
+ * 4–7, hoy diferidas. sí va por clave: la suya ya
  * existe.
  *
  * Ocultar el item **no** es el control de acceso: la página lo repite con
