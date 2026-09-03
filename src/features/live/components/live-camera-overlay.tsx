@@ -6,20 +6,29 @@ import {
   VideoOff,
   Mic,
   MicOff,
-  Camera,
+  Maximize2,
+  Minus,
   GripHorizontal,
   Loader2,
   Settings,
 } from 'lucide-react'
-import { useLiveCameraStore } from '@/lib/layout/live-camera-store'
+import {
+  useLiveCameraStore,
+  MIN_WIDTH,
+  MAX_WIDTH,
+} from '@/lib/layout/live-camera-store'
 import {
   LiveMarketing,
   type LiveAdvisor,
 } from '@/features/live/components/live-marketing'
-import { LiveSettingsModal } from '@/features/live/components/live-settings-modal'
+import {
+  LiveSettingsModal,
+  type Corner,
+} from '@/features/live/components/live-settings-modal'
 import { cn } from '@/lib/utils'
 
-const BOX_WIDTH = 288 // w-72
+const CORNER_MARGIN = 16
+const VIDEO_ASPECT = 9 / 16
 const METER_BARS = 12
 // Primeras 8 barras en verde, últimas 4 en ámbar — gradiente de VU meter
 // clásico. Color fijo por barra, no se toca por frame (ver `tick`).
@@ -33,15 +42,17 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     status,
     errorMsg,
     micEnabled,
-    open,
     position,
+    width,
+    minimized,
     showMarketing,
     start,
     stop,
-    reopen,
     toggleMic,
     refreshDevices,
     setPosition,
+    setWidth,
+    setMinimized,
   } = useLiveCameraStore()
 
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -77,12 +88,15 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Conecta el MediaStream al elemento <video>.
+  // Conecta el MediaStream al elemento <video>. Depende también de
+  // `minimized`: la pastilla desmonta el <video>, así que al restaurar hay
+  // que reasignar el stream al nodo recién montado (el effect no se dispara
+  // solo porque cambió qué rama de JSX está montada).
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.srcObject = stream
     }
-  }, [stream])
+  }, [stream, minimized])
 
   // VU meter: AudioContext + AnalyserNode leídos con rAF. Se re-crea con cada
   // stream nuevo (cambio de mic) y se cierra en el cleanup (desmontar/salir de
@@ -148,6 +162,34 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     }
   }, [stream])
 
+  // Si el navegador se achica (o al montar, para una `position` guardada de
+  // una pantalla más grande), reencajar el box dentro del viewport — mide lo
+  // que esté realmente montado (ventana o pastilla) vía `boxRef`. Depende de
+  // `minimized` para reencajar de inmediato al cambiar de tamaño real entre
+  // una rama y otra, no solo en el próximo resize del navegador.
+  useEffect(() => {
+    if (!mounted) {
+      return
+    }
+    function clamp() {
+      const el = boxRef.current
+      if (!el) {
+        return
+      }
+      const { x, y } = useLiveCameraStore.getState().position
+      const maxX = Math.max(0, window.innerWidth - el.offsetWidth)
+      const maxY = Math.max(0, window.innerHeight - el.offsetHeight)
+      const nx = Math.min(Math.max(0, x), maxX)
+      const ny = Math.min(Math.max(0, y), maxY)
+      if (nx !== x || ny !== y) {
+        setPosition({ x: nx, y: ny })
+      }
+    }
+    clamp()
+    window.addEventListener('resize', clamp)
+    return () => window.removeEventListener('resize', clamp)
+  }, [mounted, minimized, setPosition])
+
   if (!mounted) {
     return null
   }
@@ -168,7 +210,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
       return
     }
     const el = boxRef.current
-    const w = el?.offsetWidth ?? BOX_WIDTH
+    const w = el?.offsetWidth ?? width
     const h = el?.offsetHeight ?? 0
     const maxX = Math.max(0, window.innerWidth - w)
     const maxY = Math.max(0, window.innerHeight - h)
@@ -185,17 +227,131 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     e.currentTarget.releasePointerCapture(e.pointerId)
   }
 
-  // ── Lanzador colapsado ───────────────────────────────────────────────────
-  if (!open) {
+  // ── Redimensionar ──────────────────────────────────────────────────────────
+  // `aspect-video` hace que el alto del video escale con el ancho, pero el
+  // resto del chrome (header, controles, teléfono, marketing opcional) tiene
+  // alto fijo. Medimos `chromeHeight` una sola vez al empezar el drag (no se
+  // puede medir el DOM en cada move: cambiar el ancho es asíncrono, todavía
+  // no repintó) y lo usamos para estimar el alto durante el resize sin
+  // esperar al repintado.
+  //
+  // Usa listeners en `window` en vez de `setPointerCapture` en el handle:
+  // como el ancho cambia el alto del box (aspect-video), el propio handle
+  // se reflowea/mueve bajo el puntero en cada move — confirmado
+  // empíricamente que eso le hace perder el pointer capture al navegador a
+  // mitad de drag (se frena en el primer move). Escuchar en `window` no
+  // depende de que el puntero siga sobre un elemento que se está moviendo
+  // debajo suyo. El ancho/posición "en vivo" se escriben directo al DOM
+  // (mismo patrón que el medidor de nivel: sin `setState` por evento) y se
+  // comprometen al store una sola vez, al soltar.
+  function onResizeDown(e: React.PointerEvent) {
+    e.stopPropagation()
+    const startX = e.clientX
+    const startWidth = width
+    const chromeHeight =
+      (boxRef.current?.offsetHeight ?? 0) - width * VIDEO_ASPECT
+    const startPosX = position.x
+    const startPosY = position.y
+    let liveWidth = width
+    let liveX = position.x
+    let liveY = position.y
+
+    function handleMove(ev: PointerEvent) {
+      const newWidth = Math.min(
+        MAX_WIDTH,
+        Math.max(MIN_WIDTH, startWidth + (ev.clientX - startX)),
+      )
+      const estimatedHeight = chromeHeight + newWidth * VIDEO_ASPECT
+      const maxX = Math.max(0, window.innerWidth - newWidth)
+      const maxY = Math.max(0, window.innerHeight - estimatedHeight)
+      const nx = Math.min(Math.max(0, startPosX), maxX)
+      const ny = Math.min(Math.max(0, startPosY), maxY)
+      liveWidth = newWidth
+      liveX = nx
+      liveY = ny
+      const el = boxRef.current
+      if (el) {
+        el.style.width = `${newWidth}px`
+        el.style.left = `${nx}px`
+        el.style.top = `${ny}px`
+      }
+    }
+
+    function handleUp() {
+      setWidth(liveWidth)
+      setPosition({ x: liveX, y: liveY })
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+    }
+
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+  }
+
+  // ── Esquinas (atajo de posición del modal, no un modo) ─────────────────────
+  function pickCorner(corner: Corner) {
+    const el = boxRef.current
+    const w = el?.offsetWidth ?? width
+    const h = el?.offsetHeight ?? 0
+    const maxX = Math.max(0, window.innerWidth - w)
+    const maxY = Math.max(0, window.innerHeight - h)
+    const x =
+      corner === 'tl' || corner === 'bl' ? CORNER_MARGIN : maxX - CORNER_MARGIN
+    const y =
+      corner === 'tl' || corner === 'tr' ? CORNER_MARGIN : maxY - CORNER_MARGIN
+    setPosition({
+      x: Math.min(Math.max(0, x), maxX),
+      y: Math.min(Math.max(0, y), maxY),
+    })
+  }
+
+  // ── Pastilla minimizada ──────────────────────────────────────────────────
+  // Reemplaza al viejo lanzador "Cámara" (open/close/reopen, eliminados del
+  // store): minimizar no corta el stream ni apaga la cámara, solo achica la
+  // ventana a una pastilla que confirma que se sigue "al aire".
+  if (minimized) {
     return (
-      <button
-        type="button"
-        onClick={reopen}
-        aria-label="Abrir cámara"
-        className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full border border-brand-600 bg-brand-500 px-4 py-2 text-sm font-medium text-white shadow-lg"
+      <div
+        ref={boxRef}
+        style={{ left: position.x, top: position.y }}
+        className="fixed z-50 flex items-center gap-2.5 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1.5 pr-1.5 pl-3 shadow-2xl"
       >
-        <Camera size={16} /> Cámara
-      </button>
+        <span
+          aria-hidden
+          className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-(--color-rust)"
+        />
+        <span className="flex h-3.5 w-9 shrink-0 items-end gap-0.5">
+          {METER_BAR_COLOR.map((color, i) => (
+            <span
+              key={i}
+              ref={(el) => {
+                barsRef.current[i] = el
+              }}
+              className={cn(
+                'h-full w-full origin-bottom rounded-[1.5px] transition-none',
+                color,
+              )}
+              style={{ transform: 'scaleY(0.18)', opacity: 0.45 }}
+            />
+          ))}
+        </span>
+        {advisor.phone && (
+          <a
+            href={`tel:${advisor.phone.replace(/\s+/g, '')}`}
+            className="font-mono text-sm text-foreground"
+          >
+            {advisor.phone}
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          aria-label="Restaurar cámara"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2)"
+        >
+          <Maximize2 size={14} />
+        </button>
+      </div>
     )
   }
 
@@ -204,7 +360,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   return (
     <div
       ref={boxRef}
-      style={{ left: position.x, top: position.y, width: BOX_WIDTH }}
+      style={{ left: position.x, top: position.y, width }}
       className="fixed z-50 overflow-hidden rounded-xl border border-(--color-line-strong) bg-(--color-surface) shadow-2xl"
     >
       {/* Cabecera / handle de arrastre */}
@@ -212,19 +368,11 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        className="flex cursor-grab touch-none items-center justify-between gap-2 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2 active:cursor-grabbing"
+        className="flex cursor-grab touch-none items-center gap-1.5 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2 active:cursor-grabbing"
       >
         <span className="flex items-center gap-1.5 text-xs font-medium text-(--color-ink-soft)">
           <GripHorizontal size={14} /> Cámara
         </span>
-        {/* <button
-          type="button"
-          onClick={close}
-          aria-label="Cerrar cámara"
-          className="rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-rust)/10 hover:text-(--color-rust)"
-        >
-          <X size={15} />
-        </button> */}
       </div>
 
       {/* Cuerpo: preview o placeholder por estado */}
@@ -328,6 +476,15 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         >
           <Settings size={14} />
         </button>
+
+        <button
+          type="button"
+          onClick={() => setMinimized(true)}
+          aria-label="Minimizar cámara"
+          className="inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-md border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2)"
+        >
+          <Minus size={14} />
+        </button>
       </div>
 
       {/* Teléfono del asesor: siempre visible si está cargado */}
@@ -335,7 +492,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         <div className="border-t border-(--color-line) px-3 py-3 text-center">
           <a
             href={`tel:${advisor.phone.replace(/\s+/g, '')}`}
-            className="font-mono text-lg font-medium tracking-tight text-foreground"
+            className="block truncate font-mono text-lg font-medium tracking-tight text-foreground"
           >
             {advisor.phone}
           </a>
@@ -345,9 +502,32 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
       {/* Nombre + redes: opcional, controlado desde el modal de configuración */}
       {showMarketing && <LiveMarketing advisor={advisor} />}
 
+      {/* Manija de redimensionar: 220-520px, mantiene 16:9 (aspect-video) */}
+      <div
+        onPointerDown={onResizeDown}
+        aria-label="Redimensionar cámara"
+        className="absolute right-0 bottom-0 flex h-6 w-6 touch-none items-end justify-end p-1.5 text-(--color-ink-faint) cursor-nwse-resize"
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          aria-hidden="true"
+          className="opacity-60"
+        >
+          <path
+            d="M11 3L3 11M11 7l-4 4"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      </div>
+
       <LiveSettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onPickCorner={pickCorner}
       />
     </div>
   )

@@ -6,6 +6,9 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 
 export type CameraStatus = 'off' | 'requesting' | 'on' | 'denied' | 'error'
 
+export const MIN_WIDTH = 220
+export const MAX_WIDTH = 520
+
 interface LiveCameraState {
   // Runtime (no persistido)
   stream: MediaStream | null
@@ -14,23 +17,24 @@ interface LiveCameraState {
   cameras: MediaDeviceInfo[]
   mics: MediaDeviceInfo[]
   micEnabled: boolean
-  open: boolean
   // Persistido
   camDeviceId: string | null
   micDeviceId: string | null
   position: { x: number; y: number }
+  width: number
+  minimized: boolean
   showMarketing: boolean
   showParticles: boolean
   // Acciones
   start: () => Promise<void>
   stop: () => void
-  close: () => void
-  reopen: () => void
   setCamDevice: (id: string) => Promise<void>
   setMicDevice: (id: string) => Promise<void>
   toggleMic: () => void
   refreshDevices: () => Promise<void>
   setPosition: (p: { x: number; y: number }) => void
+  setWidth: (w: number) => void
+  setMinimized: (v: boolean) => void
   setShowMarketing: (v: boolean) => void
   setShowParticles: (v: boolean) => void
 }
@@ -54,10 +58,11 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       cameras: [],
       mics: [],
       micEnabled: true,
-      open: true,
       camDeviceId: null,
       micDeviceId: null,
       position: { x: 24, y: 96 },
+      width: 288,
+      minimized: false,
       showMarketing: false,
       showParticles: true,
 
@@ -109,13 +114,6 @@ export const useLiveCameraStore = create<LiveCameraState>()(
         set({ stream: null, status: 'off', errorMsg: null })
       },
 
-      close: () => {
-        get().stop()
-        set({ open: false })
-      },
-
-      reopen: () => set({ open: true }),
-
       setCamDevice: async (id) => {
         set({ camDeviceId: id })
         if (get().status === 'on' || get().status === 'requesting') {
@@ -157,6 +155,9 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       },
 
       setPosition: (position) => set({ position }),
+      setWidth: (w) =>
+        set({ width: Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)) }),
+      setMinimized: (minimized) => set({ minimized }),
 
       setShowMarketing: (showMarketing) => set({ showMarketing }),
       setShowParticles: (showParticles) => set({ showParticles }),
@@ -170,6 +171,8 @@ export const useLiveCameraStore = create<LiveCameraState>()(
         camDeviceId: s.camDeviceId,
         micDeviceId: s.micDeviceId,
         position: s.position,
+        width: s.width,
+        minimized: s.minimized,
         showMarketing: s.showMarketing,
         showParticles: s.showParticles,
       }),

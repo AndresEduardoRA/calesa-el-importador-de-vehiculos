@@ -17,8 +17,8 @@ live/
 └── components/
     ├── live-provider.tsx          # LiveProvider/useLive: Context boolean, sin estado propio
     ├── live-toggle.tsx            # LiveToggle: botón on/off del topbar
-    ├── live-camera-overlay.tsx    # LiveCameraOverlay: ventana flotante mínima — video, fila de controles (encender/apagar, mic + medidor de 12 barras, ⚙), teléfono
-    ├── live-settings-modal.tsx    # LiveSettingsModal: dispositivos + escenografía, todo lo que antes vivía dentro de la ventana
+    ├── live-camera-overlay.tsx    # LiveCameraOverlay: ventana flotante mínima — video, fila de controles (encender/apagar, mic + medidor de 12 barras, ⚙, minimizar), teléfono; redimensionable (220-520px) y minimizable a pastilla
+    ├── live-settings-modal.tsx    # LiveSettingsModal: dispositivos + ventana (esquinas) + escenografía, todo lo que antes vivía dentro de la ventana
     ├── live-marketing.tsx         # LiveMarketing + tipo LiveAdvisor: nombre + redes, opcional (switch "Nombre y redes" del modal)
     └── live-particles.tsx         # LiveParticles: partículas de fondo, se apaga sola vía el store (switch "Brillos de fondo" del modal)
 ```
@@ -35,7 +35,12 @@ vive fuera, en `src/lib/layout/`:
   persiste `showMarketing` (default `false`) y `showParticles` (default
   `true`), los dos switches de "Escenografía" del modal — `LiveParticles` lee
   `showParticles` directamente para poder apagarse sin que
-  `app/(dashboard)/layout.tsx` (Server Component) tenga que saberlo.
+  `app/(dashboard)/layout.tsx` (Server Component) tenga que saberlo. Y
+  `width` (default `288`, clamp `[MIN_WIDTH, MAX_WIDTH]` = `[220, 520]`,
+  exportadas del store) + `minimized` (default `false`) — tamaño/estado de
+  la ventana flotante, misma persistencia que `position`. El viejo
+  `open`/`close`/`reopen` (colapsado sin usar — el botón que llamaba a
+  `close()` estaba comentado) se eliminó: `minimized` lo reemplaza.
 
 ## Flujo de datos
 
@@ -56,18 +61,37 @@ de contexto, sin datos adicionales.
 - **`live-provider.tsx`** (`LiveProvider`/`useLive`) — el contrato que
   consume el resto del proyecto.
 - **`live-camera-overlay.tsx`** (`LiveCameraOverlay`) — widget flotante
-  arrastrable, reducido a lo esencial: preview de video, fila de controles
-  (encender/apagar en ícono, control ancho de mic con medidor de 12 barras
-  vía `AudioContext`/rAF — escritura directa a refs, sin `setState` por
-  frame — y el botón ⚙ que abre `LiveSettingsModal`), y el teléfono del
-  asesor (mono, grande, `tel:`, solo si `advisor.phone` existe). Debajo,
-  opcional según `showMarketing`, `LiveMarketing`. Usa `live-camera-store.ts`
+  arrastrable y redimensionable, reducido a lo esencial: preview de video
+  (16:9, `aspect-video`), fila de controles (encender/apagar en ícono,
+  control ancho de mic con medidor de 12 barras vía `AudioContext`/rAF —
+  escritura directa a refs, sin `setState` por frame —, el botón ⚙ que abre
+  `LiveSettingsModal`, y minimizar), y el teléfono del asesor (mono, grande,
+  `tel:`, solo si `advisor.phone` existe). Debajo, opcional según
+  `showMarketing`, `LiveMarketing`. Usa `live-camera-store.ts`
   (`@/lib/layout`) para el acceso a `MediaDevices` y a los flags de
-  escenografía.
+  escenografía/tamaño.
+  - **Redimensionar** (manija abajo a la derecha, 220-520px): escribe
+    ancho/posición directo al DOM por ref durante el drag (mismo patrón que
+    el medidor de nivel) y los persiste una sola vez al soltar. Usa
+    listeners en `window` (no `setPointerCapture` en la manija) — como el
+    ancho cambia el alto del box (`aspect-video`), la manija se mueve bajo
+    el puntero en cada tick y el navegador pierde el pointer capture a
+    mitad de drag si se depende de él.
+  - **Minimizar/restaurar**: colapsa a una pastilla (punto "al aire" +
+    medidor de 12 barras chico + teléfono + botón restaurar) sin cortar el
+    stream ni apagar la cámara — reemplaza al viejo `open`/`close`/`reopen`.
+    Al restaurar, el efecto que conecta `stream` al `<video>` depende
+    también de `minimized` para reasignar el stream al nodo recién montado
+    (la pastilla desmonta el `<video>`).
+  - **Esquinas** (atajo desde el modal, `onPickCorner`): mide el DOM real
+    (`boxRef`) para calcular la posición — vive en el overlay, no en el
+    store, porque el store no debe depender de refs. Es solo un atajo de
+    posición puntual: arrastrar después funciona igual que siempre.
 - **`live-settings-modal.tsx`** (`LiveSettingsModal`) — modal (`@/components/ui/modal`)
-  con lo que antes vivía dentro de la ventana: sección "Dispositivos" (selects
-  de cámara/mic, movidos tal cual desde el overlay) y "Escenografía" (los dos
-  `Switch` de `showMarketing`/`showParticles`). Lee/escribe
+  con lo que antes vivía dentro de la ventana: "Dispositivos" (selects de
+  cámara/mic, movidos tal cual desde el overlay), "Ventana" (las 4 esquinas,
+  vía la prop `onPickCorner`) y "Escenografía" (los dos `Switch` de
+  `showMarketing`/`showParticles`). Todo lo demás lee/escribe
   `useLiveCameraStore()` directamente, sin props desde `LiveCameraOverlay`.
 - **`live-toggle.tsx`** (`LiveToggle`) — único punto de mutación (activar/
   desactivar), montado en `src/components/layout/topbar-app.tsx`.
@@ -96,6 +120,6 @@ de contexto, sin datos adicionales.
   (`live-camera-store.ts`, con su entrada en `partialize`) y una fila más en
   la sección correspondiente del modal — no toca `LiveCameraOverlay` salvo
   que el switch controle algo que se renderiza en la ventana misma (como hoy
-  `showMarketing`). Pendiente explícitamente para más adelante: sección
-  "Ventana" (tamaño/esquina) y el switch de la animación de ruta de
-  importación.
+  `showMarketing`). Pendiente explícitamente para más adelante: marco de
+  brackets, barrido de luz y el switch de la animación de ruta de
+  importación — fuera de alcance de las últimas rondas de rediseño.
