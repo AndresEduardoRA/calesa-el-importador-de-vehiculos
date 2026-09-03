@@ -195,6 +195,44 @@ valor nunca se aparta del estado), pero ya no está barrado de la validación.
 patrón que `DateTimePicker`/`Switch`), no usar `readOnly` si ese puente
 necesita `required` o `setCustomValidity` — usar `onChange={() => {}}`.**
 
+## ⚠️ Un `submit` fallido resetea los campos no controlados — y un `checked` controlado tampoco alcanza
+
+Dos bugs reales de la misma familia, encontrados verificando en navegador con
+el `FormData` real (no solo mirando el DOM), no solo teóricos.
+
+**El primero**: React 19 resetea los campos **no controlados** de un
+`<form action={fn}>` en cuanto esa función termina — sin mirar si el
+resultado fue `{ok:true}` o `{error: '...'}` (nuestras `actions.ts` nunca
+tiran; para React ambos son "la promesa se resolvió", y eso alcanza para
+resetear). `title`/`location`/`description`/`recipientIds` usaban
+`defaultValue`/`defaultChecked` y se vaciaban solos tras cualquier error del
+servidor, aunque el usuario no hubiera hecho nada mal. Arreglo: los cuatro
+pasaron a ser estado de React, mismo patrón que ya tenían
+`startsAt`/`endsAt`/`visibility`/`hasEnd`.
+
+**El segundo, más serio**: controlar `visibility` (radio) y `recipients`
+(checkboxes) con `checked`/`onChange` **no alcanza**. Un `value` de texto
+controlado sobrevive al reset porque React lo reescribe en cada render; un
+`checked` controlado no se resincroniza igual, y el reset nativo los
+revertía en silencio a como estaban al **montar** el formulario. El bug no
+se veía a simple vista — la tarjeta de visibilidad seguía "marcada" porque
+el resaltado lo pinta `active` (estado de React), no el `checked` nativo del
+radio — solo aparecía inspeccionando el `FormData` real reenviado en un
+reintento: `visibility=private` y **sin ningún `recipients`**, es decir
+perdía datos de verdad, no solo cosméticamente. Arreglo: el mismo puente de
+`<input type="text">` controlado que ya usan `starts_at`/`ends_at`. Los
+radios/checkboxes visibles siguen siendo la UI real pero ya no llevan el
+`name` que lee el servidor (los radios pasaron a `name="visibility-option"`;
+los checkboxes se quedaron sin `name`); un `<input type="text" sr-only">`
+aparte —uno para `visibility`, uno por cada id seleccionado de
+`recipients`— es quien alimenta el `FormData` de verdad.
+**Regla general para este archivo: cualquier campo que dependa de
+sobrevivir a un error de `action` tiene que viajar al `FormData` por un
+puente de texto controlado (`value`/`onChange={() => {}}`), nunca por
+`checked`/`defaultChecked`/`defaultValue` directos — sin importar que el
+control visible siga siendo un radio, un checkbox o lo que haga falta para
+la interacción.**
+
 ## Qué se perdió al reemplazar el listado por el calendario
 
 La pestaña "Pasados" daba una vista plana, sin límite de mes, de **todos**
@@ -233,10 +271,3 @@ git.
   `AdminDashboard`/`OwnerDashboard` para los demás roles, ninguno de los
   cuales monta `AdvisorReminders`. Gap de ruteo de `dashboard`, no de
   `agenda` — anotado acá porque es donde vive `NewEventForm`.
-- **Un `submit` fallido de `EventFormFields` vacía Título/Lugar/Descripción**
-  antes de que el servidor responda: encontrado en la misma verificación,
-  también sin arreglar (toca `NewEventForm`/`EventDrawerForm`, que este
-  archivo no debía modificar). Los tres campos son no controlados
-  (`defaultValue`); el vaciado ocurre ~200ms después del click, con pinta de
-  ser cómo React 19 resetea un `<form action={fn}>` con inputs no
-  controlados al entrar en estado pendiente, sin relación con qué falló.

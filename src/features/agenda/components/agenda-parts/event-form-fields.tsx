@@ -96,11 +96,24 @@ function formatDuration(minutes: number): string {
  * `Date | null`) pero siguen viajando en el `FormData` como el mismo string
  * local "YYYY-MM-DDTHH:mm" de siempre, vía un `<input>` puente por campo —
  * así `NewEventForm`/`EventDrawerForm` (su `localInputToISO`) y `actions.ts`
- * no necesitan cambios. Esos puentes son `readOnly` (el estado de React es
- * la única fuente de verdad) y visualmente ocultos con `sr-only`, no con
- * `type="hidden"`: un input hidden queda excluido de la validación nativa
- * de restricciones, y la necesitamos para bloquear un fin anterior al
- * inicio sin tener que interceptar el submit (que vive en otro archivo).
+ * no necesitan cambios. Esos puentes son controlados con
+ * `onChange={() => {}}` (nunca `readOnly`: un input de texto readOnly queda
+ * excluido de la validación nativa de restricciones, igual que
+ * `type="hidden"` — la necesitamos para bloquear un fin anterior al inicio
+ * sin tener que interceptar el submit, que vive en otro archivo) y
+ * visualmente ocultos con `sr-only`.
+ *
+ * `visibility` y `recipients` (los destinatarios tildados) usan el mismo
+ * puente de texto controlado, por un motivo distinto: React 19 resetea los
+ * campos de un `<form action={fn}>` cuando esa función termina, sin mirar
+ * si el resultado fue éxito o `{error}` — un `value` de texto controlado
+ * sobrevive porque React lo vuelve a escribir en cada render, pero un
+ * `checked` de radio/checkbox controlado no se resincroniza así, y el
+ * reset nativo lo revierte en silencio a como estaba al montar (el
+ * resaltado visual de las tarjetas/checkboxes no lo delata, porque lo pinta
+ * el estado de React, no el `checked` nativo — solo se ve mirando el
+ * `FormData` real). Los radios/checkboxes visibles siguen siendo la UI
+ * interactiva real; ya no llevan el `name` que lee el servidor.
  */
 export function EventFormFields({
   initial,
@@ -111,6 +124,12 @@ export function EventFormFields({
   advisors: { id: string; full_name: string }[]
   autoFocusTitle?: boolean
 }) {
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [location, setLocation] = useState(initial?.location ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [recipientIds, setRecipientIds] = useState<string[]>(
+    initial?.recipientIds ?? [],
+  )
   const [visibility, setVisibility] = useState<EventVisibility>(
     initial?.visibility ?? 'private',
   )
@@ -154,6 +173,12 @@ export function EventFormFields({
     }
   }
 
+  function toggleRecipient(id: string) {
+    setRecipientIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    )
+  }
+
   return (
     <>
       <Field label="Título *">
@@ -162,7 +187,8 @@ export function EventFormFields({
           required
           className="input"
           autoFocus={autoFocusTitle}
-          defaultValue={initial?.title}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
         />
       </Field>
 
@@ -249,7 +275,8 @@ export function EventFormFields({
         <input
           name="location"
           className="input"
-          defaultValue={initial?.location}
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
         />
       </Field>
       <Field label="Descripción">
@@ -257,7 +284,8 @@ export function EventFormFields({
           name="description"
           rows={2}
           className="textarea"
-          defaultValue={initial?.description}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
         />
       </Field>
 
@@ -277,7 +305,7 @@ export function EventFormFields({
               >
                 <input
                   type="radio"
-                  name="visibility"
+                  name="visibility-option"
                   value={opt.value}
                   checked={active}
                   onChange={() => setVisibility(opt.value)}
@@ -307,6 +335,26 @@ export function EventFormFields({
           })}
         </div>
       </Field>
+      {/*
+        Puente a FormData para "visibility": un radio con `checked` no se
+        re-sincroniza con el estado de React en cada render (a diferencia de
+        `value` en un input de texto), así que el `form.reset()` nativo que
+        React dispara tras un `action` fallido lo revertía en silencio a la
+        opción con la que montó el formulario — el resaltado visual de la
+        tarjeta seguía "bien" (lo pinta `active`, no el radio), pero el
+        FormData real que se reenviaba en el siguiente intento ya no
+        coincidía. Mismo puente de texto controlado que ya usan
+        `starts_at`/`ends_at`.
+      */}
+      <input
+        type="text"
+        name="visibility"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="sr-only"
+        value={visibility}
+        onChange={() => {}}
+      />
       {visibility === 'selected' && (
         <div className="space-y-1.5 rounded-lg border border-(--color-line) p-3">
           {advisors.length === 0 ? (
@@ -318,9 +366,8 @@ export function EventFormFields({
               <label key={a.id} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  name="recipients"
-                  value={a.id}
-                  defaultChecked={initial?.recipientIds?.includes(a.id)}
+                  checked={recipientIds.includes(a.id)}
+                  onChange={() => toggleRecipient(a.id)}
                 />
                 {a.full_name}
               </label>
@@ -328,6 +375,26 @@ export function EventFormFields({
           )}
         </div>
       )}
+      {/*
+        Puente a FormData para "recipients": mismo motivo que el de
+        "visibility" arriba, pero acá el campo es multivaluado — un
+        `<input type="text">` controlado por id seleccionado (en vez de un
+        `defaultChecked`/`checked` por casilla) reproduce el mismo
+        `formData.getAll('recipients')` de siempre sin depender del
+        `checked` nativo.
+      */}
+      {recipientIds.map((id) => (
+        <input
+          key={id}
+          type="text"
+          name="recipients"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+          value={id}
+          onChange={() => {}}
+        />
+      ))}
     </>
   )
 }
