@@ -3,21 +3,14 @@ import { boliviaDateKey, instantToZonedInput } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import {
   computeWeekEventLayout,
+  computeWeekViewHourRange,
   groupByDateKey,
-  WEEK_VIEW_END_HOUR,
   WEEK_VIEW_ROW_HEIGHT_PX,
-  WEEK_VIEW_START_HOUR,
   WEEKDAY_HEADER_FULL,
   type WeekGridDay,
 } from '@/features/agenda/lib/calendar-grid'
 import type { EventRow } from '@/types/database'
 import { EventChip } from './event-chip'
-
-const HOURS = Array.from(
-  { length: WEEK_VIEW_END_HOUR - WEEK_VIEW_START_HOUR + 1 },
-  (_, i) => WEEK_VIEW_START_HOUR + i,
-)
-const GRID_HEIGHT_PX = HOURS.length * WEEK_VIEW_ROW_HEIGHT_PX
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -29,7 +22,7 @@ function pad2(n: number): string {
  * `@/hooks/use-media-query`: evita un set-state en el montaje. `null` en el
  * snapshot de servidor: "ahora" no existe en el server.
  */
-function useNowTopPx(): number | null {
+function useNowTopPx(startHour: number): number | null {
   return useSyncExternalStore(
     (onStoreChange) => {
       const id = setInterval(onStoreChange, 60_000)
@@ -44,7 +37,7 @@ function useNowTopPx(): number | null {
         return null
       }
       return (
-        (now.getHours() - WEEK_VIEW_START_HOUR) * WEEK_VIEW_ROW_HEIGHT_PX +
+        (now.getHours() - startHour) * WEEK_VIEW_ROW_HEIGHT_PX +
         (now.getMinutes() / 60) * WEEK_VIEW_ROW_HEIGHT_PX
       )
     },
@@ -66,16 +59,26 @@ export function WeekView({
     () => groupByDateKey(events, (e) => boliviaDateKey(e.starts_at)),
     [events],
   )
-  const nowTopPx = useNowTopPx()
+  const hourRange = useMemo(() => computeWeekViewHourRange(events), [events])
+  const hours = useMemo(
+    () =>
+      Array.from(
+        { length: hourRange.endHour - hourRange.startHour + 1 },
+        (_, i) => hourRange.startHour + i,
+      ),
+    [hourRange],
+  )
+  const gridHeightPx = hours.length * WEEK_VIEW_ROW_HEIGHT_PX
+  const nowTopPx = useNowTopPx(hourRange.startHour)
   const showNowLine =
-    nowTopPx != null && nowTopPx >= 0 && nowTopPx <= GRID_HEIGHT_PX
+    nowTopPx != null && nowTopPx >= 0 && nowTopPx <= gridHeightPx
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-(--color-line) bg-(--color-card-bg)">
       <div className="flex min-w-[720px]">
         <div className="w-14 flex-none border-r border-(--color-line)">
           <div className="h-10 border-b border-(--color-line)" />
-          {HOURS.map((h) => (
+          {hours.map((h) => (
             <div
               key={h}
               style={{ height: WEEK_VIEW_ROW_HEIGHT_PX }}
@@ -114,16 +117,16 @@ export function WeekView({
                 </span>
               </div>
 
-              {/* overflow-hidden: computeWeekEventLayout no recorta un evento fuera de
-                  7-19 (top/height pueden salir del rango) — sin esto, un evento
-                  temprano se dibuja encima del header del día. */}
+              {/* overflow-hidden: el riel (hours/gridHeightPx) ya cubre todo evento
+                  real de la semana, así que esto no recorta contenido — queda como
+                  cierre defensivo del `relative` (redondeo de subpíxel). */}
               <div
                 className={cn(
                   'relative overflow-hidden',
                   day.isToday && 'bg-(--color-copper-soft)',
                 )}
               >
-                {HOURS.map((h) => (
+                {hours.map((h) => (
                   <div
                     key={h}
                     style={{ height: WEEK_VIEW_ROW_HEIGHT_PX }}
@@ -132,7 +135,11 @@ export function WeekView({
                 ))}
 
                 {dayEvents.map((e) => {
-                  const layout = computeWeekEventLayout(e.starts_at, e.ends_at)
+                  const layout = computeWeekEventLayout(
+                    e.starts_at,
+                    e.ends_at,
+                    hourRange.startHour,
+                  )
                   return (
                     <EventChip
                       key={e.id}

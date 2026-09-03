@@ -281,14 +281,60 @@ export const WEEK_VIEW_ROW_HEIGHT_PX = 56
 export const WEEK_VIEW_MIN_BLOCK_HEIGHT_PX = 34
 const DEFAULT_BLOCK_MINUTES = 30 // eventos sin ends_at (nullable en BD)
 
+export interface WeekViewHourRange {
+  startHour: number
+  /** Última hora de label del riel — no la cota de cobertura (= endHour + 1). */
+  endHour: number
+}
+
+function minutesOfDay(d: Date): number {
+  return d.getHours() * 60 + d.getMinutes()
+}
+
 /**
- * Posición/alto en px (escala 56px por hora desde las 07:00) y el rótulo de
- * rango horario, en hora de Bolivia — nunca la del navegador ni la del
- * servidor.
+ * Rango de horas del riel de la vista Semana: 07:00–20:00 (07-19 en labels)
+ * como piso, estirado hacia arriba/abajo si algún evento de la semana cae
+ * fuera. Un evento sin `ends_at` cuenta como una hora. Los minutos se leen
+ * como hora de pared del día (America/La_Paz) — nunca minutos absolutos
+ * desde el inicio de la semana — así que un evento que termina pasada la
+ * medianoche no puede estirar el riel a treinta filas: su hora de fin ya
+ * "envuelve" a un valor bajo.
+ */
+export function computeWeekViewHourRange(
+  events: { starts_at: string; ends_at: string | null }[],
+): WeekViewHourRange {
+  let coverageStart = WEEK_VIEW_START_HOUR
+  let coverageEnd = WEEK_VIEW_END_HOUR + 1
+
+  for (const e of events) {
+    const start = instantToZonedInput(e.starts_at, 'America/La_Paz')
+    if (!start) {
+      continue
+    }
+    const end = e.ends_at
+      ? instantToZonedInput(e.ends_at, 'America/La_Paz')
+      : null
+    const startMinutes = minutesOfDay(start)
+    const endMinutes = end ? minutesOfDay(end) : startMinutes + 60
+
+    coverageStart = Math.min(coverageStart, Math.floor(startMinutes / 60))
+    coverageEnd = Math.max(coverageEnd, Math.ceil(endMinutes / 60))
+  }
+
+  return { startHour: coverageStart, endHour: coverageEnd - 1 }
+}
+
+/**
+ * Posición/alto en px (escala 56px por hora desde `startHour`, por defecto
+ * las 07:00) y el rótulo de rango horario, en hora de Bolivia — nunca la del
+ * navegador ni la del servidor. `startHour` debe ser el mismo que usa el
+ * riel que la contiene (ver `computeWeekViewHourRange`) para que la fila
+ * calculada acá coincida con la fila que el riel dibuja.
  */
 export function computeWeekEventLayout(
   startsAt: string,
   endsAt: string | null,
+  startHour: number = WEEK_VIEW_START_HOUR,
 ): WeekEventLayout {
   const start = instantToZonedInput(startsAt, 'America/La_Paz')
   if (!start) {
@@ -300,7 +346,7 @@ export function computeWeekEventLayout(
     : DEFAULT_BLOCK_MINUTES
 
   const topPx =
-    (start.getHours() - WEEK_VIEW_START_HOUR) * WEEK_VIEW_ROW_HEIGHT_PX +
+    (start.getHours() - startHour) * WEEK_VIEW_ROW_HEIGHT_PX +
     (start.getMinutes() / 60) * WEEK_VIEW_ROW_HEIGHT_PX
   const heightPx = Math.max(
     WEEK_VIEW_MIN_BLOCK_HEIGHT_PX,

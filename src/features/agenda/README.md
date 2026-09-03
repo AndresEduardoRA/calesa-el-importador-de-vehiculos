@@ -97,8 +97,10 @@ servidor.
   arrastre; hasta 3 chips por celda + "+N más" en desktop (clic en la celda
   navega a Día; botón "+" en hover abre alta con esa fecha), hasta 3 puntos
   de color sin título en mobile.
-- **`agenda-calendar/week-view.tsx`** — gutter de horas (07:00–19:00) + 7
-  columnas, eventos posicionados por hora real (Bolivia), línea de "ahora".
+- **`agenda-calendar/week-view.tsx`** — gutter de horas dinámico (piso
+  07:00–20:00, se estira hacia arriba/abajo si hay eventos de la semana
+  fuera de esa franja vía `computeWeekViewHourRange`) + 7 columnas, eventos
+  posicionados por hora real (Bolivia), línea de "ahora".
 - **`agenda-calendar/day-view.tsx`** — lista cronológica simple del día
   (`EventCard`, sin modificar), con el vacío "Nada agendado este día".
 - **`event-quick-drawer/event-quick-drawer.tsx` (`EventQuickDrawer`)** —
@@ -308,6 +310,12 @@ git.
 - **Resolución de solapamiento en Semana**: dos eventos simultáneos hoy se
   superponen visualmente (`computeWeekEventLayout` no reparte columnas) —
   no se resolvió a propósito, mismo comportamiento que el prototipo.
+- **El riel de horas de Semana ya no es fijo**: `computeWeekViewHourRange`
+  (`lib/calendar-grid.ts`) deriva el rango del riel a partir de los eventos
+  de la semana visible, con 07:00–20:00 como piso — un evento fuera de esa
+  franja ya no queda oculto por el `overflow-hidden` de `week-view.tsx`. Si
+  se agrega otra fuente de eventos a esa vista, tiene que pasar por la misma
+  función para seguir cubriéndolos.
 - **Filtro por asesor**: no existe hoy en ningún lado (ni en la query ni en
   el toolbar) — si el negocio lo pide, la lista de `advisors` que ya trae
   `getAgendaCalendarData` es el punto de partida.

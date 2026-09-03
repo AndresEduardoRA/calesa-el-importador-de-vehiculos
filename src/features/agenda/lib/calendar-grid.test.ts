@@ -4,6 +4,7 @@ import {
   computeVisibleRange,
   computeWeekDays,
   computeWeekEventLayout,
+  computeWeekViewHourRange,
   formatDayTitle,
   formatMonthTitle,
   formatWeekTitle,
@@ -219,6 +220,58 @@ describe('computeWeekEventLayout', () => {
       '2026-09-02T14:00:00.000Z',
     )
     expect(layout.heightPx).toBe(53) // (60 / 60) * 56 - 3
+  })
+
+  it('con un riel estirado, el offset se calcula contra el startHour dado, no contra el fijo de 07:00', () => {
+    const layout = computeWeekEventLayout(NINE_AM_BOLIVIA, null, 5)
+    expect(layout.topPx).toBe(224) // (9 - 5) * 56
+  })
+})
+
+describe('computeWeekViewHourRange', () => {
+  it('una semana sin eventos da el piso 07:00–20:00 (labels 7–19)', () => {
+    expect(computeWeekViewHourRange([])).toEqual({ startHour: 7, endHour: 19 })
+  })
+
+  it('eventos todos dentro de 07:00–20:00 no estiran el riel', () => {
+    const range = computeWeekViewHourRange([
+      { starts_at: '2026-09-02T13:00:00.000Z', ends_at: null }, // 09:00 Bolivia
+    ])
+    expect(range).toEqual({ startHour: 7, endHour: 19 })
+  })
+
+  it('un evento a las 05:33 (sin fin) estira el piso hacia abajo', () => {
+    const range = computeWeekViewHourRange([
+      { starts_at: '2026-09-02T09:33:00.000Z', ends_at: null }, // 05:33 Bolivia
+    ])
+    expect(range).toEqual({ startHour: 5, endHour: 19 })
+  })
+
+  it('un evento que termina a las 21:30 (mismo día) estira el techo hacia arriba', () => {
+    const range = computeWeekViewHourRange([
+      {
+        starts_at: '2026-09-03T00:00:00.000Z', // 20:00 Bolivia
+        ends_at: '2026-09-03T01:30:00.000Z', // 21:30 Bolivia
+      },
+    ])
+    expect(range).toEqual({ startHour: 7, endHour: 21 })
+  })
+
+  it('un evento sin ends_at cuenta como una hora al estirar el techo', () => {
+    const range = computeWeekViewHourRange([
+      { starts_at: '2026-09-03T00:15:00.000Z', ends_at: null }, // 20:15 Bolivia
+    ])
+    expect(range).toEqual({ startHour: 7, endHour: 21 })
+  })
+
+  it('un evento que termina pasada la medianoche no estira el riel a treinta filas', () => {
+    const range = computeWeekViewHourRange([
+      {
+        starts_at: '2026-09-03T03:00:00.000Z', // 23:00 Bolivia, 2 sep
+        ends_at: '2026-09-03T05:00:00.000Z', // 01:00 Bolivia, 3 sep
+      },
+    ])
+    expect(range).toEqual({ startHour: 7, endHour: 19 })
   })
 })
 
