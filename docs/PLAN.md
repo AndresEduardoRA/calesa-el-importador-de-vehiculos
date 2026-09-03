@@ -56,10 +56,13 @@ tres piezas concretas, cualquiera destraba el resto:
 El documento del editor ya es JSON serializable. Falta la tabla, una
 `action`, y sustituir el flujo actual de Copiar/Pegar JSON del panel Diseño.
 
-## `agenda` — `updateEventRecipients` sin punto de UI (`src/features/agenda/README.md:91-92`)
+## `agenda` — `updateEventRecipients` sin punto de UI · **cerrado**
 
-La action ya existe y funciona; falta el punto de UI que la invoque (p. ej.
-editar destinatarios desde `EventCard`).
+**Cerrado (2026-09-02, commit `d2b2947`)**: el rediseño del drawer
+(`event-quick-drawer/event-drawer-form.tsx`) agregó el checklist de
+destinatarios a `EventFormFields`, reusado tanto en el alta como en la
+edición — `updateEvent` llama a `updateEventRecipients` al guardar. Ya no
+es un gap.
 
 ## `cotizaciones` (office) — copy provisional (`src/features/cotizaciones/office/lib/build-quote-office-export-data.ts:24`)
 
@@ -110,6 +113,22 @@ legible. No se toca acá: o se agrega `unified` al CHECK, o se saca de
 `EXCHANGE_MODE_VALUES` y del chequeo del RPC — cualquiera de las dos es una
 migración de una línea, pero es una decisión de producto (¿el modo unified
 existe de verdad o es vestigial?) antes que una de código.
+
+## `configuracion` — `PortsMap` quedó sin ningún punto de entrada en la UI
+
+Encontrado auditando el rediseño del hub de `/configuracion` (commits
+`986afb5`→`8a812a2`, 2026-09-02). `configuracion/components/ports-map.tsx`
+(`PortsMap`) **no tiene ningún importador en todo `src/`** (verificado con
+grep): no hay ruta `/configuracion/puertos`, ninguna tarjeta de `ConfigHub`
+lo enlaza, y `src/lib/layout/nav.ts` no tiene ninguna entrada hacia él. El
+propio README de `configuracion` lo describe en "Puntos de extensión" como
+"sin ruta ni tarjeta propia todavía... sin implementación decidida", que
+lee como una decisión diferida — pero no aclara que el componente quedó sin
+ningún punto de entrada real hoy. No se puede determinar del diff si
+perder el acceso fue deliberado (se dejó el componente vivo a propósito
+para una tarjeta futura) o un efecto colateral del reemplazo de
+`ConfiguracionPanel` por `ConfigHub` que nadie notó. No se toca acá — es
+código bajo `src/`, decisión de producto más que de documentación.
 
 ## Fugas de visibilidad abiertas (`docs/buscador-global.md` §11)
 
@@ -208,9 +227,12 @@ policy`, para el autor y para un admin por igual (doc oficial de
   crudo de Postgres), no en silencio. Arreglado en `20260828070000`: ambos
   pasan por RPC `SECURITY DEFINER` nuevas (`delete_vehicle_document`,
   `delete_vehicle_expense`), mismo patrón que `delete_vehicle`/
-  `delete_quote_comment`. Las otras siete tablas con `deleted_at IS NULL` en
+  `delete_quote_comment`. **`events` se sumó a la lista de tablas cerradas
+  (2026-09-02, commit `d2b2947`)**: `deleteEvent()` (`agenda/actions.ts`)
+  pasa por la RPC nueva `delete_event` (migración `20260902040000`), mismo
+  patrón. Las otras seis tablas con `deleted_at IS NULL` en
   su `SELECT` (`leads`, `follow_ups`, `opportunities`, `vehicle_follow_ups`,
-  `vehicle_payments`, `events`, `sales`) no tienen hoy ninguna funcionalidad
+  `vehicle_payments`, `sales`) no tienen hoy ninguna funcionalidad
   de borrado en la UI que las ejerza — quedan con la misma trampa latente,
   documentada acá para quien construya el próximo «eliminar» sobre alguna.
 - **`docs/rbac/baseline.csv` está desactualizado desde el 2026-08-06**

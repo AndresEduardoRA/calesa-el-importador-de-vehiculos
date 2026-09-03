@@ -1834,3 +1834,36 @@ dump de 468 KB y fallaría con «already exists». Antes de cualquier push hay q
 averiguar con `supabase db diff --linked` qué tiene realmente el remoto y
 sincronizar el historial con `supabase migration repair --status applied`. No se
 hizo nada de esto todavía: esta entrega es solo local.
+
+## 2026-09-02 — Retirar la feature `usuarios` y plegarla en `configuracion/equipo`
+
+**Commit**: `8a812a2` — "feat: add equipo management components and
+functionality".
+
+**Problema**: `usuarios` (`/usuarios`) era una feature standalone —
+listado de personas, roles, bloqueo, reasignación de asesores— sin barrel
+raíz ni consumidores ajenos (nada fuera de su propia ruta la importaba). Su
+forma real —una ruta propia con gate propio y estado propio (búsqueda,
+filtro, drawer)— ya era idéntica a la de `flujos`/`roles`, que en el mismo
+rediseño (`986afb5`, `4426948`) pasaron a vivir dentro de `configuracion`
+como tarjetas del nuevo hub `ConfigHub`, en vez de ser features aparte.
+
+**Qué se cambió**: `src/features/usuarios/` (README, componentes,
+`types.ts`) se borró entero. La misma capacidad se reconstruyó como
+`src/features/configuracion/components/equipo/` +
+`actions/equipo-actions.ts` + `queries/equipo.ts`, montada en la nueva ruta
+`/configuracion/equipo` (mismo gate `requireRole('admin', 'owner')` que ya
+tenía `/usuarios`). `next.config.ts` agrega un redirect 308 permanente de
+`/usuarios` a `/configuracion/equipo`, así que un enlace o marcador viejo
+no rompe. `CLAUDE.md` saca la fila `usuarios` de su índice de features y
+`configuracion` gana "equipo (roles/bloqueo)" en su descripción.
+
+**Por qué esa opción y no mantener `usuarios` aparte**: el criterio que ya
+regía a `flujos`/`roles` — una pantalla que administra un objeto global del
+sistema, con estado propio, no necesita ser una feature independiente solo
+porque en algún momento lo fue; lo que la hace necesitar ruta y gate
+propios es tener estado propio, no ser un dominio de negocio separado de
+`configuracion`. Mantener `usuarios` aparte habría dejado dos patrones
+distintos para el mismo tipo de pantalla (editor con estado propio,
+alcanzable desde una tarjeta) conviviendo sin razón, justo cuando el hub ya
+estaba unificando ese patrón para `flujos` y `cotizacion`.
