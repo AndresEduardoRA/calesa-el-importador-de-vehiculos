@@ -1,12 +1,7 @@
 import { CalendarClock, Eye, MapPin, User } from 'lucide-react'
 import { fmtDateTime } from '@/lib/utils'
+import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
 import type { EventRow, EventVisibility } from '@/types/database'
-
-const statusLabel: Record<string, string> = {
-  pending: 'Pendiente',
-  completed: 'Completado',
-  cancelled: 'Cancelado',
-}
 
 const visibilityLabel: Record<EventVisibility, string> = {
   private: 'Privado',
@@ -32,7 +27,9 @@ export function EventDrawerView({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="badge text-xs">{statusLabel[event.status]}</span>
+        <span className="badge text-xs">
+          {EVENT_STATUS_TREATMENT[event.status].label}
+        </span>
         <span className="badge flex items-center gap-1 text-xs">
           <Eye size={11} />
           {visibilityLabel[event.visibility ?? 'private']}

@@ -24,7 +24,9 @@ agenda/
 │   ├── calendar-grid.ts              # cálculo puro de la grilla: mes/semana/día, navegación, formato de títulos y de subtítulo de período
 │   ├── calendar-grid.test.ts
 │   ├── event-permissions.ts          # canManageEvent, resolveStatusActions — puro, con test
-│   └── event-permissions.test.ts
+│   ├── event-permissions.test.ts
+│   ├── event-status.ts               # EVENT_STATUS_TREATMENT (label+bg+fg+dot+dotOpacity), EVENT_STATUS_ORDER, eventChipDimOpacity — puro, único origen del tratamiento visual por estado
+│   └── event-status.test.ts
 ├── queries/
 │   └── agenda-calendar.ts            # getAgendaCalendarData (rango visible) + getAgendaHeaderCounts (hoy/esta semana reales, para el chip del header)
 └── components/
@@ -45,7 +47,8 @@ agenda/
         ├── month-cell.tsx            # MonthCell: chips+"+N más" en desktop (+ botón "+" en hover), puntos en mobile
         ├── week-view.tsx             # WeekView: gutter de horas + 7 columnas, eventos posicionados por hora
         ├── day-view.tsx              # DayView: lista cronológica del día
-        └── event-chip.tsx            # EventChip: versión compacta de EventCard para Mes/Semana
+        ├── event-chip.tsx            # EventChip: versión compacta de EventCard para Mes/Semana, coloreada por estado
+        └── status-legend.tsx         # StatusLegend: leyenda de los 3 estados, debajo de la card
 ```
 
 `agenda-parts/index.tsx` (`NewEventForm`) sigue siendo un modal
@@ -118,9 +121,24 @@ servidor.
 - **`agenda-calendar/month-view.tsx` + `month-cell.tsx`** — grilla 7×N con
   arrastre; hasta 3 chips por celda + "+N más" en desktop (clic en la celda
   navega a Día; botón "+" en hover abre alta con esa fecha), hasta 3 puntos
-  de color sin título en mobile. Ya no envuelve su propio borde de card —
-  lo da el wrapper compartido de `AgendaCalendarScreen` (mismo card que
-  `AgendaToolbar`).
+  de color sin título en mobile — los puntos leen `EVENT_STATUS_TREATMENT`
+  directo (`dot`+`dotOpacity`), sin pasar por `EventChip`. Ya no envuelve su
+  propio borde de card — lo da el wrapper compartido de
+  `AgendaCalendarScreen` (mismo card que `AgendaToolbar`).
+- **`agenda-calendar/event-chip.tsx` (`EventChip`)** — versión compacta para
+  Mes (chip con punto + título) y Semana (bloque con borde izquierdo +
+  rango horario), coloreada por estado vía `EVENT_STATUS_TREATMENT`
+  (`lib/event-status.ts`, único origen — ver más abajo). `dim` (celda de
+  arrastre en Mes) atenúa el chip entero con `eventChipDimOpacity`, que
+  **no** sale de esa misma función pura por diseño: un evento cancelado ya
+  llega atenuado por sus propios tokens, sumarle la atenuación del arrastre
+  lo dejaba ilegible — la función corta esa doble atenuación devolviendo 1
+  cuando el estado es `cancelled`.
+- **`agenda-calendar/status-legend.tsx` (`StatusLegend`)** — leyenda de los
+  tres estados debajo de la card (no dentro), sin props: itera
+  `EVENT_STATUS_ORDER` y pinta un cuadrado (`dot`+`dotOpacity`) + `label` de
+  `EVENT_STATUS_TREATMENT`. Se monta siempre, sin togglear por vista (Mes/
+  Semana/Día) — el prototipo tampoco la esconde en Día.
 - **`agenda-calendar/week-view.tsx`** — gutter de horas dinámico (piso
   07:00–20:00, se estira hacia arriba/abajo si hay eventos de la semana
   fuera de esa franja vía `computeWeekViewHourRange`) + 7 columnas, eventos
@@ -144,7 +162,12 @@ servidor.
 - **`event-quick-drawer/event-drawer-view.tsx`** — solo lectura: estado,
   visibilidad, fecha/hora, Lugar y Notas (**siempre visibles, con texto de
   respaldo si están vacíos** — antes el body los ocultaba), Responsable
-  (creador del evento, solo si se pasó `creatorName`).
+  (creador del evento, solo si se pasó `creatorName`). El badge de estado
+  lee la etiqueta de `EVENT_STATUS_TREATMENT[event.status].label` (antes
+  tenía su propia copia local `statusLabel`) — sigue sin color (`badge`
+  simple, sin variante), a propósito: este prompt acota la distinguibilidad
+  por color a Mes/Semana, y el drawer ya es inequívoco por sí mismo (título
+  - botones de acción).
 - **`event-quick-drawer/event-actions-row.tsx`** — footer en modo vista, con
   jerarquía real: una sola acción primaria a ancho completo
   (`resolveStatusActions(status).primary` — "Marcar completado" en
@@ -162,7 +185,12 @@ servidor.
   primario/"Editar"/"⋯" — deshabilitado con motivo, nunca oculto sin
   explicar; "Duplicar" no lo respeta a propósito (crea un evento nuevo,
   nunca toca el original, así que no hace falta poder "gestionar" este para
-  duplicarlo).
+  duplicarlo). Su `STATUS_ICON` (Check/X/RotateCcw) **no** sale de
+  `lib/event-status.ts` — a propósito: mapea el _estado destino_ de la
+  acción (`primary.target`, qué ícono lleva el botón), no el estado _actual_
+  del evento mostrado. Es un concepto distinto de `EVENT_STATUS_TREATMENT`
+  (tratamiento visual de un estado ya asignado), así que no cuenta como una
+  copia duplicada de la etiqueta de estado.
 - **"Duplicar"** reabre el drawer en modo alta (`creating`, el mismo que
   "Nuevo evento") con `EventFormInitialValues` precargado desde el evento
   abierto — título tal cual (sin prefijo), lugar, notas, visibilidad,

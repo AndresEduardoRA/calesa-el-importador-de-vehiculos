@@ -29,6 +29,7 @@ import { AgendaHeaderActions } from './agenda-header-actions'
 import { AgendaToolbar } from './agenda-toolbar'
 import { DayView } from './day-view'
 import { MonthView } from './month-view'
+import { StatusLegend } from './status-legend'
 import { WeekView } from './week-view'
 
 /**
@@ -182,6 +183,8 @@ export function AgendaCalendarScreen({
           </div>
         )}
       </div>
+
+      <StatusLegend />
 
       <EventQuickDrawer
         event={selected}

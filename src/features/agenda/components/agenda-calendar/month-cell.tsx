@@ -1,8 +1,9 @@
 import { Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { MonthGridCell } from '@/features/agenda/lib/calendar-grid'
+import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
 import type { EventRow } from '@/types/database'
-import { EVENT_STATUS_TOKENS, EventChip } from './event-chip'
+import { EventChip } from './event-chip'
 
 const MAX_CHIPS = 3
 
@@ -87,7 +88,10 @@ export function MonthCell({
             <span
               key={e.id}
               className="h-1.5 w-1.5 rounded-full"
-              style={{ background: EVENT_STATUS_TOKENS[e.status].dot }}
+              style={{
+                background: EVENT_STATUS_TREATMENT[e.status].dot,
+                opacity: EVENT_STATUS_TREATMENT[e.status].dotOpacity,
+              }}
             />
           ))}
         </div>
