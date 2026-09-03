@@ -33,7 +33,7 @@ agenda/
     │   ├── event-quick-drawer.tsx    # EventQuickDrawer: shell — decide view/edit/create, useConfirm() para "Eliminar"
     │   ├── event-drawer-view.tsx     # Solo lectura: estado, visibilidad, fecha, lugar, responsable, notas
     │   ├── event-drawer-form.tsx     # Alta/edición embebida — botón submit vive en el footer del Drawer (form={id})
-    │   └── event-actions-row.tsx     # Footer en modo vista: completar/cancelar/reabrir + Editar + Eliminar, gate de permisos visible
+    │   └── event-actions-row.tsx     # Footer en modo vista: primaria a ancho completo + Editar + menú "⋯" (Cancelar/Duplicar/Eliminar), gate de permisos visible
     ├── agenda-parts/
     │   ├── index.tsx                 # NewEventForm: modal de alta standalone (usado hoy solo por /dashboard), sin cambios de API
     │   └── event-form-fields.tsx     # EventFormFields: campos del form, extraídos para reusar en NewEventForm y en el drawer
@@ -115,10 +115,20 @@ servidor.
   visibilidad, fecha/hora, Lugar y Notas (**siempre visibles, con texto de
   respaldo si están vacíos** — antes el body los ocultaba), Responsable
   (creador del evento, solo si se pasó `creatorName`).
-- **`event-quick-drawer/event-actions-row.tsx`** — footer en modo vista:
-  botones de estado vía `resolveStatusActions` (primario/secundario según
-  el estado) + Editar + Eliminar, con gate de permisos visible
-  (`canManageEvent`) — deshabilitado con motivo, nunca oculto sin explicar.
+- **`event-quick-drawer/event-actions-row.tsx`** — footer en modo vista, con
+  jerarquía real: una sola acción primaria a ancho completo
+  (`resolveStatusActions(status).primary` — "Marcar completado" en
+  `pending`, "Reabrir evento" en `completed`/`cancelled`), "Editar" como
+  secundaria al lado (si hay `onEdit`), y un botón "⋯" que **siempre** se
+  renderiza y abre un menú con "Cancelar evento" (solo si
+  `resolveStatusActions(status).menu` lo ofrece — hoy solo en `pending`),
+  "Duplicar" (siempre visible, siempre deshabilitada — no implementada, ver
+  Puntos de extensión) y, tras un separador, "Eliminar evento" en rojo (solo
+  si hay `onDelete`). El menú es casero (`<div role="menu">` + hook
+  compartido, no un primitivo del proyecto — ver más abajo). Gate de
+  permisos visible (`canManageEvent`) aplicado a los tres controles del
+  footer, incluido el "⋯" — deshabilitado con motivo, nunca oculto sin
+  explicar.
 - **`event-quick-drawer/event-drawer-form.tsx`** — alta/edición embebida:
   mismos campos que `NewEventForm` vía `EventFormFields`, botón de submit
   en el `footer` del `Drawer` asociado por `form={id}` (atributo HTML, no
@@ -233,6 +243,29 @@ puente de texto controlado (`value`/`onChange={() => {}}`), nunca por
 control visible siga siendo un radio, un checkbox o lo que haga falta para
 la interacción.**
 
+## ⚠️ Un menú casero dentro de un `Drawer` necesita registrarse contra su Escape
+
+Gotcha real, encontrado al verificar en navegador el menú "⋯" de
+`event-actions-row.tsx` (no solo teórico). El proyecto no tiene un
+primitivo de menú compartido, así que ese menú se armó a mano: un
+`<div role="menu">` posicionado con `useClickOutside(menuRef, ..., {escape:
+true})`, igual que ya hacen `date-time-picker.tsx` y `quote-card.tsx`. Pero
+`Drawer` (`@/components/ui/drawer.tsx`) **también** escucha Escape sobre
+`document`, y solo se frena a sí mismo si `hasOpenModal()`
+(`@/components/ui/modal.tsx`) da `true` — una pila que hoy alimentan
+`Modal` y `PhotoSwipeViewer`. El menú del kebab no se registraba ahí, así
+que un solo Escape disparaba **dos** cierres a la vez: el del menú (por su
+propio `useClickOutside`) y el del drawer entero (por el suyo) — el usuario
+perdía el drawer completo por accidente al querer cerrar solo el menú.
+Arreglo: registrar el menú en la misma pila mientras está abierto
+(`registerOpenModal(id)`/`unregisterOpenModal(id)` en un `useEffect` atado a
+`menuOpen`), exactamente el mismo mecanismo que ya usa `PhotoSwipeViewer`
+para el mismo problema (un overlay que cierra por su cuenta pero no es un
+`Modal`). **Regla general: cualquier overlay casero dentro de un `Drawer`
+que cierre con su propio Escape tiene que registrarse con
+`registerOpenModal`/`unregisterOpenModal` mientras esté abierto — si no,
+comparte el mismo Escape con el `Drawer` que lo contiene.**
+
 ## Qué se perdió al reemplazar el listado por el calendario
 
 La pestaña "Pasados" daba una vista plana, sin límite de mes, de **todos**
@@ -263,6 +296,9 @@ git.
 - **Avatar en "Responsable"**: hoy es texto plano — no existe un primitivo
   de Avatar compartido en el proyecto; construir uno para esta sola fila
   sería alcance de más.
+- **"Duplicar" en el menú "⋯" del footer**: el ítem existe visualmente
+  (siempre presente, siempre deshabilitado) pero no tiene `onClick` —
+  a propósito, dejado como el siguiente prompt sobre este footer.
 - **"Nuevo evento" de `/dashboard` es inalcanzable hoy**: encontrado
   verificando el rediseño del formulario (2026-09-03), no arreglado —
   `AdvisorReminders` (dueño de `NewEventForm`) solo lo monta

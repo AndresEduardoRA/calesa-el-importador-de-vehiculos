@@ -17,26 +17,36 @@ export function canManageEvent(
   )
 }
 
-export interface StatusActionButton {
+export interface StatusAction {
   target: FollowUpStatus
   label: string
-  variant: 'primary' | 'secondary' | 'destructive'
+}
+
+export interface StatusActions {
+  /** La única acción de estado que se muestra como botón primario a ancho
+   * completo en el footer. */
+  primary: StatusAction
+  /** Acciones de estado que van dentro del menú del kebab. Vacío cuando no
+   * hay ninguna acción de estado secundaria para ese status. */
+  menu: StatusAction[]
 }
 
 /**
- * pending → completar (primario) + cancelar (destructivo). completed/
- * cancelled → solo reabrir (secundario): sin salto directo de cancelado a
- * completado, sin un "cancelar" redundante sobre algo ya cancelado. El
- * prototipo no resuelve este caso — es una decisión propia.
+ * pending → completar (primaria) + cancelar (en el menú). completed/
+ * cancelled → solo reabrir (primaria), sin acciones de estado en el menú:
+ * sin salto directo de cancelado a completado, sin un "cancelar" redundante
+ * sobre algo ya cancelado. El prototipo no resuelve este caso — es una
+ * decisión propia.
  */
-export function resolveStatusActions(
-  status: FollowUpStatus,
-): StatusActionButton[] {
+export function resolveStatusActions(status: FollowUpStatus): StatusActions {
   if (status === 'pending') {
-    return [
-      { target: 'completed', label: 'Marcar completado', variant: 'primary' },
-      { target: 'cancelled', label: 'Cancelar evento', variant: 'destructive' },
-    ]
+    return {
+      primary: { target: 'completed', label: 'Marcar completado' },
+      menu: [{ target: 'cancelled', label: 'Cancelar evento' }],
+    }
   }
-  return [{ target: 'pending', label: 'Reabrir', variant: 'secondary' }]
+  return {
+    primary: { target: 'pending', label: 'Reabrir evento' },
+    menu: [],
+  }
 }

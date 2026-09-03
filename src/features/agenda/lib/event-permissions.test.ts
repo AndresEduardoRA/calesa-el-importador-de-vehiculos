@@ -40,26 +40,26 @@ describe('canManageEvent', () => {
 })
 
 describe('resolveStatusActions', () => {
-  it('pending ofrece marcar completado (primario) y cancelar (destructivo)', () => {
-    expect(resolveStatusActions('pending')).toEqual([
-      { target: 'completed', label: 'Marcar completado', variant: 'primary' },
-      { target: 'cancelled', label: 'Cancelar evento', variant: 'destructive' },
-    ])
+  it('pending ofrece marcar completado como primaria y cancelar en el menú', () => {
+    expect(resolveStatusActions('pending')).toEqual({
+      primary: { target: 'completed', label: 'Marcar completado' },
+      menu: [{ target: 'cancelled', label: 'Cancelar evento' }],
+    })
   })
 
-  it('completed ofrece solo reabrir (secundario), sin re-completar ni cancelar', () => {
-    const actions = resolveStatusActions('completed')
-    expect(actions).toEqual([
-      { target: 'pending', label: 'Reabrir', variant: 'secondary' },
-    ])
+  it('completed ofrece reabrir como primaria, sin acciones en el menú', () => {
+    expect(resolveStatusActions('completed')).toEqual({
+      primary: { target: 'pending', label: 'Reabrir evento' },
+      menu: [],
+    })
   })
 
-  it('cancelled ofrece solo reabrir (secundario), sin salto directo a completado', () => {
+  it('cancelled ofrece reabrir como primaria, sin salto directo a completado', () => {
     const actions = resolveStatusActions('cancelled')
-    expect(actions).toEqual([
-      { target: 'pending', label: 'Reabrir', variant: 'secondary' },
-    ])
-    expect(actions.some((a) => a.target === 'completed')).toBe(false)
-    expect(actions.some((a) => a.target === 'cancelled')).toBe(false)
+    expect(actions).toEqual({
+      primary: { target: 'pending', label: 'Reabrir evento' },
+      menu: [],
+    })
+    expect(actions.menu.some((a) => a.target === 'completed')).toBe(false)
   })
 })
