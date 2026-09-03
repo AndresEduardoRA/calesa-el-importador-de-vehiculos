@@ -264,14 +264,33 @@ describe('computeWeekViewHourRange', () => {
     expect(range).toEqual({ startHour: 7, endHour: 21 })
   })
 
-  it('un evento que termina pasada la medianoche no estira el riel a treinta filas', () => {
+  it('un evento que cruza medianoche (22:00–02:00) sigue cubriendo su hora de inicio', () => {
     const range = computeWeekViewHourRange([
       {
-        starts_at: '2026-09-03T03:00:00.000Z', // 23:00 Bolivia, 2 sep
-        ends_at: '2026-09-03T05:00:00.000Z', // 01:00 Bolivia, 3 sep
+        starts_at: '2026-09-03T02:00:00.000Z', // 22:00 Bolivia, 2 sep
+        ends_at: '2026-09-03T06:00:00.000Z', // 02:00 Bolivia, 3 sep
       },
     ])
-    expect(range).toEqual({ startHour: 7, endHour: 19 })
+    expect(range.startHour).toBeLessThanOrEqual(22)
+    expect(range.endHour).toBeGreaterThanOrEqual(22)
+  })
+
+  it('un evento que cruza medianoche cuenta su fin como fin del día, no como el valor bajo al que envuelve', () => {
+    const range = computeWeekViewHourRange([
+      {
+        starts_at: '2026-09-03T02:00:00.000Z', // 22:00 Bolivia, 2 sep
+        ends_at: '2026-09-03T06:00:00.000Z', // 02:00 Bolivia, 3 sep
+      },
+    ])
+    expect(range).toEqual({ startHour: 7, endHour: 23 })
+  })
+
+  it('el riel nunca supera las 24 horas, ni siquiera con un evento sin ends_at pegado a medianoche', () => {
+    const range = computeWeekViewHourRange([
+      { starts_at: '2026-09-02T03:59:00.000Z', ends_at: null }, // 23:59 Bolivia
+    ])
+    expect(range.endHour - range.startHour + 1).toBeLessThanOrEqual(24)
+    expect(range.endHour).toBe(23)
   })
 })
 

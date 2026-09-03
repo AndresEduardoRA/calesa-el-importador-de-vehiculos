@@ -287,18 +287,29 @@ export interface WeekViewHourRange {
   endHour: number
 }
 
+const MINUTES_PER_DAY = 24 * 60
+
 function minutesOfDay(d: Date): number {
   return d.getHours() * 60 + d.getMinutes()
+}
+
+function isSameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
 }
 
 /**
  * Rango de horas del riel de la vista Semana: 07:00–20:00 (07-19 en labels)
  * como piso, estirado hacia arriba/abajo si algún evento de la semana cae
- * fuera. Un evento sin `ends_at` cuenta como una hora. Los minutos se leen
- * como hora de pared del día (America/La_Paz) — nunca minutos absolutos
- * desde el inicio de la semana — así que un evento que termina pasada la
- * medianoche no puede estirar el riel a treinta filas: su hora de fin ya
- * "envuelve" a un valor bajo.
+ * fuera. Un evento sin `ends_at` cuenta como una hora. El inicio siempre
+ * entra al riel con su hora de pared (America/La_Paz). El fin también, salvo
+ * que caiga en un día posterior al del inicio o su hora de pared no sea
+ * posterior a la del inicio (mismo síntoma: cruzó medianoche) — en ese caso
+ * cuenta como fin del día (24:00), nunca como el valor bajo al que "envuelve"
+ * la hora de pared, así el tope jamás supera las 24 horas.
  */
 export function computeWeekViewHourRange(
   events: { starts_at: string; ends_at: string | null }[],
@@ -315,9 +326,19 @@ export function computeWeekViewHourRange(
       ? instantToZonedInput(e.ends_at, 'America/La_Paz')
       : null
     const startMinutes = minutesOfDay(start)
-    const endMinutes = end ? minutesOfDay(end) : startMinutes + 60
-
     coverageStart = Math.min(coverageStart, Math.floor(startMinutes / 60))
+
+    let endMinutes: number
+    if (!end) {
+      endMinutes = startMinutes + 60
+    } else {
+      const endWallMinutes = minutesOfDay(end)
+      const crossesMidnight =
+        !isSameDay(start, end) || endWallMinutes <= startMinutes
+      endMinutes = crossesMidnight ? MINUTES_PER_DAY : endWallMinutes
+    }
+    endMinutes = Math.min(endMinutes, MINUTES_PER_DAY)
+
     coverageEnd = Math.max(coverageEnd, Math.ceil(endMinutes / 60))
   }
 
