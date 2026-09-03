@@ -7,8 +7,8 @@ compromisos, con visibilidad por evento (privado / todos los asesores /
 asesores seleccionados) y estado (pendiente / completado / cancelado).
 
 La pantalla es un calendario con tres vistas —**Mes**, **Semana** y
-**Día**— navegable con `‹`/`›`/`Hoy`. Cada evento se pinta como un chip
-(Mes/Semana) o una `EventCard` (Día) coloreados por estado. El detalle, la
+**Día**— navegable con `‹`/`›`/`Hoy`. Cada evento se pinta coloreado por
+estado: un chip (Mes/Semana) o una fila (`DayEventRow`, Día). El detalle, la
 edición y el alta viven todos en un único drawer (`event-quick-drawer/`,
 export `EventQuickDrawer`) que se abre al pulsar un evento, una celda de
 Mes (botón "+" en hover, solo desktop) o "Nuevo evento" — mismo panel
