@@ -377,6 +377,59 @@ export function computeWeekViewHourRange(
   return { startHour: coverageStart, endHour: coverageEnd - 1 }
 }
 
+/** `d` ya viene desplazado a hora de pared (ver `instantToZonedInput`) — acá
+ *  solo se leen sus componentes, sin volver a convertir. */
+function formatZonedClock(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** "09:00", hora de pared en Bolivia — nunca la del navegador ni la del
+ *  servidor. String vacío si el instante no se puede parsear. */
+export function formatEventClockTime(startsAt: string): string {
+  const d = instantToZonedInput(startsAt, 'America/La_Paz')
+  return d ? formatZonedClock(d) : ''
+}
+
+function formatDurationShort(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60)
+  const m = totalMinutes % 60
+  if (h && m) {
+    return `${h} h ${m} min`
+  }
+  if (h) {
+    return `${h} h`
+  }
+  return `${m} min`
+}
+
+/**
+ * "AM · 1 h 30 min" / "PM · hora puntual" — meta corto bajo la hora en la
+ * fila de la vista Día. Un evento sin `ends_at` no tiene duración real, así
+ * que dice "hora puntual" en vez de inventar una (mismos 30 min por defecto
+ * que usa `computeWeekEventLayout` solo para el alto del bloque, no para
+ * este texto).
+ */
+export function formatEventTimeMeta(
+  startsAt: string,
+  endsAt: string | null,
+): string {
+  const start = instantToZonedInput(startsAt, 'America/La_Paz')
+  if (!start) {
+    return ''
+  }
+  const ampm = start.getHours() >= 12 ? 'PM' : 'AM'
+  const end = endsAt ? instantToZonedInput(endsAt, 'America/La_Paz') : null
+  if (!end) {
+    return `${ampm} · hora puntual`
+  }
+  const minutes = Math.max(
+    0,
+    Math.round((end.getTime() - start.getTime()) / 60_000),
+  )
+  return `${ampm} · ${formatDurationShort(minutes)}`
+}
+
 /**
  * Posición/alto en px (escala 56px por hora desde `startHour`, por defecto
  * las 07:00) y el rótulo de rango horario, en hora de Bolivia — nunca la del
@@ -408,8 +461,10 @@ export function computeWeekEventLayout(
 
   const endForLabel =
     end ?? new Date(start.getTime() + DEFAULT_BLOCK_MINUTES * 60_000)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const time = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
-  return { topPx, heightPx, timeRange: `${time(start)}–${time(endForLabel)}` }
+  return {
+    topPx,
+    heightPx,
+    timeRange: `${formatZonedClock(start)}–${formatZonedClock(endForLabel)}`,
+  }
 }

@@ -1,13 +1,8 @@
 import { CalendarClock, Eye, MapPin, User } from 'lucide-react'
 import { fmtDateTime } from '@/lib/utils'
 import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
-import type { EventRow, EventVisibility } from '@/types/database'
-
-const visibilityLabel: Record<EventVisibility, string> = {
-  private: 'Privado',
-  public: 'Todo el equipo',
-  selected: 'Seleccionados',
-}
+import { EVENT_VISIBILITY_TREATMENT } from '@/features/agenda/lib/event-visibility'
+import type { EventRow } from '@/types/database'
 
 /**
  * Detalle de solo lectura de un evento. Lugar y Notas se muestran siempre
@@ -32,7 +27,7 @@ export function EventDrawerView({
         </span>
         <span className="badge flex items-center gap-1 text-xs">
           <Eye size={11} />
-          {visibilityLabel[event.visibility ?? 'private']}
+          {EVENT_VISIBILITY_TREATMENT[event.visibility ?? 'private'].label}
         </span>
       </div>
 

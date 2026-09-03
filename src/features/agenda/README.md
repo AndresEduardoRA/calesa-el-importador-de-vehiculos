@@ -26,11 +26,13 @@ agenda/
 │   ├── event-permissions.ts          # canManageEvent, resolveStatusActions — puro, con test
 │   ├── event-permissions.test.ts
 │   ├── event-status.ts               # EVENT_STATUS_TREATMENT (label+bg+fg+dot+dotOpacity), EVENT_STATUS_ORDER, eventChipDimOpacity — puro, único origen del tratamiento visual por estado
-│   └── event-status.test.ts
+│   ├── event-status.test.ts
+│   ├── event-visibility.ts           # EVENT_VISIBILITY_TREATMENT (label+description), EVENT_VISIBILITY_ORDER — único origen de la etiqueta de visibilidad
+│   └── event-visibility.test.ts
 ├── queries/
 │   └── agenda-calendar.ts            # getAgendaCalendarData (rango visible) + getAgendaHeaderCounts (hoy/esta semana reales, para el chip del header)
 └── components/
-    ├── event-card.tsx                # EventCard: item mínimo (nombre + fecha), clickable — usado por DayView
+    ├── event-card.tsx                # EventCard: item mínimo (nombre + fecha), clickable — genérica, la usa AdvisorReminders (no DayView)
     ├── event-quick-drawer/           # el drawer único: ve, edita, crea, borra
     │   ├── event-quick-drawer.tsx    # EventQuickDrawer: shell — decide view/edit/create, useConfirm() para "Eliminar"
     │   ├── event-drawer-view.tsx     # Solo lectura: estado, visibilidad, fecha, lugar, responsable, notas
@@ -46,7 +48,8 @@ agenda/
         ├── month-view.tsx            # MonthView: grilla 7×N
         ├── month-cell.tsx            # MonthCell: chips+"+N más" en desktop (+ botón "+" en hover), puntos en mobile
         ├── week-view.tsx             # WeekView: gutter de horas + 7 columnas, eventos posicionados por hora
-        ├── day-view.tsx              # DayView: lista cronológica del día
+        ├── day-view.tsx              # DayView: lista cronológica del día, filas DayEventRow
+        ├── day-event-row.tsx         # DayEventRow: fila rica (barra de estado, hora, título+badge, meta, chevron) — hermana de EventChip, no de EventCard
         ├── event-chip.tsx            # EventChip: versión compacta de EventCard para Mes/Semana, coloreada por estado
         └── status-legend.tsx         # StatusLegend: leyenda de los 3 estados, debajo de la card
 ```
@@ -145,10 +148,29 @@ servidor.
   posicionados por hora real (Bolivia), línea de "ahora". Conserva su propio
   `overflow-x-auto` (scroll horizontal de la grilla de horas), pero ya no su
   borde de card — mismo motivo que `month-view.tsx`.
-- **`agenda-calendar/day-view.tsx`** — lista cronológica simple del día
-  (`EventCard`, sin modificar), con el vacío "Nada agendado este día".
-  `AgendaCalendarScreen` la envuelve en un `<div className="p-4">` para que
-  respire dentro de la card compartida, sin tocar este archivo.
+- **`agenda-calendar/day-view.tsx`** — lista cronológica del día, una
+  `DayEventRow` por evento (ya no `EventCard`, que se queda sin tocar y sin
+  consumidores acá — sigue viva solo en `AdvisorReminders`). Vacío "Sin
+  eventos este día" con la fecha (`formatDayTitle`, primera letra en
+  minúscula) y un botón secundario "Agendar evento" que abre el alta con
+  esa fecha (`EmptyState` ya soportaba `description`/`action`, no hizo
+  falta tocarlo). `AgendaCalendarScreen` la envuelve en un
+  `<div className="p-4">` para que respire dentro de la card compartida.
+- **`agenda-calendar/day-event-row.tsx` (`DayEventRow`)** — fila rica de la
+  vista Día: barra de color por estado a la izquierda (`dot`+`dotOpacity`
+  de `EVENT_STATUS_TREATMENT`, igual criterio que `EventChip`), bloque de
+  hora (`formatEventClockTime`/`formatEventTimeMeta`, `calendar-grid.ts`),
+  título + badge de estado, línea de meta (lugar · responsable ·
+  visibilidad) y chevron. El color del título **no** sale de `tokens.fg`
+  (ese es el contraste del badge) — es `--color-ink` normal, o
+  `--color-ink-faint` + tachado si `cancelled`, mismo criterio que el
+  prototipo (que también separa `titleColor` de `ev.fg`). La línea de meta
+  arma sus partes como array y filtra las ausentes antes de intercalar
+  separadores — un `responsibleName` en `null` (creador fuera de
+  `creators`) no imprime ni "undefined" ni un separador colgando; sin lugar
+  dice "Sin lugar". Recibe `responsibleName` ya resuelto por `DayView`
+  desde `creatorsById` (el mismo Map que arma `AgendaCalendarScreen` para
+  "Responsable" en el drawer — sin query nueva).
 - **`event-quick-drawer/event-quick-drawer.tsx` (`EventQuickDrawer`)** —
   shell del drawer único: decide vista/edición/alta, dueño de `useConfirm()`
   para "Eliminar". Todas las capacidades nuevas (`onCreate`/`onUpdate`/
@@ -167,7 +189,9 @@ servidor.
   tenía su propia copia local `statusLabel`) — sigue sin color (`badge`
   simple, sin variante), a propósito: este prompt acota la distinguibilidad
   por color a Mes/Semana, y el drawer ya es inequívoco por sí mismo (título
-  - botones de acción).
+  - botones de acción). El badge de visibilidad lee
+    `EVENT_VISIBILITY_TREATMENT[...].label` (antes `visibilityLabel` local,
+    ver `lib/event-visibility.ts`).
 - **`event-quick-drawer/event-actions-row.tsx`** — footer en modo vista, con
   jerarquía real: una sola acción primaria a ancho completo
   (`resolveStatusActions(status).primary` — "Marcar completado" en
@@ -216,13 +240,21 @@ servidor.
   (`@/components/ui/date-time-picker`, controlado); `ends_at` vive detrás de
   un `Switch` "Definir hora de fin" con 4 atajos de duración (30 min/1h/1h30/
   2h, "activo" = coincidencia exacta de minutos). La visibilidad se elige con
-  tres tarjetas radio (Privado/Todo el equipo/Asesores seleccionados) en vez
-  de un `<select>`. Ninguno de los dos primitivos (`DateTimePicker`, `Switch`)
+  tres tarjetas radio (Privado/Todo el equipo/Seleccionados) en vez de un
+  `<select>` — `VISIBILITY_OPTIONS` se arma desde
+  `EVENT_VISIBILITY_ORDER`/`EVENT_VISIBILITY_TREATMENT` (`lib/
+event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
+  "seleccionados" pasó de "Asesores seleccionados" a "Seleccionados" al
+  consolidar (coincidía con `event-drawer-view.tsx` salvo por esa palabra de
+  más). Ninguno de los dos primitivos (`DateTimePicker`, `Switch`)
   emite un `<input>` nativo, así que cada campo viaja al `FormData` por un
   `<input>` puente propio (mismo string local `"YYYY-MM-DDTHH:mm"` de
   siempre) — ver el gotcha de abajo antes de tocar esos puentes.
 - **`event-card.tsx` (`EventCard`)** — item mínimo: nombre + fecha de
-  inicio. Usado por `DayView` y por `AdvisorReminders` (dashboard).
+  inicio. Usada por `AdvisorReminders` (dashboard) — **ya no** por
+  `DayView`, que pasó a `DayEventRow` (ver arriba). Sin cambios: sigue
+  siendo genérica (sin estado/lugar/responsable), la reusa el feed de
+  recordatorios del asesor para follow-ups de leads/vehículos.
 - **`agenda-parts/index.tsx` (`NewEventForm`)** — modal de alta standalone,
   API pública sin cambios (usado hoy solo desde `/dashboard`).
 

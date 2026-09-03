@@ -2,25 +2,32 @@ import { useMemo } from 'react'
 import { CalendarClock } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { boliviaDateKey } from '@/lib/dates'
-import { EventCard } from '@/features/agenda/components/event-card'
+import { formatDayTitle } from '@/features/agenda/lib/calendar-grid'
 import type { EventRow } from '@/types/database'
+import { DayEventRow } from './day-event-row'
+
+function lowerFirst(s: string): string {
+  return s.length > 0 ? s[0]!.toLowerCase() + s.slice(1) : s
+}
 
 /**
- * Lista cronológica del día — a propósito distinto del grid-de-horas que usa
- * el prototipo para su pestaña Día (que en realidad reusa el layout de
- * Semana con una sola columna). `EventCard` se usa sin modificar, igual que
- * hoy: todo el detalle de estado vive en el drawer al hacer click, no en la
- * card.
+ * Lista cronológica del día, igual que la pestaña Día del prototipo (una
+ * lista de filas, no el grid-de-horas que sí usa su vista Semana).
  */
 export function DayView({
   fecha,
   events,
+  creatorsById,
   onOpenEvent,
+  onCreateDay,
 }: {
   fecha: string
   /** Ya acotados por la query al día visible. */
   events: EventRow[]
+  /** id de creador → nombre, ver `AgendaCalendarScreen`. */
+  creatorsById: Map<string, string>
   onOpenEvent: (id: string) => void
+  onCreateDay: (dateKey: string) => void
 }) {
   const dayEvents = useMemo(
     () =>
@@ -34,18 +41,28 @@ export function DayView({
     return (
       <EmptyState
         icon={<CalendarClock size={32} />}
-        title="Nada agendado este día"
+        title="Sin eventos este día"
+        description={`Nada agendado para ${lowerFirst(formatDayTitle(fecha))}.`}
+        action={
+          <button
+            type="button"
+            onClick={() => onCreateDay(fecha)}
+            className="btn btn-secondary"
+          >
+            Agendar evento
+          </button>
+        }
       />
     )
   }
 
   return (
-    <div className="grid gap-3">
+    <div className="flex flex-col gap-2">
       {dayEvents.map((e) => (
-        <EventCard
+        <DayEventRow
           key={e.id}
-          title={e.title}
-          date={e.starts_at}
+          event={e}
+          responsibleName={creatorsById.get(e.created_by) ?? null}
           onOpen={() => onOpenEvent(e.id)}
         />
       ))}

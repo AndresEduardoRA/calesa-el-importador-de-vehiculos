@@ -179,7 +179,13 @@ export function AgendaCalendarScreen({
         )}
         {vista === 'dia' && (
           <div className="p-4">
-            <DayView fecha={fecha} events={events} onOpenEvent={openEvent} />
+            <DayView
+              fecha={fecha}
+              events={events}
+              creatorsById={creatorsById}
+              onOpenEvent={openEvent}
+              onCreateDay={openCreate}
+            />
           </div>
         )}
       </div>

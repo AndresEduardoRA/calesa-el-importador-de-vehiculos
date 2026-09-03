@@ -6,6 +6,8 @@ import {
   computeWeekEventLayout,
   computeWeekViewHourRange,
   formatDayTitle,
+  formatEventClockTime,
+  formatEventTimeMeta,
   formatMonthTitle,
   formatPeriodSubtitle,
   formatWeekTitle,
@@ -354,5 +356,48 @@ describe('formatPeriodSubtitle', () => {
     expect(formatPeriodSubtitle('dia', 0)).toBe('0 eventos')
     expect(formatPeriodSubtitle('dia', 1)).toBe('1 evento')
     expect(formatPeriodSubtitle('dia', 2)).toBe('2 eventos')
+  })
+})
+
+describe('formatEventClockTime', () => {
+  // Bolivia es UTC-4 sin horario de verano: 13:00 UTC = 09:00 Bolivia.
+  it('da la hora de pared en Bolivia, no la del instante UTC crudo', () => {
+    expect(formatEventClockTime('2026-09-02T13:00:00.000Z')).toBe('09:00')
+  })
+
+  it('string vacío si el instante no se puede parsear', () => {
+    expect(formatEventClockTime('no-es-una-fecha')).toBe('')
+  })
+})
+
+describe('formatEventTimeMeta', () => {
+  const NINE_AM_BOLIVIA = '2026-09-02T13:00:00.000Z'
+  const ONE_PM_BOLIVIA = '2026-09-02T17:00:00.000Z'
+
+  it('sin ends_at: "hora puntual", no inventa una duración', () => {
+    expect(formatEventTimeMeta(NINE_AM_BOLIVIA, null)).toBe('AM · hora puntual')
+  })
+
+  it('AM antes del mediodía, PM desde las 12:00 (hora de Bolivia)', () => {
+    expect(formatEventTimeMeta(NINE_AM_BOLIVIA, null)).toContain('AM')
+    expect(formatEventTimeMeta(ONE_PM_BOLIVIA, null)).toContain('PM')
+  })
+
+  it('duración de solo minutos', () => {
+    expect(
+      formatEventTimeMeta(NINE_AM_BOLIVIA, '2026-09-02T13:10:00.000Z'),
+    ).toBe('AM · 10 min')
+  })
+
+  it('duración de solo horas', () => {
+    expect(
+      formatEventTimeMeta(NINE_AM_BOLIVIA, '2026-09-02T15:00:00.000Z'),
+    ).toBe('AM · 2 h')
+  })
+
+  it('duración de horas y minutos combinados', () => {
+    expect(
+      formatEventTimeMeta(NINE_AM_BOLIVIA, '2026-09-02T14:30:00.000Z'),
+    ).toBe('AM · 1 h 30 min')
   })
 })

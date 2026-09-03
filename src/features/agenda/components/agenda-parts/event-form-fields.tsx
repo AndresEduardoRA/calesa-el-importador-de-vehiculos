@@ -5,6 +5,10 @@ import { Field } from '@/components/ui/ui'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import {
+  EVENT_VISIBILITY_ORDER,
+  EVENT_VISIBILITY_TREATMENT,
+} from '@/features/agenda/lib/event-visibility'
 import type { EventVisibility } from '@/types/database'
 
 export interface EventFormInitialValues {
@@ -28,23 +32,10 @@ const VISIBILITY_OPTIONS: {
   value: EventVisibility
   label: string
   description: string
-}[] = [
-  {
-    value: 'private',
-    label: 'Privado',
-    description: 'Solo vos lo ves en tu agenda.',
-  },
-  {
-    value: 'public',
-    label: 'Todo el equipo',
-    description: 'Visible para todos los asesores.',
-  },
-  {
-    value: 'selected',
-    label: 'Asesores seleccionados',
-    description: 'Elegís quién lo ve y lo recibe.',
-  },
-]
+}[] = EVENT_VISIBILITY_ORDER.map((value) => ({
+  value,
+  ...EVENT_VISIBILITY_TREATMENT[value],
+}))
 
 /**
  * Parsea el mismo string local "YYYY-MM-DDTHH:mm" que produce un
