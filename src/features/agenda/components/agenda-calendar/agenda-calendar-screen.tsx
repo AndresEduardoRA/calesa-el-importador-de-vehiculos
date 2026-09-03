@@ -4,7 +4,12 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { parseDateOnly } from '@/lib/dates'
-import { setEventStatus } from '@/features/agenda/actions'
+import {
+  createEvent,
+  deleteEvent,
+  setEventStatus,
+  updateEvent,
+} from '@/features/agenda/actions'
 import { EventQuickDrawer } from '@/features/agenda/components/event-quick-drawer'
 import {
   computeMonthGrid,
@@ -22,10 +27,10 @@ import { MonthView } from './month-view'
 import { WeekView } from './week-view'
 
 /**
- * Único borde 'use client' de la vista. `EventQuickDrawer` se reusa tal cual
- * como placeholder de detalle — el rediseño del drawer es un prompt
- * separado; acá solo se deja el handler que lo abre, exactamente como ya lo
- * hacían `AgendaListClient`/`AdvisorReminders`.
+ * Único borde 'use client' de la vista. `EventQuickDrawer` ahora ve, edita,
+ * crea y borra — sigue siendo el único componente con estado del drawer,
+ * acá solo se decide QUÉ mostrarle (evento a ver/editar, o un borrador de
+ * alta con su fecha por defecto).
  */
 export function AgendaCalendarScreen({
   vista,
@@ -33,6 +38,9 @@ export function AgendaCalendarScreen({
   todayKey,
   events,
   advisors,
+  creators,
+  recipientsByEvent,
+  profile,
 }: {
   vista: CalendarView
   fecha: string
@@ -40,10 +48,14 @@ export function AgendaCalendarScreen({
   /** Ya acotados por la query al rango visible de la vista activa. */
   events: EventRow[]
   advisors: Pick<Profile, 'id' | 'full_name'>[]
+  creators: Pick<Profile, 'id' | 'full_name'>[]
+  recipientsByEvent: Record<string, string[]>
+  profile: Pick<Profile, 'id' | 'role'>
 }) {
   const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [createDateKey, setCreateDateKey] = useState<string | null>(null)
 
   const anchor = useMemo(
     () => parseDateOnly(fecha) ?? parseDateOnly(todayKey)!,
@@ -66,9 +78,29 @@ export function AgendaCalendarScreen({
         : formatDayTitle(fecha)
 
   const selected = events.find((e) => e.id === selectedId) ?? null
+  const creatorsById = useMemo(
+    () => new Map(creators.map((c) => [c.id, c.full_name])),
+    [creators],
+  )
+  const defaultCreateDateKey = vista === 'dia' ? fecha : todayKey
 
   function goTo(nextVista: CalendarView, nextFecha: string) {
     router.push(`/agenda?vista=${nextVista}&fecha=${nextFecha}`)
+  }
+
+  function openEvent(id: string) {
+    setCreateDateKey(null)
+    setSelectedId(id)
+  }
+
+  function openCreate(dateKey: string) {
+    setSelectedId(null)
+    setCreateDateKey(dateKey)
+  }
+
+  function closeDrawer() {
+    setSelectedId(null)
+    setCreateDateKey(null)
   }
 
   return (
@@ -76,11 +108,11 @@ export function AgendaCalendarScreen({
       <AgendaToolbar
         vista={vista}
         title={title}
-        advisors={advisors}
         onPrev={() => goTo(vista, shiftAnchor(fecha, vista, -1))}
         onNext={() => goTo(vista, shiftAnchor(fecha, vista, 1))}
         onToday={() => goTo(vista, todayKey)}
         onChangeVista={(v) => goTo(v, fecha)}
+        onCreate={() => openCreate(defaultCreateDateKey)}
       />
 
       {vista === 'mes' && (
@@ -88,21 +120,32 @@ export function AgendaCalendarScreen({
           weeks={weeks}
           events={events}
           isMobile={isMobile}
-          onOpenEvent={setSelectedId}
+          onOpenEvent={openEvent}
           onPickDay={(k) => goTo('dia', k)}
+          onCreateDay={openCreate}
         />
       )}
       {vista === 'semana' && (
-        <WeekView days={days} events={events} onOpenEvent={setSelectedId} />
+        <WeekView days={days} events={events} onOpenEvent={openEvent} />
       )}
       {vista === 'dia' && (
-        <DayView fecha={fecha} events={events} onOpenEvent={setSelectedId} />
+        <DayView fecha={fecha} events={events} onOpenEvent={openEvent} />
       )}
 
       <EventQuickDrawer
         event={selected}
-        onClose={() => setSelectedId(null)}
+        createDraft={createDateKey ? { defaultDateKey: createDateKey } : null}
+        onClose={closeDrawer}
         onStatus={setEventStatus}
+        onCreate={createEvent}
+        onUpdate={updateEvent}
+        onDelete={deleteEvent}
+        advisors={advisors}
+        currentProfile={profile}
+        creatorName={
+          selected ? (creatorsById.get(selected.created_by) ?? null) : null
+        }
+        recipientsByEvent={recipientsByEvent}
       />
     </div>
   )

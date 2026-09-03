@@ -15,6 +15,7 @@ export function MonthView({
   isMobile,
   onOpenEvent,
   onPickDay,
+  onCreateDay,
 }: {
   weeks: MonthGridWeek[]
   /** Ya acotados por la query al rango visible de la grilla (con arrastre). */
@@ -22,6 +23,7 @@ export function MonthView({
   isMobile: boolean
   onOpenEvent: (id: string) => void
   onPickDay: (dateKey: string) => void
+  onCreateDay: (dateKey: string) => void
 }) {
   const eventsByDay = useMemo(
     () => groupByDateKey(events, (e) => boliviaDateKey(e.starts_at)),
@@ -51,6 +53,7 @@ export function MonthView({
               isMobile={isMobile}
               onOpenEvent={onOpenEvent}
               onPickDay={onPickDay}
+              onCreateDay={onCreateDay}
             />
           ))}
         </div>

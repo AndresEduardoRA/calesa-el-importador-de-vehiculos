@@ -21,7 +21,7 @@ export default async function AgendaPage({
   searchParams: Promise<{ vista?: string; fecha?: string }>
 }) {
   const sp = await searchParams
-  await requireProfile()
+  const profile = await requireProfile()
 
   const todayKey = boliviaToday()
   const vista = resolveView(sp.vista)
@@ -38,10 +38,11 @@ export default async function AgendaPage({
     'America/La_Paz',
   )
 
-  const { advisors, events } = await getAgendaCalendarData(
-    startInstant.toISOString(),
-    endInstant.toISOString(),
-  )
+  const { advisors, events, creators, recipientsByEvent } =
+    await getAgendaCalendarData(
+      startInstant.toISOString(),
+      endInstant.toISOString(),
+    )
 
   return (
     <div className="section space-y-6">
@@ -55,6 +56,9 @@ export default async function AgendaPage({
         todayKey={todayKey}
         events={events}
         advisors={advisors}
+        creators={creators}
+        recipientsByEvent={recipientsByEvent}
+        profile={profile}
       />
     </div>
   )

@@ -1,9 +1,6 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { createEvent } from '@/features/agenda/actions'
-import { NewEventForm } from '@/features/agenda/components/agenda-parts'
 import type { CalendarView } from '@/features/agenda/lib/calendar-grid'
-import type { Profile } from '@/types/database'
 
 const VIEW_OPTIONS = [
   { value: 'mes', label: 'Mes' },
@@ -15,23 +12,26 @@ const VIEW_OPTIONS = [
  * A propósito NO incluye el stack de avatares de asesores ni el botón
  * "Estado" del prototipo: ninguno tiene onClick en el propio prototipo, y
  * representan un filtro por asesor que no existe hoy en la app real.
+ *
+ * "Nuevo evento" ya no monta `NewEventForm` acá: abre el mismo drawer que
+ * ve/edita eventos, en modo alta.
  */
 export function AgendaToolbar({
   vista,
   title,
-  advisors,
   onPrev,
   onNext,
   onToday,
   onChangeVista,
+  onCreate,
 }: {
   vista: CalendarView
   title: string
-  advisors: Pick<Profile, 'id' | 'full_name'>[]
   onPrev: () => void
   onNext: () => void
   onToday: () => void
   onChangeVista: (v: CalendarView) => void
+  onCreate: () => void
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -73,7 +73,9 @@ export function AgendaToolbar({
       />
 
       <div className="ml-auto">
-        <NewEventForm action={createEvent} advisors={advisors} />
+        <button type="button" onClick={onCreate} className="btn btn-copper">
+          <Plus size={15} /> Nuevo evento
+        </button>
       </div>
     </div>
   )

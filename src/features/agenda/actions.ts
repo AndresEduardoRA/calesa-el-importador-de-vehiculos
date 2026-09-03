@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import type { EventVisibility } from '@/types/database'
+import type { ActionResult } from './types'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -93,6 +94,77 @@ export async function setEventStatus(
     .from('events')
     .update({ status })
     .eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/agenda')
+  return { ok: true }
+}
+
+export async function updateEvent(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const startsAt = s(formData.get('starts_at'))
+  if (!startsAt) {
+    return { error: 'La fecha de inicio es obligatoria' }
+  }
+
+  const visibility = (s(formData.get('visibility')) ??
+    'private') as EventVisibility
+
+  const { error } = await supabase
+    .from('events')
+    .update({
+      title: s(formData.get('title')) ?? '',
+      description: s(formData.get('description')),
+      starts_at: startsAt,
+      ends_at: s(formData.get('ends_at')),
+      location: s(formData.get('location')),
+      visibility,
+      updated_by: user.id,
+    })
+    .eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+
+  // Reusa updateEventRecipients (existente, intacta) — también limpia
+  // destinatarios cuando la visibilidad deja de ser 'selected'.
+  const recipients =
+    visibility === 'selected' ? (formData.getAll('recipients') as string[]) : []
+  const recRes = await updateEventRecipients(id, recipients)
+  if (recRes.error) {
+    return recRes
+  }
+
+  revalidatePath('/agenda')
+  return { ok: true }
+}
+
+export async function deleteEvent(id: string): Promise<ActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  // Soft delete vía RPC SECURITY DEFINER (delete_event, 20260902040000): un
+  // `.update({ deleted_at })` directo viola RLS siempre — Postgres aplica la
+  // policy de SELECT ("events: leer", que exige deleted_at IS NULL) también
+  // a la fila nueva de un UPDATE authenticated, sin importar el WITH CHECK
+  // propio de "events: editar". Mismo patrón que delete_vehicle_document.
+  const { error } = await supabase.rpc('delete_event', { p_event_id: id })
   if (error) {
     return { error: error.message }
   }

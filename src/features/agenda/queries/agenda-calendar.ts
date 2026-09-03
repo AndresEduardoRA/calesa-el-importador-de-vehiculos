@@ -5,6 +5,12 @@ import type { EventRow, Profile } from '@/types/database'
 export interface AgendaCalendarData {
   advisors: Pick<Profile, 'id' | 'full_name'>[]
   events: EventRow[]
+  /** Nombres de quienes crearon los eventos traídos — acotado a los ids de
+   *  `created_by` realmente presentes en `events`, nunca un fetch abierto. */
+  creators: Pick<Profile, 'id' | 'full_name'>[]
+  /** event_id → advisor_ids destinatarios, acotado a los eventos con
+   *  `visibility === 'selected'` realmente presentes en `events`. */
+  recipientsByEvent: Record<string, string[]>
 }
 
 /**
@@ -44,8 +50,45 @@ export async function getAgendaCalendarData(
       .returns<EventRow[]>(),
   ])
 
+  const events = eventsResult.data ?? []
+  const creatorIds = Array.from(new Set(events.map((e) => e.created_by)))
+  const selectedEventIds = events
+    .filter((e) => e.visibility === 'selected')
+    .map((e) => e.id)
+
+  const [creatorsResult, recipientsResult] = await Promise.all([
+    creatorIds.length > 0
+      ? supabase
+          .from('profiles')
+          .select('id, full_name')
+          .in('id', creatorIds)
+          .returns<Pick<Profile, 'id' | 'full_name'>[]>()
+      : Promise.resolve({ data: [] as Pick<Profile, 'id' | 'full_name'>[] }),
+    selectedEventIds.length > 0
+      ? supabase
+          .from('event_recipients')
+          .select('event_id, advisor_id')
+          .in('event_id', selectedEventIds)
+          .returns<{ event_id: string; advisor_id: string }[]>()
+      : Promise.resolve({
+          data: [] as { event_id: string; advisor_id: string }[],
+        }),
+  ])
+
+  const recipientsByEvent: Record<string, string[]> = {}
+  for (const row of recipientsResult.data ?? []) {
+    const list = recipientsByEvent[row.event_id]
+    if (list) {
+      list.push(row.advisor_id)
+    } else {
+      recipientsByEvent[row.event_id] = [row.advisor_id]
+    }
+  }
+
   return {
     advisors: advisorsResult.data ?? [],
-    events: eventsResult.data ?? [],
+    events,
+    creators: creatorsResult.data ?? [],
+    recipientsByEvent,
   }
 }

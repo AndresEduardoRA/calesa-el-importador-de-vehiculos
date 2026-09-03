@@ -4994,6 +4994,7 @@ export type Database = {
           auction_note: string | null
           auction_processed_at: string | null
           body_style: string | null
+          brand: string | null
           buy_now_price: number | null
           color: string | null
           created_at: string
@@ -5019,6 +5020,7 @@ export type Database = {
           location: string | null
           lot: string
           mileage: number | null
+          model: string | null
           name: string
           platform: Database['public']['Enums']['auction_platform'] | null
           port_id: string | null
@@ -5050,6 +5052,7 @@ export type Database = {
           auction_note?: string | null
           auction_processed_at?: string | null
           body_style?: string | null
+          brand?: string | null
           buy_now_price?: number | null
           color?: string | null
           created_at?: string
@@ -5075,6 +5078,7 @@ export type Database = {
           location?: string | null
           lot: string
           mileage?: number | null
+          model?: string | null
           name: string
           platform?: Database['public']['Enums']['auction_platform'] | null
           port_id?: string | null
@@ -5106,6 +5110,7 @@ export type Database = {
           auction_note?: string | null
           auction_processed_at?: string | null
           body_style?: string | null
+          brand?: string | null
           buy_now_price?: number | null
           color?: string | null
           created_at?: string
@@ -5131,6 +5136,7 @@ export type Database = {
           location?: string | null
           lot?: string
           mileage?: number | null
+          model?: string | null
           name?: string
           platform?: Database['public']['Enums']['auction_platform'] | null
           port_id?: string | null
@@ -5611,6 +5617,7 @@ export type Database = {
           contact_ttl_minutes: number
           facebook_url: string | null
           id: number
+          legal_business_name: string | null
           max_open_requests_default: number
           office_address: string | null
           office_city: string | null
@@ -5623,6 +5630,7 @@ export type Database = {
           site_name: string
           site_tagline: string | null
           sticky_days: number
+          tax_id: string | null
           tiktok_url: string | null
           updated_at: string
           updated_by: string | null
@@ -5632,6 +5640,7 @@ export type Database = {
           contact_ttl_minutes?: number
           facebook_url?: string | null
           id?: number
+          legal_business_name?: string | null
           max_open_requests_default?: number
           office_address?: string | null
           office_city?: string | null
@@ -5644,6 +5653,7 @@ export type Database = {
           site_name?: string
           site_tagline?: string | null
           sticky_days?: number
+          tax_id?: string | null
           tiktok_url?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -5653,6 +5663,7 @@ export type Database = {
           contact_ttl_minutes?: number
           facebook_url?: string | null
           id?: number
+          legal_business_name?: string | null
           max_open_requests_default?: number
           office_address?: string | null
           office_city?: string | null
@@ -5665,6 +5676,7 @@ export type Database = {
           site_name?: string
           site_tagline?: string | null
           sticky_days?: number
+          tax_id?: string | null
           tiktok_url?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -6197,6 +6209,7 @@ export type Database = {
         }
         Returns: string
       }
+      delete_event: { Args: { p_event_id: string }; Returns: undefined }
       delete_quote: { Args: { p_quote_id: string }; Returns: undefined }
       delete_quote_comment: {
         Args: { p_comment_id: string }
@@ -6594,6 +6607,13 @@ export type Database = {
       }
       web_expire_stale_requests: { Args: { p_limit?: number }; Returns: number }
       web_new_ref_code: { Args: never; Returns: string }
+      web_partir_nombre_vehiculo: {
+        Args: { p_name: string }
+        Returns: {
+          marca: string
+          modelo: string
+        }[]
+      }
       web_slugify: { Args: { p_text: string }; Returns: string }
       web_unique_slug: {
         Args: { p_base: string; p_table: string }

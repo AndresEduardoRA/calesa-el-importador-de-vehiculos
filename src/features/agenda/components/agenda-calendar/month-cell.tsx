@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { MonthGridCell } from '@/features/agenda/lib/calendar-grid'
 import type { EventRow } from '@/types/database'
@@ -11,6 +12,7 @@ export function MonthCell({
   isMobile,
   onOpenEvent,
   onPickDay,
+  onCreateDay,
 }: {
   cell: MonthGridCell
   /** Ya acotados a este día (ver MonthView). */
@@ -18,6 +20,7 @@ export function MonthCell({
   isMobile: boolean
   onOpenEvent: (id: string) => void
   onPickDay: (dateKey: string) => void
+  onCreateDay: (dateKey: string) => void
 }) {
   // Mobile: sin chips, solo puntos de color — no entran títulos en 58px.
   const shown = isMobile ? [] : events.slice(0, MAX_CHIPS)
@@ -40,11 +43,24 @@ export function MonthCell({
         }
       }}
       className={cn(
-        'flex cursor-pointer flex-col border-r border-b border-(--color-line) text-left',
+        'group relative flex cursor-pointer flex-col border-r border-b border-(--color-line) text-left',
         isMobile ? 'min-h-[58px] p-1.5' : 'min-h-[112px] p-2',
         !cell.inCurrentMonth && 'bg-(--color-section-bg)',
       )}
     >
+      {!isMobile && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onCreateDay(cell.dateKey)
+          }}
+          aria-label="Nuevo evento este día"
+          className="absolute right-1.5 bottom-1.5 rounded p-0.5 text-(--color-ink-faint) opacity-0 hover:bg-(--color-surface-2) focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <Plus size={13} />
+        </button>
+      )}
       <div className="flex items-center justify-between">
         <span
           className={cn(

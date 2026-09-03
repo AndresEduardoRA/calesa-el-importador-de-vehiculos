@@ -8,37 +8,41 @@ asesores seleccionados) y estado (pendiente / completado / cancelado).
 
 La pantalla es un calendario con tres vistas —**Mes**, **Semana** y
 **Día**— navegable con `‹`/`›`/`Hoy`. Cada evento se pinta como un chip
-(Mes/Semana) o una `EventCard` (Día) coloreados por estado; el detalle
-completo y las acciones siguen viviendo en `EventQuickDrawer`, que se abre
-al pulsar cualquiera de los dos — **sin cambios**: el rediseño del drawer y
-el alta de eventos son un prompt aparte, así que por ahora se reusan tal
-cual.
+(Mes/Semana) o una `EventCard` (Día) coloreados por estado. El detalle, la
+edición y el alta viven todos en un único drawer (`event-quick-drawer/`,
+export `EventQuickDrawer`) que se abre al pulsar un evento, una celda de
+Mes (botón "+" en hover, solo desktop) o "Nuevo evento" — mismo panel
+lateral en tres modos (ver/editar/crear), no tres UIs distintas.
 
 ## Estructura de carpetas
 
 ```
 agenda/
 ├── types.ts                          # ActionResult
-├── actions.ts                        # createEvent, updateEventRecipients, setEventStatus
+├── actions.ts                        # createEvent, updateEventRecipients, setEventStatus (sin cambios) + updateEvent, deleteEvent (nuevas)
 ├── lib/
 │   ├── calendar-grid.ts              # cálculo puro de la grilla: mes/semana/día, navegación, formato de títulos
-│   └── calendar-grid.test.ts
+│   ├── calendar-grid.test.ts
+│   ├── event-permissions.ts          # canManageEvent, resolveStatusActions — puro, con test
+│   └── event-permissions.test.ts
 ├── queries/
 │   ├── agenda-list.ts                # getAgendaData (server-only) — intacta pero sin consumidor hoy, ver nota abajo
-│   └── agenda-calendar.ts            # getAgendaCalendarData (server-only): asesores + eventos del rango visible
+│   └── agenda-calendar.ts            # getAgendaCalendarData: asesores + eventos + creators + recipientsByEvent del rango visible
 └── components/
     ├── event-card.tsx                # EventCard: item mínimo (nombre + fecha), clickable — usado por DayView
-    ├── event-quick-drawer/
-    │   ├── event-quick-drawer.tsx    # EventQuickDrawer: cascarón sobre @/components/ui/drawer
-    │   └── event-quick-drawer-body.tsx # Detalle: estado, visibilidad, fechas, lugar, descripción + acciones
+    ├── event-quick-drawer/           # el drawer único: ve, edita, crea, borra
+    │   ├── event-quick-drawer.tsx    # EventQuickDrawer: shell — decide view/edit/create, useConfirm() para "Eliminar"
+    │   ├── event-drawer-view.tsx     # Solo lectura: estado, visibilidad, fecha, lugar, responsable, notas
+    │   ├── event-drawer-form.tsx     # Alta/edición embebida — botón submit vive en el footer del Drawer (form={id})
+    │   └── event-actions-row.tsx     # Footer en modo vista: completar/cancelar/reabrir + Editar + Eliminar, gate de permisos visible
     ├── agenda-parts/
-    │   ├── index.tsx                 # NewEventForm: modal de creación
-    │   └── event-actions.tsx         # EventActions: completar/cancelar (`withLabels` en el drawer)
+    │   ├── index.tsx                 # NewEventForm: modal de alta standalone (usado hoy solo por /dashboard), sin cambios de API
+    │   └── event-form-fields.tsx     # EventFormFields: campos del form, extraídos para reusar en NewEventForm y en el drawer
     └── agenda-calendar/
         ├── agenda-calendar-screen.tsx # AgendaCalendarScreen: único 'use client', dueño del estado
-        ├── agenda-toolbar.tsx        # AgendaToolbar: ‹/›/Hoy + título + selector Mes/Semana/Día + NewEventForm
+        ├── agenda-toolbar.tsx        # AgendaToolbar: ‹/›/Hoy + título + selector Mes/Semana/Día + botón "Nuevo evento"
         ├── month-view.tsx            # MonthView: grilla 7×N
-        ├── month-cell.tsx            # MonthCell: una celda (chips+"+N más" en desktop, puntos en mobile)
+        ├── month-cell.tsx            # MonthCell: chips+"+N más" en desktop (+ botón "+" en hover), puntos en mobile
         ├── week-view.tsx             # WeekView: gutter de horas + 7 columnas, eventos posicionados por hora
         ├── day-view.tsx              # DayView: lista cronológica del día
         └── event-chip.tsx            # EventChip: versión compacta de EventCard para Mes/Semana
@@ -50,78 +54,123 @@ tiene sentido para un calendario acotado por rango de fechas. Se dejó así a
 propósito en vez de borrarla o refactorizarla — si en el futuro hace falta
 un listado plano (ver "Qué se perdió" abajo), ya está.
 
+`agenda-parts/index.tsx` (`NewEventForm`) sigue siendo un modal
+autocontenido (trigger + `Modal`) con su API pública sin cambios — hoy solo
+lo usa `src/features/dashboard/components/advisor-reminders.tsx`. La
+pantalla `/agenda` ya no lo monta: su botón "Nuevo evento" abre el drawer
+en modo alta.
+
 ## Flujo de datos
 
 `src/app/(dashboard)/agenda/page.tsx` lee `?vista=` (`mes`/`semana`/`dia`,
 default `mes`) y `?fecha=` (`YYYY-MM-DD`, default `boliviaToday()`) de
-`searchParams` **crudos** — sin `nuqs`, mismo criterio que ya usaba
-`?tab=` antes del calendario. Con eso calcula el rango de días visible
-(`computeVisibleRange` de `lib/calendar-grid.ts` — en vista Mes es la
-grilla completa con arrastre, no solo el mes calendario), lo convierte a
-instantes UTC (`zonedInputToInstant(parseDateOnly(key)!, 'America/La_Paz')`
-de `@/lib/dates`) y llama `getAgendaCalendarData(startISO, endISOExclusive)`.
-Todo baja como props a `AgendaCalendarScreen`, que:
+`searchParams` **crudos** — sin `nuqs`. Con eso calcula el rango de días
+visible (`computeVisibleRange`), lo convierte a instantes UTC
+(`zonedInputToInstant(parseDateOnly(key)!, 'America/La_Paz')`) y llama
+`getAgendaCalendarData(startISO, endISOExclusive)`. También captura
+`profile = await requireProfile()` (antes se descartaba) para el gate de
+permisos. Todo baja como props a `AgendaCalendarScreen`, que:
 
-- Calcula la grilla de Mes (`computeMonthGrid`) y los días de Semana
-  (`computeWeekDays`) una sola vez con `useMemo`, y arma el título del
-  período (`formatMonthTitle`/`formatWeekTitle`/`formatDayTitle`).
-- Navega con `router.push('/agenda?vista=…&fecha=…')` — `AgendaToolbar` solo
-  invoca callbacks, no toca el router directamente.
-- Es dueño de qué evento tiene el drawer abierto (`selectedId`, mismo patrón
-  que usaba `AgendaListClient`: guarda el id, no la fila, para que el
-  drawer se re-derive de las props frescas tras un `router.refresh()`).
+- Calcula la grilla de Mes/Semana con `useMemo` y arma el título del período.
+- Navega con `router.push('/agenda?vista=…&fecha=…')`.
+- Es dueño de **qué** mostrarle al drawer: `selectedId` (ver/editar un
+  evento existente) o `createDateKey` (alta, con la fecha por defecto ya
+  resuelta — hoy desde la barra o Día, la de la celda desde un "+" de Mes).
+  El drawer en sí decide internamente si está en modo vista o edición.
 
-La query no filtra por `status` (a diferencia de la vieja `upcoming`, que
-excluía `cancelled` en silencio): el estado se comunica visualmente en la
-grilla (color + tachado vía `EventChip`/`EVENT_STATUS_TOKENS`), no
-recortando filas. Tampoco hay `.limit()` — el rango ya acota el volumen.
+La query no filtra por `status`: el estado se comunica visualmente en la
+grilla (color + tachado), no recortando filas. Tampoco hay `.limit()` — el
+rango ya acota el volumen. Además de `events`/`advisors`,
+`getAgendaCalendarData` trae dos queries de seguimiento **acotadas a los
+ids de los eventos ya traídos** (nunca un fetch sin acotar, mismo criterio
+que documenta `CLAUDE.md`): `creators` (nombre de quien creó cada evento,
+para "Responsable" — acotado a los `created_by` distintos presentes) y
+`recipientsByEvent` (destinatarios por evento, para precargar el checklist
+al editar — acotado a los eventos con `visibility === 'selected'`).
 
 Las fechas nunca cruzan el borde Server→Client como `Date`, solo como
-strings `"YYYY-MM-DD"`: un `Date` armado con getters locales en el
-servidor daría componentes distintos si se releyera en el navegador (otra
-zona/SO). Cada lado reconstruye su propio `Date` con `parseDateOnly` cuando
-necesita hacer aritmética. Ubicar un evento en su celda usa
-`boliviaDateKey(event.starts_at)` (`@/lib/dates`) — nunca la hora del
-navegador ni la del servidor.
+strings `"YYYY-MM-DD"`. Ubicar un evento en su celda usa
+`boliviaDateKey(event.starts_at)` — nunca la hora del navegador ni la del
+servidor.
 
 ## Componentes principales
 
 - **`agenda-calendar/agenda-calendar-screen.tsx` (`AgendaCalendarScreen`)**
   — dueño del estado; compone el toolbar, la vista activa y el drawer.
 - **`agenda-calendar/agenda-toolbar.tsx` (`AgendaToolbar`)** — `‹/›/Hoy` +
-  título + `SegmentedControl` Mes/Semana/Día + `NewEventForm`.
+  título + `SegmentedControl` Mes/Semana/Día + botón "Nuevo evento" (abre
+  el drawer en modo alta, ya no monta `NewEventForm`).
 - **`agenda-calendar/month-view.tsx` + `month-cell.tsx`** — grilla 7×N con
-  arrastre; hasta 3 chips por celda + "+N más" en desktop, hasta 3 puntos de
-  color sin título en mobile.
+  arrastre; hasta 3 chips por celda + "+N más" en desktop (clic en la celda
+  navega a Día; botón "+" en hover abre alta con esa fecha), hasta 3 puntos
+  de color sin título en mobile.
 - **`agenda-calendar/week-view.tsx`** — gutter de horas (07:00–19:00) + 7
-  columnas, eventos posicionados por hora real (Bolivia), línea de "ahora"
-  en la columna de hoy.
+  columnas, eventos posicionados por hora real (Bolivia), línea de "ahora".
 - **`agenda-calendar/day-view.tsx`** — lista cronológica simple del día
   (`EventCard`, sin modificar), con el vacío "Nada agendado este día".
-- **`agenda-calendar/event-chip.tsx`** — versión compacta de `EventCard`
-  para Mes/Semana, coloreada por estado.
+- **`event-quick-drawer/event-quick-drawer.tsx` (`EventQuickDrawer`)** —
+  shell del drawer único: decide vista/edición/alta, dueño de `useConfirm()`
+  para "Eliminar". Todas las capacidades nuevas (`onCreate`/`onUpdate`/
+  `onDelete`/`currentProfile`/`creatorName`/`recipientsByEvent`) son props
+  **opcionales y aditivas** — `advisor-reminders.tsx` (dashboard) sigue
+  pasando solo `event`/`onClose`/`onStatus` y se comporta exactamente igual
+  que antes (ver/estado, sin editar/eliminar/responsable/alta, sin gate de
+  permisos). El nombre de carpeta/export se mantuvo (`EventQuickDrawer`) a
+  propósito, aunque "Quick" ya describe menos: renombrar hubiese tocado
+  `advisor-reminders.tsx` sin necesidad real.
+- **`event-quick-drawer/event-drawer-view.tsx`** — solo lectura: estado,
+  visibilidad, fecha/hora, Lugar y Notas (**siempre visibles, con texto de
+  respaldo si están vacíos** — antes el body los ocultaba), Responsable
+  (creador del evento, solo si se pasó `creatorName`).
+- **`event-quick-drawer/event-actions-row.tsx`** — footer en modo vista:
+  botones de estado vía `resolveStatusActions` (primario/secundario según
+  el estado) + Editar + Eliminar, con gate de permisos visible
+  (`canManageEvent`) — deshabilitado con motivo, nunca oculto sin explicar.
+- **`event-quick-drawer/event-drawer-form.tsx`** — alta/edición embebida:
+  mismos campos que `NewEventForm` vía `EventFormFields`, botón de submit
+  en el `footer` del `Drawer` asociado por `form={id}` (atributo HTML, no
+  anidamiento de React — `Drawer` renderiza `children` y `footer` como
+  hermanos).
+- **`agenda-parts/event-form-fields.tsx` (`EventFormFields`)** — campos del
+  formulario, extraídos de `NewEventForm` para reusar en el drawer.
 - **`event-card.tsx` (`EventCard`)** — item mínimo: nombre + fecha de
-  inicio. Usado hoy por `DayView` y por `AdvisorReminders` (dashboard).
-- **`event-quick-drawer/`** — detalle completo y acciones del evento, sin
-  cambios.
-- **`agenda-parts/index.tsx` (`NewEventForm`)** — modal de alta, sin
-  cambios.
-- **`agenda-parts/event-actions.tsx` (`EventActions`)** — marcar
-  completado/cancelado, sin cambios.
+  inicio. Usado por `DayView` y por `AdvisorReminders` (dashboard).
+- **`agenda-parts/index.tsx` (`NewEventForm`)** — modal de alta standalone,
+  API pública sin cambios (usado hoy solo desde `/dashboard`).
 
 ## Dependencias
 
 - **`@/components/ui`** — `Field`, `Modal`, `PageHeader`, `EmptyState`,
-  `SegmentedControl`, `Drawer`.
-- **`@/hooks/use-media-query`** — degradación Mes → puntos en mobile
-  (`<767px`).
+  `SegmentedControl`, `Drawer` (con su prop `footer`), `use-confirm`.
+- **`@/hooks/use-media-query`** — degradación Mes → puntos en mobile.
 - **`@/lib/dates`** — `boliviaToday`, `boliviaDateKey`, `parseDateOnly`,
-  `serializeDateOnly`, `instantToZonedInput`, `zonedInputToInstant`.
-- **`@/features/auth/lib/auth`** (`requireProfile`) en la página de ruta.
-- Sin librerías nuevas: la grilla (`lib/calendar-grid.ts`) es aritmética de
-  `Date` vanilla, sin `date-fns`/`date-fns-tz` — solo `@/lib/dates` (que ya
-  dependía de ambas) resuelve las conversiones de zona horaria.
-- No consume ni es consumida por otras features de `src/features/`.
+  `serializeDateOnly`, `instantToZonedInput`, `zonedInputToInstant`,
+  `instantToLocalInput`, `localInputToISO`.
+- **`@/features/auth/lib/auth`** (`requireProfile`) en la página de ruta —
+  el `Profile` devuelto ahora se usa también para el gate de permisos.
+- Sin librerías nuevas.
+- No consume ni es consumida por otras features de `src/features/`, salvo
+  ser consumida por `dashboard` (`EventCard`, `EventQuickDrawer`,
+  `NewEventForm`, `createEvent`, `setEventStatus`).
+
+## ⚠️ Borrado suave de `events` y RLS — gotcha real, no solo teórico
+
+Un `.update({ deleted_at: now() })` directo sobre `events` **siempre** falla
+con `42501 new row violates row-level security policy`, para el creador y
+para un admin por igual — verificado contra la base local, no solo
+inferido. Postgres combina con `AND` la policy de `SELECT` de la tabla
+(`"events: leer"`, que exige `deleted_at IS NULL`) con la de `UPDATE`
+(`"events: editar"`) y la aplica también a la fila **nueva** de un UPDATE
+`authenticated`, sin importar que esta última ya traiga su propio (implícito)
+`WITH CHECK`. Mismo patrón que ya resolvió `20260828070000` para
+`vehicle_documents`/`vehicle_expenses` (documentado en `docs/PLAN.md`,
+sección de RLS): la única forma real de escribir `deleted_at` es no pasar
+por RLS. `deleteEvent()` (`actions.ts`) llama a la RPC `SECURITY DEFINER`
+`delete_event(p_event_id)` (migración `20260902040000`), que repite el
+mismo chequeo que `"events: editar"` (creador, o admin/owner) y escribe sin
+RLS. **Si algún día se agrega otra ruta de escritura a `events.deleted_at`,
+tiene que pasar por esta misma RPC o por una nueva del mismo patrón — un
+`.update()` directo desde `authenticated` no puede funcionar.**
 
 ## Qué se perdió al reemplazar el listado por el calendario
 
@@ -136,20 +185,18 @@ falta reconstruir algo parecido.
 ## Puntos de extensión
 
 - **Nuevo campo del evento**: `queries/agenda-calendar.ts` ya trae
-  `select('*')` de `events` (no requiere tocar el SELECT); agregar el input
-  a `agenda-parts/index.tsx` y leerlo en `createEvent` (`actions.ts`).
-- **Nuevo estado de evento**: el enum de `status` vive en BD; agregar el
-  color a `EVENT_STATUS_TOKENS` (`agenda-calendar/event-chip.tsx`), la
-  etiqueta a `statusLabel` en `event-quick-drawer-body.tsx` y el botón
-  correspondiente en `event-actions.tsx`.
+  `select('*')` de `events`; agregar el input a `EventFormFields` y leerlo
+  en `createEvent`/`updateEvent` (`actions.ts`).
+- **Vehículo/lead vinculado a un evento**: no existe ninguna columna que lo
+  soporte (`events` no tiene `vehicle_id`/`lead_id`, ni hay FK inversa desde
+  `leads`/`vehicles`) — requeriría una migración nueva. Fuera de alcance
+  hoy, ver el reporte de la tarea que rediseñó el drawer para el detalle.
 - **Resolución de solapamiento en Semana**: dos eventos simultáneos hoy se
   superponen visualmente (`computeWeekEventLayout` no reparte columnas) —
   no se resolvió a propósito, mismo comportamiento que el prototipo.
 - **Filtro por asesor**: no existe hoy en ningún lado (ni en la query ni en
   el toolbar) — si el negocio lo pide, la lista de `advisors` que ya trae
   `getAgendaCalendarData` es el punto de partida.
-- **Detalle inline en Día**: cuando llegue el rediseño del drawer, `DayView`
-  es un candidato natural para absorberlo inline en vez de abrir un panel
-  lateral, dado que ya es una lista vertical.
-- **Usar `updateEventRecipients`**: ya existe la action, solo falta un punto
-  de UI que la invoque.
+- **Avatar en "Responsable"**: hoy es texto plano — no existe un primitivo
+  de Avatar compartido en el proyecto; construir uno para esta sola fila
+  sería alcance de más.
