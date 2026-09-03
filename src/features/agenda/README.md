@@ -126,6 +126,15 @@ servidor.
   hermanos).
 - **`agenda-parts/event-form-fields.tsx` (`EventFormFields`)** — campos del
   formulario, extraídos de `NewEventForm` para reusar en el drawer.
+  `starts_at`/`ends_at` se eligen con `DateTimePicker`
+  (`@/components/ui/date-time-picker`, controlado); `ends_at` vive detrás de
+  un `Switch` "Definir hora de fin" con 4 atajos de duración (30 min/1h/1h30/
+  2h, "activo" = coincidencia exacta de minutos). La visibilidad se elige con
+  tres tarjetas radio (Privado/Todo el equipo/Asesores seleccionados) en vez
+  de un `<select>`. Ninguno de los dos primitivos (`DateTimePicker`, `Switch`)
+  emite un `<input>` nativo, así que cada campo viaja al `FormData` por un
+  `<input>` puente propio (mismo string local `"YYYY-MM-DDTHH:mm"` de
+  siempre) — ver el gotcha de abajo antes de tocar esos puentes.
 - **`event-card.tsx` (`EventCard`)** — item mínimo: nombre + fecha de
   inicio. Usado por `DayView` y por `AdvisorReminders` (dashboard).
 - **`agenda-parts/index.tsx` (`NewEventForm`)** — modal de alta standalone,
@@ -165,6 +174,27 @@ RLS. **Si algún día se agrega otra ruta de escritura a `events.deleted_at`,
 tiene que pasar por esta misma RPC o por una nueva del mismo patrón — un
 `.update()` directo desde `authenticated` no puede funcionar.**
 
+## ⚠️ `readOnly` en un puente de `FormData` mata su propia validación nativa
+
+Gotcha real, encontrado al verificar en navegador (no solo teórico): en
+`EventFormFields`, los `<input>` puente que le pasan `starts_at`/`ends_at` al
+`FormData` (porque `DateTimePicker` es controlado y no emite ningún input
+nativo) se armaron primero con `readOnly` — parecía inofensivo, ya que React
+los controla por completo y nunca deberían recibir tecleo directo. Pero un
+`<input type="text" readOnly>` queda **excluido de la validación nativa de
+restricciones del navegador** (regla HTML poco conocida: `readonly` barra a
+un input de texto de `willValidate`/`checkValidity()`, igual que
+`disabled`). Con `readOnly` puesto, `required` y `setCustomValidity('El fin
+debe ser posterior al inicio.')` no hacían nada — el navegador nunca
+bloqueaba el submit, y un fin anterior al inicio llegaba al servidor y lo
+rechazaba recién el `CHECK` de Postgres (`event_dates`), mostrando un error
+crudo de base de datos en vez del mensaje pensado. Arreglo: sacar `readOnly`
+y poner `onChange={() => {}}` — sigue siendo 100% controlado por React (el
+valor nunca se aparta del estado), pero ya no está barrado de la validación.
+**Si se agrega otro puente de `FormData` para un campo controlado (mismo
+patrón que `DateTimePicker`/`Switch`), no usar `readOnly` si ese puente
+necesita `required` o `setCustomValidity` — usar `onChange={() => {}}`.**
+
 ## Qué se perdió al reemplazar el listado por el calendario
 
 La pestaña "Pasados" daba una vista plana, sin límite de mes, de **todos**
@@ -195,3 +225,18 @@ git.
 - **Avatar en "Responsable"**: hoy es texto plano — no existe un primitivo
   de Avatar compartido en el proyecto; construir uno para esta sola fila
   sería alcance de más.
+- **"Nuevo evento" de `/dashboard` es inalcanzable hoy**: encontrado
+  verificando el rediseño del formulario (2026-09-03), no arreglado —
+  `AdvisorReminders` (dueño de `NewEventForm`) solo lo monta
+  `dashboard/views/advisor-view.tsx`, y `src/app/(dashboard)/dashboard/page.tsx`
+  nunca lo usa: redirige a los asesores a `/leads` y arma
+  `AdminDashboard`/`OwnerDashboard` para los demás roles, ninguno de los
+  cuales monta `AdvisorReminders`. Gap de ruteo de `dashboard`, no de
+  `agenda` — anotado acá porque es donde vive `NewEventForm`.
+- **Un `submit` fallido de `EventFormFields` vacía Título/Lugar/Descripción**
+  antes de que el servidor responda: encontrado en la misma verificación,
+  también sin arreglar (toca `NewEventForm`/`EventDrawerForm`, que este
+  archivo no debía modificar). Los tres campos son no controlados
+  (`defaultValue`); el vaciado ocurre ~200ms después del click, con pinta de
+  ser cómo React 19 resetea un `<form action={fn}>` con inputs no
+  controlados al entrar en estado pendiente, sin relación con qué falló.
