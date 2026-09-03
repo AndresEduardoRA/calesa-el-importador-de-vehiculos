@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" />
+<style>
+  doc-page:not(:defined) { visibility: hidden; }
+  body { margin: 0; font-family: Geist, -apple-system, "Segoe UI", sans-serif; color: #1c2333; -webkit-font-smoothing: antialiased; }
+  a { color: #465fff; text-decoration: none; }
+  a:hover { color: #3641f5; }
+</style>
+<script src="./doc-page.js"></script>
+</helmet>
+
+<doc-page size="letter">
+  <section class="page" id="p1" data-screen-label="01" style="padding:0.62in 0.66in; display:flex; flex-direction:column; background:#fff">
+    <div style="display:flex; align-items:flex-start; gap:20px; padding-bottom:14px; border-bottom:2px solid #1c2333">
+      <div style="flex:1; min-width:0">
+        <div style="font-size:10pt; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#667085">Informe de avalúo</div>
+        <h1 style="margin:5px 0 0; font-size:22pt; font-weight:700; letter-spacing:-.02em; line-height:1.1">2026 Toyota Tacoma TRD Sport</h1>
+      </div>
+      <img src="img/logo-text.png" alt="El Importador de vehículos" style="width:1.45in; height:auto; flex:none; margin-top:2px" />
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:6px 22px; padding:9px 0 20px; font-size:9.5pt; color:#48526b">
+      <span>Cotización <strong style="font-family:'Geist Mono',monospace; font-weight:500; color:#1c2333">#8284dcaa</strong></span>
+      <span>Asesor <strong style="font-weight:600; color:#1c2333">David Bustos</strong></span>
+      <span>Cliente <strong style="font-weight:600; color:#1c2333">sin asignar</strong></span>
+      <span style="margin-left:auto">3 de septiembre de 2026</span>
+    </div>
+
+    <div style="display:flex; gap:18px; padding-bottom:20px; border-bottom:1px solid #e7e9ee">
+      <div style="width:2.5in; flex:none; aspect-ratio:4/3; border-radius:6px; background:repeating-linear-gradient(135deg,#f2f4f7 0 9px,#e9ecf2 9px 18px); display:flex; align-items:center; justify-content:center">
+        <span style="font-family:'Geist Mono',monospace; font-size:9pt; letter-spacing:.06em; color:#667085">foto de la unidad</span>
+      </div>
+      <div style="flex:1; min-width:0; display:grid; grid-template-columns:1fr 1fr; gap:11px 18px; align-content:center">
+        <div>
+          <div style="font-size:9pt; letter-spacing:.1em; text-transform:uppercase; color:#667085">Lote</div>
+          <div style="font-family:'Geist Mono',monospace; font-size:11pt; margin-top:2px">58497486</div>
+        </div>
+        <div>
+          <div style="font-size:9pt; letter-spacing:.1em; text-transform:uppercase; color:#667085">VIN</div>
+          <div style="font-family:'Geist Mono',monospace; font-size:11pt; margin-top:2px">3TMLB5JN1TM232736</div>
+        </div>
+        <div>
+          <div style="font-size:9pt; letter-spacing:.1em; text-transform:uppercase; color:#667085">Motor y tracción</div>
+          <div style="font-size:10.5pt; margin-top:2px">2.4L 4 cil. · 4×4</div>
+        </div>
+        <div>
+          <div style="font-size:9pt; letter-spacing:.1em; text-transform:uppercase; color:#667085">Kilometraje</div>
+          <div style="font-size:10.5pt; margin-top:2px">9.561 mi</div>
+        </div>
+        <div>
+          <div style="font-size:9pt; letter-spacing:.1em; text-transform:uppercase; color:#667085">Color y caja</div>
+          <div style="font-size:10.5pt; margin-top:2px">Negro · automática</div>
+        </div>
+        <div>
+          <div style="font-size:9pt; letter-spacing:.1em; text-transform:uppercase; color:#667085">Daño declarado</div>
+          <div style="font-size:10.5pt; margin-top:2px">Parte trasera</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; align-items:stretch; gap:22px; padding:22px 0 20px; border-bottom:1px solid #e7e9ee">
+      <div style="flex:1; min-width:0">
+        <div style="font-size:9pt; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:#667085">Costo total puesto en Bolivia</div>
+        <div style="display:flex; align-items:baseline; gap:10px; margin-top:6px">
+          <span style="font-family:'Geist Mono',monospace; font-size:34pt; font-weight:600; letter-spacing:-.03em; line-height:1">{{ totalUsd }}</span>
+          <span style="font-size:11pt; color:#48526b">{{ totalBs }}</span>
+        </div>
+        <div style="font-size:9.5pt; color:#48526b; margin-top:7px">Todo con papeles, fuera de Aduana Nacional Cochabamba. No incluye reparación.</div>
+      </div>
+      <div style="width:2.1in; flex:none; border-left:1px solid #e7e9ee; padding-left:20px; display:flex; flex-direction:column; justify-content:center">
+        <div style="font-size:9pt; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:#667085">Garantía de participación</div>
+        <div style="font-family:'Geist Mono',monospace; font-size:17pt; font-weight:600; letter-spacing:-.02em; margin-top:4px">{{ garantia }}</div>
+        <div style="font-size:9pt; color:#48526b; margin-top:5px">Se deposita para pujar y se recupera. No suma al total.</div>
+      </div>
+    </div>
+
+    <div style="padding:20px 0 0">
+      <div style="font-size:9pt; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:#667085; margin-bottom:11px">Cómo se compone</div>
+
+      <div style="display:flex; height:26px; border-radius:5px; overflow:hidden; margin-bottom:9px">
+        <sc-for list="{{ bloques }}" as="b" hint-placeholder-count="5">
+          <div style="width: {{ b.ancho }}; background: {{ b.color }}"></div>
+        </sc-for>
+      </div>
+
+      <table style="width:100%; border-collapse:collapse; font-size:10.5pt">
+        <tbody>
+          <sc-for list="{{ bloques }}" as="b" hint-placeholder-count="5">
+            <tr>
+              <td style="padding:8px 0; border-bottom:1px solid #f2f4f7; width:14px"><span style="display:block; width:9px; height:9px; border-radius:2px; background: {{ b.color }}"></span></td>
+              <td style="padding:8px 0 8px 9px; border-bottom:1px solid #f2f4f7; font-weight:500">{{ b.label }}</td>
+              <td style="padding:8px 0; border-bottom:1px solid #f2f4f7; font-size:9.5pt; color:#667085">{{ b.nota }}</td>
+              <td style="padding:8px 0; border-bottom:1px solid #f2f4f7; text-align:right; font-family:'Geist Mono',monospace; font-weight:500">{{ b.monto }}</td>
+              <td style="padding:8px 0 8px 14px; border-bottom:1px solid #f2f4f7; text-align:right; font-size:9.5pt; color:#667085; width:44px">{{ b.pct }}</td>
+            </tr>
+          </sc-for>
+          <tr>
+            <td colspan="2" style="padding:12px 0 0; font-size:11pt; font-weight:600">Total</td>
+            <td style="padding:12px 0 0"></td>
+            <td style="padding:12px 0 0; text-align:right; font-family:'Geist Mono',monospace; font-size:13pt; font-weight:600">{{ totalUsd }}</td>
+            <td style="padding:12px 0 0; text-align:right; font-size:9.5pt; color:#667085">100%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:auto; display:flex; align-items:flex-end; gap:20px; padding-top:22px">
+      <div style="flex:1; min-width:0; font-size:9pt; color:#667085; line-height:1.5">
+        Cotización referencial: los valores se ajustan según el resultado final de la subasta y el tipo de cambio del día en que se realicen los pagos. El desglose línea por línea está en la página 2.
+      </div>
+      <div style="flex:none; display:flex; gap:20px; font-size:9pt; color:#48526b">
+        <div>
+          <div style="letter-spacing:.1em; text-transform:uppercase; color:#667085; font-size:9pt">Oficial</div>
+          <div style="font-family:'Geist Mono',monospace; font-size:10.5pt; color:#1c2333; margin-top:2px">{{ tco }}</div>
+        </div>
+        <div>
+          <div style="letter-spacing:.1em; text-transform:uppercase; color:#667085; font-size:9pt">Paralelo</div>
+          <div style="font-family:'Geist Mono',monospace; font-size:10.5pt; color:#1c2333; margin-top:2px">{{ tcp }}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="p2" data-screen-label="02" style="padding:0.62in 0.66in; display:flex; flex-direction:column; background:#fff">
+    <div style="display:flex; align-items:baseline; gap:14px; padding-bottom:12px; border-bottom:2px solid #1c2333">
+      <div style="flex:1; min-width:0">
+        <div style="font-size:10pt; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#667085">Desglose</div>
+        <h2 style="margin:4px 0 0; font-size:15pt; font-weight:600; letter-spacing:-.02em">2026 Toyota Tacoma TRD Sport · #8284dcaa</h2>
+      </div>
+      <span style="font-family:'Geist Mono',monospace; font-size:9pt; color:#667085">2 / 2</span>
+    </div>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:26px; padding-top:20px">
+      <div>
+        <sc-for list="{{ izquierda }}" as="b" hint-placeholder-count="3">
+          <div style="margin-bottom:15px">
+            <div style="display:flex; align-items:baseline; gap:9px; margin-bottom:8px">
+              <span style="width:9px; height:9px; border-radius:2px; flex:none; background: {{ b.color }}"></span>
+              <span style="font-size:10pt; font-weight:600; letter-spacing:.06em; text-transform:uppercase">{{ b.label }}</span>
+            </div>
+            <sc-if value="{{ b.aviso }}" hint-placeholder-val="{{ false }}">
+              <div style="padding:9px 11px; border-radius:6px; background:#fafbfc; font-size:9.5pt; color:#48526b; line-height:1.5; margin-bottom:9px">{{ b.aviso }}</div>
+            </sc-if>
+            <table style="width:100%; border-collapse:collapse; font-size:10pt">
+              <tbody>
+                <sc-for list="{{ b.items }}" as="it" hint-placeholder-count="4">
+                  <tr>
+                    <td style="padding:5px 0; border-bottom:1px solid #f2f4f7; color: {{ it.color }}">{{ it.label }} <span style="color:#667085">{{ it.pct }}</span></td>
+                    <td style="padding:5px 0; border-bottom:1px solid #f2f4f7; text-align:right; font-family:'Geist Mono',monospace; color: {{ it.color }}">{{ it.monto }}</td>
+                  </tr>
+                </sc-for>
+                <sc-if value="{{ b.verSubtotal }}" hint-placeholder-val="{{ true }}">
+                  <tr>
+                    <td style="padding:7px 0 0; font-weight:600">Subtotal</td>
+                    <td style="padding:7px 0 0; text-align:right; font-family:'Geist Mono',monospace; font-weight:600">{{ b.monto }}</td>
+                  </tr>
+                </sc-if>
+              </tbody>
+            </table>
+          </div>
+        </sc-for>
+      </div>
+
+      <div>
+        <sc-for list="{{ derecha }}" as="b" hint-placeholder-count="2">
+          <div style="margin-bottom:15px">
+            <div style="display:flex; align-items:baseline; gap:9px; margin-bottom:8px">
+              <span style="width:9px; height:9px; border-radius:2px; flex:none; background: {{ b.color }}"></span>
+              <span style="font-size:10pt; font-weight:600; letter-spacing:.06em; text-transform:uppercase">{{ b.label }}</span>
+            </div>
+            <sc-if value="{{ b.aviso }}" hint-placeholder-val="{{ false }}">
+              <div style="padding:9px 11px; border-radius:6px; background:#fafbfc; font-size:9.5pt; color:#48526b; line-height:1.5; margin-bottom:9px">{{ b.aviso }}</div>
+            </sc-if>
+            <table style="width:100%; border-collapse:collapse; font-size:10pt">
+              <tbody>
+                <sc-for list="{{ b.items }}" as="it" hint-placeholder-count="4">
+                  <tr>
+                    <td style="padding:5px 0; border-bottom:1px solid #f2f4f7; color: {{ it.color }}">{{ it.label }} <span style="color:#667085">{{ it.pct }}</span></td>
+                    <td style="padding:5px 0; border-bottom:1px solid #f2f4f7; text-align:right; font-family:'Geist Mono',monospace; color: {{ it.color }}">{{ it.monto }}</td>
+                  </tr>
+                </sc-for>
+                <tr>
+                  <td style="padding:7px 0 0; font-weight:600">Subtotal</td>
+                  <td style="padding:7px 0 0; text-align:right; font-family:'Geist Mono',monospace; font-weight:600">{{ b.monto }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </sc-for>
+
+        <div style="padding:14px 15px; border:1px solid #1c2333; border-radius:7px">
+          <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px">
+            <span style="font-size:10.5pt; font-weight:600">Total en dólares</span>
+            <span style="font-family:'Geist Mono',monospace; font-size:15pt; font-weight:600; letter-spacing:-.02em">{{ totalUsd }}</span>
+          </div>
+          <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-top:7px; padding-top:9px; border-top:1px solid #e7e9ee">
+            <span style="font-size:10pt; color:#48526b">En bolivianos, cambio mixto</span>
+            <span style="font-family:'Geist Mono',monospace; font-size:11pt">{{ totalBs }}</span>
+          </div>
+          <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-top:7px">
+            <span style="font-size:10pt; color:#48526b">Garantía de participación</span>
+            <span style="font-family:'Geist Mono',monospace; font-size:11pt">{{ garantia }}</span>
+          </div>
+        </div>
+
+        <div style="margin-top:16px; font-size:9.5pt; color:#667085">Sin adjuntos.</div>
+      </div>
+    </div>
+
+    <div style="margin-top:auto; display:flex; align-items:flex-end; gap:20px; padding-top:20px; border-top:1px solid #e7e9ee">
+      <div style="flex:1; min-width:0; font-size:9pt; color:#667085; line-height:1.5">{{ notaCambio }}</div>
+      <img src="img/logo-text.png" alt="El Importador de vehículos" style="width:1.15in; height:auto; flex:none; opacity:.85" />
+    </div>
+  </section>
+</doc-page>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  // Única fuente de verdad del informe: los cinco bloques y sus líneas. La
+  // barra, los porcentajes, los subtotales y los dos totales se derivan de acá,
+  // así el gráfico no puede contradecir a la tabla.
+  static TCO = 12.26
+  static TCP = 12.6
+  static TABLA = 41610
+  static DP = 0.8
+  static SEGURO = 2
+  static GARANTIA = 15
+
+  static BLOQUES = [
+    {
+      key: 'compra',
+      label: 'Compra en subasta',
+      nota: 'precio de remate',
+      color: '#1c2333',
+      cambio: 'paralelo',
+      subtotal: false,
+      items: [['Precio de remate', 32900]],
+      informativos: [['Valor de tabla (FOB / MSRP)', 41610]],
+    },
+    {
+      key: 'usa',
+      label: 'Cargos y traslado en USA',
+      nota: 'fees, transferencia, grúa, transporte',
+      color: '#465fff',
+      cambio: 'paralelo',
+      items: [
+        ['Fees / tarifa de subasta', 4277],
+        ['Transferencia a USA', 1527],
+        ['Grúa', 1350],
+        ['Transporte', 3700],
+        ['Comisión de logística', 500],
+        ['Documentación de ingreso', 700],
+        ['Cuenta especial USA', 1000],
+      ],
+    },
+    {
+      key: 'flete',
+      label: 'Flete y gastos hasta Bolivia',
+      nota: 'flete marítimo, puerto, garaje',
+      color: '#7592ff',
+      cambio: 'paralelo',
+      items: [
+        ['Flete marítimo', 900],
+        ['Gastos de puerto', 35],
+        ['Gastos de garaje', 200],
+        ['Utilidad', 20],
+      ],
+    },
+    {
+      key: 'impuestos',
+      label: 'Impuestos de importación',
+      nota: 'GA, IVA e ICE sobre el CIF',
+      color: '#98a2b3',
+      cambio: 'oficial',
+      tasas: [
+        ['Gravamen arancelario', 5, 'cif'],
+        ['IVA', 14.94, 'base'],
+        ['ICE', 15, 'base'],
+      ],
+    },
+    {
+      key: 'poliza',
+      label: 'Póliza y despacho',
+      nota: 'agencia, almacenaje, facturas',
+      color: '#d0d5dd',
+      cambio: 'oficial',
+      items: [
+        ['Factura de garaje', 100],
+        ['Agencia', 150],
+        ['Gas y SAO', 70],
+        ['Factura de venta', 300],
+        ['Almacenaje', 160],
+      ],
+    },
+  ]
+
+  usd(n) {
+    return '$' + new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 }).format(Math.round(n))
+  }
+
+  bs(n) {
+    return 'Bs ' + new Intl.NumberFormat('es-BO', { maximumFractionDigits: 0 }).format(Math.round(n))
+  }
+
+  renderVals() {
+    const C = Component
+    const fobAj = C.TABLA * C.DP
+    const seguro = (fobAj * C.SEGURO) / 100
+    const fleteItems = C.BLOQUES.find((b) => b.key === 'flete').items
+    const fleteTotal = fleteItems.reduce((s, i) => s + i[1], 0)
+    const cif = fobAj + seguro + fleteTotal
+
+    const bloques = C.BLOQUES.map((b) => {
+      let items
+      if (b.tasas) {
+        const ga = (cif * b.tasas[0][1]) / 100
+        const base = cif + ga
+        items = b.tasas.map((t) => [t[0], (t[2] === 'cif' ? cif : base) * (t[1] / 100), t[1]])
+      } else {
+        items = b.items.map((i) => [i[0], i[1], null])
+      }
+      const monto = items.reduce((s, i) => s + i[1], 0)
+      return { ...b, items, monto }
+    })
+
+    const total = bloques.reduce((s, b) => s + b.monto, 0)
+
+    // Porcentajes enteros que suman exactamente 100: se redondea y el resto se
+    // carga al bloque más grande.
+    const crudos = bloques.map((b) => (b.monto / total) * 100)
+    const pcts = crudos.map((p) => Math.round(p))
+    const mayor = crudos.indexOf(Math.max(...crudos))
+    pcts[mayor] += 100 - pcts.reduce((s, p) => s + p, 0)
+
+    const enParalelo = bloques.filter((b) => b.cambio === 'paralelo').reduce((s, b) => s + b.monto, 0)
+    const enOficial = bloques.filter((b) => b.cambio === 'oficial').reduce((s, b) => s + b.monto, 0)
+    const totalBs = enParalelo * C.TCP + enOficial * C.TCO
+
+    const vista = bloques.map((b, i) => ({
+      key: b.key,
+      label: b.label,
+      nota: b.nota,
+      color: b.color,
+      monto: this.usd(b.monto),
+      pct: pcts[i] + '%',
+      // El ancho del segmento sale del monto real, igual que el porcentaje.
+      ancho: ((b.monto / total) * 100).toFixed(2) + '%',
+      verSubtotal: b.subtotal !== false,
+      aviso:
+        b.key === 'impuestos'
+          ? 'Base imponible (CIF) ' + this.usd(cif) + '. El IVA y el ICE se calculan sobre el CIF más el GA, no sobre el CIF solo.'
+          : false,
+      items: [
+        ...b.items.map((it) => ({
+          label: it[0],
+          monto: this.usd(it[1]),
+          pct: it[2] != null ? new Intl.NumberFormat('es-BO', { maximumFractionDigits: 2 }).format(it[2]) + '%' : '',
+          color: '#1c2333',
+        })),
+        ...(b.informativos ?? []).map((it) => ({
+          label: it[0],
+          monto: this.usd(it[1]),
+          pct: '',
+          color: '#717c93',
+        })),
+      ],
+    }))
+
+    return {
+      bloques: vista,
+      izquierda: vista.filter((b) => ['compra', 'usa', 'flete'].includes(b.key)),
+      derecha: vista.filter((b) => ['impuestos', 'poliza'].includes(b.key)),
+      totalUsd: this.usd(total),
+      totalBs: this.bs(totalBs),
+      garantia: this.usd((32900 * C.GARANTIA) / 100),
+      tco: new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2 }).format(C.TCO) + ' Bs',
+      tcp: new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2 }).format(C.TCP) + ' Bs',
+      notaCambio:
+        'Los pagos en el exterior (' +
+        this.usd(enParalelo) +
+        ') se convierten al cambio paralelo ' +
+        new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2 }).format(C.TCP) +
+        ' Bs; los impuestos y la póliza (' +
+        this.usd(enOficial) +
+        '), al oficial ' +
+        new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2 }).format(C.TCO) +
+        ' Bs. Cotización creada el 2 de septiembre de 2026.',
+    }
+  }
+}
+</script>
+</body>
+</html>

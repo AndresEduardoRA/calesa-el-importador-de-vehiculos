@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: #e9ebf0; font-family: Geist, -apple-system, "Segoe UI", sans-serif; color: #1c2333; -webkit-font-smoothing: antialiased; }
+  a { color: #465fff; text-decoration: none; }
+  a:hover { color: #3641f5; }
+  button { font-family: inherit; }
+  input, textarea, select { font-family: inherit; }
+  @keyframes dcDrawerIn { from { transform: translateX(18px); opacity: .4 } to { transform: none; opacity: 1 } }
+  @keyframes dcFadeIn { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes dcPopIn { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }
+</style>
+</helmet>
+
+<div style="display:flex; justify-content:center; padding:22px; min-height:100vh">
+<div style="width:1400px; max-width:100%; height:940px; position:relative; display:flex; overflow:hidden; background:#f7f8fa; border:1px solid #dfe2e9; border-radius:14px; box-shadow:0 20px 45px rgba(15,23,42,.12)">
+
+  <div style="width:230px; flex:none; background:#ffffff; border-right:1px solid #e7e9ee; display:flex; flex-direction:column; padding:16px 14px">
+    <div style="padding:12px 6px 26px">
+      <img src="img/logo-text.png" alt="El Importador de vehículos" width="150" style="display:block; margin:0 auto; height:auto" />
+    </div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:7px; height:34px; border:1px solid #e7e9ee; border-radius:9px; font-size:12.5px; color:#48526b; margin-bottom:10px">
+      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="color:#717c93"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Dueño
+    </div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:7px; height:38px; background:#465fff; color:#fff; border-radius:9px; font-size:13.5px; font-weight:600; margin-bottom:22px">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      Nueva cotización
+    </div>
+    <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:0 6px 10px">PANEL</div>
+    <div style="display:flex; flex-direction:column; gap:5px">
+      <sc-for list="{{ nav }}" as="item" hint-placeholder-count="7">
+        <div style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; font-size:13.5px; background: {{ item.bg }}; color: {{ item.color }}; font-weight: {{ item.weight }}" style-hover="background:#f7f8fa">
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="{{ item.d }}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span style="flex:1; min-width:0">{{ item.label }}</span>
+          <sc-if value="{{ item.chevron }}" hint-placeholder-val="{{ false }}">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; opacity:.6"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:20px 6px 10px">LOGÍSTICA</div>
+    <div style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; font-size:13.5px; color:#48526b" style-hover="background:#f7f8fa">
+      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7zM7.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Logística
+    </div>
+    <div style="margin-top:auto; display:flex; align-items:center; gap:10px; padding-top:16px; border-top:1px solid #e7e9ee">
+      <div style="width:32px; height:32px; border-radius:50%; background:#1c2333; color:#fff; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:600">CM</div>
+      <div>
+        <div style="font-size:13px; font-weight:600">Carlos Mendoza</div>
+        <div style="font-size:11.5px; color:#98a2b3">Dueño</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="flex:1; min-width:0; display:flex; flex-direction:column">
+    <div style="height:56px; flex:none; border-bottom:1px solid #e7e9ee; background:#ffffff; display:flex; align-items:center; gap:14px; padding:0 22px">
+      <span style="font-size:13.5px; font-weight:600">Hola, Carlos Mendoza</span>
+      <span style="font-family:'Geist Mono',monospace; font-size:12px; color:#48526b; background:#f2f4f7; border-radius:7px; padding:5px 9px">Of 6,97 · Par 10,00</span>
+      <div style="margin-left:auto; display:flex; align-items:center; gap:10px">
+        <div style="width:32px; height:32px; border-radius:50%; border:1px solid #e7e9ee; display:flex; align-items:center; justify-content:center; color:#48526b">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5L20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </div>
+        <div style="position:relative; width:32px; height:32px; border-radius:50%; border:1px solid #e7e9ee; display:flex; align-items:center; justify-content:center; color:#48526b">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7M10.5 20a2 2 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span style="position:absolute; top:-3px; right:-3px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:#465fff; color:#fff; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center">8</span>
+        </div>
+        <div style="height:32px; border-radius:16px; border:1px solid #e7e9ee; display:flex; align-items:center; gap:7px; padding:0 12px 0 4px; font-size:12.5px">
+          <span style="width:24px; height:24px; border-radius:50%; background:#465fff; color:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600">C</span>
+          Carlos
+        </div>
+      </div>
+    </div>
+
+    <div style="flex:1; min-height:0; overflow:auto; padding:26px 30px 40px">
+      <div style="display:flex; align-items:flex-end; gap:20px; margin-bottom:20px">
+        <div style="flex:1; min-width:0">
+          <h1 style="margin:0 0 5px; font-size:27px; font-weight:700; letter-spacing:-.025em">Agenda</h1>
+          <p style="margin:0; font-size:13.5px; color:#717c93">Reuniones, visitas y compromisos del equipo.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px">
+          <div style="display:flex; align-items:center; gap:8px; height:38px; padding:0 13px; border:1px solid #e7e9ee; background:#fff; border-radius:9px; font-size:12.5px; color:#48526b">
+            <span style="width:7px; height:7px; border-radius:50%; background:#465fff"></span>
+            <span><strong style="font-weight:600; color:#1c2333">{{ hoyCount }}</strong> hoy</span>
+            <span style="width:1px; height:15px; background:#e7e9ee"></span>
+            <span><strong style="font-weight:600; color:#1c2333">{{ semanaCount }}</strong> esta semana</span>
+          </div>
+          <div role="button" onClick="{{ openNew }}" style="display:flex; align-items:center; gap:8px; height:38px; padding:0 16px; background:#465fff; color:#fff; border-radius:9px; font-size:13.5px; font-weight:600; cursor:pointer; box-shadow:0 2px 6px rgba(70,95,255,.28)" style-hover="background:#3641f5">
+            <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+            Nuevo evento
+          </div>
+        </div>
+      </div>
+
+      <div style="background:#fdfdfe; border:1px solid #e7e9ee; border-radius:12px; box-shadow:0 2px 6px rgba(15,23,42,.04); overflow:hidden">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; padding:14px 16px; border-bottom:1px solid #e7e9ee; background:#ffffff">
+          <div style="flex:1 1 210px; min-width:0">
+            <div style="font-size:19px; font-weight:600; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ periodoTitulo }}</div>
+            <div style="font-size:12.5px; color:#98a2b3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px">{{ periodoSub }}</div>
+          </div>
+          <div style="display:flex; align-items:center; height:32px; border:1px solid #e7e9ee; border-radius:8px; overflow:hidden; background:#fff; flex:none">
+            <div role="button" onClick="{{ prev }}" aria-label="Período anterior" style="width:30px; height:30px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">
+              <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M9 2L4 7l5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div role="button" onClick="{{ hoy }}" style="height:30px; padding:0 11px; display:flex; align-items:center; border-left:1px solid #e7e9ee; border-right:1px solid #e7e9ee; font-size:12.5px; font-weight:500; color:#48526b; cursor:pointer" style-hover="background:#f2f4f7">Hoy</div>
+            <div role="button" onClick="{{ next }}" aria-label="Período siguiente" style="width:30px; height:30px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">
+              <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+          <div style="margin-left:auto; display:flex; align-items:center; gap:3px; background:#f2f4f7; border-radius:9px; padding:3px; flex:none">
+            <sc-for list="{{ vistas }}" as="v" hint-placeholder-count="3">
+              <div role="button" onClick="{{ v.pick }}" style="padding:0 15px; height:28px; display:flex; align-items:center; border-radius:7px; font-size:12.5px; cursor:pointer; background: {{ v.bg }}; color: {{ v.color }}; font-weight: {{ v.weight }}; box-shadow: {{ v.shadow }}">{{ v.label }}</div>
+            </sc-for>
+          </div>
+        </div>
+
+        <sc-if value="{{ esMes }}" hint-placeholder-val="{{ true }}">
+          <div>
+            <div style="display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); background:#fafbfc; border-bottom:1px solid #e7e9ee">
+              <sc-for list="{{ diasSemanaCortos }}" as="d" hint-placeholder-count="7">
+                <div style="padding:9px 10px; font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">{{ d }}</div>
+              </sc-for>
+            </div>
+            <sc-for list="{{ semanas }}" as="semana" hint-placeholder-count="5">
+              <div style="display:grid; grid-template-columns:repeat(7,minmax(0,1fr))">
+                <sc-for list="{{ semana.celdas }}" as="celda" hint-placeholder-count="7">
+                  <div role="button" onClick="{{ celda.pick }}" style="position:relative; display:flex; flex-direction:column; gap:4px; padding:7px 7px 8px; border-right:1px solid #eef0f4; border-bottom:1px solid #eef0f4; cursor:pointer; background: {{ celda.bg }}; min-height: {{ altoCelda }}" style-hover="background:#f7f8fa">
+                    <div style="display:flex; align-items:center; gap:6px; height:19px; flex:none">
+                      <span style="min-width:19px; height:19px; padding:0 5px; display:flex; align-items:center; justify-content:center; border-radius:6px; font-family:'Geist Mono',monospace; font-size:11.5px; background: {{ celda.numBg }}; color: {{ celda.numColor }}; font-weight: {{ celda.numWeight }}">{{ celda.n }}</span>
+                      <sc-if value="{{ celda.isToday }}" hint-placeholder-val="{{ false }}">
+                        <span style="font-size:9.5px; font-weight:700; letter-spacing:.08em; color:#465fff; text-transform:uppercase">hoy</span>
+                      </sc-if>
+                    </div>
+                    <sc-for list="{{ celda.eventos }}" as="ev" hint-placeholder-count="2">
+                      <div role="button" onClick="{{ ev.open }}" style="display:flex; align-items:center; gap:6px; height:21px; padding:0 6px 0 5px; border-radius:5px; border-left:2.5px solid; overflow:hidden; cursor:pointer; background: {{ ev.bg }}; border-left-color: {{ ev.dot }}; opacity: {{ celda.fade }}" style-hover="filter:brightness(.97)">
+                        <span style="font-family:'Geist Mono',monospace; font-size:9.5px; flex:none; color: {{ ev.fg }}; opacity:.75">{{ ev.hhmm }}</span>
+                        <span style="flex:1; min-width:0; font-size:11.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color: {{ ev.fg }}; text-decoration: {{ ev.strike }}">{{ ev.title }}</span>
+                      </div>
+                    </sc-for>
+                    <sc-if value="{{ celda.masCount }}" hint-placeholder-val="{{ false }}">
+                      <div style="padding-left:6px; font-size:10.5px; color:#717c93">+{{ celda.masCount }} más</div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ esSemana }}" hint-placeholder-val="{{ false }}">
+          <div>
+            <div style="display:grid; grid-template-columns:58px repeat(7,minmax(0,1fr)); background:#fafbfc; border-bottom:1px solid #e7e9ee">
+              <div></div>
+              <sc-for list="{{ columnas }}" as="col" hint-placeholder-count="7">
+                <div style="padding:8px 10px; border-left:1px solid #eef0f4">
+                  <div style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">{{ col.dow }}</div>
+                  <div style="display:flex; align-items:center; gap:6px; margin-top:3px">
+                    <span style="min-width:20px; height:20px; padding:0 5px; display:flex; align-items:center; justify-content:center; border-radius:6px; font-family:'Geist Mono',monospace; font-size:12px; background: {{ col.numBg }}; color: {{ col.numColor }}; font-weight: {{ col.numWeight }}">{{ col.n }}</span>
+                    <span style="min-width:0; font-size:11px; color:#98a2b3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ col.meta }}</span>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="position:relative; max-height:520px; overflow:auto">
+              <div style="display:grid; grid-template-columns:58px repeat(7,minmax(0,1fr))">
+                <div>
+                  <sc-for list="{{ horas }}" as="h" hint-placeholder-count="13">
+                    <div style="height:46px; padding:3px 9px 0; text-align:right; font-family:'Geist Mono',monospace; font-size:10.5px; color:#98a2b3; border-bottom:1px solid #f4f5f8">{{ h.label }}</div>
+                  </sc-for>
+                </div>
+                <sc-for list="{{ columnas }}" as="col" hint-placeholder-count="7">
+                  <div style="position:relative; border-left:1px solid #eef0f4; background: {{ col.bg }}">
+                    <sc-for list="{{ horas }}" as="h" hint-placeholder-count="13">
+                      <div style="height:46px; border-bottom:1px solid #f4f5f8"></div>
+                    </sc-for>
+                    <sc-for list="{{ col.bloques }}" as="ev" hint-placeholder-count="1">
+                      <div role="button" onClick="{{ ev.open }}" style="position:absolute; left:4px; right:4px; padding:4px 6px; border-radius:6px; border-left:3px solid; overflow:hidden; cursor:pointer; background: {{ ev.bg }}; border-left-color: {{ ev.dot }}; top: {{ ev.top }}; height: {{ ev.height }}" style-hover="filter:brightness(.97)">
+                        <div style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color: {{ ev.fg }}; text-decoration: {{ ev.strike }}">{{ ev.title }}</div>
+                        <div style="font-family:'Geist Mono',monospace; font-size:10px; opacity:.7; color: {{ ev.fg }}">{{ ev.rango }}</div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ esDia }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:16px">
+            <sc-if value="{{ diaVacio }}" hint-placeholder-val="{{ false }}">
+              <div style="padding:56px 20px; text-align:center">
+                <div style="font-size:14.5px; font-weight:600; margin-bottom:5px">Sin eventos este día</div>
+                <div style="font-size:13px; color:#717c93; margin-bottom:16px">Nada agendado para {{ diaCorto }}.</div>
+                <div role="button" onClick="{{ openNew }}" style="display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 14px; border:1px solid #e7e9ee; border-radius:8px; font-size:13px; font-weight:500; cursor:pointer" style-hover="background:#f2f4f7">Agendar evento</div>
+              </div>
+            </sc-if>
+            <div style="display:flex; flex-direction:column; gap:8px">
+              <sc-for list="{{ listaDia }}" as="ev" hint-placeholder-count="3">
+                <div role="button" onClick="{{ ev.open }}" style="display:flex; align-items:stretch; border:1px solid #e7e9ee; border-radius:10px; background:#fff; overflow:hidden; cursor:pointer" style-hover="border-color:#d3d7e0; box-shadow:0 2px 6px rgba(15,23,42,.05)">
+                  <div style="width:5px; flex:none; background: {{ ev.dot }}"></div>
+                  <div style="width:86px; flex:none; padding:11px 8px; background:#fafbfc; border-right:1px solid #eef0f4; text-align:center">
+                    <div style="font-family:'Geist Mono',monospace; font-size:15px; font-weight:500; letter-spacing:-.01em">{{ ev.hhmm }}</div>
+                    <div style="font-size:10.5px; color:#98a2b3; margin-top:2px">{{ ev.metaHora }}</div>
+                  </div>
+                  <div style="flex:1; min-width:0; padding:11px 14px; display:flex; flex-direction:column; gap:4px; justify-content:center">
+                    <div style="display:flex; align-items:center; gap:9px">
+                      <span style="flex:1; min-width:0; font-size:14.5px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-decoration: {{ ev.strike }}; color: {{ ev.titleColor }}">{{ ev.title }}</span>
+                      <span style="flex:none; font-size:10.5px; font-weight:600; padding:2px 7px; border-radius:5px; background: {{ ev.bg }}; color: {{ ev.fg }}">{{ ev.estado }}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:#717c93">
+                      <span>{{ ev.lugar }}</span>
+                      <span style="width:3px; height:3px; border-radius:50%; background:#d0d5dd"></span>
+                      <span>{{ ev.owner }}</span>
+                      <span style="width:3px; height:3px; border-radius:50%; background:#d0d5dd"></span>
+                      <span>{{ ev.visibilidad }}</span>
+                    </div>
+                  </div>
+                  <div style="width:38px; flex:none; display:flex; align-items:center; justify-content:center; color:#c3c8d4">
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:18px; padding:14px 4px 0; font-size:12px; color:#98a2b3">
+        <div style="display:flex; align-items:center; gap:6px"><span style="width:9px; height:9px; border-radius:3px; background:#717c93"></span>Pendiente</div>
+        <div style="display:flex; align-items:center; gap:6px"><span style="width:9px; height:9px; border-radius:3px; background:#12b76a"></span>Completado</div>
+        <div style="display:flex; align-items:center; gap:6px"><span style="width:9px; height:9px; border-radius:3px; background:#d0d5dd"></span>Cancelado</div>
+      </div>
+    </div>
+  </div>
+
+  <sc-if value="{{ drawerAbierto }}" hint-placeholder-val="{{ false }}">
+    <div role="button" onClick="{{ closeDrawer }}" style="position:absolute; inset:0; background:rgba(28,35,51,.28); z-index:30; animation:dcFadeIn .16s ease-out"></div>
+  </sc-if>
+
+  <sc-if value="{{ verDetalle }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute; top:0; right:0; bottom:0; width:440px; background:#ffffff; border-left:1px solid #e7e9ee; box-shadow:-18px 0 45px rgba(15,23,42,.12); z-index:31; display:flex; flex-direction:column; animation:dcDrawerIn .2s ease-out">
+      <div style="flex:none; padding:18px 20px 16px; border-bottom:1px solid #e7e9ee">
+        <div style="display:flex; align-items:flex-start; gap:12px">
+          <div style="flex:1; min-width:0">
+            <div style="display:flex; align-items:center; gap:7px; margin-bottom:8px">
+              <span style="font-size:10.5px; font-weight:600; padding:3px 8px; border-radius:6px; background: {{ det.bg }}; color: {{ det.fg }}">{{ det.estado }}</span>
+              <span style="font-size:10.5px; font-weight:500; padding:3px 8px; border-radius:6px; background:#f2f4f7; color:#48526b">{{ det.visibilidad }}</span>
+            </div>
+            <h2 style="margin:0; font-size:19px; font-weight:600; letter-spacing:-.02em; line-height:1.25; text-decoration: {{ det.strike }}">{{ det.title }}</h2>
+          </div>
+          <div role="button" onClick="{{ closeDrawer }}" aria-label="Cerrar" style="width:30px; height:30px; flex:none; border-radius:8px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#717c93" style-hover="background:#f2f4f7">
+            <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div style="flex:1; min-height:0; overflow:auto; padding:18px 20px 24px">
+        <div style="border:1px solid #e7e9ee; border-radius:11px; overflow:hidden; margin-bottom:18px">
+          <div style="padding:13px 15px; background:#fafbfc; border-bottom:1px solid #eef0f4">
+            <div style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase; margin-bottom:6px">Cuándo</div>
+            <div style="font-family:'Geist Mono',monospace; font-size:17px; font-weight:500; letter-spacing:-.02em">{{ det.rango }}</div>
+            <div style="font-size:12.5px; color:#717c93; margin-top:3px">{{ det.fechaMeta }}</div>
+          </div>
+          <div style="display:grid; grid-template-columns:88px 1fr; gap:1px 0; background:#eef0f4">
+            <div style="padding:10px 15px; background:#fff; font-size:12.5px; color:#98a2b3">Lugar</div>
+            <div style="padding:10px 15px; background:#fff; font-size:13px">{{ det.lugar }}</div>
+            <div style="padding:10px 15px; background:#fff; font-size:12.5px; color:#98a2b3">Responsable</div>
+            <div style="padding:10px 15px; background:#fff; font-size:13px">{{ det.owner }}</div>
+          </div>
+        </div>
+
+        <div style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase; margin-bottom:8px">Notas</div>
+        <div style="font-size:13.5px; line-height:1.55; color:#48526b; white-space:pre-wrap">{{ det.notas }}</div>
+      </div>
+
+      <div style="flex:none; border-top:1px solid #e7e9ee; background:#fdfdfe; padding:14px 20px; display:flex; align-items:center; gap:9px">
+        <div role="button" onClick="{{ noop }}" style="flex:1; display:flex; align-items:center; justify-content:center; gap:8px; height:40px; border-radius:9px; font-size:13.5px; font-weight:600; cursor:pointer; background: {{ det.primaryBg }}; color: {{ det.primaryFg }}" style-hover="filter:brightness(.96)">
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          {{ det.primaryLabel }}
+        </div>
+        <div role="button" onClick="{{ openEdit }}" style="display:flex; align-items:center; gap:7px; height:40px; padding:0 15px; border:1px solid #e7e9ee; border-radius:9px; font-size:13.5px; font-weight:500; cursor:pointer; background:#fff" style-hover="background:#f2f4f7">Editar</div>
+        <div style="position:relative">
+          <div role="button" onClick="{{ toggleMenu }}" aria-label="Más acciones" style="width:40px; height:40px; border:1px solid #e7e9ee; border-radius:9px; display:flex; align-items:center; justify-content:center; cursor:pointer; background:#fff; color:#48526b" style-hover="background:#f2f4f7">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></svg>
+          </div>
+          <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="position:absolute; bottom:46px; right:0; width:210px; background:#fff; border:1px solid #e7e9ee; border-radius:10px; box-shadow:0 10px 24px rgba(15,23,42,.14); padding:5px; animation:dcPopIn .13s ease-out">
+              <div role="button" onClick="{{ noop }}" style="display:flex; align-items:center; height:34px; padding:0 10px; border-radius:7px; font-size:13px; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">Cancelar evento</div>
+              <div role="button" onClick="{{ noop }}" style="display:flex; align-items:center; height:34px; padding:0 10px; border-radius:7px; font-size:13px; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">Duplicar</div>
+              <div style="height:1px; background:#eef0f4; margin:4px 6px"></div>
+              <div role="button" onClick="{{ noop }}" style="display:flex; align-items:center; height:34px; padding:0 10px; border-radius:7px; font-size:13px; cursor:pointer; color:#b42318" style-hover="background:#fef3f2">Eliminar evento</div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ verForm }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute; top:0; right:0; bottom:0; width:460px; background:#ffffff; border-left:1px solid #e7e9ee; box-shadow:-18px 0 45px rgba(15,23,42,.12); z-index:31; display:flex; flex-direction:column; animation:dcDrawerIn .2s ease-out">
+      <div style="flex:none; padding:18px 20px 15px; border-bottom:1px solid #e7e9ee; display:flex; align-items:center; gap:12px">
+        <div style="flex:1; min-width:0">
+          <h2 style="margin:0 0 3px; font-size:18px; font-weight:600; letter-spacing:-.02em">{{ formTitulo }}</h2>
+          <p style="margin:0; font-size:12.5px; color:#98a2b3">Los campos con * son obligatorios.</p>
+        </div>
+        <div role="button" onClick="{{ closeDrawer }}" aria-label="Cerrar" style="width:30px; height:30px; flex:none; border-radius:8px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#717c93" style-hover="background:#f2f4f7">
+          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+
+      <div style="flex:1; min-height:0; overflow:auto; padding:20px">
+        <div style="margin-bottom:24px">
+          <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Título *</label>
+          <input value="{{ fTitle }}" onChange="{{ setTitle }}" placeholder="Visita al patio con cliente #42" style="width:100%; height:44px; padding:0 13px; border:1px solid #d3d7e0; border-radius:9px; font-size:15px; font-weight:500; color:#1c2333; outline:none; background:#fff" style-focus="border-color:#465fff; box-shadow:0 0 0 4px rgba(70,95,255,.12)" />
+        </div>
+
+        <div style="display:flex; align-items:center; gap:9px; margin-bottom:12px">
+          <span style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">Cuándo</span>
+          <span style="flex:1; height:1px; background:#eef0f4"></span>
+        </div>
+
+        <div style="margin-bottom:12px; position:relative">
+          <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Inicio *</label>
+          <div role="button" onClick="{{ togglePickerInicio }}" style="display:flex; align-items:center; gap:9px; height:42px; padding:0 12px; border-radius:9px; font-size:13.5px; cursor:pointer; background:#fff; border:1px solid; border-color: {{ pickerInicioBorde }}; box-shadow: {{ pickerInicioRing }}">
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style="flex:none; color:#717c93"><rect x="2" y="3.5" width="12" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 2v2.5M10.5 2v2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <span style="flex:1; font-weight:500">{{ inicioLabel }}</span>
+            <span style="font-size:11.5px; color:#98a2b3">cambiar</span>
+          </div>
+          <sc-if value="{{ pickerInicioOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="position:absolute; left:0; top:74px; z-index:5; width:296px; background:#fff; border:1px solid #e7e9ee; border-radius:12px; box-shadow:0 12px 30px rgba(15,23,42,.16); padding:12px; animation:dcPopIn .13s ease-out">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px">
+                <span style="font-size:13px; font-weight:600">{{ pickerMes }}</span>
+                <span style="font-size:11.5px; color:#98a2b3">react-day-picker</span>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px">
+                <sc-for list="{{ diasSemanaMini }}" as="d" hint-placeholder-count="7">
+                  <div style="height:22px; display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:600; color:#98a2b3">{{ d }}</div>
+                </sc-for>
+                <sc-for list="{{ pickerDias }}" as="p" hint-placeholder-count="35">
+                  <div role="button" onClick="{{ p.pick }}" style="height:32px; display:flex; align-items:center; justify-content:center; border-radius:7px; font-family:'Geist Mono',monospace; font-size:12.5px; cursor:pointer; background: {{ p.bg }}; color: {{ p.color }}; font-weight: {{ p.weight }}" style-hover="background:#eef0f4">{{ p.n }}</div>
+                </sc-for>
+              </div>
+              <div style="display:flex; align-items:center; gap:7px; margin-top:11px; padding-top:11px; border-top:1px solid #eef0f4">
+                <span style="font-size:12px; font-weight:500; color:#717c93">Hora</span>
+                <select value="{{ fHora }}" onChange="{{ setHora }}" style="height:32px; padding:0 7px; border:1px solid #d3d7e0; border-radius:7px; font-size:12.5px; background:#fff">
+                  <sc-for list="{{ horas12 }}" as="h" hint-placeholder-count="12">
+                    <option value="{{ h }}">{{ h }}</option>
+                  </sc-for>
+                </select>
+                <span style="color:#98a2b3">:</span>
+                <select value="{{ fMin }}" onChange="{{ setMin }}" style="height:32px; padding:0 7px; border:1px solid #d3d7e0; border-radius:7px; font-size:12.5px; background:#fff">
+                  <sc-for list="{{ minutos }}" as="m" hint-placeholder-count="4">
+                    <option value="{{ m }}">{{ m }}</option>
+                  </sc-for>
+                </select>
+                <select value="{{ fAmPm }}" onChange="{{ setAmPm }}" style="height:32px; padding:0 7px; border:1px solid #d3d7e0; border-radius:7px; font-size:12.5px; background:#fff">
+                  <option value="AM">AM</option>
+                  <option value="PM">PM</option>
+                </select>
+                <div role="button" onClick="{{ cerrarPicker }}" style="margin-left:auto; height:32px; padding:0 12px; display:flex; align-items:center; border:1px solid #e7e9ee; border-radius:7px; font-size:12.5px; font-weight:500; cursor:pointer" style-hover="background:#f2f4f7">Listo</div>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+
+        <div style="border:1px solid #e7e9ee; border-radius:10px; overflow:hidden; margin-bottom:24px">
+          <div style="display:flex; align-items:center; gap:12px; padding:11px 13px; background: {{ finBloqueBg }}">
+            <div style="flex:1; min-width:0">
+              <div style="font-size:13px; font-weight:500">Definir hora de fin</div>
+              <div style="font-size:11.5px; color:#98a2b3; margin-top:1px">{{ finHint }}</div>
+            </div>
+            <div role="button" onClick="{{ toggleFin }}" aria-label="Definir hora de fin" style="width:42px; height:24px; flex:none; border-radius:12px; padding:2px; cursor:pointer; transition:background .15s; background: {{ finSwitchBg }}">
+              <div style="width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(15,23,42,.28); transition:transform .15s; transform: {{ finKnob }}"></div>
+            </div>
+          </div>
+          <sc-if value="{{ fHasEnd }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:13px; border-top:1px solid #eef0f4; position:relative">
+              <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Fin</label>
+              <div role="button" onClick="{{ togglePickerFin }}" style="display:flex; align-items:center; gap:9px; height:42px; padding:0 12px; border-radius:9px; font-size:13.5px; cursor:pointer; background:#fff; border:1px solid; border-color: {{ pickerFinBorde }}">
+                <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style="flex:none; color:#717c93"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.8V8l2.4 1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                <span style="flex:1; font-weight:500">{{ finLabel }}</span>
+                <span style="font-size:11.5px; color:#98a2b3">{{ duracionLabel }}</span>
+              </div>
+              <div style="display:flex; gap:6px; margin-top:9px">
+                <sc-for list="{{ atajosDuracion }}" as="a" hint-placeholder-count="4">
+                  <div role="button" onClick="{{ a.pick }}" style="height:28px; padding:0 11px; display:flex; align-items:center; border-radius:7px; font-size:12px; cursor:pointer; background: {{ a.bg }}; color: {{ a.color }}; border:1px solid {{ a.borde }}">{{ a.label }}</div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:9px; margin-bottom:12px">
+          <span style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">Detalles</span>
+          <span style="flex:1; height:1px; background:#eef0f4"></span>
+        </div>
+
+        <div style="margin-bottom:12px">
+          <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Lugar</label>
+          <input value="{{ fLugar }}" onChange="{{ setLugar }}" placeholder="Patio Santa Cruz" style="width:100%; height:42px; padding:0 13px; border:1px solid #d3d7e0; border-radius:9px; font-size:13.5px; color:#1c2333; outline:none; background:#fff" style-focus="border-color:#465fff; box-shadow:0 0 0 4px rgba(70,95,255,.12)" />
+        </div>
+        <div style="margin-bottom:24px">
+          <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Notas</label>
+          <textarea value="{{ fNotas }}" onChange="{{ setNotas }}" rows="3" placeholder="Contexto, acuerdos, qué hay que llevar…" style="width:100%; padding:11px 13px; border:1px solid #d3d7e0; border-radius:9px; font-size:13.5px; line-height:1.5; color:#1c2333; outline:none; resize:vertical; background:#fff" style-focus="border-color:#465fff; box-shadow:0 0 0 4px rgba(70,95,255,.12)"></textarea>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:9px; margin-bottom:12px">
+          <span style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">Quién lo ve</span>
+          <span style="flex:1; height:1px; background:#eef0f4"></span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:7px">
+          <sc-for list="{{ opcionesVis }}" as="o" hint-placeholder-count="3">
+            <div role="button" onClick="{{ o.pick }}" style="display:flex; align-items:flex-start; gap:11px; padding:11px 13px; border-radius:10px; cursor:pointer; border:1px solid; border-color: {{ o.borde }}; background: {{ o.bg }}">
+              <span style="width:16px; height:16px; flex:none; margin-top:1px; border-radius:50%; border:2px solid; border-color: {{ o.radioBorde }}; display:flex; align-items:center; justify-content:center">
+                <span style="width:7px; height:7px; border-radius:50%; background: {{ o.radioFill }}"></span>
+              </span>
+              <div>
+                <div style="font-size:13.5px; font-weight:500">{{ o.label }}</div>
+                <div style="font-size:12px; color:#717c93; margin-top:2px">{{ o.desc }}</div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ verAsesores }}" hint-placeholder-val="{{ false }}">
+          <div style="margin-top:10px; border:1px solid #e7e9ee; border-radius:10px; padding:5px">
+            <sc-for list="{{ asesores }}" as="a" hint-placeholder-count="4">
+              <div role="button" onClick="{{ a.toggle }}" style="display:flex; align-items:center; gap:10px; height:38px; padding:0 9px; border-radius:8px; cursor:pointer" style-hover="background:#f7f8fa">
+                <span style="width:17px; height:17px; flex:none; border-radius:5px; border:1.5px solid; border-color: {{ a.borde }}; background: {{ a.fill }}; display:flex; align-items:center; justify-content:center; color:#fff">
+                  <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true" style="opacity: {{ a.tick }}"><path d="M2 6.3l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span style="font-size:13px">{{ a.nombre }}</span>
+                <span style="margin-left:auto; font-size:11.5px; color:#98a2b3">{{ a.rol }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="flex:none; border-top:1px solid #e7e9ee; background:#fdfdfe; padding:14px 20px; display:flex; align-items:center; gap:9px">
+        <div role="button" onClick="{{ closeDrawer }}" style="height:40px; padding:0 15px; display:flex; align-items:center; border:1px solid #e7e9ee; border-radius:9px; font-size:13.5px; font-weight:500; cursor:pointer; background:#fff" style-hover="background:#f2f4f7">Cancelar</div>
+        <div role="button" onClick="{{ closeDrawer }}" style="flex:1; height:40px; display:flex; align-items:center; justify-content:center; border-radius:9px; font-size:13.5px; font-weight:600; cursor:pointer; background:#465fff; color:#fff; box-shadow:0 2px 6px rgba(70,95,255,.28)" style-hover="background:#3641f5">{{ formCta }}</div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;vistaInicial&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;mes&quot;,&quot;semana&quot;,&quot;dia&quot;],&quot;default&quot;:&quot;mes&quot;,&quot;tsType&quot;:&quot;'mes'|'semana'|'dia'&quot;,&quot;section&quot;:&quot;Calendario&quot;},&quot;densidad&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;cómoda&quot;,&quot;compacta&quot;],&quot;default&quot;:&quot;cómoda&quot;,&quot;tsType&quot;:&quot;'cómoda'|'compacta'&quot;,&quot;section&quot;:&quot;Calendario&quot;},&quot;horaEnChips&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Calendario&quot;}}">
+class Component extends DCLogic {
+  static STATUS = {
+    pending: { label: 'Pendiente', bg: '#f2f4f7', fg: '#48526b', dot: '#717c93' },
+    completed: { label: 'Completado', bg: '#ecfdf3', fg: '#027a48', dot: '#12b76a' },
+    cancelled: { label: 'Cancelado', bg: '#fbfbfc', fg: '#98a2b3', dot: '#d0d5dd' },
+  }
+
+  static VIS = {
+    private: 'Privado',
+    public: 'Todo el equipo',
+    selected: 'Seleccionados',
+  }
+
+  static EVENTS = [
+    ['08-31', 'Reunión de equipo comercial', 'pending', '09:00', '10:00', 'Oficina central', 'Carlos Mendoza', 'public'],
+    ['09-01', 'Visita al patio con cliente #16', 'pending', '10:00', '11:30', 'Patio Santa Cruz', 'David Bustos', 'public'],
+    ['09-02', 'Llamada de seguimiento programada #17', 'cancelled', '05:33', null, null, 'David Bustos', 'private'],
+    ['09-02', 'Evento de prueba (toolbar)', 'pending', '09:00', null, null, 'Carlos Mendoza', 'private'],
+    ['09-03', 'Revisión de avalúo · Tacoma TRD Sport', 'pending', '09:30', '10:15', 'Oficina central', 'David Bustos', 'selected', 'Repasar el desglose de impuestos antes de mandarlo al cliente. Traer la cotización #8284dcaa impresa.'],
+    ['09-03', 'Entrega de unidad al cliente #08', 'pending', '16:00', '17:00', 'Patio Santa Cruz', 'Carlos Mendoza', 'public'],
+    ['09-04', 'Capacitación: nuevo cotizador', 'completed', '08:00', '09:30', 'Sala de reuniones', 'Carlos Mendoza', 'public'],
+    ['09-05', 'Inspección de unidades en cancha', 'cancelled', '11:00', '12:00', 'Cancha norte', 'David Bustos', 'public'],
+    ['09-06', 'Entrega de unidad al cliente #11', 'completed', '15:00', '16:00', 'Patio Santa Cruz', 'Carlos Mendoza', 'public'],
+    ['09-07', 'Reunión de equipo comercial', 'completed', '09:00', '10:00', 'Oficina central', 'Carlos Mendoza', 'public'],
+    ['09-08', 'Visita al patio con cliente #23', 'cancelled', '10:00', '11:00', 'Patio Santa Cruz', 'David Bustos', 'public'],
+    ['09-09', 'Llamada de seguimiento programada #24', 'pending', '14:00', null, null, 'David Bustos', 'private'],
+    ['09-10', 'Cierre de mes: revisión de márgenes', 'completed', '17:00', '18:30', 'Oficina central', 'Carlos Mendoza', 'selected'],
+    ['09-11', 'Capacitación: nuevo cotizador', 'cancelled', '08:00', '09:30', 'Sala de reuniones', 'Carlos Mendoza', 'public'],
+    ['09-12', 'Inspección de unidades en cancha', 'pending', '11:00', '12:00', 'Cancha norte', 'David Bustos', 'public'],
+    ['09-13', 'Entrega de unidad al cliente #14', 'completed', '15:00', '16:00', 'Patio Santa Cruz', 'Carlos Mendoza', 'public'],
+    ['09-15', 'Visita al patio con cliente #30', 'pending', '10:00', '11:00', 'Patio Santa Cruz', 'David Bustos', 'public'],
+    ['09-16', 'Llamada de seguimiento programada #31', 'completed', '14:00', null, null, 'David Bustos', 'private'],
+    ['09-17', 'Cierre de mes: revisión de márgenes', 'cancelled', '17:00', '18:30', 'Oficina central', 'Carlos Mendoza', 'selected'],
+    ['09-18', 'Capacitación: nuevo cotizador', 'pending', '08:00', '09:30', 'Sala de reuniones', 'Carlos Mendoza', 'public'],
+    ['09-18', 'Ajuste de tarifas de flete', 'completed', '12:00', '12:30', null, 'David Bustos', 'private'],
+    ['09-19', 'Inspección de unidades en cancha', 'completed', '11:00', '12:00', 'Cancha norte', 'David Bustos', 'public'],
+    ['09-20', 'Entrega de unidad al cliente #18', 'cancelled', '15:00', '16:00', 'Patio Santa Cruz', 'Carlos Mendoza', 'public'],
+    ['09-20', 'Evento de prueba (celda 20)', 'pending', '18:00', null, null, 'Carlos Mendoza', 'private'],
+    ['09-21', 'Reunión de equipo comercial', 'pending', '09:00', '10:00', 'Oficina central', 'Carlos Mendoza', 'public'],
+    ['09-22', 'Visita al patio con cliente #37', 'completed', '10:00', '11:00', 'Patio Santa Cruz', 'David Bustos', 'public'],
+    ['09-23', 'Llamada de seguimiento programada #38', 'cancelled', '14:00', null, null, 'David Bustos', 'private'],
+    ['09-24', 'Cierre de mes: revisión de márgenes', 'pending', '17:00', '18:30', 'Oficina central', 'Carlos Mendoza', 'selected'],
+    ['09-25', 'Capacitación: nuevo cotizador', 'completed', '08:00', '09:30', 'Sala de reuniones', 'Carlos Mendoza', 'public'],
+    ['09-26', 'Inspección de unidades en cancha', 'cancelled', '11:00', '12:00', 'Cancha norte', 'David Bustos', 'public'],
+    ['09-27', 'Entrega de unidad al cliente #21', 'pending', '15:00', '16:00', 'Patio Santa Cruz', 'Carlos Mendoza', 'public'],
+  ]
+
+  static ASESORES = [
+    { id: 'a1', nombre: 'David Bustos', rol: 'Asesor' },
+    { id: 'a2', nombre: 'Lucía Rojas', rol: 'Asesora' },
+    { id: 'a3', nombre: 'Marco Villalba', rol: 'Logística' },
+    { id: 'a4', nombre: 'Carlos Mendoza', rol: 'Dueño' },
+  ]
+
+  state = {
+    vista: this.props.vistaInicial ?? 'mes',
+    dia: '09-03',
+    drawer: null,
+    formMode: 'new',
+    selectedId: null,
+    menuOpen: false,
+    picker: null,
+    form: null,
+  }
+
+  eventos() {
+    return Component.EVENTS.map((e, i) => ({
+      id: 'e' + i,
+      dk: e[0],
+      title: e[1],
+      status: e[2],
+      start: e[3],
+      end: e[4],
+      lugar: e[5],
+      owner: e[6],
+      vis: e[7],
+      notas: e[8] ?? null,
+    }))
+  }
+
+  porDia(dk) {
+    return this.eventos()
+      .filter((e) => e.dk === dk)
+      .sort((a, b) => a.start.localeCompare(b.start))
+  }
+
+  fecha(dk) {
+    const [m, d] = dk.split('-').map(Number)
+    return new Date(2026, m - 1, d)
+  }
+
+  fmt12(t) {
+    if (!t) return ''
+    const [h, m] = t.split(':').map(Number)
+    const ampm = h >= 12 ? 'PM' : 'AM'
+    const h12 = h % 12 || 12
+    return String(h12).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ' ' + ampm
+  }
+
+  mins(t) {
+    const [h, m] = t.split(':').map(Number)
+    return h * 60 + m
+  }
+
+  cap(s) {
+    return s.charAt(0).toUpperCase() + s.slice(1)
+  }
+
+  dur(a, b) {
+    if (!b) return null
+    const d = this.mins(b) - this.mins(a)
+    const h = Math.floor(d / 60)
+    const m = d % 60
+    if (h && m) return h + ' h ' + m + ' min'
+    if (h) return h + ' h'
+    return m + ' min'
+  }
+
+  larga(dk) {
+    return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(this.fecha(dk))
+  }
+
+  semanaDe(dk) {
+    const base = this.fecha(dk)
+    const dow = (base.getDay() + 6) % 7
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(2026, base.getMonth(), base.getDate() - dow + i)
+      return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+    })
+  }
+
+  dkDe(d) {
+    return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  }
+
+  /** Cuadrícula del mes que contiene `dk`: arranca el lunes de la semana del día 1. */
+  gridMes(dk) {
+    const mes = this.fecha(dk).getMonth()
+    const offset = (new Date(2026, mes, 1).getDay() + 6) % 7
+    const total = Math.ceil((offset + new Date(2026, mes + 1, 0).getDate()) / 7) * 7
+    return Array.from({ length: total }, (_, i) => {
+      const d = new Date(2026, mes, 1 - offset + i)
+      return { dk: this.dkDe(d), n: d.getDate(), inMonth: d.getMonth() === mes }
+    })
+  }
+
+  /** Un paso de navegación según la vista: ±1 mes, ±7 días o ±1 día. */
+  mover(delta) {
+    const d = this.fecha(this.state.dia)
+    if (this.state.vista === 'mes') return this.dkDe(new Date(2026, d.getMonth() + delta, 1))
+    const paso = this.state.vista === 'semana' ? 7 : 1
+    return this.dkDe(new Date(2026, d.getMonth(), d.getDate() + delta * paso))
+  }
+
+  set(patch) {
+    this.setState((s) => ({ form: { ...s.form, ...patch } }))
+  }
+
+  formVacio(dk) {
+    return {
+      title: '',
+      dk: dk ?? '09-03',
+      hora: '09',
+      min: '00',
+      ampm: 'AM',
+      hasEnd: false,
+      endDk: dk ?? '09-03',
+      endHora: '10',
+      endMin: '00',
+      endAmPm: 'AM',
+      lugar: '',
+      notas: '',
+      vis: 'private',
+      recipients: [],
+    }
+  }
+
+  formDe(ev) {
+    const [h, m] = ev.start.split(':').map(Number)
+    const base = this.formVacio(ev.dk)
+    base.title = ev.title
+    base.hora = String(h % 12 || 12).padStart(2, '0')
+    base.min = String(m).padStart(2, '0')
+    base.ampm = h >= 12 ? 'PM' : 'AM'
+    base.lugar = ev.lugar ?? ''
+    base.notas = ev.notas ?? ''
+    base.vis = ev.vis
+    if (ev.end) {
+      const [eh, em] = ev.end.split(':').map(Number)
+      base.hasEnd = true
+      base.endHora = String(eh % 12 || 12).padStart(2, '0')
+      base.endMin = String(em).padStart(2, '0')
+      base.endAmPm = eh >= 12 ? 'PM' : 'AM'
+    }
+    return base
+  }
+
+  to24(h, m, ampm) {
+    let hh = Number(h) % 12
+    if (ampm === 'PM') hh += 12
+    return String(hh).padStart(2, '0') + ':' + m
+  }
+
+  renderVals() {
+    const S = Component.STATUS
+    const st = this.state
+    const compacta = (this.props.densidad ?? 'cómoda') === 'compacta'
+    const conHora = this.props.horaEnChips ?? true
+    const maxChips = compacta ? 2 : 3
+    const sel = st.selectedId ? this.eventos().find((e) => e.id === st.selectedId) : null
+    const f = st.form ?? this.formVacio()
+    const semanaActual = this.semanaDe(st.dia)
+
+    const chip = (e, dim) => ({
+      ...e,
+      open: (ev) => {
+        if (ev) ev.stopPropagation()
+        this.setState({ selectedId: e.id, drawer: 'view', menuOpen: false })
+      },
+      hhmm: conHora ? e.start : '',
+      bg: S[e.status].bg,
+      fg: S[e.status].fg,
+      dot: S[e.status].dot,
+      strike: e.status === 'cancelled' ? 'line-through' : 'none',
+      estado: S[e.status].label,
+      titleColor: e.status === 'cancelled' ? '#98a2b3' : '#1c2333',
+      ampm: e.start && Number(e.start.split(':')[0]) >= 12 ? 'PM' : 'AM',
+      dur: this.dur(e.start, e.end) ?? 'hora puntual',
+      metaHora:
+        (Number(e.start.split(':')[0]) >= 12 ? 'PM' : 'AM') +
+        (this.dur(e.start, e.end) ? ' · ' + this.dur(e.start, e.end) : ''),
+      rango: e.end ? e.start + '–' + e.end : e.start,
+      lugar: e.lugar ?? 'Sin lugar',
+      visibilidad: Component.VIS[e.vis],
+    })
+
+    const semanas = []
+    const cells = this.gridMes(st.dia)
+    const mesActual = this.fecha(st.dia).getMonth()
+    for (let w = 0; w < cells.length / 7; w++) {
+      const celdas = cells.slice(w * 7, w * 7 + 7).map((c) => {
+        const evs = this.porDia(c.dk)
+        const isToday = c.dk === '09-03'
+        return {
+          ...c,
+          isToday,
+          fade: c.inMonth ? 1 : 0.55,
+          bg: c.inMonth ? '#fdfdfe' : '#fafbfc',
+          numBg: isToday ? '#465fff' : 'transparent',
+          numColor: isToday ? '#ffffff' : c.inMonth ? '#48526b' : '#c3c8d4',
+          numWeight: isToday ? 600 : 500,
+          masCount: evs.length > maxChips ? evs.length - maxChips : 0,
+          eventos: evs.slice(0, maxChips).map((e) => chip(e)),
+          pick: () => this.setState({ vista: 'dia', dia: c.dk }),
+        }
+      })
+      semanas.push({ celdas })
+    }
+
+    // El riel de horas cubre siempre 07:00–20:00, y se estira si la semana
+    // tiene eventos fuera de esa franja: si no, un evento de 05:33 se
+    // dibujaría en una hora que no es la suya.
+    let hMin = 7
+    let hMax = 20
+    semanaActual.forEach((dk) =>
+      this.porDia(dk).forEach((e) => {
+        hMin = Math.min(hMin, Math.floor(this.mins(e.start) / 60))
+        hMax = Math.max(hMax, Math.ceil((e.end ? this.mins(e.end) : this.mins(e.start) + 60) / 60))
+      }),
+    )
+    const horas = Array.from({ length: hMax - hMin + 1 }, (_, i) => ({
+      label: String(hMin + i).padStart(2, '0') + ':00',
+    }))
+
+    const columnas = semanaActual.map((dk) => {
+      const d = this.fecha(dk)
+      const evs = this.porDia(dk)
+      const isToday = dk === '09-03'
+      return {
+        n: d.getDate(),
+        dow: new Intl.DateTimeFormat('es-ES', { weekday: 'short' }).format(d).replace('.', ''),
+        meta: evs.length ? evs.length + (evs.length === 1 ? ' evento' : ' eventos') : '—',
+        bg: isToday ? 'rgba(70,95,255,.03)' : '#fdfdfe',
+        numBg: isToday ? '#465fff' : 'transparent',
+        numColor: isToday ? '#ffffff' : '#48526b',
+        numWeight: isToday ? 600 : 500,
+        bloques: evs.map((e) => {
+          const c = chip(e)
+          const top = ((this.mins(e.start) - hMin * 60) / 60) * 46
+          const alto = e.end ? Math.max(30, ((this.mins(e.end) - this.mins(e.start)) / 60) * 46) : 34
+          return { ...c, top: top + 'px', height: alto + 'px' }
+        }),
+      }
+    })
+
+    const listaDia = this.porDia(st.dia).map((e) => chip(e))
+
+    const mesKey = String(mesActual + 1).padStart(2, '0') + '-'
+    const titulos = {
+      mes: this.cap(new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(this.fecha(st.dia))),
+      semana: this.cap(this.larga(semanaActual[0]).replace(/^\S+, /, '')) + ' – ' + this.larga(semanaActual[6]).replace(/^\S+, /, ''),
+      dia: this.cap(this.larga(st.dia)),
+    }
+    const eventosMes = this.eventos().filter((e) => e.dk.startsWith(mesKey)).length
+    const subs = {
+      mes: eventosMes === 0 ? 'Sin eventos este mes' : eventosMes + (eventosMes === 1 ? ' evento en el mes' : ' eventos en el mes'),
+      semana: semanaActual.reduce((n, dk) => n + this.porDia(dk).length, 0) + ' eventos esta semana',
+      dia: listaDia.length + (listaDia.length === 1 ? ' evento' : ' eventos'),
+    }
+
+    const det = sel
+      ? {
+          ...chip(sel),
+          fechaMeta:
+            this.cap(this.larga(sel.dk)) +
+            ' de 2026' +
+            (this.dur(sel.start, sel.end) ? ' · ' + this.dur(sel.start, sel.end) : ' · hora puntual'),
+          rango: sel.end ? this.fmt12(sel.start) + ' – ' + this.fmt12(sel.end) : this.fmt12(sel.start),
+          notas: sel.notas ?? 'Sin notas.',
+          lugar: sel.lugar ?? 'Sin lugar definido',
+          primaryLabel: sel.status === 'completed' ? 'Reabrir evento' : 'Marcar completado',
+          primaryBg: sel.status === 'completed' ? '#f2f4f7' : '#465fff',
+          primaryFg: sel.status === 'completed' ? '#48526b' : '#ffffff',
+        }
+      : {}
+
+    const finBg = f.hasEnd ? '#465fff' : '#d3d7e0'
+    const finIni = this.to24(f.hora, f.min, f.ampm)
+    const finFin = this.to24(f.endHora, f.endMin, f.endAmPm)
+
+    return {
+      nav: [
+        { label: 'Inicio', d: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
+        { label: 'Leads', d: 'M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4.6a3.5 3.5 0 0 1 0 6.8M21 20v-1.5a4 4 0 0 0-3-3.9' },
+        { label: 'Vehículos', d: 'M4 5v14M9 4v16M14 5v14M19 7v10', chevron: true },
+        { label: 'Cotizaciones', d: 'M6 3h12v18H6zM9 7h6M9.5 11h.01M12 11h.01M14.5 11h.01M9.5 15h.01M12 15h.01M14.5 15h.01' },
+        { label: 'Agenda', d: 'M4 6h16v14H4zM4 10h16M8 3v3M16 3v3M8.5 14h.01M12 14h.01M15.5 14h.01', active: true },
+        { label: 'Actividad', d: 'M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2' },
+        { label: 'Configuración', d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8' },
+      ].map((i) => ({
+        label: i.label,
+        d: i.d,
+        chevron: !!i.chevron,
+        bg: i.active ? 'rgba(70,95,255,.09)' : 'transparent',
+        color: i.active ? '#3641f5' : '#48526b',
+        weight: i.active ? 600 : 500,
+      })),
+      hoyCount: this.porDia('09-03').length,
+      semanaCount: semanaActual.reduce((n, dk) => n + this.porDia(dk).length, 0),
+      vistas: [
+        { key: 'mes', label: 'Mes' },
+        { key: 'semana', label: 'Semana' },
+        { key: 'dia', label: 'Día' },
+      ].map((v) => ({
+        label: v.label,
+        bg: st.vista === v.key ? '#ffffff' : 'transparent',
+        color: st.vista === v.key ? '#1c2333' : '#717c93',
+        weight: st.vista === v.key ? 600 : 500,
+        shadow: st.vista === v.key ? '0 1px 3px rgba(15,23,42,.12)' : 'none',
+        pick: () => this.setState({ vista: v.key }),
+      })),
+      periodoTitulo: titulos[st.vista],
+      periodoSub: subs[st.vista],
+      esMes: st.vista === 'mes',
+      esSemana: st.vista === 'semana',
+      esDia: st.vista === 'dia',
+      diaVacio: st.vista === 'dia' && listaDia.length === 0,
+      diaCorto: this.larga(st.dia),
+      altoCelda: compacta ? '92px' : '116px',
+      diasSemanaCortos: ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'],
+      diasSemanaMini: ['l', 'm', 'm', 'j', 'v', 's', 'd'],
+      semanas,
+      horas,
+      columnas,
+      listaDia,
+      prev: () => this.setState({ dia: this.mover(-1) }),
+      next: () => this.setState({ dia: this.mover(1) }),
+      hoy: () => this.setState({ dia: '09-03' }),
+      openNew: () => this.setState({ drawer: 'form', formMode: 'new', form: this.formVacio(st.dia), picker: null }),
+      openEdit: () => this.setState({ drawer: 'form', formMode: 'edit', form: this.formDe(sel), menuOpen: false, picker: null }),
+      closeDrawer: () => this.setState({ drawer: null, menuOpen: false, picker: null }),
+      drawerAbierto: st.drawer !== null,
+      verDetalle: st.drawer === 'view' && !!sel,
+      verForm: st.drawer === 'form',
+      menuOpen: st.menuOpen,
+      toggleMenu: () => this.setState((s) => ({ menuOpen: !s.menuOpen })),
+      noop: () => {},
+      det,
+      formTitulo: st.formMode === 'edit' ? 'Editar evento' : 'Nuevo evento',
+      formCta: st.formMode === 'edit' ? 'Guardar cambios' : 'Crear evento',
+      fTitle: f.title,
+      fLugar: f.lugar,
+      fNotas: f.notas,
+      fHasEnd: f.hasEnd,
+      fHora: f.hora,
+      fMin: f.min,
+      fAmPm: f.ampm,
+      horas12: Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')),
+      minutos: ['00', '15', '30', '45'],
+      setTitle: (e) => this.set({ title: e.target.value }),
+      setLugar: (e) => this.set({ lugar: e.target.value }),
+      setNotas: (e) => this.set({ notas: e.target.value }),
+      setHora: (e) => this.set({ hora: e.target.value }),
+      setMin: (e) => this.set({ min: e.target.value }),
+      setAmPm: (e) => this.set({ ampm: e.target.value }),
+      togglePickerInicio: () => this.setState((s) => ({ picker: s.picker === 'start' ? null : 'start' })),
+      togglePickerFin: () => this.setState((s) => ({ picker: s.picker === 'end' ? null : 'end' })),
+      cerrarPicker: () => this.setState({ picker: null }),
+      pickerInicioOpen: st.picker === 'start',
+      pickerInicioBorde: st.picker === 'start' ? '#465fff' : '#d3d7e0',
+      pickerInicioRing: st.picker === 'start' ? '0 0 0 4px rgba(70,95,255,.12)' : 'none',
+      pickerFinBorde: st.picker === 'end' ? '#465fff' : '#d3d7e0',
+      pickerMes: this.cap(new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(this.fecha(f.dk))),
+      pickerDias: this.gridMes(f.dk).map((c) => ({
+        n: c.n,
+        bg: c.dk === f.dk ? '#465fff' : 'transparent',
+        color: c.dk === f.dk ? '#ffffff' : c.inMonth ? '#48526b' : '#c3c8d4',
+        weight: c.dk === f.dk ? 600 : 400,
+        pick: () => this.set({ dk: c.dk }),
+      })),
+      inicioLabel: this.larga(f.dk) + ' · ' + this.fmt12(finIni),
+      finLabel: this.larga(f.endDk) + ' · ' + this.fmt12(finFin),
+      duracionLabel: this.dur(finIni, finFin),
+      finHint: f.hasEnd ? 'El evento ocupa un rango en el calendario.' : 'Sin fin: el evento aparece como un solo punto en la hora de inicio.',
+      finSwitchBg: finBg,
+      finBloqueBg: f.hasEnd ? '#f7f8fa' : '#ffffff',
+      finKnob: f.hasEnd ? 'translateX(18px)' : 'none',
+      toggleFin: () => this.set({ hasEnd: !f.hasEnd }),
+      atajosDuracion: [
+        { label: '30 min', m: 30 },
+        { label: '1 h', m: 60 },
+        { label: '1 h 30', m: 90 },
+        { label: '2 h', m: 120 },
+      ].map((a) => {
+        const activo = this.mins(finFin) - this.mins(finIni) === a.m
+        return {
+          label: a.label,
+          bg: activo ? 'rgba(70,95,255,.12)' : '#ffffff',
+          color: activo ? '#3641f5' : '#48526b',
+          borde: activo ? '#465fff' : '#e7e9ee',
+          pick: () => {
+            const total = this.mins(finIni) + a.m
+            const h = Math.floor(total / 60)
+            this.set({
+              endHora: String(h % 12 || 12).padStart(2, '0'),
+              endMin: String(total % 60).padStart(2, '0'),
+              endAmPm: h >= 12 ? 'PM' : 'AM',
+            })
+          },
+        }
+      }),
+      opcionesVis: [
+        { key: 'private', label: 'Privado', desc: 'Solo vos lo ves en tu agenda.' },
+        { key: 'public', label: 'Todo el equipo', desc: 'Visible para todos los asesores.' },
+        { key: 'selected', label: 'Asesores seleccionados', desc: 'Elegís quién lo ve y lo recibe.' },
+      ].map((o) => ({
+        label: o.label,
+        desc: o.desc,
+        borde: f.vis === o.key ? '#465fff' : '#e7e9ee',
+        bg: f.vis === o.key ? 'rgba(70,95,255,.05)' : '#ffffff',
+        radioBorde: f.vis === o.key ? '#465fff' : '#d3d7e0',
+        radioFill: f.vis === o.key ? '#465fff' : 'transparent',
+        pick: () => this.set({ vis: o.key }),
+      })),
+      verAsesores: f.vis === 'selected',
+      asesores: Component.ASESORES.map((a) => {
+        const on = f.recipients.includes(a.id)
+        return {
+          nombre: a.nombre,
+          rol: a.rol,
+          borde: on ? '#465fff' : '#d3d7e0',
+          fill: on ? '#465fff' : '#ffffff',
+          tick: on ? 1 : 0,
+          toggle: () =>
+            this.set({
+              recipients: on ? f.recipients.filter((x) => x !== a.id) : [...f.recipients, a.id],
+            }),
+        }
+      }),
+    }
+  }
+
+
+}
+</script>
+</body>
+</html>

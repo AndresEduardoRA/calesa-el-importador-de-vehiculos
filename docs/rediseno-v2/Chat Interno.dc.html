@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: #e9ebf0; font-family: Geist, -apple-system, "Segoe UI", sans-serif; color: #1c2333; -webkit-font-smoothing: antialiased; }
+  a { color: #465fff; text-decoration: none; }
+  a:hover { color: #3641f5; }
+  button, input, textarea, select { font-family: inherit; }
+  @keyframes popIn { from { transform: translateY(10px) scale(.98); opacity: 0 } to { transform: none; opacity: 1 } }
+  @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+</style>
+</helmet>
+
+<div style="display:flex; justify-content:center; padding:22px; min-height:100vh">
+<div style="width:1400px; max-width:100%; height:940px; position:relative; display:flex; overflow:hidden; background:#f7f8fa; border:1px solid #dfe2e9; border-radius:14px; box-shadow:0 20px 45px rgba(15,23,42,.12)">
+
+  <div style="flex:0 1 230px; min-width:196px; background:#ffffff; border-right:1px solid #e7e9ee; display:flex; flex-direction:column; padding:16px 14px">
+    <div style="padding:12px 6px 26px">
+      <img src="img/logo-text.png" alt="El Importador de vehículos" width="150" style="display:block; margin:0 auto; height:auto" />
+    </div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:7px; height:34px; border:1px solid #e7e9ee; border-radius:9px; font-size:12.5px; color:#48526b; margin-bottom:10px">Dueño</div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:7px; height:38px; background:#465fff; color:#fff; border-radius:9px; font-size:13.5px; font-weight:600; margin-bottom:22px">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      Nueva cotización
+    </div>
+    <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:0 6px 10px">PANEL</div>
+    <div style="display:flex; flex-direction:column; gap:5px">
+      <sc-for list="{{ nav }}" as="item" hint-placeholder-count="8">
+        <div role="button" onClick="{{ item.pick }}" style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; font-size:13.5px; cursor:pointer; background: {{ item.bg }}; color: {{ item.color }}; font-weight: {{ item.weight }}" style-hover="background:#f7f8fa">
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="{{ item.d }}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span style="flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ item.label }}</span>
+          <sc-if value="{{ item.badge }}" hint-placeholder-val="{{ false }}">
+            <span style="flex:none; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#465fff; color:#fff; font-size:10.5px; font-weight:700; display:flex; align-items:center; justify-content:center">{{ item.badge }}</span>
+          </sc-if>
+          <sc-if value="{{ item.chevron }}" hint-placeholder-val="{{ false }}">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; opacity:.6"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <div style="font-size:11px; letter-spacing:.06em; color:#717c93; padding:20px 6px 10px">LOGÍSTICA</div>
+    <div style="display:flex; align-items:center; gap:11px; height:38px; padding:0 11px; border-radius:8px; font-size:13.5px; color:#48526b" style-hover="background:#f7f8fa">
+      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7zM7.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M17.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Logística
+    </div>
+    <div style="margin-top:auto; display:flex; align-items:center; gap:10px; padding-top:16px; border-top:1px solid #e7e9ee">
+      <div style="width:32px; height:32px; border-radius:50%; background:rgba(70,95,255,.12); color:#3641f5; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:700">C</div>
+      <div style="min-width:0">
+        <div style="font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">Carlos Mendoza</div>
+        <div style="font-size:11.5px; color:#717c93">Dueño</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="flex:1; min-width:0; display:flex; flex-direction:column">
+    <div style="height:56px; flex:none; border-bottom:1px solid #e7e9ee; background:#ffffff; display:flex; align-items:center; gap:14px; padding:0 20px">
+      <span style="font-size:13.5px; font-weight:600; white-space:nowrap">Hola, Carlos Mendoza</span>
+      <div style="margin-left:auto; display:flex; align-items:center; gap:3px; background:#f2f4f7; border-radius:9px; padding:3px">
+        <sc-for list="{{ vistas }}" as="v" hint-placeholder-count="2">
+          <div role="button" onClick="{{ v.pick }}" style="padding:0 13px; height:28px; display:flex; align-items:center; gap:7px; border-radius:7px; font-size:12.5px; cursor:pointer; background: {{ v.bg }}; color: {{ v.color }}; font-weight: {{ v.weight }}; box-shadow: {{ v.shadow }}">{{ v.label }}</div>
+        </sc-for>
+      </div>
+    </div>
+
+    <sc-if value="{{ esPagina }}" hint-placeholder-val="{{ true }}">
+      <div style="flex:1; min-height:0; display:flex; position:relative">
+        <div style="flex:0 1 292px; min-width:min(248px,100%); border-right:1px solid #e7e9ee; background:#fff; display:flex; flex-direction:column">
+          <div style="flex:none; padding:16px 16px 12px">
+            <div style="display:flex; align-items:flex-end; gap:10px; margin-bottom:12px">
+              <div style="flex:1; min-width:0">
+                <h1 style="margin:0; font-size:20px; font-weight:700; letter-spacing:-.02em">Chat</h1>
+              </div>
+              <div role="button" aria-label="Nueva conversación" style="width:32px; height:32px; flex:none; border-radius:8px; border:1px solid #e7e9ee; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; height:34px; padding:0 11px; background:#f7f8fa; border:1px solid #e7e9ee; border-radius:9px; margin-bottom:10px">
+              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="flex:none; color:#98a2b3"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13M15.5 15.5L20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              <input value="{{ q }}" onChange="{{ setQ }}" placeholder="Buscar persona o grupo…" style="flex:1; min-width:0; border:none; outline:none; font-size:13px; background:transparent" />
+            </div>
+            <div style="display:flex; align-items:center; gap:3px; min-width:0; overflow:hidden; background:#f2f4f7; border-radius:8px; padding:3px">
+              <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+                <div role="button" onClick="{{ t.pick }}" style="flex:1 1 0; min-width:0; height:26px; display:flex; align-items:center; justify-content:center; border-radius:6px; font-size:12px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background: {{ t.bg }}; color: {{ t.color }}; font-weight: {{ t.weight }}; box-shadow: {{ t.shadow }}">{{ t.label }}</div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="flex:1; min-height:0; overflow:auto; padding:0 8px 14px">
+            <sc-for list="{{ convs }}" as="c" hint-placeholder-count="5">
+              <div role="button" onClick="{{ c.pick }}" style="display:flex; align-items:center; gap:11px; padding:10px; border-radius:10px; cursor:pointer; background: {{ c.bg }}" style-hover="background:#f7f8fa">
+                <span style="width:36px; height:36px; flex:none; border-radius: {{ c.avatarRadio }}; background: {{ c.avatarBg }}; color: {{ c.avatarFg }}; display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:600">{{ c.iniciales }}</span>
+                <div style="flex:1; min-width:0">
+                  <div style="display:flex; align-items:center; gap:6px">
+                    <span style="flex:1; min-width:0; font-size:13.5px; font-weight: {{ c.weight }}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ c.nombre }}</span>
+                    <span style="flex:none; font-size:10.5px; color:#98a2b3">{{ c.hora }}</span>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:6px; margin-top:2px">
+                    <span style="flex:1; min-width:0; font-size:12px; color:#98a2b3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ c.ultimo }}</span>
+                    <sc-if value="{{ c.sinLeer }}" hint-placeholder-val="{{ false }}">
+                      <span style="flex:none; min-width:17px; height:17px; padding:0 5px; border-radius:9px; background:#465fff; color:#fff; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center">{{ c.sinLeer }}</span>
+                    </sc-if>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="flex:1 1 380px; min-width:min(340px,100%); display:flex; flex-direction:column; background:#f7f8fa">
+          <div style="flex:none; height:60px; display:flex; align-items:center; gap:11px; padding:0 18px; background:#fff; border-bottom:1px solid #e7e9ee">
+            <span style="width:34px; height:34px; flex:none; border-radius: {{ act.avatarRadio }}; background: {{ act.avatarBg }}; color: {{ act.avatarFg }}; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:600">{{ act.iniciales }}</span>
+            <div style="flex:1; min-width:0">
+              <div style="font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ act.nombre }}</div>
+              <div style="font-size:11.5px; color:#98a2b3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ act.sub }}</div>
+            </div>
+            <div role="button" onClick="{{ togglePanel }}" aria-label="Información del chat" style="width:32px; height:32px; flex:none; border-radius:8px; display:flex; align-items:center; justify-content:center; cursor:pointer; background: {{ panelBtnBg }}; color: {{ panelBtnColor }}" style-hover="background:#f2f4f7">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v-4.5M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+
+          <div style="flex:1; min-height:0; overflow:auto; padding:18px 18px 8px; display:flex; flex-direction:column; gap:12px">
+            <sc-for list="{{ mensajes }}" as="m" hint-placeholder-count="7">
+              <div style="display:flex; gap:10px; align-items:flex-end; flex-direction: {{ m.dir }}; align-self: {{ m.align }}; max-width:min(660px,86%)">
+                <sc-if value="{{ m.verAvatar }}" hint-placeholder-val="{{ true }}">
+                  <span style="width:28px; height:28px; flex:none; border-radius:50%; background:#f2f4f7; color:#48526b; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:600">{{ m.iniciales }}</span>
+                </sc-if>
+                <div style="min-width:0">
+                  <sc-if value="{{ m.verNombre }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex; align-items:center; gap:7px; margin-bottom:4px; padding:0 2px">
+                      <span style="font-size:12px; font-weight:600">{{ m.quien }}</span>
+                      <span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:4px; background: {{ m.rolBg }}; color: {{ m.rolFg }}">{{ m.rol }}</span>
+                    </div>
+                  </sc-if>
+
+                  <sc-if value="{{ m.esTexto }}" hint-placeholder-val="{{ true }}">
+                    <div style="padding:9px 13px; border-radius: {{ m.radio }}; background: {{ m.burbujaBg }}; color: {{ m.burbujaFg }}; font-size:13.5px; line-height:1.5; white-space:pre-wrap">{{ m.texto }}</div>
+                  </sc-if>
+
+                  <sc-if value="{{ m.esFicha }}" hint-placeholder-val="{{ false }}">
+                    <div style="border:1px solid; border-color: {{ m.fichaBorde }}; background:#fff; border-radius:12px; overflow:hidden; min-width:280px">
+                      <div style="display:flex; align-items:center; gap:8px; padding:8px 12px; background: {{ m.fichaHead }}; color: {{ m.fichaHeadFg }}">
+                        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ m.fichaIcono }}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span style="font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase">{{ m.fichaTipo }}</span>
+                        <span style="margin-left:auto; font-size:11px; opacity:.85">{{ m.fichaEstado }}</span>
+                      </div>
+                      <div style="padding:12px">
+                        <div style="font-size:14px; font-weight:600; margin-bottom:7px">{{ m.fichaTitulo }}</div>
+                        <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:12px; color:#48526b; margin-bottom:10px">
+                          <span style="display:flex; align-items:center; gap:5px; font-family:'Geist Mono',monospace">{{ m.fichaCuando }}</span>
+                          <span style="width:3px; height:3px; border-radius:50%; background:#d0d5dd; align-self:center"></span>
+                          <span>{{ m.fichaQuien }}</span>
+                        </div>
+                        <div style="display:flex; gap:7px">
+                          <div role="button" style="height:30px; padding:0 11px; display:flex; align-items:center; gap:6px; border-radius:7px; background:rgba(70,95,255,.09); color:#3641f5; font-size:12px; font-weight:600; cursor:pointer" style-hover="background:rgba(70,95,255,.16)">Ver en agenda</div>
+                          <div role="button" onClick="{{ m.completar }}" style="height:30px; padding:0 11px; display:flex; align-items:center; gap:6px; border:1px solid #e7e9ee; border-radius:7px; font-size:12px; font-weight:500; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">{{ m.fichaCta }}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </sc-if>
+
+                  <div style="display:flex; align-items:center; gap:8px; margin-top:4px; padding:0 3px; justify-content: {{ m.metaAlign }}">
+                    <span style="font-family:'Geist Mono',monospace; font-size:10px; color:#98a2b3">{{ m.hora }}</span>
+                    <sc-if value="{{ m.esTexto }}" hint-placeholder-val="{{ true }}">
+                      <span role="button" onClick="{{ m.aTarea }}" style="font-size:10.5px; color:#98a2b3; cursor:pointer" style-hover="color:#3641f5">convertir en tarea</span>
+                    </sc-if>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="flex:none; padding:12px 18px 16px; background:#fff; border-top:1px solid #e7e9ee">
+            <div style="display:flex; align-items:flex-end; gap:9px">
+              <div style="flex:1; min-width:0; border:1px solid #d3d7e0; border-radius:11px; background:#fff; padding:8px 10px">
+                <textarea value="{{ borrador }}" onChange="{{ setBorrador }}" rows="1" placeholder="Escribí un mensaje… usá #lote para vincular una unidad" style="width:100%; border:none; outline:none; resize:none; font-size:13.5px; line-height:1.5; background:transparent"></textarea>
+                <div style="display:flex; align-items:center; gap:6px; margin-top:6px">
+                  <sc-for list="{{ acciones }}" as="a" hint-placeholder-count="4">
+                    <div role="button" onClick="{{ a.run }}" style="display:flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:8px; font-size:12px; font-weight:500; cursor:pointer; background: {{ a.bg }}; color: {{ a.color }}" style-hover="filter:brightness(.97)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ a.d }}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      {{ a.label }}
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+              <div role="button" onClick="{{ enviar }}" aria-label="Enviar" style="width:42px; height:42px; flex:none; border-radius:11px; background:#465fff; color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 2px 6px rgba(70,95,255,.28)" style-hover="background:#3641f5">
+                <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 8 6 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <sc-if value="{{ verPanel }}" hint-placeholder-val="{{ true }}">
+          <div style="position:absolute; z-index:6; right:0; top:0; bottom:0; width:288px; max-width:72%; border-left:1px solid #e7e9ee; background:#fff; overflow:auto; box-shadow:-14px 0 34px rgba(15,23,42,.12); animation:popIn .16s ease-out">
+            <div style="padding:16px 16px 18px; border-bottom:1px solid #e7e9ee">
+              <div style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase; margin-bottom:11px">{{ act.tituloMiembros }}</div>
+              <div style="display:flex; flex-direction:column; gap:2px">
+                <sc-for list="{{ act.miembros }}" as="p" hint-placeholder-count="4">
+                  <div style="display:flex; align-items:center; gap:9px; height:36px; padding:0 4px; border-radius:8px" style-hover="background:#f7f8fa">
+                    <span style="width:26px; height:26px; flex:none; border-radius:50%; background:#f2f4f7; color:#48526b; display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:600">{{ p.iniciales }}</span>
+                    <span style="flex:1; min-width:0; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ p.nombre }}</span>
+                    <span style="flex:none; font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background: {{ p.rolBg }}; color: {{ p.rolFg }}">{{ p.rol }}</span>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="padding:16px 16px 18px; border-bottom:1px solid #e7e9ee">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:11px">
+                <span style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">Eventos y tareas de este chat</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:7px">
+                <sc-for list="{{ act.pendientes }}" as="e" hint-placeholder-count="3">
+                  <div style="display:flex; gap:9px; padding:10px; border:1px solid #e7e9ee; border-radius:10px">
+                    <span style="width:4px; flex:none; border-radius:2px; background: {{ e.color }}"></span>
+                    <div style="flex:1; min-width:0">
+                      <div style="font-size:12.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ e.titulo }}</div>
+                      <div style="font-family:'Geist Mono',monospace; font-size:11px; color:#98a2b3; margin-top:3px">{{ e.cuando }}</div>
+                      <div style="font-size:11px; color:#717c93; margin-top:3px">{{ e.quien }}</div>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+
+            <div style="padding:16px">
+              <div style="display:flex; gap:9px; padding:11px 12px; border-radius:10px; background:#fafbfc; border:1px solid #eef0f4">
+                <span style="font-size:11.5px; color:#717c93; line-height:1.55">{{ act.reglaRol }}</span>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ esWidget }}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1; min-height:0; position:relative; overflow:hidden">
+        <div style="height:100%; overflow:auto; padding:26px 30px 40px">
+          <h1 style="margin:0 0 5px; font-size:26px; font-weight:700; letter-spacing:-.025em">Cotizaciones</h1>
+          <p style="margin:0 0 18px; font-size:13.5px; color:#717c93">El chat sigue disponible sin salir de lo que estás haciendo.</p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px">
+            <sc-for list="{{ fondoCards }}" as="f" hint-placeholder-count="6">
+              <div style="background:#fdfdfe; border:1px solid #e7e9ee; border-radius:12px; padding:15px 16px">
+                <div style="font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ f.titulo }}</div>
+                <div style="font-family:'Geist Mono',monospace; font-size:11.5px; color:#98a2b3; margin-top:5px">{{ f.lote }}</div>
+                <div style="font-family:'Geist Mono',monospace; font-size:17px; font-weight:600; color:#465fff; margin-top:11px">{{ f.total }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <sc-if value="{{ widgetCerrado }}" hint-placeholder-val="{{ false }}">
+          <div role="button" onClick="{{ abrirWidget }}" style="position:absolute; right:24px; bottom:24px; width:56px; height:56px; border-radius:28px; background:#465fff; color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 10px 26px rgba(70,95,255,.4)" style-hover="background:#3641f5">
+            <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 12 4h1a8 8 0 0 1 8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span style="position:absolute; top:-2px; right:-2px; min-width:20px; height:20px; padding:0 5px; border-radius:10px; background:#f04438; color:#fff; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; border:2px solid #f7f8fa">5</span>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{ widgetAbierto }}" hint-placeholder-val="{{ true }}">
+          <div style="position:absolute; right:24px; bottom:24px; width:376px; max-width:calc(100% - 48px); height:min(560px,calc(100% - 48px)); background:#fff; border:1px solid #e7e9ee; border-radius:14px; box-shadow:0 20px 50px rgba(15,23,42,.24); display:flex; flex-direction:column; overflow:hidden; animation:popIn .18s ease-out">
+            <div style="flex:none; height:52px; display:flex; align-items:center; gap:9px; padding:0 12px; border-bottom:1px solid #e7e9ee; background:#fdfdfe">
+              <span style="width:30px; height:30px; flex:none; border-radius: {{ act.avatarRadio }}; background: {{ act.avatarBg }}; color: {{ act.avatarFg }}; display:flex; align-items:center; justify-content:center; font-size:11.5px; font-weight:600">{{ act.iniciales }}</span>
+              <div style="flex:1; min-width:0">
+                <div style="font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ act.nombre }}</div>
+                <div style="font-size:11px; color:#98a2b3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ act.sub }}</div>
+              </div>
+              <div role="button" onClick="{{ irPagina }}" aria-label="Abrir en página completa" title="Abrir en página completa" style="width:28px; height:28px; flex:none; border-radius:7px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M10 20H4v-6M4 20l8-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div role="button" onClick="{{ cerrarWidget }}" aria-label="Minimizar" style="width:28px; height:28px; flex:none; border-radius:7px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#48526b" style-hover="background:#f2f4f7">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </div>
+            </div>
+
+            <div style="flex:none; display:flex; gap:6px; padding:9px 12px; border-bottom:1px solid #eef0f4; overflow:auto">
+              <sc-for list="{{ convs }}" as="c" hint-placeholder-count="5">
+                <div role="button" onClick="{{ c.pick }}" style="flex:none; display:flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:14px; font-size:12px; cursor:pointer; border:1px solid; border-color: {{ c.chipBorde }}; background: {{ c.chipBg }}; color: {{ c.chipColor }}; font-weight: {{ c.chipWeight }}">
+                  {{ c.corto }}
+                  <sc-if value="{{ c.sinLeer }}" hint-placeholder-val="{{ false }}">
+                    <span style="min-width:15px; height:15px; padding:0 4px; border-radius:8px; background:#465fff; color:#fff; font-size:9.5px; font-weight:700; display:flex; align-items:center; justify-content:center">{{ c.sinLeer }}</span>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="flex:1; min-height:0; overflow:auto; padding:14px 12px; display:flex; flex-direction:column; gap:10px; background:#f7f8fa">
+              <sc-for list="{{ mensajes }}" as="m" hint-placeholder-count="6">
+                <div style="max-width:88%; align-self: {{ m.align }}; min-width:0">
+                  <sc-if value="{{ m.verNombre }}" hint-placeholder-val="{{ false }}">
+                    <div style="font-size:11px; font-weight:600; margin-bottom:3px; padding:0 2px">{{ m.quien }}</div>
+                  </sc-if>
+                  <sc-if value="{{ m.esTexto }}" hint-placeholder-val="{{ true }}">
+                    <div style="padding:8px 11px; border-radius: {{ m.radio }}; background: {{ m.burbujaBg }}; color: {{ m.burbujaFg }}; font-size:13px; line-height:1.5; white-space:pre-wrap">{{ m.texto }}</div>
+                  </sc-if>
+                  <sc-if value="{{ m.esFicha }}" hint-placeholder-val="{{ false }}">
+                    <div style="border:1px solid; border-color: {{ m.fichaBorde }}; background:#fff; border-radius:10px; overflow:hidden">
+                      <div style="display:flex; align-items:center; gap:7px; padding:6px 10px; background: {{ m.fichaHead }}; color: {{ m.fichaHeadFg }}">
+                        <span style="font-size:9.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase">{{ m.fichaTipo }}</span>
+                        <span style="margin-left:auto; font-size:10.5px; opacity:.85">{{ m.fichaEstado }}</span>
+                      </div>
+                      <div style="padding:10px">
+                        <div style="font-size:12.5px; font-weight:600; margin-bottom:5px">{{ m.fichaTitulo }}</div>
+                        <div style="font-family:'Geist Mono',monospace; font-size:11px; color:#98a2b3">{{ m.fichaCuando }}</div>
+                        <div role="button" style="margin-top:9px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:7px; background:rgba(70,95,255,.09); color:#3641f5; font-size:11.5px; font-weight:600; cursor:pointer">Ver en agenda</div>
+                      </div>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+
+            <div style="flex:none; padding:10px 12px 12px; border-top:1px solid #e7e9ee">
+              <div style="display:flex; align-items:center; gap:8px">
+                <input value="{{ borrador }}" onChange="{{ setBorrador }}" placeholder="Escribí un mensaje…" style="flex:1; min-width:0; height:38px; padding:0 12px; border:1px solid #d3d7e0; border-radius:10px; font-size:13px; outline:none" style-focus="border-color:#465fff; box-shadow:0 0 0 3px rgba(70,95,255,.12)" />
+                <div role="button" onClick="{{ enviar }}" aria-label="Enviar" style="width:38px; height:38px; flex:none; border-radius:10px; background:#465fff; color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer">
+                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 8 6 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; margin-top:8px">
+                <sc-for list="{{ acciones }}" as="a" hint-placeholder-count="4">
+                  <div role="button" onClick="{{ a.run }}" style="display:flex; align-items:center; gap:5px; height:26px; padding:0 9px; border-radius:8px; font-size:11.5px; font-weight:500; cursor:pointer; background: {{ a.bg }}; color: {{ a.color }}">
+                    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ a.d }}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    {{ a.label }}
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{ modalAbierto }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:30px">
+      <div role="button" onClick="{{ cerrarModal }}" style="position:absolute; inset:0; background:rgba(16,24,40,.5); animation:fadeIn .15s"></div>
+      <div style="position:relative; width:520px; max-width:100%; max-height:100%; overflow:auto; background:#fff; border-radius:14px; box-shadow:0 24px 60px rgba(12,17,29,.34)">
+        <div style="padding:18px 20px 15px; border-bottom:1px solid #e7e9ee">
+          <div style="display:flex; align-items:center; gap:9px; margin-bottom:6px">
+            <span style="font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:3px 8px; border-radius:5px; background: {{ mod.tagBg }}; color: {{ mod.tagFg }}">{{ mod.tag }}</span>
+            <span style="font-size:11.5px; color:#98a2b3">desde el chat · {{ act.nombre }}</span>
+          </div>
+          <h2 style="margin:0; font-size:18px; font-weight:600; letter-spacing:-.02em">{{ mod.titulo }}</h2>
+        </div>
+        <div style="padding:20px">
+          <div style="margin-bottom:14px">
+            <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Título *</label>
+            <input value="{{ mod.texto }}" onChange="{{ mod.setTexto }}" style="width:100%; height:42px; padding:0 12px; border:1px solid #d3d7e0; border-radius:9px; font-size:14px; font-weight:500; outline:none" style-focus="border-color:#465fff; box-shadow:0 0 0 4px rgba(70,95,255,.12)" />
+          </div>
+
+          <div style="display:flex; gap:10px; margin-bottom:14px">
+            <div style="flex:1; min-width:0">
+              <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">{{ mod.labelFecha }}</label>
+              <div style="display:flex; align-items:center; gap:9px; height:42px; padding:0 12px; border:1px solid #d3d7e0; border-radius:9px; font-size:13.5px; cursor:pointer">
+                <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" style="flex:none; color:#717c93"><rect x="2" y="3.5" width="12" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 2v2.5M10.5 2v2.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                <span style="flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">jueves, 3 de septiembre · 04:00 PM</span>
+              </div>
+            </div>
+            <sc-if value="{{ mod.esEvento }}" hint-placeholder-val="{{ true }}">
+              <div style="flex:0 1 150px">
+                <label style="display:block; font-size:12.5px; font-weight:500; color:#48526b; margin-bottom:6px">Duración</label>
+                <select style="width:100%; height:42px; padding:0 10px; border:1px solid #d3d7e0; border-radius:9px; font-size:13.5px; background:#fff">
+                  <option>30 min</option><option selected="selected">1 h</option><option>1 h 30</option><option>2 h</option>
+                </select>
+              </div>
+            </sc-if>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:9px; margin-bottom:11px">
+            <span style="font-size:10.5px; font-weight:600; letter-spacing:.08em; color:#98a2b3; text-transform:uppercase">Para quién</span>
+            <span style="flex:1; height:1px; background:#eef0f4"></span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:2px; margin-bottom:14px">
+            <sc-for list="{{ mod.gente }}" as="p" hint-placeholder-count="4">
+              <div role="button" onClick="{{ p.toggle }}" style="display:flex; align-items:center; gap:10px; height:40px; padding:0 8px; border-radius:9px; cursor:pointer" style-hover="background:#fafbfc">
+                <span style="width:17px; height:17px; flex:none; border-radius:5px; border:1.5px solid; border-color: {{ p.borde }}; background: {{ p.fill }}; display:flex; align-items:center; justify-content:center; color:#fff">
+                  <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true" style="opacity: {{ p.tick }}"><path d="M2 6.3l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span style="flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ p.nombre }}</span>
+                <span style="flex:none; font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background: {{ p.rolBg }}; color: {{ p.rolFg }}">{{ p.rol }}</span>
+              </div>
+            </sc-for>
+          </div>
+
+          <div style="display:flex; gap:10px; padding:12px 13px; border-radius:10px; background:#fafbfc; border:1px solid #eef0f4">
+            <div style="flex:1; min-width:0">
+              <div style="font-size:12px; font-weight:600; margin-bottom:4px">Cómo entra en la agenda</div>
+              <div style="font-size:11.5px; color:#717c93; line-height:1.55">{{ mod.explicacion }}</div>
+              <div style="font-family:'Geist Mono',monospace; font-size:11px; color:#98a2b3; margin-top:7px">{{ mod.visibilidad }}</div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:14px 20px; border-top:1px solid #e7e9ee; background:#fdfdfe; display:flex; align-items:center; gap:9px">
+          <div role="button" onClick="{{ cerrarModal }}" style="height:40px; padding:0 15px; display:flex; align-items:center; border:1px solid #e7e9ee; border-radius:9px; font-size:13.5px; font-weight:500; cursor:pointer; background:#fff" style-hover="background:#f2f4f7">Cancelar</div>
+          <div role="button" onClick="{{ crear }}" style="flex:1; height:40px; display:flex; align-items:center; justify-content:center; border-radius:9px; font-size:13.5px; font-weight:600; cursor:pointer; background:#465fff; color:#fff; box-shadow:0 2px 6px rgba(70,95,255,.28)" style-hover="background:#3641f5">{{ mod.cta }}</div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;vistaInicial&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;pagina&quot;,&quot;widget&quot;],&quot;default&quot;:&quot;pagina&quot;,&quot;tsType&quot;:&quot;'pagina'|'widget'&quot;,&quot;section&quot;:&quot;Chat&quot;}}">
+class Component extends DCLogic {
+  static ROLES = {
+    owner: ['Dueño', 'rgba(70,95,255,.1)', '#3641f5'],
+    admin: ['Admin', '#fff6ed', '#c2410c'],
+    advisor: ['Asesor', '#f2f4f7', '#48526b'],
+  }
+
+  static GENTE = {
+    carlos: ['Carlos Mendoza', 'owner'],
+    david: ['David Bustos', 'advisor'],
+    lucia: ['Lucía Rojas', 'advisor'],
+    marco: ['Marco Villalba', 'admin'],
+    ana: ['Ana Terceros', 'advisor'],
+  }
+
+  static CONVS = [
+    {
+      id: 'equipo',
+      nombre: 'Equipo completo',
+      corto: 'Equipo',
+      grupo: true,
+      miembros: ['carlos', 'marco', 'david', 'lucia', 'ana'],
+      hora: '10:42',
+      sinLeer: 3,
+      regla: 'Grupo del equipo: lo administra dueño o admin. Un evento creado acá nace con visibilidad "todos los asesores".',
+    },
+    {
+      id: 'logistica',
+      nombre: 'Logística',
+      corto: 'Logística',
+      grupo: true,
+      miembros: ['carlos', 'marco', 'ana'],
+      hora: '09:15',
+      sinLeer: 2,
+      regla: 'Grupo por área. El evento sale con visibilidad "asesores seleccionados": solo los miembros del grupo.',
+    },
+    { id: 'david', nombre: 'David Bustos', corto: 'David', grupo: false, miembros: ['carlos', 'david'], hora: 'ayer', sinLeer: 0, regla: 'Chat directo. Un evento acá queda para los dos: visibilidad "seleccionados".' },
+    { id: 'lucia', nombre: 'Lucía Rojas', corto: 'Lucía', grupo: false, miembros: ['carlos', 'lucia'], hora: 'ayer', sinLeer: 0, regla: 'Chat directo. Un evento acá queda para los dos: visibilidad "seleccionados".' },
+    { id: 'marco', nombre: 'Marco Villalba', corto: 'Marco', grupo: false, miembros: ['carlos', 'marco'], hora: 'lun', sinLeer: 0, regla: 'Chat directo con un admin: puede crear y asignar sin restricción.' },
+  ]
+
+  static MSGS = {
+    equipo: [
+      ['marco', 'text', 'Buen día. Llegó el barco a Iquique, 6 unidades. Empiezo el trámite hoy.', '09:58'],
+      ['david', 'text', 'La Tacoma #58497486 es de mi cliente, ¿la puedo prometer para el 20?', '10:04'],
+      ['carlos', 'text', 'Si sale sin observación en aforo, sí. Marco confirma mañana.', '10:07'],
+      ['carlos', 'evento', 'Revisión de aforo · 6 unidades', '10:09', 'vie 5 sep · 09:00', 'Todo el equipo', 'Pendiente'],
+      ['lucia', 'text', 'Anoto. Aviso a los clientes que la entrega se corre dos días.', '10:21'],
+      ['marco', 'tarea', 'Subir fotos de chapería de las 6 unidades', '10:35', 'jue 4 sep · 18:00', 'Marco Villalba', 'Pendiente'],
+      ['david', 'text', 'Perfecto 👌', '10:42'],
+    ],
+    logistica: [
+      ['carlos', 'text', 'Marco, ¿cerraste con Transportes Altiplano el tramo terrestre?', '08:40'],
+      ['marco', 'text', 'Sí, plataforma para 3 unidades, sale el viernes de Iquique.', '09:02'],
+      ['ana', 'text', 'Necesito la factura para cargar el gasto al vehículo.', '09:15'],
+    ],
+    david: [
+      ['david', 'text', 'Carlos, el cliente de la Silverado pide 10% de descuento.', '17:20'],
+      ['carlos', 'text', 'No bajamos de 42.500. Ofrecele el alistamiento incluido.', '17:26'],
+      ['david', 'text', 'Lo llamo mañana y te cuento.', '17:31'],
+    ],
+    lucia: [
+      ['lucia', 'text', '¿Puedo usar la plantilla nueva de story para el RAV4?', '16:05'],
+      ['carlos', 'text', 'Sí, ya está compartida con el equipo.', '16:11'],
+    ],
+    marco: [
+      ['marco', 'text', 'La DUI de la CR-V salió por canal verde.', '11:40'],
+      ['carlos', 'text', 'Buenísimo. Cargá la póliza cuando llegue el detalle.', '11:52'],
+    ],
+  }
+
+  state = {
+    vista: this.props.vistaInicial ?? 'pagina',
+    conv: 'equipo',
+    tab: 'todos',
+    q: '',
+    panel: false,
+    widget: true,
+    borrador: '',
+    modal: null,
+    modalTexto: '',
+    asignados: ['david'],
+    extra: {},
+    completados: [],
+  }
+
+  ini(k) {
+    return Component.GENTE[k][0]
+      .split(' ')
+      .slice(0, 2)
+      .map((p) => p[0])
+      .join('')
+  }
+
+  conv() {
+    return Component.CONVS.find((c) => c.id === this.state.conv)
+  }
+
+  msgs() {
+    const base = Component.MSGS[this.state.conv] ?? []
+    return [...base, ...(this.state.extra[this.state.conv] ?? [])]
+  }
+
+  abrirModal(tipo, texto) {
+    const c = this.conv()
+    this.setState({
+      modal: tipo,
+      modalTexto: texto ?? '',
+      asignados: c.grupo ? c.miembros.filter((m) => m !== 'carlos') : c.miembros.filter((m) => m !== 'carlos'),
+    })
+  }
+
+  renderVals() {
+    const st = this.state
+    const c = this.conv()
+    const R = Component.ROLES
+    const rolDe = (k) => R[Component.GENTE[k][1]]
+    const q = st.q.trim().toLowerCase()
+
+    const convs = Component.CONVS.filter((x) => {
+      if (st.tab === 'grupos' && !x.grupo) return false
+      if (st.tab === 'directos' && x.grupo) return false
+      return !q || x.nombre.toLowerCase().includes(q)
+    }).map((x) => {
+      const ms = [...(Component.MSGS[x.id] ?? []), ...(st.extra[x.id] ?? [])]
+      const ult = ms[ms.length - 1]
+      const activo = st.conv === x.id
+      return {
+        nombre: x.nombre,
+        corto: x.corto,
+        hora: x.hora,
+        sinLeer: activo ? 0 : x.sinLeer || false,
+        ultimo: ult ? (ult[1] === 'text' ? Component.GENTE[ult[0]][0].split(' ')[0] + ': ' + ult[2] : (ult[1] === 'evento' ? '📅 ' : '✓ ') + ult[2]) : '',
+        iniciales: x.grupo ? x.miembros.length : this.ini(x.miembros.filter((m) => m !== 'carlos')[0]),
+        avatarRadio: x.grupo ? '10px' : '50%',
+        avatarBg: x.grupo ? 'rgba(70,95,255,.1)' : '#f2f4f7',
+        avatarFg: x.grupo ? '#3641f5' : '#48526b',
+        bg: activo ? 'rgba(70,95,255,.07)' : 'transparent',
+        weight: activo ? 600 : 500,
+        chipBg: activo ? 'rgba(70,95,255,.09)' : '#fff',
+        chipBorde: activo ? '#465fff' : '#e7e9ee',
+        chipColor: activo ? '#3641f5' : '#48526b',
+        chipWeight: activo ? 600 : 500,
+        pick: () => this.setState({ conv: x.id }),
+      }
+    })
+
+    const raw = this.msgs()
+    const mensajes = raw.map((m, i) => {
+      const mio = m[0] === 'carlos'
+      const prev = raw[i - 1]
+      const nuevo = !prev || prev[0] !== m[0]
+      const ficha = m[1] !== 'text'
+      const hecho = st.completados.includes(this.state.conv + i)
+      const rol = rolDe(m[0])
+      return {
+        dir: mio ? 'row-reverse' : 'row',
+        align: mio ? 'flex-end' : 'flex-start',
+        metaAlign: mio ? 'flex-end' : 'flex-start',
+        verAvatar: !mio && nuevo,
+        verNombre: !mio && nuevo && c.grupo,
+        quien: Component.GENTE[m[0]][0],
+        rol: rol[0],
+        rolBg: rol[1],
+        rolFg: rol[2],
+        iniciales: this.ini(m[0]),
+        esTexto: m[1] === 'text',
+        esFicha: ficha,
+        texto: m[2],
+        hora: m[3],
+        radio: mio ? '12px 12px 4px 12px' : '12px 12px 12px 4px',
+        burbujaBg: mio ? '#465fff' : '#fff',
+        burbujaFg: mio ? '#fff' : '#1c2333',
+        fichaTipo: m[1] === 'evento' ? 'Evento de agenda' : 'Tarea',
+        fichaIcono:
+          m[1] === 'evento'
+            ? 'M4 6h16v14H4zM4 10h16M8 3v3M16 3v3'
+            : 'M4 12.5l4 4L20 6M4 6h8',
+        fichaHead: m[1] === 'evento' ? 'rgba(70,95,255,.1)' : '#ecfdf3',
+        fichaHeadFg: m[1] === 'evento' ? '#3641f5' : '#027a48',
+        fichaBorde: m[1] === 'evento' ? 'rgba(70,95,255,.35)' : 'rgba(2,122,72,.3)',
+        fichaTitulo: m[2],
+        fichaCuando: m[4] ?? '',
+        fichaQuien: m[5] ?? '',
+        fichaEstado: hecho ? 'Completado' : m[6] ?? 'Pendiente',
+        fichaCta: hecho ? 'Reabrir' : 'Marcar hecho',
+        completar: () =>
+          this.setState((s) => ({
+            completados: s.completados.includes(s.conv + i)
+              ? s.completados.filter((x) => x !== s.conv + i)
+              : [...s.completados, s.conv + i],
+          })),
+        aTarea: () => this.abrirModal('tarea', m[2]),
+      }
+    })
+
+    const esEvento = st.modal === 'evento'
+    const seleccionados = st.asignados.length
+    const explic = c.grupo
+      ? seleccionados >= c.miembros.length - 1
+        ? 'Va a la agenda de todos los miembros del grupo y aparece en el calendario de cada uno.'
+        : 'Va solo a la agenda de quienes marcaste, no de todo el grupo.'
+      : 'Va a tu agenda y a la de la otra persona.'
+    const visib = c.grupo && seleccionados >= c.miembros.length - 1 && c.id === 'equipo'
+      ? "events.visibility = 'public'"
+      : seleccionados === 0
+        ? "events.visibility = 'private'"
+        : "events.visibility = 'selected' + event_recipients"
+
+    return {
+      nav: [
+        { label: 'Inicio', d: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
+        { label: 'Leads', d: 'M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4.6a3.5 3.5 0 0 1 0 6.8M21 20v-1.5a4 4 0 0 0-3-3.9' },
+        { label: 'Vehículos', d: 'M4 5v14M9 4v16M14 5v14M19 7v10', chevron: true },
+        { label: 'Cotizaciones', d: 'M6 3h12v18H6zM9 7h6M9.5 11h.01M12 11h.01M14.5 11h.01M9.5 15h.01M12 15h.01M14.5 15h.01' },
+        { label: 'Agenda', d: 'M4 6h16v14H4zM4 10h16M8 3v3M16 3v3M8.5 14h.01M12 14h.01M15.5 14h.01' },
+        { label: 'Chat', d: 'M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 12 4h1a8 8 0 0 1 8 8', activo: true, badge: 5 },
+        { label: 'Actividad', d: 'M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2' },
+        { label: 'Configuración', d: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8' },
+      ].map((i) => ({
+        label: i.label,
+        d: i.d,
+        badge: i.badge ?? false,
+        chevron: !!i.chevron,
+        bg: i.activo && st.vista === 'pagina' ? 'rgba(70,95,255,.09)' : 'transparent',
+        color: i.activo && st.vista === 'pagina' ? '#3641f5' : '#48526b',
+        weight: i.activo && st.vista === 'pagina' ? 600 : 500,
+        pick: () => this.setState({ vista: i.activo ? 'pagina' : 'widget' }),
+      })),
+      vistas: [
+        { key: 'pagina', label: 'Página completa' },
+        { key: 'widget', label: 'Widget flotante' },
+      ].map((v) => ({
+        label: v.label,
+        bg: st.vista === v.key ? '#fff' : 'transparent',
+        color: st.vista === v.key ? '#1c2333' : '#717c93',
+        weight: st.vista === v.key ? 600 : 500,
+        shadow: st.vista === v.key ? '0 1px 3px rgba(15,23,42,.12)' : 'none',
+        pick: () => this.setState({ vista: v.key }),
+      })),
+      esPagina: st.vista === 'pagina',
+      esWidget: st.vista === 'widget',
+      widgetAbierto: st.widget,
+      widgetCerrado: !st.widget,
+      abrirWidget: () => this.setState({ widget: true }),
+      cerrarWidget: () => this.setState({ widget: false }),
+      irPagina: () => this.setState({ vista: 'pagina' }),
+
+      q: st.q,
+      setQ: (e) => this.setState({ q: e.target.value }),
+      tabs: [
+        { key: 'todos', label: 'Todos' },
+        { key: 'directos', label: 'Directos' },
+        { key: 'grupos', label: 'Grupos' },
+      ].map((t) => ({
+        label: t.label,
+        bg: st.tab === t.key ? '#fff' : 'transparent',
+        color: st.tab === t.key ? '#1c2333' : '#717c93',
+        weight: st.tab === t.key ? 600 : 500,
+        shadow: st.tab === t.key ? '0 1px 3px rgba(15,23,42,.1)' : 'none',
+        pick: () => this.setState({ tab: t.key }),
+      })),
+      convs,
+      mensajes,
+
+      act: {
+        nombre: c.nombre,
+        sub: c.grupo
+          ? c.miembros.length + ' miembros · ' + c.miembros.filter((m) => Component.GENTE[m][1] === 'advisor').length + ' asesores'
+          : Component.ROLES[Component.GENTE[c.miembros.filter((m) => m !== 'carlos')[0]][1]][0] + ' · en línea',
+        iniciales: c.grupo ? c.miembros.length : this.ini(c.miembros.filter((m) => m !== 'carlos')[0]),
+        avatarRadio: c.grupo ? '10px' : '50%',
+        avatarBg: c.grupo ? 'rgba(70,95,255,.1)' : '#f2f4f7',
+        avatarFg: c.grupo ? '#3641f5' : '#48526b',
+        tituloMiembros: c.grupo ? 'Miembros · ' + c.miembros.length : 'En esta conversación',
+        miembros: c.miembros.map((k) => ({
+          nombre: Component.GENTE[k][0],
+          iniciales: this.ini(k),
+          rol: rolDe(k)[0],
+          rolBg: rolDe(k)[1],
+          rolFg: rolDe(k)[2],
+        })),
+        pendientes: raw
+          .filter((m) => m[1] !== 'text')
+          .map((m) => ({
+            titulo: m[2],
+            cuando: m[4],
+            quien: m[5],
+            color: m[1] === 'evento' ? '#465fff' : '#12b76a',
+          })),
+        reglaRol: c.regla,
+      },
+      verPanel: st.panel,
+      panelBtnBg: st.panel ? 'rgba(70,95,255,.1)' : 'transparent',
+      panelBtnColor: st.panel ? '#3641f5' : '#48526b',
+      togglePanel: () => this.setState({ panel: !st.panel }),
+
+      borrador: st.borrador,
+      setBorrador: (e) => this.setState({ borrador: e.target.value }),
+      enviar: () => {
+        const t = st.borrador.trim()
+        if (!t) return
+        this.setState((s) => ({
+          borrador: '',
+          extra: { ...s.extra, [s.conv]: [...(s.extra[s.conv] ?? []), ['carlos', 'text', t, 'ahora']] },
+        }))
+      },
+      acciones: [
+        { label: 'Evento', d: 'M4 6h16v14H4zM4 10h16M8 3v3M16 3v3', bg: 'rgba(70,95,255,.09)', color: '#3641f5', run: () => this.abrirModal('evento', st.borrador) },
+        { label: 'Tarea', d: 'M4 12.5l4 4L20 6M4 6h8', bg: '#ecfdf3', color: '#027a48', run: () => this.abrirModal('tarea', st.borrador) },
+        { label: 'Unidad', d: 'M5 11h14l-1.5-4.5A2 2 0 0 0 15.6 5H8.4a2 2 0 0 0-1.9 1.5zM5 11v6h14v-6M7.5 17v2M16.5 17v2', bg: '#f7f8fa', color: '#48526b', run: () => {} },
+        { label: 'Adjuntar', d: 'M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5', bg: '#f7f8fa', color: '#48526b', run: () => {} },
+      ],
+
+      modalAbierto: st.modal != null,
+      cerrarModal: () => this.setState({ modal: null }),
+      mod: {
+        tag: esEvento ? 'Nuevo evento' : 'Nueva tarea',
+        tagBg: esEvento ? 'rgba(70,95,255,.1)' : '#ecfdf3',
+        tagFg: esEvento ? '#3641f5' : '#027a48',
+        titulo: esEvento ? 'Agendar desde el chat' : 'Crear una tarea',
+        esEvento,
+        labelFecha: esEvento ? 'Inicio' : 'Vence',
+        cta: esEvento ? 'Crear evento' : 'Crear tarea',
+        texto: st.modalTexto,
+        setTexto: (e) => this.setState({ modalTexto: e.target.value }),
+        gente: c.miembros
+          .filter((m) => m !== 'carlos')
+          .map((k) => {
+            const on = st.asignados.includes(k)
+            return {
+              nombre: Component.GENTE[k][0],
+              rol: rolDe(k)[0],
+              rolBg: rolDe(k)[1],
+              rolFg: rolDe(k)[2],
+              borde: on ? '#465fff' : '#d3d7e0',
+              fill: on ? '#465fff' : '#fff',
+              tick: on ? 1 : 0,
+              toggle: () =>
+                this.setState((s) => ({
+                  asignados: on ? s.asignados.filter((x) => x !== k) : [...s.asignados, k],
+                })),
+            }
+          }),
+        explicacion: explic,
+        visibilidad: visib,
+      },
+      crear: () =>
+        this.setState((s) => ({
+          modal: null,
+          borrador: '',
+          extra: {
+            ...s.extra,
+            [s.conv]: [
+              ...(s.extra[s.conv] ?? []),
+              [
+                'carlos',
+                s.modal,
+                s.modalTexto.trim() || (s.modal === 'evento' ? 'Evento sin título' : 'Tarea sin título'),
+                'ahora',
+                'jue 3 sep · 16:00',
+                s.asignados.length === 0
+                  ? 'Solo yo'
+                  : s.asignados.length === 1
+                    ? Component.GENTE[s.asignados[0]][0]
+                    : s.asignados.length + ' personas',
+                'Pendiente',
+              ],
+            ],
+          },
+        })),
+
+      fondoCards: [
+        ['2026 Toyota Tacoma TRD Sport', '58497486', '$59.160'],
+        ['2021 Chevrolet Silverado LT', '58390112', '$42.890'],
+        ['2024 Ford Maverick XLT', '58412907', '$38.450'],
+        ['2023 Honda CR-V EX', '58377401', '$44.720'],
+        ['2022 Nissan Frontier PRO-4X', '58402233', '$51.300'],
+        ['2025 Toyota RAV4 Hybrid', '58455190', '$56.980'],
+      ].map((f) => ({ titulo: f[0], lote: 'Lote ' + f[1], total: f[2] })),
+    }
+  }
+}
+</script>
+</body>
+</html>
