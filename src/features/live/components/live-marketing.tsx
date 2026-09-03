@@ -1,5 +1,4 @@
-import Image from 'next/image'
-import { Phone, MessageCircle, Globe } from 'lucide-react'
+import { Globe } from 'lucide-react'
 
 // Datos de identidad del asesor autenticado (el que transmite). NO es dato
 // sensible → CTA, no se enmascara.
@@ -24,14 +23,6 @@ function socialHref(base: string, value: string): string {
     return v
   }
   return base + v.replace(/^@/, '')
-}
-
-function waHref(value: string): string {
-  const v = value.trim()
-  if (/^https?:\/\//i.test(v)) {
-    return v
-  }
-  return `https://wa.me/${v.replace(/[^\d]/g, '')}`
 }
 
 const chip =
@@ -99,52 +90,10 @@ export function LiveMarketing({ advisor }: { advisor: LiveAdvisor }) {
 
   return (
     <div className="space-y-2 border-t border-(--color-line) bg-(--color-surface-2) px-3 py-3">
-      {/* Logo pulsante */}
-      <div className="live-logo-pulse flex justify-center">
-        <Image
-          className="block h-auto w-30 dark:hidden"
-          src="/img/logo-text.png"
-          alt="Logo"
-          width={120}
-          height={32}
-        />
-        <Image
-          className="hidden h-auto w-30 dark:block"
-          src="/img/logo-text-dark.png"
-          alt="Logo"
-          width={120}
-          height={30}
-        />
-      </div>
-
       {/* Nombre del asesor */}
       <p className="text-center text-sm font-semibold text-foreground">
         {advisor.fullName}
       </p>
-
-      {/* Teléfono / WhatsApp como CTA */}
-      {(advisor.phone || advisor.wa) && (
-        <div className="flex flex-wrap justify-center gap-1.5">
-          {advisor.phone && (
-            <a
-              href={`tel:${advisor.phone.replace(/\s+/g, '')}`}
-              className={chip}
-            >
-              <Phone size={13} /> {advisor.phone}
-            </a>
-          )}
-          {advisor.wa && (
-            <a
-              href={waHref(advisor.wa)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={chip}
-            >
-              <MessageCircle size={13} /> WhatsApp
-            </a>
-          )}
-        </div>
-      )}
 
       {/* Redes */}
       {socials.length > 0 && (

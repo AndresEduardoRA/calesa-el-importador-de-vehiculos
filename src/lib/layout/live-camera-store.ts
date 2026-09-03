@@ -19,6 +19,8 @@ interface LiveCameraState {
   camDeviceId: string | null
   micDeviceId: string | null
   position: { x: number; y: number }
+  showMarketing: boolean
+  showParticles: boolean
   // Acciones
   start: () => Promise<void>
   stop: () => void
@@ -29,6 +31,8 @@ interface LiveCameraState {
   toggleMic: () => void
   refreshDevices: () => Promise<void>
   setPosition: (p: { x: number; y: number }) => void
+  setShowMarketing: (v: boolean) => void
+  setShowParticles: (v: boolean) => void
 }
 
 // Storage neutro para SSR (cuando no hay window/localStorage).
@@ -54,6 +58,8 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       camDeviceId: null,
       micDeviceId: null,
       position: { x: 24, y: 96 },
+      showMarketing: false,
+      showParticles: true,
 
       start: async () => {
         if (
@@ -151,6 +157,9 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       },
 
       setPosition: (position) => set({ position }),
+
+      setShowMarketing: (showMarketing) => set({ showMarketing }),
+      setShowParticles: (showParticles) => set({ showParticles }),
     }),
     {
       name: 'live-camera',
@@ -161,6 +170,8 @@ export const useLiveCameraStore = create<LiveCameraState>()(
         camDeviceId: s.camDeviceId,
         micDeviceId: s.micDeviceId,
         position: s.position,
+        showMarketing: s.showMarketing,
+        showParticles: s.showParticles,
       }),
     },
   ),

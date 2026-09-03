@@ -17,20 +17,25 @@ live/
 └── components/
     ├── live-provider.tsx          # LiveProvider/useLive: Context boolean, sin estado propio
     ├── live-toggle.tsx            # LiveToggle: botón on/off del topbar
-    ├── live-camera-overlay.tsx    # LiveCameraOverlay: video + selector de cámara/mic + VU-meter
-    ├── live-marketing.tsx         # LiveMarketing + tipo LiveAdvisor: CTA de contacto bajo el overlay
-    └── live-particles.tsx         # LiveParticles: partículas de fondo, presentacional puro (CSS)
+    ├── live-camera-overlay.tsx    # LiveCameraOverlay: ventana flotante mínima — video, fila de controles (encender/apagar, mic + medidor de 12 barras, ⚙), teléfono
+    ├── live-settings-modal.tsx    # LiveSettingsModal: dispositivos + escenografía, todo lo que antes vivía dentro de la ventana
+    ├── live-marketing.tsx         # LiveMarketing + tipo LiveAdvisor: nombre + redes, opcional (switch "Nombre y redes" del modal)
+    └── live-particles.tsx         # LiveParticles: partículas de fondo, se apaga sola vía el store (switch "Brillos de fondo" del modal)
 ```
 
 **No hay `actions/`/`queries/`/`lib/` en esta feature a propósito**: toda la
-persistencia (cookie del modo, selección de cámara/micrófono) vive fuera, en
-`src/lib/layout/`:
+persistencia (cookie del modo, selección de cámara/micrófono, escenografía)
+vive fuera, en `src/lib/layout/`:
 
 - `live.ts` (`getLiveMode`, `server-only`) / `live-actions.ts` (`setLiveMode`,
   `'use server'`) — mismo patrón que `perspective.ts`/`perspective-actions.ts`
   (cookie + `router.refresh()`, sin estado de cliente).
 - `live-camera-store.ts` — store de `MediaDevices` (permisos, selección de
-  cámara/mic) usado por `LiveCameraOverlay`.
+  cámara/mic) usado por `LiveCameraOverlay`/`LiveSettingsModal`. También
+  persiste `showMarketing` (default `false`) y `showParticles` (default
+  `true`), los dos switches de "Escenografía" del modal — `LiveParticles` lee
+  `showParticles` directamente para poder apagarse sin que
+  `app/(dashboard)/layout.tsx` (Server Component) tenga que saberlo.
 
 ## Flujo de datos
 
@@ -51,9 +56,19 @@ de contexto, sin datos adicionales.
 - **`live-provider.tsx`** (`LiveProvider`/`useLive`) — el contrato que
   consume el resto del proyecto.
 - **`live-camera-overlay.tsx`** (`LiveCameraOverlay`) — widget flotante
-  arrastrable: preview de video, medidor de audio (VU-meter vía
-  `AudioContext`), selects de dispositivo. Usa `live-camera-store.ts`
-  (`@/lib/layout`) para el acceso a `MediaDevices`.
+  arrastrable, reducido a lo esencial: preview de video, fila de controles
+  (encender/apagar en ícono, control ancho de mic con medidor de 12 barras
+  vía `AudioContext`/rAF — escritura directa a refs, sin `setState` por
+  frame — y el botón ⚙ que abre `LiveSettingsModal`), y el teléfono del
+  asesor (mono, grande, `tel:`, solo si `advisor.phone` existe). Debajo,
+  opcional según `showMarketing`, `LiveMarketing`. Usa `live-camera-store.ts`
+  (`@/lib/layout`) para el acceso a `MediaDevices` y a los flags de
+  escenografía.
+- **`live-settings-modal.tsx`** (`LiveSettingsModal`) — modal (`@/components/ui/modal`)
+  con lo que antes vivía dentro de la ventana: sección "Dispositivos" (selects
+  de cámara/mic, movidos tal cual desde el overlay) y "Escenografía" (los dos
+  `Switch` de `showMarketing`/`showParticles`). Lee/escribe
+  `useLiveCameraStore()` directamente, sin props desde `LiveCameraOverlay`.
 - **`live-toggle.tsx`** (`LiveToggle`) — único punto de mutación (activar/
   desactivar), montado en `src/components/layout/topbar-app.tsx`.
 
@@ -77,3 +92,10 @@ de contexto, sin datos adicionales.
   - el armado inline en `app/(dashboard)/layout.tsx`.
 - **Cambiar la persistencia del modo** (hoy cookie): `@/lib/layout/live.ts` /
   `live-actions.ts`, fuera de esta carpeta.
+- **Nueva sección/switch en `LiveSettingsModal`**: agregar el campo al store
+  (`live-camera-store.ts`, con su entrada en `partialize`) y una fila más en
+  la sección correspondiente del modal — no toca `LiveCameraOverlay` salvo
+  que el switch controle algo que se renderiza en la ventana misma (como hoy
+  `showMarketing`). Pendiente explícitamente para más adelante: sección
+  "Ventana" (tamaño/esquina) y el switch de la animación de ruta de
+  importación.

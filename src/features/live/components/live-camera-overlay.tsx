@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Video,
   VideoOff,
@@ -9,37 +9,42 @@ import {
   Camera,
   GripHorizontal,
   Loader2,
+  Settings,
 } from 'lucide-react'
 import { useLiveCameraStore } from '@/lib/layout/live-camera-store'
 import {
   LiveMarketing,
   type LiveAdvisor,
 } from '@/features/live/components/live-marketing'
+import { LiveSettingsModal } from '@/features/live/components/live-settings-modal'
 import { cn } from '@/lib/utils'
 
 const BOX_WIDTH = 288 // w-72
+const METER_BARS = 12
+// Primeras 8 barras en verde, últimas 4 en ámbar — gradiente de VU meter
+// clásico. Color fijo por barra, no se toca por frame (ver `tick`).
+const METER_BAR_COLOR = Array.from({ length: METER_BARS }, (_, i) =>
+  i < 8 ? 'bg-emerald-500' : 'bg-amber-500',
+)
 
 export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   const {
     stream,
     status,
     errorMsg,
-    cameras,
-    mics,
     micEnabled,
     open,
-    camDeviceId,
-    micDeviceId,
     position,
+    showMarketing,
     start,
     stop,
     reopen,
-    setCamDevice,
-    setMicDevice,
     toggleMic,
     refreshDevices,
     setPosition,
   } = useLiveCameraStore()
+
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   // Gate client-only (false en server, true en cliente) sin setState-en-efecto:
   // mantiene el `if (!mounted) return null` que evita mismatch SSR y accesos a
@@ -51,7 +56,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   )
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
-  const meterRef = useRef<HTMLDivElement>(null)
+  const barsRef = useRef<(HTMLSpanElement | null)[]>([])
   const drag = useRef<{
     startX: number
     startY: number
@@ -119,9 +124,18 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
       const rms = Math.sqrt(sum / data.length)
       const muted = !useLiveCameraStore.getState().micEnabled
       const level = muted ? 0 : Math.min(1, rms * GAIN)
-      if (meterRef.current) {
-        meterRef.current.style.transform = `scaleX(${level})`
-      }
+      // 12 barras: cada una se "llena" progresivamente a medida que `level`
+      // supera su umbral (i/12). Escritura directa a DOM vía refs, cero
+      // setState por frame — más barras, misma restricción.
+      const lit = level * METER_BARS
+      barsRef.current.forEach((bar, i) => {
+        if (!bar) {
+          return
+        }
+        const fill = Math.min(Math.max(lit - i, 0), 1)
+        bar.style.transform = `scaleY(${(0.18 + fill * 0.82).toFixed(3)})`
+        bar.style.opacity = fill > 0.05 ? '1' : '0.45'
+      })
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -254,22 +268,23 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         )}
       </div>
 
-      {/* Controles */}
+      {/* Controles: encender/apagar (ícono) · mic ancho con medidor de 12 barras · ⚙ */}
       <div className="flex items-center gap-1.5 border-t border-(--color-line) px-2 py-2">
         <button
           type="button"
           onClick={isOn ? stop : start}
           aria-pressed={isOn}
+          aria-label={isOn ? 'Apagar cámara' : 'Encender cámara'}
           className={cn(
-            'inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border text-xs font-medium transition-colors',
+            'inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-md border transition-colors',
             isOn
               ? 'border-(--color-line-strong) bg-(--color-surface) text-foreground hover:bg-(--color-surface-2)'
               : 'border-brand-600 bg-brand-500 text-white',
           )}
         >
           {isOn ? <VideoOff size={14} /> : <Video size={14} />}
-          {isOn ? 'Apagar' : 'Encender'}
         </button>
+
         <button
           type="button"
           onClick={toggleMic}
@@ -277,61 +292,63 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
           aria-pressed={!micEnabled}
           aria-label={micEnabled ? 'Silenciar micrófono' : 'Activar micrófono'}
           className={cn(
-            'inline-flex h-8 w-9 items-center justify-center rounded-md border transition-colors disabled:opacity-40',
+            'inline-flex h-8 flex-1 items-center gap-2 rounded-md border px-2 transition-colors disabled:opacity-40',
             micEnabled
               ? 'border-(--color-line-strong) bg-(--color-surface) text-foreground hover:bg-(--color-surface-2)'
               : 'border-(--color-rust) bg-(--color-rust)/10 text-(--color-rust)',
           )}
         >
-          {micEnabled ? <Mic size={14} /> : <MicOff size={14} />}
+          {micEnabled ? (
+            <Mic size={14} className="shrink-0" />
+          ) : (
+            <MicOff size={14} className="shrink-0" />
+          )}
+          <span className="flex h-4 flex-1 items-end gap-[2.5px]">
+            {METER_BAR_COLOR.map((color, i) => (
+              <span
+                key={i}
+                ref={(el) => {
+                  barsRef.current[i] = el
+                }}
+                className={cn(
+                  'h-full w-full origin-bottom rounded-[1.5px] transition-none',
+                  color,
+                )}
+                style={{ transform: 'scaleY(0.18)', opacity: 0.45 }}
+              />
+            ))}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Configuración del modo live"
+          className="inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-md border border-(--color-line-strong) bg-(--color-surface) text-foreground transition-colors hover:bg-(--color-surface-2)"
+        >
+          <Settings size={14} />
         </button>
       </div>
 
-      {/* VU meter: sube al hablar, plano al mutear */}
-      {stream && (
-        <div className="px-2 pb-1">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-(--color-line)">
-            <div
-              ref={meterRef}
-              className="h-full w-full origin-left rounded-full bg-emerald-500 transition-none"
-              style={{ transform: 'scaleX(0)' }}
-            />
-          </div>
+      {/* Teléfono del asesor: siempre visible si está cargado */}
+      {advisor.phone && (
+        <div className="border-t border-(--color-line) px-3 py-3 text-center">
+          <a
+            href={`tel:${advisor.phone.replace(/\s+/g, '')}`}
+            className="font-mono text-lg font-medium tracking-tight text-foreground"
+          >
+            {advisor.phone}
+          </a>
         </div>
       )}
 
-      {/* Selección de dispositivos */}
-      <div className="space-y-1.5 border-t border-(--color-line) px-2 pb-2 pt-2">
-        <select
-          value={camDeviceId ?? ''}
-          onChange={(e) => setCamDevice(e.target.value)}
-          aria-label="Seleccionar cámara"
-          className="w-full rounded-md border border-(--color-line) bg-(--color-surface) px-2 py-1.5 text-xs"
-        >
-          <option value="">Cámara (predeterminada)</option>
-          {cameras.map((d, i) => (
-            <option key={d.deviceId || i} value={d.deviceId}>
-              {d.label || `Cámara ${i + 1}`}
-            </option>
-          ))}
-        </select>
-        <select
-          value={micDeviceId ?? ''}
-          onChange={(e) => setMicDevice(e.target.value)}
-          aria-label="Seleccionar micrófono"
-          className="w-full rounded-md border border-(--color-line) bg-(--color-surface) px-2 py-1.5 text-xs"
-        >
-          <option value="">Micrófono (predeterminado)</option>
-          {mics.map((d, i) => (
-            <option key={d.deviceId || i} value={d.deviceId}>
-              {d.label || `Micrófono ${i + 1}`}
-            </option>
-          ))}
-        </select>
-      </div>
+      {/* Nombre + redes: opcional, controlado desde el modal de configuración */}
+      {showMarketing && <LiveMarketing advisor={advisor} />}
 
-      {/* Zona de marketing (CTA del asesor) pegada debajo del recuadro */}
-      <LiveMarketing advisor={advisor} />
+      <LiveSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   )
 }

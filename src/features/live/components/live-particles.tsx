@@ -1,6 +1,15 @@
+'use client'
+
 // Partículas de fondo sutiles para el Modo Live. Presentacional y solo-CSS
 // (deriva/twinkle via @keyframes en globals.css). pointer-events:none → no
 // bloquea clics. Cada dot varía posición/tamaño/tempo para no verse mecánico.
+//
+// 'use client' porque lee `showParticles` del store persistido para poder
+// apagarse desde el switch "Brillos de fondo" del modal de configuración sin
+// que `app/(dashboard)/layout.tsx` (Server Component) tenga que saberlo.
+
+import { useSyncExternalStore } from 'react'
+import { useLiveCameraStore } from '@/lib/layout/live-camera-store'
 
 const PARTICLES = [
   { left: '8%', top: '18%', size: 6, delay: 0, duration: 9 },
@@ -20,6 +29,20 @@ const PARTICLES = [
 ]
 
 export function LiveParticles() {
+  // Gate client-only: evita leer el store persistido (hidratado desde
+  // localStorage) antes de que el cliente haya montado, mismo patrón que
+  // `live-camera-overlay.tsx`.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+  const showParticles = useLiveCameraStore((s) => s.showParticles)
+
+  if (!mounted || !showParticles) {
+    return null
+  }
+
   return (
     <div className="live-particles" aria-hidden>
       {PARTICLES.map((p, i) => (
