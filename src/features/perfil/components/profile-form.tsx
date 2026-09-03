@@ -53,34 +53,37 @@ function useFormAction(
   return { saving, done, error, submit }
 }
 
-function FormFooter({
+/**
+ * Estado de guardado inline (sin botón — el submit lo dispara la barra
+ * unificada de `PerfilScreen` vía `requestSubmit()` sobre el `<form>`).
+ */
+function SaveStatusLine({
   saving,
   done,
   error,
-  pristine = false,
-  label = 'Guardar cambios',
 }: {
   saving: boolean
   done: boolean
   error: string | null
-  pristine?: boolean
-  label?: string
 }) {
+  if (!saving && !done && !error) {
+    return null
+  }
   return (
-    <div className="flex items-center gap-3 border-t border-(--color-line) pt-5 mt-6">
-      <button
-        type="submit"
-        disabled={saving || done || pristine}
-        className={cn(
-          'btn transition-all duration-200',
-          done ? 'btn-pine' : 'btn-copper',
-        )}
-      >
-        {saving && <Loader2 size={14} className="animate-spin" />}
-        {done && <Check size={14} />}
-        {done ? 'Guardado' : label}
-      </button>
-      {error && <span className="text-sm text-(--color-rust)">{error}</span>}
+    <div className="mt-5 flex items-center gap-2 border-t border-(--color-line) pt-4 text-sm">
+      {saving && (
+        <span className="flex items-center gap-1.5 text-(--color-ink-soft)">
+          <Loader2 size={14} className="animate-spin" />
+          Guardando…
+        </span>
+      )}
+      {done && (
+        <span className="flex items-center gap-1.5 text-(--color-pine-ink)">
+          <Check size={14} />
+          Guardado
+        </span>
+      )}
+      {error && <span className="text-(--color-rust)">{error}</span>}
     </div>
   )
 }
@@ -115,7 +118,19 @@ function SocialField({
 
   return (
     <div>
-      <label className="label">{label}</label>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label className="label mb-0">{label}</label>
+        <span
+          className={cn(
+            'rounded-md px-1.5 py-0.5 text-[10.5px] font-medium',
+            value
+              ? 'bg-(--color-pine-soft) text-(--color-pine-ink)'
+              : 'bg-(--color-surface-3) text-(--color-ink-faint)',
+          )}
+        >
+          {value ? 'visible' : 'vacío'}
+        </span>
+      </div>
       <input
         name={name}
         className="input"
@@ -148,10 +163,15 @@ export function ProfilePersonalForm({
   profile,
   action,
   siteUrl,
+  formRef,
+  onDirtyChange,
 }: {
   profile: Profile
   action: ActionFn
   siteUrl: string
+  /** El padre (`PerfilScreen`) lo usa para disparar `requestSubmit()` desde la barra unificada. */
+  formRef?: React.Ref<HTMLFormElement>
+  onDirtyChange?: (fields: string[]) => void
 }) {
   const [preview, setPreview] = useState<string | null>(
     profile.avatar_url ?? null,
@@ -173,11 +193,27 @@ export function ProfilePersonalForm({
     () => parseDialCode(profile.phone ?? '').local,
   )
 
-  const [fieldsDirty, setFieldsDirty] = useState(false)
-  const [avatarDirty, setAvatarDirty] = useState(false)
-  const handleDirty = handle !== (profile.handle ?? '')
-  const isDirty = fieldsDirty || avatarDirty || handleDirty
-  const markDirty = () => setFieldsDirty(true)
+  const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set())
+  const isDirty = dirtyFields.size > 0
+
+  function markDirty(label: string) {
+    if (dirtyFields.has(label)) {
+      return
+    }
+    const next = new Set(dirtyFields).add(label)
+    setDirtyFields(next)
+    onDirtyChange?.(Array.from(next))
+  }
+
+  function unmarkDirty(label: string) {
+    if (!dirtyFields.has(label)) {
+      return
+    }
+    const next = new Set(dirtyFields)
+    next.delete(label)
+    setDirtyFields(next)
+    onDirtyChange?.(Array.from(next))
+  }
 
   // Corre antes del server action: sube avatar y combina código de país + número
   async function prepare(fd: FormData) {
@@ -219,7 +255,7 @@ export function ProfilePersonalForm({
       objUrlRef.current = URL.createObjectURL(blob)
       setPreview(objUrlRef.current)
       setPickError(null)
-      setAvatarDirty(true)
+      markDirty('Foto de perfil')
     } catch {
       setPickError('No se pudo procesar la imagen')
     } finally {
@@ -236,7 +272,11 @@ export function ProfilePersonalForm({
     objUrlRef.current = null
     setPreview(null)
     setPickError(null)
-    setAvatarDirty(!!profile.avatar_url)
+    if (profile.avatar_url) {
+      markDirty('Foto de perfil')
+    } else {
+      unmarkDirty('Foto de perfil')
+    }
   }
 
   function onHandleChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -245,10 +285,20 @@ export function ProfilePersonalForm({
     setHandleError(
       val && !HANDLE_RE.test(val) ? 'Solo minúsculas, números, _ o -' : null,
     )
+    if (val !== (profile.handle ?? '')) {
+      markDirty('Usuario')
+    } else {
+      unmarkDirty('Usuario')
+    }
   }
 
   return (
-    <form action={submit} className="space-y-5">
+    <form
+      ref={formRef}
+      id="personal-form"
+      action={submit}
+      className="space-y-5"
+    >
       <div className="flex items-center gap-4">
         <label className="relative h-20 w-20 shrink-0 cursor-pointer group">
           <div className="h-20 w-20 overflow-hidden rounded-full bg-(--color-surface-2) flex items-center justify-center text-xl font-semibold text-(--color-ink-soft) ring-2 ring-(--color-line)">
@@ -316,7 +366,7 @@ export function ProfilePersonalForm({
             required
             className="input"
             defaultValue={profile.full_name}
-            onChange={markDirty}
+            onChange={() => markDirty('Nombre')}
           />
         </Field>
         <Field label="Teléfono">
@@ -325,7 +375,7 @@ export function ProfilePersonalForm({
               value={phoneCountry.code}
               onChange={(c) => {
                 setPhoneCountry(c)
-                markDirty()
+                markDirty('Teléfono')
               }}
               className="w-40 shrink-0"
             />
@@ -334,7 +384,7 @@ export function ProfilePersonalForm({
               value={phoneLocal}
               onChange={(e) => {
                 setPhoneLocal(e.target.value)
-                markDirty()
+                markDirty('Teléfono')
               }}
               placeholder="71234567"
             />
@@ -374,7 +424,7 @@ export function ProfilePersonalForm({
             className="input"
             defaultValue={profile.address ?? ''}
             placeholder="Ciudad, País"
-            onChange={markDirty}
+            onChange={() => markDirty('Dirección')}
           />
         </Field>
       </div>
@@ -385,16 +435,16 @@ export function ProfilePersonalForm({
           className="textarea min-h-20"
           defaultValue={profile.bio ?? ''}
           placeholder="Cuéntanos un poco sobre ti..."
-          onChange={markDirty}
+          onChange={() => markDirty('Bio')}
         />
       </Field>
 
-      <FormFooter
-        saving={saving}
-        done={done}
-        error={error}
-        pristine={!isDirty}
-      />
+      <SaveStatusLine saving={saving} done={done} error={error} />
+      {!isDirty && !saving && !done && !error && (
+        <p className="pt-1 text-xs text-(--color-ink-faint)">
+          Sin cambios pendientes.
+        </p>
+      )}
     </form>
   )
 }
@@ -402,16 +452,28 @@ export function ProfilePersonalForm({
 export function ProfileSocialForm({
   profile,
   action,
+  formRef,
+  onDirtyChange,
 }: {
   profile: Profile
   action: ActionFn
+  formRef?: React.Ref<HTMLFormElement>
+  onDirtyChange?: (fields: string[]) => void
 }) {
   const { saving, done, error, submit } = useFormAction(action)
-  const [dirty, setDirty] = useState(false)
-  const markDirty = () => setDirty(true)
+  const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set())
+
+  function markDirty(label: string) {
+    if (dirtyFields.has(label)) {
+      return
+    }
+    const next = new Set(dirtyFields).add(label)
+    setDirtyFields(next)
+    onDirtyChange?.(Array.from(next))
+  }
 
   return (
-    <form action={submit} className="space-y-4">
+    <form ref={formRef} id="social-form" action={submit} className="space-y-4">
       <div className="grid gap-5 sm:grid-cols-2">
         <SocialField
           name="website"
@@ -420,7 +482,7 @@ export function ProfileSocialForm({
           prefix=""
           placeholder="tusitio.com"
           rawUrl
-          onDirty={markDirty}
+          onDirty={() => markDirty('Sitio web')}
         />
         <SocialField
           name="social_wa"
@@ -429,7 +491,7 @@ export function ProfileSocialForm({
           prefix="wa.me/"
           placeholder="+59171234567"
           hint="Solo número con código de país, ej. +59171234567 sin espacios ni guiones"
-          onDirty={markDirty}
+          onDirty={() => markDirty('WhatsApp')}
         />
         <SocialField
           name="social_fb"
@@ -437,7 +499,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_fb ?? ''}
           prefix="facebook.com/"
           placeholder="usuario"
-          onDirty={markDirty}
+          onDirty={() => markDirty('Facebook')}
         />
         <SocialField
           name="social_ig"
@@ -445,7 +507,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_ig ?? ''}
           prefix="instagram.com/"
           placeholder="usuario"
-          onDirty={markDirty}
+          onDirty={() => markDirty('Instagram')}
         />
         <SocialField
           name="social_x"
@@ -453,7 +515,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_x ?? ''}
           prefix="x.com/"
           placeholder="usuario"
-          onDirty={markDirty}
+          onDirty={() => markDirty('X')}
         />
         <SocialField
           name="social_tiktok"
@@ -461,7 +523,7 @@ export function ProfileSocialForm({
           defaultValue={profile.social_tiktok ?? ''}
           prefix="tiktok.com/@"
           placeholder="usuario"
-          onDirty={markDirty}
+          onDirty={() => markDirty('TikTok')}
         />
         <SocialField
           name="social_yt"
@@ -469,16 +531,15 @@ export function ProfileSocialForm({
           defaultValue={profile.social_yt ?? ''}
           prefix="youtube.com/@"
           placeholder="canal"
-          onDirty={markDirty}
+          onDirty={() => markDirty('YouTube')}
         />
       </div>
-      <FormFooter
-        saving={saving}
-        done={done}
-        error={error}
-        pristine={!dirty}
-        label="Guardar redes"
-      />
+      <SaveStatusLine saving={saving} done={done} error={error} />
+      {dirtyFields.size === 0 && !saving && !done && !error && (
+        <p className="pt-1 text-xs text-(--color-ink-faint)">
+          Sin cambios pendientes.
+        </p>
+      )}
     </form>
   )
 }

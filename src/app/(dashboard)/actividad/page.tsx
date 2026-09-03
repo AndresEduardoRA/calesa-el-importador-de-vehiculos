@@ -1,218 +1,51 @@
-import { Activity } from 'lucide-react'
-
-import { createClient } from '@/lib/supabase/server'
-import { asEnum, fmtDateTime, normalizeSearch } from '@/lib/utils'
-
-import { requireRole } from '@/features/auth/lib/auth'
-
-import { PageHeader, Card, EmptyState } from '@/components/ui/ui'
+import { PageHeader } from '@/components/ui/ui'
 import { FilterBar } from '@/components/ui/filter-bar'
-import { PaginationBar } from '@/components/ui/pagination'
+import { requireRole } from '@/features/auth/lib/auth'
+import { getAuditLogPage } from '@/features/actividad/queries/audit-log'
+import { ACTION_LABEL } from '@/features/actividad/lib/action-labels'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableHeadRow,
-  TableRow,
-} from '@/components/ui/table'
-
-import { Constants, type AuditLog, type LogAction } from '@/types/database'
+  ActividadScreen,
+  RangoSelect,
+} from '@/features/actividad/components/actividad'
+import { Constants } from '@/types/database'
 
 export const dynamic = 'force-dynamic'
 
-const PAGE_SIZE = 10
-const SEARCH_CAP = 500
-
-type AuditLogRow = AuditLog & {
-  actor: { full_name: string } | null
-}
-
-const IDENTIFYING_KEYS = [
-  'name',
-  'full_name',
-  'lot',
-  'concept',
-  'summary',
-  'title',
-  'handle',
-  'label',
-]
-
-function summarize(row: AuditLog): string {
-  if (row.action.endsWith('_updated') && row.old_data && row.new_data) {
-    const nd = row.new_data
-    const od = row.old_data
-    const changed = Object.keys(nd).filter(
-      (k) => JSON.stringify(nd[k]) !== JSON.stringify(od[k]),
-    )
-    if (changed.length > 0) {
-      return changed.slice(0, 4).join(', ')
-    }
-  }
-  const data = row.new_data ?? row.old_data
-  if (!data) {
-    return '—'
-  }
-  const idKey = IDENTIFYING_KEYS.find((k) => data[k] != null)
-  if (idKey) {
-    return String(data[idKey])
-  }
-  return Object.keys(data).slice(0, 3).join(', ') || '—'
-}
+const ACCION_OPTIONS = Constants.public.Enums.log_action.map((a) => ({
+  value: a,
+  label: ACTION_LABEL[a],
+}))
 
 export default async function ActividadPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; accion?: string; page?: string }>
+  searchParams: Promise<{
+    q?: string
+    accion?: string
+    rango?: string
+    page?: string
+  }>
 }) {
   await requireRole('owner', 'admin')
   const sp = await searchParams
-  const { q, accion, page: pageParam } = sp
-  const lq = q ? normalizeSearch(q.trim()) : ''
-  const supabase = await createClient()
-
-  let rows: AuditLogRow[] | null = null
-  let total = 0
-  let page = 1
-  let fetchError: { message: string } | null = null
-
-  if (lq) {
-    // Free-text search includes actor.full_name (a join field) so we fetch a
-    // capped batch and filter client-side. Pagination is disabled while searching.
-    let query = supabase
-      .from('audit_logs')
-      .select('*, actor:profiles!actor_id(full_name)')
-      .order('created_at', { ascending: false })
-      .limit(SEARCH_CAP)
-
-    const accionEnum = asEnum<LogAction>(
-      accion,
-      Constants.public.Enums.log_action,
-    )
-    if (accionEnum) {
-      query = query.eq('action', accionEnum)
-    }
-
-    const { data, error } = await query
-    fetchError = error
-    const all = data as AuditLogRow[] | null
-    rows =
-      all?.filter(
-        (r) =>
-          normalizeSearch(r.action).includes(lq) ||
-          normalizeSearch(r.target_table ?? '').includes(lq) ||
-          normalizeSearch(r.target_id ?? '').includes(lq) ||
-          normalizeSearch(r.actor?.full_name ?? '').includes(lq),
-      ) ?? null
-    total = rows?.length ?? 0
-  } else {
-    page = Math.max(1, parseInt(pageParam ?? '1', 10) || 1)
-    const from = (page - 1) * PAGE_SIZE
-    const to = from + PAGE_SIZE - 1
-
-    let query = supabase
-      .from('audit_logs')
-      .select('*, actor:profiles!actor_id(full_name)', { count: 'exact' })
-      .order('created_at', { ascending: false })
-      .range(from, to)
-
-    const accionEnum = asEnum<LogAction>(
-      accion,
-      Constants.public.Enums.log_action,
-    )
-    if (accionEnum) {
-      query = query.eq('action', accionEnum)
-    }
-
-    const { data, count, error } = await query
-    fetchError = error
-    rows = data as AuditLogRow[] | null
-    total = count ?? 0
-  }
+  const result = await getAuditLogPage(sp)
 
   return (
     <div className="section space-y-6">
       <PageHeader
         title="Actividad"
-        subtitle="Registro de auditoría del sistema."
+        subtitle="Qué cambió, quién lo hizo y sobre qué registro."
+        action={<RangoSelect />}
       />
 
-      <div className="flex flex-wrap gap-3">
-        <div className="min-w-0 flex-1">
-          <FilterBar placeholder="Buscar por actor, tabla o ID…" />
-        </div>
-      </div>
+      <FilterBar
+        placeholder="Buscar por actor, tabla o ID…"
+        extraFilters={[
+          { param: 'accion', label: 'Acción', options: ACCION_OPTIONS },
+        ]}
+      />
 
-      {lq && total >= SEARCH_CAP && (
-        <p className="text-xs text-(--color-ink-faint)">
-          Mostrando hasta {SEARCH_CAP} resultados. Usa términos más específicos
-          para acotar.
-        </p>
-      )}
-
-      {fetchError ? (
-        <EmptyState
-          icon={<Activity size={32} />}
-          title="Error al cargar"
-          description={fetchError.message}
-        />
-      ) : !rows || rows.length === 0 ? (
-        <EmptyState
-          icon={<Activity size={32} />}
-          title="Sin registros"
-          description={
-            lq || accion
-              ? 'No hay registros que coincidan.'
-              : 'Aún no hay actividad registrada.'
-          }
-        />
-      ) : (
-        <>
-          <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableHeadRow>
-                    <TableHead>Fecha</TableHead>
-                    <TableHead>Actor</TableHead>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Detalle</TableHead>
-                  </TableHeadRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell>{fmtDateTime(row.created_at)}</TableCell>
-                      <TableCell>
-                        {row.actor?.full_name ?? (
-                          <span className="text-(--color-ink-faint)">
-                            Sistema
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {row.target_id ? `${row.target_id.slice(0, 8)}…` : '—'}
-                      </TableCell>
-                      <TableCell>{summarize(row)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </Card>
-          {!lq && (
-            <PaginationBar
-              page={page}
-              pageSize={PAGE_SIZE}
-              total={total}
-              searchParams={sp}
-              basePath="/actividad"
-            />
-          )}
-        </>
-      )}
+      <ActividadScreen result={result} searchParams={sp} />
     </div>
   )
 }

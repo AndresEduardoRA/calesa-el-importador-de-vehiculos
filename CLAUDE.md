@@ -305,6 +305,7 @@ componentes principales, dependencias y puntos de extensión.
 | [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                                   |
 | [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                                 |
 | [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                                 |
+| [`actividad`](src/features/actividad/README.md)           | Bitácora de auditoría (owner/admin)                                                   |
 | [`perfil`](src/features/perfil/README.md)                 | Perfil propio + etiquetas                                                             |
 | [`live`](src/features/live/README.md)                     | Infraestructura de "modo presentación" (transversal)                                  |
 | [`auth`](src/features/auth/README.md)                     | Gate de autenticación/roles (base de todo)                                            |

@@ -1,0 +1,50 @@
+/**
+ * Nombre de campo → etiqueta en español, con fallback al valor crudo. No es
+ * exhaustivo a propósito: son decenas de columnas de tablas distintas
+ * (`leads`, `vehicles`, `quotes`, `profiles`…), y la mayoría de las veces el
+ * valor crudo (`ref_code`, `dial_code`…) ya es legible. Cubre los campos más
+ * comunes vistos en los datos reales (ver `supabase/seed/07_actividad.sql`).
+ */
+const FIELD_LABEL: Record<string, string> = {
+  name: 'Nombre',
+  full_name: 'Nombre completo',
+  type: 'Tipo',
+  origin: 'Origen',
+  status: 'Estado',
+  state: 'Estado',
+  state_id: 'Estado',
+  stage_id: 'Etapa',
+  notes: 'Notas',
+  note: 'Nota',
+  reason: 'Motivo',
+  role: 'Rol',
+  advisor: 'Asesor',
+  advisor_id: 'Asesor',
+  color: 'Color',
+  lot: 'Lote',
+  handle: 'Usuario',
+  label: 'Etiqueta',
+  concept: 'Concepto',
+  summary: 'Resumen',
+  title: 'Título',
+  import_source: 'Origen de importación',
+  kind: 'Tipo',
+  total_usd: 'Total (USD)',
+  amount_usd: 'Monto (USD)',
+  amount_bob: 'Monto (Bs)',
+  is_blocked: 'Bloqueado',
+  is_active: 'Activo',
+  is_read: 'Leído',
+  has_confirmed: 'Confirmado',
+  ref_code: 'Código de referencia',
+  attempt: 'Intento',
+  updated_at: 'Actualizado',
+  updated_by: 'Actualizado por',
+  created_at: 'Creado',
+  quote_official_dollar: 'Dólar oficial',
+}
+
+/** `fieldLabel()` con caída al nombre crudo del campo. */
+export function fieldLabel(key: string): string {
+  return FIELD_LABEL[key] ?? key
+}
