@@ -1,4 +1,10 @@
-import { Calculator, GitBranch, ShieldCheck, UserCog } from 'lucide-react'
+import {
+  Building2,
+  Calculator,
+  GitBranch,
+  ShieldCheck,
+  UserCog,
+} from 'lucide-react'
 import { getConfigHubData } from '@/features/configuracion/queries/config-hub'
 import { getConfigHubMetadata } from '@/features/configuracion/queries/config-hub-metadata'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
@@ -99,6 +105,14 @@ export async function ConfigHub({ role }: { role: UserRole }) {
       ],
       route: '/configuracion/equipo',
       icon: UserCog,
+      tone: 'neutral',
+    },
+    {
+      title: 'Contactos',
+      sub: 'Empresas y personas de logística: navieras, despachantes, talleres, grúas, warehouses y subastas.',
+      meta: [`${metadata.contactCompanies} empresas`],
+      route: '/configuracion/contactos',
+      icon: Building2,
       tone: 'neutral',
     },
   ]

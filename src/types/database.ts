@@ -111,6 +111,9 @@ export type ContactCompany = Tables<'contact_companies'>
 export type ContactPerson = Tables<'contact_people'>
 export type ContactCompanyCategory = Tables<'contact_company_categories'>
 export type ContactPersonCategory = Tables<'contact_person_categories'>
+// `relation`/`visibility` son `text` con CHECK, no enums de Postgres.
+export type ContactCompanyRelation = 'intermediary' | 'company' | 'both'
+export type ContactCompanyVisibility = 'private' | 'shared'
 
 // ── Ventas / ficha de cliente ──────────────────────────────────────────────
 export type Sale = Tables<'sales'>
