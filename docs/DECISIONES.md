@@ -2229,6 +2229,24 @@ conversación que trajo la tarea, y `tasks` no tiene `conversation_id` propio
 — es el trabajo de `can_access_task`, pero aplicado al candidato. Queda como
 restricción a validar en la action de asignación del próximo prompt.
 
+**Mismo problema, la tabla hermana `events`** (anotado al escribir la capa de
+escritura, `2026-09-04`; tampoco se arregla acá — es el prompt de
+eventos/tareas desde el chat, con sus propias decisiones sobre la regla
+`visib` del prototipo). Un evento creado desde una conversación con
+`visibility = 'private'` — el caso "nadie marcado" de `visib`, líneas
+611-620 del prototipo — se postea igual como mensaje `kind = 'event'` en
+`chat_messages`, pero `"events: leer"` no sabe nada de membresía al chat:
+solo mira `visibility`/`event_recipients`/`created_by`. El resto de los
+miembros de la conversación ve una ficha `kind = 'event'` cuyo `event_id` no
+resuelve nada — `getChatMessages` (`src/features/chat/queries/chat-messages.ts`)
+la busca con `.in('id', eventIds)` acotado a esos ids y no aparece: un
+mensaje fantasma sin ficha, no un error. La restricción real: los
+destinatarios de un evento creado desde una conversación tienen que cubrir,
+como mínimo, a los miembros de esa conversación — mismo tipo de gap que
+`tasks.assignee_id` arriba, en la tabla hermana, con la misma causa de fondo
+(una tabla preexistente al chat que no sabe nada de membresía a una
+conversación).
+
 ## 2026-09-04 — `create_chat_conversation` (RPC) + seed local del chat
 
 Cierra el punto de extensión que la propia migración del chat dejó anotado
@@ -2496,3 +2514,143 @@ que como Andrea (miembro real) devuelve los mensajes con la ficha de tarea
 resuelta (`assignee_name` incluido): confirma que la RLS filtra en la propia
 query, no que el código la filtre después. `pnpm typecheck && pnpm run lint
 && pnpm test && pnpm build` en verde.
+
+## 2026-09-04 — Capa de escritura del chat: `actions/` + `chat_conversation_summaries` deja de mostrar conversaciones fantasma
+
+`src/features/chat/actions/` (`conversation-actions.ts`: `createConversation`,
+`markConversationRead`; `message-actions.ts`: `sendTextMessage`,
+`editMessage`, `deleteMessage`). Sin crear eventos/tareas desde el chat, sin
+realtime, sin UI.
+
+### El fix: `chat_conversation_summaries` exige membresía real, no solo la rama `created_by` de la RLS
+
+Releer la capa de lectura antes de escribir sobre ella destapó una fila
+fantasma real, no hipotética. `"chat_conversations: leer"`
+(`created_by = auth.uid() OR is_chat_member(id)`) tiene la rama `created_by`
+por una razón concreta y ya documentada en `20260904010000`: Postgres aplica
+la policy de SELECT como `WITH CHECK` sobre la fila que devuelve un
+`INSERT ... RETURNING`, y en el instante del primer `INSERT` de
+`create_chat_conversation` (antes de que el segundo `INSERT` siembre
+membresía — son dos sentencias plpgsql separadas) todavía no existe ninguna
+fila de `chat_conversation_members`; sin esa rama, ese `RETURNING` fallaría
+con `42501` siempre. Esa rama es necesaria y no se toca.
+
+El problema es que sigue valiendo **para siempre**, no solo en el instante de
+la creación. `"chat_conversation_members: eliminar"` ya permite
+`member_id = auth.uid()` sin excepción para el creador — cualquier miembro
+puede salir de una conversación (todavía no hay una action de "salir", pero
+la RLS ya lo habilita). El día que exista: el creador que se va deja una
+fila de `chat_conversations` visible para él por la rama `created_by`, pero
+vacía para siempre — `"chat_messages: leer"` exige `is_chat_member`, que ya
+es `false`, así que el resto de las lecturas de esa conversación no
+encuentran nada. Una fila fantasma en el sidebar, sin forma de que
+desaparezca.
+
+**Tres opciones, una elegida:**
+
+- Impedir que el creador se salga — descartada: forzaría una restricción de
+  producto real (nadie puede dejar un grupo que creó, nunca) para tapar un
+  bug de visualización, revirtiendo una decisión que
+  `"chat_conversation_members: eliminar"` ya tomó deliberadamente al incluir
+  al creador en `member_id = auth.uid()`.
+- Filtrar en `getChatConversations` (TS) — descartada: exigiría una segunda
+  consulta o repetir en TS un chequeo trivial en SQL, cuando la vista existe
+  precisamente para centralizar la personalización por `auth.uid()`.
+- **Filtrar en la vista (elegida).** La vista ya traía un
+  `LEFT JOIN LATERAL` (`my_membership`) para leer el `last_read_at` propio.
+  Migración `20260904050000_chat_conversation_summaries_require_membership.sql`:
+  `CREATE OR REPLACE VIEW` con el mismo cuerpo y un solo cambio real
+  (`LEFT JOIN` → `JOIN` en ese bloque) — sin fila de membresía propia, la
+  conversación entera desaparece del resultado. Sin subquery nueva, sin
+  columna nueva, sin re-`GRANT` (mismo oid, `CREATE OR REPLACE VIEW`
+  conserva los privilegios). `pnpm gen:types` sin diff de columnas
+  (esperado: el `SELECT` no cambió, solo el tipo de join).
+
+Verificado contra Postgres real simulando la fuga: con `docker exec
+supabase_db_ip psql` + savepoint, se borró a mano la fila de membresía de
+`admin@importadora.bo` en "Comercial" (de la que es creador) — simula la
+action de "salir" que todavía no existe — y `chat_conversation_summaries`
+consultada como ese usuario (`SET LOCAL request.jwt.claims`) devolvió 0
+filas para esa conversación. Antes de este fix, con `LEFT JOIN`, seguiría
+apareciendo. `ROLLBACK TO SAVEPOINT` restauró el seed intacto.
+
+### Mensajes de error: reusar lo que el RPC ya devuelve, no remapear
+
+Confirmado contra `contactos`/`agenda`/`perfil`: no hay un helper compartido
+en el repo para traducir errores de Postgres — siempre inline, y el patrón ya
+establecido para una acción que llama a un RPC es devolver `error.message`
+tal cual, sin reescribirlo (`agenda/actions.ts#deleteEvent` con
+`delete_event` es el precedente exacto). Funciona acá porque los `RAISE
+EXCEPTION` del chat ya son texto en español: `assert_authenticated()`/
+`assert_not_blocked()` (`20260824040742_remote_schema.sql`) usan
+`'No autenticado.'`/`'Tu cuenta está bloqueada. Contacta al administrador.'`
+con `errcode 42501` explícito, y `delete_chat_message`/`create_chat_conversation`
+tienen los suyos propios (sin errcode → `P0001`, también en español). Por
+eso `deleteMessage` y la mayoría de `createConversation` son un simple
+`if (error) return { error: error.message }`.
+
+Dos excepciones puntuales, donde SÍ hace falta traducir:
+
+- **`createConversation` con `is_everyone = true` de un no-admin/owner.** El
+  RPC es `SECURITY INVOKER` y no pre-chequea el rol — se apoya en el `WITH
+CHECK` de `"chat_conversations: insertar"` (`20260904020000`). Ese `WITH
+CHECK` no es un `RAISE` con mensaje propio, es RLS pura: el error crudo es
+  el genérico de Postgres ("new row violates row-level security policy...").
+  Una vez que `assert_not_blocked()` ya pasó adentro del RPC, un `42501` en
+  este punto solo puede ser el gate de rol — se traduce a `'Solo un admin o
+dueño puede crear la conversación de Equipo completo.'`. Verificado con
+  `asesor3@importadora.bo` (advisor): mensaje legible, no el texto crudo de
+  RLS.
+- **`sendTextMessage`/`markConversationRead` para no-miembros o usuarios
+  bloqueados.** A diferencia de las RPC, un `.insert()`/`.update()` directo
+  contra `chat_messages`/`chat_conversation_members` no pasa por
+  `assert_not_blocked()` — el `NOT COALESCE(is_blocked, ...)` vive en el
+  propio `WITH CHECK` de la policy, así que un bloqueado que intenta escribir
+  también recibe el genérico de RLS, no un mensaje propio. Estas dos actions
+  llaman a `getCurrentProfile()` (`@/features/auth/lib/auth`, ya existe,
+  cacheado por request — reuso, no un helper nuevo) y chequean `is_blocked`
+  **antes** de tocar la tabla, devolviendo el mismo texto exacto que
+  `assert_not_blocked()` para que el mensaje sea idéntico venga de donde
+  venga. El caso "no sos miembro" (o conversación inexistente — son
+  indistinguibles bajo RLS, y está bien que lo sean: distinguirlos revelaría
+  si un id existe) sí llega como `42501` real desde el `INSERT`, y ahí se
+  mapea después de intentarlo, no antes — no hay forma barata de
+  pre-chequear membresía sin una consulta extra, y el `INSERT` ya la
+  resuelve gratis.
+
+`markConversationRead` tiene una particularidad: un no-miembro no dispara
+RLS en un `UPDATE` (el `WHERE` simplemente no matchea ninguna fila bajo
+`USING (member_id = auth.uid())`), así que Supabase no lo reporta como
+`error` — hace falta encadenar `.select('conversation_id').maybeSingle()` y
+chequear `data == null` a mano para dar el mismo mensaje que
+`sendTextMessage`.
+
+### Confirmado en vivo: el `GRANT` de columna hace lo que dice
+
+`markConversationRead`/`editMessage` solo pueden escribir `last_read_at`/
+`body` respectivamente (`GRANT UPDATE (columna)`, sección 10 de
+`20260904010000`). Se probó explícitamente, fuera de las actions: un
+`.update({ last_read_at: ..., member_id: ... })` contra
+`chat_conversation_members` (con `last_read_at` legítimo y `member_id` fuera
+del `GRANT`) devuelve `42501 permission denied for table
+chat_conversation_members` — Postgres rechaza el `UPDATE` completo por
+nombrar una columna no concedida, sin importar que el valor de la columna sí
+concedida fuera válido.
+
+### Verificación
+
+Mismo método que la capa de lectura: rutas descartables bajo
+`src/app/api/debug-chat-verify/` (mismo ajuste temporal a `PUBLIC_PATHS`,
+revertido después), sesión real de los usuarios del seed. Contra Postgres
+real: enviar mensaje de `owner` a "Equipo completo" subió el no-leído de
+`admin2@importadora.bo` (al día) de 0 a 1; marcarlo leído lo devolvió a 0 —
+chequeo antes/después, no solo el estado final. `asesor1@importadora.bo`
+(no-miembro de "Logística") recibió el mensaje de no-miembro al intentar
+escribir o marcar leído ahí; `bloqueado@importadora.bo` (sí miembro de
+"Equipo completo") recibió el mensaje de bloqueado en los dos mismos casos.
+Editar el propio mensaje cambió el `body`; un miembro ajeno editando el
+mensaje de otro recibió "no te pertenece". Borrar el propio mensaje lo sacó
+de `getChatMessages` (borrado suave). `createConversation` con el par
+Miguel↔Sofía (ya sembrado) devolvió el id existente, no uno nuevo. La fuga de
+conversación fantasma se verificó y cerró como se describe arriba. `pnpm
+typecheck && pnpm run lint && pnpm test && pnpm build` en verde.

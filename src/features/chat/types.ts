@@ -1,4 +1,5 @@
 import type {
+  ChatConversationKind,
   ChatConversationSummary,
   ChatMessage,
   EventRow,
@@ -32,3 +33,18 @@ export interface ChatMessageWithRefs extends ChatMessage {
   event?: ChatMessageEventRef
   task?: ChatMessageTaskRef
 }
+
+export type ActionResult = { ok?: boolean; error?: string }
+
+export type CreateConversationInput = {
+  kind: ChatConversationKind
+  name?: string
+  memberIds: string[]
+  isEveryone?: boolean
+}
+
+export type CreateConversationResult = ActionResult & {
+  conversationId?: string
+}
+
+export type SendMessageResult = ActionResult & { messageId?: string }

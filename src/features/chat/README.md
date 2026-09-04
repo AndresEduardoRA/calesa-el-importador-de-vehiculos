@@ -3,10 +3,12 @@
 ## Propósito
 
 Chat interno del equipo: conversaciones directas y grupales, con mensajes de
-texto y fichas de evento/tarea embebidas. Esta feature hoy es **solo la capa
-de lectura** — `queries/` para listar "mis conversaciones" (con preview y
-no-leídos) y paginar los mensajes de una conversación. Sin `actions/`, sin
-`*.client.ts`, sin realtime, sin componentes todavía (ver
+texto y fichas de evento/tarea embebidas. Esta feature hoy tiene **lectura y
+escritura de texto** — `queries/` para listar "mis conversaciones" (con
+preview y no-leídos) y paginar los mensajes de una conversación, `actions/`
+para enviar/editar/borrar mensajes de texto, marcar leído y crear
+conversaciones. Crear eventos/tareas **desde** el chat, `*.client.ts`,
+realtime y componentes quedan para prompts siguientes (ver
 [Puntos de extensión](#puntos-de-extensión)).
 
 El schema, la RLS y la RPC de creación viven en
@@ -20,12 +22,15 @@ léanse ahí el porqué de cada policy. Los datos de prueba están en
 
 ```
 chat/
-├── types.ts                          # ChatConversationListItem, ChatMessageWithRefs y sus Pick<>
+├── types.ts                          # ChatConversationListItem, ChatMessageWithRefs, ActionResult y sus Pick<>
 ├── lib/
 │   └── conversation-display.ts       # getConversationDisplayName (puro)
-└── queries/
-    ├── chat-conversations.ts         # getChatConversations (server-only)
-    └── chat-messages.ts              # getChatMessages (server-only, paginado)
+├── queries/
+│   ├── chat-conversations.ts         # getChatConversations (server-only)
+│   └── chat-messages.ts              # getChatMessages (server-only, paginado)
+└── actions/
+    ├── conversation-actions.ts       # createConversation, markConversationRead
+    └── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
 ```
 
 ## Flujo de datos
@@ -53,6 +58,27 @@ idioma que `logistica/queries/operations-board.ts`. `chat_messages.body` es
 `events.title`/`tasks.title`, ver el COMMENT de la tabla) — por eso hace
 falta el join, no alcanza con leer `body`.
 
+**Escritura** (`actions/`): `createConversation` envuelve
+`create_chat_conversation` (`20260904030000`) sin reimplementar los dos
+`INSERT` — si el directo ya existe, la RPC devuelve esa conversación en vez
+de fallar, y el llamante recibe el id igual que si fuera nueva.
+`markConversationRead`/`sendTextMessage`/`editMessage` son `.update()`/
+`.insert()` directos, cada uno tocando solo la columna que el `GRANT` de
+columna de `20260904010000` (sección 10) concede — `last_read_at` para
+membresía, `body` para mensajes; cualquier otra columna en esos `.update()`
+rompe con `42501` aunque el valor no cambie. `deleteMessage` pasa por
+`delete_chat_message` (RPC): un `.update({ deleted_at })` directo viola RLS
+siempre (la policy de SELECT exige `deleted_at IS NULL` y Postgres la aplica
+también a la fila resultante del UPDATE). Ninguna action pre-chequea
+membresía con una consulta aparte — deja que el `INSERT`/`UPDATE` la
+resuelva vía RLS y traduce el `42501` resultante a un mensaje legible
+(mismo error para "no sos miembro" y "conversación inexistente": son
+indistinguibles bajo RLS a propósito). El único mensaje que SÍ se
+pre-chequea es el de usuario bloqueado (`getCurrentProfile()`,
+`@/features/auth/lib/auth`) — un `.insert()`/`.update()` directo no pasa por
+`assert_not_blocked()` como sí lo hacen las RPC, así que sin ese chequeo
+previo un bloqueado vería el genérico de RLS en vez de un mensaje propio.
+
 ## Componentes/hooks principales
 
 Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
@@ -62,19 +88,31 @@ Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
 - **`agenda`** — no importa nada de ahí directamente, pero comparte el mismo
   `EventRow`/`FollowUpStatus` de `@/types/database` para tipar la ficha de
   evento embebida en un mensaje.
+- **`auth`** — `getCurrentProfile()` (`@/features/auth/lib/auth`) para
+  resolver el usuario actual y su `is_blocked` en las actions que escriben
+  directo sobre una tabla (no las que pasan por RPC, que ya lo resuelven
+  solas).
 - **`@/types/database`** — `ChatConversation*`, `ChatMessage`, `Task`,
   `ChatConversationSummary`, `EventRow`, `FollowUpStatus`, `Profile`.
 - RLS de `chat_conversations`/`chat_conversation_members`/`chat_messages`/
-  `tasks` (`20260904010000_chat_interno.sql`) — ninguna query de acá filtra
-  a mano por membresía, la RLS ya lo hace.
+  `tasks` (`20260904010000_chat_interno.sql`) — ninguna query/action de acá
+  filtra a mano por membresía, la RLS ya lo hace.
+
+## ⚠️ Evento privado creado desde el chat es invisible para el resto de los miembros
+
+Todavía no se puede crear un evento desde el chat (es el próximo prompt), pero
+cuando exista: un evento con `visibility = 'private'` posteado como mensaje
+`kind = 'event'` no va a resolver ficha para nadie más que su creador —
+`"events: leer"` no sabe nada de membresía al chat. Mismo problema que
+`tasks.assignee_id` permitiendo reasignar fuera de la conversación. Las dos
+notas, con el razonamiento completo, están juntas en
+[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--chat_conversationsis_everyone-quedó-sin-dueño-gate-de-rol-en-vez-de-seed).
 
 ## Puntos de extensión
 
-- **Enviar mensaje, marcar leído, crear conversación**: `actions/` — el RPC
-  `create_chat_conversation` ya existe (`20260904030000`), falta el wrapper
-  `'use server'`. Marcar leído es un `update` de
-  `chat_conversation_members.last_read_at` (columna con GRANT explícito, ver
-  la migración base).
+- **Crear eventos/tareas desde el chat**: mensajes `kind = 'event'`/`'task'`
+  — tiene decisiones propias sobre la regla `visib` del prototipo (quién
+  tiene que poder ver la ficha) y sobre el gap anotado arriba.
 - **Realtime**: `queries/*.client.ts` suscrito a `chat_messages`/
   `chat_conversation_members` (ambas ya están en `supabase_realtime`, ver
   `20260904010000`) — mismo patrón que
@@ -82,6 +120,12 @@ Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
   prompt a propósito: una suscripción sin componente que la consuma no se
   puede verificar de verdad.
 - **UI**: sidebar con `getChatConversations`, vista de conversación con
-  `getChatMessages` + carga de mensajes anteriores vía `beforeCreatedAt`.
-- **Borrado suave**: `delete_chat_message`/`delete_task` (RPC, ya existen en
-  `20260904010000`) — quedan para cuando haya `actions/`.
+  `getChatMessages` + carga de mensajes anteriores vía `beforeCreatedAt`,
+  formularios atados a `sendTextMessage`/`editMessage`.
+- **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
+  lo permite (`member_id = auth.uid()`, creador incluido); falta la action.
+  `chat_conversation_summaries` ya exige membresía real
+  (`20260904050000`), así que una vez que exista esa action el ex-miembro
+  deja de ver la conversación de inmediato, sin trabajo extra.
+- **Borrado suave de tareas**: `delete_task` (RPC, ya existe en
+  `20260904010000`) — queda para cuando haya tareas creadas desde el chat.
