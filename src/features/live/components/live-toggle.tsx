@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Loader2, Radio } from 'lucide-react'
 import { useLive } from '@/features/live/components/live-provider'
 import { setLiveMode } from '@/lib/layout/live-actions'
+import { useLiveCameraStore } from '@/lib/layout/live-camera-store'
 import { cn } from '@/lib/utils'
 
 // Toggle ON/OFF del Modo Live. Cualquier rol. Patrón cookie + router.refresh():
@@ -16,8 +17,12 @@ export function LiveToggle({ onToggled }: { onToggled?: () => void }) {
   const [pending, startTransition] = useTransition()
 
   function toggle() {
+    const next = !live
+    // El cronómetro del badge "EN VIVO" arranca/para acá, no en el mount del
+    // marco — así "salir y volver a entrar reinicia" es determinístico.
+    useLiveCameraStore.getState().setStreamStartedAt(next ? Date.now() : null)
     startTransition(async () => {
-      await setLiveMode(!live)
+      await setLiveMode(next)
       router.refresh()
       onToggled?.()
     })

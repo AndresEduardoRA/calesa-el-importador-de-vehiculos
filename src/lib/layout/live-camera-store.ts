@@ -25,6 +25,7 @@ interface LiveCameraState {
   minimized: boolean
   showMarketing: boolean
   showParticles: boolean
+  streamStartedAt: number | null
   // Acciones
   start: () => Promise<void>
   stop: () => void
@@ -37,6 +38,7 @@ interface LiveCameraState {
   setMinimized: (v: boolean) => void
   setShowMarketing: (v: boolean) => void
   setShowParticles: (v: boolean) => void
+  setStreamStartedAt: (t: number | null) => void
 }
 
 // Storage neutro para SSR (cuando no hay window/localStorage).
@@ -65,6 +67,7 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       minimized: false,
       showMarketing: false,
       showParticles: true,
+      streamStartedAt: null,
 
       start: async () => {
         if (
@@ -161,6 +164,7 @@ export const useLiveCameraStore = create<LiveCameraState>()(
 
       setShowMarketing: (showMarketing) => set({ showMarketing }),
       setShowParticles: (showParticles) => set({ showParticles }),
+      setStreamStartedAt: (streamStartedAt) => set({ streamStartedAt }),
     }),
     {
       name: 'live-camera',
@@ -175,6 +179,7 @@ export const useLiveCameraStore = create<LiveCameraState>()(
         minimized: s.minimized,
         showMarketing: s.showMarketing,
         showParticles: s.showParticles,
+        streamStartedAt: s.streamStartedAt,
       }),
     },
   ),

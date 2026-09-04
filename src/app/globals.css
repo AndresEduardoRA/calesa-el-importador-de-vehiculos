@@ -568,30 +568,8 @@
    Modo Live — branding (todo gated por `live` en el layout; CSS/transform)
    ─────────────────────────────────────────────────────────────────────────── */
 
-/* Borde de viewport: anillo con gradiente que rota + glow que respira. */
-@property --live-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes live-spin {
-  to {
-    --live-angle: 360deg;
-  }
-}
-
-@keyframes live-frame-glow {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-
-  50% {
-    opacity: 0.9;
-  }
-}
-
+/* Marco de viewport: borde+glow estático, brackets de esquina desfasados,
+   barrido de luz por borde y badge "EN VIVO" con cronómetro. */
 .live-frame {
   position: fixed;
   inset: 0;
@@ -599,32 +577,162 @@
   pointer-events: none;
 }
 
-.live-frame::before {
-  content: '';
+.live-frame-border {
   position: absolute;
   inset: 0;
-  padding: 3px;
-  /* grosor del anillo */
-  /* fallback estático (0deg) si el navegador no anima @property */
-  background: conic-gradient(
-    from var(--live-angle, 0deg),
-    var(--color-brand-500),
-    var(--color-brand-400),
-    var(--color-copper),
-    var(--color-brand-500)
+  border: 1.5px solid rgba(70, 95, 255, 0.245);
+  box-shadow:
+    inset 0 0 46px rgba(70, 95, 255, 0.072),
+    inset 0 0 2px rgba(70, 95, 255, 0.36);
+}
+
+/* Barridos de borde: una barra de gradiente recorre cada lado. */
+@keyframes live-sweep-x {
+  0% {
+    transform: translateX(-120%);
+  }
+
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes live-sweep-y {
+  0% {
+    transform: translateY(-120%);
+  }
+
+  100% {
+    transform: translateY(320%);
+  }
+}
+
+.live-sweep-track {
+  position: absolute;
+  overflow: hidden;
+}
+
+.live-sweep-bar-a,
+.live-sweep-bar-b {
+  height: 100%;
+  width: 100%;
+  opacity: 0.85;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.live-sweep-bar-a {
+  --sweep-color: var(--color-copper);
+}
+
+.live-sweep-bar-b {
+  --sweep-color: var(--color-brand-400);
+}
+
+.live-sweep-x {
+  width: 26%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--sweep-color),
+    transparent
   );
-  /* recorta al borde: solo el marco, no el relleno */
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation:
-    live-spin 6s linear infinite,
-    live-frame-glow 3s ease-in-out infinite;
+  animation-name: live-sweep-x;
+}
+
+.live-sweep-y {
+  height: 22%;
+  width: 100%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    var(--sweep-color),
+    transparent
+  );
+  animation-name: live-sweep-y;
+}
+
+/* Brackets de esquina: laten desfasados entre sí. */
+@keyframes live-bracket-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.live-bracket {
+  position: absolute;
+  opacity: 0.8;
+  animation: live-bracket-pulse 4.5s ease-in-out infinite;
+}
+
+/* Badge "EN VIVO": punto pulsante + cronómetro. */
+@keyframes live-badge-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.live-badge {
+  position: fixed;
+  bottom: 14px;
+  left: 20px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: rgba(16, 24, 40, 0.9);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.live-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-rust);
+  animation: live-badge-dot-pulse 1.6s ease-in-out infinite;
+}
+
+.live-badge-divider {
+  width: 1px;
+  height: 13px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.live-badge-timer {
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-bracket,
+  .live-badge-dot {
+    animation: none;
+  }
+
+  .live-sweep-bar-a,
+  .live-sweep-bar-b {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 /* Logo pulsante (escala). */

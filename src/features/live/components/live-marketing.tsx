@@ -1,4 +1,4 @@
-import { Globe } from 'lucide-react'
+import { Globe, MessageCircle } from 'lucide-react'
 
 // Datos de identidad del asesor autenticado (el que transmite). NO es dato
 // sensible → CTA, no se enmascara.
@@ -73,6 +73,18 @@ export function LiveMarketing({ advisor }: { advisor: LiveAdvisor }) {
       href: socialHref('https://x.com/', advisor.x),
       content: 'X',
       label: 'X',
+    })
+  }
+  if (advisor.wa) {
+    socials.push({
+      key: 'wa',
+      href: socialHref('https://wa.me/', advisor.wa),
+      content: (
+        <>
+          <MessageCircle size={13} /> WhatsApp
+        </>
+      ),
+      label: 'WhatsApp',
     })
   }
   if (advisor.website) {

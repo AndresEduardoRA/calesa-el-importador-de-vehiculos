@@ -19,8 +19,9 @@ live/
     ├── live-toggle.tsx            # LiveToggle: botón on/off del topbar
     ├── live-camera-overlay.tsx    # LiveCameraOverlay: ventana flotante mínima — video, fila de controles (encender/apagar, mic + medidor de 12 barras, ⚙, minimizar), teléfono; redimensionable (220-520px) y minimizable a pastilla
     ├── live-settings-modal.tsx    # LiveSettingsModal: dispositivos + ventana (esquinas) + escenografía, todo lo que antes vivía dentro de la ventana
-    ├── live-marketing.tsx         # LiveMarketing + tipo LiveAdvisor: nombre + redes, opcional (switch "Nombre y redes" del modal)
-    └── live-particles.tsx         # LiveParticles: partículas de fondo, se apaga sola vía el store (switch "Brillos de fondo" del modal)
+    ├── live-marketing.tsx         # LiveMarketing + tipo LiveAdvisor: nombre + redes (IG/TikTok/YouTube/Facebook/X/WhatsApp/Web), opcional (switch "Nombre y redes" del modal)
+    ├── live-particles.tsx         # LiveParticles: partículas de fondo, se apaga sola vía el store (switch "Brillos de fondo" del modal)
+    └── live-frame.tsx             # LiveFrame: marco decorativo del viewport — borde+glow, 4 brackets de esquina desfasados, 4 barridos de borde, badge "EN VIVO" con cronómetro
 ```
 
 **No hay `actions/`/`queries/`/`lib/` en esta feature a propósito**: toda la
@@ -41,17 +42,26 @@ vive fuera, en `src/lib/layout/`:
   la ventana flotante, misma persistencia que `position`. El viejo
   `open`/`close`/`reopen` (colapsado sin usar — el botón que llamaba a
   `close()` estaba comentado) se eliminó: `minimized` lo reemplaza.
+  También persiste `streamStartedAt` (`number | null`, default `null`) —
+  el inicio del cronómetro de "EN VIVO" que lee `live-frame.tsx`. Se
+  arranca/para en `live-toggle.tsx` (el único punto de mutación real de
+  `live`), no en el mount del marco: así "salir y volver a entrar reinicia
+  el cronómetro" es determinístico y no depende de un efecto. Al estar en
+  el `partialize`, sobrevive a un refresh (no a un cambio de `live`, que sí
+  lo resetea).
 
 ## Flujo de datos
 
 `src/app/(dashboard)/layout.tsx` (fuera de esta feature) llama
 `getLiveMode()`, envuelve todo el árbol en `<LiveProvider initialLive={live}>`,
 arma el objeto `LiveAdvisor` inline a partir del `Profile` del usuario, y solo
-si `live` es `true` monta `LiveParticles`/`LiveCameraOverlay` y agrega la
-clase `live-cursor`. `LiveToggle` (en el topbar) llama `setLiveMode()` +
-`router.refresh()`, que vuelve a ejecutar el layout server-side y propaga el
-nuevo valor a `LiveProvider` — no hay estado de cliente que se pueda
-desincronizar.
+si `live` es `true` monta `LiveParticles`/`LiveFrame`/`LiveCameraOverlay` y
+agrega la clase `live-cursor`. `LiveToggle` (en el topbar) llama
+`setLiveMode()` + `router.refresh()`, que vuelve a ejecutar el layout
+server-side y propaga el nuevo valor a `LiveProvider` — no hay estado de
+cliente que se pueda desincronizar. El mismo `toggle()` de `LiveToggle`
+también arranca/para `streamStartedAt` en `live-camera-store.ts` (ver abajo),
+sincronizado con la transición real de encendido/apagado.
 
 `useLive()` es el único punto de lectura para el resto de la app: un booleano
 de contexto, sin datos adicionales.
@@ -87,6 +97,35 @@ de contexto, sin datos adicionales.
     (`boxRef`) para calcular la posición — vive en el overlay, no en el
     store, porque el store no debe depender de refs. Es solo un atajo de
     posición puntual: arrastrar después funciona igual que siempre.
+- **`live-frame.tsx`** (`LiveFrame`) — marco decorativo del viewport, montado
+  y gateado igual que `LiveParticles` (mismo gate `mounted` vía
+  `useSyncExternalStore`, sin `setState` en el mount). Reemplaza por completo
+  al `.live-frame` anterior (un anillo con gradiente cónico que giraba, sin
+  brackets ni badge — no coincidía con el mockup de este rediseño). Todo
+  dentro va con `pointer-events: none` heredado del contenedor, sin
+  excepciones — es puramente decorativo. Render: borde+glow estático
+  (`.live-frame-border`, sin animación); 4 barridos de borde (un wrapper
+  `overflow:hidden` por lado + una barra de gradiente que se mueve, timings
+  desfasados a propósito: arriba 7s, abajo 9s/2.5s de retraso, izquierda
+  11s/1.2s, derecha 13s/4s — duración/delay van inline por instancia, un solo
+  par de keyframes `live-sweep-x`/`live-sweep-y`); 4 brackets de esquina (SVG
+  inline, un solo keyframe `live-bracket-pulse` de 4.5s, delay inline `0/.9/
+1.8/2.7s`); badge "EN VIVO" fijo abajo-izquierda con punto rojo pulsante
+  (`live-badge-dot-pulse`, 1.6s — keyframe propio, no el `animate-pulse` de
+  Tailwind que ya usa el resto del proyecto para puntos "al aire", porque el
+  mockup pide una cadencia distinta) y el cronómetro.
+  - **Cronómetro**: aislado en un subcomponente (`LiveBadgeTimer`) con su
+    propio hook `useElapsedLabel` — mismo patrón que la línea de "ahora" de
+    `week-view.tsx` (`useSyncExternalStore` con un `setInterval` como
+    `subscribe`, snapshot de servidor `null`), adaptado a 1s en vez de 60s.
+    Aislarlo en su propio componente evita que el segundero re-renderice el
+    borde/brackets/barridos del marco.
+  - **`prefers-reduced-motion`**: los brackets y el punto quedan sólidos
+    (`animation: none`, opacidad de reposo); los barridos —que son puro
+    movimiento, sin versión estática con sentido— se ocultan en vez de
+    quedar congelados a mitad de recorrido. Es la primera regla de
+    `prefers-reduced-motion` en el repo (no existía ninguna antes),
+    acotada a estas clases nuevas.
 - **`live-settings-modal.tsx`** (`LiveSettingsModal`) — modal (`@/components/ui/modal`)
   con lo que antes vivía dentro de la ventana: "Dispositivos" (selects de
   cámara/mic, movidos tal cual desde el overlay), "Ventana" (las 4 esquinas,
@@ -120,6 +159,10 @@ de contexto, sin datos adicionales.
   (`live-camera-store.ts`, con su entrada en `partialize`) y una fila más en
   la sección correspondiente del modal — no toca `LiveCameraOverlay` salvo
   que el switch controle algo que se renderiza en la ventana misma (como hoy
-  `showMarketing`). Pendiente explícitamente para más adelante: marco de
-  brackets, barrido de luz y el switch de la animación de ruta de
-  importación — fuera de alcance de las últimas rondas de rediseño.
+  `showMarketing`).
+- **Cambiar el marco decorativo**: `live-frame.tsx` + la sección "Modo Live —
+  branding" de `globals.css`. Los timings de barridos/brackets están
+  hardcodeados a propósito (vienen del mockup, desfasados entre sí) — no
+  extraerlos a props sin que alguien lo pida explícitamente.
+- Pendiente explícitamente para más adelante, fuera de alcance de esta serie
+  de rediseño: el switch de la animación de ruta de importación.
