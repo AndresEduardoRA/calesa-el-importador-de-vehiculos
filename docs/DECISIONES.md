@@ -2216,36 +2216,31 @@ lectura/inserción sobre `chat_conversation_members` sin `42P17`/`54001`.
 `pnpm gen:types` sin diff (las policies no aparecen en los tipos generados);
 `pnpm typecheck && pnpm run lint` en verde.
 
-**Anotado, sin arreglar acá** (es capa de `actions/`, no de esquema):
-`tasks.assignee_id` está en el `GRANT UPDATE` de `tasks`, y `"tasks: leer"`
-da acceso por `assignee_id = auth.uid()`. Un miembro del chat puede reasignar
-una tarea a alguien de **afuera** de la conversación, y ese alguien pasa a
-leer `tasks.title` — que por el mismo argumento sobre `aTarea` de la entrada
-anterior puede ser el texto de un mensaje directo. Es la misma clase de fuga
-que ya se cerró sacando la rama admin/owner de `tasks: leer`, pero no es
-expresable en RLS de una sola tabla: haría falta exigir que el _candidato_ a
-`assignee_id` (no el usuario actual) ya sea `is_chat_member` de la
-conversación que trajo la tarea, y `tasks` no tiene `conversation_id` propio
-— es el trabajo de `can_access_task`, pero aplicado al candidato. Queda como
-restricción a validar en la action de asignación del próximo prompt.
+**Resuelto (2026-09-04, ver la entrada "Crear evento/tarea desde el chat"
+más abajo)** — quedaba anotado acá sin arreglar (es capa de `actions/`, no
+de esquema): `tasks.assignee_id` está en el `GRANT UPDATE` de `tasks`, y
+`"tasks: leer"` da acceso por `assignee_id = auth.uid()`. Un miembro del
+chat podía reasignar una tarea a alguien de **afuera** de la conversación, y
+ese alguien pasaba a leer `tasks.title` — que por el mismo argumento sobre
+`aTarea` de la entrada anterior puede ser el texto de un mensaje directo.
+Cerrado validando el candidato a `assignee_id` contra la membresía real de
+la conversación dentro de `create_chat_task`, el único punto de escritura de
+`tasks` que existe hoy.
 
-**Mismo problema, la tabla hermana `events`** (anotado al escribir la capa de
-escritura, `2026-09-04`; tampoco se arregla acá — es el prompt de
-eventos/tareas desde el chat, con sus propias decisiones sobre la regla
-`visib` del prototipo). Un evento creado desde una conversación con
-`visibility = 'private'` — el caso "nadie marcado" de `visib`, líneas
-611-620 del prototipo — se postea igual como mensaje `kind = 'event'` en
-`chat_messages`, pero `"events: leer"` no sabe nada de membresía al chat:
-solo mira `visibility`/`event_recipients`/`created_by`. El resto de los
-miembros de la conversación ve una ficha `kind = 'event'` cuyo `event_id` no
-resuelve nada — `getChatMessages` (`src/features/chat/queries/chat-messages.ts`)
-la busca con `.in('id', eventIds)` acotado a esos ids y no aparece: un
-mensaje fantasma sin ficha, no un error. La restricción real: los
-destinatarios de un evento creado desde una conversación tienen que cubrir,
-como mínimo, a los miembros de esa conversación — mismo tipo de gap que
-`tasks.assignee_id` arriba, en la tabla hermana, con la misma causa de fondo
-(una tabla preexistente al chat que no sabe nada de membresía a una
-conversación).
+**Resuelto (2026-09-04, misma entrada más abajo)** — mismo problema, la
+tabla hermana `events`, también anotado sin arreglar acá. Un evento creado
+desde una conversación con `visibility = 'private'` — el caso "nadie
+marcado" de `visib`, líneas 611-620 del prototipo — se posteaba igual como
+mensaje `kind = 'event'` en `chat_messages`, pero `"events: leer"` no sabía
+nada de membresía al chat: solo miraba `visibility`/`event_recipients`/
+`created_by`. El resto de los miembros de la conversación se quedaba con una
+ficha `kind = 'event'` cuyo `event_id` no resolvía nada — un mensaje
+fantasma sin ficha, no un error. Cerrado, pero no forzando
+`event_recipients` a cubrir la membresía (eso hubiera corrompido el
+significado de `visibility`) — con un helper `can_access_event`, calco de
+`can_access_task`, que da acceso de lectura vía membresía al chat
+independiente de `visibility`/`event_recipients`. Detalle completo en la
+entrada de abajo.
 
 ## 2026-09-04 — `create_chat_conversation` (RPC) + seed local del chat
 
@@ -2654,3 +2649,175 @@ de `getChatMessages` (borrado suave). `createConversation` con el par
 Miguel↔Sofía (ya sembrado) devolvió el id existente, no uno nuevo. La fuga de
 conversación fantasma se verificó y cerró como se describe arriba. `pnpm
 typecheck && pnpm run lint && pnpm test && pnpm build` en verde.
+
+## 2026-09-04 — Crear evento/tarea desde el chat: la regla `visib`, `can_access_event` en vez de forzar recipients, y por qué las RPC recalculan `visibility` en SQL
+
+Última pieza de la capa de datos del chat: `create_chat_event`/
+`create_chat_task` (migración
+`20260904060000_chat_create_event_task_rpcs.sql`), un mensaje `kind =
+'event'`/`'task'` que además crea la fila real. Cierra las dos restricciones
+que quedaban anotadas como pendientes más arriba en este documento — ver
+esas dos entradas, ya editadas a "resuelto" apuntando acá.
+
+### La regla `visib` → función pura, y por qué la RPC no la llama
+
+`src/features/chat/lib/event-visibility.ts#resolveChatEventVisibility` es la
+traducción testeada de `visib` (prototipo, líneas 609-620) tal como ya
+quedó documentada en el COMMENT de `chat_conversations.is_everyone`:
+`is_everyone && todos marcados ? 'public' : seleccionados === 0 ? 'private'
+: 'selected'`. El prototipo usa un umbral difuso
+(`seleccionados >= miembros.length - 1`) y un id de conversación hardcodeado
+(`c.id === 'equipo'`); la función implementa la generalización que el
+esquema ya había adoptado (`is_everyone` + cobertura EXACTA de miembros), no
+el prototipo al pie de la letra. Ocho casos en su `.test.ts`, el que importa
+de verdad: **"Logística" (no `is_everyone`) con TODOS sus miembros
+marcados da `selected`, no `public`** — si la regla fuera solo "¿están
+todos marcados?" sin mirar `is_everyone`, este caso daría `public` y la
+columna no tendría razón de ser. Verificado además contra Postgres real
+(no solo el test unitario): el mismo escenario contra la conversación
+"Logística" sembrada dio `visibility = 'selected'` con `event_recipients`
+poblada, mientras que "Equipo completo" con todos marcados dio `'public'`
+sin `event_recipients`.
+
+**La RPC no llama a esta función — no puede (SQL no invoca TS) y, más de
+fondo, no debe confiar en un `visibility` que mandara el cliente.** Ambas
+RPC están expuestas vía PostgREST y son invocables directo por cualquier
+cliente autenticado con `supabase.rpc(...)`; pasar por la Server Action de
+Next.js es una conveniencia, no una barrera de seguridad. Si
+`create_chat_event` aceptara `p_visibility` como parámetro, cualquier
+conversación de 2 personas podría declararse `'public'` y quedar visible
+para todos los asesores de la organización — una escalación de privilegio
+real, porque `'public'` en `"events: leer"` no depende de `created_by` ni de
+`event_recipients`. Por eso la RPC recalcula la MISMA forma en SQL a partir
+de `is_everyone` real (leído de `chat_conversations`) y la cobertura real de
+`p_selected_member_ids` contra la membresía real de la conversación —
+nunca de un valor que el llamante afirme. El bloque SQL está escrito para
+poder compararse a ojo contra la función TS (mismo shape, comentario
+cruzado en el archivo de la migración) si alguna de las dos cambia. La
+función pura queda como el origen de verdad testeado de la FORMA de la
+regla y el punto de partida para que la UI del próximo prompt la use como
+preview (mismo rol que `EVENT_VISIBILITY_TREATMENT` en `agenda/lib/` para
+las etiquetas) — no se le buscó un consumidor artificial en este prompt
+solo para justificarla.
+
+### `can_access_event`: la cuarta opción, no las tres que proponía el prompt
+
+Forzar que `event_recipients` cubra siempre a los miembros de la
+conversación, prohibir crear un evento `private`/parcial desde un grupo, o
+aceptar el estado vacío tal cual — las tres se descartaron:
+
+- **Forzar recipients** corrompería el significado de `visibility`, que hoy
+  es "en qué agenda personal aparece" (textual del COMMENT de la columna:
+  `private = creador + admin/owner; public = todos los asesores; selected =
+asesores en event_recipients`), para resolver un problema que en realidad
+  es de LECTURA DEL MENSAJE EN EL CHAT, no de agenda.
+- **Prohibir el caso** mata la mitad de la regla `visib`: el prototipo
+  soporta a propósito eventos `private`/`selected`-parcial desde un grupo
+  (el texto `explic` se lo explica al usuario: "Va solo a la agenda de
+  quienes marcaste, no de todo el grupo") — es producto, no un bug a evitar.
+- **Aceptar el estado vacío** es no arreglar nada — la misma anotación con
+  otro nombre.
+
+La cuarta opción, elegida, tiene precedente directo en este mismo esquema:
+`tasks: leer` ya resuelve exactamente este problema para tareas con
+`can_access_task` — un `SECURITY DEFINER` que pregunta "¿hay un
+`chat_messages` apuntando a esta fila, en una conversación de la que soy
+miembro?", sumado como rama extra en `OR` a la policy de lectura. Se
+replicó igual para eventos:
+
+```sql
+CREATE OR REPLACE FUNCTION public.can_access_event(p_event_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select exists (
+    select 1
+    from public.chat_messages m
+    join public.chat_conversation_members cm
+      on cm.conversation_id = m.conversation_id
+     and cm.member_id = auth.uid()
+    where m.event_id = p_event_id
+      and m.deleted_at is null
+  );
+$$;
+```
+
+sumada vía `ALTER POLICY "events: leer"` (mismo idioma que `20260904020000`,
+sin `DROP`+`CREATE`) como quinta rama del `OR`. Sin `GRANT EXECUTE`
+explícito — igual que `is_chat_member`/`is_chat_conversation_creator`/
+`can_access_task`, hereda `EXECUTE` de los privilegios por defecto del
+schema; es un helper de policy, no una RPC pensada para invocarse directo.
+
+Con esto, `visibility`/`event_recipients` conservan intacto su significado
+original de agenda, y "¿puedo abrir la ficha de este mensaje en el chat?"
+la resuelve la membresía al chat, independiente de `visibility` — cierra
+los TRES caminos (`public`/`private`/`selected`) por igual, no solo el
+`selected` parcial que el prompt original imaginaba como el caso típico.
+Verificado contra Postgres real con el caso más exigente: un evento
+`private` (cero `event_recipients`) creado por Andrea en "Logística" resultó
+completamente legible — título, fecha, todo — para Diego, que no es su
+creador, ni admin/owner, ni recipient; solo comparte la conversación.
+
+### Las RPC: `SECURITY INVOKER`, mismo molde que `create_chat_conversation`
+
+Hasta 3 escrituras para un evento (`events`, `event_recipients` si
+`selected`, `chat_messages`) y 2 para una tarea (`tasks`, `chat_messages`) —
+si la última falla sin transacción, queda un evento/tarea huérfano que
+nadie pidió. RPC, no actions con compensación manual: una función plpgsql
+es una transacción atómica por construcción; una compensación en TS puede
+fallar ella misma y además puede toparse con su propia RLS al intentar el
+borrado.
+
+INVOKER, no DEFINER, verificado policy por policy antes de decidir (mismo
+análisis que `20260904030000`): `events: insertar` exige `role IN
+(advisor,admin,owner) AND created_by = auth.uid() AND NOT is_blocked` — se
+cumple solo. El `RETURNING` de `events` no tiene el problema de
+`chat_conversations` (fila sin dueño en el instante de crearse):
+`"events: leer"` ya tenía la rama `created_by = auth.uid()` desde siempre
+(`agenda/actions.ts#createEvent` ya hace ese mismo `INSERT ... RETURNING`
+directo, sin RPC). `event_recipients: insertar` llama a
+`is_event_creator(event_id)` en vez de un `EXISTS` inline contra `events`
+por el MISMO motivo documentado para `is_chat_conversation_creator` (la RLS
+se aplica también a subqueries dentro de una policy) — bajo `INVOKER`, con
+el `INSERT INTO events` como sentencia separada que ya commiteó dentro de
+la misma transacción cuando corre el `INSERT INTO event_recipients`,
+`is_event_creator` ve la fila nueva sin problema, mismo truco de dos
+sentencias que ya usa `create_chat_conversation`. Leer membresía de OTRA
+persona (para validar `p_selected_member_ids`/`p_assignee_id`) ya lo
+permite `"chat_conversation_members: leer"` vía `is_chat_member` para
+cualquier fila de una conversación de la que el llamante es miembro — no
+hace falta leer con privilegios elevados. Ningún camino necesita `DEFINER`:
+la regla de este repo, ya citada en `acquire_inactive_lead_guardrails`
+("DEFINER sirve para decidir un permiso, o para operar sobre una fila que
+el llamante nombró por id... nunca para devolver un conjunto que el
+llamante no nombró"), no aplica acá — el llamante nombra todo lo que se
+inserta, con sus propios permisos.
+
+`create_chat_task` valida el candidato a `assignee_id` contra la membresía
+real de la conversación (o que sea el propio creador — "Solo yo", sin
+reabrir el COMMENT ya existente de la columna) — cierra la restricción de
+`tasks.assignee_id` de arriba, para el único punto de escritura de `tasks`
+que existe hoy en todo el repo. Si en el futuro se agrega una action de
+reasignación general (fuera de esta creación), va a necesitar repetir la
+misma validación: no es expresable en RLS de una sola tabla, porque hace
+falta comparar el _candidato_ a `assignee_id` (no el usuario actual) contra
+la membresía de la conversación que trajo la tarea, y `tasks` no tiene
+`conversation_id` propio.
+
+### Verificación
+
+Mismo método de las rondas anteriores: rutas descartables + sesión real de
+usuarios del seed, borradas después (`PUBLIC_PATHS` confirmado de vuelta en
+sus 4 entradas originales). Contra Postgres real: "Equipo completo" con
+todos los demás miembros marcados dio `public` sin `event_recipients`;
+"Logística" con todos sus miembros marcados dio `selected` con
+`event_recipients` poblada (el caso que distingue la regla); "Logística"
+sin nadie marcado dio `private`, y ese evento resultó legible para Diego
+(no creador/admin/recipient) vía `can_access_event`. Tarea "Solo yo" quedó
+con `assignee_id` = creador; asignar a un miembro real funcionó y resolvió
+con `assignee_name`; asignar a Miguel (ajeno a "Logística") dio `'El
+responsable tiene que ser miembro de esta conversación.'`. No-miembro y
+bloqueado recibieron mensajes legibles al intentar crear evento o tarea,
+nunca el error crudo de RLS. `pnpm typecheck && pnpm run lint && pnpm test
+&& pnpm build` en verde (432 tests, 8 nuevos de
+`resolveChatEventVisibility`).

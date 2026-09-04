@@ -48,3 +48,27 @@ export type CreateConversationResult = ActionResult & {
 }
 
 export type SendMessageResult = ActionResult & { messageId?: string }
+
+export type CreateChatEventInput = {
+  conversationId: string
+  title: string
+  description?: string
+  startsAt: string
+  endsAt?: string
+  location?: string
+  /** Miembros marcados como destinatarios — vacío = "solo yo" (private). */
+  selectedMemberIds: string[]
+}
+
+export type CreateChatEventResult = ActionResult & { eventId?: string }
+
+export type CreateChatTaskInput = {
+  conversationId: string
+  title: string
+  description?: string
+  dueAt?: string
+  /** Omitido = "Solo yo" (el creador queda como responsable). */
+  assigneeId?: string
+}
+
+export type CreateChatTaskResult = ActionResult & { taskId?: string }

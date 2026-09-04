@@ -3,12 +3,12 @@
 ## Propósito
 
 Chat interno del equipo: conversaciones directas y grupales, con mensajes de
-texto y fichas de evento/tarea embebidas. Esta feature hoy tiene **lectura y
-escritura de texto** — `queries/` para listar "mis conversaciones" (con
-preview y no-leídos) y paginar los mensajes de una conversación, `actions/`
-para enviar/editar/borrar mensajes de texto, marcar leído y crear
-conversaciones. Crear eventos/tareas **desde** el chat, `*.client.ts`,
-realtime y componentes quedan para prompts siguientes (ver
+texto y fichas de evento/tarea embebidas. Esta feature ya tiene **toda la
+capa de datos** — `queries/` para listar "mis conversaciones" (con preview y
+no-leídos) y paginar los mensajes de una conversación, `actions/` para
+enviar/editar/borrar mensajes de texto, marcar leído, crear conversaciones y
+crear un evento/tarea de agenda desde un mensaje. `*.client.ts`, realtime y
+componentes quedan para prompts siguientes (ver
 [Puntos de extensión](#puntos-de-extensión)).
 
 El schema, la RLS y la RPC de creación viven en
@@ -22,15 +22,18 @@ léanse ahí el porqué de cada policy. Los datos de prueba están en
 
 ```
 chat/
-├── types.ts                          # ChatConversationListItem, ChatMessageWithRefs, ActionResult y sus Pick<>
+├── types.ts                          # tipos de queries/actions y sus Pick<>
 ├── lib/
-│   └── conversation-display.ts       # getConversationDisplayName (puro)
+│   ├── conversation-display.ts       # getConversationDisplayName (puro)
+│   └── event-visibility.ts           # resolveChatEventVisibility (puro, con .test.ts)
 ├── queries/
 │   ├── chat-conversations.ts         # getChatConversations (server-only)
 │   └── chat-messages.ts              # getChatMessages (server-only, paginado)
 └── actions/
     ├── conversation-actions.ts       # createConversation, markConversationRead
-    └── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
+    ├── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
+    ├── event-actions.ts              # createChatEvent
+    └── task-actions.ts               # createChatTask
 ```
 
 ## Flujo de datos
@@ -79,6 +82,26 @@ pre-chequea es el de usuario bloqueado (`getCurrentProfile()`,
 `assert_not_blocked()` como sí lo hacen las RPC, así que sin ese chequeo
 previo un bloqueado vería el genérico de RLS en vez de un mensaje propio.
 
+**Crear evento/tarea desde el chat** (`createChatEvent`/`createChatTask`):
+envuelven `create_chat_event`/`create_chat_task`
+(`20260904060000_chat_create_event_task_rpcs.sql`) — hasta 3 escrituras
+(`events`, `event_recipients` si corresponde, `chat_messages`) o 2
+(`tasks`, `chat_messages`) en una sola transacción, mismo motivo que
+`createConversation`: una escritura parcial deja un evento/tarea huérfano
+que nadie pidió. La `visibility` del evento (traducción de la regla `visib`
+del prototipo, `chat/lib/event-visibility.ts#resolveChatEventVisibility`,
+función pura con sus propios tests) la recalcula la RPC en SQL a partir de
+datos reales del servidor — nunca la manda el cliente, porque `'public'`
+saltea cualquier chequeo de destinatario en `"events: leer"` y aceptarlo tal
+cual sería una escalación de privilegio. Un evento posteado en una
+conversación es legible por todos sus miembros sin importar su
+`visibility`/`event_recipients` (que siguen gobernando solo la agenda
+personal) gracias a `can_access_event` — un helper de RLS calcado de
+`can_access_task`, sumado a `"events: leer"`. `create_chat_task` valida que
+el responsable sea miembro de la conversación (o el propio creador, "Solo
+yo"). Detalle completo y las opciones descartadas en
+[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--crear-eventotarea-desde-el-chat-la-regla-visib-can_access_event-en-vez-de-forzar-recipients-y-por-qué-las-rpc-recalculan-visibility-en-sql).
+
 ## Componentes/hooks principales
 
 Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
@@ -87,32 +110,23 @@ Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
 
 - **`agenda`** — no importa nada de ahí directamente, pero comparte el mismo
   `EventRow`/`FollowUpStatus` de `@/types/database` para tipar la ficha de
-  evento embebida en un mensaje.
+  evento embebida en un mensaje, y la misma tabla `events` (un evento creado
+  desde el chat es una fila de `events` como cualquier otra; `agenda` la ve
+  en su calendario igual que a las que crea `agenda/actions.ts#createEvent`).
 - **`auth`** — `getCurrentProfile()` (`@/features/auth/lib/auth`) para
   resolver el usuario actual y su `is_blocked` en las actions que escriben
-  directo sobre una tabla (no las que pasan por RPC, que ya lo resuelven
-  solas).
+  directo sobre una tabla o llaman a una RPC sin ese chequeo propio (las que
+  sí lo tienen — `createConversation`, `deleteMessage` — no la llaman).
 - **`@/types/database`** — `ChatConversation*`, `ChatMessage`, `Task`,
-  `ChatConversationSummary`, `EventRow`, `FollowUpStatus`, `Profile`.
+  `ChatConversationSummary`, `EventRow`, `EventVisibility`, `FollowUpStatus`,
+  `Profile`.
 - RLS de `chat_conversations`/`chat_conversation_members`/`chat_messages`/
-  `tasks` (`20260904010000_chat_interno.sql`) — ninguna query/action de acá
-  filtra a mano por membresía, la RLS ya lo hace.
-
-## ⚠️ Evento privado creado desde el chat es invisible para el resto de los miembros
-
-Todavía no se puede crear un evento desde el chat (es el próximo prompt), pero
-cuando exista: un evento con `visibility = 'private'` posteado como mensaje
-`kind = 'event'` no va a resolver ficha para nadie más que su creador —
-`"events: leer"` no sabe nada de membresía al chat. Mismo problema que
-`tasks.assignee_id` permitiendo reasignar fuera de la conversación. Las dos
-notas, con el razonamiento completo, están juntas en
-[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--chat_conversationsis_everyone-quedó-sin-dueño-gate-de-rol-en-vez-de-seed).
+  `tasks`/`events`/`event_recipients` — ninguna query/action de acá filtra a
+  mano por membresía, la RLS (incluido `can_access_event`,
+  `20260904060000`) ya lo hace.
 
 ## Puntos de extensión
 
-- **Crear eventos/tareas desde el chat**: mensajes `kind = 'event'`/`'task'`
-  — tiene decisiones propias sobre la regla `visib` del prototipo (quién
-  tiene que poder ver la ficha) y sobre el gap anotado arriba.
 - **Realtime**: `queries/*.client.ts` suscrito a `chat_messages`/
   `chat_conversation_members` (ambas ya están en `supabase_realtime`, ver
   `20260904010000`) — mismo patrón que
@@ -121,11 +135,17 @@ notas, con el razonamiento completo, están juntas en
   puede verificar de verdad.
 - **UI**: sidebar con `getChatConversations`, vista de conversación con
   `getChatMessages` + carga de mensajes anteriores vía `beforeCreatedAt`,
-  formularios atados a `sendTextMessage`/`editMessage`.
+  formularios atados a `sendTextMessage`/`editMessage`/`createChatEvent`/
+  `createChatTask` — este último es también el lugar natural para que
+  `resolveChatEventVisibility()` haga de preview en vivo (mismo rol que
+  `EVENT_VISIBILITY_TREATMENT` en `agenda/lib/` para las etiquetas), aunque
+  la RPC igual recalcula todo del lado del servidor.
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
   lo permite (`member_id = auth.uid()`, creador incluido); falta la action.
   `chat_conversation_summaries` ya exige membresía real
   (`20260904050000`), así que una vez que exista esa action el ex-miembro
   deja de ver la conversación de inmediato, sin trabajo extra.
-- **Borrado suave de tareas**: `delete_task` (RPC, ya existe en
-  `20260904010000`) — queda para cuando haya tareas creadas desde el chat.
+- **Borrado suave de tareas/eventos**: `delete_task` (RPC, ya existe en
+  `20260904010000`) y `delete_event` (`20260902040000`) — queda un
+  wrapper `'use server'` para cuando haga falta borrar una tarea/evento
+  creado desde el chat.

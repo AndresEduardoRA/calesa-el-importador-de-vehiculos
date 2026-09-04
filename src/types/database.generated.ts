@@ -6433,6 +6433,7 @@ export type Database = {
         Args: { p_person_id: string }
         Returns: boolean
       }
+      can_access_event: { Args: { p_event_id: string }; Returns: boolean }
       can_access_lead: { Args: { p_lead_id: string }; Returns: boolean }
       can_access_task: { Args: { p_task_id: string }; Returns: boolean }
       can_access_vehicle_logistics: {
@@ -6475,6 +6476,28 @@ export type Database = {
           p_kind: string
           p_member_ids: string[]
           p_name: string
+        }
+        Returns: string
+      }
+      create_chat_event: {
+        Args: {
+          p_conversation_id: string
+          p_description: string
+          p_ends_at: string
+          p_location: string
+          p_selected_member_ids: string[]
+          p_starts_at: string
+          p_title: string
+        }
+        Returns: string
+      }
+      create_chat_task: {
+        Args: {
+          p_assignee_id?: string
+          p_conversation_id: string
+          p_description: string
+          p_due_at: string
+          p_title: string
         }
         Returns: string
       }

@@ -20,6 +20,15 @@ propósito: los detalles de cada dominio están en el `README.md` de su feature
 - **Pre-commit** (husky + lint-staged): `prettier --write` + `eslint --fix`
   sobre lo staged, y `pnpm typecheck` global. Todo commit debe dejar
   `typecheck` + `lint` + `build` en **0 errores / 0 warnings**.
+- **Nunca matar procesos con `pkill` por patrón amplio en esta máquina.**
+  Hay más de un proyecto Supabase/Next corriendo en paralelo acá (`ip` y
+  `coramo`, puertos separados — ver
+  `docs/DECISIONES.md#2026-08-26--separación-de-puertos-de-supabase-entre-ip-y-coramo`),
+  y algo como `pkill -f "next dev"` mata el `next dev` de **todos**, no solo
+  el de este repo — ya pasó. Para bajar solo el propio: matar el PID exacto
+  que devolvió el `&`/`nohup ... & echo $!` con el que se lo arrancó, o
+  `lsof -ti:<puerto> | xargs kill` acotado al puerto elegido para _este_
+  repo.
 
 ## Arquitectura por features
 
