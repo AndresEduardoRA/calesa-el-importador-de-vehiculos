@@ -50,8 +50,35 @@
 -- chequeado adentro de un trigger, comparando OLD vs NEW) -- de más: no hace
 -- falta diferenciar "cambio" de "no cambio", el invariante "la fila
 -- resultante con is_everyone = true la puso un admin/owner" ya vale en
--- cualquier UPDATE (editar name sin tocar is_everyone no dispara el gate,
--- sea cual sea su valor previo). Menos mecanismo nuevo, mismo resultado.
+-- cualquier UPDATE. OJO, esto NO significa que editar name sin tocar
+-- is_everyone se salve del gate: WITH CHECK evalua la fila RESULTANTE
+-- completa, no un diff contra OLD. Si is_everyone ya es true, la fila
+-- resultante de CUALQUIER UPDATE -- toque o no is_everyone -- sigue
+-- teniendo is_everyone = true, asi que el gate exige admin/owner igual.
+-- Consecuencia real, y es la correcta: una vez que "Equipo completo" existe,
+-- nadie no-admin puede tocar esa fila ni para renombrarla. Menos mecanismo
+-- nuevo que un trigger, mismo resultado.
+--
+-- CONSECUENCIA A DOCUMENTAR: "chat_conversations: editar" tiene
+-- USING (created_by = auth.uid()), sin rama admin -- decision ya tomada en
+-- 20260904010000 para TODAS las conversaciones, no solo is_everyone
+-- ("seria codigo muerto... se resuelve sembrando a admin/owner como
+-- miembros"). Combinado con el gate de arriba: si quien creo "Equipo
+-- completo" se desactiva o baja a asesor, esa fila queda SIN NADIE que
+-- pueda tocarla -- ni siquiera otro admin/owner actual, porque USING exige
+-- ser ESE created_by especifico, no "tener rol admin/owner hoy".
+-- Se acepta como trade-off documentado, no se amplia el USING: no es un
+-- problema nuevo, ya era cierto para CUALQUIER grupo antes de este archivo
+-- (solo el creador edita, sin excepcion admin) -- perder acceso de edicion
+-- cuando el creador se va ya era una limitacion aceptada. Ampliar USING con
+-- una rama get_my_role() = ANY(...) reabriria la decision que la migracion
+-- anterior cerro con el argumento de "codigo muerto", solo que ahora si
+-- tendria efecto -- alcance mayor al de este archivo, que es cerrar quien
+-- puede marcar/editar is_everyone, no rediseñar quien administra un grupo.
+-- El modo de fallo es operativo, no de seguridad ("no se puede renombrar",
+-- nunca "se puede leer/escribir de mas"): si llega a importar en la
+-- practica, lo resuelve un prompt futuro con una accion explicita (ej.
+-- transferir created_by), no este gate.
 --
 -- TAMPOCO se siembra la conversacion acá. Con el gate en RLS el slot unico
 -- queda protegido igual: cuando exista la accion de "crear grupo Equipo

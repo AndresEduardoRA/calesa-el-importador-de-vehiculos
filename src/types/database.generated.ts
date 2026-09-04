@@ -6413,6 +6413,15 @@ export type Database = {
         Args: { p_quote_id: string }
         Returns: undefined
       }
+      create_chat_conversation: {
+        Args: {
+          p_is_everyone?: boolean
+          p_kind: string
+          p_member_ids: string[]
+          p_name: string
+        }
+        Returns: string
+      }
       create_lead: {
         Args: {
           p_address?: string

@@ -2228,3 +2228,161 @@ expresable en RLS de una sola tabla: haría falta exigir que el _candidato_ a
 conversación que trajo la tarea, y `tasks` no tiene `conversation_id` propio
 — es el trabajo de `can_access_task`, pero aplicado al candidato. Queda como
 restricción a validar en la action de asignación del próximo prompt.
+
+## 2026-09-04 — `create_chat_conversation` (RPC) + seed local del chat
+
+Cierra el punto de extensión que la propia migración del chat dejó anotado
+("agregar miembros a un grupo que no creaste no se puede — el punto de
+extensión es una RPC `create_chat_conversation(kind, name, member_ids[])`") y
+agrega datos de seed para que los próximos prompts (queries, después UI)
+tengan algo real contra qué verificarse.
+
+### Corrección de un comentario incorrecto, y la consecuencia que sí es real
+
+El comentario de cabecera de `20260904020000_chat_is_everyone_role_gate.sql`
+afirmaba que "editar `name` sin tocar `is_everyone` no dispara el gate, sea
+cual sea su valor previo". Es falso: `WITH CHECK` evalúa la fila **resultante**
+completa, no un diff contra `OLD`. Si `is_everyone` ya es `true`, la fila
+resultante de **cualquier** `UPDATE` —toque o no `is_everyone`— sigue
+teniendo `is_everyone = true`, así que el gate exige admin/owner igual. El
+comportamiento de la migración siempre fue el correcto (una vez que "Equipo
+completo" existe, nadie no-admin puede tocar esa fila ni para renombrarla);
+lo que estaba mal era lo que el comentario decía. Corregido — es un cambio de
+comentario puro (nunca ejecutó contra la base, a diferencia del `COMMENT ON
+COLUMN` de ese mismo archivo, que no tenía la frase incorrecta), así que no
+hizo falta reaplicar nada.
+
+Esa corrección expone una consecuencia real que no estaba escrita en ningún
+lado: `"chat_conversations: editar"` tiene `USING (created_by = auth.uid())`,
+sin rama admin — decisión ya tomada para **todas** las conversaciones, no
+solo `is_everyone` ("sería código muerto... se resuelve sembrando a
+admin/owner como miembros"). Si quien creó "Equipo completo" se desactiva o
+baja a asesor, esa fila queda **sin nadie que pueda tocarla**, ni siquiera
+otro admin/owner actual, porque `USING` exige ser _ese_ `created_by`
+específico. **Se acepta como trade-off documentado, no se amplía el
+`USING`**: no es un problema nuevo (ya era cierto para cualquier grupo antes
+de este archivo), y ampliarlo reabriría una decisión que la migración
+anterior cerró explícitamente con el argumento de "código muerto" — alcance
+mayor al de un fix de comentario. El modo de falla es operativo, no de
+seguridad ("no se puede renombrar", nunca "se puede leer/escribir de más").
+
+### `create_chat_conversation` — `SECURITY INVOKER`, no `DEFINER`
+
+Primera función `INVOKER` explícita del repo (todas las anteriores son
+`DEFINER`), y es la decisión central. Las dos inserciones que hace la función
+(`chat_conversations`, `chat_conversation_members`) son exactamente las que
+el cliente ya podía hacer en dos pasos, con las mismas policies — bajo
+`INVOKER` esas policies siguen aplicando adentro de la función, porque
+`auth.uid()` se resuelve por sesión, no por quién definió la función:
+
+- `"chat_conversations: insertar"` ya exige `created_by`, el gate de rol de
+  `is_everyone` y no bloqueado — los tres se cumplen solos.
+- `"chat_conversation_members: insertar"` exige
+  `is_chat_conversation_creator(conversation_id)` — cierto para las filas que
+  la función siembra, porque el `INSERT` de `chat_conversations` ya
+  **commiteó dentro de la misma transacción** cuando corre el segundo
+  `INSERT` (dos sentencias plpgsql distintas, no un solo `INSERT ...
+RETURNING`). El problema que forzó a escribir
+  `is_chat_conversation_creator` en la migración original era puntual de un
+  `INSERT ... RETURNING` con snapshot de una sola sentencia — acá no aplica.
+- La consulta de dedup de directos lee `chat_conversation_members` de
+  **otra** persona, y la policy de SELECT ya lo permite:
+  `is_chat_member(conversation_id)` es cierto para cualquier fila de una
+  conversación de la que el llamante es miembro, sin importar de quién sea
+  la fila.
+
+Si fuera `DEFINER`, correría como `postgres` sin RLS, y ahí sí habría que
+repetir a mano `created_by`, el gate de `is_everyone` e `is_blocked` — igual
+que `delete_chat_message`/`delete_task`, que son `DEFINER` porque sortean la
+trampa del borrado suave (un problema que acá no existe: esto es un
+`INSERT`, no un `UPDATE` contra un `SELECT` que se autobloquea). `INVOKER` es
+estrictamente menos privilegio para el mismo resultado. Sí se llama
+`assert_authenticated()`/`assert_not_blocked()` al empezar — no porque la
+seguridad dependa de ellos, sino para fallar rápido con un mensaje claro
+antes de gastar trabajo en la consulta de dedup (confirmado en la
+verificación: un bloqueado corta ahí, con el mensaje de
+`assert_not_blocked()`, antes de tocar ninguna tabla).
+
+### Dedup de directos: advisory lock + devolver el existente, no fallar
+
+`kind = 'direct'` ⇒ exactamente 2 miembros y sin duplicar el par — el
+invariante que el propio `COMMENT` de `chat_conversations` declaró no
+expresable como `CHECK`. La función toma un `pg_advisory_xact_lock` sobre el
+par normalizado (`least`/`greatest` de los dos UUID, vía `hashtextextended`),
+liberado solo al terminar la transacción: un segundo intento concurrente
+sobre el mismo par espera ahí y, cuando le toca correr, ya encuentra la fila
+que sembró el primero. Una colisión de hash entre dos pares distintos en el
+peor caso hace esperar a una llamada no relacionada un instante — nunca
+produce un dato incorrecto, porque tras tomar el lock la función igual
+vuelve a consultar la existencia real.
+
+**Si el directo ya existe, se devuelve tal cual — no es un error.** Mismo
+idioma que `create_lead` (que ante un teléfono duplicado devuelve el lead
+existente). Obligar al cliente a pre-chequear antes de llamar a una RPC
+"atómica" derrota el propósito de tenerla, y un segundo click en "escribirle
+a Diego" es un flujo normal de UI. Verificado con el par Miguel↔Sofía ya
+sembrado por `09_chat.sql`: la función devuelve el mismo `id` en los dos
+sentidos del par, sin crear una fila nueva.
+
+### "Equipo completo": la misma RPC, no una segunda función
+
+`p_is_everyone boolean DEFAULT false` en vez de una función aparte: es la
+misma operación (insertar `chat_conversations` + sembrar membresía) con una
+bandera de más, no un flujo distinto — dos funciones casi idénticas para el
+mismo par de tablas es duplicar lógica que puede divergir. El gate de rol no
+necesita código nuevo: bajo `INVOKER`, la policy de INSERT ya lo exige.
+
+El `23505` crudo del índice único parcial no llega al cliente: un
+pre-chequeo (`exists (select 1 from chat_conversations where is_everyone)`)
+antes del `INSERT`, más el `INSERT` envuelto en `exception when
+unique_violation` como red de seguridad ante la carrera entre ambos —
+mismo `errcode` que ya usan `contact_categories`/`lead_tags` para que un
+mapeo por código en el cliente siga funcionando.
+
+**Interacción notada en la verificación, no un bug**: el pre-chequeo de slot
+no mira el rol de quien llama. Con el slot ya tomado (como queda tras el
+seed), un asesor que intenta `is_everyone = true` recibe el mensaje de "ya
+existe", no el 42501 del gate de rol — ambos motivos de rechazo son ciertos
+a la vez, y el pre-chequeo simplemente corre primero. Se aisló el gate de rol
+liberando el slot dentro de la misma transacción de verificación (y
+restaurándolo después): con el slot libre, el asesor sigue en 42501 y el
+owner puede recrearlo — confirma que el gate de rol es real e independiente
+del pre-chequeo, no que el pre-chequeo lo esté encubriendo.
+
+### Seed: archivo nuevo `09_chat.sql`, no uno existente
+
+`supabase/config.toml`/`supabase/seed/README.md` documentan "un archivo por
+área de dominio" (04 = CRM, 05 = logística, 06 = comercial, 07 = actividad…)
+— nada se pliega en un dominio existente solo por referenciar `profiles`
+(todos lo hacen). Chat es un área nueva, y como los mensajes `kind = event`
+apuntan a `events` reales, tiene que correr después de `07_actividad.sql` —
+de ahí `09`, al final de `sql_paths`. UUIDs deterministas con prefijo propio
+(`17...` conversaciones, `19...` tareas, `18...` mensajes — mismo criterio
+que `03_inventario.sql` documenta: nada de `uuid_generate_v4()` en filas que
+otras filas referencian). El seed corre como `postgres`, dueño de las 4
+tablas y exento de RLS (ninguna lleva `FORCE ROW LEVEL SECURITY`, a
+propósito, según ya documentó `20260904010000`), así que no hizo falta pasar
+por la RPC para sembrar membresía de grupos ajenos al "creador" de cada fila.
+
+Contenido: "Equipo completo" con los 9 perfiles (incluido el bloqueado, que
+era parte del equipo antes de bloquearse); dos grupos de área con
+subconjunto de miembros (Comercial, Logística); tres directos, uno de ellos
+(Miguel↔Sofía) sembrado a propósito para ejercitar la dedup de la RPC contra
+una fila que ya existe; 4 tareas (dos "Solo yo", dos sin mensaje de origen —
+válido según el propio `COMMENT` de `tasks`); mensajes de los tres `kind`
+(`event` contra eventos reales de `07_actividad.sql`, `task` contra las
+tareas de este archivo); y `last_read_at` desparejo por miembro (`NULL`,
+lecturas parciales en distintos puntos, y al día) para que los no-leídos del
+próximo prompt tengan algo real que contar.
+
+### Verificación
+
+`supabase db reset` completo (44 migraciones + los 9 seeds) corrió limpio de
+punta a punta. Contra Postgres real, mismo método que las rondas anteriores:
+grupo nuevo atómico con el creador incluido aunque no esté en
+`member_ids`; bloqueado cortado por `assert_not_blocked()`; gate de rol de
+`is_everyone` aislado y confirmado (42501 con el slot libre, éxito para
+owner); `23505` amigable con el slot tomado; dedup del par Miguel↔Sofía en
+los dos sentidos, sin fila nueva; directo nuevo entre un par sin historia.
+`pnpm gen:types` con diff mínimo (solo `create_chat_conversation` en
+`Functions`); `pnpm typecheck && pnpm run lint` en verde.

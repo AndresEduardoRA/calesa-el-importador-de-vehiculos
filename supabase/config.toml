@@ -56,4 +56,5 @@ sql_paths = [
   "./seed/06_comercial.sql",
   "./seed/07_actividad.sql",
   "./seed/08_web_publica.sql",
+  "./seed/09_chat.sql",
 ]

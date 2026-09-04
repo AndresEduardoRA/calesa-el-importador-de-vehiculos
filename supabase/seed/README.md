@@ -4,7 +4,7 @@ Datos de prueba para desarrollo local. **No corren en producción**: `supabase d
 reset` los aplica sólo contra la base local, después de las migraciones.
 
 ```bash
-pnpm supabase db reset   # migraciones + los 7 seeds, en orden
+pnpm supabase db reset   # migraciones + los 9 seeds, en orden
 ```
 
 Usuarios: `owner@`, `admin@`, `admin2@`, `asesor1@` … `asesor5@` y `bloqueado@`,
@@ -15,16 +15,17 @@ todos `@importadora.bo` con contraseña **`password123`**.
 `supabase/config.toml` los lista en orden numérico y cada uno sólo depende de los
 anteriores. No reordenar sin revisar las dependencias de FK.
 
-| Archivo                | Qué siembra                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `01_base.sql`          | El **único que trunca**. Ajustes, 9 usuarios, estados de vehículo y transiciones                                                                  |
-| `02_catalogos.sql`     | Tipos de documento, categorías de gasto, estados logísticos, depreciación, puertos, contactos, impuestos, transporte, etiquetas, enlaces de ayuda |
-| `03_inventario.sql`    | 70 vehículos USA, 12 modelos del catálogo China, 20 unidades del catálogo Oficina                                                                 |
-| `04_crm.sql`           | 60 leads, accesos, etiquetas, transiciones del embudo, oportunidades, seguimientos, enlaces vehículo↔lead                                         |
-| `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                     |
-| `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                |
-| `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                |
-| `08_web_publica.sql`   | Puesta en marcha de la web pública: 3 asesores publicados, datos legales de `web_settings` y precios de vitrina de los 8 vehículos USA            |
+| Archivo                | Qué siembra                                                                                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01_base.sql`          | El **único que trunca**. Ajustes, 9 usuarios, estados de vehículo y transiciones                                                                                     |
+| `02_catalogos.sql`     | Tipos de documento, categorías de gasto, estados logísticos, depreciación, puertos, contactos, impuestos, transporte, etiquetas, enlaces de ayuda                    |
+| `03_inventario.sql`    | 70 vehículos USA, 12 modelos del catálogo China, 20 unidades del catálogo Oficina                                                                                    |
+| `04_crm.sql`           | 60 leads, accesos, etiquetas, transiciones del embudo, oportunidades, seguimientos, enlaces vehículo↔lead                                                            |
+| `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                                        |
+| `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                                   |
+| `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                                   |
+| `08_web_publica.sql`   | Puesta en marcha de la web pública: 3 asesores publicados, datos legales de `web_settings` y precios de vitrina de los 8 vehículos USA                               |
+| `09_chat.sql`          | Chat interno: "Equipo completo" + 2 grupos de área + 3 directos, mensajes de los 3 `kind` (uno apunta a un evento real de `07`), 4 tareas y `last_read_at` desparejo |
 
 ## Dos cosas que hay que saber antes de tocarlos
 
