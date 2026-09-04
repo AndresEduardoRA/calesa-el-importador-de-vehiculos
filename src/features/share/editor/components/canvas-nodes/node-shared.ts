@@ -4,6 +4,9 @@ import type { EditorNode, NodePatch } from '../../types'
 /** Nada por debajo de esto es manipulable con el ratón. */
 export const MIN_NODE_SIZE = 16
 
+/** Umbral de snap al centro del doc, en px lógicos del doc (ver `dragBoundFunc` abajo). */
+export const SNAP_THRESHOLD = 26
+
 export interface CanvasNodeProps<T extends EditorNode> {
   node: T
   isSelected: boolean
@@ -11,6 +14,34 @@ export interface CanvasNodeProps<T extends EditorNode> {
   onChange: (patch: NodePatch) => void
   /** Herramienta "mano" activa: el arrastre lo resuelve el Stage (paneo), no el nodo. */
   panMode?: boolean
+  /** Tamaño lógico del doc, para el snap al centro durante el arrastre. */
+  docSize?: { width: number; height: number }
+  /** Prende/apaga las guías de snap (estado local a `editor-canvas.tsx`). */
+  onGuideChange?: (v: boolean, h: boolean) => void
+}
+
+/**
+ * Convierte un punto del espacio de pantalla del `Stage` (el que usa
+ * `dragBoundFunc`, con el `x`/`y`/`scaleX` del Stage ya aplicados) a px
+ * lógicos del documento, y viceversa. Factoriza la única parte de la
+ * matemática de snap que es igual para todos los nodos — el offset de ancla
+ * (esquina vs. centro, ver la elipse en `shape-canvas-node.tsx`) es lo único
+ * que cambia según el nodo.
+ */
+export function toDocPoint(
+  stage: Konva.Stage,
+  p: Konva.Vector2d,
+): Konva.Vector2d {
+  const scale = stage.scaleX()
+  return { x: (p.x - stage.x()) / scale, y: (p.y - stage.y()) / scale }
+}
+
+export function toScreenPoint(
+  stage: Konva.Stage,
+  p: Konva.Vector2d,
+): Konva.Vector2d {
+  const scale = stage.scaleX()
+  return { x: stage.x() + p.x * scale, y: stage.y() + p.y * scale }
 }
 
 /**
@@ -26,6 +57,8 @@ export function baseNodeProps<T extends EditorNode>({
   onSelect,
   onChange,
   panMode,
+  docSize,
+  onGuideChange,
 }: CanvasNodeProps<T>) {
   return {
     id: node.id,
@@ -39,8 +72,42 @@ export function baseNodeProps<T extends EditorNode>({
     draggable: !node.locked && !panMode,
     onMouseDown: onSelect,
     onTouchStart: onSelect,
+    /**
+     * Snap al centro del doc mientras se arrastra. Cubre todos los nodos
+     * anclados por su esquina superior izquierda (todos salvo la elipse, que
+     * se sobreescribe en `shape-canvas-node.tsx` por la misma razón que ya
+     * sobreescribe `x`/`y`/`onDragEnd`: Konva la ancla por el centro).
+     */
+    dragBoundFunc(this: Konva.Node, pos: Konva.Vector2d): Konva.Vector2d {
+      if (!docSize) {
+        return pos
+      }
+      const stage = this.getStage()
+      if (!stage) {
+        return pos
+      }
+      const p = toDocPoint(stage, pos)
+      const w = node.width
+      // Todas las variantes salvo texto guardan `height`; el texto lo
+      // autocalcula Konva y `this.height()` ya da el valor correcto ahí
+      // (`Text` lo sobreescribe — no así `Group`, que es lo que usan
+      // foto/logo/tarjeta, pero esas nunca caen en esta rama porque sí
+      // tienen `height` guardada).
+      const h = 'height' in node ? node.height : this.height()
+      const snapV = Math.abs(p.x + w / 2 - docSize.width / 2) < SNAP_THRESHOLD
+      const snapH = Math.abs(p.y + h / 2 - docSize.height / 2) < SNAP_THRESHOLD
+      if (snapV) {
+        p.x = docSize.width / 2 - w / 2
+      }
+      if (snapH) {
+        p.y = docSize.height / 2 - h / 2
+      }
+      onGuideChange?.(snapV, snapH)
+      return toScreenPoint(stage, p)
+    },
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
       onChange({ x: Math.round(e.target.x()), y: Math.round(e.target.y()) })
+      onGuideChange?.(false, false)
     },
   }
 }

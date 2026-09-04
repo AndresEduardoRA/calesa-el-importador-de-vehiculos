@@ -54,6 +54,7 @@ share/
         ├── share-editor.tsx        # raíz 'use client': dueño de TODO el estado del editor
         ├── editor-canvas.tsx       # Stage/Layer/Transformer (se carga con ssr:false)
         ├── zoom-controls.tsx       # pill de cámara: mano + zoom/Ajustar/100%
+        ├── canvas-toolbar.tsx      # barra sobre el lienzo: accesos directos + alinear
         ├── canvas-nodes/           # un componente de Konva por tipo de nodo + barrel
         ├── add-panel.tsx           # añadir texto/subasta/logo/tarjeta/forma/foto
         ├── inspector-panel.tsx     # editar el nodo seleccionado
@@ -166,6 +167,46 @@ identidad (posición `0,0`, escala `1`, tamaño = doc) justo antes de
 `toDataURL()`, y lo restaura en el `finally` — mismo idioma que ya usaba para
 ocultar el `UI_LAYER_NAME`. Cualquier cambio futuro a cómo se posiciona el
 Stage tiene que revisar esta función.
+
+### Alinear y snap al centro
+
+`canvas-toolbar.tsx` (accesos directos de texto/rectángulo/elipse — el mismo
+`AddRequest`/`handleAdd` que ya usa `AddPanel`, sin segunda inserción — y los
+seis botones de alinear) vive como fila propia arriba del lienzo, **sibling**
+del `div` que mide `use-stage-size.ts`, nunca su ancestro: así el alto medido
+ya excluye la barra sin tocar el hook.
+
+Alinear (`handleAlign` en `share-editor.tsx`) usa `EditorNode.width` siempre
+(las 5 variantes lo declaran, incluida la elipse — el doc guarda
+x/y/width/height en semántica esquina-superior-izquierda para todos los
+tipos; que `shape-canvas-node.tsx` lo traduzca a centro+radios para Konva es
+un detalle de render) y `EditorNode.height` salvo en texto, que no lo guarda
+porque Konva lo autocalcula del contenido — ahí se lee una vez, en vivo, del
+`Stage` (`stageRef`, el mismo que ya usa `renderPng`).
+
+El snap al centro (`dragBoundFunc` de Konva, 26px lógicos de umbral,
+`SNAP_THRESHOLD` en `node-shared.ts`) intercepta la posición durante el
+arrastre sin pasar por React en cada pixel; el commit sigue siendo solo en
+`onDragEnd` (una política que no cambió). `node-shared.ts#toDocPoint`/
+`toScreenPoint` factorizan la conversión entre el espacio de pantalla del
+`Stage` (donde vive el `pos` que Konva pasa a `dragBoundFunc`, con el
+`x`/`y`/`scaleX` del zoom/pan ya aplicados) y los px lógicos del doc — la
+única parte igual para todos los nodos. El offset de ancla NO es igual para
+todos: la elipse de Konva se arrastra por su **centro** (`radiusX`/`radiusY`,
+sin atributo `width`/`height` propio), a diferencia del resto de nodos
+(esquina superior izquierda, como `x`/`y` del documento) — por eso
+`shape-canvas-node.tsx` sobreescribe `dragBoundFunc` en su rama elipse, igual
+que ya sobreescribía `x`/`y`/`onDragEnd` por la misma razón de fondo. Las dos
+guías visuales son estado local a `editor-canvas.tsx` (no suben a
+`share-editor.tsx`: son cámara transitoria, no documento) — **dos** booleans
+separados (`guideV`/`guideH`), no un objeto combinado, para no perder el
+bail-out de React sobre `Object.is` cuando `dragBoundFunc` llama a
+`onGuideChange` en cada tick del arrastre sin que el valor haya cambiado.
+
+Un nodo `locked` no dispara `dragBoundFunc`: Konva solo lo llama durante un
+drag en curso, y sin `draggable` nunca se registran los listeners que lo
+inician. Verificado con Playwright contra el drag real, no solo leído en el
+código.
 
 ### Responsive
 

@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type Konva from 'konva'
-import { Layer, Rect, Stage, Transformer } from 'react-konva'
+import { Layer, Line, Rect, Stage, Transformer } from 'react-konva'
 import {
   LogoCanvasNode,
   PhotoCanvasNode,
@@ -75,9 +75,23 @@ export function EditorCanvas({
 }) {
   const transformerRef = useRef<Konva.Transformer>(null)
 
+  // Guías de snap al centro, transitorias mientras se arrastra un nodo — no
+  // suben a `share-editor.tsx` porque no son estado del documento ni de
+  // selección. Dos booleans separados, no un objeto `{v,h}`: así
+  // `setGuideV`/`setGuideH` no vuelven a renderizar cuando el valor no
+  // cambió (bail-out de React sobre `Object.is`), que sí importa porque
+  // `dragBoundFunc` puede llamar a `onGuideChange` en cada tick del arrastre
+  // — un objeto nuevo en cada llamada perdería ese bail-out aunque los
+  // valores no cambien.
+  const [guideV, setGuideV] = useState(false)
+  const [guideH, setGuideH] = useState(false)
+
   // El Transformer se engancha por id en vez de con un ref por nodo: así el
   // lienzo no tiene que mantener un mapa de refs que se desincroniza al
-  // reordenar capas o borrar nodos.
+  // reordenar capas o borrar nodos. Nunca tiene más de un nodo — si en el
+  // futuro esto suma selección múltiple, ojo: `Transformer._proxyDrag` puede
+  // arrastrar los demás nodos de la selección sin mirar su `draggable`, así
+  // que un nodo `locked` podría dejar de estar protegido del arrastre.
   useEffect(() => {
     const transformer = transformerRef.current
     if (!transformer) {
@@ -132,6 +146,11 @@ export function EditorCanvas({
           const shared = {
             isSelected: node.id === selectedId,
             panMode,
+            docSize: { width: doc.width, height: doc.height },
+            onGuideChange: (v: boolean, h: boolean) => {
+              setGuideV(v)
+              setGuideH(h)
+            },
             onSelect: () => onSelect(node.id),
             onChange: (patch: NodePatch) => onChangeNode(node.id, patch),
           }
@@ -169,6 +188,28 @@ export function EditorCanvas({
               : newBox
           }
         />
+        {/*
+          Guías de snap: en la misma capa que el Transformer, ya oculta antes
+          de `toDataURL()` — nunca pueden colarse en un PNG exportado.
+          `strokeWidth={1/scale}` para verse ~1px de pantalla sea cual sea el
+          zoom actual.
+        */}
+        {guideV && (
+          <Line
+            points={[doc.width / 2, 0, doc.width / 2, doc.height]}
+            stroke="#ee46bc"
+            strokeWidth={1 / scale}
+            listening={false}
+          />
+        )}
+        {guideH && (
+          <Line
+            points={[0, doc.height / 2, doc.width, doc.height / 2]}
+            stroke="#ee46bc"
+            strokeWidth={1 / scale}
+            listening={false}
+          />
+        )}
       </Layer>
     </Stage>
   )

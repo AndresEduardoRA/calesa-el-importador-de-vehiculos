@@ -43,6 +43,7 @@ import {
   ZOOM_STEP_FACTOR,
 } from '../lib/zoom'
 import { AddPanel, type AddRequest } from './add-panel'
+import { CanvasToolbar, type AlignEdge } from './canvas-toolbar'
 import { DocumentPanel } from './document-panel'
 import { EditorMobileSheet, type MobilePanel } from './editor-mobile-sheet'
 import { InspectorPanel } from './inspector-panel'
@@ -352,6 +353,49 @@ export function ShareEditor({
   }
 
   /**
+   * Alinea la selección contra un borde o el centro del documento.
+   *
+   * `width` sale siempre de `EditorNode.width` (las 5 variantes lo declaran,
+   * incluida la elipse: el documento guarda x/y/width/height en semántica
+   * esquina-superior-izquierda para todos los tipos — que
+   * `shape-canvas-node.tsx` la traduzca a centro+radios para Konva es un
+   * detalle de render, no cambia lo guardado). `height` sale de
+   * `EditorNode.height` salvo en texto, que no lo guarda porque Konva lo
+   * autocalcula del contenido — ahí se lee una vez, en vivo, del Stage ya
+   * montado (mismo `stageRef` que ya usa `renderPng`).
+   */
+  function handleAlign(edge: AlignEdge) {
+    if (!selectedId || !selectedNode) {
+      return
+    }
+    const width = selectedNode.width
+    const height =
+      selectedNode.type === 'text'
+        ? (stageRef.current?.findOne(`#${selectedId}`)?.height() ?? 0)
+        : selectedNode.height
+    switch (edge) {
+      case 'left':
+        updateNode(selectedId, { x: 0 })
+        break
+      case 'center-h':
+        updateNode(selectedId, { x: Math.round((doc.width - width) / 2) })
+        break
+      case 'right':
+        updateNode(selectedId, { x: Math.round(doc.width - width) })
+        break
+      case 'top':
+        updateNode(selectedId, { y: 0 })
+        break
+      case 'center-v':
+        updateNode(selectedId, { y: Math.round((doc.height - height) / 2) })
+        break
+      case 'bottom':
+        updateNode(selectedId, { y: Math.round(doc.height - height) })
+        break
+    }
+  }
+
+  /**
    * Rasteriza el lienzo a PNG en la resolución lógica del documento.
    *
    * El `Transformer` vive en su propia capa y se oculta justo antes: si no, las
@@ -535,37 +579,44 @@ export function ShareEditor({
   )
 
   const canvas = (
-    <div
-      ref={setContainer}
-      className="relative h-full w-full overflow-hidden"
-      style={{ cursor: tool === 'mano' ? 'grab' : undefined }}
-    >
-      <EditorCanvas
-        doc={doc}
-        scale={effectiveScale}
-        x={stageX}
-        y={stageY}
-        width={stage.containerWidth}
-        height={stage.containerHeight}
-        selectedId={selectedId}
-        card={cardImage}
-        panMode={tool === 'mano'}
-        onSelect={tool === 'mano' ? () => {} : handleSelect}
-        onChangeNode={updateNode}
-        onStageReady={handleStageReady}
-        onWheel={handleWheel}
-        onDragStart={handlePanDragStart}
-        onDragEnd={handlePanDragEnd}
+    <div className="flex h-full w-full flex-col">
+      <CanvasToolbar
+        onAdd={handleAdd}
+        hasSelection={selectedNode != null}
+        onAlign={handleAlign}
       />
-      <ZoomControls
-        zoomPercent={Math.round(effectiveScale * 100)}
-        tool={tool}
-        onToolToggle={handleToolToggle}
-        onZoomIn={() => zoomFromCenter(ZOOM_STEP_FACTOR)}
-        onZoomOut={() => zoomFromCenter(1 / ZOOM_STEP_FACTOR)}
-        onFit={handleFit}
-        on100={handle100}
-      />
+      <div
+        ref={setContainer}
+        className="relative min-h-0 flex-1 overflow-hidden"
+        style={{ cursor: tool === 'mano' ? 'grab' : undefined }}
+      >
+        <EditorCanvas
+          doc={doc}
+          scale={effectiveScale}
+          x={stageX}
+          y={stageY}
+          width={stage.containerWidth}
+          height={stage.containerHeight}
+          selectedId={selectedId}
+          card={cardImage}
+          panMode={tool === 'mano'}
+          onSelect={tool === 'mano' ? () => {} : handleSelect}
+          onChangeNode={updateNode}
+          onStageReady={handleStageReady}
+          onWheel={handleWheel}
+          onDragStart={handlePanDragStart}
+          onDragEnd={handlePanDragEnd}
+        />
+        <ZoomControls
+          zoomPercent={Math.round(effectiveScale * 100)}
+          tool={tool}
+          onToolToggle={handleToolToggle}
+          onZoomIn={() => zoomFromCenter(ZOOM_STEP_FACTOR)}
+          onZoomOut={() => zoomFromCenter(1 / ZOOM_STEP_FACTOR)}
+          onFit={handleFit}
+          on100={handle100}
+        />
+      </div>
     </div>
   )
 
