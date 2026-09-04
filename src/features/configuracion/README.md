@@ -47,7 +47,12 @@ publicación de `quote_formula_versions` por origen — vivió en
 `/configuracion` hasta este rediseño, ahora con ruta propia otra vez. Los
 datos (`getFormulaVersionHistory`) y el componente (`FormulasAdmin`) siguen
 viviendo en `cotizaciones` —esta feature solo los importa y compone—; las
-**actions** de escritura sí son de acá (`actions/formula-actions.ts`).
+**actions** de escritura sí son de acá (`actions/formula-actions.ts`). El
+editor de `FormulasAdmin` se reescribió como grilla estilo planilla
+(`FormulaGrid` y sus piezas, en `cotizaciones/components/formulas/`) — el
+modelo de sus filas (`lib/quote-formula-rows.ts`) vive acá, no en
+`cotizaciones`, por la misma razón que `quote-formula.ts`: la dirección de
+dependencia es `cotizaciones → configuracion`, nunca al revés.
 
 ## Estructura de carpetas
 
@@ -57,6 +62,7 @@ configuracion/
 ├── lib/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
+│   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
 │   ├── flow-layout.ts              # capas (camino más largo desde is_initial) + posiciones + paths de arista del grafo de flujos — puro, con tests
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
@@ -390,7 +396,12 @@ entero que escribe el usuario ocurre siempre en la UI del cotizador.
   propósito, para que nadie agregue una clave sin decidir si se versiona—, la
   misma clave en el allowlist de `validate_quote_formula_params` (SQL, que es
   el candado real), y la prop `defaultSetting` al `XCell` que la consume (ver
-  `cotizaciones/README.md`). Sólo hace falta columna nueva en `app_settings`
+  `cotizaciones/README.md`). Si la constante entra a la fórmula de USA o
+  China, además hace falta sumarle una fila en `lib/quote-formula-rows.ts`
+  (banda + precedentes) — si no, `quote-formula-rows.test.ts` falla a
+  propósito, mismo espíritu que la guarda de exhaustividad de arriba: nadie
+  agrega una clave a la fórmula sin decidir dónde cae en la grilla. Sólo hace
+  falta columna nueva en `app_settings`
   —y `pnpm gen:types`— si la constante **no** se versiona (tipo de cambio o
   presentación); las versionadas viven en `quote_formula_versions.params`.
 - **Nueva tabla de referencia con CRUD simple**: nuevo archivo en `actions/` +

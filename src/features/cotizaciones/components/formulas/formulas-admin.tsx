@@ -68,7 +68,10 @@ export function FormulasAdmin({
     setValues(baseParams)
   }
 
-  const changed = diffFormulaParams(baseParams, values).some((d) => d.changed)
+  const changedParams = diffFormulaParams(baseParams, values).filter(
+    (d) => d.changed,
+  )
+  const changed = changedParams.length > 0
   const dirtyByOrigin: Partial<Record<ImportSource, boolean>> = {
     [active]: changed,
   }
@@ -140,15 +143,46 @@ export function FormulasAdmin({
         </p>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-(--color-ink-faint)">
-              {changed
-                ? 'Cambios sin guardar en el borrador'
-                : draftRow
-                  ? 'Borrador guardado, sin cambios pendientes'
-                  : 'Editando sobre la versión publicada'}
-            </p>
-            <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {!changed && (
+                <p className="text-xs text-(--color-ink-faint)">
+                  {draftRow
+                    ? 'Borrador guardado, sin cambios pendientes'
+                    : 'Editando sobre la versión publicada'}
+                </p>
+              )}
+              {/* Dos valores fijos (hay publicada / no la hay, ya cubierto
+               * por el `!publishedRow` de arriba) — no un enum chico de los
+               * que cubre `badge-pine`, así que va con las variables del
+               * tema directas, no `badge badge-pine`. */}
+              <span className="flex items-center gap-1.5 rounded-full border border-(--color-pine-ink)/35 bg-(--color-pine-soft) px-2.5 py-1 text-xs font-medium text-(--color-pine-ink)">
+                <span className="h-1.5 w-1.5 rounded-full bg-(--color-pine)" />v
+                {publishedRow.version} publicada
+              </span>
+              {changed && (
+                // Mismo ámbar que ya fijó `formula-grid-table.tsx` para
+                // "se edita"/trazado — no un tono nuevo.
+                <span
+                  className="flex items-center gap-1.5 rounded-full border border-(--color-amber) px-2.5 py-1 text-xs font-medium text-(--viz-status-warn)"
+                  style={{
+                    background:
+                      'color-mix(in oklab, var(--color-amber) 10%, var(--color-card-bg))',
+                  }}
+                >
+                  {changedParams.length} cambios sin publicar
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setValues(baseParams)}
+                disabled={!changed}
+                className="btn btn-ghost btn-sm disabled:opacity-40"
+              >
+                Descartar
+              </button>
               <button
                 type="button"
                 onClick={saveDraft}

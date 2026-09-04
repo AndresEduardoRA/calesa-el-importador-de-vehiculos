@@ -42,7 +42,7 @@ cotizaciones/
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
-├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias), quotes-filters.ts (panel del listado)
+├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias), quotes-filters.ts (panel del listado), formula-diff.ts (diffFormulaParams), formula-cell-format.ts (formateo de celdas de la grilla de fórmula)
 │   ├── build-editor-quote.ts    #   aplana los tres orígenes al EditorQuote de share (fotos: columnas de vehicles / catalog_vehicle_images / office_vehicle_images)
 │   └── export-data.ts           #   buildAccordionExportData: elige el BUILDER de datos por origen (hermano de resolveExportTemplate)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
@@ -57,7 +57,18 @@ cotizaciones/
 │   ├── quote-mode-default-modal.tsx  #   ídem para quote_exchange_mode / quote_show_bob
 │   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
 │   ├── depreciation-modal.tsx        #   modal del wizard (disparador junto a las pills «Factor DP»): tabs usa/usa_moto o solo china
-│   └── depreciation-table-editor.tsx  #   tablas reusadas por el modal, filtradas por el prop `scopes`
+│   ├── depreciation-table-editor.tsx  #   tablas reusadas por el modal, filtradas por el prop `scopes`
+│   └── formulas/                      #   grilla admin de fórmula versionada (/configuracion/cotizacion)
+│       ├── formulas-admin.tsx         #     FormulasAdmin: historial/borrador/publicar/revertir por origen — dueño del estado
+│       ├── formula-grid.tsx           #     FormulaGrid: selección + unidad de ejemplo (sandbox) + cálculo en vivo, arma el layout
+│       ├── formula-grid-table.tsx     #     la grilla: bandas/filas/celdas, trazado de precedentes
+│       ├── formula-totals-panel.tsx   #     panel «Totales» USD/BOB + desglose
+│       ├── formula-detail-panel.tsx   #     panel «De dónde sale»: fórmula/precedentes/aviso de clave compartida
+│       ├── formula-walkthrough.tsx    #     resumen narrado del cálculo, con un ejemplo fijo (REFERENCE_FOB_USD)
+│       ├── formula-history-list.tsx   #     historial completo: borrador/publicada/archivadas + revertir
+│       ├── origin-tabs.tsx            #     selector USA/China/Oficina, marca el tab con cambios sin guardar
+│       ├── office-empty-state.tsx     #     Oficina no tiene fórmula: por qué, explicado
+│       └── publish-confirm-modal.tsx  #     nota obligatoria + antes/después sobre una cotización de referencia
 ├── list/                        # piezas del ítem de cotización
 │   ├── components/quote-item/   # comentarios, modales de confirmar/reportar, utils del snapshot
 │   ├── components/status-semaphore.tsx
@@ -477,6 +488,41 @@ v1 los 12 compartidos son idénticos, así que cruzarlos **no movería ni un tot
 y ningún test lo detectaría**. El candado es de tipos —`UsaFormulaParams` y
 `ChinaFormulaParams` no son asignables entre sí— más una aserción dirigida en
 `scripts/verify-formula-parity.ts`.
+
+### La grilla de fórmula en `/configuracion/cotizacion`
+
+`FormulasAdmin` reemplazó el viejo editor de inputs agrupados por una grilla
+estilo planilla (`FormulaGrid` + `formula-grid-table.tsx`/
+`formula-totals-panel.tsx`/`formula-detail-panel.tsx`, todos en
+`components/formulas/`), traduciendo el prototipo `docs/rediseno-v2/Cotización
+Excel.dc.html`. Las bandas van en el orden real de cálculo — tipo de cambio →
+unidad de ejemplo → CIF → impuestos → póliza → lado origen → total —, no en
+el de `USA_FIELD_GROUPS`/`CHINA_FIELD_GROUPS`
+(`configuracion/lib/quote-formula.ts`), que sigue existiendo para el
+`FormulaFieldMeta` que consumen otras pantallas. El modelo de filas/bandas en
+sí (`configuracion/lib/quote-formula-rows.ts`) no vive acá por el mismo
+motivo que `quote-formula.ts`: `cotizaciones → configuracion`, nunca al
+revés.
+
+Al elegir una celda, sus precedentes se marcan con un borde punteado ámbar —
+declarados por **id de fila**, nunca por la etiqueta visible (ver el
+comentario de `quote-formula-rows.ts`: comparar por texto rompía la mitad de
+los casos). La «unidad de ejemplo» (remate/tabla/grúa/transporte en USA,
+compra en China) es un sandbox local dentro de `FormulaGrid` — no persiste,
+no toca `values` del borrador, y por eso editarla nunca activa el badge ni el
+estado «cambios sin publicar»; reemplaza al `REFERENCE_FOB_USD` fijo que
+sigue usando `FormulaWalkthrough` (el resumen narrado, sin tocar) para su
+propio ejemplo, ahora renderizado debajo de la grilla. El panel «Totales»
+muestra USD/BOB lado a lado con el desglose de qué se convierte a qué tipo de
+cambio.
+
+El header (arriba de la grilla) tiene el badge verde de versión publicada, un
+badge ámbar con el conteo de cambios sin publicar (sólo si hay), y
+«Descartar» — un reset puramente local (`setValues(baseParams)`, sin action
+ni request), distinto de «Revertir» en el historial, que sí publica una
+versión nueva. El **modelo de versionado** en sí (por qué `params jsonb`,
+draft único por origen, qué significa revertir) está en
+`docs/formulas-versionadas.md` — no se repite acá.
 
 Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,
