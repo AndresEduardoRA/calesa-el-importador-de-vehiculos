@@ -3440,6 +3440,47 @@ export type Database = {
           },
         ]
       }
+      share_templates: {
+        Row: {
+          created_at: string
+          doc: Json
+          id: string
+          name: string
+          owner_id: string
+          thumbnail: string | null
+          updated_at: string
+          visibility: string
+        }
+        Insert: {
+          created_at?: string
+          doc: Json
+          id?: string
+          name: string
+          owner_id: string
+          thumbnail?: string | null
+          updated_at?: string
+          visibility?: string
+        }
+        Update: {
+          created_at?: string
+          doc?: Json
+          id?: string
+          name?: string
+          owner_id?: string
+          thumbnail?: string | null
+          updated_at?: string
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'share_templates_owner_id_fkey'
+            columns: ['owner_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       shipment_vehicles: {
         Row: {
           added_at: string

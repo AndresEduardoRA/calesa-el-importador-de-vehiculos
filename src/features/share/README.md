@@ -45,11 +45,13 @@ share/
 │   ├── quote-appraisal-modal.tsx   # QuoteAppraisalButton: botón que abre la tarjeta en modal
 │   └── brand-glyph.tsx             # ícono SVG de red social (text-tab y text-composer)
 └── editor/                         # el editor de lienzo (ver sección propia)
-    ├── types.ts                    # EditorDoc, EditorNode, BackgroundSpec, EditorQuote
+    ├── types.ts                    # EditorDoc, EditorNode, BackgroundSpec, EditorQuote, ShareTemplate
     ├── lib/                        # doc.ts, base-template.ts, assets.ts, canvas-src.ts,
-    │                               # fit-image.ts, auction-text.ts, zoom.ts — puros, sin React ni I/O
+    │                               # fit-image.ts, auction-text.ts, zoom.ts, template-name.ts — puros, sin React ni I/O
     ├── hooks/                      # use-editor-doc, use-stage-size, use-canvas-image,
     │                               # use-logo-data-url, use-share-text
+    ├── queries/                    # templates.ts (server-only)
+    ├── actions/                    # template-actions.ts ('use server')
     └── components/
         ├── share-editor.tsx        # raíz 'use client': dueño de TODO el estado del editor
         ├── editor-canvas.tsx       # Stage/Layer/Transformer (se carga con ssr:false)
@@ -208,6 +210,34 @@ drag en curso, y sin `draggable` nunca se registran los listeners que lo
 inician. Verificado con Playwright contra el drag real, no solo leído en el
 código.
 
+### Plantillas guardadas (`share_templates`)
+
+Capa de datos únicamente — sin pestaña Plantillas ni modal de guardar
+todavía (ver "Puntos de extensión"). Mismo vocabulario que
+`contact_companies` (`contactos`: `visibility` `private`/`shared`,
+`owner_id`, RLS por dueño), pero **sin** su gate de rol admin/owner:
+cualquier usuario autenticado puede guardar y compartir una plantilla. Las 4
+políticas (leer/insertar/editar/eliminar) se verificaron contra Postgres
+real (no solo leídas) — simulando `auth.uid()` vía
+`request.jwt.claim.sub` para dos usuarios distintos y uno bloqueado,
+confirmando en particular que INSERT exige el mismo chequeo de
+`profiles.is_blocked` que ya llevan las demás tablas de este schema que
+fijan `owner_id` (`contact_companies`/`quote_attachments`/
+`quote_reports`/`vehicles`) — es una bandera de la app, no de auth, así que
+RLS es el único punto real de aplicación.
+
+`editor/queries/templates.ts#listTemplates` no acota visibilidad en
+TypeScript (mismo criterio que `contactos/queries/empresas.ts`: eso es
+responsabilidad de la policy) y descarta en silencio cualquier fila cuyo
+`doc` no pase `parseDoc` (versión vieja/corrupta) en vez de romper el
+listado entero — la columna `jsonb` vuelve como objeto, no como string, así
+que la query hace `parseDoc(JSON.stringify(row.doc))` para reusar esa
+validación sin reescribirla. `editor/actions/template-actions.ts`
+(`createTemplate`/`renameTemplate`/`deleteTemplate`) valida el nombre con
+`editor/lib/template-name.ts` (puro, testeado) antes de tocar la BD, para
+nunca dejar pasar el `CHECK` crudo de Postgres como mensaje de error. Sin
+`revalidatePath`: no existe todavía ninguna ruta que muestre plantillas.
+
 ### Responsive
 
 El layout se elige en JS (`@/hooks/use-media-query` con `useSyncExternalStore`), no
@@ -284,8 +314,12 @@ miniaturas, así que solo se monta el que toca.
   `EFFECT_PRESETS`) — los paneles ya iteran las listas.
 - **Nuevo formato**: `constants.ts` (`ART_FORMATS`) — se propaga solo;
   `reformatDoc` reescala los nodos proporcionalmente.
-- **Guardar plantillas en BD**: el documento ya es JSON serializable. Falta la
-  tabla, una `action` y sustituir el Copiar/Pegar JSON del panel Diseño.
+- **Guardar plantillas en BD**: la capa de datos ya existe —
+  `share_templates` (migración, RLS por dueño sin gate de rol, ver
+  "Plantillas guardadas" abajo), `editor/queries/templates.ts#listTemplates`,
+  `editor/actions/template-actions.ts` (`createTemplate`/`renameTemplate`/
+  `deleteTemplate`). Falta la pestaña Plantillas y el modal de guardar — que
+  reemplazan al Copiar/Pegar JSON del panel Diseño, no lo suman.
 - **Nuevo modo de imagen en el modal**: valor nuevo en el union de `imageMode`
   (`ShareModal.tsx`), archivo en `components/share-modal/`, entrada en
   `ImageModeSwitcher`.

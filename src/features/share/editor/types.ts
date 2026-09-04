@@ -146,3 +146,29 @@ export interface ShapeNode extends BaseNode {
   gradient?: { from: string; to: string; angle: number } | undefined
   cornerRadius: number
 }
+
+// ── Plantillas guardadas (BD) ────────────────────────────────────────────────
+//
+// `share_templates` (Supabase): mismo vocabulario que `contact_companies`
+// (`visibility`/`owner_id`), sin su gate de rol admin/owner — ver la
+// migración. `doc` en la fila cruda es `Json` sin parsear; este es el tipo de
+// dominio que arma `editor/queries/templates.ts`, con `doc` ya validado por
+// `parseDoc` — nunca se vuelve a parsear después de la query.
+//
+// Aplicar una plantilla es literal: `replaceDoc(template.doc)` en
+// `share-editor.tsx` — mismo criterio que ya usa `handlePasteDoc` hoy, sin
+// recalcular fotos ni texto de subasta contra la cotización nueva. (Todavía
+// sin UI que lo llame — ver el README de la feature.)
+
+export type ShareTemplateVisibility = 'private' | 'shared'
+
+export interface ShareTemplate {
+  id: string
+  name: string
+  doc: EditorDoc
+  thumbnail: string | null
+  visibility: ShareTemplateVisibility
+  ownerId: string
+  createdAt: string
+  updatedAt: string
+}

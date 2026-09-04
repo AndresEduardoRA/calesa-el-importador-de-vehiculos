@@ -115,6 +115,11 @@ export type ContactPersonCategory = Tables<'contact_person_categories'>
 export type ContactCompanyRelation = 'intermediary' | 'company' | 'both'
 export type ContactCompanyVisibility = 'private' | 'shared'
 
+// ── Editor de artes (share/editor) ──────────────────────────────────────────
+// Fila cruda, con `doc: Json` sin parsear — el tipo de dominio con `doc` ya
+// validado (`ShareTemplate`) vive en `features/share/editor/types.ts`.
+export type ShareTemplateRow = Tables<'share_templates'>
+
 // ── Ventas / ficha de cliente ──────────────────────────────────────────────
 export type Sale = Tables<'sales'>
 
