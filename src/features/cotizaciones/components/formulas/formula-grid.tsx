@@ -1,0 +1,223 @@
+'use client'
+
+import { useState } from 'react'
+import { fmtBob, fmtUsd } from '@/lib/utils'
+import {
+  computeQuote,
+  defaultInputs,
+} from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import {
+  computeChinaQuote,
+  defaultChinaInputs,
+} from '@/features/cotizaciones/china/lib/build-quote-china'
+import {
+  FORMULA_BANDS_BY_SOURCE,
+  FORMULA_ROWS_BY_SOURCE,
+  defaultSampleUnit,
+  findFormulaRow,
+  type ComputedValueName,
+  type FormulaRow,
+  type SampleUnitField,
+} from '@/features/configuracion/lib/quote-formula-rows'
+import { FormulaGridTable } from './formula-grid-table'
+import {
+  FormulaTotalsPanel,
+  type FormulaTotalsBreakdownItem,
+} from './formula-totals-panel'
+import { FormulaDetailPanel } from './formula-detail-panel'
+import { FormulaWalkthrough } from './formula-walkthrough'
+import type {
+  ChinaFormulaParams,
+  QuoteRates,
+  UsaFormulaParams,
+} from '@/features/configuracion/lib/quote-formula'
+
+/**
+ * Orquestador de la grilla estilo planilla: dueño de la selección y de la
+ * unidad de ejemplo (sandbox, nunca toca `values`/el borrador), corre los
+ * motores reales para el cálculo en vivo y arma el lookup plano que
+ * alimenta tanto la grilla como los dos paneles.
+ *
+ * `formulas-admin.tsx` lo monta con `key={source}`: al cambiar de origen
+ * React lo remonta entero, así que la selección y la unidad de ejemplo
+ * vuelven solas al default de ese origen — no hace falta un patrón de
+ * resync manual acá.
+ */
+export function FormulaGrid({
+  source,
+  values,
+  onChange,
+  disabled,
+  rates,
+}: {
+  source: 'usa' | 'china'
+  values: Record<string, number>
+  onChange: (key: string, value: number) => void
+  disabled?: boolean
+  rates: QuoteRates | null
+}) {
+  const bands = FORMULA_BANDS_BY_SOURCE[source]
+  const rows = FORMULA_ROWS_BY_SOURCE[source]
+
+  const [selectedId, setSelectedId] = useState(
+    () => rows.find((r) => r.kind === 'param')!.id,
+  )
+  const [sampleUnit, setSampleUnit] = useState(() => defaultSampleUnit(source))
+
+  const computedValues: Partial<Record<ComputedValueName, number>> = {}
+  let totalUsdFormatted = '—'
+  let totalBobFormatted = '—'
+  let breakdown: FormulaTotalsBreakdownItem[] = []
+
+  if (rates) {
+    if (source === 'usa') {
+      const computed = computeQuote({
+        ...defaultInputs(values as UsaFormulaParams, rates),
+        ...sampleUnit,
+      })
+      const usaSideCosts =
+        computed.computed_total_usd -
+        computed.computed_tax_total -
+        computed.computed_policy
+      Object.assign(computedValues, {
+        fob_base: computed.breakdown.fob_base,
+        insurance: computed.breakdown.insurance,
+        computed_cif: computed.computed_cif,
+        computed_fees: computed.computed_fees,
+        computed_transfer_usa: computed.computed_transfer_usa,
+        computed_tax_ga: computed.computed_tax_ga,
+        computed_tax_iva: computed.computed_tax_iva,
+        computed_tax_ice: computed.computed_tax_ice,
+        computed_tax_total: computed.computed_tax_total,
+        computed_policy: computed.computed_policy,
+        computed_participation_guarantee:
+          computed.computed_participation_guarantee,
+        computed_total_usd: computed.computed_total_usd,
+        computed_total_bob: computed.computed_total_bob,
+        usa_side_costs: usaSideCosts,
+      } satisfies Partial<Record<ComputedValueName, number>>)
+
+      totalUsdFormatted = fmtUsd(computed.computed_total_usd)
+      totalBobFormatted = fmtBob(computed.computed_total_bob)
+      breakdown = [
+        {
+          label: 'Lado Estados Unidos × paralelo',
+          formatted: fmtBob(usaSideCosts * rates.blue_dollar),
+        },
+        {
+          label: '(Impuestos + póliza) × oficial',
+          formatted: fmtBob(
+            (computed.computed_tax_total + computed.computed_policy) *
+              rates.official_dollar,
+          ),
+        },
+        {
+          label: 'Base imponible (CIF)',
+          formatted: fmtUsd(computed.computed_cif),
+        },
+        {
+          label: 'Garantía de participación (aparte)',
+          formatted: fmtUsd(computed.computed_participation_guarantee),
+          tone: 'warn',
+        },
+      ]
+    } else {
+      const computed = computeChinaQuote({
+        ...defaultChinaInputs(values as ChinaFormulaParams, rates),
+        ...sampleUnit,
+      })
+      const { poliza } = computed
+      const compra = sampleUnit.fob_or_msrp ?? 0
+      const chinaSideCosts = computed.parallel_total + compra
+      Object.assign(computedValues, {
+        fob_base: poliza.breakdown.fob_base,
+        insurance: poliza.breakdown.insurance,
+        computed_cif: poliza.computed_cif,
+        computed_tax_ga: poliza.computed_tax_ga,
+        computed_tax_iva: poliza.computed_tax_iva,
+        computed_tax_ice: poliza.computed_tax_ice,
+        computed_tax_total: poliza.computed_tax_total,
+        computed_policy: poliza.computed_policy,
+        transfer: computed.transfer,
+        total_usd: computed.total_usd,
+        total_bob: computed.total_bob,
+        china_side_costs: chinaSideCosts,
+      } satisfies Partial<Record<ComputedValueName, number>>)
+
+      totalUsdFormatted = fmtUsd(computed.total_usd)
+      totalBobFormatted = fmtBob(computed.total_bob)
+      breakdown = [
+        {
+          label: 'Lado China × paralelo',
+          formatted: fmtBob(chinaSideCosts * rates.blue_dollar),
+        },
+        {
+          label: '(Impuestos + póliza) × oficial',
+          formatted: fmtBob(computed.poliza_usd * rates.official_dollar),
+        },
+        {
+          label: 'Base imponible (CIF)',
+          formatted: fmtUsd(poliza.computed_cif),
+        },
+      ]
+    }
+  }
+
+  function resolveValue(row: FormulaRow): number | null {
+    switch (row.kind) {
+      case 'rate':
+        if (!rates) {
+          return null
+        }
+        return row.rateKey === 'quote_official_dollar'
+          ? rates.official_dollar
+          : rates.blue_dollar
+      case 'sample':
+        return sampleUnit[row.sampleField] ?? row.defaultValue
+      case 'param':
+        if (row.computed) {
+          return computedValues[row.computed] ?? null
+        }
+        return values[row.settingKey] ?? null
+      case 'computed':
+        return computedValues[row.computed] ?? null
+    }
+  }
+
+  const selectedRow = findFormulaRow(source, selectedId)
+  const precedentIds = new Set(selectedRow?.precedents ?? [])
+
+  function onSampleChange(field: SampleUnitField, value: number) {
+    setSampleUnit((prev) => ({ ...prev, [field]: value }))
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-0 flex-1 basis-[560px]">
+          <FormulaGridTable
+            bands={bands}
+            resolveValue={resolveValue}
+            values={values}
+            selectedId={selectedId}
+            precedentIds={precedentIds}
+            onSelect={setSelectedId}
+            onParamChange={onChange}
+            onSampleChange={onSampleChange}
+            {...(disabled != null ? { disabled } : {})}
+          />
+        </div>
+        <div className="w-full flex-none space-y-3 lg:w-[360px]">
+          <FormulaTotalsPanel
+            totalUsdFormatted={totalUsdFormatted}
+            totalBobFormatted={totalBobFormatted}
+            breakdown={breakdown}
+          />
+          <FormulaDetailPanel source={source} row={selectedRow} />
+        </div>
+      </div>
+
+      <FormulaWalkthrough source={source} values={values} rates={rates} />
+    </div>
+  )
+}

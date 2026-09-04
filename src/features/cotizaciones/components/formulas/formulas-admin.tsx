@@ -6,8 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { usePrompt } from '@/components/ui/use-confirm'
 import { OriginTabs } from './origin-tabs'
-import { FormulaEditor } from './formula-editor'
-import { FormulaWalkthrough } from './formula-walkthrough'
+import { FormulaGrid } from './formula-grid'
 import { FormulaHistoryList } from './formula-history-list'
 import { PublishConfirmModal } from './publish-confirm-modal'
 import { OfficeEmptyState } from './office-empty-state'
@@ -177,14 +176,14 @@ export function FormulasAdmin({
             </div>
           </div>
 
-          <FormulaEditor
+          <FormulaGrid
+            key={active}
             source={active}
             values={values}
             onChange={(key, v) => setValues((prev) => ({ ...prev, [key]: v }))}
             disabled={busy}
+            rates={rates}
           />
-
-          <FormulaWalkthrough source={active} values={values} rates={rates} />
         </>
       )}
 
