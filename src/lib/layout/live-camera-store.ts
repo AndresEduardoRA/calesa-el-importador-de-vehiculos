@@ -1,13 +1,21 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 
-// Runtime de la cámara del Modo Live (puro cliente, NO cookie). Solo se persiste
-// posición + deviceIds; el MediaStream nunca se persiste.
+// Runtime de la cámara del Modo Live (puro cliente, NO cookie). Se persiste
+// posición/tamaño/minimizado de las dos ventanas flotantes (cámara y tarjeta
+// de ruta) + deviceIds + flags de escenografía; el MediaStream nunca se
+// persiste (ver `partialize`).
 
 export type CameraStatus = 'off' | 'requesting' | 'on' | 'denied' | 'error'
 
 export const MIN_WIDTH = 220
 export const MAX_WIDTH = 520
+
+// Escala de la tarjeta "Ruta de importación" (`transform: scale`, no cambia
+// su ancho de layout — ver README de `live`). El piso 0.8 deja el rótulo del
+// header (9.5px base) en ~7.6px, todavía legible.
+export const MIN_ROUTE_SCALE = 0.8
+export const MAX_ROUTE_SCALE = 1.6
 
 interface LiveCameraState {
   // Runtime (no persistido)
@@ -27,6 +35,15 @@ interface LiveCameraState {
   showParticles: boolean
   showRouteAnimation: boolean
   streamStartedAt: number | null
+  // Ventana flotante de la tarjeta "Ruta de importación" — hermana de la de
+  // la cámara, mismo trío posición/escala-tamaño/minimizado. `routePosition`
+  // en `null` significa "todavía no se posicionó": el componente calcula un
+  // default (esquina inferior derecha) contra el viewport real en el primer
+  // mount y lo persiste ahí, porque el store no puede conocer `window` al
+  // definir su estado inicial.
+  routePosition: { x: number; y: number } | null
+  routeScale: number
+  routeMinimized: boolean
   // Acciones
   start: () => Promise<void>
   stop: () => void
@@ -41,6 +58,9 @@ interface LiveCameraState {
   setShowParticles: (v: boolean) => void
   setShowRouteAnimation: (v: boolean) => void
   setStreamStartedAt: (t: number | null) => void
+  setRoutePosition: (p: { x: number; y: number }) => void
+  setRouteScale: (s: number) => void
+  setRouteMinimized: (v: boolean) => void
 }
 
 // Storage neutro para SSR (cuando no hay window/localStorage).
@@ -71,6 +91,9 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       showParticles: true,
       showRouteAnimation: true,
       streamStartedAt: null,
+      routePosition: null,
+      routeScale: 1,
+      routeMinimized: false,
 
       start: async () => {
         if (
@@ -170,6 +193,13 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       setShowRouteAnimation: (showRouteAnimation) =>
         set({ showRouteAnimation }),
       setStreamStartedAt: (streamStartedAt) => set({ streamStartedAt }),
+
+      setRoutePosition: (routePosition) => set({ routePosition }),
+      setRouteScale: (s) =>
+        set({
+          routeScale: Math.min(MAX_ROUTE_SCALE, Math.max(MIN_ROUTE_SCALE, s)),
+        }),
+      setRouteMinimized: (routeMinimized) => set({ routeMinimized }),
     }),
     {
       name: 'live-camera',
@@ -186,6 +216,9 @@ export const useLiveCameraStore = create<LiveCameraState>()(
         showParticles: s.showParticles,
         showRouteAnimation: s.showRouteAnimation,
         streamStartedAt: s.streamStartedAt,
+        routePosition: s.routePosition,
+        routeScale: s.routeScale,
+        routeMinimized: s.routeMinimized,
       }),
     },
   ),

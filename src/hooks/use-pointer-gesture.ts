@@ -83,6 +83,14 @@ interface UseDragPositionOptions {
   setPosition: (p: { x: number; y: number }) => void
   /** Elemento medido para clampear su tamaño en vivo contra el viewport. */
   boxRef: React.RefObject<HTMLElement | null>
+  /**
+   * Factor de `transform: scale()` aplicado al propio `boxRef` (default 1).
+   * `offsetWidth`/`offsetHeight` reportan el tamaño de layout, que un
+   * `transform` no altera — una superficie que se agranda con `scale` (en vez
+   * de cambiar su ancho real, ej. la tarjeta de ruta) necesita este factor
+   * para que el clamp use el tamaño visual real, no el de layout.
+   */
+  scale?: number
 }
 
 /**
@@ -96,6 +104,7 @@ export function useDragPosition({
   position,
   setPosition,
   boxRef,
+  scale = 1,
 }: UseDragPositionOptions): (e: React.PointerEvent) => void {
   return usePointerGesture<DragPositionState>({
     onStart: (e) => ({
@@ -108,8 +117,8 @@ export function useDragPosition({
     }),
     onMove: (e, s) => {
       const el = boxRef.current
-      const w = el?.offsetWidth ?? 0
-      const h = el?.offsetHeight ?? 0
+      const w = (el?.offsetWidth ?? 0) * scale
+      const h = (el?.offsetHeight ?? 0) * scale
       const maxX = Math.max(0, window.innerWidth - w)
       const maxY = Math.max(0, window.innerHeight - h)
       const x = Math.min(Math.max(0, s.origX + (e.clientX - s.startX)), maxX)

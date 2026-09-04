@@ -792,11 +792,15 @@
 /* Tarjeta "Ruta de importación": loop de 18s, 4 escenas encadenadas.
    Colores literales a propósito (ilustración sobre fondo oscuro fijo, no
    sigue el tema) — el chrome (posición/tamaño/z-index) sí es del tema del
-   viewport, por eso vive acá igual que el resto de esta sección. */
+   viewport, por eso vive acá igual que el resto de esta sección.
+   `left`/`top` los pone inline el componente (posición persistida, arrastrable
+   — ver `live-route-animation.tsx`); acá solo el tamaño de layout base (a
+   `routeScale` 1) y el resto del chrome visual. El agrandado/achicado es un
+   `transform: scale()` inline sobre este mismo elemento, con
+   `transform-origin: top left` (crece hacia abajo-derecha desde la posición
+   arrastrada) — la escena interna nunca recalcula su layout en píxeles. */
 .live-route-animation {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
   z-index: 45;
   pointer-events: none;
   width: 258px;
@@ -808,6 +812,9 @@
   box-shadow: 0 16px 34px rgba(12, 17, 29, 0.35);
 }
 
+/* Handle de arrastre: única franja de la tarjeta que recibe punteros (con
+   `pointer-events: auto`, contra el `none` heredado de arriba) — la
+   ilustración de abajo sigue sin interceptar clics de la app. */
 .live-route-header {
   position: absolute;
   top: 0;
@@ -817,9 +824,16 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 11px;
+  padding: 0 8px 0 11px;
   background: rgba(255, 255, 255, 0.05);
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.live-route-header:active {
+  cursor: grabbing;
 }
 
 .live-route-dot {
@@ -827,14 +841,50 @@
   height: 5px;
   border-radius: 50%;
   background: #7592ff;
+  flex: none;
 }
 
 .live-route-title {
+  flex: 1;
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.11em;
   color: #9cb9ff;
   text-transform: uppercase;
+}
+
+.live-route-minimize-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: #9cb9ff;
+  flex: none;
+}
+
+.live-route-minimize-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Manija de redimensionar (esquina inferior derecha, dentro del `overflow:
+   hidden` de la tarjeta): la otra única franja con `pointer-events: auto`. */
+.live-route-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  color: rgba(156, 185, 255, 0.7);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: nwse-resize;
 }
 
 .live-route-scenes {
@@ -843,6 +893,21 @@
   left: 0;
   right: 0;
   bottom: 0;
+}
+
+/* Pastilla minimizada — mismo idioma visual que la de `LiveCameraOverlay`
+   (`rounded-full`/borde/fondo/sombra vía Tailwind en el JSX), pero con la
+   paleta literal azul de esta tarjeta en vez de los tokens del tema. */
+.live-route-pill-dot {
+  background: #7592ff;
+}
+
+.live-route-pill-restore-btn {
+  color: #9cb9ff;
+}
+
+.live-route-pill-restore-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* El tramo de entrada (0-4%) y el de salida (21-27%) se solapan a propósito

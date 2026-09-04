@@ -48,7 +48,12 @@ vive fuera, en `src/lib/layout/`:
   `live`), no en el mount del marco: así "salir y volver a entrar reinicia
   el cronómetro" es determinístico y no depende de un efecto. Al estar en
   el `partialize`, sobrevive a un refresh (no a un cambio de `live`, que sí
-  lo resetea).
+  lo resetea). El mismo store trae el trío equivalente para la ventana
+  flotante de `LiveRouteAnimation`: `routePosition` (`{x,y} | null`, default
+  `null` — se resuelve contra el viewport real en el primer mount, ver
+  abajo), `routeScale` (default `1`, clamp `[MIN_ROUTE_SCALE,
+MAX_ROUTE_SCALE]` = `[0.8, 1.6]`, exportadas del store) y
+  `routeMinimized` (default `false`).
 
 ## Flujo de datos
 
@@ -147,15 +152,16 @@ de contexto, sin datos adicionales.
   `useLiveCameraStore()` directamente, sin props desde `LiveCameraOverlay`.
 - **`live-toggle.tsx`** (`LiveToggle`) — único punto de mutación (activar/
   desactivar), montado en `src/components/layout/topbar-app.tsx`.
-- **`live-route-animation.tsx`** (`LiveRouteAnimation`) — tarjeta decorativa
-  fija abajo a la derecha con un loop de 18s de 4 escenas encadenadas
-  (subasta ganada → cruzando el mar → aduana → entregado), montada en
-  `app/(dashboard)/layout.tsx` junto con `LiveFrame`/`LiveCameraOverlay`
-  (mismo gate `mounted` vía `useSyncExternalStore`) y con su propio switch
-  ("Animación de la ruta de importación", `showRouteAnimation` en
-  `live-camera-store.ts`, default `true`). Cada escena es
-  `.live-route-scene` con `animationDelay` inline (`0/4.5/9/13.5s` sobre el
-  mismo `@keyframes live-route-scene` de 18s en `globals.css`) —
+- **`live-route-animation.tsx`** (`LiveRouteAnimation`) — ventana flotante
+  hermana de `LiveCameraOverlay` (mismo mecanismo de arrastre/escala/
+  minimizado, mismo `partialize` en `live-camera-store.ts`) con un loop de
+  18s de 4 escenas encadenadas (subasta ganada → cruzando el mar → aduana →
+  entregado), montada en `app/(dashboard)/layout.tsx` junto con `LiveFrame`/
+  `LiveCameraOverlay` (mismo gate `mounted` vía `useSyncExternalStore`) y con
+  su propio switch ("Animación de la ruta de importación",
+  `showRouteAnimation` en `live-camera-store.ts`, default `true`). Cada
+  escena es `.live-route-scene` con `animationDelay` inline (`0/4.5/9/13.5s`
+  sobre el mismo `@keyframes live-route-scene` de 18s en `globals.css`) —
   `animation-fill-mode: backwards` en esa clase es lo que evita que las 4
   escenas se vean superpuestas mientras cada una espera su turno (sin eso,
   durante el delay el navegador muestra el estilo base del elemento en vez
@@ -164,9 +170,53 @@ de contexto, sin datos adicionales.
   justo en el `25%`, porque el delay de cada una coincide con el largo del
   tramo visible) — un crossfade corto en vez de un corte exacto, para que
   las dos curvas `ease-in-out` no lleguen a opacidad 0 al mismo tiempo (eso
-  se veía como un parpadeo a negro real de ~100ms en cada corte). Colores
+  se veía como un parpadeo a negro real de ~100ms en cada corte; remedido
+  con un piso de opacidad combinada de ~0.16 en el punto más bajo de cada uno
+  de los 4 cortes, verificado simulando la curva `cubic-bezier(.42,0,.58,1)`
+  de `ease-in-out` — lejos de 0, no vuelve a aparecer el parpadeo). Colores
   literales a propósito, no sigue el tema (mismo criterio que el resto del
-  branding de Live).
+  branding de Live) — el chrome nuevo (header/manija/pastilla) también usa
+  colores literales para no desentonar.
+  - **Arrastrar/escalar/minimizar**: igual que la cámara, con dos
+    diferencias de fondo. (1) La escena está armada con posiciones
+    absolutas en píxeles (recalcular ese layout es rehacer el dibujo), así
+    que agrandar/achicar no cambia un ancho real — es un `transform: scale`
+    inline sobre la tarjeta entera (`transformOrigin: 'top left'`,
+    `routeScale` en el store, clamp `[MIN_ROUTE_SCALE, MAX_ROUTE_SCALE]` =
+    `[0.8, 1.6]` — el piso deja el rótulo del header en ~7.6px, todavía
+    legible), manejado con `usePointerGesture` inline sobre la manija
+    inferior-derecha. La escena nunca se remonta durante el gesto (mismo
+    árbol de React, solo cambia un estilo), así que sus animaciones CSS
+    siguen corriendo sin salto — confirmado con Playwright leyendo
+    `element.getAnimations()[0].currentTime` durante un drag de resize: el
+    tiempo avanza monótono, nunca vuelve a ~0. (2) Como un `transform:
+scale` no cambia `offsetWidth`/`offsetHeight` (tamaño de layout), el
+    clamp contra el viewport —tanto al arrastrar (`useDragPosition`, que
+    ahora acepta un `scale` opcional para esto) como al reencajar en un
+    resize del navegador— multiplica el tamaño de layout por `routeScale`
+    para clampear contra el tamaño _visual_ real, no el de layout.
+    `routePosition` arranca en `null` (el store no puede conocer `window` al
+    definir su estado inicial) y el componente resuelve un default —esquina
+    inferior derecha, con el tamaño visual ya escalado— la primera vez que
+    hay `window` disponible, quedando persistido desde ahí. Solo el header
+    (`pointer-events: auto`, drag) y la manija (ídem, resize) reciben
+    punteros — la ilustración sigue con el `pointer-events: none` heredado
+    de `.live-route-animation`, nunca intercepta un clic de la app de abajo
+    (confirmado con `elementFromPoint` sobre el centro de la escena).
+  - **Minimizar/restaurar**: pastilla (`routeMinimized`) con el mismo
+    idioma visual que la de `LiveCameraOverlay` — punto + etiqueta + botón
+    restaurar, misma familia de clases (`rounded-full`/borde/sombra) — dos
+    ventanas flotantes hermanas no podían minimizarse distinto. A diferencia
+    de la cámara (que además corta y reconecta un `MediaStream`), acá
+    minimizar no tiene otro estado que preservar: restaurar simplemente
+    remonta la escena en 0% del ciclo — el único caso donde SÍ se reinicia
+    la animación, a propósito (el requisito de "no reiniciar" es solo sobre
+    agrandar/achicar, no sobre minimizar/restaurar).
+  - El `aria-hidden` que antes envolvía toda la tarjeta se movió a
+    `.live-route-scenes` (la ilustración, genuinamente decorativa) — ya no
+    puede envolver el header/manija/pastilla, que ahora tienen controles
+    enfocables (`aria-hidden` sobre un ancestro de un elemento enfocable es
+    inválido).
 
 ## Dependencias
 
@@ -200,10 +250,10 @@ de contexto, sin datos adicionales.
 - **Nueva superficie arrastrable/redimensionable** (en esta feature o en
   otra): reusar `usePointerGesture`/`useDragPosition` de
   `src/hooks/use-pointer-gesture.ts` tal cual, no reimplementar el manejo de
-  `pointerdown`/`pointermove`/`pointerup` — ver el uso en
-  `live-camera-overlay.tsx` para el caso solo-drag (`useDragPosition`) y el
-  caso drag+resize (`usePointerGesture` inline, con `TState` propio).
-- Pendiente explícitamente para más adelante, fuera de alcance de esta serie
-  de rediseño: mover/escalar/minimizar la tarjeta de la animación de ruta de
-  importación (el switch y la animación en sí ya están implementados, ver
-  `live-route-animation.tsx` arriba).
+  `pointerdown`/`pointermove`/`pointerup` — ver `live-camera-overlay.tsx`
+  para el caso solo-drag con ancho real (`useDragPosition`) y el caso
+  drag+resize por ancho (`usePointerGesture` inline, con `TState` propio); y
+  `live-route-animation.tsx` para el caso donde "redimensionar" es un
+  `transform: scale` en vez de un ancho — mismo `useDragPosition`, pasándole
+  el `scale` vigente para que el clamp use el tamaño visual, no el de
+  layout.

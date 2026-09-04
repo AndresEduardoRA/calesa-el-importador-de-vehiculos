@@ -1,27 +1,61 @@
 'use client'
 
 // Tarjeta "Ruta de importación": loop de 18s con 4 escenas encadenadas
-// (subasta ganada → cruzando el mar → aduana → entregado), abajo a la
-// derecha. Decorativa, pointer-events:none (heredado de .live-route-animation
-// en globals.css) — no puede interceptar un clic de la app que está debajo.
+// (subasta ganada → cruzando el mar → aduana → entregado). Ventana flotante
+// arrastrable/redimensionable/minimizable — hermana de `LiveCameraOverlay`,
+// mismo mecanismo (`usePointerGesture`/`useDragPosition`) y mismo `partialize`
+// de `live-camera-store.ts` para posición/escala/minimizado. La ilustración
+// (`.live-route-scenes` para abajo) sigue siendo puramente decorativa,
+// `pointer-events: none` heredado de `.live-route-animation` — solo el header
+// (drag) y la manija (resize) reciben punteros, con `pointer-events: auto`
+// puntual en `globals.css`.
 //
-// 'use client' porque lee `showRouteAnimation` del store persistido — mismo
-// gate `mounted` que `live-particles.tsx`/`live-frame.tsx` para no leer
-// localStorage antes de hidratar.
+// 'use client' porque lee el store persistido — mismo gate `mounted` que
+// `live-particles.tsx`/`live-frame.tsx` para no leer localStorage antes de
+// hidratar.
 //
 // Colores literales a propósito: es una ilustración sobre fondo oscuro fijo,
 // no adopta el tema — se ve igual en claro/oscuro (excepción explícita a la
-// regla de tokens; el chrome de la tarjeta usaría tokens, la escena no).
+// regla de tokens). El chrome nuevo (header/manija/pastilla) también usa
+// colores literales para no desentonar con esa paleta fija.
 
-import { useSyncExternalStore } from 'react'
-import { useLiveCameraStore } from '@/lib/layout/live-camera-store'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { Maximize2, Minus } from 'lucide-react'
+import {
+  useLiveCameraStore,
+  MIN_ROUTE_SCALE,
+  MAX_ROUTE_SCALE,
+} from '@/lib/layout/live-camera-store'
+import { usePointerGesture, useDragPosition } from '@/hooks/use-pointer-gesture'
 
 export const ROUTE_CARD_WIDTH = 258
 export const ROUTE_CARD_HEIGHT = 150
-// Separación del borde del viewport (right/bottom) — no el `bottom:56px` del
-// mockup, que despejaba el chrome de su propia demo; acá no hay nada que
-// despejar en esa esquina, así que un margen simétrico normal alcanza.
+// Separación del borde del viewport para la posición default (primer mount,
+// sin posición persistida todavía) — no el `bottom:56px` del mockup, que
+// despejaba el chrome de su propia demo; acá no hay nada que despejar en esa
+// esquina, así que un margen simétrico normal alcanza.
 export const ROUTE_CARD_MARGIN = 20
+
+// Cuántos px de arrastre horizontal de la manija recorren todo el rango de
+// escala (MIN_ROUTE_SCALE a MAX_ROUTE_SCALE) — arbitrario, calibrado para que
+// el gesto se sienta parecido al resize de 300px (220-520) de la cámara.
+const SCALE_DRAG_RANGE = 220
+
+function getDefaultRoutePosition(scale: number) {
+  if (typeof window === 'undefined') {
+    return { x: ROUTE_CARD_MARGIN, y: ROUTE_CARD_MARGIN }
+  }
+  return {
+    x: Math.max(
+      0,
+      window.innerWidth - ROUTE_CARD_WIDTH * scale - ROUTE_CARD_MARGIN,
+    ),
+    y: Math.max(
+      0,
+      window.innerHeight - ROUTE_CARD_HEIGHT * scale - ROUTE_CARD_MARGIN,
+    ),
+  }
+}
 
 const CONFETTI = [
   { left: '16%', color: '#465fff', dur: 2.4, delay: 0 },
@@ -795,23 +829,194 @@ export function LiveRouteAnimation() {
     () => true,
     () => false,
   )
-  const showRouteAnimation = useLiveCameraStore((s) => s.showRouteAnimation)
+  const {
+    showRouteAnimation,
+    routePosition,
+    routeScale,
+    routeMinimized,
+    setRoutePosition,
+    setRouteScale,
+    setRouteMinimized,
+  } = useLiveCameraStore()
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  const position = routePosition ?? getDefaultRoutePosition(routeScale)
+
+  // Reencaja la tarjeta dentro del viewport al montar y al achicar el
+  // navegador — mismo patrón que `LiveCameraOverlay`, adaptado para que el
+  // clamp use el tamaño *visual* (`offsetWidth/Height * scale`), no el de
+  // layout: un `transform: scale` no cambia `offsetWidth`/`offsetHeight`.
+  // También es lo que resuelve la posición default (`routePosition: null`)
+  // en un valor concreto la primera vez que hay `window` disponible.
+  useEffect(() => {
+    if (!mounted) {
+      return
+    }
+    function clamp() {
+      const el = boxRef.current
+      if (!el) {
+        return
+      }
+      const state = useLiveCameraStore.getState()
+      const scale = state.routeMinimized ? 1 : state.routeScale
+      const pos =
+        state.routePosition ?? getDefaultRoutePosition(state.routeScale)
+      const w = el.offsetWidth * scale
+      const h = el.offsetHeight * scale
+      const maxX = Math.max(0, window.innerWidth - w)
+      const maxY = Math.max(0, window.innerHeight - h)
+      const nx = Math.min(Math.max(0, pos.x), maxX)
+      const ny = Math.min(Math.max(0, pos.y), maxY)
+      if (state.routePosition == null || nx !== pos.x || ny !== pos.y) {
+        setRoutePosition({ x: nx, y: ny })
+      }
+    }
+    clamp()
+    window.addEventListener('resize', clamp)
+    return () => window.removeEventListener('resize', clamp)
+  }, [mounted, routeMinimized, setRoutePosition])
+
+  // ── Arrastre (header) ──────────────────────────────────────────────────────
+  // Hooks antes del `if (!mounted) return null` de abajo: son hooks de React
+  // de verdad, no pueden llamarse condicionalmente.
+  const onHeaderPointerDown = useDragPosition({
+    position,
+    setPosition: setRoutePosition,
+    boxRef,
+    scale: routeScale,
+  })
+
+  // ── Redimensionar (manija, escala la tarjeta entera) ────────────────────────
+  // A diferencia de la cámara (que cambia `width` real), acá agrandar/achicar
+  // es un `transform: scale` sobre el mismo layout en píxeles absolutos — la
+  // escena nunca se remonta ni recalcula, así que sus animaciones CSS siguen
+  // corriendo sin salto. `transform-origin: top left` hace que crecer empuje
+  // el borde derecho/inferior hacia afuera mientras `left/top` (la esquina
+  // arrastrada) queda fija; si eso saca la tarjeta del viewport, `nx`/`ny`
+  // reubican esa esquina para que el tamaño visual nuevo siga entrando.
+  const onResizePointerDown = usePointerGesture<{
+    startX: number
+    startScale: number
+    scale: number
+    x: number
+    y: number
+  }>({
+    onStart: (e) => {
+      // La manija es hermana del header, no anidada — defensivo, para que su
+      // pointerdown nunca dispare también el drag del header.
+      e.stopPropagation()
+      return {
+        startX: e.clientX,
+        startScale: routeScale,
+        scale: routeScale,
+        x: position.x,
+        y: position.y,
+      }
+    },
+    onMove: (e, s) => {
+      const newScale = Math.min(
+        MAX_ROUTE_SCALE,
+        Math.max(
+          MIN_ROUTE_SCALE,
+          s.startScale + (e.clientX - s.startX) / SCALE_DRAG_RANGE,
+        ),
+      )
+      const el = boxRef.current
+      const w = (el?.offsetWidth ?? ROUTE_CARD_WIDTH) * newScale
+      const h = (el?.offsetHeight ?? ROUTE_CARD_HEIGHT) * newScale
+      const maxX = Math.max(0, window.innerWidth - w)
+      const maxY = Math.max(0, window.innerHeight - h)
+      const nx = Math.min(Math.max(0, s.x), maxX)
+      const ny = Math.min(Math.max(0, s.y), maxY)
+      if (el) {
+        el.style.transform = `scale(${newScale})`
+        el.style.left = `${nx}px`
+        el.style.top = `${ny}px`
+      }
+      return { ...s, scale: newScale, x: nx, y: ny }
+    },
+    onEnd: (s) => {
+      setRouteScale(s.scale)
+      setRoutePosition({ x: s.x, y: s.y })
+    },
+  })
 
   if (!mounted || !showRouteAnimation) {
     return null
   }
 
-  return (
-    <div className="live-route-animation" aria-hidden>
-      <div className="live-route-header">
-        <span className="live-route-dot" />
-        <span className="live-route-title">Ruta de importación</span>
+  // ── Pastilla minimizada ──────────────────────────────────────────────────
+  // Mismo idioma visual que la de `LiveCameraOverlay` (pastilla redonda,
+  // punto + etiqueta + botón restaurar) — dos ventanas flotantes hermanas no
+  // pueden minimizarse distinto.
+  if (routeMinimized) {
+    return (
+      <div
+        ref={boxRef}
+        style={{ left: position.x, top: position.y }}
+        className="fixed z-45 flex items-center gap-2.5 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1.5 pr-1.5 pl-3 shadow-2xl"
+      >
+        <span
+          aria-hidden
+          className="live-route-pill-dot h-2 w-2 shrink-0 animate-pulse rounded-full"
+        />
+        <span className="text-sm font-medium text-foreground">
+          Ruta de importación
+        </span>
+        <button
+          type="button"
+          onClick={() => setRouteMinimized(false)}
+          aria-label="Restaurar ruta de importación"
+          className="live-route-pill-restore-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        >
+          <Maximize2 size={14} />
+        </button>
       </div>
-      <div className="live-route-scenes">
+    )
+  }
+
+  return (
+    <div
+      ref={boxRef}
+      style={{
+        left: position.x,
+        top: position.y,
+        transform: `scale(${routeScale})`,
+        transformOrigin: 'top left',
+      }}
+      className="live-route-animation"
+    >
+      <div onPointerDown={onHeaderPointerDown} className="live-route-header">
+        <span aria-hidden className="live-route-dot" />
+        <span className="live-route-title">Ruta de importación</span>
+        <button
+          type="button"
+          onClick={() => setRouteMinimized(true)}
+          aria-label="Minimizar ruta de importación"
+          className="live-route-minimize-btn transition-colors"
+        >
+          <Minus size={11} />
+        </button>
+      </div>
+      <div className="live-route-scenes" aria-hidden>
         <SceneAuctionWon />
         <SceneShip />
         <SceneCustoms />
         <SceneDelivered />
+      </div>
+      <div
+        onPointerDown={onResizePointerDown}
+        aria-label="Redimensionar ruta de importación"
+        className="live-route-resize-handle"
+      >
+        <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+          <path
+            d="M11 3L3 11M11 7l-4 4"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </svg>
       </div>
     </div>
   )
