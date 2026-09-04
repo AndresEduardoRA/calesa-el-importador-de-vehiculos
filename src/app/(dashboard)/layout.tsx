@@ -5,6 +5,7 @@ import { getDisplayRole } from '@/features/auth/lib/roles'
 import { getLiveMode } from '@/lib/layout/live'
 import { getHelpLinks } from '@/lib/layout/help-links'
 import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
+import { getChatConversations } from '@/features/chat/queries/chat-conversations'
 import { getVisitedInit } from '@/lib/visited-queries'
 import { LiveProvider } from '@/features/live/components/live-provider'
 import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
@@ -48,6 +49,14 @@ export default async function AppLayout({
   const { entries: initialVisited, ttlHours: visitedTtlHours } =
     await getVisitedInit()
 
+  // Chrome-level, no realtime todavía (a diferencia de notificaciones): se
+  // recalcula en cada request como el resto de la data de chrome de acá.
+  const chatConversations = await getChatConversations()
+  const chatUnread = chatConversations.reduce(
+    (acc, c) => acc + c.unread_count,
+    0,
+  )
+
   return (
     <ProfileProvider
       profileId={profile.id}
@@ -65,6 +74,7 @@ export default async function AppLayout({
               displayRole={displayRole}
               permissions={permissions}
               live={live}
+              chatUnread={chatUnread}
             />
             <div className="flex min-w-0 flex-1 flex-col">
               <TopbarApp

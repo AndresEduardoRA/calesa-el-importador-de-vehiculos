@@ -11,6 +11,7 @@ import {
   Library,
   Ship,
   Building2,
+  MessageCircle,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -115,6 +116,15 @@ export const NAV: { section: string; items: NavItem[] }[] = [
         roles: ['advisor'],
       },
     ],
+  },
+  {
+    // Sin `roles`/`permission` en su único item: el chat es para todo el
+    // equipo, no una vista por perspectiva — por eso es su propia sección y
+    // no un item más sumado a "Operación"/"Panel" (que si perdiera todos sus
+    // demás items por rol quedaría con el título de esa sección solo para
+    // mostrar Chat).
+    section: 'Comunicación',
+    items: [{ href: '/chat', label: 'Chat', icon: MessageCircle }],
   },
   {
     // Sección única para admin/owner (no hay una "Administración" aparte):

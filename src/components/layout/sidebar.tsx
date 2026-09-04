@@ -22,7 +22,8 @@ export function Sidebar({
   displayRole,
   permissions,
   live,
-}: LayoutShellProps) {
+  chatUnread,
+}: LayoutShellProps & { chatUnread: number }) {
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const pathname = usePathname()
   // Los hrefs del acordeón llevan query (`/vehiculos?origen=china`), que
@@ -163,7 +164,12 @@ export function Sidebar({
                 }
 
                 const active = isNavItemActive(item.href, pathname, search)
-                const badge = item.href === '/notificaciones' ? unread : 0
+                const badge =
+                  item.href === '/notificaciones'
+                    ? unread
+                    : item.href === '/chat'
+                      ? chatUnread
+                      : 0
                 const linkClassName = navLinkClass({ active, collapsed })
                 return (
                   <li key={item.href}>

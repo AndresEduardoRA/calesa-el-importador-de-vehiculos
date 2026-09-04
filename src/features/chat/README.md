@@ -3,12 +3,14 @@
 ## Propósito
 
 Chat interno del equipo: conversaciones directas y grupales, con mensajes de
-texto y fichas de evento/tarea embebidas. Esta feature ya tiene **toda la
-capa de datos** — `queries/` para listar "mis conversaciones" (con preview y
+texto y fichas de evento/tarea embebidas. Esta feature tiene **toda la capa
+de datos** — `queries/` para listar "mis conversaciones" (con preview y
 no-leídos) y paginar los mensajes de una conversación, `actions/` para
 enviar/editar/borrar mensajes de texto, marcar leído, crear conversaciones y
-crear un evento/tarea de agenda desde un mensaje. `*.client.ts`, realtime y
-componentes quedan para prompts siguientes (ver
+crear un evento/tarea de agenda desde un mensaje — y una **primera pantalla
+de solo lectura** en `/chat` (listado + timeline, sin composer ni
+mutaciones). `*.client.ts`/realtime y el resto de la UI (componer, crear
+evento/tarea, nueva conversación) quedan para prompts siguientes (ver
 [Puntos de extensión](#puntos-de-extensión)).
 
 El schema, la RLS y la RPC de creación viven en
@@ -127,7 +129,36 @@ Detalle completo y las opciones descartadas en
 
 ## Componentes/hooks principales
 
-Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
+Primera pantalla, solo lectura (`/chat`, `src/app/(dashboard)/chat/page.tsx`,
+gate `requireProfile()` sin rol especial):
+
+```
+components/
+├── chat-screen.tsx                    # orquestador: 2 columnas + toggle mobile por `?c=`
+├── conversation-list/
+│   ├── conversation-list.tsx          # columna: header "Chat" + lista
+│   ├── conversation-list-item.tsx     # fila: avatar, nombre, preview, hora, badge
+│   └── index.ts
+└── message-timeline/
+    ├── message-timeline.tsx           # columna: header + mensajes + estado vacío sin selección
+    ├── message-bubble.tsx             # burbuja de texto, propia vs ajena, agrupa por remitente
+    ├── message-card.tsx               # ficha evento/tarea: resuelta y "sin datos"
+    └── index.ts
+```
+
+Sin componentes de cliente: la conversación activa se resuelve por
+`searchParams.c` en el Server Component de la página (no nuqs — es un
+selector, no un filtro), y el corte mobile/desktop es CSS puro
+(`hidden lg:flex` en cada columna según haya o no `c`), sin JS. Ninguna
+action se dispara desde acá — ni siquiera `markConversationRead` al abrir una
+conversación, a propósito (ver Puntos de extensión).
+
+`MessageCard` distingue el mensaje con ficha resuelta del caso "sin datos"
+(evento/tarea al que el visor ya no puede acceder, ver el flujo de datos más
+arriba) por la presencia de `message.event`/`.task`, no por su valor: la
+prop viene _omitida_, nunca en `null`. El tratamiento visual del estado
+(`FollowUpStatus`) se reusa de `agenda/lib/event-status.ts#EVENT_STATUS_TREATMENT`
+en vez de reinventarlo — es el mismo enum para evento y tarea.
 
 ## Dependencias
 
@@ -153,16 +184,31 @@ Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
 - **Realtime**: `queries/*.client.ts` suscrito a `chat_messages`/
   `chat_conversation_members` (ambas ya están en `supabase_realtime`, ver
   `20260904010000`) — mismo patrón que
-  `notificaciones/queries/notifications.client.ts`. Se dejó fuera de este
-  prompt a propósito: una suscripción sin componente que la consuma no se
-  puede verificar de verdad.
-- **UI**: sidebar con `getChatConversations`, vista de conversación con
-  `getChatMessages` + carga de mensajes anteriores vía `beforeCreatedAt`,
-  formularios atados a `sendTextMessage`/`editMessage`/`createChatEvent`/
-  `createChatTask` — este último es también el lugar natural para que
-  `resolveChatEventVisibility()` haga de preview en vivo (mismo rol que
-  `EVENT_VISIBILITY_TREATMENT` en `agenda/lib/` para las etiquetas), aunque
-  la RPC igual recalcula todo del lado del servidor.
+  `notificaciones/queries/notifications.client.ts`. Sigue fuera de alcance:
+  el badge de no-leídos del sidebar hoy se recalcula por request
+  (`(dashboard)/layout.tsx`, sumando `unread_count` de `getChatConversations`),
+  no por websocket.
+- **Composer y acciones desde el chat**: la UI actual es de solo lectura — ni
+  `sendTextMessage`, ni `createChatEvent`/`createChatTask`, ni
+  `markConversationRead` tienen un formulario/botón todavía. `createChatEvent`
+  sigue siendo el lugar natural para que `resolveChatEventVisibility()` haga
+  de preview en vivo (mismo rol que `EVENT_VISIBILITY_TREATMENT` en
+  `agenda/lib/` para las etiquetas), aunque la RPC igual recalcula todo del
+  lado del servidor.
+- **Marcar como leído al abrir una conversación**: deliberadamente no
+  implementado — es una mutación y la pantalla actual no dispara ninguna, así
+  que el badge de una conversación sigue en no-leído aunque su timeline esté
+  abierto. Cuando se resuelva, cuidado con no llamar `markConversationRead`
+  como efecto secundario de un render de servidor (GET) — debe quedar atado a
+  una interacción real del cliente.
+- **Cargar mensajes anteriores**: `getChatMessages` ya soporta
+  `beforeCreatedAt`; la pantalla actual solo pide la página inicial (`limit`
+  default), sin botón/scroll infinito para pedir la siguiente.
+- **Buscador, tabs y nueva conversación en el listado**: el prototipo los
+  tiene; esta pasada no — crear conversación en particular necesita un
+  selector de miembros, trabajo de una ronda propia.
+- **Panel de miembros / eventos y tareas de la conversación**: el drawer
+  lateral del prototipo (`verPanel`) no se tradujo.
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
   lo permite (`member_id = auth.uid()`, creador incluido); falta la action.
   `chat_conversation_summaries` ya exige membresía real

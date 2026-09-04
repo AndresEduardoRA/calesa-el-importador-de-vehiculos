@@ -1,0 +1,70 @@
+import { cn, initials } from '@/lib/utils'
+import { relativeTime } from '@/lib/dates'
+import { MessageCard } from './message-card'
+import type { ChatMessageWithRefs } from '@/features/chat/types'
+
+export function MessageBubble({
+  message,
+  own,
+  showMeta,
+  isGroup,
+}: {
+  message: ChatMessageWithRefs
+  own: boolean
+  /** Primer mensaje de una racha consecutiva del mismo remitente ajeno. */
+  showMeta: boolean
+  /** En un directo el remitente ajeno ya está en el header de la columna. */
+  isGroup: boolean
+}) {
+  const isFicha = message.kind === 'event' || message.kind === 'task'
+
+  return (
+    <div
+      className={cn(
+        'flex max-w-[min(420px,85%)] items-end gap-2',
+        own ? 'flex-row-reverse self-end' : 'flex-row self-start',
+      )}
+    >
+      {!own && (
+        <span
+          className={cn(
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-copper-soft text-[10px] font-bold text-(--color-copper-dark)',
+            !showMeta && 'invisible',
+          )}
+          aria-hidden={!showMeta}
+        >
+          {initials(message.sender_name ?? '?')}
+        </span>
+      )}
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-1',
+          own ? 'items-end' : 'items-start',
+        )}
+      >
+        {!own && showMeta && isGroup && (
+          <span className="px-1 text-xs font-medium text-(--color-ink-soft)">
+            {message.sender_name ?? 'Usuario eliminado'}
+          </span>
+        )}
+        {isFicha ? (
+          <MessageCard message={message} />
+        ) : (
+          <div
+            className={cn(
+              'rounded-2xl px-3.5 py-2 text-sm break-words',
+              own
+                ? 'rounded-br-md bg-(--color-copper) text-white'
+                : 'rounded-bl-md bg-(--color-surface-2) text-foreground',
+            )}
+          >
+            {message.body}
+          </div>
+        )}
+        <span className="px-1 font-mono text-[10.5px] text-(--color-ink-faint)">
+          {relativeTime(message.created_at)}
+        </span>
+      </div>
+    </div>
+  )
+}
