@@ -1,11 +1,12 @@
 -- =====================================================================
--- leak-guardrails-smoke.sql — F1/F2/F3/F5 (docs/buscador-global.md §11)
--- siguen cerradas.
+-- leak-guardrails-smoke.sql — F1/F2/F3/F5 (docs/buscador-global.md §11) y la
+-- escalada de las fichas de chat (CHAT, incidente del 2026-09-04) siguen
+-- cerradas.
 --
 -- A diferencia de rbac-smoke.sql (que hace un snapshot para diff), esto
--- son ASERCIONES puntuales sobre cuatro fugas ya cerradas por
--- 20260828030000/040000/050000/060000 — no caducan con el schema, no hay
--- baseline que regenerar. Cada assert imprime una NOTICE con el prefijo
+-- son ASERCIONES puntuales sobre fugas ya cerradas por
+-- 20260828030000/040000/050000/060000 y 20260904070000/080000/090000 — no
+-- caducan con el schema, no hay baseline que regenerar. Cada assert imprime una NOTICE con el prefijo
 -- LEAK|PASS| o LEAK|FAIL|; el wrapper (leak-guardrails-smoke.sh) las junta
 -- y decide el exit code.
 --
@@ -564,5 +565,249 @@ begin
   end if;
 end;
 $$;
+
+-- ═══ CHAT · una ficha de chat no concede acceso a lo que su remitente no veia ═══
+-- Incidente del 2026-09-04 (migraciones 20260904070000 / 080000 / 090000).
+-- Cuatro cosas distintas, y las cuatro tienen que seguir siendo ciertas:
+--   CHAT-1  el ataque falla: plantar una ficha apuntando a un evento/tarea
+--           ajenos ya no se puede, y una ficha forjada de ANTES tampoco
+--           concede nada (el chequeo tambien corre al leer -> es retroactivo)
+--   CHAT-2  los tres caminos legitimos que 20260904060000 vino a abrir siguen
+--           vivos, incluido el dificil: un evento 'private' posteado en un
+--           grupo, resolviendo para OTRO miembro
+--   CHAT-3  la agenda personal no hereda los eventos del chat
+--   CHAT-4  reasignar una tarea no puede regalar lectura
+--
+-- Ids fijos de supabase/seed/ (NO se usan los tres eventos de UUID aleatorio
+-- que hay en la base local: son residuo de verificaciones manuales, no del
+-- seed). 009 Valeria hace de atacante: es la unica del seed sin membresia de
+-- chat ni tareas propias.
+--   evento victima  13000000-…-0022  'private', creado por Miguel (003)
+--   tarea victima   19000000-…-0001  creada por Laura (002) para Miguel (003),
+--                                    SIN ficha viva -> el caso que el indice
+--                                    unico parcial de task_id no cubre
+
+reset role;
+
+-- La lista completa de eventos, tomada sin RLS, para el assert anti-deriva de
+-- mas abajo: como `authenticated` es imposible enumerarlos, y justamente de eso
+-- se trata.
+create temp table _leak_chat_events on commit drop as
+  select id from public.events where deleted_at is null;
+grant select on _leak_chat_events to authenticated;
+
+-- Ficha FORJADA plantada sin RLS a proposito: reproduce el estado en que
+-- quedaria una base que ya vivio el agujero. Plantarla como `authenticated` ya
+-- es imposible (eso es CHAT-1a); este fixture existe para probar que aunque la
+-- fila EXISTA no alcanza (CHAT-1c).
+insert into public.chat_conversations (id, kind, name, is_everyone, created_by)
+values ('aaaa0000-0000-0000-0000-000000000001', 'group',
+        'LEAK smoke: grupo del atacante (no persiste)', false,
+        '00000000-0000-0000-0000-000000000009');
+insert into public.chat_conversation_members (conversation_id, member_id)
+values ('aaaa0000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000009'),
+       ('aaaa0000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005');
+insert into public.chat_messages (id, conversation_id, sender_id, kind, event_id)
+values ('bbbb0000-0000-0000-0000-000000000001',
+        'aaaa0000-0000-0000-0000-000000000001',
+        '00000000-0000-0000-0000-000000000009', 'event',
+        '13000000-0000-0000-0000-000000000022');
+
+set local role authenticated;
+
+do $$
+declare
+  v_valeria constant uuid := '00000000-0000-0000-0000-000000000009';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_miguel  constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_sofia   constant uuid := '00000000-0000-0000-0000-000000000004';
+  v_evt     constant uuid := '13000000-0000-0000-0000-000000000022';
+  v_task    constant uuid := '19000000-0000-0000-0000-000000000001';
+  v_conv_atacante constant uuid := 'aaaa0000-0000-0000-0000-000000000001';
+  v_conv uuid; v_priv uuid; v_sel uuid; v_pub uuid; v_new_task uuid;
+  v_count integer; v_vis text; v_drift integer; v_equipo uuid;
+begin
+  -- ── Guarda anti-vacuidad: sin esto, TODO lo de abajo pasaria por no
+  --    encontrar nada. Mismo criterio que el bloque BG.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_miguel), true);
+  select count(*) into v_count from public.events where id = v_evt;
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT|fixture leida: el evento victima existe y su creador si lo ve — los asserts de abajo no corren en vacio';
+  else
+    raise notice 'LEAK|FAIL|CHAT|el evento victima 13000000-…-0022 no existe o su creador no lo ve: revisar el seed antes de creerle a este bloque';
+  end if;
+
+  -- ══════════ CHAT-1 · el ataque ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_valeria), true);
+
+  select count(*) into v_count from public.events where id = v_evt;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-1|Valeria no ve el evento privado ajeno por la via normal (linea base del ataque)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-1|Valeria ya veia el evento privado ajeno SIN atacar: la linea base esta rota';
+  end if;
+
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, event_id)
+    values (v_conv_atacante, v_valeria, 'event', v_evt);
+    raise notice 'LEAK|FAIL|CHAT-1a|se pudo plantar una ficha apuntando a un evento ajeno — la escalada de 2026-09-04 esta reabierta';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-1a|plantar una ficha de EVENTO ajeno se rechaza con 42501';
+  end;
+
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, task_id)
+    values (v_conv_atacante, v_valeria, 'task', v_task);
+    raise notice 'LEAK|FAIL|CHAT-1b|se pudo plantar una ficha apuntando a una tarea ajena — lectura Y escritura sobre esa tarea';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-1b|plantar una ficha de TAREA ajena se rechaza con 42501';
+  end;
+
+  -- Retroactividad: la ficha forjada de arriba YA EXISTE en la conversacion de
+  -- Valeria y Diego. Si el chequeo viviera solo en el WITH CHECK del INSERT,
+  -- los dos seguirian leyendo el evento para siempre.
+  select count(*) into v_count from public.events where id = v_evt;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-1c|una ficha forjada YA EXISTENTE no concede lectura a quien la planto (el chequeo tambien corre al leer)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-1c|la ficha forjada preexistente sigue concediendo lectura: can_access_event no valida al remitente';
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select count(*) into v_count from public.events where id = v_evt;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-1d|tampoco la concede al OTRO miembro de esa conversacion (el danio de una ficha forjada es cero, no solo para quien la puso)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-1d|Diego lee el evento ajeno por la ficha que planto Valeria';
+  end if;
+
+  -- ══════════ CHAT-2 · los caminos legitimos ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_miguel), true);
+  v_conv := public.create_chat_conversation('group', 'LEAK smoke: grupo legitimo', array[v_sofia], false);
+
+  v_priv := public.create_chat_event(v_conv, 'LEAK smoke private', null, now() + interval '1 day', null, null, array[]::uuid[]);
+  v_sel  := public.create_chat_event(v_conv, 'LEAK smoke selected', null, now() + interval '1 day', null, null, array[v_sofia]);
+  v_new_task := public.create_chat_task(v_conv, 'LEAK smoke tarea', null, null, v_sofia);
+
+  select visibility::text into v_vis from public.events where id = v_priv;
+  if v_vis = 'private' then
+    raise notice 'LEAK|PASS|CHAT-2|create_chat_event sigue andando bajo SECURITY INVOKER y sigue naciendo private con nadie marcado';
+  else
+    raise notice 'LEAK|FAIL|CHAT-2|create_chat_event dio visibility=% en vez de private', v_vis;
+  end if;
+
+  -- El caso dificil, y la razon de ser de la ronda anterior: Sofia no es
+  -- creadora, ni admin/owner, ni destinataria, y el evento es 'private'.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_sofia), true);
+  select count(*) into v_count from public.events where id in (v_priv, v_sel);
+  if v_count = 2 then
+    raise notice 'LEAK|PASS|CHAT-2|un evento private y uno selected posteados en un grupo siguen resolviendo para OTRO miembro — el arreglo no cerro el caso legitimo';
+  else
+    raise notice 'LEAK|FAIL|CHAT-2|el arreglo rompio la ficha de evento en el chat: Sofia ve % de 2', v_count;
+  end if;
+
+  select count(*) into v_count from public.tasks where id = v_new_task;
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT-2|la ficha de tarea sigue resolviendo para el otro miembro del grupo';
+  else
+    raise notice 'LEAK|FAIL|CHAT-2|el arreglo rompio la ficha de tarea en el chat';
+  end if;
+
+  -- No-reenvio: lo que Sofia alcanza SOLO por la ficha no lo puede republicar.
+  -- Sin esto el permiso se encadena y borrar la ficha original no revoca nada.
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, event_id)
+    values (v_conv, v_sofia, 'event', v_priv);
+    raise notice 'LEAK|FAIL|CHAT-2|Sofia repostea un evento que solo alcanza POR la ficha: el permiso se encadena';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-2|quien solo alcanza el evento por la ficha no puede republicarlo (el permiso no se encadena)';
+  end;
+
+  -- El camino public, por el grupo real "Equipo completo" del seed.
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+  v_equipo := '17000000-0000-0000-0000-000000000001';
+  v_pub := public.create_chat_event(
+    v_equipo, 'LEAK smoke public', null, now() + interval '1 day', null, null,
+    array(select cm.member_id from public.chat_conversation_members cm
+           where cm.conversation_id = v_equipo
+             and cm.member_id <> '00000000-0000-0000-0000-000000000001'::uuid));
+  select visibility::text into v_vis from public.events where id = v_pub;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_valeria), true);
+  select count(*) into v_count from public.events where id = v_pub;
+  if v_vis = 'public' and v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT-2|el camino public (Equipo completo, todos marcados) sigue naciendo public y lo lee todo el equipo';
+  else
+    raise notice 'LEAK|FAIL|CHAT-2|el camino public se rompio: visibility=%, lecturas=%', v_vis, v_count;
+  end if;
+
+  -- ══════════ CHAT-3 · la agenda personal no hereda del chat ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_sofia), true);
+  select count(*) into v_count from public.events_agenda where id = v_priv;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-3|un evento private de chat NO entra en la agenda personal de los demas miembros (events_agenda)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-3|el evento private del chat aparece en el calendario de Sofia: "Solo vos lo ves en tu agenda" volvio a ser falso';
+  end if;
+
+  select count(*) into v_count from public.events where id = v_priv;
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT-3|…y sin embargo su ficha en el chat sigue abriendo: events_agenda recorta la agenda, no la lectura';
+  else
+    raise notice 'LEAK|FAIL|CHAT-3|events_agenda se llevo puesta tambien la ficha del chat';
+  end if;
+
+  -- Anti-deriva: can_see_event_directly duplica a proposito cuatro de las cinco
+  -- ramas de "events: leer" (medido: al reves cuesta 6,4x). Si esa policy se
+  -- vuelve mas RESTRICTIVA y el helper no la sigue, la duplicacion pasa a dar
+  -- falsos positivos, o sea un agujero. Esa direccion es la que se vigila.
+  select count(*) into v_drift
+    from _leak_chat_events le
+   where public.can_see_event_directly(le.id)
+     and not exists (select 1 from public.events e where e.id = le.id);
+  if v_drift = 0 then
+    raise notice 'LEAK|PASS|CHAT-3|can_see_event_directly sigue siendo un subconjunto de "events: leer" (sin deriva entre la policy y el helper)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-3|% evento(s) pasan can_see_event_directly pero NO "events: leer": el helper quedo mas permisivo que la policy', v_drift;
+  end if;
+
+  -- ══════════ CHAT-4 · reasignar no regala lectura ══════════
+  begin
+    update public.tasks set assignee_id = v_valeria where id = v_new_task;
+    raise notice 'LEAK|FAIL|CHAT-4|assignee_id volvio a ser escribible directo: reasignar regala lectura a cualquiera';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-4|un UPDATE directo de tasks.assignee_id se rechaza con 42501 (salio del GRANT de columna)';
+  end;
+
+  begin
+    perform public.reassign_task(v_new_task, v_valeria);
+    raise notice 'LEAK|FAIL|CHAT-4|reassign_task acepto a alguien de afuera de la conversacion';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-4|reassign_task rechaza a un responsable que no alcanza la tarea';
+  end;
+
+  perform public.reassign_task(v_new_task, v_miguel);
+  select count(*) into v_count from public.tasks where id = v_new_task and assignee_id = v_miguel;
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT-4|reassign_task si acepta a un miembro de la conversacion — la capacidad no se perdio, se encauzo';
+  else
+    raise notice 'LEAK|FAIL|CHAT-4|reassign_task no pudo reasignar a un miembro legitimo: se cerro de mas';
+  end if;
+
+  -- El indice unico parcial de task_id sigue siendo un invariante de MODELO
+  -- (una ficha viva por tarea). No es un control de seguridad — durante el
+  -- incidente fue lo unico que limito el alcance del ataque de tareas, y no lo
+  -- cerro — pero si se cae, "de que mensaje salio esta tarea" deja de tener
+  -- una sola respuesta.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_miguel), true);
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, task_id)
+    values (v_conv, v_miguel, 'task', v_new_task);
+    raise notice 'LEAK|FAIL|CHAT-4|se pudo crear una SEGUNDA ficha viva para la misma tarea: idx_chat_messages_task dejo de ser unico';
+  exception when unique_violation then
+    raise notice 'LEAK|PASS|CHAT-4|una segunda ficha viva para la misma tarea sigue dando 23505 (invariante del indice unico parcial)';
+  end;
+end;
+$$;
+
 
 reset role;

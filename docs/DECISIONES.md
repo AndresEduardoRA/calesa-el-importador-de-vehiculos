@@ -2821,3 +2821,323 @@ bloqueado recibieron mensajes legibles al intentar crear evento o tarea,
 nunca el error crudo de RLS. `pnpm typecheck && pnpm run lint && pnpm test
 && pnpm build` en verde (432 tests, 8 nuevos de
 `resolveChatEventVisibility`).
+
+## 2026-09-04 — INCIDENTE: una ficha de chat concedía acceso a cualquier evento o tarea del sistema
+
+Primera entrada de este registro que documenta un **incidente**, no una
+decisión: algo que se rompió, cómo se encontró y qué lo cierra. La ronda
+anterior (la entrada inmediatamente anterior, `20260904060000`) abrió una
+escalada de privilegios real, explotable por cualquier asesor, sin
+herramientas y en dos pasos.
+
+### El agujero
+
+`"chat_messages: insertar"` (`20260904010000`) exige `sender_id = auth.uid()`,
+`is_chat_member(conversation_id)` y no bloqueado. **Nada sobre `event_id` ni
+`task_id`.** Y la verificación de una FK no pasa por RLS: Postgres la ejecuta
+internamente contra la tabla referenciada, sin evaluar sus policies. Entonces:
+
+1. un asesor crea un grupo propio con `create_chat_conversation` — queda como
+   único miembro, todo legítimo;
+2. inserta ahí un `chat_messages` con `kind = 'event'` y el `event_id` de
+   cualquier evento del sistema;
+3. `can_access_event(id)` pasa a devolver `true`, y la quinta rama de
+   `"events: leer"` le entrega un evento privado ajeno.
+
+`idx_chat_messages_event` no es único, así que nada lo frena. Reproducido
+contra Postgres local antes de escribir una línea de arreglo:
+
+```
+ANTES  | evento privado ajeno visible para Sofia: 0 fila(s)
+PASO 1 | grupo propio creado (via RPC legitima): db62d733-…
+PASO 2 | ficha kind=event insertada apuntando al evento ajeno -- ACEPTADA
+DESPUES| >>> FUGA CONFIRMADA <<< Sofia lee el evento privado de Andrea: "Nota personal de Andrea"
+```
+
+`can_access_task` (`20260904010000`) tiene la misma forma y el mismo agujero.
+Ahí `idx_chat_messages_task` **sí** es único parcial, así que el alcance se
+reduce a las tareas sin ficha viva — pero el daño es **mayor**, no menor:
+`"tasks: editar"` lleva `can_access_task(id)` en `USING` _y_ en `WITH CHECK`,
+y el `GRANT` de columna dejaba `title/description/due_at/assignee_id/status`
+escribibles. No es solo confidencialidad:
+
+```
+DESPUES| >>> FUGA <<< lee la tarea ajena: 1 fila(s) "Confirmar documentación de importación"
+DESPUES| >>> ESCRITURA <<< assignee=…-004 status=completed title="secuestrada"
+CONTROL| tarea CON ficha viva: BLOQUEADA por idx_chat_messages_task (23505)
+```
+
+La asimetría entre los dos índices es exactamente lo que separa un caso del
+otro. Y no es que el índice de eventos esté mal: **un índice único no era el
+control correcto en ninguno de los dos casos**, porque limita a _una_ ficha
+sin preguntar _de quién_. La prueba es que donde el único sí existía, redujo
+el alcance y no cerró nada.
+
+### Por qué el diseño anterior lo abría
+
+Una ficha (`chat_messages` con `kind = 'event'/'task'`) era un **puntero**
+cuando se diseñó `20260904010000`, y pasó a ser un **permiso** el día que
+`20260904060000` sumó `can_access_event` a `"events: leer"`. Nadie releyó, en
+ese momento, quién podía escribir esa fila. `chat_messages` es una tabla que
+el usuario escribe, y se la empezó a usar como tabla de autorización.
+
+El punto exacto donde se coló está escrito, con todas las letras, en el
+análisis `SECURITY INVOKER` de esa misma migración:
+
+> `"chat_messages: insertar"` exige `sender_id = auth.uid()` AND
+> `is_chat_member(conversation_id)` AND no bloqueado — **igual, nada
+> especial**.
+
+Era cierto para lo que esa función hacía y falso para lo que la policy
+permitía. El análisis enumeró correctamente las policies que la RPC iba a
+atravesar y no se preguntó qué más podía atravesarlas.
+
+Y el comentario del índice tenía la misma forma de error — cierto cuando se
+escribió, no revisado cuando cambió el contexto:
+
+> `event_id` NO lleva único: `events` preexiste al chat y postear un evento ya
+> existente en un segundo chat es plausible; **no cuesta nada dejarlo
+> abierto**.
+
+Sí costó. Ese razonamiento se conserva entero (el índice **no** se tocó, y
+postear un evento ya existente en un segundo chat sigue siendo posible para
+quien lo alcanza por sus propias reglas); lo que se corrigió es la última
+cláusula, en el `COMMENT ON INDEX`.
+
+**Es la misma composición que este repo ya había rechazado una vez**, y está
+escrita en el comentario de `"tasks: leer"`: _"dos policies defendibles por
+separado que componen una fuga"_ — la razón por la que `tasks` no tiene rama
+admin/owner. `"chat_messages: insertar"` y `"events: leer"` eran otras dos.
+
+### Qué lo cierra: (A) al escribir + (C) al leer
+
+**(A) `can_see_event_directly` / `can_see_task_directly` en el `WITH CHECK` de
+`"chat_messages: insertar"`**: solo se puede apuntar a algo que el remitente ya
+alcanza por reglas propias. Da el error temprano y claro (`42501` en el
+`INSERT`) en vez de una ficha que después no resuelve.
+
+**(C) `can_access_event`/`can_access_task` endurecidas**: la ficha concede solo
+si **quien la posteó** alcanzaba la fila, evaluado al leer sobre `m.sender_id`.
+(A) sola no alcanzaba, y las tres razones se midieron:
+
+- **no es retroactiva** — toda ficha ya plantada seguiría siendo una capacidad
+  permanente. Había una en el propio seed (ver abajo);
+- **no revoca** — creás un evento `public`, lo posteás, lo pasás a `private` y
+  le sacás los destinatarios: los miembros lo siguen leyendo para siempre. Un
+  `WITH CHECK` es un permiso de una sola vez, no una condición viva;
+- depende de que ningún camino de escritura futuro esquive el `WITH CHECK`.
+
+La asimetría entre las dos sigue a cada tabla: `can_access_event` admite
+remitente admin/owner porque `"events: leer"` tiene esa rama; `can_access_task`
+**no**, porque `"tasks: leer"` no la tiene a propósito. Meterla habría
+reintroducido por la puerta de atrás justo la composición que aquella decisión
+rechazó.
+
+Detalle que costó un intento: **`can_see_task_directly` no puede usar
+`assignee_id`** aunque `"tasks: leer"` sí lo use. Esa columna estaba en el
+`GRANT UPDATE`, así que el gate era **forjable en dos pasos** — el atacante se
+autoasigna la tarea y el gate se abre solo. Verificado que lo era. Quedó
+`created_by` a secas, que no es escribible.
+
+### Por qué no el `GRANT` de columna
+
+La otra dirección evaluada era `REVOKE INSERT (event_id, task_id)`, el
+mecanismo de la sección 10 de `20260904010000` (hoy usado solo para `UPDATE`).
+Es más hermético frente a columnas futuras, y su costo es **menor** de lo que
+parecía: no obligaba a pasar las RPC enteras a `DEFINER` — alcanzaba con
+extraer el `INSERT` de la ficha a un helper `DEFINER` mínimo, dejando el
+`INSERT INTO events` bajo `INVOKER` y por lo tanto intacto el gate de rol de
+`"events: insertar"`. Aun así no se eligió:
+
+- **no reemplaza a (A)**: el día que exista "compartir un evento existente en
+  el chat", ese helper `DEFINER` tendría que validar exactamente el mismo
+  predicado. Sería (A) + un `GRANT`, no (A) _o_ el `GRANT`;
+- no es retroactivo ni revocable — eso solo lo da (C);
+- agregaría un camino de escritura `DEFINER` nuevo sin ganar nada que (A)+(C)
+  no den ya.
+
+**Consecuencia buscada: la decisión `SECURITY INVOKER` de `20260904030000` no
+se reabre.** Las dos RPC siguen `INVOKER` y pasan el gate solas, porque
+insertan el evento/tarea con `created_by = auth.uid()` en la sentencia anterior
+de la misma transacción (cada sentencia plpgsql hace `CommandCounterIncrement`,
+así que el helper `STABLE` ve la fila nueva). Ese era el trade-off que el
+`GRANT` obligaba a pagar, y no hubo que pagarlo.
+
+### Lo que NO se cierra, a propósito
+
+Un destinatario de un evento `selected`, o un admin, puede postear la ficha en
+una conversación con terceros, y esos terceros lo leen. Eso es
+**desclasificación por alguien que ya tenía acceso** — el acto humano de
+reenviar —, no una escalada, y es literalmente la función que `20260904060000`
+vino a construir. Lo que se cierra es el **bootstrap**: alcanzar algo que nunca
+se pudo ver. Lo que sí se cierra de paso es el **encadenamiento**: quien solo
+alcanza un evento _por_ una ficha no puede republicarlo, porque si no, borrar
+la ficha original dejaría de revocar nada.
+
+### Sobre `SECURITY DEFINER` en los helpers nuevos: no es por recursión
+
+El idioma de la casa (`sql STABLE SECURITY DEFINER SET search_path`) se
+mantiene, pero el motivo que documenta la sección 5 de `20260904010000` **no
+aplica en esta dirección**: se comprobó que `can_see_event_directly` llamada
+desde el `WITH CHECK` de `chat_messages` no recurre ni siquiera sin `DEFINER` y
+sin `SET search_path`, porque lee `events`, y `"events: leer"` solo llega a
+`chat_messages` a través de `can_access_event`, que ya es `DEFINER` — la cadena
+corta ahí. Los dos atributos van igual por dos motivos reales y distintos:
+costo, y blindar el refactor futuro que **sí** explota (abajo).
+
+### Dos cosas medidas, no supuestas
+
+**No unificar `"events: leer"` con el helper.** El refactor obvio —
+`USING (can_see_event_directly(id) OR can_access_event(id))` — cuesta **6,4x**
+sobre 50.000 eventos (1007 ms → 6462 ms): envolver `created_by = auth.uid()` en
+una función que re-selecciona la fila por id convierte una comparación de
+columna en un index scan + `get_my_role()` + posible `is_event_recipient()` por
+fila, y mata el corto-circuito barato del `OR`. Y con el helper sin `DEFINER`,
+ese mismo refactor da `54001 stack depth limit exceeded` (no un `42P17` limpio:
+la recursión pasa por una llamada a función, que el detector del rewriter no
+atrapa). Así que las cuatro ramas quedan **duplicadas a propósito** entre la
+policy y el helper, y la duplicación se paga con una aserción anti-deriva en el
+smoke, no con un comentario: si `"events: leer"` se vuelve más permisiva la
+deriva da falsos negativos (molestia), si se vuelve más restrictiva da falsos
+positivos (**agujero**). Esa dirección es la que se vigila.
+
+**El `WITH CHECK` nuevo no cuesta nada**: +3% sobre un `INSERT` masivo de
+20.000 mensajes de texto (`event_id IS NULL` corta antes de llamar a nada) y
+~63 µs/fila en fichas reales, triggers de FK incluidos.
+
+### Una ficha forjada estaba en el seed
+
+`supabase/seed/09_chat.sql`, mensaje `18000000-…-0010`: Diego posteaba en
+"Logística" un evento `selected` de Miguel del que no era ni creador, ni
+admin, ni destinatario. **La forma exacta del ataque, sembrada sin querer** —
+la mejor prueba de que el diseño invitaba al error, porque quien escribió el
+seed daba por sentado que "un asesor postea un evento en un chat" era un flujo
+normal. Corregida: ahora lo postea Ricardo, que sí es destinatario, y de paso
+ese caso ejercita el reenvío legítimo. No hizo falta migrar datos: (C) es
+retroactiva y la fila habría dejado de conceder sola. La migración deja igual
+una consulta de auditoría comentada para encontrar fichas en ese estado.
+
+---
+
+## 2026-09-04 — Corrección: la agenda personal NO había quedado intacta
+
+Segundo hallazgo de la misma revisión, y **una corrección a la entrada
+anterior a la del incidente**, que afirmaba que con `can_access_event` los
+`visibility`/`event_recipients` "conservan intacto su significado original de
+agenda". No lo conservaron.
+
+`"events: leer"` es una policy **de tabla**, no del chat. Y
+`agenda/queries/agenda-calendar.ts` hacía `.select('*')` delegándole el 100%
+del recorte — su propio docstring lo decía: _"RLS (`events: leer`) ya acota por
+usuario/visibilidad"_. Con la quinta rama puesta, un evento `private` creado
+desde un grupo de chat **aparecía en el calendario `/agenda` de todos los
+miembros de esa conversación**, contra el texto que la propia feature muestra
+(`'Solo vos lo ves en tu agenda.'`), contra el `COMMENT` de `events.visibility`
+y contra lo que aquella entrada afirmaba.
+
+Es **la misma composición otra vez**, y por eso vale como patrón y no como
+anécdota: una rama de policy pensada para un consumidor (el chat) + una query
+que delega todo su filtrado en la policy (la agenda). Cada mitad defendible
+sola. Y `agenda` es la dueña original de `"events: leer"` — no participó de la
+decisión que le agregó la rama.
+
+**Qué se decidió.** La rama `can_access_event` **se queda**: es lo único que
+hace que un evento `private` posteado en un grupo abra su ficha para los demás
+miembros, y sin ella vuelve el "mensaje fantasma" que `20260904060000` vino a
+resolver. El arreglo del incidente no la vuelve innecesaria, le acota el
+dominio. Lo que faltaba era acotarla también a su **propósito**, en vez de
+dejarla desbordarse sobre todos los lectores de la tabla: vista
+**`events_agenda`** (`security_invoker = true`, mismo molde que `leads_safe` y
+`chat_conversation_summaries`) que aplica las cuatro ramas históricas y deja
+afuera la quinta. Toda lectura de `agenda` va por ahí; el chat sigue leyendo
+`events` directo, que es donde la quinta rama tiene que aplicar.
+
+Se descartó filtrar en TypeScript: la regla de visibilidad ya vive en SQL y
+duplicarla en el cliente la pondría en dos lugares con semánticas distintas.
+La vista además le pone **nombre** al concepto que faltaba — "lo que va en una
+agenda personal" nunca fue lo mismo que "lo que puedo leer de `events`", y
+hasta hoy nada los distinguía.
+
+`dashboard/queries/advisor-reminders.ts` no se vio afectado, y la razón es la
+regla que deja el hallazgo: **replica las ramas a mano en vez de delegar.** Una
+query que delega todo su filtrado en una policy compartida hereda cualquier
+rama que otra feature le agregue después.
+
+---
+
+## 2026-09-04 — Corrección: `tasks.assignee_id` no estaba "Resuelto"
+
+Tercer hallazgo, y la segunda corrección a una anotación previa. La entrada de
+`create_chat_task` daba por **"Resuelto"** el gap de `assignee_id` porque la
+RPC valida que el responsable sea miembro de la conversación, y lo justificaba
+diciendo que era "el único punto de escritura de `tasks` en todo el repo hoy".
+Cierto para el TypeScript, falso para la superficie real.
+
+`assignee_id` estaba a la vez en dos lugares incompatibles: en el `GRANT
+UPDATE` de `tasks` (sección 10 de `20260904010000`) y como rama de
+`"tasks: leer"`. Es decir, **una columna que otorga permisos y que el propio
+usuario podía escribir**. Con `"tasks: editar"` aceptando `can_access_task(id)`,
+cualquiera que alcanzara una tarea solo por el chat podía reasignarla a alguien
+de afuera de la conversación y regalarle lectura. Verificado contra Postgres
+local. Un `PATCH /rest/v1/tasks?id=eq.<x>` no pasa por ninguna Server Action —
+es exactamente el razonamiento que aquella misma migración aplica bien en otro
+lado ("pasar por la Server Action de Next.js no es una barrera de seguridad, es
+una conveniencia") y que no se aplicó acá.
+
+El `COMMENT` de `can_access_task` justificaba el `UPDATE` amplio diciendo que
+"los `GRANT` de columna dejan `created_by` y `deleted_at` fuera de lo
+escribible". Cierto, pero **la lista de columnas peligrosas estaba
+incompleta**: el criterio no es "las columnas de metadatos", es "las columnas
+que aparecen en una policy". Corregido en el `COMMENT`.
+
+Cierre en dos partes: `assignee_id` sale del `GRANT UPDATE` (no costó nada —
+ningún TS del repo escribe esa columna; la RPC de creación _inserta_, y los
+`GRANT` de `INSERT` no se tocaron), y la capacidad vuelve por `reassign_task`,
+que es el mecanismo que el propio comentario de `create_chat_task` anticipaba
+("va a necesitar repetir esta misma validación… no es expresable en RLS de una
+sola tabla"). Sigue sin serlo: hay que comparar el _candidato_ a `assignee_id`
+contra la membresía de la conversación que trae la ficha, y `tasks` no tiene
+`conversation_id` propio.
+
+La regla que la RPC hace cumplir, y que es la definición de la fuga:
+**reasignar no puede conceder acceso.** El destino ya tiene que alcanzar la
+tarea por alguno de los caminos de `"tasks: leer"` — creador, responsable
+actual, o miembro de la conversación con la ficha viva.
+
+### Verificación de las tres entradas
+
+El ataque se reprodujo **antes** de escribir el arreglo, para eventos y para
+tareas, contra Postgres local (`docker exec supabase_db_ip psql`, todo en
+`BEGIN … ROLLBACK`) — los volcados están más arriba.
+
+La regresión quedó **automatizada y permanente**, que es la diferencia con las
+rondas anteriores: bloque `CHAT` de `scripts/leak-guardrails-smoke.sql`
+(`pnpm verify:leaks`), 17 aserciones nuevas — el ataque de evento y el de
+tarea rechazados con `42501`; una ficha forjada **preexistente** que no
+concede nada ni a quien la plantó ni al otro miembro; los tres caminos
+legítimos (`public`, `selected` con destinatario, y el difícil: `private`
+posteado en un grupo resolviendo para otro miembro); las dos RPC andando bajo
+`INVOKER`; el no-encadenamiento; la aserción anti-deriva helper ⊆ policy; la
+agenda que no hereda del chat pero cuya ficha sigue abriendo; el `UPDATE`
+directo de `assignee_id` rechazado y `reassign_task` aceptando solo a un
+miembro; y el invariante del índice único parcial. Total del smoke: **53 OK ·
+0 FAIL**.
+
+Y se comprobó que **no pasan por vacuidad**: revirtiendo las policies y los
+helpers al estado anterior dentro de una transacción, las cinco aserciones de
+fuga dan `FAIL` — `se pudo plantar una ficha apuntando a un evento ajeno`,
+ídem tarea, `ficha forjada preexistente concede lectura: 1`, ídem al otro
+miembro, `assignee_id escribible directo`.
+
+Además, el método de las rondas anteriores para el extremo a extremo por la
+app: rutas descartables + sesión real de usuarios del seed, borradas después
+(`PUBLIC_PATHS` confirmado de vuelta en sus 4 entradas originales).
+`pnpm typecheck && pnpm run lint && pnpm test && pnpm build` en verde (432
+tests, sin tests nuevos de vitest: lo que había que cubrir es RLS, y eso vive
+en el smoke, no en funciones puras).
+
+**Queda anotado, sin arreglar acá**: `docs/rbac/baseline-policies.sql` sigue
+desactualizado (ya lo estaba antes de esta ronda; estas migraciones lo corren
+más), y el `DATABASE_URL` por defecto de `scripts/rbac-smoke.sh` apunta al
+puerto `54322` del proyecto vecino en vez del `54342` de este — sin
+`DATABASE_URL` exportado, ese script habla con la base equivocada.

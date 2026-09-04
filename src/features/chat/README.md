@@ -95,11 +95,34 @@ datos reales del servidor — nunca la manda el cliente, porque `'public'`
 saltea cualquier chequeo de destinatario en `"events: leer"` y aceptarlo tal
 cual sería una escalación de privilegio. Un evento posteado en una
 conversación es legible por todos sus miembros sin importar su
-`visibility`/`event_recipients` (que siguen gobernando solo la agenda
-personal) gracias a `can_access_event` — un helper de RLS calcado de
-`can_access_task`, sumado a `"events: leer"`. `create_chat_task` valida que
-el responsable sea miembro de la conversación (o el propio creador, "Solo
-yo"). Detalle completo y las opciones descartadas en
+`visibility`/`event_recipients` gracias a `can_access_event` — un helper de
+RLS calcado de `can_access_task`, sumado a `"events: leer"`.
+
+**Esa frase tiene una precondición, y llegó tarde**: la ficha solo concede
+acceso si **quien la posteó** ya alcanzaba el evento por reglas propias. Sin
+eso, cualquier asesor creaba un grupo propio, insertaba ahí un mensaje
+`kind = 'event'` con el `event_id` de un evento ajeno (la verificación de una
+FK no pasa por RLS) y se autoconcedía lectura — y con `task_id`, lectura **y
+escritura**. Cerrado en `20260904070000` por los dos lados: un gate en
+`"chat_messages: insertar"` (`can_see_event_directly`/`can_see_task_directly`)
+y el mismo chequeo dentro de `can_access_event`/`can_access_task`, que es el
+que lo hace retroactivo y revocable. Consecuencia visible: **no se puede
+reenviar una ficha que solo alcanzás POR otra ficha**; reenviar algo que ya
+veías por tu cuenta sí. Detalle e incidente completo en
+[DECISIONES.md](../../../docs/DECISIONES.md).
+
+Lo que `visibility`/`event_recipients` sí gobiernan en exclusiva es **la
+agenda personal**, y para eso hay una vista aparte (`events_agenda`,
+`20260904080000`): la rama `can_access_event` abre la ficha en el chat, no
+mete el evento en el calendario de nadie.
+
+`create_chat_task` valida que el responsable sea miembro de la conversación
+(o el propio creador, "Solo yo"), y desde `20260904090000` esa validación ya
+no vive solo en la RPC: `tasks.assignee_id` salió del `GRANT UPDATE` (era una
+columna que otorga permisos y era escribible directo por PostgREST) y su
+único camino de escritura es `reassign_task`.
+
+Detalle completo y las opciones descartadas en
 [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--crear-eventotarea-desde-el-chat-la-regla-visib-can_access_event-en-vez-de-forzar-recipients-y-por-qué-las-rpc-recalculan-visibility-en-sql).
 
 ## Componentes/hooks principales
@@ -149,3 +172,8 @@ Ninguno todavía — ver [Puntos de extensión](#puntos-de-extensión).
   `20260904010000`) y `delete_event` (`20260902040000`) — queda un
   wrapper `'use server'` para cuando haga falta borrar una tarea/evento
   creado desde el chat.
+- **Reasignar una tarea**: `reassign_task` (RPC, `20260904090000`) — mismo
+  caso, falta el wrapper `'use server'`. No es opcional pasar por ahí:
+  `tasks.assignee_id` ya no está en el `GRANT UPDATE`, así que un
+  `.update({ assignee_id })` directo falla con `42501` (mismo modo de fallo
+  que `member_id` en `chat_conversation_members`).

@@ -7,8 +7,9 @@
 #
 # Verifica que las cuatro fugas cerradas por F1/F2/F3/F5
 # (docs/buscador-global.md §11, docs/DECISIONES.md "Cierre de F1, F2, F3
-# y F5") sigan cerradas, y que el buscador global (bloque BG) no devuelva
-# de mas: ninguna fila fuera del alcance del que busca, ninguna columna
+# y F5") sigan cerradas, que la escalada de las fichas de chat (bloque
+# CHAT, incidente del 2026-09-04) siga cerrada, y que el buscador global
+# (bloque BG) no devuelva de mas: ninguna fila fuera del alcance del que busca, ninguna columna
 # interna en la firma de sus RPC, ningun contador. A diferencia de rbac-smoke.sh no hay baseline
 # que regenerar ni diff que leer: son aserciones fijas sobre un
 # comportamiento que no debería cambiar nunca. Sale 1 y ruidoso si
@@ -50,7 +51,7 @@ else
   run_sql() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f - < "$1" 2>&1; }
 fi
 
-echo "leak-guardrails-smoke: verificando F1/F2/F3/F5 + buscador global (BG) contra la base local..."
+echo "leak-guardrails-smoke: verificando F1/F2/F3/F5 + buscador global (BG) + fichas de chat (CHAT) contra la base local..."
 echo
 
 WRAPPED="$(mktemp)"
@@ -81,7 +82,7 @@ echo "$TOTAL_PASS OK · $TOTAL_FAIL FAIL"
 
 if [[ "$TOTAL_FAIL" -gt 0 ]]; then
   echo
-  echo "FALLÓ leak-guardrails-smoke: se reabrió una fuga cerrada (F1/F2/F3/F5) o el buscador global (BG) empezó a devolver de más." >&2
+  echo "FALLÓ leak-guardrails-smoke: se reabrió una fuga cerrada (F1/F2/F3/F5), el buscador global (BG) empezó a devolver de más, o una ficha de chat volvió a conceder acceso (CHAT)." >&2
   exit 1
 fi
 
@@ -90,4 +91,4 @@ if [[ "$TOTAL_PASS" -eq 0 ]]; then
   exit 2
 fi
 
-echo "OK — las cuatro fugas siguen cerradas y el buscador global no devuelve de más."
+echo "OK — las fugas siguen cerradas, el buscador global no devuelve de más y una ficha de chat no concede acceso a lo que su remitente no veía."

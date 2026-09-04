@@ -6,6 +6,12 @@ Calendario de eventos del equipo (`/agenda`): reuniones, visitas y
 compromisos, con visibilidad por evento (privado / todos los asesores /
 asesores seleccionados) y estado (pendiente / completado / cancelado).
 
+⚠️ Desde `20260904060000`, **`visibility`/`event_recipients` ya no son los
+únicos que deciden quién lee un evento** — hay una quinta rama en
+`"events: leer"`. Lo que sí siguen decidiendo, y en exclusiva, es qué entra
+en esta pantalla: ver
+[Quién ve un evento](#️-quién-ve-un-evento-la-policy-es-compartida-la-agenda-no).
+
 La pantalla es un calendario con tres vistas —**Mes**, **Semana** y
 **Día**— navegable con `‹`/`›`/`Hoy`. Cada evento se pinta coloreado por
 estado: un chip (Mes/Semana) o una fila (`DayEventRow`, Día). El detalle, la
@@ -272,6 +278,57 @@ event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
 - No consume ni es consumida por otras features de `src/features/`, salvo
   ser consumida por `dashboard` (`EventCard`, `EventQuickDrawer`,
   `NewEventForm`, `createEvent`, `setEventStatus`).
+- **`chat` comparte la tabla `events` y su policy de lectura**, sin que haya
+  un import entre las dos: un evento creado desde el chat es una fila normal
+  de `events` (`create_chat_event`, `20260904060000`) y el chat le agregó una
+  quinta rama a `"events: leer"`. Es la dependencia menos visible que tiene
+  esta feature y la que ya causó una fuga — ver
+  [Quién ve un evento](#️-quién-ve-un-evento-la-policy-es-compartida-la-agenda-no).
+
+## ⚠️ Quién ve un evento: la policy es compartida, la agenda no
+
+`"events: leer"` **no es una policy de esta feature aunque `events` sea su
+tabla**. Hoy tiene cinco ramas, y la quinta no la puso agenda:
+
+```sql
+deleted_at IS NULL AND (
+  created_by = auth.uid()                                  -- 1
+  OR get_my_role() = ANY (ARRAY['admin','owner'])          -- 2
+  OR visibility = 'public'                                 -- 3
+  OR (visibility = 'selected' AND is_event_recipient(id))  -- 4
+  OR can_access_event(id)                                  -- 5  ← chat
+)
+```
+
+La rama 5 (`can_access_event`, `20260904060000`) da lectura a cualquier
+miembro de una conversación donde se posteó la **ficha** de ese evento, sin
+mirar `visibility`. Existe para que un evento creado desde el chat abra su
+tarjeta para los demás miembros; es correcta para ese uso.
+
+**El problema fue delegarle también el filtrado de esta pantalla.**
+`getAgendaCalendarData` hacía `.select('*')` sobre `events` confiando el 100%
+del recorte a la policy, así que un evento `private` creado en un grupo de
+chat aparecía en el calendario de todos los miembros de esa conversación —
+contra `'Solo vos lo ves en tu agenda.'`, que es literalmente el texto que
+esta feature muestra en `lib/event-visibility.ts`. Dos piezas defendibles por
+separado componiendo una fuga; es el mismo patrón que ya había obligado a
+sacarle la rama admin/owner a `"tasks: leer"`.
+
+Cerrado en `20260904080000` con la vista **`events_agenda`**
+(`security_invoker = true`), que aplica las cuatro ramas históricas y deja
+afuera la quinta. **Toda lectura de esta feature va por ahí**
+(`AgendaEventRow`, no `EventRow`); una lectura nueva contra `events` a secas
+vuelve a abrir el agujero en silencio. Quien quiera el alcance completo —el
+chat, para resolver su ficha— consulta `events` directo, y eso es correcto.
+
+Regla general que deja el incidente: **una query que delega todo su filtrado
+en una policy compartida hereda cualquier rama que otra feature le agregue
+después.** El feed del dashboard (`dashboard/queries/advisor-reminders.ts`)
+no se vio afectado justamente porque replica las ramas a mano en vez de
+delegar. Cobertura automatizada: bloque `CHAT` de
+`scripts/leak-guardrails-smoke.sql` (`pnpm verify:leaks`) — los tests de
+`lib/` de esta feature son de etiquetas y de permisos de gestión, ninguno
+afirma nada sobre quién ve un evento.
 
 ## ⚠️ Borrado suave de `events` y RLS — gotcha real, no solo teórico
 

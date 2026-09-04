@@ -121,7 +121,11 @@ VALUES
   -- Logística
   ('18000000-0000-0000-0000-000000000008', '17000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000007', 'text',  'Llegó la naviera con el ETA actualizado.',                                       NULL, NULL, now() - interval '6 days',  now() - interval '6 days'),
   ('18000000-0000-0000-0000-000000000009', '17000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000007', 'task',  NULL, NULL, '19000000-0000-0000-0000-000000000003',                                                                       now() - interval '3 days',  now() - interval '3 days'),
-  ('18000000-0000-0000-0000-000000000010', '17000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000005', 'event', NULL, '13000000-0000-0000-0000-000000000002', NULL,                                                                     now() - interval '1 day',   now() - interval '1 day'),
+  -- Ricardo reenvía a Logística un evento 'selected' de Miguel del que ES
+  -- destinatario: el caso legítimo de reenvío por alguien que ya tenía acceso
+  -- (ver 20260904070000). Lo posteaba Diego, que no era ni creador ni
+  -- destinatario -- o sea, la forma exacta del ataque, sembrada sin querer.
+  ('18000000-0000-0000-0000-000000000010', '17000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000008', 'event', NULL, '13000000-0000-0000-0000-000000000002', NULL,                                                                     now() - interval '1 day',   now() - interval '1 day'),
   -- Directo owner<->Miguel
   ('18000000-0000-0000-0000-000000000011', '17000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'text',  'Hola Miguel, ¿cómo va la venta del Fortuner?',                                   NULL, NULL, now() - interval '5 days',  now() - interval '5 days'),
   ('18000000-0000-0000-0000-000000000012', '17000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003', 'text',  'Bien, el cliente ya trajo la seña.',                                             NULL, NULL, now() - interval '4 days',  now() - interval '4 days'),

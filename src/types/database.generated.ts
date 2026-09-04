@@ -618,6 +618,13 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
+            foreignKeyName: 'chat_messages_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events_agenda'
+            referencedColumns: ['id']
+          },
+          {
             foreignKeyName: 'chat_messages_sender_id_fkey'
             columns: ['sender_id']
             isOneToOne: false
@@ -1092,6 +1099,13 @@ export type Database = {
             columns: ['event_id']
             isOneToOne: false
             referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'event_recipients_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events_agenda'
             referencedColumns: ['id']
           },
         ]
@@ -6057,6 +6071,69 @@ export type Database = {
           },
         ]
       }
+      events_agenda: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          deleted_at: string | null
+          description: string | null
+          ends_at: string | null
+          id: string | null
+          location: string | null
+          starts_at: string | null
+          status: Database['public']['Enums']['follow_up_status'] | null
+          title: string | null
+          updated_at: string | null
+          updated_by: string | null
+          visibility: Database['public']['Enums']['event_visibility'] | null
+        }
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          ends_at?: string | null
+          id?: string | null
+          location?: string | null
+          starts_at?: string | null
+          status?: Database['public']['Enums']['follow_up_status'] | null
+          title?: string | null
+          updated_at?: string | null
+          updated_by?: string | null
+          visibility?: Database['public']['Enums']['event_visibility'] | null
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          ends_at?: string | null
+          id?: string | null
+          location?: string | null
+          starts_at?: string | null
+          status?: Database['public']['Enums']['follow_up_status'] | null
+          title?: string | null
+          updated_at?: string | null
+          updated_by?: string | null
+          visibility?: Database['public']['Enums']['event_visibility'] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'events_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'events_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       leads_safe: {
         Row: {
           address: string | null
@@ -6440,6 +6517,8 @@ export type Database = {
         Args: { p_vehicle_id: string }
         Returns: boolean
       }
+      can_see_event_directly: { Args: { p_event_id: string }; Returns: boolean }
+      can_see_task_directly: { Args: { p_task_id: string }; Returns: boolean }
       catalog_body_style_label: {
         Args: { p_value: Database['public']['Enums']['catalog_body_style'] }
         Returns: string
@@ -6762,6 +6841,10 @@ export type Database = {
       reassign_advisor: {
         Args: { p_advisor_id: string; p_to_advisor_id?: string }
         Returns: Json
+      }
+      reassign_task: {
+        Args: { p_assignee_id: string; p_task_id: string }
+        Returns: undefined
       }
       release_reservation: {
         Args: { p_notes?: string; p_reservation_id: string }

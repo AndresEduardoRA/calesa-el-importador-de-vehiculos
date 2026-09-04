@@ -81,6 +81,23 @@ export type FollowUp = Tables<'follow_ups'>
 export type VehicleFollowUp = Tables<'vehicle_follow_ups'>
 export type EventRow = Tables<'events'>
 export type EventRecipient = Tables<'event_recipients'>
+/**
+ * Fila de la vista `events_agenda` (20260904080000): los eventos que van en la
+ * agenda personal, o sea `events` SIN la rama `can_access_event` de
+ * `"events: leer"` (la que existe para abrir la ficha de un evento en el chat,
+ * no para meterlo en el calendario de todos los miembros de la conversación).
+ *
+ * Es `EventRow` y no el `Tables<'events_agenda'>` generado a propósito: la
+ * vista es un `SELECT e.*`, así que su forma es exactamente la de la tabla, y
+ * el generador marca `| null` toda columna de vista porque no puede probar lo
+ * contrario — mismo saneo que `ChatConversationSummary`.
+ *
+ * ⚠ `SELECT e.*` congela la lista de columnas en el momento del `CREATE VIEW`.
+ * Si algún día se agrega una columna a `events`, hay que volver a correr el
+ * `CREATE OR REPLACE VIEW` de esa migración o la vista se queda sin ella —
+ * y este alias diría que está.
+ */
+export type AgendaEventRow = EventRow
 export type VehicleLead = Tables<'vehicle_leads'>
 export type VehiclePayment = Tables<'vehicle_payments'>
 export type VehicleInterest = Tables<'vehicle_interests'>

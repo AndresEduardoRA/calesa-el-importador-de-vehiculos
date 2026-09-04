@@ -1,10 +1,10 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import type { EventRow, Profile } from '@/types/database'
+import type { AgendaEventRow, Profile } from '@/types/database'
 
 export interface AgendaCalendarData {
   advisors: Pick<Profile, 'id' | 'full_name'>[]
-  events: EventRow[]
+  events: AgendaEventRow[]
   /** Nombres de quienes crearon los eventos traídos — acotado a los ids de
    *  `created_by` realmente presentes en `events`, nunca un fetch abierto. */
   creators: Pick<Profile, 'id' | 'full_name'>[]
@@ -17,9 +17,17 @@ export interface AgendaCalendarData {
  * Eventos en `[startsAtISO, endsAtExclusiveISO)` (instantes UTC ya resueltos
  * por el caller a partir del rango de la grilla visible). Sin filtro de
  * `status`: el estado se comunica visualmente en la grilla (color + tachado),
- * no recortando filas — a diferencia de `agenda-list.ts`. RLS (`events:
- * leer`) ya acota por usuario/visibilidad; no se agrega ningún filtro de
- * asesor porque no existe ninguno hoy en la UI de agenda.
+ * no recortando filas — a diferencia de `agenda-list.ts`. No se agrega ningún
+ * filtro de asesor porque no existe ninguno hoy en la UI de agenda.
+ *
+ * Lee de `events_agenda`, NO de `events`, y la diferencia es de seguridad, no
+ * de comodidad: desde `20260904060000` la policy `"events: leer"` tiene una
+ * quinta rama (`can_access_event`) que da lectura a cualquier miembro de una
+ * conversación donde se posteó la ficha del evento. Esa rama existe para que
+ * la ficha abra EN EL CHAT; delegarle también el filtrado de la agenda metía
+ * un evento `private` ajeno en el calendario de todos los miembros de esa
+ * conversación (incidente del 2026-09-04, ver `20260904080000`). La vista
+ * aplica las cuatro ramas históricas y deja afuera la quinta.
  *
  * `advisors` duplica la consulta de `agenda-list.ts` (~6 líneas) a
  * propósito: ese archivo queda intocado, y `NewEventForm` sigue
@@ -41,13 +49,13 @@ export async function getAgendaCalendarData(
       .order('full_name')
       .returns<Pick<Profile, 'id' | 'full_name'>[]>(),
     supabase
-      .from('events')
+      .from('events_agenda')
       .select('*')
       .is('deleted_at', null)
       .gte('starts_at', startsAtISO)
       .lt('starts_at', endsAtExclusiveISO)
       .order('starts_at', { ascending: true })
-      .returns<EventRow[]>(),
+      .returns<AgendaEventRow[]>(),
   ])
 
   const events = eventsResult.data ?? []
@@ -117,13 +125,13 @@ export async function getAgendaHeaderCounts(
 
   const [todayResult, weekResult] = await Promise.all([
     supabase
-      .from('events')
+      .from('events_agenda')
       .select('id', { count: 'exact', head: true })
       .is('deleted_at', null)
       .gte('starts_at', todayStartISO)
       .lt('starts_at', todayEndExclusiveISO),
     supabase
-      .from('events')
+      .from('events_agenda')
       .select('id', { count: 'exact', head: true })
       .is('deleted_at', null)
       .gte('starts_at', weekStartISO)
