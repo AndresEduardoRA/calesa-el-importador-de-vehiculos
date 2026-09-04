@@ -501,6 +501,13 @@ export type Database = {
             foreignKeyName: 'chat_conversation_members_conversation_id_fkey'
             columns: ['conversation_id']
             isOneToOne: false
+            referencedRelation: 'chat_conversation_summaries'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_conversation_members_conversation_id_fkey'
+            columns: ['conversation_id']
+            isOneToOne: false
             referencedRelation: 'chat_conversations'
             referencedColumns: ['id']
           },
@@ -589,6 +596,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: 'chat_messages_conversation_id_fkey'
+            columns: ['conversation_id']
+            isOneToOne: false
+            referencedRelation: 'chat_conversation_summaries'
+            referencedColumns: ['id']
+          },
           {
             foreignKeyName: 'chat_messages_conversation_id_fkey'
             columns: ['conversation_id']
@@ -6001,6 +6015,48 @@ export type Database = {
       }
     }
     Views: {
+      chat_conversation_summaries: {
+        Row: {
+          counterpart_id: string | null
+          counterpart_name: string | null
+          created_at: string | null
+          created_by: string | null
+          id: string | null
+          is_everyone: boolean | null
+          kind: string | null
+          last_activity_at: string | null
+          last_message_body: string | null
+          last_message_created_at: string | null
+          last_message_id: string | null
+          last_message_kind: string | null
+          last_message_sender_id: string | null
+          name: string | null
+          unread_count: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'chat_conversation_members_member_id_fkey'
+            columns: ['counterpart_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_conversations_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_sender_id_fkey'
+            columns: ['last_message_sender_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       leads_safe: {
         Row: {
           address: string | null

@@ -69,12 +69,20 @@
 -- rol no necesita codigo nuevo -- bajo INVOKER, "chat_conversations:
 -- insertar" ya exige admin/owner cuando is_everyone = true; esta funcion solo
 -- pasa el valor. El 23505 crudo del indice unico (idx_chat_conversations_
--- everyone) NO debe llegar al cliente: se pre-chequea con un mensaje claro
--- antes del INSERT, y el INSERT ademas queda envuelto en un
--- exception when unique_violation como red de seguridad ante la carrera
--- entre el pre-chequeo y el INSERT (dos admins insertando a la vez) -- mismo
--- errcode 23505 para que, si algo del lado cliente llega a mapear por codigo
--- como ya hace contact_categories/lead_tags, siga funcionando.
+-- everyone) NO debe llegar al cliente: el INSERT va envuelto en un
+-- exception when unique_violation que lo traduce a un mensaje claro. Es el
+-- UNICO camino, no una red de seguridad ante una carrera: bajo SECURITY
+-- INVOKER, un pre-chequeo (select/exists contra chat_conversations) pasaria
+-- por "chat_conversations: leer" (created_by = auth.uid() OR
+-- is_chat_member(id)) -- un admin que no creo "Equipo completo" ni es
+-- miembro de ese grupo (el caso mas comun) no ve esa fila, asi que ese
+-- pre-chequeo daria false y dejaria pasar el INSERT igual. Es el
+-- unique_violation del INSERT el que realmente frena el duplicado, siempre,
+-- no solo en la carrera entre dos admins. Por eso no hay un select exists(...)
+-- previo: en el caso rutinario no ve nada y no evita nada, solo seria una
+-- consulta redundante antes del error real. El errcode se mantiene 23505
+-- para que, si algo del lado cliente llega a mapear por codigo como ya hace
+-- contact_categories/lead_tags, siga funcionando.
 --
 -- EL CREADOR SIEMPRE QUEDA COMO MIEMBRO: se concatena auth.uid() al array de
 -- miembros antes de insertar, deduplicado -- asi el INSERT en
@@ -102,6 +110,10 @@ begin
 
   if p_kind not in ('group', 'direct') then
     raise exception 'kind invalido: %', p_kind;
+  end if;
+
+  if p_kind = 'direct' and coalesce(p_is_everyone, false) then
+    raise exception 'Una conversacion directa no puede marcarse como Equipo completo';
   end if;
 
   if p_kind = 'direct' then
@@ -140,10 +152,6 @@ begin
   else
     if p_name is null or btrim(p_name) = '' then
       raise exception 'Un grupo necesita nombre';
-    end if;
-
-    if p_is_everyone and exists (select 1 from public.chat_conversations where is_everyone) then
-      raise exception 'Ya existe la conversacion de Equipo completo' using errcode = '23505';
     end if;
 
     select array_agg(distinct m) into v_all_members

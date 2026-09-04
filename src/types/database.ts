@@ -249,6 +249,30 @@ export type LeadSafe = Omit<
   is_favorite_by_me: boolean
 }
 
+// ── Vista chat_conversation_summaries ───────────────────────────────────────
+// "Mis conversaciones" para el sidebar del chat, ver
+// supabase/migrations/20260904040000_chat_conversation_summaries.sql.
+export type ChatConversationSummary = Omit<
+  Tables<'chat_conversation_summaries'>,
+  | 'id'
+  | 'kind'
+  | 'is_everyone'
+  | 'created_by'
+  | 'created_at'
+  | 'last_activity_at'
+  | 'unread_count'
+> & {
+  id: string
+  kind: ChatConversationKind
+  is_everyone: boolean
+  created_by: string
+  created_at: string
+  /** `COALESCE(last_msg.created_at, c.created_at)`: nunca null. */
+  last_activity_at: string
+  /** `COALESCE(..., 0)`: nunca null pese al tipo generado. */
+  unread_count: number
+}
+
 // ── Tipos RPC ─────────────────────────────────────────────────────────────────
 export type LeadPhones = {
   primary: string

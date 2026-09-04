@@ -2386,3 +2386,113 @@ owner); `23505` amigable con el slot tomado; dedup del par Miguel↔Sofía en
 los dos sentidos, sin fila nueva; directo nuevo entre un par sin historia.
 `pnpm gen:types` con diff mínimo (solo `create_chat_conversation` en
 `Functions`); `pnpm typecheck && pnpm run lint` en verde.
+
+## 2026-09-04 — Capa de lectura del chat: vista `chat_conversation_summaries` (no RPC, no N queries) + dos correcciones a `create_chat_conversation`
+
+Primer prompt de `src/features/chat/` (antes solo existía el esquema): listar
+"mis conversaciones" con preview y no-leídos, y paginar los mensajes de una
+conversación con las fichas de evento/tarea resueltas. Solo lectura — sin
+`actions/`, sin `*.client.ts`, sin realtime, sin UI.
+
+### Por qué una vista `security_invoker`, no una RPC ni N queries por conversación
+
+El no-leído por conversación compara `chat_messages.created_at` contra el
+`last_read_at` **de ese miembro en esa conversación** — un corte que difiere
+fila a fila, y que el query builder de Supabase no arma en una sola llamada.
+Se consideraron tres formas:
+
+- **N queries** (una por conversación, cada una con su propio `.gt()`):
+  funciona, pero son N round-trips por carga de sidebar para algo trivial en
+  SQL.
+- **RPC**: mismo resultado, pero no se compone con `.select()`/`.order()` del
+  lado cliente como una tabla/vista.
+- **Vista `WITH (security_invoker = true)`**: la elegida. Es el mismo molde
+  que ya adoptó `leads_safe`
+  (`20260828050000_follow_up_preview_por_lector.sql`) para el mismo problema
+  de fondo — "dato de seguimiento que depende de quién lee" — después de que
+  la primera versión (un trigger `SECURITY DEFINER` copiando el resumen a una
+  columna) filtrara datos privados entre leads. `security_invoker = true`
+  hace correr TODA la vista, subqueries incluidas, con la RLS y los
+  privilegios de quien consulta; `auth.uid()` adentro de la vista resuelve al
+  usuario real de la sesión, no al dueño de la vista.
+
+**Por qué esto NO es el caso de "acotar una query de seguimiento a los ids de
+una página ya paginada"** (la regla que documenta `CLAUDE.md`, con el
+incidente real de `logistica` detrás): esa regla es para un query de
+seguimiento sobre una PÁGINA de filas ya acotada. "Mis conversaciones" no
+tiene página — es el conjunto completo donde el usuario es miembro, ya
+acotado por la propia RLS de `chat_conversations` (unas pocas decenas de
+filas como mucho). Es la excepción que la misma sección de `CLAUDE.md`
+nombra: una vista pre-agregada se consulta entera. `chat_conversation_summaries`
+(`20260904040000_chat_conversation_summaries.sql`) hace exactamente eso —
+`LEFT JOIN LATERAL` correlacionados para el nombre del otro miembro (solo
+directos), el último mensaje y el conteo de no-leídos, sin índices nuevos
+(`idx_chat_messages_conversation` e `idx_chat_conversation_members_unq`, ya
+existentes, cubren las tres subqueries).
+
+**Contraste dentro del mismo prompt** — la query de mensajes de una
+conversación (`getChatMessages`, `src/features/chat/queries/chat-messages.ts`)
+sí pagina, y para resolver las fichas de evento/tarea de esa página usa
+`.in('id', eventIds)`/`.in('id', taskIds)` con los ids sacados de las filas
+ya traídas — ahí sí aplica la regla de CLAUDE.md, mismo idioma que
+`logistica/queries/operations-board.ts` con `vehicleIds`/`leadIds`. Dos
+problemas con la misma forma superficial ("necesito datos de otra tabla para
+estas filas"), resueltos distinto porque uno es agregado-sin-cota-natural y
+el otro es fan-out-por-página. La paginación de mensajes usa cursor por
+`created_at` (`beforeCreatedAt`), no `range()` por offset como
+`notificaciones`: un chat recibe mensajes nuevos todo el tiempo y el offset
+se corre bajo los pies de la paginación.
+
+### Dos correcciones a `20260904030000_create_chat_conversation_rpc.sql`, destapadas al releerlo antes de construir encima
+
+**El pre-chequeo de slot de `is_everyone` no era una red de carrera — era el
+camino rutinario, y por eso sobraba.** La entrada anterior de este documento
+("Interacción notada en la verificación, no un bug") ya había notado que el
+pre-chequeo no mira el rol de quien llama; releyéndolo para este prompt
+apareció el problema de fondo: bajo `SECURITY INVOKER`, ese
+`exists (select 1 from chat_conversations where is_everyone)` pasa por
+`"chat_conversations: leer"` (`created_by = auth.uid() OR
+is_chat_member(id)`) — un admin que no creó "Equipo completo" ni es miembro
+de ese grupo (el caso más común, no una carrera) no ve esa fila, así que el
+pre-chequeo daba `false` y el `INSERT` seguía igual hasta el
+`unique_violation` de todos modos. El pre-chequeo no evitaba nada en el caso
+rutinario — era el `exception when unique_violation` el que realmente
+traducía el error, siempre. Se eliminó el bloque del pre-chequeo y se
+reescribió el comentario que lo explicaba mal; el comportamiento observado no
+cambia (mismo mensaje, mismo `errcode 23505`), solo se saca una consulta
+redundante y una lectura equivocada del código.
+
+**`p_is_everyone = true` con `p_kind = 'direct'` no se validaba.** Llegaba
+directo al `INSERT` y se comía el `23514` crudo del `CHECK`
+`chat_conversations_everyone_is_group_chk`. Se agregó una guarda temprana con
+mensaje propio, mismo criterio que el resto de la función (`kind` inválido,
+"Un grupo necesita nombre", etc.).
+
+Migración sin commitear todavía → las dos correcciones se editaron en el
+archivo existente, no se apilaron como migración correctiva aparte.
+
+### Verificación
+
+`supabase db reset` completo (45 migraciones + los 9 seeds) corrió limpio.
+`pnpm gen:types` recogió la vista nueva; alias `ChatConversationSummary` en
+`database.ts` (sección `Vista chat_conversation_summaries`, junto a
+`LeadSafe`/`QuotePickerRow`) narrowea a mano las columnas que la vista
+garantiza no-null (`id`, `kind`, `created_by`, `created_at`,
+`last_activity_at`, `unread_count`) — el generador las marca nullable porque
+es una vista, mismo patrón que `LeadSafe`.
+
+Contra Postgres real: dos rutas de API descartables (`src/app/api/
+debug-chat-verify/{login,conversations,messages}`, borradas al terminar, con
+una entrada temporal en `PUBLIC_PATHS` de `src/lib/supabase/session.ts`
+revertida en el mismo paso) llamaron a `getChatConversations()`/
+`getChatMessages()` tal cual quedaron escritas, logueadas como los 9 usuarios
+reales del seed. Los 9 no-leídos de "Equipo completo" y los 4+3 de
+"Comercial"/"Logística" coinciden exactamente con el cálculo a mano contra
+`09_chat.sql` — incluidos los dos casos límite: `last_read_at NULL` (nunca
+abrió) da el total de mensajes ajenos, no error ni 0; `last_read_at` "al día"
+da 0, no el total. `getChatMessages` sobre la conversación "Logística" como
+Miguel (no-miembro) devuelve `{ messages: [] }` — vacío, no error — mientras
+que como Andrea (miembro real) devuelve los mensajes con la ficha de tarea
+resuelta (`assignee_name` incluido): confirma que la RLS filtra en la propia
+query, no que el código la filtre después. `pnpm typecheck && pnpm run lint
+&& pnpm test && pnpm build` en verde.
