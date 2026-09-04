@@ -115,9 +115,12 @@ Konva no sabe serializar un `HTMLImageElement`, así que un documento que pasara
 por `toJSON()` perdería todas las fotos; además hornearía nombres de clase de
 Konva en lo que se persista, y un major de Konva rompería las plantillas
 guardadas. El editor es dueño de un `EditorDoc` plano (JSON puro) que
-react-konva pinta de forma declarativa. Guardar plantilla en BD mañana =
-`JSON.stringify(doc)`; restaurar = `replaceDoc(JSON.parse(s))`. El botón
-Copiar/Pegar JSON del panel Diseño ya cierra ese círculo.
+react-konva pinta de forma declarativa. Eso es lo que hace posible guardar
+plantillas en BD (`share_templates`, ver "Plantillas guardadas" más abajo):
+`createTemplate` inserta `doc` directo en la columna `jsonb` (Supabase lo
+serializa solo, sin `JSON.stringify` manual) y `listTemplates` devuelve
+`doc: EditorDoc` ya parseado — el mismo botón Copiar/Pegar JSON del panel
+Diseño usa `serializeDoc`/`parseDoc` para el caso portapapeles.
 
 Reglas duras del doc: coordenadas y tamaños **siempre en px lógicos del
 formato** (el Stage escala, el doc no); la `PhotoNode` guarda la URL **remota**
@@ -330,19 +333,39 @@ miniaturas, así que solo se monta el que toca.
   oficial. La señal es **`totalUsdOfficial == null`** — "este origen no tiene un
   total al cambio oficial separado", cierto para China y para Oficina. Así el
   vocabulario de `cotizaciones` no se filtra dentro de `share`.
-- **`@/components/ui/`**: `modal`, `date-time-picker`, `color-picker`,
-  `segmented-control`.
+- **`@/components/ui/`**: `modal` (y `use-confirm`, que se apoya en él —
+  confirmar antes de eliminar una plantilla), `date-time-picker`,
+  `color-picker`, `segmented-control`.
 - `konva` + `react-konva`, `html-to-image`, `date-fns-tz` — únicas dependencias
   externas propias de esta feature.
 
 ## Puntos de extensión
 
-- **Nuevas herramientas de dibujo** (texto/rectángulo/elipse por arrastre,
-  guías de snap, alineación): el `tool` de `share-editor.tsx` hoy es binario
+- **Modo dibujo por arrastre** (texto/rectángulo/elipse "click y arrastrá
+  para crear", en vez de los accesos directos actuales que insertan a
+  tamaño fijo): el `tool` de `share-editor.tsx` hoy es binario
   (`'mover' | 'mano'`) a propósito — se agrega ampliando ese union, no
   rediseñándolo. `panMode` en `node-shared.ts`/`editor-canvas.tsx` es el
   precedente de cómo una herramienta distinta a "mover" cambia el
   comportamiento del lienzo sin tocar los componentes de nodo individuales.
+  Alinear y snap al centro **ya están hechos** (ver esa sección más arriba)
+  — no son parte de este punto de extensión.
+- **Elementos del prototipo (`docs/rediseno-v2/Editor Artes.dc.html`) sin
+  traducir**, ninguno pedido por los 4 prompts de esta serie así que quedan
+  anotados en vez de construidos: atajos de teclado de las herramientas
+  (`V`/`H`/`T`/`R`/`E`, líneas 730-734), una lectura flotante de la
+  selección sobre el lienzo (`selInfo`, ancho×alto/x/y o el tamaño del doc
+  sin selección, línea 756), un cartel de ayuda flotante ("Rueda: zoom ·
+  mano: mover el lienzo · Supr: borrar la capa", línea 213 — las tres
+  acciones ya funcionan, falta el cartel) y, el más sustancial de los
+  cuatro, mostrar/ocultar y bloquear una capa desde `layers-panel.tsx`
+  (íconos ojo/candado por fila). Este último tiene una asimetría real que
+  vale la pena tener presente: `EditorNode.locked` ya existe en el modelo
+  de datos y el snap del lienzo ya lo respeta (`draggable: !node.locked`,
+  ver "Alinear y snap al centro") — la función está construida y
+  verificada, solo que **no hay ningún control en la UI que la encienda**.
+  "Ocultar" es más chico: ni siquiera existe el campo en `EditorNode`, haría
+  falta agregarlo antes de tener algo que mostrar/ocultar.
 - **Nuevo tipo de elemento en el lienzo**: añadir la variante a `EditorNode`
   (`editor/types.ts`), su `create*Node` en `editor/lib/doc.ts` (y su rama en
   `reformatDoc`), un componente en `editor/components/canvas-nodes/`, y las
