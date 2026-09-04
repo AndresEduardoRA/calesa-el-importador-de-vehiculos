@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Users } from 'lucide-react'
 import { DataTable, type Column } from '@/components/ui/table'
 import { TagPill } from '@/components/ui/tag-pill'
 import { categoryColor } from '@/features/contactos/lib/category-colors'
@@ -89,6 +89,16 @@ export function EmpresasTable({
       header: 'Teléfono',
       variant: 'mono',
       cell: (e) => e.phone ?? '—',
+    },
+    {
+      key: 'personas',
+      header: 'Personas',
+      cell: (e) => (
+        <span className="flex items-center gap-1 text-[13px] text-(--color-ink-soft)">
+          <Users size={12} className="text-(--color-ink-faint)" />
+          {e.personCount}
+        </span>
+      ),
     },
     {
       key: 'visibilidad',

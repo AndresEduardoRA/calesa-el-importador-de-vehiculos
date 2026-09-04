@@ -4,6 +4,7 @@ import type { ContactCategory, ContactCompany } from '@/types/database'
 
 export interface EmpresaWithCategories extends ContactCompany {
   categoryIds: string[]
+  personCount: number
 }
 
 export interface EmpresasData {
@@ -19,23 +20,28 @@ export interface EmpresasData {
 export async function getEmpresasData(): Promise<EmpresasData> {
   const supabase = await createClient()
 
-  const [{ data: empresas }, { data: categorias }, { data: links }] =
-    await Promise.all([
-      supabase
-        .from('contact_companies')
-        .select('*')
-        .order('name', { ascending: true })
-        .returns<ContactCompany[]>(),
-      supabase
-        .from('contact_categories')
-        .select('*')
-        .eq('is_active', true)
-        .order('sort_order', { ascending: true })
-        .returns<ContactCategory[]>(),
-      supabase
-        .from('contact_company_categories')
-        .select('company_id, category_id'),
-    ])
+  const [
+    { data: empresas },
+    { data: categorias },
+    { data: links },
+    { data: people },
+  ] = await Promise.all([
+    supabase
+      .from('contact_companies')
+      .select('*')
+      .order('name', { ascending: true })
+      .returns<ContactCompany[]>(),
+    supabase
+      .from('contact_categories')
+      .select('*')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .returns<ContactCategory[]>(),
+    supabase
+      .from('contact_company_categories')
+      .select('company_id, category_id'),
+    supabase.from('contact_people').select('id, company_id'),
+  ])
 
   const categoryIdsByCompany = new Map<string, string[]>()
   for (const link of links ?? []) {
@@ -44,10 +50,19 @@ export async function getEmpresasData(): Promise<EmpresasData> {
     categoryIdsByCompany.set(link.company_id, list)
   }
 
+  const personCountByCompany = new Map<string, number>()
+  for (const person of people ?? []) {
+    personCountByCompany.set(
+      person.company_id,
+      (personCountByCompany.get(person.company_id) ?? 0) + 1,
+    )
+  }
+
   return {
     empresas: (empresas ?? []).map((e) => ({
       ...e,
       categoryIds: categoryIdsByCompany.get(e.id) ?? [],
+      personCount: personCountByCompany.get(e.id) ?? 0,
     })),
     categorias: categorias ?? [],
   }

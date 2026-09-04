@@ -8,6 +8,12 @@ import {
   fetchEmpresaUsage,
   updateEmpresa,
 } from '@/features/contactos/actions/empresa-actions'
+import {
+  createPersona,
+  deletePersona,
+  fetchPersonas,
+  updatePersona,
+} from '@/features/contactos/actions/persona-actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +35,10 @@ export default async function ContactosPage() {
         onUpdate={updateEmpresa}
         onDelete={deleteEmpresa}
         onFetchUsage={fetchEmpresaUsage}
+        onFetchPersonas={fetchPersonas}
+        onCreatePersona={createPersona}
+        onUpdatePersona={updatePersona}
+        onDeletePersona={deletePersona}
       />
     </div>
   )

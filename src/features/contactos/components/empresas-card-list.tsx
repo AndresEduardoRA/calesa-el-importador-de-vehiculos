@@ -1,5 +1,6 @@
 'use client'
 
+import { Users } from 'lucide-react'
 import { TagPill } from '@/components/ui/tag-pill'
 import { categoryColor } from '@/features/contactos/lib/category-colors'
 import { RELATION_OPTIONS } from '@/features/contactos/types'
@@ -51,9 +52,14 @@ export function EmpresasCardList({
                 />
               ))}
             </div>
-            <p className="mt-2 truncate text-[12.5px] text-(--color-ink-faint)">
-              {[e.city, e.country].filter(Boolean).join(', ') || '—'}
-            </p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="truncate text-[12.5px] text-(--color-ink-faint)">
+                {[e.city, e.country].filter(Boolean).join(', ') || '—'}
+              </p>
+              <span className="flex shrink-0 items-center gap-1 text-[12.5px] text-(--color-ink-faint)">
+                <Users size={12} /> {e.personCount}
+              </span>
+            </div>
           </button>
         )
       })}

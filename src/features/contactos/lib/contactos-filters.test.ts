@@ -21,6 +21,7 @@ function makeEmpresa(
     name: 'Empresa Genérica',
     notes: null,
     owner_id: 'owner-1',
+    personCount: 0,
     phone: null,
     relation: null,
     updated_at: '2026-01-01T00:00:00Z',

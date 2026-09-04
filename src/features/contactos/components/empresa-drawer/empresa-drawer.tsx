@@ -3,6 +3,10 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import type { EmpresaUsageResult } from '@/features/contactos/actions/empresa-actions'
+import type {
+  PersonaActionResult,
+  PersonasListResult,
+} from '@/features/contactos/actions/persona-actions'
 import type { EmpresaWithCategories } from '@/features/contactos/queries/empresas'
 import type { ContactCategory } from '@/types/database'
 import { EmpresaDrawerBody } from './empresa-drawer-body'
@@ -14,6 +18,10 @@ export function EmpresaDrawer({
   onEdit,
   onDelete,
   onFetchUsage,
+  onFetchPersonas,
+  onCreatePersona,
+  onUpdatePersona,
+  onDeletePersona,
 }: {
   empresa: EmpresaWithCategories | null
   categorias: ContactCategory[]
@@ -21,6 +29,16 @@ export function EmpresaDrawer({
   onEdit: (empresa: EmpresaWithCategories) => void
   onDelete: (empresa: EmpresaWithCategories) => void
   onFetchUsage: (companyId: string) => Promise<EmpresaUsageResult>
+  onFetchPersonas: (companyId: string) => Promise<PersonasListResult>
+  onCreatePersona: (
+    companyId: string,
+    formData: FormData,
+  ) => Promise<PersonaActionResult>
+  onUpdatePersona: (
+    id: string,
+    formData: FormData,
+  ) => Promise<PersonaActionResult>
+  onDeletePersona: (id: string) => Promise<PersonaActionResult>
 }) {
   return (
     <Drawer
@@ -63,6 +81,10 @@ export function EmpresaDrawer({
           empresa={empresa}
           categorias={categorias}
           onFetchUsage={onFetchUsage}
+          onFetchPersonas={onFetchPersonas}
+          onCreatePersona={onCreatePersona}
+          onUpdatePersona={onUpdatePersona}
+          onDeletePersona={onDeletePersona}
         />
       )}
     </Drawer>
