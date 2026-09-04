@@ -876,14 +876,22 @@ export function LiveRouteAnimation() {
     return () => window.removeEventListener('resize', clamp)
   }, [mounted, routeMinimized, setRoutePosition])
 
-  // ── Arrastre (header) ──────────────────────────────────────────────────────
+  // ── Arrastre (header y pastilla) ─────────────────────────────────────────
   // Hooks antes del `if (!mounted) return null` de abajo: son hooks de React
-  // de verdad, no pueden llamarse condicionalmente.
-  const onHeaderPointerDown = useDragPosition({
+  // de verdad, no pueden llamarse condicionalmente. Un solo handler para las
+  // dos ramas: es la misma ventana, una sola `position` en el store. El
+  // `scale` condicional es la parte que sí hay que resolver a mano (a
+  // diferencia de la cámara, donde el tamaño real cambia igual en las dos
+  // ramas): la pastilla no lleva `transform: scale` — solo la ventana
+  // expandida —, así que su clamp tiene que usar factor 1 sobre el tamaño de
+  // layout real de la pastilla, no `routeScale`. `boxRef` ya apunta al nodo
+  // que esté montado (pastilla o tarjeta), así que el resto del clamp no
+  // necesita distinguir el caso.
+  const onDragPointerDown = useDragPosition({
     position,
     setPosition: setRoutePosition,
     boxRef,
-    scale: routeScale,
+    scale: routeMinimized ? 1 : routeScale,
   })
 
   // ── Redimensionar (manija, escala la tarjeta entera) ────────────────────────
@@ -948,13 +956,21 @@ export function LiveRouteAnimation() {
   // ── Pastilla minimizada ──────────────────────────────────────────────────
   // Mismo idioma visual que la de `LiveCameraOverlay` (pastilla redonda,
   // punto + etiqueta + botón restaurar) — dos ventanas flotantes hermanas no
-  // pueden minimizarse distinto.
+  // pueden minimizarse distinto. Tampoco al arrastrarse: mismo
+  // `onDragPointerDown` que el header de la tarjeta expandida, misma
+  // `position` persistida. El botón restaurar corta la propagación en su
+  // propio `pointerdown` para que arrastrar desde ahí no dispare un gesto —
+  // un click simple lo sigue restaurando. Se apila con la pastilla de
+  // `LiveCameraOverlay` si terminan en el mismo lugar — sin avoidance
+  // automático, mismo criterio que las dos ventanas expandidas (ver
+  // `live-camera-overlay.tsx`).
   if (routeMinimized) {
     return (
       <div
         ref={boxRef}
+        onPointerDown={onDragPointerDown}
         style={{ left: position.x, top: position.y }}
-        className="fixed z-45 flex items-center gap-2.5 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1.5 pr-1.5 pl-3 shadow-2xl"
+        className="fixed z-45 flex cursor-grab touch-none items-center gap-2.5 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1.5 pr-1.5 pl-3 shadow-2xl active:cursor-grabbing"
       >
         <span
           aria-hidden
@@ -965,6 +981,7 @@ export function LiveRouteAnimation() {
         </span>
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setRouteMinimized(false)}
           aria-label="Restaurar ruta de importación"
           className="live-route-pill-restore-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
@@ -986,7 +1003,7 @@ export function LiveRouteAnimation() {
       }}
       className="live-route-animation"
     >
-      <div onPointerDown={onHeaderPointerDown} className="live-route-header">
+      <div onPointerDown={onDragPointerDown} className="live-route-header">
         <span aria-hidden className="live-route-dot" />
         <span className="live-route-title">Ruta de importación</span>
         <button

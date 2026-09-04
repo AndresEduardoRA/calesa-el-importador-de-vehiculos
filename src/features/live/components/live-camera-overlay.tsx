@@ -189,7 +189,13 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   // Los hooks van antes del `if (!mounted) return null` de abajo: son hooks
   // de React de verdad (usan `useRef`/`useEffect` por dentro), así que no
   // pueden llamarse condicionalmente.
-  const onHeaderPointerDown = useDragPosition({ position, setPosition, boxRef })
+  // Un solo handler para las dos ramas (header de la ventana expandida y la
+  // pastilla minimizada): es la misma ventana, una sola `position` en el
+  // store — no hace falta un segundo `useDragPosition`. El clamp usa
+  // `boxRef.current` en cada `pointermove`, y `boxRef` apunta al nodo que
+  // esté montado en ese momento (ventana o pastilla), así que ya mide el
+  // tamaño correcto sin distinguir los dos casos a mano.
+  const onDragPointerDown = useDragPosition({ position, setPosition, boxRef })
 
   // ── Redimensionar ──────────────────────────────────────────────────────────
   // `aspect-video` hace que el alto del video escale con el ancho, pero el
@@ -284,13 +290,25 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   // ── Pastilla minimizada ──────────────────────────────────────────────────
   // Reemplaza al viejo lanzador "Cámara" (open/close/reopen, eliminados del
   // store): minimizar no corta el stream ni apaga la cámara, solo achica la
-  // ventana a una pastilla que confirma que se sigue "al aire".
+  // ventana a una pastilla que confirma que se sigue "al aire". Arrastrable
+  // con el mismo `onDragPointerDown` que el header de la ventana expandida
+  // — misma `position` persistida, el clamp ya usa el tamaño de la pastilla
+  // porque `boxRef` apunta a este `div`, no al de la ventana grande. Los dos
+  // controles interactivos de adentro (teléfono, restaurar) cortan la
+  // propagación en su propio `pointerdown` para que arrastrar desde ahí no
+  // inicie un gesto — un click simple sigue disparando su `onClick` normal.
+  // Decisión: las dos pastillas (esta y la de `LiveRouteAnimation`) se
+  // apilan si terminan en el mismo lugar — no hay avoidance automático,
+  // igual que las ventanas expandidas nunca se esquivaron entre sí (ver el
+  // comentario de `pickCorner` más abajo). Arrastrar cualquiera de las dos
+  // la saca de encima de la otra.
   if (minimized) {
     return (
       <div
         ref={boxRef}
+        onPointerDown={onDragPointerDown}
         style={{ left: position.x, top: position.y }}
-        className="fixed z-50 flex items-center gap-2.5 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1.5 pr-1.5 pl-3 shadow-2xl"
+        className="fixed z-50 flex cursor-grab touch-none items-center gap-2.5 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1.5 pr-1.5 pl-3 shadow-2xl active:cursor-grabbing"
       >
         <span
           aria-hidden
@@ -314,6 +332,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         {advisor.phone && (
           <a
             href={`tel:${advisor.phone.replace(/\s+/g, '')}`}
+            onPointerDown={(e) => e.stopPropagation()}
             className="font-mono text-sm text-foreground"
           >
             {advisor.phone}
@@ -321,6 +340,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
         )}
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setMinimized(false)}
           aria-label="Restaurar cámara"
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2)"
@@ -341,7 +361,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     >
       {/* Cabecera / handle de arrastre */}
       <div
-        onPointerDown={onHeaderPointerDown}
+        onPointerDown={onDragPointerDown}
         className="flex cursor-grab touch-none items-center gap-1.5 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2 active:cursor-grabbing"
       >
         <span className="flex items-center gap-1.5 text-xs font-medium text-(--color-ink-soft)">

@@ -111,6 +111,32 @@ de contexto, sin datos adicionales.
     Al restaurar, el efecto que conecta `stream` al `<video>` depende
     también de `minimized` para reasignar el stream al nodo recién montado
     (la pastilla desmonta el `<video>`).
+  - **La pastilla es arrastrable**, con el mismo `useDragPosition` que el
+    header de la ventana expandida — un solo `onDragPointerDown`, sin un
+    segundo hook: es la misma ventana, una sola `position` en el store, y
+    `boxRef` ya apunta al nodo que esté montado en cada momento (pastilla o
+    ventana), así que el clamp usa el tamaño correcto sin distinguir el caso
+    a mano. Dos consecuencias que sí hubo que resolver a propósito:
+    - Una `position` que cabe perfecto para la pastilla (chica) puede dejar
+      la ventana expandida parcialmente afuera del viewport al restaurar. Lo
+      resuelve el mismo efecto de reencaje que ya corría al montar/achicar
+      el navegador (`clamp()` en el `useEffect` de arriba): depende de
+      `minimized`, así que también se dispara justo al pasar de pastilla a
+      ventana, mide el `boxRef` ya remontado (la ventana grande) y ajusta la
+      posición si hace falta — no hizo falta lógica nueva, solo dejar que
+      ese efecto ya cubría el caso.
+    - El teléfono y el botón restaurar, adentro de la pastilla, cortan la
+      propagación en su propio `pointerdown` (`e.stopPropagation()`) para
+      que arrastrar desde ahí nunca inicie un gesto — un click simple (sin
+      movimiento) les sigue llegando normal, confirmado con Playwright
+      simulando un `pointerdown`+`pointerup` sin mover el mouse sobre cada
+      uno.
+    - **Decisión, no accidente**: si las pastillas de la cámara y de
+      `LiveRouteAnimation` terminan en el mismo lugar, se apilan — no hay
+      avoidance automático entre las dos. Mismo criterio que las ventanas
+      expandidas (que tampoco se esquivan entre sí, ver el comentario de
+      `pickCorner` más abajo): arrastrar cualquiera de las dos la saca de
+      encima de la otra, y eso alcanza.
   - **Esquinas** (atajo desde el modal, `onPickCorner`): mide el DOM real
     (`boxRef`) para calcular la posición — vive en el overlay, no en el
     store, porque el store no debe depender de refs. Es solo un atajo de
@@ -206,12 +232,28 @@ scale` no cambia `offsetWidth`/`offsetHeight` (tamaño de layout), el
   - **Minimizar/restaurar**: pastilla (`routeMinimized`) con el mismo
     idioma visual que la de `LiveCameraOverlay` — punto + etiqueta + botón
     restaurar, misma familia de clases (`rounded-full`/borde/sombra) — dos
-    ventanas flotantes hermanas no podían minimizarse distinto. A diferencia
-    de la cámara (que además corta y reconecta un `MediaStream`), acá
-    minimizar no tiene otro estado que preservar: restaurar simplemente
-    remonta la escena en 0% del ciclo — el único caso donde SÍ se reinicia
-    la animación, a propósito (el requisito de "no reiniciar" es solo sobre
-    agrandar/achicar, no sobre minimizar/restaurar).
+    ventanas flotantes hermanas no podían minimizarse distinto. Tampoco al
+    arrastrarse: mismo `onDragPointerDown` que el header de la tarjeta
+    expandida, misma `position`; el botón restaurar corta la propagación en
+    su propio `pointerdown` para que arrastrar desde ahí no dispare un
+    gesto, un click simple lo sigue restaurando. El `scale` que
+    `useDragPosition` recibe para el clamp es condicional
+    (`routeMinimized ? 1 : routeScale`) porque, a diferencia de la cámara
+    (mismo tamaño real en las dos ramas), la pastilla nunca lleva
+    `transform: scale` — solo la tarjeta expandida. Se apila con la
+    pastilla de `LiveCameraOverlay` si terminan en el mismo lugar — sin
+    avoidance automático, mismo criterio que las dos ventanas expandidas.
+    A diferencia de la cámara (que además corta y reconecta un
+    `MediaStream`), acá minimizar no tiene otro estado que preservar:
+    restaurar simplemente remonta la escena en 0% del ciclo — el único caso
+    donde SÍ se reinicia la animación, a propósito (el requisito de "no
+    reiniciar" es solo sobre agrandar/achicar, no sobre
+    minimizar/restaurar). Restaurar desde una posición de pastilla que
+    dejaría la tarjeta grande parcialmente afuera del viewport se resuelve
+    igual que en la cámara: el mismo efecto de reencaje depende de
+    `routeMinimized`, así que se dispara al pasar de pastilla a tarjeta y
+    mide el `boxRef` ya remontado (la tarjeta grande, con su `routeScale`)
+    para reclampear si hace falta.
   - El `aria-hidden` que antes envolvía toda la tarjeta se movió a
     `.live-route-scenes` (la ilustración, genuinamente decorativa) — ya no
     puede envolver el header/manija/pastilla, que ahora tienen controles
