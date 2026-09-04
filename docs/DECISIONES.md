@@ -1867,3 +1867,270 @@ propios es tener estado propio, no ser un dominio de negocio separado de
 distintos para el mismo tipo de pantalla (editor con estado propio,
 alcanzable desde una tarjeta) conviviendo sin razón, justo cuando el hub ya
 estaba unificando ese patrón para `flujos` y `cotizacion`.
+
+## 2026-09-04 — Esquema de chat interno: cuatro tablas, tres helpers de RLS y dos trampas de Postgres
+
+**Commit**: sin commit todavía. Migración
+`supabase/migrations/20260904010000_chat_interno.sql`, aplicada en local con
+`migration up` (no `db reset`). Solo capa de datos: sin `queries/`, sin
+`actions/`, sin UI y sin sembrar ninguna conversación.
+
+**Problema**: `docs/rediseno-v2/Chat Interno.dc.html` define un chat interno
+donde un mensaje puede ser texto, o una ficha de **evento** o de **tarea**. El
+frente es grande y el prototipo deja cuatro cosas ambiguas, así que se congela
+el esquema antes de construir nada encima.
+
+Lo que **no** se creó, a propósito: `events`, `event_recipients` y el enum
+`event_visibility` ya existen con el modelo exacto que el prototipo dibuja
+(líneas 611-620), así que un evento creado desde el chat es un INSERT normal
+ahí. `tasks.status` reusa `follow_up_status` (`pending`/`completed`/
+`cancelled`), que ya es el tipo de `events.status`: el prototipo solo usa
+Pendiente/Completado y su CTA "Reabrir" (línea 598) confirma que completado es
+reversible. Un `task_status` con los mismos tres literales habría obligado a dos
+alias idénticos en `database.ts` y a una unión de dos enums iguales en cualquier
+badge compartido entre una tarea y un evento.
+
+### 1 · "Equipo completo" sí necesita una columna: `is_everyone`
+
+El prototipo hardcodea `c.id === 'equipo'` en `visib` (línea 616). **No es un
+atajo arbitrario**, y la prueba está en esa misma línea: `logistica` con
+**todos** sus miembros marcados da `'selected'`, no `'public'`. Lo que distingue
+a equipo no es su nombre sino que **su audiencia ES todo el mundo**, y eso no se
+puede recomputar desde las filas de membresía — un grupo que hoy contiene a
+todos no es lo mismo que un grupo que _significa_ todos (mañana entra alguien
+nuevo).
+
+`chat_conversations.is_everyone boolean NOT NULL DEFAULT false`, con
+`CHECK (NOT is_everyone OR kind = 'group')` y un índice único parcial
+`WHERE is_everyone`. La regla que habilita, del lado de la app:
+`visibility = is_everyone && todosMarcados ? 'public' : 'selected'`.
+
+**Por qué no dejarlo fuera del esquema**: sin la columna el próximo prompt
+hardcodea un uuid o busca por `name`. Un booleano con dos constraints es más
+barato que cualquiera de esas dos.
+
+### 2 · `tasks.assignee_id` es `NOT NULL`: "Solo yo" apunta al creador
+
+La evidencia decisiva no es `visib` — ese decide **quién VE el evento**, no
+**quién HACE la tarea**, y que el caso sin marcados dé
+`events.visibility = 'private'` no dice nada del asignado. Es `abrirModal`
+(línea 521): el modal abre con **todos los miembros menos el usuario ya
+marcados**, así que `asignados.length === 0` es un estado al que se llega
+desmarcando a todos a propósito — y ahí la app contesta literalmente `'Solo yo'`
+(línea 775), no vacío. La UI ya colapsó la distinción entre "asignado a mí" y
+"sin asignar".
+
+`NOT NULL` vuelve el invariante estructural en vez de una convención que la app
+tiene que recordar, y `mis tareas` (`assignee_id = auth.uid()`) nunca necesita
+un caso especial para NULL. Costo aceptado: un backlog "sin asignar" futuro
+necesita un `DROP NOT NULL`.
+
+**Arruga que el prototipo deja abierta**: el modal es multi-select y alimenta
+los dos caminos. Para eventos eso es `event_recipients` (N); para tareas hay un
+solo responsable, así que "3 personas" en una tarea no tiene dónde ir. Si el
+producto lo pide: tabla `task_assignees`, con `assignee_id` como responsable
+principal.
+
+### 3 · El título de la ficha vive en `events`/`tasks`, y `chat_messages.body` es NULL
+
+Confirmado, y el CHECK lo vuelve estructural. En el array ya sembrado del
+prototipo `fichaTitulo` y `texto` salen del **mismo** `m[2]` (líneas 581 y 594)
+y parecen iguales; divergen en el camino de creación: `abrirModal(tipo, texto)`
+precarga `modalTexto`, la línea 357 lo bindea a un `<input>` editable, y
+`crear()` escribe `modalTexto.trim()` (línea 771) **sin releer `m[2]`**.
+Duplicarlo en `body` serían dos fuentes de verdad para el mismo string. Un
+comentario junto a la ficha, si alguna vez se quiere, es un segundo mensaje
+`kind = 'text'`: el timeline ya los renderiza.
+
+### 4 · La FK circular: manda `chat_messages`, y `tasks.source_message_id` no existe
+
+El pedido original pedía `chat_messages.task_id` **y** `tasks.source_message_id`
+a la vez. Manda la primera, por tres razones:
+
+1. **Es la única dirección en la que el CHECK es expresable.** Un CHECK solo ve
+   su propia fila; con el link del lado de `tasks` no hay forma de exigir que un
+   mensaje `kind = 'task'` tenga tarea.
+2. **Es el idioma del repo**: `events` no conoce a `event_recipients`; el lado
+   que apunta es el dependiente.
+3. Dos FK mutuas obligan a que **ninguna** sea `NOT NULL` (hay que insertar una
+   fila primero), así que la versión circular impone _menos_ invariantes y
+   cuesta más.
+
+La pregunta inversa se resuelve con el índice **único parcial**
+`(task_id) WHERE task_id IS NOT NULL AND deleted_at IS NULL`: una tarea tiene a
+lo sumo una ficha de origen, y el `deleted_at` en el predicado evita quemar el
+`task_id` para siempre al borrar la ficha. `event_id` **no** lleva único:
+`events` preexiste al chat y postear un evento ya existente en un segundo chat
+es plausible.
+
+El CHECK resultante (`chat_messages_payload_chk`) es un OR de tres conjunciones,
+y **`kind NOT NULL` es dirimente, no higiene**: si fuera nullable, una fila
+`(kind NULL, body NULL, event_id poblado)` haría que el segundo disyunto valga
+`NULL` y los otros dos `FALSE`, y `NULL OR FALSE OR FALSE = NULL` — **un CHECK
+que evalúa a NULL pasa**. Con `NOT NULL`, exactamente un átomo `kind = '...'` es
+TRUE y los otros dos FALSE, y `FALSE AND <cualquier cosa>` es FALSE en lógica
+trivaluada.
+
+Las dos FK van **`RESTRICT`** y no `SET NULL`: `SET NULL` emite un
+`UPDATE ... SET task_id = NULL`, los CHECK **sí** se disparan ahí, y una fila
+`kind = 'task'` violaría su propio payload — el `DELETE FROM tasks` abortaría
+con un `23514` confuso, sobre _otra_ tabla. `CASCADE` reescribiría la
+conversación en silencio. Las dos tablas apuntadas son de borrado suave, así que
+un hard delete es una anomalía y debe fallar fuerte.
+
+### 5 · `is_blocked` va en las escrituras, NO en `SELECT`
+
+`share_templates` (el precedente más reciente) lo puso solo en el INSERT. Acá se
+aplica el **principio**, no el precedente, y el principio pide las dos cosas:
+
+- **Sí en INSERT, UPDATE y DELETE** — más que el precedente. En
+  `share_templates` la única mutación es sobre una fila propia que nadie más
+  lee; un bloqueado editando su plantilla no daña a nadie. En chat **toda**
+  escritura la observan terceros (editar un mensaje, marcar hecha la tarea de
+  otro), que es exactamente lo que `assert_not_blocked()` frena en cada RPC.
+- **No en SELECT**, y el primer motivo es dirimente:
+  1. **Ya está resuelto una capa más arriba.** `requireProfile()`
+     (`features/auth/lib/auth.ts:34`) redirige a `/bloqueado` antes de que
+     renderice cualquier página; un bloqueado nunca llega a una pantalla de
+     chat. El gate en SELECT sería código muerto.
+  2. **Sería inconsistente y además inútil.** Ninguna policy de `SELECT` del
+     schema lo lleva (`events: leer`, `vehicles: leer`,
+     `contact_companies: leer`). Puesto solo en chat, el bloqueado seguiría
+     leyendo leads, vehículos, cotizaciones y la bitácora: la fuga no se cierra,
+     se vuelve incoherente. Si el producto quiere "bloqueado = cero acceso", el
+     punto es la sesión —donde ya está—, no 60 policies.
+
+Trade-off aceptado: un bloqueado tampoco puede marcar como leído (`last_read_at`
+es un UPDATE). Verificado en vivo, y es inocuo porque no debería estar en la app.
+
+### 6 · Tres helpers `SECURITY DEFINER`, y por qué los dos atributos van juntos
+
+| Helper                               | Eje                                                       | Precedente           |
+| ------------------------------------ | --------------------------------------------------------- | -------------------- |
+| `is_chat_member(uuid)`               | membresía directa; lo usan las 3 tablas de chat           | `is_event_recipient` |
+| `is_chat_conversation_creator(uuid)` | rompe el deadlock de la primera fila de membresía         | `is_event_creator`   |
+| `can_access_task(uuid)`              | alcanzabilidad: `tasks` no tiene `conversation_id` propio | `can_access_lead`    |
+
+**Por qué `SECURITY DEFINER` + `SET search_path` rompen el 42P17, y por qué son
+dos y no uno**: un `LANGUAGE sql STABLE` escalar es justo la forma que el
+planner _inlinea_; si lo hiciera, el `chat_conversation_members` del cuerpo se
+fusionaría en el árbol de la query llamante y sus policies se expandirían en el
+mismo paso de reescritura → recursión real. Dos atributos **independientes**
+bloquean el inlining: `prosecdef` y un `proconfig` no nulo (que lo crea el `SET
+search_path`). **Quitar cualquiera de los dos re-arma la recursión en silencio**
+— por eso el idioma del repo los lleva siempre juntos. Encima el cuerpo corre
+como `postgres`, dueño de la tabla y por lo tanto exento de RLS, y por eso
+además la lectura es _completa_ (ve las filas de los demás miembros).
+
+**Corolario operativo: nunca poner `FORCE ROW LEVEL SECURITY` en estas cuatro
+tablas.** Quita la exención del dueño y la recursión vuelve, pero no como un
+42P17 limpio sino como `54001 stack depth limit exceeded`, mucho peor de
+diagnosticar.
+
+**`is_chat_conversation_creator` no es cosmético**: sin él, sembrar la primera
+fila de membresía es imposible. `is_chat_member` es falso en ese instante, y el
+fallback escrito como `EXISTS` inline contra `chat_conversations` **tampoco
+funciona**, porque —y esta es la primera de las dos trampas— **la RLS sí se
+aplica a las subconsultas que viven dentro de la expresión de una policy**: ese
+EXISTS pasaría por `chat_conversations: leer`, que llama a `is_chat_member`,
+también falso. Deadlock. Es la misma razón por la que `event_recipients:
+insertar` llama a `is_event_creator` en vez de consultar `events` a mano.
+
+### 7 · Las dos trampas de Postgres que el SQL no deja ver
+
+**(a) `INSERT ... RETURNING` exige la policy de SELECT.** Postgres la aplica
+como `WITH CHECK` sobre la fila nueva, y `.insert(...).select().single()` —la
+única forma de conocer el `id` nuevo— emite exactamente eso. Con
+`chat_conversations: leer` puesto solo como `is_chat_member(id)`, crear una
+conversación fallaría con 42501 **siempre**: en ese instante no hay ni una fila
+de membresía. Por eso la policy lleva `created_by = auth.uid() OR
+is_chat_member(id)`, y por eso `chat_conversation_members: leer` lleva además
+`is_chat_conversation_creator` (insertando en lote `[yo, otro1, otro2]` con
+RETURNING, el snapshot de `is_chat_member` no ve las filas de la propia
+sentencia).
+
+**(b) El borrado suave desde `authenticated` está roto por diseño de Postgres.**
+Ya documentado en este repo (`PLAN.md`, migraciones `20260828070000` y
+`20260902040000`): la policy de SELECT se combina con AND contra la fila
+**nueva** de un UPDATE, así que con `deleted_at IS NULL` en el SELECT un
+`.update({ deleted_at })` falla siempre con 42501. Enviar la columna con su
+único camino de escritura roto sería repetir el error a sabiendas, y a
+diferencia de las seis tablas que hoy lo llevan latente, mensajes y tareas **van
+a tener** botón de eliminar. Se agregan `delete_chat_message(uuid)` y
+`delete_task(uuid)`, calcadas de `delete_event`. `delete_task` borra también la
+ficha, que es el mismo invariante que ya expresa el único parcial (una ficha,
+una tarea, la misma vida).
+
+_Alternativa descartada_: sacar `deleted_at IS NULL` del SELECT. Evita las RPC
+pero deja que un cliente crudo lea lo borrado, y diverge de
+`events`/`follow_ups`/`vehicles`.
+
+### 8 · GRANT por columna: cierra una escalada de privilegios real
+
+Primera vez en este repo que se usan privilegios de columna, y no es
+preventivo. **La RLS no puede restringir columnas**, y el `ALTER DEFAULT
+PRIVILEGES ... GRANT ALL ON TABLES TO authenticated` del schema reparte UPDATE
+sobre todas las columnas apenas la tabla existe. La policy de UPDATE de
+`chat_conversation_members` fija `member_id` pero **no** `conversation_id`, así
+que sin esto:
+
+```sql
+update chat_conversation_members set conversation_id = '<cualquiera>' where member_id = auth.uid();
+```
+
+pasa el `USING` (es su fila), pasa el `WITH CHECK` (`member_id` no cambió), y la
+rama `member_id = auth.uid()` de la policy de SELECT tampoco lo frena → el
+usuario se auto-inscribe en cualquier conversación, con lectura retroactiva
+completa del historial y permiso para postear. Mismo tipo de agujero, menor
+alcance, en las otras tres. El `REVOKE` va primero porque el default privilege
+ya concedió; `updated_at` no necesita GRANT porque lo escribe el trigger y los
+privilegios de columna se chequean contra las columnas **nombradas** en el
+UPDATE.
+
+`authenticated` queda con UPDATE sobre: `last_read_at` (members), `body`
+(messages), `title`/`description`/`due_at`/`assignee_id`/`status` (tasks),
+`name`/`is_everyone` (conversations).
+
+### 9 · Dos policies defendibles que componían una fuga
+
+`chat_messages: leer` **no** tiene rama admin/owner, a propósito: un directo es
+privado. Pero `tasks: leer` sí la tenía en el diseño inicial — y como el
+prototipo precarga el título de la tarea con el **texto del mensaje** (`aTarea`,
+línea 605), eso habría filtrado el cuerpo de un mensaje directo a todo admin con
+un `select title from tasks`. Se quitó: la tarea queda tan privada como el chat
+del que salió.
+
+Por el mismo camino, `chat_conversations` UPDATE/DELETE **no** lleva rama
+admin/owner porque sería código muerto (la de SELECT se combina con AND y es por
+membresía). La regla del prototipo —"el grupo del equipo lo administra dueño o
+admin"— se cumple sembrando a admin/owner **como miembros** de ese grupo.
+
+Y `tasks: editar` tiene el **mismo alcance** que su SELECT (incluye
+`can_access_task`): si fuera más angosta, cualquier miembro del grupo vería el
+CTA "Marcar hecho" de la ficha y se comería un 42501 al tocarlo. Ampliarla es
+seguro porque los GRANT de columna ya dejan `created_by` y `deleted_at` fuera de
+lo escribible.
+
+### Verificación
+
+41 casos contra Postgres real (`docker exec supabase_db_ip psql`), con
+`set_config('request.jwt.claim.sub', ...)` y `SET LOCAL ROLE authenticated`,
+todo en una transacción con `ROLLBACK` y savepoints por caso. Miembro, no
+miembro y `bloqueado@importadora.bo` del seed; los tres CHECK de payload; el
+`RESTRICT`; el único parcial; `is_everyone`; `INSERT ... RETURNING` en las dos
+tablas; las cuatro columnas no escribibles; las dos RPC. Explícitamente: leer e
+insertar sobre `chat_conversation_members` **no** dispara `42P17` ni `54001`.
+
+### Fuera de alcance, anotado
+
+- **`kind = 'direct'` ⇒ exactamente 2 miembros** y la dedup de directos: no son
+  expresables como CHECK. Van en la acción del próximo prompt, idealmente en una
+  RPC `create_chat_conversation(kind, name, member_ids[])` que además haga
+  atómicas las dos inserciones (hoy son dos llamadas y un fallo entre medio deja
+  una conversación huérfana sin miembros).
+- **Agregar miembros a un grupo que no creaste**: hoy solo puede el creador —
+  `is_chat_member` no alcanza porque las lecturas son retroactivas y un miembro
+  de un directo podría meter un tercero y regalarle el historial. Limitación
+  honesta de v1; la RPC de arriba es el punto de extensión.
+- `docs/rbac/baseline.csv` ya estaba desactualizado; esta migración lo corre
+  más. Regenerarlo sigue siendo tarea propia.

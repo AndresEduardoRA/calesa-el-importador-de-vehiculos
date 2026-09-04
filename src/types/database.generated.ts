@@ -474,6 +474,151 @@ export type Database = {
           },
         ]
       }
+      chat_conversation_members: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          id: string
+          last_read_at: string | null
+          member_id: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          id?: string
+          last_read_at?: string | null
+          member_id: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          last_read_at?: string | null
+          member_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'chat_conversation_members_conversation_id_fkey'
+            columns: ['conversation_id']
+            isOneToOne: false
+            referencedRelation: 'chat_conversations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_conversation_members_member_id_fkey'
+            columns: ['member_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      chat_conversations: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          is_everyone: boolean
+          kind: string
+          name: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          is_everyone?: boolean
+          kind: string
+          name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          is_everyone?: boolean
+          kind?: string
+          name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'chat_conversations_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      chat_messages: {
+        Row: {
+          body: string | null
+          conversation_id: string
+          created_at: string
+          deleted_at: string | null
+          event_id: string | null
+          id: string
+          kind: string
+          sender_id: string
+          task_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          body?: string | null
+          conversation_id: string
+          created_at?: string
+          deleted_at?: string | null
+          event_id?: string | null
+          id?: string
+          kind?: string
+          sender_id: string
+          task_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          body?: string | null
+          conversation_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          event_id?: string | null
+          id?: string
+          kind?: string
+          sender_id?: string
+          task_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'chat_messages_conversation_id_fkey'
+            columns: ['conversation_id']
+            isOneToOne: false
+            referencedRelation: 'chat_conversations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_event_id_fkey'
+            columns: ['event_id']
+            isOneToOne: false
+            referencedRelation: 'events'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_sender_id_fkey'
+            columns: ['sender_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_task_id_fkey'
+            columns: ['task_id']
+            isOneToOne: false
+            referencedRelation: 'tasks'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       contact_categories: {
         Row: {
           created_at: string
@@ -3638,6 +3783,60 @@ export type Database = {
           },
         ]
       }
+      tasks: {
+        Row: {
+          assignee_id: string
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          description: string | null
+          due_at: string | null
+          id: string
+          status: Database['public']['Enums']['follow_up_status']
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assignee_id: string
+          created_at?: string
+          created_by: string
+          deleted_at?: string | null
+          description?: string | null
+          due_at?: string | null
+          id?: string
+          status?: Database['public']['Enums']['follow_up_status']
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_id?: string
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          description?: string | null
+          due_at?: string | null
+          id?: string
+          status?: Database['public']['Enums']['follow_up_status']
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'tasks_assignee_id_fkey'
+            columns: ['assignee_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'tasks_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       tax_ice_brackets: {
         Row: {
           created_at: string
@@ -6179,6 +6378,7 @@ export type Database = {
         Returns: boolean
       }
       can_access_lead: { Args: { p_lead_id: string }; Returns: boolean }
+      can_access_task: { Args: { p_task_id: string }; Returns: boolean }
       can_access_vehicle_logistics: {
         Args: { p_vehicle_id: string }
         Returns: boolean
@@ -6250,12 +6450,17 @@ export type Database = {
         }
         Returns: string
       }
+      delete_chat_message: {
+        Args: { p_message_id: string }
+        Returns: undefined
+      }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
       delete_quote: { Args: { p_quote_id: string }; Returns: undefined }
       delete_quote_comment: {
         Args: { p_comment_id: string }
         Returns: undefined
       }
+      delete_task: { Args: { p_task_id: string }; Returns: undefined }
       delete_vehicle: { Args: { p_vehicle_id: string }; Returns: undefined }
       delete_vehicle_document: {
         Args: { p_document_id: string }
@@ -6282,6 +6487,11 @@ export type Database = {
         Returns: string
       }
       has_permission: { Args: { p_key: string }; Returns: boolean }
+      is_chat_conversation_creator: {
+        Args: { p_conversation_id: string }
+        Returns: boolean
+      }
+      is_chat_member: { Args: { p_conversation_id: string }; Returns: boolean }
       is_event_creator: { Args: { p_event_id: string }; Returns: boolean }
       is_event_recipient: { Args: { p_event_id: string }; Returns: boolean }
       is_lead_owner: { Args: { p_lead_id: string }; Returns: boolean }

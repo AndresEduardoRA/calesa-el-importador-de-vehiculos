@@ -115,6 +115,18 @@ export type ContactPersonCategory = Tables<'contact_person_categories'>
 export type ContactCompanyRelation = 'intermediary' | 'company' | 'both'
 export type ContactCompanyVisibility = 'private' | 'shared'
 
+// ── Chat interno ────────────────────────────────────────────────────────────
+export type ChatConversation = Tables<'chat_conversations'>
+export type ChatConversationMember = Tables<'chat_conversation_members'>
+export type ChatMessage = Tables<'chat_messages'>
+export type Task = Tables<'tasks'>
+// `kind` de las dos tablas es `text` con CHECK, no un enum de Postgres —
+// mismo criterio que `ContactCompanyRelation`.
+export type ChatConversationKind = 'group' | 'direct'
+export type ChatMessageKind = 'text' | 'event' | 'task'
+// `tasks.status` NO estrena enum: es `follow_up_status`, el mismo tipo que
+// `events.status`, así que `FollowUpStatus` (arriba) ya lo cubre.
+
 // ── Editor de artes (share/editor) ──────────────────────────────────────────
 // Fila cruda, con `doc: Json` sin parsear — el tipo de dominio con `doc` ya
 // validado (`ShareTemplate`) vive en `features/share/editor/types.ts`.
