@@ -2134,3 +2134,97 @@ insertar sobre `chat_conversation_members` **no** dispara `42P17` ni `54001`.
   honesta de v1; la RPC de arriba es el punto de extensión.
 - `docs/rbac/baseline.csv` ya estaba desactualizado; esta migración lo corre
   más. Regenerarlo sigue siendo tarea propia.
+
+## 2026-09-04 — `chat_conversations.is_everyone` quedó sin dueño: gate de rol en vez de seed
+
+Un review de la entrada anterior encontró que `is_everyone` no tenía ningún
+control de **quién** podía marcarla. `"chat_conversations: insertar"` y
+`"...: editar"` solo exigían `created_by = auth.uid()` y no bloqueado; el
+`GRANT UPDATE (name, is_everyone)` metía la bandera en el mismo balde que
+`name`; y el único CHECK que la toca (`chat_conversations_everyone_is_group_chk`)
+solo exige `kind = 'group'`. Cualquier `authenticated` podía insertar un grupo
+propio con `is_everyone = true`, o dar vuelta esa bandera en un grupo que ya
+había creado. Como `idx_chat_conversations_everyone` admite una sola fila
+`true`, el primer asesor en escribirla se quedaba con el slot **para
+siempre** — bloqueando la siembra legítima de "Equipo completo" y, apenas
+exista la regla de negocio que ya documenta la columna (`visibility =
+is_everyone && todos marcados ? public : selected`), volviendo públicos los
+eventos de un grupo que se creía privado.
+
+**Se descartó sembrar la fila** (ni en la migración original ni en el fix).
+Se verificó contra `supabase/config.toml` (`[db.seed] sql_paths = [...]`) y
+`supabase/seed/01_base.sql` que `supabase db reset` aplica **todas** las
+migraciones antes de correr los `seed/*.sql`, y que `01_base.sql` arranca con
+`TRUNCATE ... public.profiles CASCADE`. `profiles` está **vacía** en el
+instante en que cualquier migración corre, en todo ambiente de
+desarrollo/CI de este repo — un `created_by uuid NOT NULL REFERENCES
+profiles(id)` fijo no tiene a qué apuntar, y `INSERT ... SELECT id FROM
+profiles WHERE role IN ('admin','owner') LIMIT 1` simplemente no inserta
+nada. Elegir "el primer admin/owner que exista" en producción habría sido
+además una dependencia implícita: ningún otro archivo del repo elige una fila
+arbitraria como valor de FK dentro de una migración.
+
+**Se descartaron también**: sacar `is_everyone` del `GRANT UPDATE` (cierra la
+escritura por completo, incluso para un admin/owner legítimo que necesite
+corregirla después de crear el grupo) y moverla fuera del alcance de
+`authenticated` con una RPC dedicada (mismo problema de fondo — nada que
+sembrar hoy — y más pesado de lo que el caso pide: una RPC nueva para
+escribir un solo booleano cuando RLS ya alcanza).
+
+**Elegido**: `public.get_my_role() = ANY (ARRAY['admin','owner'])` agregado
+al `WITH CHECK` de INSERT y UPDATE de `chat_conversations`
+(`20260904020000_chat_is_everyone_role_gate.sql`, vía `ALTER POLICY` — no
+`DROP` + `CREATE`, para no dejar la policy sin `WITH CHECK` ni un instante
+dentro de la transacción). Es el idioma que el repo ya usa (`contact_companies:
+insertar/leer`, `catalog_categories: admin/owner gestionar`, `web_settings:
+admin/owner gestionar`), pero esos gatean **toda la fila/tabla**; acá hace
+falta gatear **una sola columna** de una fila que un no-admin sigue editando
+en sus otras columnas (`name`). Por eso no es `get_my_role() = ANY(...) AND
+<resto>` sino `(NOT is_everyone OR get_my_role() = ANY(...)) AND <resto>`: el
+disyunto solo entra en juego cuando la fila **resultante** tiene `is_everyone
+= true`; un asesor común sigue creando/editando sus grupos normales sin
+tocarlo.
+
+Se consideró un trigger `BEFORE INSERT OR UPDATE` al estilo
+`enforce_final_quote_edit()` (el único precedente del repo de un rol
+chequeado dentro de un trigger, comparando OLD/NEW) — de más: no hace falta
+diferenciar "cambió" de "no cambió", el invariante "la fila resultante con
+`is_everyone = true` la puso un admin/owner" ya vale en cualquier UPDATE.
+Menos mecanismo nuevo, mismo resultado.
+
+**Quién y cuándo crea "Equipo completo"**: sigue sin sembrarse. La crea una
+acción futura, admin/owner-only (capa de `actions/`, todavía sin construir);
+el gate de esta migración es lo que protege el slot único mientras tanto.
+
+**Trade-off aceptado**: sigue sin existir una rama admin/owner para tocar el
+grupo de _otro_ creador — consistente con la decisión ya tomada de que
+`chat_conversations` UPDATE/DELETE no lleva rama admin (se resuelve
+sembrando a admin/owner **como miembros/creador**, no como excepción de
+policy). Si dos admins compiten por el slot único, gana el primero: no es un
+agujero de seguridad, es una carrera de configuración inicial de un solo uso
+— confirmada en la verificación (el segundo intento de un admin distinto dio
+`23505`, no `42501`: el gate de rol lo dejó pasar, el índice único lo frenó).
+
+**Verificación**, mismo método que la entrada anterior (transacción +
+`set_config('request.jwt.claim.sub', ...)`, savepoints por caso): asesor
+bloqueado en INSERT y en UPDATE de `is_everyone = true` (antes pasaban);
+asesor creando/editando un grupo normal sin tocar `is_everyone`, sin
+regresión; `owner` insertando "Equipo completo" con éxito; segundo `admin`
+compitiendo por el slot → `23505`; `owner` editando `name` del grupo sin
+tocar `is_everyone` → sigue en `true`, sin regresión; no-miembro en 0 filas;
+lectura/inserción sobre `chat_conversation_members` sin `42P17`/`54001`.
+`pnpm gen:types` sin diff (las policies no aparecen en los tipos generados);
+`pnpm typecheck && pnpm run lint` en verde.
+
+**Anotado, sin arreglar acá** (es capa de `actions/`, no de esquema):
+`tasks.assignee_id` está en el `GRANT UPDATE` de `tasks`, y `"tasks: leer"`
+da acceso por `assignee_id = auth.uid()`. Un miembro del chat puede reasignar
+una tarea a alguien de **afuera** de la conversación, y ese alguien pasa a
+leer `tasks.title` — que por el mismo argumento sobre `aTarea` de la entrada
+anterior puede ser el texto de un mensaje directo. Es la misma clase de fuga
+que ya se cerró sacando la rama admin/owner de `tasks: leer`, pero no es
+expresable en RLS de una sola tabla: haría falta exigir que el _candidato_ a
+`assignee_id` (no el usuario actual) ya sea `is_chat_member` de la
+conversación que trajo la tarea, y `tasks` no tiene `conversation_id` propio
+— es el trabajo de `can_access_task`, pero aplicado al candidato. Queda como
+restricción a validar en la action de asignación del próximo prompt.
