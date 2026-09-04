@@ -4,7 +4,7 @@ import { ShareEditor } from '@/features/share/editor/components/share-editor'
 import { resolveExportTemplate } from './quote-export-template'
 import type { QuoteExportData } from '@/features/share/quote-export'
 import type { ShareableQuote } from '@/features/share/quote-share'
-import type { EditorQuote } from '@/features/share/editor/types'
+import type { EditorQuote, ShareTemplate } from '@/features/share/editor/types'
 
 /**
  * Puente `cotizaciones` → `share` para el editor.
@@ -24,12 +24,16 @@ export function QuoteShareEditor({
   advisorName,
   exportData,
   importSource,
+  templates,
+  currentUserId,
 }: {
   quote: EditorQuote
   shareQuote: ShareableQuote
   advisorName: string | null
   exportData: QuoteExportData
   importSource: string
+  templates: ShareTemplate[]
+  currentUserId: string
 }) {
   return (
     <ShareEditor
@@ -38,6 +42,8 @@ export function QuoteShareEditor({
       advisorName={advisorName}
       exportData={exportData}
       exportTemplate={resolveExportTemplate(importSource)}
+      templates={templates}
+      currentUserId={currentUserId}
     />
   )
 }

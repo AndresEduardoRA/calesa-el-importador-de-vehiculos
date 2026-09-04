@@ -6,6 +6,7 @@ import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-
 import { buildEditorQuote } from '@/features/cotizaciones/lib/build-editor-quote'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import { QuoteShareEditor } from '@/features/cotizaciones/components/quote-share-editor'
+import { listTemplates } from '@/features/share/editor/queries/templates'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,10 +22,11 @@ export default async function CompartirPage({
   const { quoteId } = await params
 
   const profile = await requireProfile()
-  const [quote, { exchangeMode }, live] = await Promise.all([
+  const [quote, { exchangeMode }, live, templates] = await Promise.all([
     getQuoteForShare(quoteId),
     getQuoteDisplaySettings(),
     getLiveMode(),
+    listTemplates(),
   ])
 
   if (!quote) {
@@ -48,6 +50,8 @@ export default async function CompartirPage({
       advisorName={profile.full_name}
       exportData={exportData}
       importSource={quote.import_source}
+      templates={templates}
+      currentUserId={profile.id}
     />
   )
 }

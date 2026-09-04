@@ -63,6 +63,9 @@ share/
         ├── document-panel.tsx      # formato, fondo, efectos, plantilla, JSON
         ├── layers-panel.tsx        # orden de capas
         ├── editor-mobile-sheet.tsx # hoja inferior con los paneles, en pantallas estrechas
+        ├── templates-panel.tsx     # pestaña "Plantillas" del riel: guardar/listar/del sistema
+        ├── template-row.tsx        # una fila de "Mis plantillas": miniatura, nombre, menú ⋮
+        ├── save-template-modal.tsx # modal "Guardar como plantilla": miniatura real + alcance
         ├── quote-card-rasterizer.tsx # tarjeta de cotización → dataURL (portal off-screen)
         └── text-composer.tsx       # redactor de texto de la página (re-skin del text-tab)
 ```
@@ -75,8 +78,11 @@ share/
 
 - `src/app/(editor)/layout.tsx` — `requireProfile()`, sin sidebar ni topbar.
 - `src/app/(editor)/compartir/[quoteId]/page.tsx` — llama a
-  `getQuoteForShare(id)` (`cotizaciones/queries/`) y renderiza el puente
-  `QuoteShareEditor`.
+  `getQuoteForShare(id)` (`cotizaciones/queries/`), `editor/queries/
+templates.ts#listTemplates()` (propias las de cualquier usuario, RLS ya
+  acota qué se ve) y renderiza el puente `QuoteShareEditor`, que reenvía
+  `templates`/`currentUserId` (`profile.id`) tal cual al editor — el puente
+  no le agrega lógica propia, solo cruza la frontera servidor/cliente.
 - `src/app/api/share/generate/route.ts` — genera el texto por red social.
 - `src/app/api/share/rewrite/route.ts` — reescribe el texto con una instrucción.
 - `src/app/api/share/image/route.ts` — proxy de imagen. **Es carga estructural
@@ -212,13 +218,11 @@ código.
 
 ### Plantillas guardadas (`share_templates`)
 
-Capa de datos únicamente — sin pestaña Plantillas ni modal de guardar
-todavía (ver "Puntos de extensión"). Mismo vocabulario que
-`contact_companies` (`contactos`: `visibility` `private`/`shared`,
-`owner_id`, RLS por dueño), pero **sin** su gate de rol admin/owner:
-cualquier usuario autenticado puede guardar y compartir una plantilla. Las 4
-políticas (leer/insertar/editar/eliminar) se verificaron contra Postgres
-real (no solo leídas) — simulando `auth.uid()` vía
+Mismo vocabulario que `contact_companies` (`contactos`: `visibility`
+`private`/`shared`, `owner_id`, RLS por dueño), pero **sin** su gate de rol
+admin/owner: cualquier usuario autenticado puede guardar y compartir una
+plantilla. Las 4 políticas (leer/insertar/editar/eliminar) se verificaron
+contra Postgres real (no solo leídas) — simulando `auth.uid()` vía
 `request.jwt.claim.sub` para dos usuarios distintos y uno bloqueado,
 confirmando en particular que INSERT exige el mismo chequeo de
 `profiles.is_blocked` que ya llevan las demás tablas de este schema que
@@ -235,8 +239,41 @@ que la query hace `parseDoc(JSON.stringify(row.doc))` para reusar esa
 validación sin reescribirla. `editor/actions/template-actions.ts`
 (`createTemplate`/`renameTemplate`/`deleteTemplate`) valida el nombre con
 `editor/lib/template-name.ts` (puro, testeado) antes de tocar la BD, para
-nunca dejar pasar el `CHECK` crudo de Postgres como mensaje de error. Sin
-`revalidatePath`: no existe todavía ninguna ruta que muestre plantillas.
+nunca dejar pasar el `CHECK` crudo de Postgres como mensaje de error.
+
+**UI** — pestaña "Plantillas" en el riel izquierdo de escritorio (junto a
+"Añadir", antes un panel suelto sin pestañas) y una quinta entrada en la
+hoja móvil (`editor-mobile-sheet.tsx`). `templates`/`currentUserId` bajan
+por props desde `page.tsx` (Server Component: `listTemplates()` en el mismo
+`Promise.all` que ya traía `quote`); tras cada mutación (`share-editor.tsx`)
+llama `router.refresh()`, que re-ejecuta `page.tsx` y entrega `templates`
+fresco por props sin remontar el editor — no hay estado local duplicado ni
+una action-wrapper de solo lectura. Sin `revalidatePath`: no hay un path
+canónico único para una lista global por usuario expuesta desde una ruta
+por-cotización, y `router.refresh()` ya alcanza para esta sesión.
+
+**"Del sistema"** (`createBaseTemplate`/`createBlankDoc`,
+`editor/lib/base-template.ts`) no son filas de BD — son los mismos dos
+puntos de partida que ya vivían detrás de "Empezar de" en
+`document-panel.tsx`, extraídos a `handleResetTemplate`/`handleBlankCanvas`
+en `share-editor.tsx` y reusados tal cual en las dos ubicaciones.
+
+**Miniatura real**: mismo mecanismo que `renderPng` (reset del `Stage` a
+identidad → `toDataURL` → restaurar), parametrizado (`pixelRatio` chico,
+`image/jpeg` calidad 0.72 — no `image/webp`: Safari/Firefox no lo soportan
+por `toDataURL` y el fallback a PNG es silencioso, mismo caveat que ya
+documenta `compressImage()` en `@/lib/images/compress`). Se genera una sola
+vez, al abrir el modal de guardar — no en cada tecla.
+
+**Menú "⋮" de cada plantilla propia** (`template-row.tsx`) — sin componente
+reusable en `components/ui/` para esto, calco de
+`agenda/components/event-quick-drawer/event-actions-row.tsx`
+(`useClickOutside` + `registerOpenModal`/`unregisterOpenModal`). **No se
+renderiza el trigger** para una plantilla ajena (`ownerId !== currentUserId`)
+— más honesto que mostrarlo deshabilitado y dejar que RLS rechace el
+intento. Eliminar confirma con `useConfirm()` (`@/components/ui/
+use-confirm`) llamado en `share-editor.tsx`, no en la fila — el patrón que
+ya documenta el propio `event-actions-row.tsx`.
 
 ### Responsive
 
@@ -314,12 +351,6 @@ miniaturas, así que solo se monta el que toca.
   `EFFECT_PRESETS`) — los paneles ya iteran las listas.
 - **Nuevo formato**: `constants.ts` (`ART_FORMATS`) — se propaga solo;
   `reformatDoc` reescala los nodos proporcionalmente.
-- **Guardar plantillas en BD**: la capa de datos ya existe —
-  `share_templates` (migración, RLS por dueño sin gate de rol, ver
-  "Plantillas guardadas" abajo), `editor/queries/templates.ts#listTemplates`,
-  `editor/actions/template-actions.ts` (`createTemplate`/`renameTemplate`/
-  `deleteTemplate`). Falta la pestaña Plantillas y el modal de guardar — que
-  reemplazan al Copiar/Pegar JSON del panel Diseño, no lo suman.
 - **Nuevo modo de imagen en el modal**: valor nuevo en el union de `imageMode`
   (`ShareModal.tsx`), archivo en `components/share-modal/`, entrada en
   `ImageModeSwitcher`.

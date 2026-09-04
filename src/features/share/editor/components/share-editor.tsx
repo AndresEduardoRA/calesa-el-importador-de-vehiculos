@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,6 +17,13 @@ import { toast } from 'sonner'
 import type Konva from 'konva'
 import { DEFAULT_YARD_TZ } from '@/lib/dates'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { useConfirm } from '@/components/ui/use-confirm'
+import {
+  createTemplate,
+  deleteTemplate,
+  renameTemplate,
+  type TemplateActionResult,
+} from '../actions/template-actions'
 import { useCanvasImage, useCanvasImagesReady } from '../hooks/use-canvas-image'
 import { useEditorDoc } from '../hooks/use-editor-doc'
 import { useStageSize } from '../hooks/use-stage-size'
@@ -49,13 +57,20 @@ import { EditorMobileSheet, type MobilePanel } from './editor-mobile-sheet'
 import { InspectorPanel } from './inspector-panel'
 import { LayersPanel } from './layers-panel'
 import type { RasterizedCard } from './quote-card-rasterizer'
+import { SaveTemplateModal } from './save-template-modal'
+import { TemplatesPanel } from './templates-panel'
 import { TextComposer } from './text-composer'
 import { UI_LAYER_NAME } from './editor-canvas'
 import { ZoomControls } from './zoom-controls'
 import type { ShareZoneKey } from '../../share'
 import type { QuoteExportData } from '../../quote-export'
 import type { ShareableQuote } from '../../quote-share'
-import type { EditorQuote } from '../types'
+import type {
+  EditorDoc,
+  EditorQuote,
+  ShareTemplate,
+  ShareTemplateVisibility,
+} from '../types'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 
 // El rasterizador monta la tarjeta en un portal sobre `document.body`, que no
@@ -89,6 +104,8 @@ export function ShareEditor({
   advisorName,
   exportData,
   exportTemplate,
+  templates,
+  currentUserId,
 }: {
   quote: EditorQuote
   /** La misma cotización en la forma que consume el redactor de texto. */
@@ -97,7 +114,11 @@ export function ShareEditor({
   exportData: QuoteExportData
   /** La tarjeta concreta (USA o China), ya resuelta por `import_source`. */
   exportTemplate: React.ComponentType<{ data: QuoteExportData }>
+  /** Plantillas guardadas que RLS ya deja ver (propias + compartidas). */
+  templates: ShareTemplate[]
+  currentUserId: string
 }) {
+  const router = useRouter()
   const [tab, setTab] = useState<'lienzo' | 'texto'>('lienzo')
   // Perezoso: el documento inicial se construye una vez, no en cada render.
   const [initialDoc] = useState(() => createBaseTemplate(quote))
@@ -138,6 +159,13 @@ export function ShareEditor({
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>('anadir')
   const [sheetOpen, setSheetOpen] = useState(true)
+
+  // Pestañas del riel de escritorio (Añadir/Plantillas) — en móvil ya viven
+  // en `mobilePanel`, que tiene su propia entrada 'plantillas'.
+  const [railTab, setRailTab] = useState<'anadir' | 'plantillas'>('anadir')
+  const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [pendingThumbnail, setPendingThumbnail] = useState<string | null>(null)
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   const format = formatByKey(doc.format)
   const stage = useStageSize(container, doc.width, doc.height)
@@ -410,8 +438,16 @@ export function ShareEditor({
    * zoom/pan actual. Se hace de forma síncrona (mutar → exportar → restaurar,
    * sin `await` entre medio) para que el usuario no vea parpadear ni la
    * selección ni el lienzo.
+   *
+   * `options` es opcional — sin él, exporta PNG a resolución completa
+   * (comportamiento de siempre para Descargar/Copiar imagen). Con
+   * `pixelRatio`/`mimeType`/`quality` sirve también para la miniatura chica
+   * del modal de guardar plantilla, mismo mecanismo, otra resolución.
    */
-  function renderPng(instance: Konva.Stage): string {
+  function renderPng(
+    instance: Konva.Stage,
+    options?: { pixelRatio?: number; mimeType?: string; quality?: number },
+  ): string {
     const uiLayer = instance.findOne<Konva.Layer>(`.${UI_LAYER_NAME}`)
     uiLayer?.hide()
     const prevPos = instance.position()
@@ -423,7 +459,13 @@ export function ShareEditor({
       instance.size({ width: doc.width, height: doc.height })
       // Si el canvas estuviera "tainted" por una imagen sin CORS, esta
       // llamada lanzaría y no habría export ninguno.
-      return instance.toDataURL()
+      return instance.toDataURL({
+        ...(options?.pixelRatio != null
+          ? { pixelRatio: options.pixelRatio }
+          : {}),
+        ...(options?.mimeType ? { mimeType: options.mimeType } : {}),
+        ...(options?.quality != null ? { quality: options.quality } : {}),
+      })
     } finally {
       instance.position(prevPos)
       instance.scale({ x: prevScale, y: prevScale })
@@ -509,6 +551,97 @@ export function ShareEditor({
     }
   }
 
+  function handleResetTemplate() {
+    replaceDoc(createBaseTemplate(quote, format))
+    setSelectedId(null)
+  }
+
+  function handleBlankCanvas() {
+    replaceDoc(createBlankDoc(quote, format))
+    setSelectedId(null)
+  }
+
+  const THUMBNAIL_MAX_DIMENSION = 240
+
+  /** Genera la miniatura (mismo mecanismo que `renderPng`, resolución chica) y abre el modal. */
+  function handleOpenSaveModal() {
+    const instance = stageRef.current
+    if (!instance) {
+      return
+    }
+    const pixelRatio = Math.min(
+      1,
+      THUMBNAIL_MAX_DIMENSION / Math.max(doc.width, doc.height),
+    )
+    const thumbnail = renderPng(instance, {
+      pixelRatio,
+      mimeType: 'image/jpeg',
+      quality: 0.72,
+    })
+    setPendingThumbnail(thumbnail)
+    setSaveModalOpen(true)
+  }
+
+  async function handleSaveTemplate(
+    name: string,
+    visibility: ShareTemplateVisibility,
+  ): Promise<TemplateActionResult> {
+    const result = await createTemplate(
+      name,
+      doc,
+      visibility,
+      pendingThumbnail ?? undefined,
+    )
+    if (!result.error) {
+      toast.success('Plantilla guardada')
+      router.refresh()
+    }
+    return result
+  }
+
+  /** Aplicar una plantilla es literal — mismas tres líneas que `handlePasteDoc`. */
+  function handleApplyTemplate(templateDoc: EditorDoc) {
+    replaceDoc(templateDoc)
+    setSelectedId(null)
+    toast.success('Plantilla aplicada')
+  }
+
+  // Sin toast automático en la rama de error: `TemplateRow` lo muestra
+  // inline junto al input para que el usuario corrija el mismo texto que ya
+  // escribió, sin perderlo.
+  async function handleRenameTemplate(
+    id: string,
+    name: string,
+  ): Promise<TemplateActionResult> {
+    const result = await renameTemplate(id, name)
+    if (!result.error) {
+      toast.success('Plantilla renombrada')
+      router.refresh()
+    }
+    return result
+  }
+
+  async function handleDeleteTemplate(
+    id: string,
+    name: string,
+  ): Promise<TemplateActionResult> {
+    const ok = await confirm(`¿Eliminar "${name}"? No se puede deshacer.`, {
+      title: 'Eliminar plantilla',
+      confirmLabel: 'Eliminar',
+    })
+    if (!ok) {
+      return {}
+    }
+    const result = await deleteTemplate(id)
+    if (result.error) {
+      toast.error(result.error)
+      return result
+    }
+    toast.success('Plantilla eliminada')
+    router.refresh()
+    return result
+  }
+
   // No se exporta a medio cargar: el PNG saldría con un placeholder dentro
   // ("Cargando…" o "Generando tarjeta…"), que además se confunde con un fallo.
   const cardPending =
@@ -553,14 +686,8 @@ export function ShareEditor({
       onFormat={(next) => replaceDoc(reformatDoc(doc, next))}
       onBackground={setBackground}
       onEffect={handleEffect}
-      onResetTemplate={() => {
-        replaceDoc(createBaseTemplate(quote, format))
-        setSelectedId(null)
-      }}
-      onBlank={() => {
-        replaceDoc(createBlankDoc(quote, format))
-        setSelectedId(null)
-      }}
+      onResetTemplate={handleResetTemplate}
+      onBlank={handleBlankCanvas}
       onCopyDoc={handleCopyDoc}
       onPasteDoc={handlePasteDoc}
     />
@@ -576,6 +703,19 @@ export function ShareEditor({
         onReorder={reorderNode}
       />
     </div>
+  )
+
+  const templatesPanel = (
+    <TemplatesPanel
+      templates={templates}
+      currentUserId={currentUserId}
+      onSaveClick={handleOpenSaveModal}
+      onApply={handleApplyTemplate}
+      onRename={handleRenameTemplate}
+      onDelete={handleDeleteTemplate}
+      onUseBaseTemplate={handleResetTemplate}
+      onUseBlankCanvas={handleBlankCanvas}
+    />
   )
 
   const canvas = (
@@ -759,8 +899,31 @@ export function ShareEditor({
         </main>
       ) : isDesktop ? (
         <div className="flex min-h-0 flex-1 flex-row">
-          <aside className="w-64 shrink-0 overflow-y-auto border-r border-(--color-line) bg-(--color-surface) p-4">
-            {addPanel}
+          <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-(--color-line) bg-(--color-surface)">
+            <div className="flex shrink-0 gap-1 rounded-lg bg-(--color-surface-2) p-1 m-3 mb-0">
+              {(
+                [
+                  { key: 'anadir', label: 'Añadir' },
+                  { key: 'plantillas', label: 'Plantillas' },
+                ] as const
+              ).map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRailTab(key)}
+                  className={`flex-1 rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
+                    railTab === key
+                      ? 'bg-(--color-surface) text-(--color-ink) shadow-sm'
+                      : 'text-(--color-ink-faint) hover:text-(--color-ink-soft)'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {railTab === 'anadir' ? addPanel : templatesPanel}
+            </div>
           </aside>
 
           <main className="min-h-0 flex-1 p-4">{canvas}</main>
@@ -782,12 +945,24 @@ export function ShareEditor({
             onToggle={() => setSheetOpen((v) => !v)}
           >
             {mobilePanel === 'anadir' && addPanel}
+            {mobilePanel === 'plantillas' && templatesPanel}
             {mobilePanel === 'editar' && inspectorPanel}
             {mobilePanel === 'diseno' && documentPanel}
             {mobilePanel === 'capas' && layersPanel}
           </EditorMobileSheet>
         </div>
       )}
+
+      {pendingThumbnail && (
+        <SaveTemplateModal
+          open={saveModalOpen}
+          onClose={() => setSaveModalOpen(false)}
+          doc={doc}
+          thumbnail={pendingThumbnail}
+          onSave={handleSaveTemplate}
+        />
+      )}
+      {confirmDialog}
     </div>
   )
 }

@@ -4,15 +4,22 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  LayoutTemplate,
   Palette,
   Plus,
   SlidersHorizontal,
 } from 'lucide-react'
 
-export type MobilePanel = 'anadir' | 'editar' | 'diseno' | 'capas'
+export type MobilePanel =
+  'anadir' | 'editar' | 'diseno' | 'capas' | 'plantillas'
 
 const TABS: { key: MobilePanel; label: string; icon: React.ReactNode }[] = [
   { key: 'anadir', label: 'Añadir', icon: <Plus size={15} /> },
+  {
+    key: 'plantillas',
+    label: 'Plantillas',
+    icon: <LayoutTemplate size={15} />,
+  },
   { key: 'editar', label: 'Editar', icon: <SlidersHorizontal size={15} /> },
   { key: 'diseno', label: 'Diseño', icon: <Palette size={15} /> },
   { key: 'capas', label: 'Capas', icon: <Layers size={15} /> },
