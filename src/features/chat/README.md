@@ -7,10 +7,10 @@ texto y fichas de evento/tarea embebidas. Esta feature tiene **toda la capa
 de datos** — `queries/` para listar "mis conversaciones" (con preview y
 no-leídos) y paginar los mensajes de una conversación, `actions/` para
 enviar/editar/borrar mensajes de texto, marcar leído, crear conversaciones y
-crear un evento/tarea de agenda desde un mensaje — y una **primera pantalla
-de solo lectura** en `/chat` (listado + timeline, sin composer ni
-mutaciones). `*.client.ts`/realtime y el resto de la UI (componer, crear
-evento/tarea, nueva conversación) quedan para prompts siguientes (ver
+crear un evento/tarea de agenda desde un mensaje — y `/chat` es una pantalla
+**interactiva**: escribir, marcar leído y recibir mensajes en vivo por
+realtime. Crear evento/tarea desde el chat, nueva conversación y la vista
+`widget` del prototipo quedan para prompts siguientes (ver
 [Puntos de extensión](#puntos-de-extensión)).
 
 El schema, la RLS y la RPC de creación viven en
@@ -27,10 +27,14 @@ chat/
 ├── types.ts                          # tipos de queries/actions y sus Pick<>
 ├── lib/
 │   ├── conversation-display.ts       # getConversationDisplayName (puro)
-│   └── event-visibility.ts           # resolveChatEventVisibility (puro, con .test.ts)
+│   ├── event-visibility.ts           # resolveChatEventVisibility (puro, con .test.ts)
+│   └── hydrate-messages.ts           # hydrateChatMessages (puro salvo el cliente que recibe)
+├── hooks/
+│   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
 ├── queries/
-│   ├── chat-conversations.ts         # getChatConversations (server-only)
-│   └── chat-messages.ts              # getChatMessages (server-only, paginado)
+│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal (server-only)
+│   ├── chat-messages.ts              # getChatMessages (server-only, paginado)
+│   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince
 └── actions/
     ├── conversation-actions.ts       # createConversation, markConversationRead
     ├── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
@@ -50,6 +54,48 @@ el usuario es miembro, ya acotado por la RLS de `chat_conversations` (unas
 pocas decenas de filas). El nombre a mostrar (`display_name`) lo resuelve
 `getConversationDisplayName` en TS: un directo no tiene `name` propio, se
 rotula con `counterpart_name` que ya trae la vista.
+
+**Total de no-leídos para el badge del sidebar** (`getChatUnreadTotal`): NO
+usa `getChatConversations()`/`chat_conversation_summaries` — esa vista trae,
+por conversación, cuatro `LEFT JOIN LATERAL` (contraparte, último mensaje,
+membresía, no-leídos) para armar el listado completo, y el badge del chrome
+(se lee en **cada** página del dashboard, no solo en `/chat`) solo necesita
+un entero. `chat_unread_total()` (RPC, `20260904100000`, `SECURITY INVOKER`)
+tiene solo el `JOIN LATERAL` de no-leídos, sumado en una sola fila. Se
+descartó a propósito repetir el patrón de
+`agenda/queries/agenda-calendar.ts#getAgendaHeaderCounts` (N `{ count:
+'exact', head: true }`, una por conversación): el corte de no-leído es
+correlacionado por fila (`created_at` contra el `last_read_at` DE ESA
+membresía, no un rango fijo como en agenda), y el propio comentario de
+`chat_conversation_summaries` ya había rechazado esa forma para este mismo
+problema — "N queries... son N round-trips para algo trivial en SQL".
+
+**Realtime** (`chat-realtime.client.ts` + `hooks/use-chat-realtime.ts`): un
+solo canal por sesión — `chat_messages` completo (`INSERT`+`UPDATE`, sin
+`filter`: no hay columna de membresía en la tabla para filtrar server-side,
+la RLS `is_chat_member` ya acota qué llega a cada suscriptor, costo
+documentado y aceptado en `20260904010000` §11; `UPDATE` cubre el borrado
+suave, que llega con la fila completa por el mismo motivo). `useChatRealtime`
+expone `onMessage` como un **suscribite-con-callback**, no un valor reactivo:
+la fila cruda no trae `sender_name`/`event`/`task` resueltos (
+`postgres_changes` solo manda columnas de la tabla), así que quien la
+consume la usa como señal de "hay algo nuevo" y pide `fetchChatMessagesSince`
+(gemela de `getChatMessages`, hacia adelante y contra el browser) para
+traer la tanda ya hidratada — la hidratación (eventos/tareas/remitentes) se
+extrajo a `lib/hydrate-messages.ts` para que `getChatMessages` (server) y
+`fetchChatMessagesSince` (client) no dupliquen las tres consultas de
+seguimiento.
+
+**Trampa real, encontrada en la propia verificación**: la primera versión de
+`subscribeToChatMessages` abría el canal antes de esperar
+`supabase.auth.getSession()`, así que el join salía con el token por defecto
+del cliente recién creado — cada `postgres_changes` volvía con
+`{"errors":["Error 401: Unauthorized"]}` y `new: {}` vacío, **persistente**
+(no una carrera: se probó esperando varios segundos igual sin efecto), para
+cualquier usuario (emisor incluido). Solo se vio conectando dos sesiones
+reales y mirando el payload crudo por consola — nunca se hubiera encontrado
+leyendo el código. Arreglo: esperar la sesión y llamar
+`supabase.realtime.setAuth(token)` antes de crear el canal.
 
 **Mensajes de una conversación** (`getChatMessages`): pagina de verdad,
 cursor por `created_at` (no `range()` por offset — un chat recibe mensajes
@@ -129,29 +175,37 @@ Detalle completo y las opciones descartadas en
 
 ## Componentes/hooks principales
 
-Primera pantalla, solo lectura (`/chat`, `src/app/(dashboard)/chat/page.tsx`,
-gate `requireProfile()` sin rol especial):
+`/chat` (`src/app/(dashboard)/chat/page.tsx`, gate `requireProfile()` sin rol
+especial) es mayormente Server Components — el límite cliente/servidor se
+trazó lo más adentro posible, no se convirtió la pantalla entera:
 
 ```
 components/
-├── chat-screen.tsx                    # orquestador: 2 columnas + toggle mobile por `?c=`
+├── chat-provider.tsx                  # 'use client' — contexto de useChatRealtime, montado en (dashboard)/layout.tsx
+├── chat-screen.tsx                    # servidor — 2 columnas + toggle mobile por `?c=`
 ├── conversation-list/
-│   ├── conversation-list.tsx          # columna: header "Chat" + lista
-│   ├── conversation-list-item.tsx     # fila: avatar, nombre, preview, hora, badge
+│   ├── conversation-list.tsx          # servidor — header "Chat" + estado vacío
+│   ├── conversation-list-live.tsx     # 'use client' — preview/no-leídos reactivos
+│   ├── conversation-list-item.tsx     # presentacional — fila: avatar, nombre, preview, hora, badge
 │   └── index.ts
 └── message-timeline/
-    ├── message-timeline.tsx           # columna: header + mensajes + estado vacío sin selección
-    ├── message-bubble.tsx             # burbuja de texto, propia vs ajena, agrupa por remitente
-    ├── message-card.tsx               # ficha evento/tarea: resuelta y "sin datos"
+    ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
+    ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído
+    ├── message-composer.tsx           # 'use client' — textarea + enviar
+    ├── message-bubble.tsx             # presentacional — burbuja de texto, propia vs ajena
+    ├── message-card.tsx               # presentacional — ficha evento/tarea: resuelta y "sin datos"
     └── index.ts
 ```
 
-Sin componentes de cliente: la conversación activa se resuelve por
-`searchParams.c` en el Server Component de la página (no nuqs — es un
-selector, no un filtro), y el corte mobile/desktop es CSS puro
-(`hidden lg:flex` en cada columna según haya o no `c`), sin JS. Ninguna
-action se dispara desde acá — ni siquiera `markConversationRead` al abrir una
-conversación, a propósito (ver Puntos de extensión).
+La conversación activa se resuelve dos veces, para dos propósitos: la página
+sigue leyendo `searchParams.c` en el servidor para su fetch inicial (nuqs no
+corre en un Server Component), y `useChatRealtime` (`hooks/`) lee el mismo
+param del lado del cliente con `useQueryState('c', parseAsString)` de
+**nuqs** — la reconciliación con la convención del repo — para saber qué
+conversación está "abierta" a efectos de realtime/marcar-leído. No hace
+falta pasarle el valor por prop: nuqs ya lee la URL actual al montar, y
+coincide con lo que usó el servidor porque es la misma URL. El corte
+mobile/desktop sigue siendo CSS puro (`hidden lg:flex` según haya o no `c`).
 
 `MessageCard` distingue el mensaje con ficha resuelta del caso "sin datos"
 (evento/tarea al que el visor ya no puede acceder, ver el flujo de datos más
@@ -159,6 +213,19 @@ arriba) por la presencia de `message.event`/`.task`, no por su valor: la
 prop viene _omitida_, nunca en `null`. El tratamiento visual del estado
 (`FollowUpStatus`) se reusa de `agenda/lib/event-status.ts#EVENT_STATUS_TREATMENT`
 en vez de reinventarlo — es el mismo enum para evento y tarea.
+
+`message-composer.tsx` replica el arreglo de React 19 de
+`agenda/components/agenda-parts/event-form-fields.tsx`: `sendTextMessage`
+nunca tira (siempre `{ok}`/`{error}`), así que un `<form action={fn}>`
+"termina bien" para React tanto si hubo error como si no, y resetea los
+campos **no controlados** al terminar. `body` es un `<textarea>` controlado
+por `value`/`onChange` — sobrevive al reset porque React lo reescribe en
+cada render — así que alcanza con no vaciarlo en la rama de error; no hizo
+falta el puente de input de texto que sí necesitaron `visibility`/
+`recipients` en agenda (eso era por `checked`, acá es un solo campo de
+texto). Los botones "Evento"/"Tarea" de la barra de acciones del prototipo
+no se pintan todavía: un botón visible que no abre nada confunde más que no
+tenerlo.
 
 ## Dependencias
 
@@ -181,26 +248,13 @@ en vez de reinventarlo — es el mismo enum para evento y tarea.
 
 ## Puntos de extensión
 
-- **Realtime**: `queries/*.client.ts` suscrito a `chat_messages`/
-  `chat_conversation_members` (ambas ya están en `supabase_realtime`, ver
-  `20260904010000`) — mismo patrón que
-  `notificaciones/queries/notifications.client.ts`. Sigue fuera de alcance:
-  el badge de no-leídos del sidebar hoy se recalcula por request
-  (`(dashboard)/layout.tsx`, sumando `unread_count` de `getChatConversations`),
-  no por websocket.
-- **Composer y acciones desde el chat**: la UI actual es de solo lectura — ni
-  `sendTextMessage`, ni `createChatEvent`/`createChatTask`, ni
-  `markConversationRead` tienen un formulario/botón todavía. `createChatEvent`
-  sigue siendo el lugar natural para que `resolveChatEventVisibility()` haga
-  de preview en vivo (mismo rol que `EVENT_VISIBILITY_TREATMENT` en
-  `agenda/lib/` para las etiquetas), aunque la RPC igual recalcula todo del
-  lado del servidor.
-- **Marcar como leído al abrir una conversación**: deliberadamente no
-  implementado — es una mutación y la pantalla actual no dispara ninguna, así
-  que el badge de una conversación sigue en no-leído aunque su timeline esté
-  abierto. Cuando se resuelva, cuidado con no llamar `markConversationRead`
-  como efecto secundario de un render de servidor (GET) — debe quedar atado a
-  una interacción real del cliente.
+- **Crear evento/tarea desde el chat**: `createChatEvent`/`createChatTask` ya
+  existen (`actions/`), pero no tienen formulario/modal todavía — los
+  botones "Evento"/"Tarea" de la barra de acciones no se pintan a propósito
+  (ver Componentes/hooks). Ese modal es el lugar natural para que
+  `resolveChatEventVisibility()` haga de preview en vivo (mismo rol que
+  `EVENT_VISIBILITY_TREATMENT` en `agenda/lib/` para las etiquetas), aunque
+  la RPC igual recalcula todo del lado del servidor.
 - **Cargar mensajes anteriores**: `getChatMessages` ya soporta
   `beforeCreatedAt`; la pantalla actual solo pide la página inicial (`limit`
   default), sin botón/scroll infinito para pedir la siguiente.

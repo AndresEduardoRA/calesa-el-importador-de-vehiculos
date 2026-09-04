@@ -5,7 +5,7 @@ import { getDisplayRole } from '@/features/auth/lib/roles'
 import { getLiveMode } from '@/lib/layout/live'
 import { getHelpLinks } from '@/lib/layout/help-links'
 import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
-import { getChatConversations } from '@/features/chat/queries/chat-conversations'
+import { getChatUnreadTotal } from '@/features/chat/queries/chat-conversations'
 import { getVisitedInit } from '@/lib/visited-queries'
 import { LiveProvider } from '@/features/live/components/live-provider'
 import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
@@ -15,6 +15,7 @@ import { LiveRouteAnimation } from '@/features/live/components/live-route-animat
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopbarApp } from '@/components/layout/topbar-app'
 import { NotificationsProvider } from '@/features/notificaciones/components/notifications-provider'
+import { ChatProvider } from '@/features/chat/components/chat-provider'
 import { ProfileProvider } from '@/features/auth/components/profile-provider'
 import { cn } from '@/lib/utils'
 
@@ -49,13 +50,12 @@ export default async function AppLayout({
   const { entries: initialVisited, ttlHours: visitedTtlHours } =
     await getVisitedInit()
 
-  // Chrome-level, no realtime todavía (a diferencia de notificaciones): se
-  // recalcula en cada request como el resto de la data de chrome de acá.
-  const chatConversations = await getChatConversations()
-  const chatUnread = chatConversations.reduce(
-    (acc, c) => acc + c.unread_count,
-    0,
-  )
+  // Solo el total, vía `chat_unread_total()` (RPC) — no
+  // `getChatConversations()`, que trae la vista completa (nombre/preview de
+  // cada conversación) solo para sumar una columna en cada página del
+  // dashboard. `ChatProvider` la usa como seed inicial y la mantiene al día
+  // por realtime a partir de acá (ver `use-chat-realtime.ts`).
+  const chatUnread = await getChatUnreadTotal()
 
   return (
     <ProfileProvider
@@ -65,19 +65,9 @@ export default async function AppLayout({
     >
       <LiveProvider initialLive={live}>
         <NotificationsProvider userId={profile.id}>
-          <div className={cn('flex min-h-screen', live && 'live-cursor')}>
-            <Sidebar
-              profile={profile}
-              perspective={perspective}
-              allowed={allowed}
-              simulating={simulating}
-              displayRole={displayRole}
-              permissions={permissions}
-              live={live}
-              chatUnread={chatUnread}
-            />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <TopbarApp
+          <ChatProvider userId={profile.id} initialUnread={chatUnread}>
+            <div className={cn('flex min-h-screen', live && 'live-cursor')}>
+              <Sidebar
                 profile={profile}
                 perspective={perspective}
                 allowed={allowed}
@@ -85,15 +75,26 @@ export default async function AppLayout({
                 displayRole={displayRole}
                 permissions={permissions}
                 live={live}
-                helpLinks={helpLinks}
-                hiddenLinkIds={hiddenLinkIds}
-                exchangeRates={exchangeRates}
               />
-              <main className="flex-1 px-4 py-6 sm:px-6">
-                <div className="mx-auto w-full space-y-6">{children}</div>
-              </main>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <TopbarApp
+                  profile={profile}
+                  perspective={perspective}
+                  allowed={allowed}
+                  simulating={simulating}
+                  displayRole={displayRole}
+                  permissions={permissions}
+                  live={live}
+                  helpLinks={helpLinks}
+                  hiddenLinkIds={hiddenLinkIds}
+                  exchangeRates={exchangeRates}
+                />
+                <main className="flex-1 px-4 py-6 sm:px-6">
+                  <div className="mx-auto w-full space-y-6">{children}</div>
+                </main>
+              </div>
             </div>
-          </div>
+          </ChatProvider>
         </NotificationsProvider>
         {live && <LiveParticles />}
         {live && <LiveFrame />}

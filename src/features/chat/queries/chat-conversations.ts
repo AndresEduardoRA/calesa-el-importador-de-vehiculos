@@ -28,3 +28,18 @@ export async function getChatConversations(): Promise<
     display_name: getConversationDisplayName(row),
   }))
 }
+
+/**
+ * Total de no-leídos de auth.uid(), para el badge del sidebar — se lee en
+ * cada página del dashboard, no solo en `/chat`. A propósito NO usa
+ * `getChatConversations()`/`chat_conversation_summaries`: esa vista trae
+ * cuatro LATERAL por conversación (contraparte, último mensaje, membresía,
+ * no-leídos) para armar el listado completo; el badge solo necesita un
+ * entero, así que usa `chat_unread_total()` (RPC, `20260904100000`), que
+ * calcula SOLO el no-leído, en una sola fila.
+ */
+export async function getChatUnreadTotal(): Promise<number> {
+  const supabase = await createClient()
+  const { data } = await supabase.rpc('chat_unread_total')
+  return data ?? 0
+}

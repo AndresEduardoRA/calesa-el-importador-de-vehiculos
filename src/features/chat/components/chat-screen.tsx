@@ -29,7 +29,7 @@ export function ChatScreen({
       >
         <ConversationList
           conversations={conversations}
-          activeConversationId={activeConversation?.id ?? null}
+          currentProfileId={currentProfileId}
         />
       </div>
       <div

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ChevronLeft, MessageCircle } from 'lucide-react'
 import { cn, initials } from '@/lib/utils'
-import { MessageBubble } from './message-bubble'
+import { MessageList } from './message-list'
 import type {
   ChatConversationListItem,
   ChatMessageWithRefs,
@@ -50,30 +50,11 @@ export function MessageTimeline({
         </p>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4">
-        {messages.length === 0 ? (
-          <p className="m-auto text-sm text-(--color-ink-faint)">
-            Todavía no hay mensajes en esta conversación.
-          </p>
-        ) : (
-          messages.map((message, index) => {
-            const previous = messages[index - 1]
-            const own = message.sender_id === currentProfileId
-            const showMeta =
-              !own &&
-              (previous == null || previous.sender_id !== message.sender_id)
-            return (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                own={own}
-                showMeta={showMeta}
-                isGroup={isGroup}
-              />
-            )
-          })
-        )}
-      </div>
+      <MessageList
+        conversation={conversation}
+        initialMessages={messages}
+        currentProfileId={currentProfileId}
+      />
     </div>
   )
 }

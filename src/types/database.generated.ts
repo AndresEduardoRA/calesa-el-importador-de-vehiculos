@@ -6539,6 +6539,7 @@ export type Database = {
         Args: { p_note?: string; p_to_state_id: string; p_vehicle_id: string }
         Returns: undefined
       }
+      chat_unread_total: { Args: never; Returns: number }
       check_lead_phone: { Args: { p_phone: string }; Returns: Json }
       confirm_reservation: {
         Args: { p_create_payment?: boolean; p_reservation_id: string }

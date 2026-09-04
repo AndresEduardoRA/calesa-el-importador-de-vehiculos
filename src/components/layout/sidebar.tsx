@@ -9,6 +9,7 @@ import { navLinkClass } from '@/components/layout/nav-link-class'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
 import { perspectiveLabel } from '@/lib/layout/perspective-shared'
 import { useNotificationsContext } from '@/features/notificaciones/components/notifications-provider'
+import { useChatContext } from '@/features/chat/components/chat-provider'
 import { useSidebarCollapsed } from '@/lib/layout/sidebar-collapsed'
 import { cn, roleLabelOf } from '@/lib/utils'
 import type { LayoutShellProps } from '@/components/layout/types'
@@ -22,8 +23,7 @@ export function Sidebar({
   displayRole,
   permissions,
   live,
-  chatUnread,
-}: LayoutShellProps & { chatUnread: number }) {
+}: LayoutShellProps) {
   const roleText = roleLabelOf(displayRole.key, displayRole.name)
   const pathname = usePathname()
   // Los hrefs del acordeón llevan query (`/vehiculos?origen=china`), que
@@ -34,6 +34,9 @@ export function Sidebar({
   // Mismo estado que la campanita del topbar (ver NotificationsProvider), así
   // que marcar como leído en una se refleja en el otro sin recargar.
   const { unread } = useNotificationsContext()
+  // Mismo mecanismo para chat: un solo canal en ChatProvider, seedeado por
+  // `chat_unread_total()` y mantenido al día por realtime.
+  const { unreadTotal: chatUnread } = useChatContext()
 
   return (
     <aside
