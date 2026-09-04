@@ -147,6 +147,26 @@ de contexto, sin datos adicionales.
   `useLiveCameraStore()` directamente, sin props desde `LiveCameraOverlay`.
 - **`live-toggle.tsx`** (`LiveToggle`) — único punto de mutación (activar/
   desactivar), montado en `src/components/layout/topbar-app.tsx`.
+- **`live-route-animation.tsx`** (`LiveRouteAnimation`) — tarjeta decorativa
+  fija abajo a la derecha con un loop de 18s de 4 escenas encadenadas
+  (subasta ganada → cruzando el mar → aduana → entregado), montada en
+  `app/(dashboard)/layout.tsx` junto con `LiveFrame`/`LiveCameraOverlay`
+  (mismo gate `mounted` vía `useSyncExternalStore`) y con su propio switch
+  ("Animación de la ruta de importación", `showRouteAnimation` en
+  `live-camera-store.ts`, default `true`). Cada escena es
+  `.live-route-scene` con `animationDelay` inline (`0/4.5/9/13.5s` sobre el
+  mismo `@keyframes live-route-scene` de 18s en `globals.css`) —
+  `animation-fill-mode: backwards` en esa clase es lo que evita que las 4
+  escenas se vean superpuestas mientras cada una espera su turno (sin eso,
+  durante el delay el navegador muestra el estilo base del elemento en vez
+  del `0%` del keyframe). El tramo de salida del `@keyframes` (`21%→27%`)
+  se solapa a propósito con la entrada de la siguiente escena (que arranca
+  justo en el `25%`, porque el delay de cada una coincide con el largo del
+  tramo visible) — un crossfade corto en vez de un corte exacto, para que
+  las dos curvas `ease-in-out` no lleguen a opacidad 0 al mismo tiempo (eso
+  se veía como un parpadeo a negro real de ~100ms en cada corte). Colores
+  literales a propósito, no sigue el tema (mismo criterio que el resto del
+  branding de Live).
 
 ## Dependencias
 
@@ -184,4 +204,6 @@ de contexto, sin datos adicionales.
   `live-camera-overlay.tsx` para el caso solo-drag (`useDragPosition`) y el
   caso drag+resize (`usePointerGesture` inline, con `TState` propio).
 - Pendiente explícitamente para más adelante, fuera de alcance de esta serie
-  de rediseño: el switch de la animación de ruta de importación.
+  de rediseño: mover/escalar/minimizar la tarjeta de la animación de ruta de
+  importación (el switch y la animación en sí ya están implementados, ver
+  `live-route-animation.tsx` arriba).

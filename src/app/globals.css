@@ -845,13 +845,23 @@
   bottom: 0;
 }
 
+/* El tramo de entrada (0-4%) y el de salida (21-27%) se solapan a propósito
+   con el turno de la escena siguiente: cada escena arranca (delay) exacto
+   donde termina el tramo visible de la anterior (25% del ciclo = 4.5s), así
+   que si la salida terminara justo ahí (como antes, en 25%) las dos curvas
+   `ease-in-out` llegarían a 0 casi a la vez — un parpadeo a negro real de
+   ~100ms en cada corte, tapado antes solo por el bug de apilamiento. Estirar
+   la salida 2 puntos más (hasta 27%) la deja terminando de desvanecerse
+   mientras la próxima ya arrancó y está subiendo — un crossfade corto y
+   parejo, sin negro y sin que ninguna de las dos llegue a taparse a full
+   opacidad al mismo tiempo (la entrante recién llega a full bien después). */
 @keyframes live-route-scene {
   0% {
     opacity: 0;
     transform: translateY(7px);
   }
 
-  3% {
+  4% {
     opacity: 1;
     transform: none;
   }
@@ -861,7 +871,7 @@
     transform: none;
   }
 
-  25%,
+  27%,
   100% {
     opacity: 0;
     transform: translateY(-7px);
@@ -876,6 +886,13 @@
   animation-duration: 18s;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
+  /* Sin esto, durante el animation-delay de cada escena (0/4.5/9/13.5s) el
+     navegador no aplica ningún fotograma del keyframe y muestra el estilo
+     base del elemento — opacity 1, visible — así que al montar (o remontar
+     por el switch) las 4 escenas se ven superpuestas hasta que a cada una le
+     toca arrancar. `backwards` aplica el 0% del keyframe (opacity 0) durante
+     el delay, dejando oculta la escena que todavía no le toca. */
+  animation-fill-mode: backwards;
 }
 
 @keyframes live-route-hop {
