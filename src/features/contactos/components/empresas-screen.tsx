@@ -76,6 +76,15 @@ export function EmpresasScreen({
   )
   const counts = useMemo(() => countEmpresas(empresas), [empresas])
 
+  // `categorias` trae activas e inactivas (para que el badge de una empresa
+  // ya guardada no desaparezca si su categoría se desactiva después). Los
+  // selectores —chips de filtro, formulario de alta/edición— sí deben
+  // mostrar solo las activas.
+  const activeCategorias = useMemo(
+    () => categorias.filter((c) => c.is_active),
+    [categorias],
+  )
+
   // Se deriva de `empresas` (la lista completa), no de `filtered`: si la
   // búsqueda o los filtros excluyen a la empresa abierta, el drawer sigue
   // mostrándola.
@@ -131,7 +140,7 @@ export function EmpresasScreen({
           onSearchChange={setSearch}
           visibility={visibility}
           onVisibilityChange={setVisibility}
-          categorias={categorias}
+          categorias={activeCategorias}
           selectedCategoryIds={selectedCategoryIds}
           onToggleCategory={toggleCategory}
           counts={counts}
@@ -204,7 +213,7 @@ export function EmpresasScreen({
 
       <EmpresaFormDrawer
         state={formState}
-        categorias={categorias}
+        categorias={activeCategorias}
         onClose={() => setFormState(null)}
         onCreate={onCreate}
         onUpdate={onUpdate}

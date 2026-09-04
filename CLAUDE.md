@@ -302,6 +302,7 @@ componentes principales, dependencias y puntos de extensión.
 | [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                                        |
 | [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)                        |
 | [`configuracion`](src/features/configuracion/README.md)   | Ajustes del cotizador, estados, fiscal, transporte, puertos, equipo (roles/bloqueo)   |
+| [`contactos`](src/features/contactos/README.md)           | Directorio de empresas/personas de logística (navieras, despachantes, talleres...)    |
 | [`dashboard`](src/features/dashboard/README.md)           | Inicio por rol (asesor/admin/dueño)                                                   |
 | [`notificaciones`](src/features/notificaciones/README.md) | Campanita + listado + realtime + push                                                 |
 | [`agenda`](src/features/agenda/README.md)                 | Eventos/recordatorios                                                                 |

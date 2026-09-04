@@ -1,7 +1,8 @@
 import { requireRole } from '@/features/auth/lib/auth'
 import { PageHeader } from '@/components/ui/ui'
-import { EmpresasScreen } from '@/features/contactos/components'
+import { ContactosScreen } from '@/features/contactos/components'
 import { getEmpresasData } from '@/features/contactos/queries/empresas'
+import { getCategoriasData } from '@/features/contactos/queries/categorias'
 import {
   createEmpresa,
   deleteEmpresa,
@@ -14,12 +15,19 @@ import {
   fetchPersonas,
   updatePersona,
 } from '@/features/contactos/actions/persona-actions'
+import {
+  createCategoria,
+  setCategoriaActive,
+} from '@/features/contactos/actions/categoria-actions'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ContactosPage() {
   await requireRole('admin', 'owner')
-  const { empresas, categorias } = await getEmpresasData()
+  const [{ empresas, categorias }, categoriasConCounts] = await Promise.all([
+    getEmpresasData(),
+    getCategoriasData(),
+  ])
 
   return (
     <div className="section space-y-8">
@@ -28,9 +36,10 @@ export default async function ContactosPage() {
         title="Contactos"
         subtitle="Empresas y personas de logística: navieras, despachantes, talleres, grúas, warehouses y subastas."
       />
-      <EmpresasScreen
+      <ContactosScreen
         empresas={empresas}
         categorias={categorias}
+        categoriasConCounts={categoriasConCounts}
         onCreate={createEmpresa}
         onUpdate={updateEmpresa}
         onDelete={deleteEmpresa}
@@ -39,6 +48,8 @@ export default async function ContactosPage() {
         onCreatePersona={createPersona}
         onUpdatePersona={updatePersona}
         onDeletePersona={deletePersona}
+        onCreateCategoria={createCategoria}
+        onSetCategoriaActive={setCategoriaActive}
       />
     </div>
   )

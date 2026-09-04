@@ -1,1 +1,1 @@
-export { EmpresasScreen } from './empresas-screen'
+export { ContactosScreen } from './contactos-screen'

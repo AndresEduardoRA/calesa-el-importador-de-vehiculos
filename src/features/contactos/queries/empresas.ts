@@ -31,10 +31,15 @@ export async function getEmpresasData(): Promise<EmpresasData> {
       .select('*')
       .order('name', { ascending: true })
       .returns<ContactCompany[]>(),
+    // Trae activas e inactivas: este array también alimenta el lookup de
+    // badges de una empresa ya guardada (nombre/color de sus categorías
+    // asignadas), no solo los selectores — filtrar acá haría desaparecer
+    // el badge de una empresa que tiene una categoría ya desactivada. Los
+    // selectores (chips de filtro, formulario de empresa) filtran a
+    // activas por su cuenta en `empresas-screen.tsx`.
     supabase
       .from('contact_categories')
       .select('*')
-      .eq('is_active', true)
       .order('sort_order', { ascending: true })
       .returns<ContactCategory[]>(),
     supabase
