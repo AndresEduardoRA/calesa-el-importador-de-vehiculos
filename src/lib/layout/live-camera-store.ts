@@ -25,6 +25,7 @@ interface LiveCameraState {
   minimized: boolean
   showMarketing: boolean
   showParticles: boolean
+  showRouteAnimation: boolean
   streamStartedAt: number | null
   // Acciones
   start: () => Promise<void>
@@ -38,6 +39,7 @@ interface LiveCameraState {
   setMinimized: (v: boolean) => void
   setShowMarketing: (v: boolean) => void
   setShowParticles: (v: boolean) => void
+  setShowRouteAnimation: (v: boolean) => void
   setStreamStartedAt: (t: number | null) => void
 }
 
@@ -67,6 +69,7 @@ export const useLiveCameraStore = create<LiveCameraState>()(
       minimized: false,
       showMarketing: false,
       showParticles: true,
+      showRouteAnimation: true,
       streamStartedAt: null,
 
       start: async () => {
@@ -164,6 +167,8 @@ export const useLiveCameraStore = create<LiveCameraState>()(
 
       setShowMarketing: (showMarketing) => set({ showMarketing }),
       setShowParticles: (showParticles) => set({ showParticles }),
+      setShowRouteAnimation: (showRouteAnimation) =>
+        set({ showRouteAnimation }),
       setStreamStartedAt: (streamStartedAt) => set({ streamStartedAt }),
     }),
     {
@@ -179,6 +184,7 @@ export const useLiveCameraStore = create<LiveCameraState>()(
         minimized: s.minimized,
         showMarketing: s.showMarketing,
         showParticles: s.showParticles,
+        showRouteAnimation: s.showRouteAnimation,
         streamStartedAt: s.streamStartedAt,
       }),
     },

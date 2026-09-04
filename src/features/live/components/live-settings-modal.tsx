@@ -38,8 +38,10 @@ export function LiveSettingsModal({
     setMicDevice,
     showMarketing,
     showParticles,
+    showRouteAnimation,
     setShowMarketing,
     setShowParticles,
+    setShowRouteAnimation,
   } = useLiveCameraStore()
 
   return (
@@ -139,6 +141,13 @@ export function LiveSettingsModal({
               onChange={setShowParticles}
               label="Brillos de fondo"
               hint="Partículas sutiles que dan movimiento sin tapar nada."
+              className="w-full rounded-md px-1 py-2 hover:bg-(--color-surface-2)"
+            />
+            <Switch
+              checked={showRouteAnimation}
+              onChange={setShowRouteAnimation}
+              label="Animación de la ruta de importación"
+              hint="Loop de 18 s abajo a la derecha: subasta → barco → aduana → entrega."
               className="w-full rounded-md px-1 py-2 hover:bg-(--color-surface-2)"
             />
           </div>

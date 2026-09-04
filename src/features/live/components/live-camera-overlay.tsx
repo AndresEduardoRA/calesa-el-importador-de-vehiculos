@@ -25,9 +25,16 @@ import {
   LiveSettingsModal,
   type Corner,
 } from '@/features/live/components/live-settings-modal'
+import {
+  ROUTE_CARD_HEIGHT,
+  ROUTE_CARD_MARGIN,
+} from '@/features/live/components/live-route-animation'
 import { cn } from '@/lib/utils'
 
 const CORNER_MARGIN = 16
+// Respiro entre la ventana (mandada a la esquina inferior derecha) y la
+// tarjeta "Ruta de importación", que vive fija en esa misma esquina.
+const ROUTE_CARD_GAP = 12
 const VIDEO_ASPECT = 9 / 16
 const METER_BARS = 12
 // Primeras 8 barras en verde, últimas 4 en ámbar — gradiente de VU meter
@@ -297,8 +304,18 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     const maxY = Math.max(0, window.innerHeight - h)
     const x =
       corner === 'tl' || corner === 'bl' ? CORNER_MARGIN : maxX - CORNER_MARGIN
-    const y =
+    let y =
       corner === 'tl' || corner === 'tr' ? CORNER_MARGIN : maxY - CORNER_MARGIN
+    // La tarjeta "Ruta de importación" vive fija en esa misma esquina — si
+    // está visible, reservamos su alto arriba de ella para que no queden
+    // una encima de la otra. Es un atajo de posición puntual, como las otras
+    // 3 esquinas: no impide que un drag manual las vuelva a superponer.
+    if (corner === 'br' && useLiveCameraStore.getState().showRouteAnimation) {
+      y = Math.min(
+        y,
+        maxY - (ROUTE_CARD_MARGIN + ROUTE_CARD_HEIGHT + ROUTE_CARD_GAP),
+      )
+    }
     setPosition({
       x: Math.min(Math.max(0, x), maxX),
       y: Math.min(Math.max(0, y), maxY),

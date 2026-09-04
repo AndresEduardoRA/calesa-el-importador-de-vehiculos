@@ -10,6 +10,7 @@ import { LiveProvider } from '@/features/live/components/live-provider'
 import { LiveCameraOverlay } from '@/features/live/components/live-camera-overlay'
 import { LiveParticles } from '@/features/live/components/live-particles'
 import { LiveFrame } from '@/features/live/components/live-frame'
+import { LiveRouteAnimation } from '@/features/live/components/live-route-animation'
 import { Sidebar } from '@/components/layout/sidebar'
 import { TopbarApp } from '@/components/layout/topbar-app'
 import { NotificationsProvider } from '@/features/notificaciones/components/notifications-provider'
@@ -86,6 +87,7 @@ export default async function AppLayout({
         </NotificationsProvider>
         {live && <LiveParticles />}
         {live && <LiveFrame />}
+        {live && <LiveRouteAnimation />}
         {live && (
           <LiveCameraOverlay
             advisor={{

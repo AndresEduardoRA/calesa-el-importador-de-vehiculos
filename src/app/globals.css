@@ -789,6 +789,298 @@
   animation-iteration-count: infinite;
 }
 
+/* Tarjeta "Ruta de importación": loop de 18s, 4 escenas encadenadas.
+   Colores literales a propósito (ilustración sobre fondo oscuro fijo, no
+   sigue el tema) — el chrome (posición/tamaño/z-index) sí es del tema del
+   viewport, por eso vive acá igual que el resto de esta sección. */
+.live-route-animation {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 45;
+  pointer-events: none;
+  width: 258px;
+  height: 150px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(170deg, #141c2e, #0c111d);
+  border: 1px solid rgba(117, 146, 255, 0.28);
+  box-shadow: 0 16px 34px rgba(12, 17, 29, 0.35);
+}
+
+.live-route-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.live-route-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #7592ff;
+}
+
+.live-route-title {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  color: #9cb9ff;
+  text-transform: uppercase;
+}
+
+.live-route-scenes {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+@keyframes live-route-scene {
+  0% {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  3% {
+    opacity: 1;
+    transform: none;
+  }
+
+  21% {
+    opacity: 1;
+    transform: none;
+  }
+
+  25%,
+  100% {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+.live-route-scene {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+  animation-name: live-route-scene;
+  animation-duration: 18s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes live-route-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.live-route-hop {
+  animation-name: live-route-hop;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes live-route-wheel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.live-route-wheel {
+  animation-name: live-route-wheel-spin;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes live-route-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+.live-route-blink {
+  animation-name: live-route-blink;
+  animation-iteration-count: infinite;
+}
+
+@keyframes live-route-sail {
+  0% {
+    transform: translateX(-58px);
+  }
+
+  100% {
+    transform: translateX(150px);
+  }
+}
+
+.live-route-sail {
+  animation: live-route-sail 9s linear infinite;
+}
+
+@keyframes live-route-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+
+  50% {
+    transform: translateY(-3px) rotate(1.2deg);
+  }
+}
+
+.live-route-bob {
+  animation: live-route-bob 2.6s ease-in-out infinite;
+}
+
+@keyframes live-route-cross {
+  0% {
+    transform: translateX(-46px);
+  }
+
+  55%,
+  100% {
+    transform: translateX(120px);
+  }
+}
+
+.live-route-cross {
+  animation: live-route-cross 6s ease-in-out infinite;
+}
+
+@keyframes live-route-gavel {
+  0%,
+  62% {
+    transform: rotate(-38deg);
+  }
+
+  74% {
+    transform: rotate(4deg);
+  }
+
+  86% {
+    transform: rotate(-6deg);
+  }
+
+  100% {
+    transform: rotate(-38deg);
+  }
+}
+
+.live-route-gavel {
+  animation: live-route-gavel 1.6s ease-in-out infinite;
+}
+
+@keyframes live-route-stamp {
+  0%,
+  30% {
+    transform: translateY(-38px) scale(1.1);
+    opacity: 0;
+  }
+
+  45% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+
+  90% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(-38px);
+    opacity: 0;
+  }
+}
+
+.live-route-stamp {
+  animation: live-route-stamp 6s ease-in-out infinite;
+}
+
+@keyframes live-route-road {
+  to {
+    transform: translateX(-22px);
+  }
+}
+
+.live-route-road {
+  animation: live-route-road 0.5s linear infinite;
+}
+
+@keyframes live-route-confetti-fall {
+  0% {
+    transform: translateY(-18px) rotate(0deg);
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(74px) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+.live-route-confetti {
+  will-change: transform, opacity;
+  animation-name: live-route-confetti-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* prefers-reduced-motion: apagar sin más dejaría a las 4 escenas en su
+   opacidad de reposo (1), superpuestas — no alcanza con "congelar". Se
+   apaga toda animación de la tarjeta y se deja una sola escena estática (la
+   última, "Entregado" — es la única que no arranca a mitad de una posición
+   fuera de cuadro y no le queda confeti colgado a mitad de caída). */
+@media (prefers-reduced-motion: reduce) {
+  .live-route-scene,
+  .live-route-hop,
+  .live-route-wheel,
+  .live-route-blink,
+  .live-route-sail,
+  .live-route-bob,
+  .live-route-cross,
+  .live-route-gavel,
+  .live-route-stamp,
+  .live-route-road,
+  .live-route-confetti {
+    animation: none;
+  }
+
+  .live-route-scene {
+    opacity: 0;
+    transform: none;
+  }
+
+  .live-route-scene:last-child {
+    opacity: 1;
+  }
+}
+
 /* Cursor custom, visible/identificable (solo en live). */
 .live-cursor {
   cursor:
