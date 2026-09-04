@@ -17,6 +17,7 @@ import {
   MIN_WIDTH,
   MAX_WIDTH,
 } from '@/lib/layout/live-camera-store'
+import { usePointerGesture, useDragPosition } from '@/hooks/use-pointer-gesture'
 import {
   LiveMarketing,
   type LiveAdvisor,
@@ -75,12 +76,6 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const barsRef = useRef<(HTMLSpanElement | null)[]>([])
-  const drag = useRef<{
-    startX: number
-    startY: number
-    origX: number
-    origY: number
-  } | null>(null)
 
   // Enumerar dispositivos y reaccionar a cambios de hardware.
   // Cleanup: al desmontar (salir de live) se corta el stream → sin cámara fantasma.
@@ -197,42 +192,11 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     return () => window.removeEventListener('resize', clamp)
   }, [mounted, minimized, setPosition])
 
-  if (!mounted) {
-    return null
-  }
-
   // ── Arrastre ───────────────────────────────────────────────────────────────
-  function onPointerDown(e: React.PointerEvent) {
-    drag.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: position.x,
-      origY: position.y,
-    }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-
-  function onPointerMove(e: React.PointerEvent) {
-    if (!drag.current) {
-      return
-    }
-    const el = boxRef.current
-    const w = el?.offsetWidth ?? width
-    const h = el?.offsetHeight ?? 0
-    const maxX = Math.max(0, window.innerWidth - w)
-    const maxY = Math.max(0, window.innerHeight - h)
-    const x = drag.current.origX + (e.clientX - drag.current.startX)
-    const y = drag.current.origY + (e.clientY - drag.current.startY)
-    setPosition({
-      x: Math.min(Math.max(0, x), maxX),
-      y: Math.min(Math.max(0, y), maxY),
-    })
-  }
-
-  function onPointerUp(e: React.PointerEvent) {
-    drag.current = null
-    e.currentTarget.releasePointerCapture(e.pointerId)
-  }
+  // Los hooks van antes del `if (!mounted) return null` de abajo: son hooks
+  // de React de verdad (usan `useRef`/`useEffect` por dentro), así que no
+  // pueden llamarse condicionalmente.
+  const onHeaderPointerDown = useDragPosition({ position, setPosition, boxRef })
 
   // ── Redimensionar ──────────────────────────────────────────────────────────
   // `aspect-video` hace que el alto del video escale con el ancho, pero el
@@ -240,59 +204,66 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
   // alto fijo. Medimos `chromeHeight` una sola vez al empezar el drag (no se
   // puede medir el DOM en cada move: cambiar el ancho es asíncrono, todavía
   // no repintó) y lo usamos para estimar el alto durante el resize sin
-  // esperar al repintado.
-  //
-  // Usa listeners en `window` en vez de `setPointerCapture` en el handle:
-  // como el ancho cambia el alto del box (aspect-video), el propio handle
-  // se reflowea/mueve bajo el puntero en cada move — confirmado
-  // empíricamente que eso le hace perder el pointer capture al navegador a
-  // mitad de drag (se frena en el primer move). Escuchar en `window` no
-  // depende de que el puntero siga sobre un elemento que se está moviendo
-  // debajo suyo. El ancho/posición "en vivo" se escriben directo al DOM
-  // (mismo patrón que el medidor de nivel: sin `setState` por evento) y se
-  // comprometen al store una sola vez, al soltar.
-  function onResizeDown(e: React.PointerEvent) {
-    e.stopPropagation()
-    const startX = e.clientX
-    const startWidth = width
-    const chromeHeight =
-      (boxRef.current?.offsetHeight ?? 0) - width * VIDEO_ASPECT
-    const startPosX = position.x
-    const startPosY = position.y
-    let liveWidth = width
-    let liveX = position.x
-    let liveY = position.y
-
-    function handleMove(ev: PointerEvent) {
+  // esperar al repintado. `usePointerGesture` (`@/hooks`) escribe
+  // ancho/posición directo al DOM en cada move (mismo patrón que el medidor
+  // de nivel: sin `setState` por evento) y compromete al store una sola vez,
+  // al soltar — con listeners en `window` en vez de `setPointerCapture`,
+  // porque como el ancho cambia el alto del box (aspect-video), el propio
+  // handle se reflowea/mueve bajo el puntero en cada move y eso le hace
+  // perder la captura al navegador a mitad de drag (confirmado
+  // empíricamente).
+  const onResizePointerDown = usePointerGesture<{
+    startX: number
+    startWidth: number
+    chromeHeight: number
+    startPosX: number
+    startPosY: number
+    width: number
+    x: number
+    y: number
+  }>({
+    onStart: (e) => {
+      // La manija es hermana del header, no está anidada — defensivo, para
+      // que su pointerdown nunca dispare también el drag del header.
+      e.stopPropagation()
+      return {
+        startX: e.clientX,
+        startWidth: width,
+        chromeHeight:
+          (boxRef.current?.offsetHeight ?? 0) - width * VIDEO_ASPECT,
+        startPosX: position.x,
+        startPosY: position.y,
+        width,
+        x: position.x,
+        y: position.y,
+      }
+    },
+    onMove: (e, s) => {
       const newWidth = Math.min(
         MAX_WIDTH,
-        Math.max(MIN_WIDTH, startWidth + (ev.clientX - startX)),
+        Math.max(MIN_WIDTH, s.startWidth + (e.clientX - s.startX)),
       )
-      const estimatedHeight = chromeHeight + newWidth * VIDEO_ASPECT
+      const estimatedHeight = s.chromeHeight + newWidth * VIDEO_ASPECT
       const maxX = Math.max(0, window.innerWidth - newWidth)
       const maxY = Math.max(0, window.innerHeight - estimatedHeight)
-      const nx = Math.min(Math.max(0, startPosX), maxX)
-      const ny = Math.min(Math.max(0, startPosY), maxY)
-      liveWidth = newWidth
-      liveX = nx
-      liveY = ny
+      const nx = Math.min(Math.max(0, s.startPosX), maxX)
+      const ny = Math.min(Math.max(0, s.startPosY), maxY)
       const el = boxRef.current
       if (el) {
         el.style.width = `${newWidth}px`
         el.style.left = `${nx}px`
         el.style.top = `${ny}px`
       }
-    }
+      return { ...s, width: newWidth, x: nx, y: ny }
+    },
+    onEnd: (s) => {
+      setWidth(s.width)
+      setPosition({ x: s.x, y: s.y })
+    },
+  })
 
-    function handleUp() {
-      setWidth(liveWidth)
-      setPosition({ x: liveX, y: liveY })
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerup', handleUp)
-    }
-
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerup', handleUp)
+  if (!mounted) {
+    return null
   }
 
   // ── Esquinas (atajo de posición del modal, no un modo) ─────────────────────
@@ -382,9 +353,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
     >
       {/* Cabecera / handle de arrastre */}
       <div
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        onPointerDown={onHeaderPointerDown}
         className="flex cursor-grab touch-none items-center gap-1.5 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2 active:cursor-grabbing"
       >
         <span className="flex items-center gap-1.5 text-xs font-medium text-(--color-ink-soft)">
@@ -521,7 +490,7 @@ export function LiveCameraOverlay({ advisor }: { advisor: LiveAdvisor }) {
 
       {/* Manija de redimensionar: 220-520px, mantiene 16:9 (aspect-video) */}
       <div
-        onPointerDown={onResizeDown}
+        onPointerDown={onResizePointerDown}
         aria-label="Redimensionar cámara"
         className="absolute right-0 bottom-0 flex h-6 w-6 touch-none items-end justify-end p-1.5 text-(--color-ink-faint) cursor-nwse-resize"
       >

@@ -80,13 +80,26 @@ de contexto, sin datos adicionales.
   `showMarketing`, `LiveMarketing`. Usa `live-camera-store.ts`
   (`@/lib/layout`) para el acceso a `MediaDevices` y a los flags de
   escenografía/tamaño.
-  - **Redimensionar** (manija abajo a la derecha, 220-520px): escribe
-    ancho/posición directo al DOM por ref durante el drag (mismo patrón que
-    el medidor de nivel) y los persiste una sola vez al soltar. Usa
-    listeners en `window` (no `setPointerCapture` en la manija) — como el
-    ancho cambia el alto del box (`aspect-video`), la manija se mueve bajo
-    el puntero en cada tick y el navegador pierde el pointer capture a
-    mitad de drag si se depende de él.
+  - **Arrastrar/redimensionar** (cabecera = drag, manija abajo a la derecha
+    = resize, 220-520px): los dos gestos comparten `usePointerGesture`/
+    `useDragPosition` (`src/hooks/use-pointer-gesture.ts`, genérico y fuera
+    de la feature — pensado para reusarse en cualquier superficie
+    arrastrable nueva, no solo esta) en vez de reimplementar cada uno su
+    propio manejo de `pointermove`/`pointerup`. Escriben ancho/posición
+    directo al DOM por ref durante el gesto (mismo patrón que el medidor de
+    nivel) y lo persisten una sola vez al soltar — el drag ya no llama
+    `setPosition()` en cada `pointermove` (el patrón que causó el bug de
+    "captura silenciosa" antes de esta extracción). El hook usa listeners en
+    `window`, no `setPointerCapture`: en resize porque el ancho cambia el
+    alto del box (`aspect-video`) y la manija se mueve bajo el puntero en
+    cada tick, lo que le hace perder el pointer capture al navegador a mitad
+    de drag; en drag, para no mantener dos mecanismos de gesto distintos en
+    el mismo componente. También desactiva `document.body.style.userSelect`
+    mientras dura el gesto (arregla que arrastrar/redimensionar seleccionara
+    el texto de la página debajo de la ventana) y agrega un listener de
+    `blur` en `window` como red de seguridad — sin él, soltar el puntero
+    fuera de la ventana del navegador dejaba el gesto sin terminar y la
+    selección de texto deshabilitada para siempre.
   - **Minimizar/restaurar**: colapsa a una pastilla (punto "al aire" +
     medidor de 12 barras chico + teléfono + botón restaurar) sin cortar el
     stream ni apagar la cámara — reemplaza al viejo `open`/`close`/`reopen`.
@@ -164,5 +177,11 @@ de contexto, sin datos adicionales.
   branding" de `globals.css`. Los timings de barridos/brackets están
   hardcodeados a propósito (vienen del mockup, desfasados entre sí) — no
   extraerlos a props sin que alguien lo pida explícitamente.
+- **Nueva superficie arrastrable/redimensionable** (en esta feature o en
+  otra): reusar `usePointerGesture`/`useDragPosition` de
+  `src/hooks/use-pointer-gesture.ts` tal cual, no reimplementar el manejo de
+  `pointerdown`/`pointermove`/`pointerup` — ver el uso en
+  `live-camera-overlay.tsx` para el caso solo-drag (`useDragPosition`) y el
+  caso drag+resize (`usePointerGesture` inline, con `TState` propio).
 - Pendiente explícitamente para más adelante, fuera de alcance de esta serie
   de rediseño: el switch de la animación de ruta de importación.
