@@ -3,30 +3,32 @@
 import { useEffect, useState } from 'react'
 
 export interface StageSize {
-  /** Factor de ajuste px-lógico → px-pantalla. 0 hasta la primera medición. */
-  scale: number
-  /** Tamaño en pantalla del Stage, ya escalado. */
-  width: number
-  height: number
+  /** Factor de ajuste px-lógico → px-pantalla para mostrar el doc entero. 0 hasta la primera medición. */
+  fitScale: number
+  /** Tamaño en pantalla del contenedor, sin ajustar al doc — es lo que mide el Stage siempre (modo fit o manual). */
+  containerWidth: number
+  containerHeight: number
 }
 
 /**
- * Ajusta un documento de `docWidth × docHeight` px lógicos al espacio que ocupe
- * `container`, sin deformarlo. El Stage se dibuja escalado, pero el documento se
- * mantiene siempre en sus px lógicos — por eso el export puede pedir la
- * resolución completa con `pixelRatio: 1 / scale` aunque en pantalla se vea a
- * 400px.
+ * Mide `container` en pantalla y deriva `fitScale`: el factor que hace entrar
+ * un documento de `docWidth × docHeight` px lógicos en ese espacio, sin
+ * deformarlo y sin ampliarlo por encima de 1 (un lienzo de 1080px estirado a
+ * 2000 se vería borroso). El Stage se dibuja escalado, pero el documento se
+ * mantiene siempre en sus px lógicos.
  *
- * No se amplía por encima de 1: un lienzo de 1080px de ancho estirado a 2000
- * se vería borroso.
+ * `containerWidth`/`containerHeight` son el box crudo del `ResizeObserver`,
+ * sin relación con el doc: el llamador arma la posición/escala final del
+ * Stage (fit o zoom manual) combinando estos números con su propio estado de
+ * cámara — este hook no sabe de zoom ni de pan, solo mide.
  *
  * El contenedor entra como NODO, no como `ref`: el llamador lo guarda con un
  * `useState` y lo pasa. Así el hook solo devuelve números — si devolviera algo
  * llamado `ref`, el React Compiler daría por contaminado todo el objeto y
- * marcaría leer `scale`/`width` durante el render. Además, al ser estado, si el
- * contenedor se desmonta y se remonta (al cambiar de pestaña) el efecto se
- * vuelve a disparar solo y el `ResizeObserver` no queda observando un nodo
- * desconectado.
+ * marcaría leer `fitScale`/`containerWidth` durante el render. Además, al ser
+ * estado, si el contenedor se desmonta y se remonta (al cambiar de pestaña) el
+ * efecto se vuelve a disparar solo y el `ResizeObserver` no queda observando
+ * un nodo desconectado.
  */
 export function useStageSize(
   container: HTMLElement | null,
@@ -49,14 +51,14 @@ export function useStageSize(
     return () => observer.disconnect()
   }, [container])
 
-  const scale =
+  const fitScale =
     box.width > 0 && box.height > 0
       ? Math.min(box.width / docWidth, box.height / docHeight, 1)
       : 0
 
   return {
-    scale,
-    width: Math.round(docWidth * scale),
-    height: Math.round(docHeight * scale),
+    fitScale,
+    containerWidth: box.width,
+    containerHeight: box.height,
   }
 }

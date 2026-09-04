@@ -9,6 +9,8 @@ export interface CanvasNodeProps<T extends EditorNode> {
   isSelected: boolean
   onSelect: () => void
   onChange: (patch: NodePatch) => void
+  /** Herramienta "mano" activa: el arrastre lo resuelve el Stage (paneo), no el nodo. */
+  panMode?: boolean
 }
 
 /**
@@ -23,6 +25,7 @@ export function baseNodeProps<T extends EditorNode>({
   node,
   onSelect,
   onChange,
+  panMode,
 }: CanvasNodeProps<T>) {
   return {
     id: node.id,
@@ -30,7 +33,10 @@ export function baseNodeProps<T extends EditorNode>({
     y: node.y,
     rotation: node.rotation,
     opacity: node.opacity,
-    draggable: !node.locked,
+    // Con la mano puesta el nodo no se arrastra: si no, Konva resolvería el
+    // drag sobre el nodo (el primer ancestro `draggable` desde el target) en
+    // vez de dejarlo subir hasta el Stage, que es quien tiene que panear.
+    draggable: !node.locked && !panMode,
     onMouseDown: onSelect,
     onTouchStart: onSelect,
     onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {

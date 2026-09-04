@@ -35,6 +35,13 @@ import {
   reformatDoc,
   serializeDoc,
 } from '../lib/doc'
+import {
+  centeredPosition,
+  clampZoom,
+  wheelZoom,
+  zoomFloor,
+  ZOOM_STEP_FACTOR,
+} from '../lib/zoom'
 import { AddPanel, type AddRequest } from './add-panel'
 import { DocumentPanel } from './document-panel'
 import { EditorMobileSheet, type MobilePanel } from './editor-mobile-sheet'
@@ -43,6 +50,7 @@ import { LayersPanel } from './layers-panel'
 import type { RasterizedCard } from './quote-card-rasterizer'
 import { TextComposer } from './text-composer'
 import { UI_LAYER_NAME } from './editor-canvas'
+import { ZoomControls } from './zoom-controls'
 import type { ShareZoneKey } from '../../share'
 import type { QuoteExportData } from '../../quote-export'
 import type { ShareableQuote } from '../../quote-share'
@@ -115,6 +123,15 @@ export function ShareEditor({
   // El contenedor va en estado, no en un ref: ver `useStageSize`.
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
 
+  // Cámara del lienzo: independiente del documento (no es contenido, es
+  // dónde/cómo se mira, mismo criterio que `selectedId`). 'fit' es el
+  // comportamiento de siempre (auto-ajuste, nunca > 1x); 'manual' se activa
+  // al usar la rueda, los botones ± /100% o la herramienta "mano".
+  const [tool, setTool] = useState<'mover' | 'mano'>('mover')
+  const [viewMode, setViewMode] = useState<'fit' | 'manual'>('fit')
+  const [zoom, setZoom] = useState(1)
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 })
+
   // A partir de `lg` caben los tres paneles a la vez (riel + lienzo +
   // inspector); por debajo, los paneles bajan a una hoja plegable.
   const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -124,6 +141,27 @@ export function ShareEditor({
   const format = formatByKey(doc.format)
   const stage = useStageSize(container, doc.width, doc.height)
   const selectedNode = doc.nodes.find((n) => n.id === selectedId) ?? null
+
+  // El Stage mide siempre el contenedor crudo; el centrado + zoom + pan salen
+  // de una sola fórmula válida en los dos modos, así que el zoom por rueda es
+  // matemáticamente continuo cruzando fit→manual (la "posición base" en modo
+  // fit ya es el centrado de abajo, no {0,0}).
+  const effectiveScale = viewMode === 'fit' ? stage.fitScale : zoom
+  const pan = viewMode === 'fit' ? { x: 0, y: 0 } : panOffset
+  const center = centeredPosition(
+    stage.containerWidth,
+    stage.containerHeight,
+    doc.width,
+    doc.height,
+    effectiveScale,
+  )
+  const stageX = center.x + pan.x
+  const stageY = center.y + pan.y
+  const zoomFromCenter = (factor: number) => {
+    const base = viewMode === 'fit' ? stage.fitScale : zoom
+    setViewMode('manual')
+    setZoom(clampZoom(base * factor, zoomFloor(stage.fitScale)))
+  }
 
   // Mismo orden de preferencia que el ShareModal: la URL real del lote, luego
   // la de referencia de la cotización, y como último recurso una armada del lote.
@@ -163,6 +201,70 @@ export function ShareEditor({
     setCardFailed(false)
   }, [])
   const handleCardError = useCallback(() => setCardFailed(true), [])
+
+  /** Zoom centrado en el puntero — misma continuidad fit→manual que `stageX`/`stageY`. */
+  function handleWheel(e: Konva.KonvaEventObject<WheelEvent>) {
+    e.evt.preventDefault()
+    const instance = e.target.getStage()
+    const pointer = instance?.getPointerPosition()
+    if (!pointer) {
+      return
+    }
+    const result = wheelZoom({
+      oldScale: effectiveScale,
+      stageX,
+      stageY,
+      pointer,
+      deltaY: e.evt.deltaY,
+      floor: zoomFloor(stage.fitScale),
+    })
+    const nextCenter = centeredPosition(
+      stage.containerWidth,
+      stage.containerHeight,
+      doc.width,
+      doc.height,
+      result.scale,
+    )
+    setViewMode('manual')
+    setZoom(result.scale)
+    setPanOffset({ x: result.x - nextCenter.x, y: result.y - nextCenter.y })
+  }
+
+  /** Si todavía se estaba en modo "fit", entra a manual desde la escala visible actual — sin salto. */
+  function handlePanDragStart() {
+    if (viewMode === 'fit') {
+      setViewMode('manual')
+      setZoom(stage.fitScale)
+    }
+  }
+
+  function handlePanDragEnd(e: Konva.KonvaEventObject<DragEvent>) {
+    const nextCenter = centeredPosition(
+      stage.containerWidth,
+      stage.containerHeight,
+      doc.width,
+      doc.height,
+      viewMode === 'fit' ? stage.fitScale : zoom,
+    )
+    setPanOffset({
+      x: e.target.x() - nextCenter.x,
+      y: e.target.y() - nextCenter.y,
+    })
+  }
+
+  function handleFit() {
+    setViewMode('fit')
+    setPanOffset({ x: 0, y: 0 })
+  }
+
+  function handle100() {
+    setViewMode('manual')
+    setZoom(1)
+  }
+
+  function handleToolToggle() {
+    setTool((t) => (t === 'mano' ? 'mover' : 'mano'))
+  }
 
   /**
    * Selecciona un elemento y, en móvil, lleva la hoja al inspector: ahí no hay
@@ -253,20 +355,35 @@ export function ShareEditor({
    * Rasteriza el lienzo a PNG en la resolución lógica del documento.
    *
    * El `Transformer` vive en su propia capa y se oculta justo antes: si no, las
-   * manijas de selección quedarían horneadas en la imagen final. Se hace de
-   * forma síncrona (ocultar → exportar → mostrar) para que el usuario no vea
-   * parpadear la selección.
+   * manijas de selección quedarían horneadas en la imagen final.
+   *
+   * `toDataURL({x,y,width,height,pixelRatio})` recorta en el espacio de
+   * pantalla del propio Stage (donde viven `stage.x()`/`stage.y()`), no en px
+   * lógicos del doc. Como el Stage mide el contenedor (no el doc) y tiene un
+   * offset de centrado+pan, no alcanza con dividir por la escala — hay que
+   * resetear el Stage a identidad (posición 0,0, escala 1, tamaño = doc) antes
+   * de rasterizar, así el export sale siempre al doc completo sin importar el
+   * zoom/pan actual. Se hace de forma síncrona (mutar → exportar → restaurar,
+   * sin `await` entre medio) para que el usuario no vea parpadear ni la
+   * selección ni el lienzo.
    */
   function renderPng(instance: Konva.Stage): string {
     const uiLayer = instance.findOne<Konva.Layer>(`.${UI_LAYER_NAME}`)
     uiLayer?.hide()
+    const prevPos = instance.position()
+    const prevScale = instance.scaleX()
+    const prevSize = instance.size()
     try {
-      // El Stage se dibuja a `scale`; `1 / scale` lo devuelve a los px lógicos
-      // del documento, así que el PNG sale a 1080×1920 aunque en pantalla mida
-      // 300px. Si el canvas estuviera "tainted" por una imagen sin CORS, esta
+      instance.position({ x: 0, y: 0 })
+      instance.scale({ x: 1, y: 1 })
+      instance.size({ width: doc.width, height: doc.height })
+      // Si el canvas estuviera "tainted" por una imagen sin CORS, esta
       // llamada lanzaría y no habría export ninguno.
-      return instance.toDataURL({ pixelRatio: 1 / stage.scale })
+      return instance.toDataURL()
     } finally {
+      instance.position(prevPos)
+      instance.scale({ x: prevScale, y: prevScale })
+      instance.size(prevSize)
       uiLayer?.show()
       uiLayer?.batchDraw()
     }
@@ -355,7 +472,10 @@ export function ShareEditor({
     !cardImage.image &&
     !cardImage.failed
   const canExport =
-    stage.scale > 0 && doc.nodes.length > 0 && images.allReady && !cardPending
+    stage.fitScale > 0 &&
+    doc.nodes.length > 0 &&
+    images.allReady &&
+    !cardPending
 
   // Los cuatro paneles se arman una vez y se colocan según el ancho: en
   // escritorio repartidos entre los dos rieles, en móvil de uno en uno dentro de
@@ -417,18 +537,34 @@ export function ShareEditor({
   const canvas = (
     <div
       ref={setContainer}
-      className="flex h-full w-full items-center justify-center overflow-hidden"
+      className="relative h-full w-full overflow-hidden"
+      style={{ cursor: tool === 'mano' ? 'grab' : undefined }}
     >
       <EditorCanvas
         doc={doc}
-        scale={stage.scale}
-        width={stage.width}
-        height={stage.height}
+        scale={effectiveScale}
+        x={stageX}
+        y={stageY}
+        width={stage.containerWidth}
+        height={stage.containerHeight}
         selectedId={selectedId}
         card={cardImage}
-        onSelect={handleSelect}
+        panMode={tool === 'mano'}
+        onSelect={tool === 'mano' ? () => {} : handleSelect}
         onChangeNode={updateNode}
         onStageReady={handleStageReady}
+        onWheel={handleWheel}
+        onDragStart={handlePanDragStart}
+        onDragEnd={handlePanDragEnd}
+      />
+      <ZoomControls
+        zoomPercent={Math.round(effectiveScale * 100)}
+        tool={tool}
+        onToolToggle={handleToolToggle}
+        onZoomIn={() => zoomFromCenter(ZOOM_STEP_FACTOR)}
+        onZoomOut={() => zoomFromCenter(1 / ZOOM_STEP_FACTOR)}
+        onFit={handleFit}
+        on100={handle100}
       />
     </div>
   )

@@ -47,12 +47,13 @@ share/
 └── editor/                         # el editor de lienzo (ver sección propia)
     ├── types.ts                    # EditorDoc, EditorNode, BackgroundSpec, EditorQuote
     ├── lib/                        # doc.ts, base-template.ts, assets.ts, canvas-src.ts,
-    │                               # fit-image.ts, auction-text.ts — puros, sin React ni I/O
+    │                               # fit-image.ts, auction-text.ts, zoom.ts — puros, sin React ni I/O
     ├── hooks/                      # use-editor-doc, use-stage-size, use-canvas-image,
     │                               # use-logo-data-url, use-share-text
     └── components/
         ├── share-editor.tsx        # raíz 'use client': dueño de TODO el estado del editor
         ├── editor-canvas.tsx       # Stage/Layer/Transformer (se carga con ssr:false)
+        ├── zoom-controls.tsx       # pill de cámara: mano + zoom/Ajustar/100%
         ├── canvas-nodes/           # un componente de Konva por tipo de nodo + barrel
         ├── add-panel.tsx           # añadir texto/subasta/logo/tarjeta/forma/foto
         ├── inspector-panel.tsx     # editar el nodo seleccionado
@@ -123,13 +124,48 @@ que no se pueden tocar sin romperlo:
 - `use-stage-size.ts` recibe el contenedor como **nodo** (`useState`), no como
   `ref`, y devuelve solo números. Si devolviera algo llamado `ref`, el
   compilador daría por contaminado el objeto entero y marcaría leer
-  `scale`/`width` durante el render.
+  `fitScale`/`containerWidth` durante el render.
 - `editor-canvas.tsx` adjunta el `Transformer` buscando el nodo por id
   (`stage.findOne('#'+id)`) desde un efecto, no leyendo refs en render.
 
 El `Transformer` vive en una capa propia y con nombre (`UI_LAYER_NAME`) para
 poder ocultarla justo antes de `toDataURL`: si no, las manijas de selección
 saldrían horneadas en el PNG.
+
+### Zoom y pan
+
+El `Stage` mide siempre el contenedor **crudo** (`containerWidth`/`Height` de
+`use-stage-size.ts`), nunca el doc ya ajustado — `share-editor.tsx` arma
+`scale`/`x`/`y` combinando su propio estado de cámara (`viewMode: 'fit' |
+'manual'`, `zoom`, `panOffset` — cámara, no contenido, mismo criterio que
+`selectedId`) con ese tamaño. Fit y manual comparten una sola fórmula de
+centrado (`editor/lib/zoom.ts#centeredPosition`), así que el zoom por rueda es
+continuo cruzando fit→manual a mitad de gesto, sin salto que resolver como
+caso especial.
+
+Se implementó con las props nativas de Konva (`x`/`y`/`scaleX`/`scaleY` del
+`Stage`), no con un `transform` CSS sobre un wrapper: el lienzo es un
+`<canvas>` rasterizado, y un `scale()` CSS solo estiraría el bitmap ya
+dibujado (borroso al acercar más allá del ajuste automático). El paneo con la
+herramienta "mano" reusa el mismo patrón que ya usa el arrastre de nodos
+(`node-shared.ts`): `Stage draggable`, sin sincronizar en `onDragMove`, commit
+del `panOffset` recién en `onDragEnd` — así React nunca pelea con el drag
+interno de Konva.
+
+**Trampa real que esto destapó en `renderPng`**: `toDataURL({x,y,width,
+height,pixelRatio})` recorta en el espacio de pantalla del propio `Stage`
+(donde viven `stage.x()`/`stage.y()`), no en px lógicos del doc. Antes
+funcionaba sin pasar nada porque el Stage medía justo la caja del doc y su
+posición era siempre `0,0` — el recorte implícito ya era "todo el doc". Con el
+Stage midiendo el contenedor y con offset de centrado+pan, un simple
+`pixelRatio: 1/scale` ya no alcanza (arregla el escalar, no el recorte
+faltante — exportaría el contenedor entero, con el espacio en blanco
+alrededor y lo que esté paneado a la vista en ese momento). La solución no fue
+calcular un rect de recorte: `renderPng` resetea el `Stage` en vivo a
+identidad (posición `0,0`, escala `1`, tamaño = doc) justo antes de
+`toDataURL()`, y lo restaura en el `finally` — mismo idioma que ya usaba para
+ocultar el `UI_LAYER_NAME`. Cualquier cambio futuro a cómo se posiciona el
+Stage tiene que revisar esta función.
 
 ### Responsive
 
@@ -193,6 +229,12 @@ miniaturas, así que solo se monta el que toca.
 
 ## Puntos de extensión
 
+- **Nuevas herramientas de dibujo** (texto/rectángulo/elipse por arrastre,
+  guías de snap, alineación): el `tool` de `share-editor.tsx` hoy es binario
+  (`'mover' | 'mano'`) a propósito — se agrega ampliando ese union, no
+  rediseñándolo. `panMode` en `node-shared.ts`/`editor-canvas.tsx` es el
+  precedente de cómo una herramienta distinta a "mover" cambia el
+  comportamiento del lienzo sin tocar los componentes de nodo individuales.
 - **Nuevo tipo de elemento en el lienzo**: añadir la variante a `EditorNode`
   (`editor/types.ts`), su `create*Node` en `editor/lib/doc.ts` (y su rama en
   `reformatDoc`), un componente en `editor/components/canvas-nodes/`, y las

@@ -24,37 +24,54 @@ export const UI_LAYER_NAME = 'ui-layer'
  * El lienzo. Se monta siempre vía `next/dynamic` con `ssr: false` — Konva toca
  * `window` al importarse y reventaría en el render del servidor.
  *
- * El Stage se dibuja escalado (`scale`), pero el documento vive siempre en sus
- * px lógicos: por eso el export puede pedir la resolución completa aunque en
- * pantalla se vea pequeño.
+ * El Stage mide siempre el contenedor (no el doc): `scale`/`x`/`y` los arma
+ * `share-editor.tsx` combinando su cámara (fit o zoom manual + pan) con el
+ * tamaño del contenedor — este componente solo los aplica. El documento vive
+ * siempre en sus px lógicos; el export (`renderPng` en `share-editor.tsx`)
+ * resetea el Stage a identidad antes de rasterizar, así que no depende de
+ * `scale`/`x`/`y` para salir a resolución completa.
  */
 export function EditorCanvas({
   doc,
   scale,
+  x,
+  y,
   width,
   height,
   selectedId,
   card,
+  panMode,
   onSelect,
   onChangeNode,
   onStageReady,
+  onWheel,
+  onDragStart,
+  onDragEnd,
 }: {
   doc: EditorDoc
   scale: number
+  /** Posición del Stage en px de pantalla (centrado + pan; ver `share-editor.tsx`). */
+  x: number
+  y: number
   width: number
   height: number
   selectedId: string | null
   /** La tarjeta de cotización ya rasterizada (la produce QuoteCardRasterizer). */
   card: { image: HTMLImageElement | null; failed: boolean }
+  /** Herramienta "mano" activa: paneo en vez de seleccionar/arrastrar nodos. */
+  panMode: boolean
   onSelect: (id: string | null) => void
   onChangeNode: (id: string, patch: NodePatch) => void
   /**
    * Entrega el Stage al padre para exportar. Va como callback ref del propio
    * Stage (no como efecto) para que el padre lo reciba en cuanto monta: el
-   * Stage no existe hasta que `scale > 0`, y un efecto con deps estables nunca
-   * se volvería a disparar en ese momento.
+   * Stage no existe hasta que el contenedor se mida, y un efecto con deps
+   * estables nunca se volvería a disparar en ese momento.
    */
   onStageReady: (stage: Konva.Stage | null) => void
+  onWheel: (e: Konva.KonvaEventObject<WheelEvent>) => void
+  onDragStart: () => void
+  onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void
 }) {
   const transformerRef = useRef<Konva.Transformer>(null)
 
@@ -72,19 +89,30 @@ export function EditorCanvas({
     transformer.getLayer()?.batchDraw()
   }, [selectedId, doc])
 
-  if (scale <= 0) {
+  // El Stage mide siempre el contenedor crudo (fit o manual, ver
+  // `share-editor.tsx`): el guard es sobre ese tamaño, no sobre `scale` —
+  // `scale` en modo manual es `zoom`, que nunca es 0.
+  if (width <= 0 || height <= 0) {
     return null
   }
 
   return (
     <Stage
       ref={onStageReady}
+      x={x}
+      y={y}
       width={width}
       height={height}
       scaleX={scale}
       scaleY={scale}
+      draggable={panMode}
+      onWheel={onWheel}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       // Pulsar el fondo deselecciona; pulsar un nodo lo selecciona (cada nodo
-      // para la propagación con su propio handler).
+      // para la propagación con su propio handler). `onSelect` ya llega
+      // anulado desde `share-editor.tsx` mientras `panMode` está activo, así
+      // que paneando nunca se selecciona ni se deselecciona nada.
       onMouseDown={(e) => {
         if (e.target === e.target.getStage()) {
           onSelect(null)
@@ -103,6 +131,7 @@ export function EditorCanvas({
           // esparce un objeto de props que la contiene.
           const shared = {
             isSelected: node.id === selectedId,
+            panMode,
             onSelect: () => onSelect(node.id),
             onChange: (patch: NodePatch) => onChangeNode(node.id, patch),
           }
