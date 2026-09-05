@@ -13,8 +13,21 @@ export const FONT = 'Arial, Helvetica, sans-serif'
 export const FONT_MONO =
   'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace'
 
-// Piso tipográfico del documento: 9pt = 12px a 96dpi. Ningún texto debajo.
+// Piso tipográfico del documento — dos niveles, como en cualquier informe
+// impreso denso (una tabla financiera corre más chica que sus titulares):
+//
+// - `MIN_FONT_PX` (9pt = 12px a 96dpi): texto "de valor" — titulares, el
+//   monto total, el nombre del vehículo. Es el default: cualquier nodo de
+//   texto SIN un ancestro `data-text-role="label"` tiene que cumplir este
+//   piso.
+// - `MIN_LABEL_FONT_PX`: texto "de tabla/etiqueta" — filas de la tabla de
+//   tramos, meta-fila, footer, kickers en mayúscula. Se marca explícitamente
+//   con `data-text-role="label"` en el contenedor (ver `appraisal-summary-page.tsx`
+//   / `appraisal-detail-page.tsx`); sin esa marca, un nodo nuevo por debajo de
+//   `MIN_FONT_PX` cae en el piso alto por defecto — el marcador es opt-in, no
+//   una forma de esquivar la medición.
 export const MIN_FONT_PX = 12
+export const MIN_LABEL_FONT_PX = 9
 
 /**
  * Paleta hardcodeada (NO `var()` — html-to-image necesita colores computados

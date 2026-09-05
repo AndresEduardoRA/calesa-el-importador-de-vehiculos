@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, Mail, Lock, AlertCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -18,6 +18,37 @@ export function AdvisorLoginForm({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
+  // El <form> no tiene action/method (el submit lo maneja onSubmit vía JS) y
+  // los inputs no tienen `name` (estado 100% controlado). Si el botón
+  // recibe un click antes de que React hidrate — bundle lento, conexión
+  // mala — no hay ningún listener que intercepte el submit, y el navegador
+  // ejecuta su acción nativa: recarga a la URL actual con un GET sin datos
+  // (sin `name` no hay nada que serializar), perdiendo lo escrito. Server-
+  // renderizado en `false` (mismo valor en cliente antes del primer efecto,
+  // sin mismatch de hidratación): el botón queda deshabilitado hasta que el
+  // `useEffect` confirma que React ya está montado y sus listeners activos.
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    // Si el usuario ya escribió en los inputs mientras la página cargaba
+    // (conexión lenta, todavía sin hidratar), el valor vive solo en el DOM:
+    // `email`/`password` siguen en su `useState('')` inicial porque
+    // `onChange` no estaba conectado. Sembrarlos acá, en el mismo efecto que
+    // marca `mounted`, evita que el próximo render (disparado por
+    // `setMounted`) reconcilie el input controlado contra el estado vacío y
+    // borre en silencio lo ya tecleado — confirmado en vivo: sin este seed,
+    // el valor del input pasa de "owner@importadora.bo" a "" en el instante
+    // exacto en que el botón se habilita.
+    if (emailRef.current?.value) {
+      setEmail(emailRef.current.value)
+    }
+    if (passwordRef.current?.value) {
+      setPassword(passwordRef.current.value)
+    }
+    setMounted(true)
+  }, [])
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -57,6 +88,7 @@ export function AdvisorLoginForm({
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--color-ink-faint)"
             />
             <input
+              ref={emailRef}
               type="email"
               required
               value={email}
@@ -76,6 +108,7 @@ export function AdvisorLoginForm({
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--color-ink-faint)"
             />
             <input
+              ref={passwordRef}
               type="password"
               required
               value={password}
@@ -96,7 +129,7 @@ export function AdvisorLoginForm({
 
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || !mounted}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-500/25 transition hover:bg-brand-600 disabled:opacity-60"
         >
           {loading && <Loader2 size={16} className="animate-spin" />}

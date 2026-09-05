@@ -33,7 +33,7 @@ function splitTramosForColumns(tramos: readonly AppraisalTramo[]): {
 
 function TramoBlock({ tramo, fill }: { tramo: AppraisalTramo; fill: string }) {
   return (
-    <div style={{ marginBottom: 12 }}>
+    <div data-text-role="label" style={{ marginBottom: 12 }}>
       <div
         style={{
           display: 'flex',
@@ -150,12 +150,19 @@ export function AppraisalDetailPage({ data: d }: { data: QuoteAppraisalData }) {
         }}
       >
         <div>
-          <p style={{ ...labelStyle, fontSize: 10 }}>Desglose</p>
+          <p data-text-role="label" style={{ ...labelStyle, fontSize: 10 }}>
+            Desglose
+          </p>
           <p style={{ margin: '2px 0 0', fontSize: 14, fontWeight: 700 }}>
             {d.title} · #{d.quoteId.slice(0, 8)}
           </p>
         </div>
-        <span style={{ fontSize: 9, color: DOC_COLOR.inkSoft }}>2 / 2</span>
+        <span
+          data-text-role="label"
+          style={{ fontSize: 9, color: DOC_COLOR.inkSoft }}
+        >
+          2 / 2
+        </span>
       </div>
 
       {/* ── Tramos, 2 columnas ── */}
@@ -182,6 +189,7 @@ export function AppraisalDetailPage({ data: d }: { data: QuoteAppraisalData }) {
       {/* ── Base imponible (CIF) — solo USA, y explícitamente NO es un tramo ── */}
       {amounts.taxBase && (
         <div
+          data-text-role="label"
           style={{
             marginTop: 4,
             padding: '10px 12px',
@@ -246,7 +254,7 @@ export function AppraisalDetailPage({ data: d }: { data: QuoteAppraisalData }) {
           style={{
             display: 'flex',
             justifyContent: 'space-between',
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 700,
           }}
         >
@@ -254,6 +262,7 @@ export function AppraisalDetailPage({ data: d }: { data: QuoteAppraisalData }) {
           <span>{fmtUsd(amounts.totalUsd)}</span>
         </div>
         <div
+          data-text-role="label"
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -267,6 +276,7 @@ export function AppraisalDetailPage({ data: d }: { data: QuoteAppraisalData }) {
         </div>
         {amounts.aside && (
           <div
+            data-text-role="label"
             style={{
               display: 'flex',
               justifyContent: 'space-between',
@@ -283,6 +293,7 @@ export function AppraisalDetailPage({ data: d }: { data: QuoteAppraisalData }) {
 
       {/* ── Footer ── */}
       <div
+        data-text-role="label"
         style={{
           marginTop: 'auto',
           paddingTop: 10,

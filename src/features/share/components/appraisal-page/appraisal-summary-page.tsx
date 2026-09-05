@@ -29,7 +29,7 @@ const labelStyle: CSSProperties = {
 
 const valueStyle: CSSProperties = {
   margin: '1px 0 0',
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 700,
   color: DOC_COLOR.ink,
 }
@@ -72,7 +72,9 @@ export function AppraisalSummaryPage({
         }}
       >
         <div>
-          <p style={{ ...labelStyle, fontSize: 10 }}>Informe de avalúo</p>
+          <p data-text-role="label" style={{ ...labelStyle, fontSize: 10 }}>
+            Informe de avalúo
+          </p>
           <h1
             style={{
               margin: '2px 0 0',
@@ -96,6 +98,7 @@ export function AppraisalSummaryPage({
 
       {/* ── Meta row ── */}
       <div
+        data-text-role="label"
         style={{
           display: 'flex',
           flexWrap: 'wrap',
@@ -149,6 +152,7 @@ export function AppraisalSummaryPage({
                 : 'Sin vehículo vinculado'}
             </p>
             <p
+              data-text-role="label"
               style={{
                 margin: '2px 0 0',
                 fontSize: 9.5,
@@ -162,13 +166,17 @@ export function AppraisalSummaryPage({
           {v && (
             <>
               <div>
-                <p style={labelStyle}>Lote / VIN</p>
+                <p data-text-role="label" style={labelStyle}>
+                  Lote / VIN
+                </p>
                 <p style={valueStyle}>
                   {v.lot || '—'} · {v.vin ?? '—'}
                 </p>
               </div>
               <div>
-                <p style={labelStyle}>Motor / tracción</p>
+                <p data-text-role="label" style={labelStyle}>
+                  Motor / tracción
+                </p>
                 <p style={valueStyle}>
                   {[v.engineType, v.cylinders, v.drivetrain]
                     .filter(Boolean)
@@ -176,19 +184,25 @@ export function AppraisalSummaryPage({
                 </p>
               </div>
               <div>
-                <p style={labelStyle}>Color / caja</p>
+                <p data-text-role="label" style={labelStyle}>
+                  Color / caja
+                </p>
                 <p style={valueStyle}>
                   {[v.color, v.transmission].filter(Boolean).join(' · ') || '—'}
                 </p>
               </div>
               <div>
-                <p style={labelStyle}>Kilometraje</p>
+                <p data-text-role="label" style={labelStyle}>
+                  Kilometraje
+                </p>
                 <p style={valueStyle}>
                   {v.mileage != null ? `${v.mileage} mi` : '—'}
                 </p>
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
-                <p style={labelStyle}>Daño declarado</p>
+                <p data-text-role="label" style={labelStyle}>
+                  Daño declarado
+                </p>
                 <p style={valueStyle}>
                   {[v.primaryDamage, v.secondaryDamage]
                     .filter(Boolean)
@@ -213,7 +227,9 @@ export function AppraisalSummaryPage({
         }}
       >
         <div>
-          <p style={labelStyle}>Total</p>
+          <p data-text-role="label" style={labelStyle}>
+            Total
+          </p>
           <div
             style={{
               display: 'flex',
@@ -242,11 +258,14 @@ export function AppraisalSummaryPage({
               maxWidth: 220,
             }}
           >
-            <p style={labelStyle}>{amounts.aside.label}</p>
+            <p data-text-role="label" style={labelStyle}>
+              {amounts.aside.label}
+            </p>
             <p style={{ margin: '2px 0 0', fontSize: 14, fontWeight: 700 }}>
               {fmtUsd(amounts.aside.asideUsd)}
             </p>
             <p
+              data-text-role="label"
               style={{
                 margin: '2px 0 0',
                 fontSize: 9,
@@ -261,7 +280,10 @@ export function AppraisalSummaryPage({
 
       {/* ── Cómo se compone ── */}
       <div style={{ marginTop: 14 }}>
-        <p style={{ ...labelStyle, fontSize: 10, marginBottom: 6 }}>
+        <p
+          data-text-role="label"
+          style={{ ...labelStyle, fontSize: 10, marginBottom: 6 }}
+        >
           Cómo se compone
         </p>
         <div
@@ -292,6 +314,7 @@ export function AppraisalSummaryPage({
             <div
               key={t.key}
               data-testid="appraisal-tramo-row"
+              data-text-role="label"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -331,6 +354,7 @@ export function AppraisalSummaryPage({
             </div>
           ))}
           <div
+            data-text-role="label"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -353,6 +377,7 @@ export function AppraisalSummaryPage({
 
       {/* ── Footer ── */}
       <div
+        data-text-role="label"
         style={{
           marginTop: 'auto',
           paddingTop: 10,

@@ -3658,3 +3658,239 @@ devDependency temporal para este intento y se removió al cerrar — no quedó
 como gate ni dependencia del repo. Punto pendiente: alguien con más tiempo
 debería re-intentar esta verificación (o hacerla a mano en el navegador) antes
 de dar el rediseño por probado extremo a extremo.
+
+## 2026-09-05 — Cierre de la verificación pendiente: causa raíz del login en Playwright + las tres mediciones del informe de avalúo, automatizadas
+
+**Contexto**: tercer prompt del frente «Informe de avalúo». Cierra el punto
+pendiente que dejó la entrada anterior — no lo esquiva: la causa raíz del
+login se diagnosticó de verdad, reproducida a demanda, con un fix real; y las
+tres mediciones (barra, piso tipográfico, contraste) quedan como guardia
+permanente en el gate, no como corrida manual.
+
+### 1 · La causa raíz del login: no es hidratación tardía del handler — es la ausencia de handler antes de que el bundle cargue
+
+Diagnóstico real, no teórico: `playwright` se agregó (esta vez permanente,
+ver §3) y se instrumentó `AdvisorLoginForm` con un marcador de hidratación
+temporal para medir, no adivinar. Resultado contra el `pnpm dev` real de este
+repo, sin tocar Supabase ni la app: en condiciones normales (localhost, JS
+servido en ~70-120ms) el login **nunca falló**, en ninguna estrategia de
+espera probada (sin espera, `networkidle`, `load`, `networkidle` + 1.5s) — la
+hipótesis de "networkidle resuelve antes de tiempo" no se sostiene tal cual:
+`networkidle` sí espera correctamente a que el chunk JS termine de bajar,
+incluso agregando latencia artificial de red con `context.route()`.
+
+**La reproducción real necesitó simular una conexión lenta**, no solo apurar
+el script: interceptando `**/_next/static/chunks/**` con un delay artificial
+(`context.route`) y haciendo clic/tecleando _antes_ de que ese delay
+terminara, aparecieron dos bugs distintos, los dos por la misma causa de
+fondo — **el `<form>` no tiene `action`/`method`, y los `<input>` no tienen
+`name`**, porque el submit siempre se manejó 100% por JS
+(`onSubmit={onSubmit}` + `e.preventDefault()`). Si el clic ocurre antes de que
+el bundle del cliente termine de descargarse **y ejecutarse** (`hydrateRoot`
+todavía no corrió — no hay ni siquiera el listener delegado de React en la
+raíz, la reproducción síncrona de eventos de la hidratación selectiva no
+aplica si la hidratación ni empezó), no hay nada que intercepte el submit: el
+navegador ejecuta su acción nativa, un GET a la URL actual — y como los
+inputs no tienen `name`, ese GET no serializa nada. Resultado exacto:
+recarga a `/auth/login?` (querystring vacío, no truncado en la nota anterior:
+literalmente no hay nada que mandar), estado perdido — coincide al detalle
+con el síntoma documentado la ronda pasada.
+
+**Segundo bug, más sutil, encontrado en el camino**: si el usuario (o el
+script) ESCRIBE en los campos durante esa misma ventana (antes de que React
+hidrate), lo tecleado vive solo en el DOM — `email`/`password` siguen en su
+`useState('')` inicial porque `onChange` todavía no está conectado. En el
+instante en que React sí hidrata y el primer `setState` (el de "ya monté")
+dispara un re-render, el input controlado se reconcilia contra el estado
+vacío y el navegador le borra el valor tecleado — confirmado con un poll de
+150ms sobre `input.value` durante la ventana de carga: el valor pasa de
+`"owner@importadora.bo"` a `""` en el mismo tick en que el botón se habilita.
+Es la hipótesis "hidratación incompleta cuando el script escribe demasiado
+rápido" del pedido, confirmada — y le pasa igual a un usuario real tecleando
+rápido en una conexión mala, no solo a un script.
+
+**Ninguna de las dos es el `<form action={fn}>` de React 19** — este
+componente no usa ese patrón (sigue siendo `onSubmit` clásico) — pero la
+familia de bug es la misma: código que asume que un handler de React va a
+interceptar un evento del DOM antes de que React haya tenido la oportunidad
+de adjuntarlo.
+
+**El arreglo, en `panel-form.tsx`**:
+
+- Un flag `mounted` (`useState(false)`, `setMounted(true)` en un
+  `useEffect(() => {}, [])`) deshabilita el botón de submit
+  (`disabled={loading || !mounted}`) hasta que React confirma que ya montó y
+  sus listeners están activos. Sin mismatch de hidratación: el server renderiza
+  `mounted=false` y el primer render del cliente, antes del efecto, es
+  idéntico. Un botón deshabilitado no dispara el submit nativo implícito por
+  Enter tampoco (el spec de HTML no activa un botón submit deshabilitado).
+- Dos `ref`s (`emailRef`/`passwordRef`) sobre los inputs, leídos **en el mismo
+  efecto** que marca `mounted`: si ya hay algo tecleado en el DOM en ese
+  instante, se siembra en `email`/`password` antes de que el re-render
+  reconcilie el input controlado — evita el borrado silencioso descrito
+  arriba. Tiene que ser el mismo efecto (no uno por separado): las dos
+  llamadas a `setState` baten con `setMounted` en el mismo commit, así el
+  render que enciende el botón ya usa el valor sembrado, no el `''` inicial.
+
+**Verificado reproduciendo el bug y probando que el fix lo cierra**, con y sin
+latencia artificial de red (0s / 3s / 8s de delay en los chunks): sin el fix,
+clic inmediato con delay ⇒ recarga nativa a `/auth/login?`, confirmado con
+`page.on('framenavigated')`; con el fix, el mismo clic inmediato queda
+bloqueado por el botón deshabilitado (Playwright lo espera, como esperaría un
+usuario real) y el login termina en `/dashboard` sin ninguna recarga nativa,
+en los tres escenarios de latencia. Tecleado antes de hidratar: sin el fix, el
+valor se borra al habilitarse el botón (confirmado con poll); con el fix,
+sobrevive intacto.
+
+### 2 · Las tres mediciones, permanentes: por qué no dependen de `pnpm dev` ni de login
+
+`AppraisalSummaryPage`/`AppraisalDetailPage` son 100% presentacionales — props
+→ JSX, paleta hardcodeada, cero `import` de Supabase ni de Next (confirmado
+leyendo sus imports transitivos: solo React, `@/lib/utils#fmtUsd/fmtBob` y los
+dos módulos puros de `quote-appraisal-amounts`/`quote-appraisal`, ninguno con
+I/O). Eso permitió NO pasar por la app real para verificarlas — ni por el
+login cuya fragilidad acababa de diagnosticarse, ni por `pnpm dev`:
+
+- `scripts/appraisal-verify-fixtures.ts` arma un `QuoteAppraisalData` completo
+  a mano por origen (USA: 4 tramos + `taxBase` + `aside`, con un tramo de
+  0.10% a propósito — muy por debajo de `MIN_SEGMENT_WIDTH_PX`, para ejercitar
+  el piso; China: 3 tramos, sin `taxBase`; Oficina: 1 tramo, sin página 2). No
+  sale de `computeQuote` — a diferencia de `quote-appraisal-amounts.test.ts`,
+  acá el objetivo es la medición visual, no la derivación de montos, que ya
+  tiene su propio test contra el motor real.
+- `scripts/appraisal-verify-entry.tsx` monta esos fixtures con los componentes
+  reales (sin ningún doble) y expone `window.renderAppraisalPage`. Se
+  empaqueta con `esbuild` (agregado como devDependency permanente) resolviendo
+  el alias `@` a mano — sin Next, sin webpack, sin Tailwind (los componentes
+  no la usan).
+- `scripts/verify-appraisal-report.ts` (el script del gate,
+  `pnpm verify:appraisal-report`) lanza Chromium headless (`playwright`, ahora
+  devDependency permanente — la ronda anterior la había agregado y quitado
+  como experimento; acá es infraestructura real de un guardia que corre
+  siempre), inyecta el bundle en una página en blanco (`page.addScriptTag`,
+  sin servidor HTTP de por medio) y mide:
+  1. **Barra apilada**: `getBoundingClientRect()` de cada
+     `[data-testid="appraisal-bar-segment"]` contra el track — con una
+     salvedad real encontrada al construirlo: el track tiene un
+     `border: 1px solid` y los hijos flex llenan su CONTENT box, 2px más
+     angosta que el border-box que devuelve `getBoundingClientRect()` del
+     contenedor — sin restar el borde, TODOS los orígenes fallaban por un
+     diff sistemático de 2px, incluida Oficina con un solo segmento al 100%.
+     No era un bug del componente, era medir el marco como si fuera relleno.
+  2. **La misma medición sobre la captura real** (`toCanvas`, mismas opciones
+     exactas que `captureCanvas()` en `quote-appraisal-modal.tsx`): escanea la
+     fila de píxeles del centro de la barra ya rasterizada y cuenta corridas
+     de color contiguas, comparando proporciones contra la medición del punto
+     anterior. Es la única de las tres mediciones que se repite sobre el
+     raster — la única con antecedente real de divergir entre pantalla y
+     archivo (el pipeline viejo cortaba un canvas en franjas de píxeles).
+  3. **Piso tipográfico y contraste**, sobre un recorrido de todos los nodos
+     de texto del DOM real (`TreeWalker` + `getComputedStyle`) — el mismo DOM
+     que `toCanvas` rasteriza, así que no hace falta medirlos otra vez sobre
+     el PNG: estas páginas no tienen hoja de estilos de impresión aparte.
+
+**Las tres se probaron rompiendo algo a propósito y revirtiendo**, como pide
+la consigna: `display:'block'` en el track (rompe la barra, detectado: diff de
+hasta 2154px y la captura solo ve 1 segmento en vez de 4), `inkSoft` a un gris
+casi blanco (rompe contraste, detectado: 1.61:1 en decenas de nodos), y un
+`fontSize` de 10 en un titular (rompe el piso, detectado con el nodo exacto).
+Las tres fallas se revirtieron después y el guardia vuelve a dar 16 OK · 0
+FAIL.
+
+### 3 · El piso tipográfico medido reveló una brecha real — se resolvió redefiniendo el piso por rol, no bajándolo a ciegas
+
+Medido contra el código real (no contra lo que el JSX "debería" decir): la
+mayoría del texto secundario del informe (meta-fila, filas de la tabla de
+tramos, footer, kickers en mayúscula) está entre 9px y 11px — por debajo del
+`MIN_FONT_PX = 12` que el propio código declaraba desde la ronda anterior. No
+es un caso raro: es la tipografía real de un documento ya construido y
+revisado a simple vista. `MIN_FONT_PX` estaba declarado pero nada lo hacía
+cumplir — exactamente lo que el pedido sospechaba.
+
+Se decidió (opción elegida entre tres presentadas) **redefinir el piso por
+rol de texto**, no bajarlo a ciegas ni reescribir toda la tipografía a
+riesgo de romper el layout de una página de alto fijo con `overflow:hidden`
+ya densa:
+
+- `MIN_FONT_PX = 12` sigue siendo el piso por default — texto "de valor"
+  (títulos, el monto grande, "Total en dólares" en la página 2).
+- `MIN_LABEL_FONT_PX = 9` es el piso de texto "de tabla/etiqueta" — la
+  densidad típica de un informe impreso (una tabla financiera corre más chica
+  que sus titulares). Se marca **opt-in**, con `data-text-role="label"` en el
+  contenedor (meta-fila, filas de la tabla de tramos, footer, kickers): un
+  nodo nuevo sin marcar cae en el piso alto por default, nunca al revés —
+  confirmado rompiendo esto también (un titular sin marcar a 10px lo detecta
+  el guardia).
+- Dos valores puntuales que sí quedaban en tierra de nadie (`valueStyle`
+  fontSize 11 en los specs del vehículo, "Total en dólares" de la página 2 a 11) se subieron a 12 — un ajuste de 1px cada uno, sin riesgo de overflow, en
+  vez de marcarlos como label cuando son genuinamente datos de valor.
+
+Sin cambios visuales perceptibles: la densidad real del documento no se tocó,
+solo se hizo explícito en el tipo de dato (`data-text-role`) lo que ya era
+cierto en el diseño.
+
+### 4 · Hallazgo que excede este frente: `--color-ink-faint` como texto, fuera del informe de avalúo
+
+Pedido aparte, no una consecuencia del rediseño: dónde más se usa
+`--color-ink-faint` como color de TEXTO (no relleno) en `src/`. Resultado del
+grep (patrones `text-(--color-ink-faint)`, `text-[var(--color-ink-faint)]`,
+`text-ink-faint`, `color: var(--color-ink-faint)`): **734 usos en 286
+archivos**, prácticamente toda la app — `cotizaciones` (152), `logistica`
+(84), `vehiculos` (80), `configuracion` (53), `leads` (51),
+`components/ui` (49, el más preocupante: hints de formularios, badges "Sin
+estado", tabs, paginación — infraestructura compartida por decenas de
+pantallas) y el resto de las features en menor medida. Es, de lejos, el color
+"mudo" por default de toda la UI — no un caso aislado.
+
+Medido (mismo método WCAG que ya usó la ronda anterior para el informe de
+avalúo): `--color-ink-faint` da **4.19:1 en modo claro** (`#717c93` sobre
+blanco), por debajo del piso de 4.5:1 de WCAG AA — la misma cifra que ya
+estaba documentada, ahora con el alcance real medido. **En modo oscuro no
+falla**: `#9099ab` sobre `--color-surface` (`#232936`) da 5.08:1, y sobre
+`--color-paper` (`#151922`) 6.14:1 — el problema es específico de modo claro,
+no del token en abstracto.
+
+**No se tocó ningún uso** — el pedido fue explícitamente medir el alcance
+antes de decidir qué hacer, mismo criterio que ya se aplicó al hallazgo
+original. Queda para una sesión aparte decidir si se sube el tono del token
+en modo claro (afecta a las 286 pantallas de un saque) o si se audita
+caso por caso cuáles de esos 734 usos son realmente "texto que alguien tiene
+que leer" contra los que son decorativos/de apoyo.
+
+### 5 · El hook de `pkill`: de prosa a barrera real
+
+CLAUDE.md ya prohibía `pkill` por patrón amplio (incidente real: mató el
+`next dev` de este repo y el de `coramo` a la vez), pero alguien lo volvió a
+correr al día siguiente de agregar la línea — la prosa no alcanza como
+barrera cuando nadie la relee antes de teclear el comando.
+
+`.claude/settings.json` (nuevo, del repo — no `settings.local.json`, que no
+se versiona en el equipo) suma un hook `PreToolUse` sobre `Bash`: si el
+comando matchea `pkill`/`killall` como palabra completa (con límites de
+espacio/`;`/`&`/`|` alrededor, para no falsear con un archivo que se llame
+"pkill" en el path), lo bloquea con `hookSpecificOutput.permissionDecision:
+"deny"` y un mensaje que sugiere la alternativa acotada que ya documentaba
+CLAUDE.md: matar el PID exacto capturado al arrancar (`... & echo $!`) o
+`lsof -ti:<puerto> | xargs kill` acotado al puerto de este proyecto. Un `kill`
+sobre un PID puntual o ese `lsof | xargs kill` acotado por puerto **no** se
+bloquean — el hook mira específicamente `pkill`/`killall` (coincidencia por
+nombre/patrón contra TODOS los procesos), no `kill` en general.
+
+Probado en vivo, no solo leído: `pkill -f "definitely-not-a-real-process..."`
+(inofensivo — no matchea ningún proceso real) fue bloqueado por el hook con el
+mensaje esperado; `lsof -ti:1 | xargs -r kill` corrió sin bloquear.
+
+### Verificación
+
+`pnpm typecheck && pnpm run lint && pnpm test && pnpm build && pnpm
+verify:leaks && pnpm verify:chat-visibility && pnpm verify:appraisal-report`
+en verde (472 tests sin nuevos — este frente no tocó lógica de negocio;
+`verify:leaks` 55 OK · 0 FAIL; `verify:chat-visibility` 4/4;
+`verify:appraisal-report` 16 OK · 0 FAIL en USA/China/Oficina, pantalla y
+captura real). El punto pendiente que dejó la entrada anterior
+("re-intentar esta verificación... antes de dar el rediseño por probado
+extremo a extremo") queda cerrado: la causa raíz del login está diagnosticada
+y arreglada (no es un problema de este frente — es un bug real y general del
+formulario de login, corregido acá porque fue el método de verificación de
+los siete frentes de este rediseño), y las tres mediciones corren solas,
+siempre, sin depender de `pnpm dev` ni de una sesión de navegador manual.
