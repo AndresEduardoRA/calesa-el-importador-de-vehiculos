@@ -69,6 +69,7 @@ type QuoteLinkedVehicle = Pick<
   | 'has_key'
   | 'run_and_drive'
   | 'title_code'
+  | 'auction_note'
 >
 
 /**

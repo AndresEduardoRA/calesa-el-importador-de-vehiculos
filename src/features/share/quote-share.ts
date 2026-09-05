@@ -37,5 +37,6 @@ export type ShareableQuote = {
     fuel_type?: string | null | undefined
     run_and_drive?: boolean | null | undefined
     title_code?: string | null | undefined
+    auction_note?: string | null | undefined
   } | null
 }

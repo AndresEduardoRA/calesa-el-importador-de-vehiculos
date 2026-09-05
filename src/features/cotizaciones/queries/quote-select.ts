@@ -35,7 +35,7 @@ const QUOTE_BASE_COLUMNS = [
 
 /** Vehículo de subasta enlazado. Incluye `vin`, que sólo usa el detalle. */
 const VEHICLE_EMBED =
-  'vehicle:vehicles(id, name, lot, year, vin, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code)'
+  'vehicle:vehicles(id, name, lot, year, vin, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code, auction_note)'
 
 /**
  * Forma corriente (`QuoteWithLinks`): sin moderación y **sin** el embed del

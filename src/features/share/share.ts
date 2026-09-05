@@ -119,6 +119,12 @@ export function buildVehicleText(
     lines.push(cleanAuctionLine)
   }
 
+  const auctionNote = v.auction_note?.trim()
+
+  if (auctionNote) {
+    lines.push(`Nota de subasta: ${auctionNote}`)
+  }
+
   const tech: string[] = []
 
   if (v.year) {

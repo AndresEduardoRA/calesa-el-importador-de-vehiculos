@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { buildVehicleText } from './share'
+import type { ShareableQuote } from './quote-share'
+
+function makeQuote(
+  vehicleOverrides: Partial<NonNullable<ShareableQuote['vehicle']>> = {},
+): ShareableQuote {
+  return {
+    id: 'quote-1',
+    title: 'Toyota Corolla 2020',
+    created_at: '2026-01-01T00:00:00.000Z',
+    reference_url: null,
+    exchange_mode: 'official',
+    computed_total_usd: 1000,
+    computed_total_usd_blue: null,
+    creator: null,
+    vehicle: {
+      id: 'vehicle-1',
+      name: 'Toyota Corolla 2020',
+      lot: '12345678',
+      year: 2020,
+      image_url: null,
+      source_url: null,
+      auction_date: null,
+      ...vehicleOverrides,
+    },
+  }
+}
+
+describe('buildVehicleText', () => {
+  it('no agrega línea de nota cuando el vehículo no tiene auction_note', () => {
+    const withoutNote = buildVehicleText(makeQuote({ auction_note: null }))
+    const withUndefined = buildVehicleText(makeQuote({}))
+
+    expect(withoutNote).not.toContain('Nota de subasta')
+    expect(withUndefined).not.toContain('Nota de subasta')
+    expect(withoutNote).toBe(withUndefined)
+  })
+
+  it('no agrega línea de nota cuando auction_note es solo espacios', () => {
+    const text = buildVehicleText(makeQuote({ auction_note: '   ' }))
+
+    expect(text).not.toContain('Nota de subasta')
+  })
+
+  it('agrega la nota de subasta entre el lote y el bloque técnico', () => {
+    const text = buildVehicleText(
+      makeQuote({ auction_note: 'Golpe frontal leve, arranca y anda' }),
+    )
+    const lines = text.split('\n')
+
+    expect(lines).toContain(
+      'Nota de subasta: Golpe frontal leve, arranca y anda',
+    )
+
+    const loteIndex = lines.findIndex((l) => l.startsWith('Lote:'))
+    const noteIndex = lines.findIndex((l) => l.startsWith('Nota de subasta:'))
+    const anoIndex = lines.findIndex((l) => l.startsWith('Año:'))
+
+    expect(loteIndex).toBeGreaterThanOrEqual(0)
+    expect(noteIndex).toBeGreaterThan(loteIndex)
+    expect(anoIndex).toBeGreaterThan(noteIndex)
+  })
+
+  it('conserva los saltos de línea internos de una nota multilínea sin romper el resto del texto', () => {
+    const text = buildVehicleText(
+      makeQuote({
+        auction_note: 'Línea uno\nLínea dos',
+        color: 'Blanco',
+      }),
+    )
+    const lines = text.split('\n')
+
+    expect(lines).toContain('Nota de subasta: Línea uno')
+    expect(lines).toContain('Línea dos')
+    expect(lines).toContain('Color: Blanco')
+    expect(lines).toContain('Año: 2020')
+  })
+})

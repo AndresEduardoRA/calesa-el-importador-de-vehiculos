@@ -83,6 +83,7 @@ function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
       has_key: null,
       run_and_drive: null,
       title_code: null,
+      auction_note: null,
     },
     lead: { id: 'lead-1', full_name: 'Juana Pérez' },
     creator: { handle: 'asesor1', full_name: 'Marcos Rojas' },
