@@ -3141,3 +3141,134 @@ desactualizado (ya lo estaba antes de esta ronda; estas migraciones lo corren
 más), y el `DATABASE_URL` por defecto de `scripts/rbac-smoke.sh` apunta al
 puerto `54322` del proyecto vecino en vez del `54342` de este — sin
 `DATABASE_URL` exportado, ese script habla con la base equivocada.
+
+## 2026-09-04 — Pendiente de decidir: el roster del modal de chat muestra a los bloqueados como marcables
+
+No es un bug, es una decisión sin cerrar. `getChatConversationMembers`
+(`chat/queries/chat-conversations.ts`), usada por `ChatCreateModal` para el
+checklist de destinatarios/asignado, **a propósito no filtra `is_blocked`**.
+La razón, de la ronda que creó el modal de evento/tarea: `create_chat_event`
+arma `v_member_ids` con TODOS los miembros de la conversación, bloqueados
+incluidos, y "todos marcados" (el umbral que decide `visibility = 'public'`
+para un grupo `is_everyone`) se mide contra ESE conjunto completo. Si el
+roster del modal excluyera a un miembro bloqueado, ningún grupo que tuviera
+uno podría llegar nunca a "todos marcados" — un bug real, encontrado
+corriendo la propia verificación de esa ronda (un grupo con
+`bloqueado@importadora.bo` como miembro daba `selected` en vez de `public`
+con el resto marcado), no leyendo el código.
+
+La consecuencia de ese arreglo, sin embargo, es la que queda sin resolver:
+**un usuario bloqueado sigue apareciendo, marcable, como posible destinatario
+de un evento o responsable de una tarea** — no puede loguearse para actuar,
+pero el checklist no lo distingue de cualquier otro miembro. Dos caminos,
+ninguno tomado:
+
+- **A — dejarlo como está.** Consecuencia: puramente cosmético (un
+  bloqueado no puede leer ni actuar sobre nada que se le asigne mientras
+  siga bloqueado), pero puede sorprender a quien arma el evento/tarea, que
+  no tiene ninguna señal en el checklist de que esa persona está bloqueada.
+- **B — que la RPC ignore a los bloqueados al contar "todos".** Cambiaría
+  `create_chat_event` (SQL, hoy estable y verificado por
+  `scripts/verify-chat-event-visibility-parity.ts` y por el bloque `CHAT`
+  de `leak-guardrails-smoke.sql`) para excluir `is_blocked` de
+  `v_member_ids`, y `getChatConversationMembers` volvería a filtrar
+  `is_blocked` en el roster — pero **las dos partes tienen que cambiar
+  juntas**: hacer solo una de las dos reabre exactamente el bug que la
+  ronda anterior encontró y cerró (un grupo con un bloqueado que nunca
+  llega a `public`), solo que en la dirección contraria.
+
+Sin cambios de código en esta entrada — queda para que Andrés decida cuál de
+las dos, con las dos consecuencias ya escritas.
+
+## 2026-09-04 — Crear conversaciones desde el chat: directo, grupo, y "Equipo completo" ya tiene quién la crea
+
+Última pieza de escritura sin pantalla: `createConversation`/
+`create_chat_conversation` existían desde `20260904030000`, verificados,
+pero nada en `src/app`/`src/features/chat/components` los llamaba nunca —
+confirmado por grep antes de esta ronda. Y el propio COMMENT de
+`chat_conversations.is_everyone` (`20260904020000`) dejaba escrito que
+"Equipo completo" la crea "una acción futura, admin/owner-only... todavía
+sin construir". Esta ronda es esa acción, más los dos flujos más simples
+que faltaban (directo nuevo, grupo nuevo).
+
+**Ninguna de las dos — `createConversation` ni la RPC — se tocó.** Lo nuevo
+es una query de candidatos (`getChatConversationCandidates`, mismo criterio
+de `is_active`/`is_blocked` que el picker de agenda — acá SÍ tiene sentido
+filtrar, a diferencia del roster de una conversación ya existente: no hay
+membresía previa que preservar, y no tiene sentido invitar a alguien que no
+puede participar ahora) y una action nueva, `createEveryoneConversation`,
+que compone a `createConversation` en vez de reimplementarla: resuelve
+"todos los perfiles" con una lectura propia (sin filtrar `is_active`/
+`is_blocked` — el propio seed de "Equipo completo" en `09_chat.sql` incluye
+tanto a un miembro bloqueado como a uno dado de baja, así que filtrar
+cualquiera de los dos acá sería adivinar contra el propio fixture que este
+repo ya diseñó) y le pasa esos ids a `createConversation({kind: 'group',
+name: 'Equipo completo', memberIds, isEveryone: true})`, heredando gratis su
+traducción de errores (`42501` → mensaje de admin/owner, `23505` de slot ya
+tomado → el texto amigable que la RPC ya arma, sin necesitar una rama nueva).
+
+**Por qué "Equipo completo" vive en el chat y no en `/configuracion/equipo`**:
+toda su lógica —columna, RLS, RPC, action, mensajes de error— ya vive
+íntegra en `src/features/chat/`; `configuracion/equipo` es gestión de
+roles/bloqueo y ninguna de sus actions toca una tabla de chat. Meter el
+botón ahí cruzaría el sentido de dependencia entre features sin necesidad:
+la entrada vive en el chat, junto a "Nuevo directo"/"Nuevo grupo", gateada
+en el servidor por `profile.role` (no una lectura client-side spoofeable) y
+reforzada por `checkAdminOrOwner()` + la RLS que ya existía.
+
+**El directo que ya existe**: `create_chat_conversation` sigue sin poder
+distinguir "creó" de "dedupeó" — mismo `RETURNS uuid`, mismo camino de
+retorno en los dos casos, por diseño (su propio comentario dice que el
+llamante no necesita distinguirlos). En vez de agregar un campo nuevo al
+resultado para que la UI pueda decir "creada" quedó la respuesta más simple:
+la UI nunca afirma "creada", solo abre la conversación resultante
+(`toast.success('Abriste la conversación.')`, cierto en los dos casos,
+seguido de `router.push`). "Nuevo grupo"/"Equipo completo" sí son siempre
+creación real (un grupo no dedupea, y el choque de "Equipo completo" es un
+`{error}`, no un éxito silencioso), así que ahí el toast sí dice "creado".
+
+**El mismo patrón de formulario que el modal de evento/tarea, por el mismo
+motivo, no por copiar sin pensar**: el checklist de "nuevo directo"
+(selección única, radios reales — no checkboxes con exclusividad a mano,
+el error que ya se identificó y corrigió para el asignado de tarea) y de
+"nuevo grupo" (multi-selección) usan el mismo puente `sr-only` + `<input
+type="text">` controlado que `ChatCreateModal`, y el mismo guard
+sincrónico por `useRef` contra un doble `click()` real — los dos riesgos
+(un `checked` que revierte solo tras un `form.reset()` fallido, y dos
+llamadas reales a la RPC antes de que React deshabilite el botón) son
+exactamente los mismos acá.
+
+**Extensión a `scripts/verify-chat-event-visibility-parity.ts`** (script de
+la ronda anterior): se agregó el cuarto caso que faltaba — "Equipo
+completo" con ALGUNOS (no todos) los miembros marcados, que debe dar
+`selected`, no `public`. Es la frontera con incentivo real de divergir: una
+implementación ingenua podría cortar en "si `is_everyone` entonces
+`public`" sin mirar cobertura completa. De paso, `EQUIPO_OTHERS`/
+`LOGISTICA_OTHERS` dejaron de estar hardcodeados en el script — ahora se
+derivan de la base, dentro de la misma transacción `begin;...rollback;`,
+con un guard explícito que aborta fuerte si algún día la membresía real cae
+por debajo de lo que el caso "parcial" necesita, en vez de degradarse en
+silencio a otro caso que igual pasa.
+
+**Hallazgo documentado, no arreglado esta ronda**: la suscripción realtime
+actual (`useChatRealtime`) es sobre `chat_messages` únicamente. Una
+conversación nueva sin ningún mensaje todavía no dispara nada en ese canal
+— otra pestaña con `/chat` ya abierto no ve aparecer un grupo recién creado
+sin recargar. La propia pestaña que crea sí lo ve, porque navega
+(`router.push`) y eso fuerza un fetch fresco. Agregar una segunda
+suscripción sobre `chat_conversations`/`chat_conversation_members` queda
+para cuando haga falta sincronía entre pestañas de verdad, no esta ronda.
+
+### Verificación
+
+Contra Postgres local + dev server real vía Playwright: directo que ya
+existe abre el mismo id sin fila nueva; grupo nuevo aparece en la propia
+lista tras la navegación; "Equipo completo" creado por un owner confirmado
+en la base (`is_everyone = true`, membresía = todos los perfiles,
+bloqueados/inactivos incluidos); segundo intento sobre el slot ya tomado da
+el mensaje amigable sin cambios en `createConversation`; un asesor común no
+ve el botón y, por separado, la RPC llamada directo por SQL simulando su
+`auth.uid()` sigue rechazando con `42501`; bloqueado a mitad de sesión
+creando un grupo conserva nombre y checklist. `pnpm typecheck && pnpm run
+lint && pnpm test && pnpm build && pnpm verify:leaks && pnpm
+verify:chat-visibility` en verde tras un `supabase db reset` limpio.

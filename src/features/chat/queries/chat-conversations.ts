@@ -91,3 +91,30 @@ export async function getChatConversationMembers(
     full_name: row.profiles?.full_name ?? 'Usuario eliminado',
   }))
 }
+
+/**
+ * Candidatos para empezar un directo o armar un grupo nuevo — todo
+ * `profiles` activo y no bloqueado, sin el propio usuario. Mismo criterio
+ * que el picker de destinatarios de agenda
+ * (`agenda/queries/agenda-calendar.ts#getAgendaCalendarData`), y a
+ * propósito DISTINTO de `getChatConversationMembers` (que preserva
+ * membresía ya existente y por eso no filtra bloqueados): acá no hay nada
+ * que preservar, y no tiene sentido invitar a una conversación nueva a
+ * alguien que no puede participar ahora (bloqueado) o que ya no trabaja acá
+ * (inactivo).
+ */
+export async function getChatConversationCandidates(
+  excludeProfileId: string,
+): Promise<ChatConversationMemberOption[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('profiles')
+    .select('id, full_name')
+    .eq('is_active', true)
+    .eq('is_blocked', false)
+    .neq('id', excludeProfileId)
+    .order('full_name')
+    .returns<ChatConversationMemberOption[]>()
+
+  return data ?? []
+}

@@ -1,6 +1,7 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { ChatScreen } from '@/features/chat/components/chat-screen'
 import {
+  getChatConversationCandidates,
   getChatConversationMembers,
   getChatConversations,
 } from '@/features/chat/queries/chat-conversations'
@@ -16,7 +17,10 @@ export default async function ChatPage({
   const sp = await searchParams
   const profile = await requireProfile()
 
-  const conversations = await getChatConversations()
+  const [conversations, candidates] = await Promise.all([
+    getChatConversations(),
+    getChatConversationCandidates(profile.id),
+  ])
   const activeConversation = conversations.find((c) => c.id === sp.c) ?? null
   const [messages, members] = activeConversation
     ? await Promise.all([
@@ -24,6 +28,7 @@ export default async function ChatPage({
         getChatConversationMembers(activeConversation.id, profile.id),
       ])
     : [[], []]
+  const canCreateEveryone = profile.role === 'admin' || profile.role === 'owner'
 
   return (
     <div className="section flex flex-col">
@@ -32,6 +37,8 @@ export default async function ChatPage({
         activeConversation={activeConversation}
         messages={messages}
         members={members}
+        candidates={candidates}
+        canCreateEveryone={canCreateEveryone}
         currentProfileId={profile.id}
       />
     </div>

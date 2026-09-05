@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { getCurrentProfile } from '@/features/auth/lib/auth'
+import { checkAdminOrOwner, getCurrentProfile } from '@/features/auth/lib/auth'
 import type {
   ActionResult,
   CreateConversationInput,
@@ -10,6 +10,8 @@ import type {
 } from '../types'
 
 const BLOCKED_MESSAGE = 'Tu cuenta está bloqueada. Contacta al administrador.'
+const EVERYONE_PERMISSION_MESSAGE =
+  'Solo un admin o dueño puede crear la conversación de Equipo completo.'
 
 /**
  * Envuelve `create_chat_conversation` (20260904030000) — no reimplementa los
@@ -33,15 +35,22 @@ export async function createConversation(
   })
 
   if (error) {
-    // Único 42501 posible acá una vez pasado assert_not_blocked() adentro
-    // del RPC: el gate de rol de is_everyone (20260904020000) fallando en
-    // el WITH CHECK de "chat_conversations: insertar" — se traduce en vez
-    // de dejar pasar el texto crudo de la violación de RLS.
+    // 42501 tiene DOS orígenes posibles adentro de la RPC, no uno solo —
+    // encontrado creando un grupo común con un usuario bloqueado a mitad de
+    // sesión (caso de verificación de esta ronda): `assert_not_blocked()`
+    // (el primer chequeo que corre la función) también lanza 42501, con el
+    // mismo código que el WITH CHECK de "chat_conversations: insertar"
+    // cuando falla el gate de rol de is_everyone (20260904020000). Un
+    // comentario anterior acá asumía que el gate de rol era la única fuente
+    // posible — la RPC llama a `assert_not_blocked()` en su primera línea,
+    // así que no lo es. Distinguir por el TEXTO del mensaje (estable, lo fija
+    // la propia función): si es el de bloqueado, se devuelve tal cual; si
+    // no, es el gate de rol.
     if (error.code === '42501') {
-      return {
-        error:
-          'Solo un admin o dueño puede crear la conversación de Equipo completo.',
+      if (error.message === BLOCKED_MESSAGE) {
+        return { error: BLOCKED_MESSAGE }
       }
+      return { error: EVERYONE_PERMISSION_MESSAGE }
     }
     if (error.code === '23503') {
       return { error: 'Uno de los usuarios seleccionados no existe.' }
@@ -51,6 +60,47 @@ export async function createConversation(
 
   revalidatePath('/chat')
   return { ok: true, conversationId: data ?? undefined }
+}
+
+/**
+ * "Equipo completo" — el cabo suelto que `20260904020000` dejó anotado
+ * ("la crea una acción futura, admin/owner-only"). Compone
+ * `createConversation` en vez de reimplementarla: solo resuelve quiénes son
+ * "todos los perfiles" y arma el input.
+ *
+ * `checkAdminOrOwner()` devuelve `'No autenticado' | 'Sin permisos' | null`
+ * — las tres ramas importan, no un binario "es 'Sin permisos' o seguimos":
+ * dejar pasar `'No autenticado'` haría gastar una lectura de `profiles` y un
+ * viaje a la RPC para un caller que ni siquiera tiene sesión, exactamente lo
+ * que este chequeo previo existe para evitar.
+ *
+ * Sin filtrar `is_active`/`is_blocked` al traer "todos los perfiles" — a
+ * diferencia de `getChatConversationCandidates`. El propio seed de "Equipo
+ * completo" (`supabase/seed/09_chat.sql`) incluye tanto a un miembro
+ * bloqueado como a uno dado de baja en su membresía real: el fixture que
+ * este mismo repo diseñó para "todo el equipo" ya dice que eso incluye a
+ * los dos, así que filtrar cualquiera acá sería adivinar en contra de ese
+ * precedente.
+ */
+export async function createEveryoneConversation(): Promise<CreateConversationResult> {
+  const denied = await checkAdminOrOwner()
+  if (denied === 'Sin permisos') {
+    return { error: EVERYONE_PERMISSION_MESSAGE }
+  }
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase.from('profiles').select('id')
+  const memberIds = (data ?? []).map((p) => p.id)
+
+  return createConversation({
+    kind: 'group',
+    name: 'Equipo completo',
+    memberIds,
+    isEveryone: true,
+  })
 }
 
 export async function markConversationRead(

@@ -12,12 +12,16 @@ export function ChatScreen({
   activeConversation,
   messages,
   members,
+  candidates,
+  canCreateEveryone,
   currentProfileId,
 }: {
   conversations: ChatConversationListItem[]
   activeConversation: ChatConversationListItem | null
   messages: ChatMessageWithRefs[]
   members: ChatConversationMemberOption[]
+  candidates: ChatConversationMemberOption[]
+  canCreateEveryone: boolean
   currentProfileId: string
 }) {
   const hasActive = activeConversation != null
@@ -32,6 +36,8 @@ export function ChatScreen({
       >
         <ConversationList
           conversations={conversations}
+          candidates={candidates}
+          canCreateEveryone={canCreateEveryone}
           currentProfileId={currentProfileId}
         />
       </div>

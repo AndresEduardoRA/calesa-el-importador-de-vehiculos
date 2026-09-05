@@ -9,10 +9,11 @@ no-leídos) y paginar los mensajes de una conversación, `actions/` para
 enviar/editar/borrar mensajes de texto, marcar leído, crear conversaciones y
 crear un evento/tarea de agenda desde un mensaje — y `/chat` es una pantalla
 **interactiva**: escribir, marcar leído, recibir mensajes en vivo por
-realtime, y crear un evento o una tarea desde un modal (botones "Evento"/
+realtime, crear un evento o una tarea desde un modal (botones "Evento"/
 "Tarea" del composer, o "convertir en tarea" bajo un mensaje de texto
-existente). Nueva conversación y la vista `widget` del prototipo quedan para
-prompts siguientes (ver [Puntos de extensión](#puntos-de-extensión)).
+existente), y crear conversaciones nuevas (directo, grupo, y "Equipo
+completo" para admin/owner). La vista `widget` del prototipo queda para más
+adelante (ver [Puntos de extensión](#puntos-de-extensión)).
 
 El schema, la RLS y la RPC de creación viven en
 `supabase/migrations/20260904010000_chat_interno.sql`,
@@ -33,11 +34,11 @@ chat/
 ├── hooks/
 │   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
 ├── queries/
-│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers (server-only)
+│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers, getChatConversationCandidates (server-only)
 │   ├── chat-messages.ts              # getChatMessages (server-only, paginado)
 │   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince
 └── actions/
-    ├── conversation-actions.ts       # createConversation, markConversationRead
+    ├── conversation-actions.ts       # createConversation, createEveryoneConversation, markConversationRead
     ├── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
     ├── event-actions.ts              # createChatEvent
     └── task-actions.ts               # createChatTask
@@ -196,12 +197,64 @@ nombre — compara la MISMA función TS alimentada por dos fuentes de datos.
 verify:chat-visibility`) es el primer comparador TS-contra-SQL real de este
 repo: dentro de `begin;...rollback;`, llama a `create_chat_event` de verdad
 contra conversaciones reales del seed (Equipo completo / Logística) para los
-tres resultados posibles (`public`/`selected`/`private`) y compara
-`events.visibility` contra `resolveChatEventVisibility()` en TS. Corre junto
-a `pnpm verify:leaks`, que también ganó una aserción (CHAT-5) comparando
-`chat_unread_total()` contra `SUM(unread_count)` de
-`chat_conversation_summaries` — el criterio de no-leído está escrito dos
-veces en SQL y nada más lo ataba.
+tres resultados posibles (`public`/`selected`/`private`), más la frontera
+real que hace falta cruzar aparte — Equipo completo con ALGUNOS (no todos)
+marcados, que tiene que dar `selected`, no `public` — y compara
+`events.visibility` contra `resolveChatEventVisibility()` en TS. La
+membresía (`EQUIPO_OTHERS`/`LOGISTICA_OTHERS`) se deriva de la base dentro
+de la misma transacción, no viene hardcodeada: si `09_chat.sql` cambia quién
+integra esos grupos, el script no se degrada en silencio a otro caso que
+igual pase — un guard aborta fuerte si la membresía real ya no alcanza para
+recortar un subconjunto parcial. Corre junto a `pnpm verify:leaks`, que
+también ganó una aserción (CHAT-5) comparando `chat_unread_total()` contra
+`SUM(unread_count)` de `chat_conversation_summaries` — el criterio de
+no-leído está escrito dos veces en SQL y nada más lo ataba.
+
+**Crear conversaciones** (`createConversation`/`createEveryoneConversation`):
+`createConversation` envuelve `create_chat_conversation` (`20260904030000`)
+sin reimplementar sus dos `INSERT` (ver arriba). `createEveryoneConversation`
+(nueva) es la acción admin/owner-only que `20260904020000` dejó anotada como
+pendiente — COMPONE `createConversation` en vez de reimplementarla: resuelve
+"todos los perfiles" con una lectura propia de `profiles` (sin filtrar
+`is_active`/`is_blocked` — el propio seed de "Equipo completo" incluye tanto
+a un bloqueado como a un dado de baja en su membresía real, así que filtrar
+cualquiera de los dos acá adivinaría en contra de ese precedente) y le pasa
+esos ids a `createConversation({kind: 'group', name: 'Equipo completo',
+memberIds, isEveryone: true})`, heredando gratis su traducción de errores.
+`getChatConversationCandidates` (roster para elegir con quién empezar un
+directo o armar un grupo) SÍ filtra `is_active`/`is_blocked` — a propósito
+distinto de `getChatConversationMembers`: acá no hay membresía previa que
+preservar, y no tiene sentido invitar a alguien que no puede participar
+ahora.
+
+**Bug real, encontrado verificando "bloqueado a mitad de sesión"**:
+`createConversation` traducía CUALQUIER `42501` de la RPC al mensaje de
+"Solo un admin o dueño puede crear Equipo completo" — pero `assert_not_blocked()`
+(que la RPC llama primero, antes de cualquier lógica de `is_everyone`)
+también lanza `42501` con el mismo código. Un usuario bloqueado creando un
+grupo común veía el mensaje equivocado. El comentario original asumía
+"único 42501 posible acá" — asunción falsa, no verificada hasta esta ronda.
+Arreglado distinguiendo por el TEXTO del mensaje (estable, la propia función
+lo fija), no solo por el código de error.
+
+**La dedup del directo, sin agregar campos nuevos**: `create_chat_conversation`
+sigue sin poder distinguir "creó" de "dedupeó" un directo existente — mismo
+`RETURNS uuid`, mismo camino de retorno en los dos casos, por diseño (su
+propio comentario dice que el llamante no necesita distinguirlos). La UI
+nunca afirma "creada": solo abre la conversación resultante
+(`toast.success('Abriste la conversación.')`, cierto en los dos casos,
+seguido de `router.push`). "Nuevo grupo"/"Equipo completo" sí son siempre
+creación real, así que ahí el toast dice "creado".
+
+**Hallazgo documentado, no arreglado esta ronda**: la suscripción realtime
+(`useChatRealtime`) es sobre `chat_messages` únicamente. Confirmado con dos
+sesiones Playwright: una conversación nueva sin ningún mensaje todavía no
+dispara nada en ese canal, así que una segunda pestaña con `/chat` ya
+abierto no ve aparecer un grupo recién creado sin recargar. La propia
+pestaña que crea sí lo ve, porque navega (`router.push`) y eso fuerza un
+fetch fresco de `getChatConversations()`. Agregar una segunda suscripción
+sobre `chat_conversations`/`chat_conversation_members` queda para cuando
+haga falta sincronía real entre pestañas.
 
 ## Componentes/hooks principales
 
@@ -214,9 +267,12 @@ components/
 ├── chat-provider.tsx                  # 'use client' — contexto de useChatRealtime, montado en (dashboard)/layout.tsx
 ├── chat-screen.tsx                    # servidor — 2 columnas + toggle mobile por `?c=`
 ├── conversation-list/
-│   ├── conversation-list.tsx          # servidor — header "Chat" + estado vacío
+│   ├── conversation-list.tsx          # servidor — header "Chat" + botones de crear + estado vacío
 │   ├── conversation-list-live.tsx     # 'use client' — preview/no-leídos reactivos
 │   ├── conversation-list-item.tsx     # presentacional — fila: avatar, nombre, preview, hora, badge
+│   ├── new-conversation-actions.tsx   # 'use client' — botones "Nuevo directo"/"Nuevo grupo"/"Equipo completo"
+│   ├── new-conversation-modal.tsx     # 'use client' — modal compartido directo/grupo
+│   ├── create-everyone-conversation-modal.tsx # 'use client' — confirmar Equipo completo, sin formulario
 │   └── index.ts
 └── message-timeline/
     ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
@@ -301,6 +357,27 @@ botón deshabilitado. Arreglado con un `useRef` sincrónico (`submittingRef`)
 que corta la segunda llamada dentro del mismo handler, sin depender de un
 re-render.
 
+`NewConversationActions` (2-3 botones en el header de `ConversationList`,
+sin menú desplegable — mismo criterio que la barra del composer) abre
+`NewConversationModal` (`mode: 'direct' | 'group'`) o
+`CreateEveryoneConversationModal`, dueño de cuál está abierto. "Equipo
+completo" solo se pinta si `canCreateEveryone` (calculado en el servidor
+desde `profile.role`, prop no spoofeable) — un asesor común ni ve el botón,
+pero la aplicación real sigue siendo del servidor (RLS +
+`checkAdminOrOwner()` en `createEveryoneConversation`).
+
+`NewConversationModal` es el mismo molde que `ChatCreateModal`, literal: el
+checklist de "directo" (radios reales, selección única, sin sentinela
+"Solo yo" — un directo exige exactamente un destinatario ajeno) y de
+"grupo" (checkboxes, multi-selección, sin piso de miembros — la RPC permite
+un grupo de una sola persona) usan el mismo puente sr-only + `<input
+type="text">` controlado, y el mismo guard `useRef` contra un doble
+`click()` real. `CreateEveryoneConversationModal` no tiene formulario (nada
+de `checked`/`value` que un `form.reset()` pueda revertir), pero conserva el
+guard `useRef` por consistencia — una doble llamada real se autocorrige sola
+vía el índice único parcial de la base, pero evita el parpadeo de un
+segundo error confuso.
+
 ## Dependencias
 
 - **`agenda`** — no importa nada de ahí directamente, pero comparte el mismo
@@ -325,9 +402,7 @@ re-render.
 - **Cargar mensajes anteriores**: `getChatMessages` ya soporta
   `beforeCreatedAt`; la pantalla actual solo pide la página inicial (`limit`
   default), sin botón/scroll infinito para pedir la siguiente.
-- **Buscador, tabs y nueva conversación en el listado**: el prototipo los
-  tiene; esta pasada no — crear conversación en particular necesita un
-  selector de miembros, trabajo de una ronda propia.
+- **Buscador y tabs en el listado**: el prototipo los tiene, esta pasada no.
 - **Panel de miembros / eventos y tareas de la conversación**: el drawer
   lateral del prototipo (`verPanel`) no se tradujo.
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
@@ -344,3 +419,11 @@ re-render.
   `tasks.assignee_id` ya no está en el `GRANT UPDATE`, así que un
   `.update({ assignee_id })` directo falla con `42501` (mismo modo de fallo
   que `member_id` en `chat_conversation_members`).
+- **Sincronía entre pestañas al crear una conversación**: hallazgo
+  documentado, no arreglado — ver "Hallazgo documentado" en Flujo de datos.
+  Necesitaría suscribir `useChatRealtime` también a
+  `chat_conversations`/`chat_conversation_members`, no solo a
+  `chat_messages`.
+- **Roster con bloqueados marcables**: pendiente de decidir, sin código
+  todavía — ver
+  [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--pendiente-de-decidir-el-roster-del-modal-de-chat-muestra-a-los-bloqueados-como-marcables).
