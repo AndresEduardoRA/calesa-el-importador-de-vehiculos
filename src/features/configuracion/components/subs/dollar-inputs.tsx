@@ -25,7 +25,7 @@ export function DollarInputs({
 }: {
   initialOfficial: number
   initialBlue: number
-  exchangeMode?: 'official' | 'blue' | 'both'
+  exchangeMode?: 'official' | 'blue' | 'unified' | 'both'
   scale?: DollarInputsScale
   /**
    * Oculta el encabezado propio, para cuando el contenedor ya lo pone (el modal
@@ -45,7 +45,12 @@ export function DollarInputs({
   const [done, setDone] = useState(false)
 
   const showOfficial = exchangeMode === 'official' || exchangeMode === 'both'
-  const showBlue = exchangeMode === 'blue' || exchangeMode === 'both'
+  const showBlue =
+    exchangeMode === 'blue' ||
+    exchangeMode === 'both' ||
+    exchangeMode === 'unified'
+  const blueLabel =
+    exchangeMode === 'unified' ? 'Dólar unificado' : 'Dólar paralelo'
   const cols = showOfficial && showBlue ? 'grid-cols-2' : 'grid-cols-1'
 
   const hero = scale === 'hero'
@@ -106,7 +111,7 @@ export function DollarInputs({
           <input type="hidden" name="quote_official_dollar" value={official} />
         )}
         {showBlue ? (
-          <Field label="Dólar paralelo">
+          <Field label={blueLabel}>
             <input
               name="quote_blue_dollar"
               type="number"

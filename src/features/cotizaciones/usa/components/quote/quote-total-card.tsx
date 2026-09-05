@@ -23,7 +23,10 @@ export function QuoteTotalCard({
       : '15%'
 
   const showOfficial = exchangeMode === 'official' || exchangeMode === 'both'
-  const showBlue = exchangeMode === 'blue' || exchangeMode === 'both'
+  const showBlue =
+    exchangeMode === 'blue' ||
+    exchangeMode === 'both' ||
+    exchangeMode === 'unified'
 
   return (
     <div className="card bg-(--color-ink) p-5 text-(--color-paper)">

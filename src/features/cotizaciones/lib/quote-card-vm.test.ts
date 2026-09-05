@@ -247,6 +247,18 @@ describe('toQuoteCardVM — price (montos y spread)', () => {
     expect(vm.price.spreadPercent).toBeCloseTo(-30.42, 1)
   })
 
+  it('exchange_mode "unified": primary es computed_total_usd_blue con label "Unificado"', () => {
+    const vm = toQuoteCardVM(
+      baseQuote(),
+      baseCtx({ resolvedExchangeMode: 'unified' }),
+    )
+    expect(vm.price.primary).toEqual({
+      amountUsd: 3479,
+      label: 'Unificado',
+      amountBob: null,
+    })
+  })
+
   it('exchange_mode "both": primary usa el total blue sin label, más el bob secundario', () => {
     const vm = toQuoteCardVM(
       baseQuote(),

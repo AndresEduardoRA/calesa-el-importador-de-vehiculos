@@ -35,8 +35,8 @@ export interface QuotePickerVehicle {
   last_quoted_at: string | null
 }
 
-// `exchange_mode` es `text` en la BD, pero la app solo usa estos 3 valores.
-export type ExchangeMode = 'official' | 'blue' | 'both'
+// `exchange_mode` es `text` en la BD, pero la app solo usa estos 4 valores.
+export type ExchangeMode = 'official' | 'blue' | 'unified' | 'both'
 
 /** Lead elegido en un combobox de cotizaciones (china/usa/client-assign). */
 export type SelectedLead = { id: string; name: string } | null

@@ -29,7 +29,9 @@ export function VehicleAuctionSummaryCard({
         <p className="kicker mb-1">Precio estimado</p>
         {estimate ? (
           <div>
-            {(exchangeMode === 'both' || exchangeMode === 'blue') && (
+            {(exchangeMode === 'both' ||
+              exchangeMode === 'blue' ||
+              exchangeMode === 'unified') && (
               <p className="tabular text-lg font-semibold text-(--color-copper)">
                 {fmtUsd(estimate.total_usd_blue)}
               </p>

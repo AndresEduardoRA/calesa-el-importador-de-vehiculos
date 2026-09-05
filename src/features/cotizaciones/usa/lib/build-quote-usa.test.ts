@@ -213,3 +213,28 @@ describe('quoteInsertRow', () => {
     expect(row.computed_transfer_usa).toBe(computed.computed_transfer_usa)
   })
 })
+
+describe('quoteInsertRow — exchange_mode', () => {
+  it('"unified" no cambia ningún computed_* respecto de "blue": solo cambia la columna exchange_mode', () => {
+    const computed = computeQuote(BASE_INPUTS)
+    const blueRow = quoteInsertRow(BASE_INPUTS, computed, 'advisor-1', {
+      exchange_mode: 'blue',
+    })
+    const unifiedRow = quoteInsertRow(BASE_INPUTS, computed, 'advisor-1', {
+      exchange_mode: 'unified',
+    })
+
+    const { exchange_mode: blueMode, ...blueRest } = blueRow
+    const { exchange_mode: unifiedMode, ...unifiedRest } = unifiedRow
+
+    expect(blueMode).toBe('blue')
+    expect(unifiedMode).toBe('unified')
+    expect(unifiedRest).toEqual(blueRest)
+  })
+
+  it('sin links.exchange_mode, la fila persiste null (el fallback a "both" vive aguas abajo)', () => {
+    const computed = computeQuote(BASE_INPUTS)
+    const row = quoteInsertRow(BASE_INPUTS, computed, 'advisor-1')
+    expect(row.exchange_mode).toBeNull()
+  })
+})

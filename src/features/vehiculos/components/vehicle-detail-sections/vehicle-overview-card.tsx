@@ -45,7 +45,9 @@ export function VehicleOverviewCard({
             <p className="mb-1 text-[0.65rem] font-medium uppercase tracking-wider text-(--color-ink-faint)">
               Estimado
             </p>
-            {(exchangeMode === 'both' || exchangeMode === 'blue') && (
+            {(exchangeMode === 'both' ||
+              exchangeMode === 'blue' ||
+              exchangeMode === 'unified') && (
               <p className="tabular text-sm font-semibold text-(--color-copper)">
                 {fmtUsd(estimate.total_usd_blue)}
               </p>

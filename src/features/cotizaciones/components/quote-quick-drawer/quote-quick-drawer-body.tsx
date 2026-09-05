@@ -214,6 +214,7 @@ export function QuoteQuickDrawerBody({
   const showBlue =
     resolvedExchangeMode === 'blue' ||
     resolvedExchangeMode === 'both' ||
+    resolvedExchangeMode === 'unified' ||
     !hasOfficialTotal
   const showOfficial =
     hasOfficialTotal &&
@@ -262,6 +263,7 @@ export function QuoteQuickDrawerBody({
           createdAt={quote.created_at}
           showBlue={showBlue}
           showOfficial={showOfficial}
+          resolvedExchangeMode={resolvedExchangeMode}
           live={live}
           vehicleId={quote.vehicle?.id ?? null}
           canOpenLogistics={isAdminOrOwner}

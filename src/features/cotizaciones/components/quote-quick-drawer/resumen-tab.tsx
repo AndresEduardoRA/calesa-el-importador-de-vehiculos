@@ -8,6 +8,7 @@ import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle
 import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
  * Resumen + desglose en una sola vista, ordenados por lo que un asesor
@@ -22,6 +23,7 @@ export function ResumenTab({
   createdAt,
   showBlue,
   showOfficial,
+  resolvedExchangeMode,
   live,
   vehicleId,
   canOpenLogistics,
@@ -32,6 +34,7 @@ export function ResumenTab({
   createdAt: string
   showBlue: boolean
   showOfficial: boolean
+  resolvedExchangeMode: ExchangeMode
   live: boolean
   /** Vehículo vinculado, si la cotización tiene uno. */
   vehicleId: string | null
@@ -148,13 +151,24 @@ export function ResumenTab({
         )}
       </div>
 
-      {/* ── Secundario: tipos de cambio y garantía ── */}
+      {/* ── Secundario: tipos de cambio y garantía ──
+          En modo unificado no hay distinción oficial/paralelo: un solo
+          dólar, relabelado. */}
       <div className="grid gap-3 sm:grid-cols-2">
+        {resolvedExchangeMode !== 'unified' && (
+          <Stat
+            label="Dólar oficial"
+            value={appraisal.officialDollar.toFixed(2)}
+          />
+        )}
         <Stat
-          label="Dólar oficial"
-          value={appraisal.officialDollar.toFixed(2)}
+          label={
+            resolvedExchangeMode === 'unified'
+              ? 'Dólar unificado'
+              : 'Dólar paralelo'
+          }
+          value={appraisal.blueDollar.toFixed(2)}
         />
-        <Stat label="Dólar paralelo" value={appraisal.blueDollar.toFixed(2)} />
       </div>
 
       {appraisal.showParticipationGuarantee &&

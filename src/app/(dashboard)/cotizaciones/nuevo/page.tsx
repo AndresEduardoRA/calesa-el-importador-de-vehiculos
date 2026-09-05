@@ -69,7 +69,7 @@ export default async function NuevoPage({
       ? sp.source
       : 'usa'
 
-  const EXCHANGE_MODES = ['official', 'blue', 'both'] as const
+  const EXCHANGE_MODES = ['official', 'blue', 'unified', 'both'] as const
   const initialExchangeMode = EXCHANGE_MODES.includes(
     sp.exchange_mode as (typeof EXCHANGE_MODES)[number],
   )

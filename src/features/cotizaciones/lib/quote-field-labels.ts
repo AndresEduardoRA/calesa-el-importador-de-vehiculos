@@ -78,6 +78,7 @@ export function quoteFieldLabel(field: string): string {
 const EXCHANGE_MODE_LABEL: Record<string, string> = {
   official: 'Oficial',
   blue: 'Paralelo',
+  unified: 'Unificado',
   both: 'Ambos',
 }
 

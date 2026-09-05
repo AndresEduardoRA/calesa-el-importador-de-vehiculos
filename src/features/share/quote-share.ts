@@ -11,7 +11,7 @@ export type ShareableQuote = {
   title: string | null
   created_at: string
   reference_url: string | null
-  exchange_mode: 'official' | 'blue' | 'both' | null
+  exchange_mode: 'official' | 'blue' | 'unified' | 'both' | null
   computed_total_usd: number | null
   computed_total_usd_blue: number | null
   creator: { handle: string | null; full_name: string } | null

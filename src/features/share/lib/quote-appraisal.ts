@@ -68,7 +68,7 @@ export type QuoteAppraisalData = {
   officialDollar: number
   blueDollar: number
   unifiedDollar: number | null
-  exchangeMode: 'official' | 'blue' | 'both'
+  exchangeMode: 'official' | 'blue' | 'unified' | 'both'
 
   sections: AppraisalSection[]
 

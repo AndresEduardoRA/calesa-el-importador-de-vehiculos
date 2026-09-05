@@ -146,7 +146,11 @@ export function VehicleCard({
                     )}
                   {mode !== 'both' && (
                     <span className="text-[0.6rem] text-(--color-ink-faint)">
-                      {mode === 'official' ? 'Oficial' : 'Paralelo'}
+                      {mode === 'official'
+                        ? 'Oficial'
+                        : mode === 'unified'
+                          ? 'Unificado'
+                          : 'Paralelo'}
                     </span>
                   )}
                 </>

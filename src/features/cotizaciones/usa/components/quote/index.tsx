@@ -690,9 +690,23 @@ export function UsaQuote({
                     key: 'quote_official_dollar',
                     label: 'Dólar oficial',
                   }}
+                  {...(effExchangeMode === 'unified'
+                    ? {
+                        disabledReason:
+                          'No aplica en modo unificado: un solo dólar (el paralelo)',
+                      }
+                    : {})}
                 />
                 <XCell
-                  label={live ? 'Dólar paralelo' : 'Dólar paralelo (Bs)'}
+                  label={
+                    effExchangeMode === 'unified'
+                      ? live
+                        ? 'Dólar unificado'
+                        : 'Dólar unificado (Bs)'
+                      : live
+                        ? 'Dólar paralelo'
+                        : 'Dólar paralelo (Bs)'
+                  }
                   value={state.blue_dollar}
                   onChange={(v) => update({ blue_dollar: v })}
                   defaultValue={defaults.blue_dollar}
@@ -701,7 +715,10 @@ export function UsaQuote({
                   color="yellow"
                   defaultSetting={{
                     key: 'quote_blue_dollar',
-                    label: 'Dólar paralelo',
+                    label:
+                      effExchangeMode === 'unified'
+                        ? 'Dólar unificado'
+                        : 'Dólar paralelo',
                   }}
                 />
               </div>

@@ -12,6 +12,7 @@ import type { ExchangeMode } from '@/features/cotizaciones/types'
 const MODES: { value: ExchangeMode; label: string }[] = [
   { value: 'official', label: 'Oficial' },
   { value: 'blue', label: 'Paralelo' },
+  { value: 'unified', label: 'Unificado' },
   { value: 'both', label: 'Ambos' },
 ]
 
@@ -140,7 +141,9 @@ export function QuoteModeDefaultModal({
                 ? 'oficial'
                 : currentMode === 'blue'
                   ? 'paralelo'
-                  : 'oficial y paralelo'}
+                  : currentMode === 'unified'
+                    ? 'unificado'
+                    : 'oficial y paralelo'}
               , {currentShowBob ? 'con' : 'sin'} bolivianos.
             </span>
           </span>

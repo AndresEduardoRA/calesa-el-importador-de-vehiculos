@@ -97,22 +97,29 @@ default-ACL en `set_quote_status`, `delete_quote` y
 de verdad no es una corrección por función: es un `REVOKE … FROM anon` a
 nivel de `ALTER DEFAULT PRIVILEGES`, repo-wide.
 
-## `configuracion` — `quote_exchange_mode = 'unified'` pasa la validación y muere en el CHECK
+## `configuracion` — `quote_exchange_mode = 'unified'` pasa la validación y muere en el CHECK — **cerrado**
 
-Encontrado auditando `docs/formulas-versionadas.md`, fuera del alcance de ese
-trabajo. `EXCHANGE_MODE_VALUES`
+**Cerrado en `supabase/migrations/20260905010000_quote_exchange_mode_unified_check.sql`**:
+se agregó `'unified'` a `app_settings_exchange_mode_chk` y a
+`quotes_exchange_mode_chk`. La decisión de producto que este hallazgo dejaba
+abierta (¿el modo unified existe de verdad o es vestigial?) quedó resuelta:
+**existe de verdad como 4º modo de display** ("un solo dólar, el paralelo",
+elegible por cotización en USA/Oficina, heredado del ajuste global en China),
+implementado de punta a punta en el cotizador. Lo vestigial es otra cosa —
+tres columnas de una _futura_ tasa unificada separada
+(`app_settings.quote_unified_dollar`, `quotes.unified_dollar`,
+`quotes.computed_total_unified`), que el modo `unified` actual NO usa
+(reutiliza `blue_dollar`/`computed_total_usd_blue`). Quedaron comentadas como
+tales en la misma migración, sin dropear.
+
+Contexto original del hallazgo, para referencia: `EXCHANGE_MODE_VALUES`
 (`src/features/configuracion/lib/quote-settings.ts:54-59`) y el chequeo
 interno de `update_quote_constants`
-(`supabase/migrations/20260824040742_remote_schema.sql:4729-4732`) aceptan
-los cuatro valores `official | blue | unified | both`, pero la tabla tiene
-`app_settings_exchange_mode_chk CHECK (quote_exchange_mode IN ('official',
-'blue', 'both'))` (línea 4841 del mismo archivo) — **sin `unified`**. Guardar
-`quote_exchange_mode = 'unified'` pasa la validación de TypeScript y la del
-RPC, y muere en el CHECK con un error de Postgres crudo en vez de un mensaje
-legible. No se toca acá: o se agrega `unified` al CHECK, o se saca de
-`EXCHANGE_MODE_VALUES` y del chequeo del RPC — cualquiera de las dos es una
-migración de una línea, pero es una decisión de producto (¿el modo unified
-existe de verdad o es vestigial?) antes que una de código.
+(`supabase/migrations/20260824040742_remote_schema.sql:4729-4732`) ya
+aceptaban los cuatro valores `official | blue | unified | both`, pero el CHECK
+de la tabla (línea 4841 del mismo archivo) no — guardar `unified` pasaba la
+validación de TypeScript y la del RPC, y moría en el CHECK con un error de
+Postgres crudo.
 
 ## `configuracion` — `PortsMap` quedó sin ningún punto de entrada en la UI
 

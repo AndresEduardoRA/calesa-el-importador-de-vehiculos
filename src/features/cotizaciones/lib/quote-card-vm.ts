@@ -87,7 +87,12 @@ function resolvePrimaryPrice(
   }
   return {
     amountUsd: quote.computed_total_usd_blue ?? 0,
-    label: resolvedExchangeMode === 'blue' ? 'Paralelo' : null,
+    label:
+      resolvedExchangeMode === 'blue'
+        ? 'Paralelo'
+        : resolvedExchangeMode === 'unified'
+          ? 'Unificado'
+          : null,
     amountBob:
       resolvedExchangeMode === 'both' ? (quote.computed_total_bob ?? 0) : null,
   }

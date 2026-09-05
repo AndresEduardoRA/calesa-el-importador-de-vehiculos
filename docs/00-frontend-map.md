@@ -758,7 +758,11 @@ solo Cliente y Vista previa, sin Invoice—, card central, impuestos,
 
 paralelo+oficial según config global, sin el toggle Oficial/Paralelo de
 
-`QuoteConfigHeader`).
+`QuoteConfigHeader`). Sigue así a propósito tras agregar el modo "unificado"
+(2026-09-05, ver `docs/ESTADO.md`): el modo heredado del ajuste global
+(incluido `unified`) funciona igual de bien para una cotización China, sólo
+que no hay UI para elegirlo por cotización — decisión de alcance, no un
+pendiente.
 
 - `QuoteVehiclePostButton` abre el `Drawer` **"Catálogo"** (`CatalogTab`) en
 

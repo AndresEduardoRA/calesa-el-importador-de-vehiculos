@@ -66,7 +66,7 @@ export type QuoteExportData = {
    */
   totalBobOfficial?: number | undefined
   /** Controla qué filas de total se muestran. Default: 'both' (paralelo + BOB). */
-  exchangeMode?: 'official' | 'blue' | 'both' | undefined
+  exchangeMode?: 'official' | 'blue' | 'unified' | 'both' | undefined
   /** Override explícito de si se muestra el total en bolivianos. Si se omite, se deriva de exchangeMode. */
   showBob?: boolean | undefined
   /** Nota junto al total */

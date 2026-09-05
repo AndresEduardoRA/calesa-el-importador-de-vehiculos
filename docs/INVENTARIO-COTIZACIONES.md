@@ -339,7 +339,9 @@ input.blue_dollar : 0`.
   total (sube en `special_usa_account * transfer_percent`), cosa que antes
   no pasaba porque la base no la incluía.
 - Ver `docs/DECISIONES.md#2026-09-05--cuenta-especial-usa-entra-a-la-base-de-la-comisión-por-giro`.
-- **Oficial vs. paralela — 3 tasas, no 2**:
+- **Oficial vs. paralela — 3 tasas persistidas, 2 en uso real** (resuelto
+  2026-09-05; hasta entonces esta sección decía "3 tasas, no 2" sin cerrar
+  el punto):
   - Tabla `public.app_settings`: `quote_official_dollar`
     (`remote_schema.sql:4800`, DEFAULT 6.97 — "oficial"),
     `quote_blue_dollar` (línea 4819, DEFAULT 10 — "paralelo"),
@@ -359,13 +361,19 @@ quote_blue_dollar }`, línea 158). El RPC:
     el modal puntual de dólar oficial/paralelo (`dollar-inputs.tsx`) — es
     un setting genérico definido en `src/features/configuracion/lib/
 quote-settings.ts:29` y `quote-formula.ts:71`.
-- **SIN CONFIRMAR**: el componente exacto de UI donde un admin edita
-  `quote_unified_dollar` puntualmente (se confirmó que pasa por el RPC
-  genérico, no se rastreó la pantalla específica). Tampoco se verificó
-  línea a línea el cálculo equivalente en `china/actions.ts` (usa
-  `china_snapshot`, mismo patrón de snapshot histórico según comentario en
-  `remote_schema.sql:6440`, pero no se leyó su cómputo completo — fuera
-  del alcance de esta pregunta).
+- **Resuelto (2026-09-05), ya no "SIN CONFIRMAR"**: no hay ni va a haber un
+  componente de UI donde un admin edite `quote_unified_dollar` puntualmente
+  — es a propósito. El modo `unified` de `exchange_mode` (implementado de
+  punta a punta en este cambio, migración
+  `20260905010000_quote_exchange_mode_unified_check.sql`) **no usa esta
+  columna**: reutiliza `quote_blue_dollar`/`blue_dollar` tal cual, tanto
+  para el cálculo como para el número que se muestra. `quote_unified_dollar`
+  (global), `quotes.unified_dollar` (por cotización) y
+  `quotes.computed_total_unified` quedan **vestigiales**: reservadas por si
+  el negocio decide en el futuro una tasa unificada de verdad, separada de
+  la paralela — hoy ninguna se lee ni se escribe en ningún flujo (grep
+  exhaustivo, confirmado antes de esta resolución). Por eso las 3 tasas
+  siguen persistidas pero sólo 2 (oficial y paralela) están en uso real.
 
 ## 6. Estado de validación
 
@@ -551,11 +559,20 @@ Contrastando lo encontrado contra supuestos típicos de un rediseño:
   `exchange_mode`/`show_bob`, que deciden cuál mostrar (§2, §5). No hay un
   único monto canónico a nivel de datos — cualquier diseño de card que
   muestre "el monto" tiene que decidir con cuál de los 4 y bajo qué
-  `exchange_mode`.
+  `exchange_mode`. De esos 4, `computed_total_unified` sigue **muerto**
+  (§5): el modo `unified` de `exchange_mode` (cerrado 2026-09-05) muestra
+  `computed_total_usd_blue`, no esta columna.
 - **"Tasa congelada al emitir"**: confirmado que SÍ está congelada
-  (snapshot en la fila, §5), pero hay **3 tasas potenciales**
-  (oficial/paralela/unificada) y cuál se usó depende de `exchange_mode` —
-  un rediseño que asuma "la tasa" en singular simplifica de más.
+  (snapshot en la fila, §5). Persistidas hay 3 tasas
+  (oficial/paralela/"unificada"), pero **en uso real son 2**: "unificada"
+  (`quote_unified_dollar`/`unified_dollar`) es el nombre de una tasa
+  vestigial que nadie lee ni escribe, no una tercera tasa activa —
+  `exchange_mode = 'unified'` es un **modo de display** (cuántas columnas
+  se muestran y cómo se llaman) que reutiliza la tasa paralela, no una
+  tasa distinta. Cuál de las 2 tasas reales se usó sigue dependiendo de
+  `exchange_mode` — un rediseño que asuma "la tasa" en singular sigue
+  simplificando de más, pero ya no hay una 3ª tasa "fantasma" que
+  desambiguar.
 - **`no_cost`**: no existe ningún campo así — confirmado ausente por grep
   (§8). "Sin costo" y "$0 real" son indistinguibles hoy.
 - **"Revisiones contadas"**: existen como log de diffs en tabla aparte

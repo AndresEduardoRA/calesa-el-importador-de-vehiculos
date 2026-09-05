@@ -30,6 +30,7 @@ const SOURCE_OPTIONS = [
 const EXCHANGE_OPTIONS = [
   { value: 'official', label: 'Oficial' },
   { value: 'blue', label: 'Paralelo' },
+  { value: 'unified', label: 'Unificado' },
   { value: 'both', label: 'Ambos' },
 ] as const
 
