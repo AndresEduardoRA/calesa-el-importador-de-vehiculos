@@ -434,8 +434,16 @@ describe('buildAppraisalAmounts — paridad con el motor', () => {
     )
     const usaTramo = (a: ReturnType<typeof buildAppraisalAmounts>) =>
       a.tramos.find((t) => t.key === 'usa')
+    // La cuenta especial también alimenta la base de la comisión por giro, así
+    // que el delta no es sólo su monto: suma además lo que ese monto generó de
+    // comisión (1000 * transfer_percent).
+    const extraComisionPorCuentaEspecial =
+      1000 * PROTOTYPE_INPUTS.transfer_percent
     expect(usaTramo(conExtras)?.amountUsd).toBe(
-      (usaTramo(sinExtras)?.amountUsd ?? 0) + 2500 + 1000,
+      (usaTramo(sinExtras)?.amountUsd ?? 0) +
+        2500 +
+        1000 +
+        extraComisionPorCuentaEspecial,
     )
     expect(
       usaTramo(conExtras)?.items.some(
@@ -445,6 +453,22 @@ describe('buildAppraisalAmounts — paridad con el motor', () => {
     expect(
       usaTramo(sinExtras)?.items.some((i) => i.label === 'Cuenta especial USA'),
     ).toBe(false)
+  })
+
+  it('cuenta especial habilitada con monto en cero da lo mismo que deshabilitada, sin comisión de más', () => {
+    const habilitadaEnCero = buildAppraisalAmounts(
+      usaQuote({ ...PROTOTYPE_INPUTS, special_usa_account: 0 }),
+      OPTS,
+    )
+    const deshabilitada = buildAppraisalAmounts(
+      usaQuote({ ...PROTOTYPE_INPUTS, special_usa_account_enabled: false }),
+      OPTS,
+    )
+    const usaTramo = (a: ReturnType<typeof buildAppraisalAmounts>) =>
+      a.tramos.find((t) => t.key === 'usa')
+    expect(usaTramo(habilitadaEnCero)?.amountUsd).toBe(
+      usaTramo(deshabilitada)?.amountUsd,
+    )
   })
 })
 

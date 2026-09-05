@@ -17,9 +17,10 @@ export interface QuoteInputs {
   fob_or_msrp: number
   hybrid_export_cost: number // Additional cost for hybrid vehicles (blue $)
 
-  // Optional special USA account: when enabled, sums into usdCosts (blue $).
-  // NOT part of CIF/taxes. Starts OFF. Optional so non-USA callers (China,
-  // which reuse computeQuote) don't need to supply it — absent = disabled.
+  // Optional special USA account: when enabled, sums into usdCosts (blue $)
+  // AND joins the transfer-commission base (auction + fees + this). NOT part
+  // of CIF/taxes. Starts OFF. Optional so non-USA callers (China, which
+  // reuse computeQuote) don't need to supply it — absent = disabled.
   special_usa_account_enabled?: boolean
   special_usa_account?: number
 
@@ -141,7 +142,13 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
 
   // --- USA-side costs --------------------------------------------------
   const fees = input.auction > 0 ? input.auction * input.fees_percent : 0
-  const transferUsa = (input.auction + fees) * input.transfer_percent
+  // Optional special USA account: only when enabled, blue $, no CIF/taxes.
+  // Joins the transfer-commission base, alongside auction and fees.
+  const specialUsa = input.special_usa_account_enabled
+    ? (input.special_usa_account ?? 0)
+    : 0
+  const transferUsa =
+    (input.auction + fees + specialUsa) * input.transfer_percent
 
   // --- CIF (Cost + Insurance + Freight) --------------------------------
   const freight = input.flete
@@ -167,11 +174,6 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
   // USA-side costs convert at blue/parallel rate.
   // Bolivian import taxes + policy fees convert at official rate.
   // hybrid_export_cost is paid on the USA side → blue rate.
-  // Optional special USA account: only when enabled. Blue $, no CIF/taxes.
-  const specialUsa = input.special_usa_account_enabled
-    ? (input.special_usa_account ?? 0)
-    : 0
-
   const usdCosts =
     input.auction +
     fees +

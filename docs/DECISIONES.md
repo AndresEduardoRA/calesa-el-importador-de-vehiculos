@@ -3894,3 +3894,94 @@ y arreglada (no es un problema de este frente — es un bug real y general del
 formulario de login, corregido acá porque fue el método de verificación de
 los siete frentes de este rediseño), y las tres mediciones corren solas,
 siempre, sin depender de `pnpm dev` ni de una sesión de navegador manual.
+
+## 2026-09-05 — Cuenta especial USA entra a la base de la comisión por giro
+
+**Problema**: en `computeQuote()` (`usa/lib/build-quote-usa.ts`), la comisión
+por transferencia (`computed_transfer_usa`, "comisión por giro") se cobraba
+como `(auction + fees) * transfer_percent`. La cuenta especial USA
+(`special_usa_account`, un cargo adicional opcional) se calculaba más abajo
+en la función y se sumaba directo a `usdCosts`, sin pasar nunca por esa
+multiplicación — es decir, cuando estaba habilitada, su monto no pagaba
+giro, aunque conceptualmente es dinero que también se transfiere a USA.
+
+**Qué se cambió**: se adelantó el cálculo de `specialUsa` para que quede
+declarado antes de `transferUsa`, y se lo sumó a la base de la comisión:
+
+```ts
+const fees = input.auction > 0 ? input.auction * input.fees_percent : 0
+const specialUsa = input.special_usa_account_enabled
+  ? (input.special_usa_account ?? 0)
+  : 0
+const transferUsa = (input.auction + fees + specialUsa) * input.transfer_percent
+```
+
+`usdCosts` sigue sumando `specialUsa` una vez como costo en sí — eso es
+aparte de que también entre a la base de la comisión, no es doble conteo:
+una cosa es el monto de la cuenta especial como gasto, otra es el % de
+comisión que ese monto genera. `hybrid_export_cost` se dejó deliberadamente
+fuera de esta base — nunca estuvo, y no es parte de este cambio.
+
+Con la cuenta especial deshabilitada, `specialUsa` sigue gateado a `0`
+(gate preexistente, sin tocar), así que `(auction + fees + 0) *
+transfer_percent` da el mismo número, byte a byte, que antes del cambio —
+no hizo falta ninguna rama condicional nueva.
+
+**Verificación previa al cambio**: `usa/lib/` no tenía un solo `.test.ts`.
+Antes de tocar la fórmula se escribieron 16 tests de caracterización
+(`usa/lib/build-quote-usa.test.ts`) que fijan el comportamiento _anterior_
+de `computeQuote`/`defaultInputs`/`quoteInsertRow` — cuenta especial
+habilitada/deshabilitada, fees, FOB, CIF, impuestos, póliza, garantía de
+participación, tipo de cambio, `constants_snapshot` — corridos en verde
+contra el código viejo. Después del cambio sólo se actualizó el número del
+test que caracterizaba explícitamente el bug (`'HOY: ... no entra a la
+base'`); el resto siguió en verde sin tocarlo.
+
+**Un test aguas abajo sí se movió, y no estaba anticipado en el primer
+barrido**: `cotizaciones/lib/quote-appraisal-amounts.test.ts` tenía una
+aserción (``hybrid_export_cost` y la cuenta especial entran al tramo de
+cargos USA`) que comparaba una cotización con cuenta especial + costo
+híbrido contra una sin ninguno de los dos, asumiendo que el delta era
+exactamente `2500 + 1000` (los montos crudos). Con el fix, el delta real
+es `2500 + 1000 + (1000 * transfer_percent)` — la cuenta especial generó
+además su propia comisión. Se corrigió a un valor derivado
+(`1000 * PROTOTYPE_INPUTS.transfer_percent`) en vez de un literal, con un
+comentario explicando por qué el delta ya no es la suma simple, y se sumó
+un caso nuevo: cuenta especial habilitada con monto en `0` debe dar
+exactamente lo mismo que deshabilitada (no una comisión de más sobre cero).
+
+**Consumidores aguas abajo revisados uno por uno, ninguno recalcula la
+comisión por su cuenta** (todos leen `computed_*` ya congeladas):
+`usa/lib/build-quote-usa-export-data.ts`, `usa/lib/export-data.ts`,
+`cotizaciones/lib/build-editor-quote.ts` y
+`cotizaciones/lib/quote-appraisal-amounts.ts` (el que arma el avalúo de
+verdad — no confundir con el archivo homónimo `share/lib/quote-appraisal-amounts.ts`,
+que sólo tiene helpers de suma sin fórmula propia). Detalle en
+`docs/INVENTARIO-COTIZACIONES.md` §5 bis.
+
+**Cotizaciones ya emitidas**: confirmado que están congeladas. No hay
+job, trigger ni función de Postgres que recalcule `computed_*` sobre filas
+guardadas — las únicas dos escrituras posibles son `saveQuote`/`updateQuote`
+en `usa/actions/quotes.ts`. La única forma de que un total ya entregado
+cambie de número es reabrir la cotización en el wizard de edición
+(`quote-edit-prefill.ts` arma el estado desde los inputs crudos, no desde
+`computed_*`) y guardar: `updateQuote()` siempre volvió a llamar a
+`computeQuote()` y sobreescribe todas las `computed_*`, aunque el asesor no
+cambie nada — eso ya pasaba antes de este fix. Lo que cambia es que, si esa
+cotización tenía la cuenta especial habilitada, ese re-guardado ahora sí
+mueve el total hacia arriba (en `special_usa_account * transfer_percent`),
+cosa que antes no ocurría porque la base no la incluía. China no se ve
+afectado ni por alcance ni por construcción: `toPolizaInputs()`
+(`china/lib/build-quote-china.ts`) nunca setea `special_usa_account_enabled`
+y además descarta el `computed_transfer_usa` de la llamada a `computeQuote`
+que hace para la póliza (calcula su propia transferencia aparte).
+
+**Por qué mover el orden del cálculo y no una fórmula nueva en paralelo**:
+la cuenta especial es, en la práctica, otro monto que sale de USA y se gira
+igual que la subasta — no hay razón de negocio para que quede exento de la
+comisión por giro sólo por el orden en que se escribió el código
+originalmente. Mover el `const` es el cambio mínimo que logra el
+comportamiento correcto sin introducir una segunda rama de fórmula ni
+parámetros nuevos en `app_settings`/`quote_formula_versions` (fuera de
+alcance a propósito: es un cambio de estructura de la fórmula, no de sus
+parámetros).

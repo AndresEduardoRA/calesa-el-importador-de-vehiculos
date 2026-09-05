@@ -273,19 +273,72 @@ recalcula con la tasa vigente al renderizar.**
   unificado **snapshot** al crear la cotización."
 - **Código exacto de la conversión USD↔Bs** (al crear, no al renderizar):
   `src/features/cotizaciones/usa/lib/build-quote-usa.ts`, función
-  `computeQuote()`:
-  - Línea 188-189:
+  `computeQuote()` (números de línea al 2026-09-05, después del cambio de
+  §5 bis):
+  - Línea 190-191:
     ```
     const totalBob =
       usdCosts * input.blue_dollar + (taxTotal + policy) * input.official_dollar
     ```
-  - Línea 191: `const totalUsdBlue = input.blue_dollar > 0 ? totalBob /
+  - Línea 193: `const totalUsdBlue = input.blue_dollar > 0 ? totalBob /
 input.blue_dollar : 0`.
   - Estos resultados (`computed_total_bob`, `computed_total_usd_blue`) se
     escriben en el INSERT vía `quoteInsertRow()` (mismo archivo, líneas
-    298-299), junto con `blue_dollar`/`official_dollar` de entrada (líneas
-    279-280). El listado y el detalle **leen estos valores tal cual**, no
+    300-301), junto con `blue_dollar`/`official_dollar` de entrada (líneas
+    281-282). El listado y el detalle **leen estos valores tal cual**, no
     reconvierten con la tasa vigente al momento de mostrar.
+
+### 5 bis. La cuenta especial USA entra a la base de `transfer_percent` (2026-09-05)
+
+- **Fórmula nueva** de `computed_transfer_usa` ("comisión por giro"), en
+  `computeQuote()` (`usa/lib/build-quote-usa.ts:144-151`):
+  ```ts
+  const fees = input.auction > 0 ? input.auction * input.fees_percent : 0
+  const specialUsa = input.special_usa_account_enabled
+    ? (input.special_usa_account ?? 0)
+    : 0
+  const transferUsa =
+    (input.auction + fees + specialUsa) * input.transfer_percent
+  ```
+  Antes, `specialUsa` se calculaba más abajo y sólo se sumaba directo a
+  `usdCosts` — nunca pasaba por `transfer_percent`. Deshabilitada
+  (`special_usa_account_enabled: false`), `specialUsa` sigue gateado a `0`
+  y el resultado es idéntico byte a byte al de antes de este cambio.
+  `hybrid_export_cost` sigue **fuera** de esta base a propósito (nunca
+  estuvo, no es parte de este cambio).
+- **Consumidores aguas abajo, verificados uno por uno** (ninguno recalcula
+  la comisión por su cuenta — todos leen columnas `computed_*` ya
+  congeladas):
+  - `usa/lib/build-quote-usa-export-data.ts` y `usa/lib/export-data.ts`:
+    arman el detalle de exportación mostrando `computed_transfer_usa` /
+    `special_usa_account` / `commission` como líneas separadas, sin
+    combinarlos aritméticamente.
+  - `cotizaciones/lib/build-editor-quote.ts`: sólo lee
+    `computed_total_usd`/`computed_total_usd_blue` para la grilla tipo
+    Excel — no referencia `transfer_percent` ni `special_usa_account`.
+  - **Dos archivos homónimos, uno solo con fórmula**:
+    `cotizaciones/lib/quote-appraisal-amounts.ts` (con
+    `buildAppraisalAmounts`/`buildUsaAmounts`, que sí lee
+    `computed_transfer_usa`/`special_usa_account` de la fila guardada, sin
+    recalcular) es el que arma el avalúo. `share/lib/quote-appraisal-amounts.ts`
+    es un archivo distinto con el mismo nombre: sólo tiene helpers de suma
+    (`sumTramosUsd`/`sumTramosBob`) y `describeRateBasis`, sin fórmula
+    propia. No confundirlos.
+- **Único efecto colateral sobre cotizaciones ya emitidas**: no hay
+  job/trigger que recalcule `computed_*` sobre filas guardadas (confirmado
+  por grep de `.update(`/`.insert(` sobre `quotes` en migraciones y
+  `scripts/`; las únicas funciones de Postgres que tocan
+  `quotes.computed_*` — `get_vehicle_estimate`, `get_vehicle_margin`,
+  `report_quote` — son `SELECT`). La única vía de cambio es reabrir la
+  cotización en el wizard de edición (`quote-edit-prefill.ts` → estado del
+  wizard con los inputs crudos, no `computed_*`) y guardar: `updateQuote()`
+  (`usa/actions/quotes.ts`) siempre volvió a llamar `computeQuote()` y
+  sobreescribe todas las `computed_*`, aunque el asesor no cambie nada — ese
+  comportamiento ya existía. Lo que cambia con este fix es que, si la
+  cuenta especial estaba habilitada, ese re-guardado ahora sí mueve el
+  total (sube en `special_usa_account * transfer_percent`), cosa que antes
+  no pasaba porque la base no la incluía.
+- Ver `docs/DECISIONES.md#2026-09-05--cuenta-especial-usa-entra-a-la-base-de-la-comisión-por-giro`.
 - **Oficial vs. paralela — 3 tasas, no 2**:
   - Tabla `public.app_settings`: `quote_official_dollar`
     (`remote_schema.sql:4800`, DEFAULT 6.97 — "oficial"),

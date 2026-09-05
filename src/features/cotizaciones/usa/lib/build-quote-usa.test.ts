@@ -58,18 +58,19 @@ describe('computeQuote — cuenta especial USA', () => {
     expect(c.computed_total_usd_blue).toBe(17554.7)
   })
 
-  it('HOY: habilitada, la cuenta especial NO entra a la base de transfer_percent — este número se actualiza en el paso 2', () => {
+  it('habilitada: la cuenta especial entra a la base de transfer_percent junto con auction y fees', () => {
     const c = computeQuote({
       ...BASE_INPUTS,
       special_usa_account_enabled: true,
     })
 
-    // Misma comisión que con la cuenta especial deshabilitada: hoy no paga giro.
-    expect(c.computed_transfer_usa).toBe(550)
-    // La cuenta especial sólo aparece sumada una vez, directo en los costos.
-    expect(c.computed_total_usd).toBe(18658.82) // 17658.82 + 1000
-    expect(c.computed_total_bob).toBe(233789.17)
-    expect(c.computed_total_usd_blue).toBe(18554.7)
+    // (10000 + 1000 + 1000) * 0.05 — antes daba 550, ahora paga giro.
+    expect(c.computed_transfer_usa).toBe(600)
+    // La cuenta especial sigue sumando una vez como costo, más los 50 extra
+    // de comisión que generó al entrar a la base.
+    expect(c.computed_total_usd).toBe(18708.82) // 17658.82 + 1000 + 50
+    expect(c.computed_total_bob).toBe(234419.17)
+    expect(c.computed_total_usd_blue).toBe(18604.7)
   })
 })
 
