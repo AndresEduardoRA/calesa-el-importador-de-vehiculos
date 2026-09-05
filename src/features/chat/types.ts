@@ -10,6 +10,12 @@ export type ChatConversationListItem = ChatConversationSummary & {
   display_name: string
 }
 
+/** Roster de una conversación para el checklist del modal de crear evento/tarea. */
+export interface ChatConversationMemberOption {
+  id: string
+  full_name: string
+}
+
 export type ChatMessageEventRef = Pick<
   EventRow,
   | 'id'

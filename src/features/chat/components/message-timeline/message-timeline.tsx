@@ -4,16 +4,19 @@ import { cn, initials } from '@/lib/utils'
 import { MessageList } from './message-list'
 import type {
   ChatConversationListItem,
+  ChatConversationMemberOption,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
 
 export function MessageTimeline({
   conversation,
   messages,
+  members,
   currentProfileId,
 }: {
   conversation: ChatConversationListItem | null
   messages: ChatMessageWithRefs[]
+  members: ChatConversationMemberOption[]
   currentProfileId: string
 }) {
   if (!conversation) {
@@ -53,6 +56,7 @@ export function MessageTimeline({
       <MessageList
         conversation={conversation}
         initialMessages={messages}
+        members={members}
         currentProfileId={currentProfileId}
       />
     </div>

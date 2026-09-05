@@ -5,10 +5,17 @@ import { useChatContext } from '../chat-provider'
 import { fetchChatMessagesSince } from '@/features/chat/queries/chat-realtime.client'
 import { MessageBubble } from './message-bubble'
 import { MessageComposer } from './message-composer'
+import { ChatCreateModal } from './chat-create-modal'
 import type {
   ChatConversationListItem,
+  ChatConversationMemberOption,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
+
+/** Recorta y aplana el body de un mensaje para precargar el título del modal de "convertir en tarea" — un body largo no tiene tope en la base y `MessageCard` no trunca el título, así que quedaría como título permanente e ilegible si no se acota acá. */
+function toTitlePrefill(body: string): string {
+  return body.replace(/\s+/g, ' ').trim().slice(0, 120)
+}
 
 /**
  * Cuerpo reactivo de la conversación: mensajes + composer. Reemplaza el
@@ -25,14 +32,20 @@ import type {
 export function MessageList({
   conversation,
   initialMessages,
+  members,
   currentProfileId,
 }: {
   conversation: ChatConversationListItem
   initialMessages: ChatMessageWithRefs[]
+  members: ChatConversationMemberOption[]
   currentProfileId: string
 }) {
   const { onMessage, markRead } = useChatContext()
   const [messages, setMessages] = useState(initialMessages)
+  const [modalState, setModalState] = useState<{
+    mode: 'event' | 'task'
+    initialTitle: string
+  } | null>(null)
   const isGroup = conversation.kind === 'group'
   const conversationId = conversation.id
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -102,12 +115,34 @@ export function MessageList({
                 own={own}
                 showMeta={showMeta}
                 isGroup={isGroup}
+                onConvertToTask={(body) =>
+                  setModalState({
+                    mode: 'task',
+                    initialTitle: toTitlePrefill(body),
+                  })
+                }
               />
             )
           })
         )}
       </div>
-      <MessageComposer conversationId={conversationId} />
+      <MessageComposer
+        conversationId={conversationId}
+        onOpenModal={(mode, initialTitle) =>
+          setModalState({ mode, initialTitle })
+        }
+      />
+      {modalState && (
+        <ChatCreateModal
+          mode={modalState.mode}
+          conversationId={conversationId}
+          conversationName={conversation.display_name}
+          isEveryone={conversation.is_everyone}
+          members={members}
+          initialTitle={modalState.initialTitle}
+          onClose={() => setModalState(null)}
+        />
+      )}
     </>
   )
 }

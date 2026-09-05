@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Send } from 'lucide-react'
+import { CalendarPlus, ListTodo, Send } from 'lucide-react'
 import { sendTextMessage } from '@/features/chat/actions/message-actions'
 
 /**
@@ -19,8 +19,11 @@ import { sendTextMessage } from '@/features/chat/actions/message-actions'
  */
 export function MessageComposer({
   conversationId,
+  onOpenModal,
 }: {
   conversationId: string
+  /** Abre `ChatCreateModal` (dueño del estado en `MessageList`) prellenado con el borrador actual. */
+  onOpenModal: (mode: 'event' | 'task', initialTitle: string) => void
 }) {
   const [body, setBody] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -41,6 +44,24 @@ export function MessageComposer({
   return (
     <form action={onSubmit} className="border-t border-(--color-line) p-3">
       {error && <p className="mb-2 text-xs text-(--color-rust-ink)">{error}</p>}
+      <div className="mb-2 flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => onOpenModal('event', body)}
+          className="flex items-center gap-1.5 rounded-lg bg-copper-soft px-2.5 py-1 text-xs font-medium text-copper-ink"
+        >
+          <CalendarPlus size={13} />
+          Evento
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenModal('task', body)}
+          className="flex items-center gap-1.5 rounded-lg bg-pine-soft px-2.5 py-1 text-xs font-medium text-pine-ink"
+        >
+          <ListTodo size={13} />
+          Tarea
+        </button>
+      </div>
       <div className="flex items-end gap-2">
         <textarea
           name="body"

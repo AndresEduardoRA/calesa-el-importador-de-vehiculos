@@ -811,3 +811,46 @@ $$;
 
 
 reset role;
+
+-- ═══ CHAT-5 · chat_unread_total() == SUM(unread_count) de chat_conversation_summaries ═══
+-- El criterio de "no leido" esta escrito dos veces en SQL (la vista
+-- 20260904040000 y la funcion 20260904100000), a proposito: la vista trae
+-- cuatro LATERAL por conversacion para el listado completo, la funcion solo
+-- necesita un entero para el badge del sidebar. Nada ata a las dos — si
+-- alguna vez divergen, no rompe nada, solo miente el badge en silencio. Este
+-- bloque las compara para cada perfil del seed.
+
+do $$
+declare
+  v_profile record;
+  v_total   integer;
+  v_sum     integer;
+  v_bad     text[] := '{}';
+  v_checked integer := 0;
+begin
+  reset role;
+  for v_profile in select id, full_name from public.profiles loop
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_profile.id), true);
+    set local role authenticated;
+
+    select public.chat_unread_total() into v_total;
+    select coalesce(sum(unread_count), 0) into v_sum from public.chat_conversation_summaries;
+
+    reset role;
+    v_checked := v_checked + 1;
+    if v_total is distinct from v_sum then
+      v_bad := v_bad || format('%s (total=%s, suma_vista=%s)', v_profile.full_name, v_total, v_sum);
+    end if;
+  end loop;
+
+  if v_checked = 0 then
+    raise notice 'LEAK|FAIL|CHAT-5|no hay perfiles en el seed: el assert no corrio en ningun caso real';
+  elsif array_length(v_bad, 1) is null then
+    raise notice 'LEAK|PASS|CHAT-5|chat_unread_total() coincide con SUM(unread_count) de chat_conversation_summaries para los % perfiles del seed', v_checked;
+  else
+    raise notice 'LEAK|FAIL|CHAT-5|diverge para: %', array_to_string(v_bad, '; ');
+  end if;
+end;
+$$;
+
+reset role;

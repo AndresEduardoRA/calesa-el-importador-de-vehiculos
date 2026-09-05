@@ -49,3 +49,29 @@ export function resolveChatEventVisibility(
   }
   return { visibility: 'selected', recipientIds: selectedMemberIds }
 }
+
+/**
+ * Texto en vivo para el modal de "crear evento desde el chat" — traduce el
+ * resultado de `resolveChatEventVisibility` a la frase que le explica a
+ * quien crea el evento quién lo va a ver. Mejora deliberada sobre el
+ * prototipo (`docs/rediseno-v2/Chat Interno.dc.html`, función `explic`,
+ * líneas 609-620): ahí "nadie marcado" y "algunos marcados" en un grupo
+ * comparten la misma frase ("Va solo a la agenda de quienes marcaste, no de
+ * todo el grupo"), que no tiene sentido cuando nadie está marcado. Acá cada
+ * resultado de `resolveChatEventVisibility` tiene su propia frase.
+ */
+export function explainChatEventVisibility(
+  result: ResolveChatEventVisibilityResult,
+  conversationMemberCount: number,
+): string {
+  if (result.visibility === 'public') {
+    return 'Va a la agenda de todo el equipo y aparece en el calendario de cada persona.'
+  }
+  if (result.visibility === 'private') {
+    return 'Va solo a tu agenda — no compartiste este evento con nadie.'
+  }
+  if (result.recipientIds.length === conversationMemberCount) {
+    return 'Va a la agenda de todos los miembros de este grupo, pero no del resto del equipo.'
+  }
+  return `Va a la agenda de ${result.recipientIds.length} persona${result.recipientIds.length === 1 ? '' : 's'} que marcaste, no de todo el grupo.`
+}

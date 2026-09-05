@@ -2,7 +2,10 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { ChatConversationSummary } from '@/types/database'
 import { getConversationDisplayName } from '../lib/conversation-display'
-import type { ChatConversationListItem } from '../types'
+import type {
+  ChatConversationListItem,
+  ChatConversationMemberOption,
+} from '../types'
 
 /**
  * "Mis conversaciones" para el sidebar: una fila por conversación, ya
@@ -42,4 +45,49 @@ export async function getChatUnreadTotal(): Promise<number> {
   const supabase = await createClient()
   const { data } = await supabase.rpc('chat_unread_total')
   return data ?? 0
+}
+
+interface ChatConversationMemberRow {
+  member_id: string
+  profiles: { full_name: string } | null
+}
+
+/**
+ * Roster de una conversación (id + nombre), sin quien la pide — lo que
+ * necesita el modal de "crear evento/tarea desde el chat" para el checklist
+ * de destinatarios/asignado y para alimentar `resolveChatEventVisibility`.
+ * Conjunto chico (los miembros de UNA conversación, nunca más que un
+ * puñado), permitido por la misma RLS que ya usa el `counterpart` de
+ * `chat_conversation_summaries` (`chat_conversation_members: leer` acepta
+ * `is_chat_member(conversation_id)`).
+ *
+ * A PROPÓSITO NO filtra `is_blocked` (a diferencia del picker de
+ * destinatarios de agenda, `agenda-calendar.ts`): `create_chat_event`
+ * (`20260904060000:170-173`) arma `v_member_ids` con TODOS los miembros de
+ * la conversación, bloqueados incluidos, y "todos marcados" (el umbral de
+ * `is_everyone` → `public`) se mide contra ese conjunto completo. Si este
+ * roster excluyera a un miembro bloqueado, el checklist nunca podría
+ * marcarlos a "todos" de verdad — un grupo con un miembro bloqueado jamás
+ * llegaría a `public` por más que se marque cada checkbox visible, y la
+ * vista previa de `resolveChatEventVisibility` mentiría (mostraría el texto
+ * de "todo el equipo" con un roster que en realidad es un miembro menos que
+ * el que usa la RPC). Encontrado corriendo la verificación de este mismo
+ * prompt, no leyendo el código — ver ESTADO.md.
+ */
+export async function getChatConversationMembers(
+  conversationId: string,
+  excludeProfileId: string,
+): Promise<ChatConversationMemberOption[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('chat_conversation_members')
+    .select('member_id, profiles(full_name)')
+    .eq('conversation_id', conversationId)
+    .neq('member_id', excludeProfileId)
+    .returns<ChatConversationMemberRow[]>()
+
+  return (data ?? []).map((row) => ({
+    id: row.member_id,
+    full_name: row.profiles?.full_name ?? 'Usuario eliminado',
+  }))
 }

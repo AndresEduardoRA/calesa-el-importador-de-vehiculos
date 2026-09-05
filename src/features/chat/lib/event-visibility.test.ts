@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { resolveChatEventVisibility } from './event-visibility'
+import {
+  explainChatEventVisibility,
+  resolveChatEventVisibility,
+} from './event-visibility'
 
 describe('resolveChatEventVisibility', () => {
   it('Equipo completo (is_everyone) con todos los demás miembros marcados nace public', () => {
@@ -80,5 +83,53 @@ describe('resolveChatEventVisibility', () => {
         selectedMemberIds: [],
       }),
     ).toEqual({ visibility: 'private', recipientIds: [] })
+  })
+})
+
+describe('explainChatEventVisibility', () => {
+  it('public: todo el equipo', () => {
+    expect(
+      explainChatEventVisibility({ visibility: 'public', recipientIds: [] }, 3),
+    ).toBe(
+      'Va a la agenda de todo el equipo y aparece en el calendario de cada persona.',
+    )
+  })
+
+  it('private: nadie marcado', () => {
+    expect(
+      explainChatEventVisibility(
+        { visibility: 'private', recipientIds: [] },
+        3,
+      ),
+    ).toBe('Va solo a tu agenda — no compartiste este evento con nadie.')
+  })
+
+  it('selected con todos los miembros del grupo marcados (no is_everyone): frase propia, distinta de "public" — el caso que el prototipo confundía', () => {
+    expect(
+      explainChatEventVisibility(
+        { visibility: 'selected', recipientIds: ['a', 'b'] },
+        2,
+      ),
+    ).toBe(
+      'Va a la agenda de todos los miembros de este grupo, pero no del resto del equipo.',
+    )
+  })
+
+  it('selected parcial, singular', () => {
+    expect(
+      explainChatEventVisibility(
+        { visibility: 'selected', recipientIds: ['a'] },
+        3,
+      ),
+    ).toBe('Va a la agenda de 1 persona que marcaste, no de todo el grupo.')
+  })
+
+  it('selected parcial, plural', () => {
+    expect(
+      explainChatEventVisibility(
+        { visibility: 'selected', recipientIds: ['a', 'b'] },
+        3,
+      ),
+    ).toBe('Va a la agenda de 2 personas que marcaste, no de todo el grupo.')
   })
 })

@@ -1,6 +1,9 @@
 import { requireProfile } from '@/features/auth/lib/auth'
 import { ChatScreen } from '@/features/chat/components/chat-screen'
-import { getChatConversations } from '@/features/chat/queries/chat-conversations'
+import {
+  getChatConversationMembers,
+  getChatConversations,
+} from '@/features/chat/queries/chat-conversations'
 import { getChatMessages } from '@/features/chat/queries/chat-messages'
 
 export const dynamic = 'force-dynamic'
@@ -15,9 +18,12 @@ export default async function ChatPage({
 
   const conversations = await getChatConversations()
   const activeConversation = conversations.find((c) => c.id === sp.c) ?? null
-  const messages = activeConversation
-    ? await getChatMessages(activeConversation.id)
-    : []
+  const [messages, members] = activeConversation
+    ? await Promise.all([
+        getChatMessages(activeConversation.id),
+        getChatConversationMembers(activeConversation.id, profile.id),
+      ])
+    : [[], []]
 
   return (
     <div className="section flex flex-col">
@@ -25,6 +31,7 @@ export default async function ChatPage({
         conversations={conversations}
         activeConversation={activeConversation}
         messages={messages}
+        members={members}
         currentProfileId={profile.id}
       />
     </div>

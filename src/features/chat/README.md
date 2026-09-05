@@ -8,10 +8,11 @@ de datos** — `queries/` para listar "mis conversaciones" (con preview y
 no-leídos) y paginar los mensajes de una conversación, `actions/` para
 enviar/editar/borrar mensajes de texto, marcar leído, crear conversaciones y
 crear un evento/tarea de agenda desde un mensaje — y `/chat` es una pantalla
-**interactiva**: escribir, marcar leído y recibir mensajes en vivo por
-realtime. Crear evento/tarea desde el chat, nueva conversación y la vista
-`widget` del prototipo quedan para prompts siguientes (ver
-[Puntos de extensión](#puntos-de-extensión)).
+**interactiva**: escribir, marcar leído, recibir mensajes en vivo por
+realtime, y crear un evento o una tarea desde un modal (botones "Evento"/
+"Tarea" del composer, o "convertir en tarea" bajo un mensaje de texto
+existente). Nueva conversación y la vista `widget` del prototipo quedan para
+prompts siguientes (ver [Puntos de extensión](#puntos-de-extensión)).
 
 El schema, la RLS y la RPC de creación viven en
 `supabase/migrations/20260904010000_chat_interno.sql`,
@@ -32,7 +33,7 @@ chat/
 ├── hooks/
 │   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
 ├── queries/
-│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal (server-only)
+│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers (server-only)
 │   ├── chat-messages.ts              # getChatMessages (server-only, paginado)
 │   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince
 └── actions/
@@ -173,6 +174,35 @@ columna que otorga permisos y era escribible directo por PostgREST) y su
 Detalle completo y las opciones descartadas en
 [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--crear-eventotarea-desde-el-chat-la-regla-visib-can_access_event-en-vez-de-forzar-recipients-y-por-qué-las-rpc-recalculan-visibility-en-sql).
 
+**El modal** (`ChatCreateModal`, ver Componentes/hooks) necesita el roster de
+la conversación abierta — `getChatConversationMembers(conversationId,
+excludeProfileId)`, nueva en `chat-conversations.ts` — para el checklist y
+para alimentar `resolveChatEventVisibility` como vista previa en vivo. **A
+propósito NO filtra `is_blocked`**, a diferencia del picker de destinatarios
+de agenda (`agenda-calendar.ts`): `create_chat_event` arma `v_member_ids` con
+TODOS los miembros de la conversación, bloqueados incluidos, y "todos
+marcados" (el umbral que decide `public`) se mide contra ese conjunto
+completo — filtrar a un miembro bloqueado del roster habría hecho imposible
+alcanzar `public` en cualquier grupo que tenga uno, y la vista previa habría
+mentido. Encontrado corriendo la propia verificación de esta ronda (un grupo
+con `bloqueado@importadora.bo` como miembro daba `selected` en vez de
+`public` con "todos" tildados), no leyendo el código.
+
+**Paridad TS↔SQL de la regla de visibilidad** — corrección sobre un
+precedente que resultó no ser tal: `pnpm verify:formulas`
+(`scripts/verify-formula-parity.ts`) no compara TS contra SQL pese al
+nombre — compara la MISMA función TS alimentada por dos fuentes de datos.
+`scripts/verify-chat-event-visibility-parity.ts` (`pnpm
+verify:chat-visibility`) es el primer comparador TS-contra-SQL real de este
+repo: dentro de `begin;...rollback;`, llama a `create_chat_event` de verdad
+contra conversaciones reales del seed (Equipo completo / Logística) para los
+tres resultados posibles (`public`/`selected`/`private`) y compara
+`events.visibility` contra `resolveChatEventVisibility()` en TS. Corre junto
+a `pnpm verify:leaks`, que también ganó una aserción (CHAT-5) comparando
+`chat_unread_total()` contra `SUM(unread_count)` de
+`chat_conversation_summaries` — el criterio de no-leído está escrito dos
+veces en SQL y nada más lo ataba.
+
 ## Componentes/hooks principales
 
 `/chat` (`src/app/(dashboard)/chat/page.tsx`, gate `requireProfile()` sin rol
@@ -190,10 +220,11 @@ components/
 │   └── index.ts
 └── message-timeline/
     ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
-    ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído
-    ├── message-composer.tsx           # 'use client' — textarea + enviar
-    ├── message-bubble.tsx             # presentacional — burbuja de texto, propia vs ajena
+    ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto
+    ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea
+    ├── message-bubble.tsx             # presentacional — burbuja de texto (+ "convertir en tarea") o ficha
     ├── message-card.tsx               # presentacional — ficha evento/tarea: resuelta y "sin datos"
+    ├── chat-create-modal.tsx          # 'use client' — modal compartido evento/tarea
     └── index.ts
 ```
 
@@ -223,9 +254,52 @@ por `value`/`onChange` — sobrevive al reset porque React lo reescribe en
 cada render — así que alcanza con no vaciarlo en la rama de error; no hizo
 falta el puente de input de texto que sí necesitaron `visibility`/
 `recipients` en agenda (eso era por `checked`, acá es un solo campo de
-texto). Los botones "Evento"/"Tarea" de la barra de acciones del prototipo
-no se pintan todavía: un botón visible que no abre nada confunde más que no
-tenerlo.
+texto). Los botones "Evento"/"Tarea" de la barra de acciones abren
+`ChatCreateModal` con `initialTitle = body` (el borrador tipeado, que no se
+vacía al abrir/cerrar el modal — son dos cosas independientes); "Unidad"/
+"Adjuntar" del prototipo siguen sin pintarse, no tienen capa de datos detrás.
+
+`ChatCreateModal` (`chat-create-modal.tsx`) es un único componente para los
+dos modos (`mode: 'event' | 'task'`), reutiliza `<Modal>`
+(`@/components/ui/modal`) y llama `createChatEvent`/`createChatTask` desde
+un `<form action={onSubmit}>` cuyo `onSubmit(fd: FormData)` arma el objeto
+plano que esas actions esperan (no toman `FormData` directo, a diferencia de
+`sendTextMessage`) — mismo idioma de "wrapper que transforma antes de llamar
+a la action real" que `NewEventForm`/`EventDrawerForm` en agenda.
+
+El checklist de destinatarios (evento, multi-selección) y de asignado
+(tarea, un grupo de radios real con "Solo yo" como una opción más — no
+checkboxes con exclusividad a mano, porque `assigneeId` es singular)
+reproduce la trampa garantizada de este formulario: React 19 resetea los
+campos **no controlados** de un `<form action={fn}>` al terminar, sin mirar
+si el resultado fue éxito o `{error}`. Un `checked` de checkbox/radio
+controlado NO sobrevive ese reset como sí lo hace un `value` de texto — así
+que, igual que `visibility`/`recipients` en `event-form-fields.tsx`, los
+checkboxes/radios visibles son `sr-only` (con un `<span>` aparte pintado
+desde el estado de React como indicador) y un `<input type="text">` puente
+por valor seleccionado es quien realmente alimenta el `FormData`
+(`recipients`/`assigneeId`). Confirmado en vivo, no solo por lectura: sin el
+`sr-only`, un checkbox visible con `checked` nativo revertía solo (sin tocar
+React) tras un error forzado — el desmarcado recién hecho volvía a aparecer
+marcado en pantalla, aunque los datos reales seguían correctos.
+
+Default del checklist: evento nace con todos los miembros marcados
+(coincide con el uso más común — anunciarle algo a todo el grupo); tarea
+nace con "Solo yo" — un asignado múltiple no tiene sentido para un campo
+singular, así que se apartó a propósito del prototipo (que precheckea a
+todos en los dos modos). `explainChatEventVisibility` (junto a
+`resolveChatEventVisibility`, con sus propios tests) traduce el resultado a
+la frase que ve quien crea el evento — 4 frases, una por combinación, mejora
+sobre el prototipo que usa la misma para "nadie marcado" y "algunos
+marcados".
+
+**Segundo bug real, encontrado en la propia verificación**: doble click
+sobre "Crear evento"/"Crear tarea" creaba dos filas reales —
+`disabled={pending}` no alcanza porque dos `click()` nativos en el mismo
+tick disparan `onSubmit` dos veces antes de que React re-renderice con el
+botón deshabilitado. Arreglado con un `useRef` sincrónico (`submittingRef`)
+que corta la segunda llamada dentro del mismo handler, sin depender de un
+re-render.
 
 ## Dependencias
 
@@ -248,13 +322,6 @@ tenerlo.
 
 ## Puntos de extensión
 
-- **Crear evento/tarea desde el chat**: `createChatEvent`/`createChatTask` ya
-  existen (`actions/`), pero no tienen formulario/modal todavía — los
-  botones "Evento"/"Tarea" de la barra de acciones no se pintan a propósito
-  (ver Componentes/hooks). Ese modal es el lugar natural para que
-  `resolveChatEventVisibility()` haga de preview en vivo (mismo rol que
-  `EVENT_VISIBILITY_TREATMENT` en `agenda/lib/` para las etiquetas), aunque
-  la RPC igual recalcula todo del lado del servidor.
 - **Cargar mensajes anteriores**: `getChatMessages` ya soporta
   `beforeCreatedAt`; la pantalla actual solo pide la página inicial (`limit`
   default), sin botón/scroll infinito para pedir la siguiente.

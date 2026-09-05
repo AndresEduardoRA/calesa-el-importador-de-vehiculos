@@ -3,6 +3,7 @@ import { ConversationList } from './conversation-list'
 import { MessageTimeline } from './message-timeline'
 import type {
   ChatConversationListItem,
+  ChatConversationMemberOption,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
 
@@ -10,11 +11,13 @@ export function ChatScreen({
   conversations,
   activeConversation,
   messages,
+  members,
   currentProfileId,
 }: {
   conversations: ChatConversationListItem[]
   activeConversation: ChatConversationListItem | null
   messages: ChatMessageWithRefs[]
+  members: ChatConversationMemberOption[]
   currentProfileId: string
 }) {
   const hasActive = activeConversation != null
@@ -41,6 +44,7 @@ export function ChatScreen({
         <MessageTimeline
           conversation={activeConversation}
           messages={messages}
+          members={members}
           currentProfileId={currentProfileId}
         />
       </div>

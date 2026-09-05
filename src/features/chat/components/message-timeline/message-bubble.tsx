@@ -8,6 +8,7 @@ export function MessageBubble({
   own,
   showMeta,
   isGroup,
+  onConvertToTask,
 }: {
   message: ChatMessageWithRefs
   own: boolean
@@ -15,6 +16,8 @@ export function MessageBubble({
   showMeta: boolean
   /** En un directo el remitente ajeno ya está en el header de la columna. */
   isGroup: boolean
+  /** Abre `ChatCreateModal` en modo tarea, prellenada con este mensaje. */
+  onConvertToTask: (body: string) => void
 }) {
   const isFicha = message.kind === 'event' || message.kind === 'task'
 
@@ -50,16 +53,25 @@ export function MessageBubble({
         {isFicha ? (
           <MessageCard message={message} />
         ) : (
-          <div
-            className={cn(
-              'rounded-2xl px-3.5 py-2 text-sm break-words',
-              own
-                ? 'rounded-br-md bg-(--color-copper) text-white'
-                : 'rounded-bl-md bg-(--color-surface-2) text-foreground',
-            )}
-          >
-            {message.body}
-          </div>
+          <>
+            <div
+              className={cn(
+                'rounded-2xl px-3.5 py-2 text-sm break-words',
+                own
+                  ? 'rounded-br-md bg-(--color-copper) text-white'
+                  : 'rounded-bl-md bg-(--color-surface-2) text-foreground',
+              )}
+            >
+              {message.body}
+            </div>
+            <button
+              type="button"
+              onClick={() => onConvertToTask(message.body ?? '')}
+              className="px-1 text-[10.5px] text-(--color-ink-faint) hover:text-(--color-copper-ink)"
+            >
+              convertir en tarea
+            </button>
+          </>
         )}
         <span className="px-1 font-mono text-[10.5px] text-(--color-ink-faint)">
           {relativeTime(message.created_at)}
