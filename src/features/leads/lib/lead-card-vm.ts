@@ -108,6 +108,11 @@ export interface LeadCardVM {
   tags: Array<{ id: string; label: string; color: string }>
   viewer: { seen: boolean; visitedAt: number | null; isLast: boolean }
   flags: { starred: boolean; struck: boolean }
+  /** Mismo predicado que `can_write_lead()` en la base — creador o asesor con
+   * acceso vigente. Gatea las escrituras inline de la card (registrar
+   * seguimiento, cambiar etapa): sin bypass de rol desde
+   * `20260905000000_lead_write_scope.sql`. */
+  permissions: { canWrite: boolean }
 }
 
 export function toLeadCardVM(
@@ -130,6 +135,11 @@ export function toLeadCardVM(
     : null
 
   const showOwnerName = ctx.isAdmin && lead.created_by !== ctx.currentProfileId
+  // Mismo predicado que can_write_lead(): creador o asesor con acceso
+  // vigente. `phone_visible` en `leads_safe` ya es ese chequeo,
+  // correlacionado a auth.uid() — no hace falta una consulta aparte.
+  const canWrite =
+    lead.phone_visible === true || lead.created_by === ctx.currentProfileId
 
   return {
     identity: {
@@ -173,5 +183,6 @@ export function toLeadCardVM(
       starred: lead.is_favorite_by_me,
       struck: lead.is_struck_by_me,
     },
+    permissions: { canWrite },
   }
 }

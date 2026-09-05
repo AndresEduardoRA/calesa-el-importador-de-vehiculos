@@ -234,7 +234,7 @@ export function LeadListCard({
               className="flex flex-wrap items-center gap-2"
               onClick={(e) => e.stopPropagation()}
             >
-              {vm.stage && (
+              {vm.stage && vm.permissions.canWrite && (
                 <LeadStageButton
                   leadId={vm.identity.id}
                   initialType={vm.stage.key}
@@ -297,29 +297,31 @@ export function LeadListCard({
 
           {/* El trigger de `AddFollowUp` es un `.btn` de ~38px; `min-h-11` lo
               lleva al mínimo táctil de 44px sin tocar el componente. */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="[&>button]:min-h-11"
-          >
-            <AddFollowUp
-              block
-              refresh={false}
-              {...(staleness.temperature === 'none'
-                ? { label: 'Primer contacto' }
-                : {})}
-              action={async (fd) => {
-                const res = await addFollowUp(vm.identity.id, fd)
-                if (!res.error && res.followUp) {
-                  onFollowUpAdded({
-                    last_follow_up_at: res.followUp.happened_at,
-                    last_follow_up_summary: res.followUp.summary,
-                    last_follow_up_type: res.followUp.type,
-                  })
-                }
-                return res
-              }}
-            />
-          </div>
+          {vm.permissions.canWrite && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="[&>button]:min-h-11"
+            >
+              <AddFollowUp
+                block
+                refresh={false}
+                {...(staleness.temperature === 'none'
+                  ? { label: 'Primer contacto' }
+                  : {})}
+                action={async (fd) => {
+                  const res = await addFollowUp(vm.identity.id, fd)
+                  if (!res.error && res.followUp) {
+                    onFollowUpAdded({
+                      last_follow_up_at: res.followUp.happened_at,
+                      last_follow_up_summary: res.followUp.summary,
+                      last_follow_up_type: res.followUp.type,
+                    })
+                  }
+                  return res
+                }}
+              />
+            </div>
+          )}
         </div>
       </Card>
     </div>

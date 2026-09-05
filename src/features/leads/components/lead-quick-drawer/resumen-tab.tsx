@@ -17,12 +17,16 @@ export function ResumenTab({
   creatorName,
   isAdmin,
   currentProfileId,
+  canWriteLead,
 }: {
   lead: LeadSafe
   tags: LeadTag[]
   creatorName: string | undefined
   isAdmin: boolean
   currentProfileId: string
+  /** `can_write_lead()`: gatea el botón Editar — ya no isAdmin, que no da
+   * bypass de escritura. */
+  canWriteLead: boolean
 }) {
   // Cargado bajo demanda al abrir el tab: no viene precargado en la lista
   // (serían muchas filas innecesarias) y evita pisar los teléfonos
@@ -106,7 +110,7 @@ export function ResumenTab({
         <span>{fmtDateTime(lead.updated_at)}</span>
       </div>
 
-      {phones !== undefined && (
+      {phones !== undefined && canWriteLead && (
         <EditLeadButton
           leadId={lead.id}
           initial={lead}

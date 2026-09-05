@@ -22,12 +22,14 @@ export interface GetLeadDetailParams {
   id: string
   profileId: string
   /**
-   * `roles.key` de la perspectiva activa (RBAC Fase 3: la perspectiva ya no es
-   * el enum `UserRole`). Solo se usa para el atajo "si soy asesor, ¿soy el
-   * dueño del lead?"; migra a clave de permiso en la Fase 7.
+   * Rol REAL (no la perspectiva simulada): `transfer_lead_ownership()` sigue
+   * dejando pasar al owner del sistema aunque no sea el dueño del lead — es
+   * la única escritura de lead ajeno que sobrevive al cierre de escritura por
+   * rol (ver `20260905000000_lead_write_scope.sql`). Se usa acá solo para
+   * decidir si vale la pena traer `transferAdvisors`/`advisors` aunque el
+   * viewer no sea `isAdvisorOwner`.
    */
-  role: string
-  isAdmin: boolean
+  isRealOwner: boolean
   /**
    * Mismo contrato que en `getLeadsList`: id del asesor al que acotar, o
    * `null` (admin/owner). Sin esto, el filtro del listado se esquiva
@@ -46,8 +48,7 @@ export type LeadDetail = NonNullable<Awaited<ReturnType<typeof getLeadDetail>>>
 export async function getLeadDetail({
   id,
   profileId,
-  role,
-  isAdmin,
+  isRealOwner,
   advisorScopeId,
 }: GetLeadDetailParams) {
   const supabase = await createClient()
@@ -72,19 +73,28 @@ export async function getLeadDetail({
     return null
   }
 
-  let isAdvisorOwner = false
-  if (role === 'advisor') {
-    const { data: ownerRow } = await supabase
-      .from('lead_advisors')
-      .select('id')
-      .eq('lead_id', id)
-      .eq('advisor_id', profileId)
-      .eq('access_type', 'owner')
-      .is('revoked_at', null)
-      .maybeSingle()
-    isAdvisorOwner = !!ownerRow
-  }
-  const canShare = isAdmin || isAdvisorOwner
+  // Ya no se gatea por perspectiva (`role === 'advisor'`): can_write_lead()
+  // ignora el rol, así que esto tiene que salir siempre, también para un
+  // admin — de lo contrario un admin abriendo un lead que además es suyo
+  // como asesor (o donde el sistema lo dejó pasar por is_lead_owner en algún
+  // RPC) vería isAdvisorOwner en false por defecto.
+  const { data: ownerRow } = await supabase
+    .from('lead_advisors')
+    .select('id')
+    .eq('lead_id', id)
+    .eq('advisor_id', profileId)
+    .eq('access_type', 'owner')
+    .is('revoked_at', null)
+    .maybeSingle()
+  const isAdvisorOwner = !!ownerRow
+
+  // Gate de FETCH (no de UI): trae advisors/sharedWith/transferAdvisors si el
+  // viewer puede llegar a compartir (isAdvisorOwner) o transferir
+  // (isAdvisorOwner || isRealOwner — ver transfer_lead_ownership()). La UI
+  // decide canShare/canTransfer por separado en la page, con la misma
+  // asimetría: compartir es solo del dueño del lead, transferir además deja
+  // pasar al owner del sistema.
+  const canManageSharing = isAdvisorOwner || isRealOwner
 
   const [{ data: pipelines }, { data: oppsRaw }] = await Promise.all([
     supabase
@@ -135,7 +145,7 @@ export async function getLeadDetail({
   let sharedWith: { advisor_id: string; name: string }[] = []
   let profileNamesById: Map<string, string> = new Map()
   let transferAdvisors: Pick<Profile, 'id' | 'full_name'>[] = []
-  if (canShare) {
+  if (canManageSharing) {
     const [{ data: profs }, { data: la }] = await Promise.all([
       supabase
         .from('profiles')

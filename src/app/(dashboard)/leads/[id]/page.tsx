@@ -83,7 +83,13 @@ export default async function LeadDetailPage({
   const { role } = await getPerspective()
   const isAdmin = role === 'admin' || role === 'owner'
   // Ver `getOwnedLeadIds`: la RLS acota por el rol REAL, la simulación no.
+  // isAdmin (perspectiva) sigue gobernando el ÁMBITO DE LECTURA únicamente —
+  // desde 20260905000000_lead_write_scope.sql ya no da bypass de ESCRITURA en
+  // ningún camino (salvo transfer_lead_ownership(), que mira el rol REAL:
+  // ver isRealOwner más abajo).
   const advisorScopeId = isAdmin ? null : profile.id
+  // Rol REAL (no la perspectiva): único bypass de escritura que sobrevive.
+  const isRealOwner = profile.role === 'owner'
 
   const pageSeg = Math.max(1, parseInt(sp.page_seg ?? '1', 10) || 1)
   const pageCot = Math.max(1, parseInt(sp.page_cot ?? '1', 10) || 1)
@@ -93,8 +99,7 @@ export default async function LeadDetailPage({
       getLeadDetail({
         id,
         profileId: profile.id,
-        role,
-        isAdmin,
+        isRealOwner,
         advisorScopeId,
       }),
       getLeadFollowUps({ leadId: id, page: pageSeg, q: sp.q_seg }),
@@ -131,9 +136,22 @@ export default async function LeadDetailPage({
     assignedTagIds,
   } = detail
 
+  // LECTURA: si el viewer ve el teléfono (o es admin/owner por perspectiva).
+  // No decide nada de escritura — ver canWriteLead más abajo.
   const hasAccess = lead.phone_visible || isAdmin
-  const canShare = isAdmin || isAdvisorOwner
-  const canTransfer = isAdmin || isAdvisorOwner
+  // ESCRITURA general (editar datos, agregar seguimiento/etiqueta/interés):
+  // mismo predicado que `can_write_lead()` en la base — creador o asesor con
+  // acceso vigente. El rol (real o simulado) no entra: admin/owner NO tienen
+  // bypass acá, ni aunque abran la página sin simular nada.
+  const canWriteLead = lead.phone_visible || profile.id === lead.created_by
+  // Compartir: solo el dueño real del lead (is_lead_owner en la base). Ni
+  // admin ni el owner del sistema tienen bypass — mismo criterio que
+  // share_lead()/unshare_lead().
+  const canShare = isAdvisorOwner
+  // Transferir: dueño real del lead, o el owner del sistema (rol REAL, no la
+  // perspectiva) — es la única escritura de lead ajeno que sobrevive, y sigue
+  // ahí a propósito para no romper `/configuracion/equipo` → reassign_advisor().
+  const canTransfer = isAdvisorOwner || isRealOwner
   const canManageActions = canTransfer || canShare
 
   // Build "Nueva cotización" URL pre-selecting this lead
@@ -165,10 +183,9 @@ export default async function LeadDetailPage({
           />
           <FollowUpsCard
             followUps={followUpsResult.items}
-            hasAccess={hasAccess}
+            canWriteLead={canWriteLead}
             profileId={profile.id}
             isAdvisorOwner={isAdvisorOwner}
-            isAdmin={isAdmin}
             onAddFollowUp={addFollowUp.bind(null, id)}
             buildUpdateAction={buildUpdateFollowUpAction}
           />
@@ -237,7 +254,12 @@ export default async function LeadDetailPage({
             pipelines={allPipelines}
             stages={stages ?? []}
             transitions={transitions ?? []}
+            // Cambiar etapa cuelga de "opportunities: editar", que NO se tocó
+            // en el cierre de escritura (sigue admin/owner OR advisor_id de
+            // la propia oportunidad) — distinto de crear, que ahora exige
+            // can_write_lead().
             canManage={isAdvisorOwner || isAdmin}
+            canCreate={canWriteLead}
             onCreateOpportunity={createOpportunity.bind(null, id)}
             onChangeStage={changeOpportunityState.bind(null, id)}
           />
@@ -254,6 +276,7 @@ export default async function LeadDetailPage({
           <Card className="p-5">
             <VehicleInterestsPanel
               interests={vehicleInterests ?? []}
+              canAdd={canWriteLead}
               onAdd={addVehicleInterest.bind(null, id)}
               onRemove={removeVehicleInterest.bind(null, id)}
             />
@@ -314,14 +337,16 @@ export default async function LeadDetailPage({
                 <Phone size={14} /> Contactar
               </a>
             )}
-            <EditLeadButton
-              leadId={id}
-              initial={lead}
-              initialPhones={leadPhones?.aux ?? []}
-              initialPrimaryPhone={leadPhones?.primary ?? null}
-              isCreator={profile.id === lead.created_by}
-              canManageOrigins={isAdmin}
-            />
+            {canWriteLead && (
+              <EditLeadButton
+                leadId={id}
+                initial={lead}
+                initialPhones={leadPhones?.aux ?? []}
+                initialPrimaryPhone={leadPhones?.primary ?? null}
+                isCreator={profile.id === lead.created_by}
+                canManageOrigins={isAdmin}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -341,7 +366,7 @@ export default async function LeadDetailPage({
             onAcquire={acquireInactiveLead.bind(null, id)}
           />
 
-          {hasAccess && (
+          {canWriteLead && (
             <Card className="p-5">
               <LeadTagsPanel
                 leadId={id}

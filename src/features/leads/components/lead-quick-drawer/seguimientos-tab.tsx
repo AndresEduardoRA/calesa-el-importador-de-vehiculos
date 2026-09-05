@@ -21,12 +21,17 @@ import type { FollowUp } from '@/types/database'
 
 export function SeguimientosTab({
   leadId,
-  isAdmin,
   currentProfileId,
+  canWriteLead,
 }: {
   leadId: string
-  isAdmin: boolean
   currentProfileId: string
+  /** `can_write_lead()`: gatea alta de seguimiento. Editar el de OTRO
+   * asesor requeriría `is_lead_owner()` (acceso `owner`), que este drawer
+   * compacto no trae precargado por lead — se deja sin ese caso (ya era así:
+   * "aquí NO se evalúa isAdvisorOwner, a diferencia del detalle"), pero ya
+   * no se ofrece el bypass de rol que existía antes. */
+  canWriteLead: boolean
 }) {
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
@@ -77,7 +82,7 @@ export function SeguimientosTab({
             placeholder="Buscar por resumen…"
           />
         </div>
-        <AddFollowUp action={handleAdd} />
+        {canWriteLead && <AddFollowUp action={handleAdd} />}
       </div>
 
       {!loaded ? (
@@ -106,7 +111,7 @@ export function SeguimientosTab({
                 <span className="ml-auto text-(--color-ink-faint)">
                   {relativeTime(fu.happened_at)}
                 </span>
-                {(currentProfileId === fu.advisor_id || isAdmin) && (
+                {currentProfileId === fu.advisor_id && (
                   <EditFollowUpButton
                     followUp={fu}
                     onUpdate={async (fd) => {

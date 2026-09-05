@@ -6519,6 +6519,7 @@ export type Database = {
       }
       can_see_event_directly: { Args: { p_event_id: string }; Returns: boolean }
       can_see_task_directly: { Args: { p_task_id: string }; Returns: boolean }
+      can_write_lead: { Args: { p_lead_id: string }; Returns: boolean }
       catalog_body_style_label: {
         Args: { p_value: Database['public']['Enums']['catalog_body_style'] }
         Returns: string

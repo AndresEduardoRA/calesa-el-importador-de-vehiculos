@@ -232,27 +232,39 @@ Agrupadas por módulo. `R` = `get_my_role()`; `A|O` = `('admin','owner')`;
 
 #### **Leads — 🔴 CRÍTICO (13 políticas + 1 vista + 2 funciones de teléfono)**
 
-| Objeto                                       | Políticas / detalle                                                                         | Expresión                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `leads`                                      | leer, editar                                                                                | `R = A\|O OR created_by = uid OR can_access_lead(id)`                        |
-| `leads`                                      | admin/owner eliminar                                                                        | `R = A\|O`                                                                   |
-| `leads`                                      | insertar                                                                                    | subquery a `profiles.role in ('advisor','admin','owner')` + `NOT is_blocked` |
-| `lead_advisors`                              | gestionar                                                                                   | `R = A\|O`                                                                   |
-| `lead_advisors`                              | leer                                                                                        | `advisor_id = uid OR R = A\|O OR is_lead_owner(lead_id)`                     |
-| `lead_phones`                                | editar/insertar con acceso                                                                  | `R = A\|O OR EXISTS(lead_advisors …)`                                        |
-| `lead_phones`                                | eliminar admin/owner                                                                        | `R = A\|O`                                                                   |
-| `lead_phones`                                | leer con acceso activo                                                                      | **sin rol** — solo `lead_advisors`                                           |
-| `lead_tags`                                  | insertar propias                                                                            | subquery a `profiles.role`                                                   |
-| `follow_ups`                                 | editar, eliminar, leer                                                                      | `advisor_id = uid OR is_lead_owner OR R = A\|O` (+ `visibility`)             |
-| `leads_safe` (VIEW, `security_invoker=true`) | `primary_phone = get_lead_phone(id)`, `phone_visible = EXISTS(lead_advisors …)`             | **sin rol**                                                                  |
-| `get_lead_phone(uuid)`                       | **enmascara para todos salvo `lead_advisors`, incluyendo admin y owner** (comentado en SQL) | 🔴 **la trampa**                                                             |
-| `get_lead_phones(uuid)`                      | `v_full := EXISTS(lead_advisors …)` — mismo criterio                                        | 🔴                                                                           |
+| Objeto                                       | Políticas / detalle                                                                         | Expresión                                                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `leads`                                      | leer                                                                                        | `R = A\|O OR created_by = uid OR can_access_lead(id)`                                                                 |
+| `leads` ⁽²⁾                                  | editar                                                                                      | **sin rol** — `created_by = uid OR can_write_lead(id)`                                                                |
+| `leads`                                      | admin/owner eliminar                                                                        | `R = A\|O` (política huérfana: sin action ni RPC que la ejerza)                                                       |
+| `leads`                                      | insertar                                                                                    | subquery a `profiles.role in ('advisor','admin','owner')` + `NOT is_blocked`                                          |
+| `lead_advisors`                              | gestionar                                                                                   | `R = A\|O`                                                                                                            |
+| `lead_advisors`                              | leer                                                                                        | `advisor_id = uid OR R = A\|O OR is_lead_owner(lead_id)`                                                              |
+| `lead_phones`                                | editar con acceso                                                                           | `R = A\|O OR EXISTS(lead_advisors …)` (sin tocar — sin llamador desde la app)                                         |
+| `lead_phones` ⁽²⁾                            | insertar/eliminar con acceso                                                                | **sin rol** — `can_write_lead(lead_id)` (el DELETE era admin/owner-only)                                              |
+| `lead_phones`                                | leer con acceso activo                                                                      | **sin rol** — solo `lead_advisors`                                                                                    |
+| `lead_tags`                                  | insertar propias                                                                            | subquery a `profiles.role`                                                                                            |
+| `follow_ups` ⁽²⁾                             | editar, eliminar                                                                            | **sin rol** — `advisor_id = uid OR is_lead_owner`                                                                     |
+| `follow_ups`                                 | insertar, leer                                                                              | `advisor_id = uid OR is_lead_owner OR R = A\|O` (+ `visibility`; insertar usa `can_write_lead`, no `can_access_lead`) |
+| `leads_safe` (VIEW, `security_invoker=true`) | `primary_phone = get_lead_phone(id)`, `phone_visible = EXISTS(lead_advisors …)`             | **sin rol**                                                                                                           |
+| `get_lead_phone(uuid)`                       | **enmascara para todos salvo `lead_advisors`, incluyendo admin y owner** (comentado en SQL) | 🔴 **la trampa**                                                                                                      |
+| `get_lead_phones(uuid)`                      | `v_full := EXISTS(lead_advisors …)` — mismo criterio                                        | 🔴                                                                                                                    |
 
 > **Regla que hay que preservar palabra por palabra**: el enmascarado de
 > teléfonos **no depende del rol**. Un owner que no está en `lead_advisors` ve
 > `****12`. Al migrar es tentador "arreglarlo" añadiendo una clave
 > `leads.phone.read_all`. **No la agregues.** Si el negocio la quiere, es una
 > decisión aparte (→ §11 P4), no un efecto colateral de la migración.
+
+⁽²⁾ Filas actualizadas por `20260905000000_lead_write_scope.sql` (2026-09-05,
+fuera de esta migración de fases) — igual que la nota ⁽¹⁾ de §2.5. Ese mismo
+día también pasaron de `can_access_lead` a `can_write_lead`, sin fila propia
+en esta tabla porque `insertar` no está enumerado en las filas de
+`opportunities`/`vehicle_interests` de "Vehículos e inventario"/"Oportunidades
+y agenda" más arriba (solo listan editar/eliminar/leer, sin tocar): la policy
+`opportunities: insertar`, la policy `vehicle_interests: insertar`, y
+`lead_tag_assignments: insertar` (nueva: antes solo miraba la etiqueta propia,
+ahora también el lead) más `lead_tag_assignments: eliminar` (idem).
 
 ### 2.5 Funciones SQL con gate de rol — 24 RPC
 
@@ -278,13 +290,25 @@ PostgREST. **Migrar la política sin migrar la función deja el gate viejo vivo.
 | `report_quote(...)`                  | sin gate de rol; fan-out a `admin/owner`                                                            | —                         | 🟢     |
 | `change_opportunity_stage(...)`      | `not in (admin,owner) and advisor_id <> uid`                                                        | `opportunities.move.any`  | 🟡     |
 | `change_vehicle_state(...)`          | `allowed_roles` + "owner/admin siempre"                                                             | ver §2.6                  | 🟠     |
-| `share_lead(uuid, uuid)`             | `not in (admin,owner)` → cae a `is_lead_owner`                                                      | `leads.share.any`         | 🔴     |
-| `unshare_lead(uuid, uuid)`           | ídem                                                                                                | `leads.share.any`         | 🔴     |
-| `transfer_lead_ownership(...)`       | ídem                                                                                                | `leads.transfer.any`      | 🔴     |
-| `update_lead_phone(uuid, text)`      | `not in (admin,owner)` → cae a `lead_advisors`                                                      | `leads.phone.write.any`   | 🔴     |
+| `share_lead(uuid, uuid)` ⁽¹⁾         | `is_lead_owner()` únicamente — perdió la rama de rol entera                                         | `leads.share.any`         | 🟢     |
+| `unshare_lead(uuid, uuid)` ⁽¹⁾       | ídem                                                                                                | `leads.share.any`         | 🟢     |
+| `transfer_lead_ownership(...)` ⁽¹⁾   | `<> 'owner'` → cae a `is_lead_owner` (perdió `admin`; `owner` queda deliberado, ver nota)           | `leads.transfer.any`      | 🟡     |
+| `update_lead_phone(uuid, text)` ⁽¹⁾  | `can_write_lead()` (creador o `lead_advisors` vigente) — perdió `not in (admin,owner)`              | `leads.phone.write.any`   | 🟢     |
 | `create_lead(...)`                   | `profiles.role not in (advisor,admin,owner)` + `is_blocked`                                         | `leads.create`            | 🟠     |
 | `check_lead_phone(text)`             | ídem `create_lead`                                                                                  | `leads.create`            | 🟠     |
 | `acquire_inactive_lead(uuid)`        | **sin gate de rol** (solo inactividad)                                                              | —                         | 🟡     |
+
+⁽¹⁾ **`20260905000000_lead_write_scope.sql` (2026-09-05) cerró estas cuatro
+fuera de esta migración de fases**, como cierre puntual de la escritura sobre
+`leads` (ver `docs/ESTADO.md`, fila `leads`, entrada del 2026-09-05) — no como
+parte del Fase 7 de abajo. La distinción importa para quien retome esa fase:
+el gate sigue siendo un chequeo de rol hardcodeado (`v_caller_role <> 'owner'`
+en vez de `has_permission('leads.transfer.any')`), no el sistema de claves
+dinámicas que este documento diseña. Si Fase 7 arranca, esta tabla y la
+Sesión B de la Fase 7 (`00-diseno-rbac.md` más abajo) hay que releerlas contra
+el estado real de la BD, no asumir que siguen `not in (admin,owner)` como acá
+describía antes de esa fecha. El resto de las 24 filas de esta tabla **no**
+se tocó: siguen con su gate de rol tal cual.
 
 ### 2.6 `allowed_roles` y `change_vehicle_state()` — 🟠 ALTO
 

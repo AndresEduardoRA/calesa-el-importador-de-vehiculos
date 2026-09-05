@@ -30,6 +30,13 @@ export function LeadQuickDrawerBody({
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
   tabParam?: string | undefined
 }) {
+  // Mismo predicado que can_write_lead() en la base — creador o asesor con
+  // acceso vigente (`phone_visible` en `leads_safe` ya es ese chequeo,
+  // correlacionado a auth.uid()). No isAdmin: desde
+  // 20260905000000_lead_write_scope.sql el rol no da bypass de escritura.
+  const canWriteLead =
+    lead.phone_visible || lead.created_by === currentProfileId
+
   const tabs: DetailTabItem[] = [
     {
       key: 'resumen',
@@ -43,6 +50,7 @@ export function LeadQuickDrawerBody({
           creatorName={creatorName}
           isAdmin={isAdmin}
           currentProfileId={currentProfileId}
+          canWriteLead={canWriteLead}
         />
       ),
     },
@@ -54,8 +62,8 @@ export function LeadQuickDrawerBody({
       content: (
         <SeguimientosTab
           leadId={lead.id}
-          isAdmin={isAdmin}
           currentProfileId={currentProfileId}
+          canWriteLead={canWriteLead}
         />
       ),
     },

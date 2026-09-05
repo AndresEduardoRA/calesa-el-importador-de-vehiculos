@@ -188,6 +188,32 @@ describe('toLeadCardVM', () => {
     expect(vm.identity.code).toBeNull()
   })
 
+  describe('permissions.canWrite (predicado de escritura, sin bypass de rol)', () => {
+    it('phone_visible true → canWrite true, sea o no admin', () => {
+      const vm = toLeadCardVM(
+        baseLead({ phone_visible: true, created_by: 'advisor-2' }),
+        baseCtx({ isAdmin: false, currentProfileId: 'advisor-1' }),
+      )
+      expect(vm.permissions.canWrite).toBe(true)
+    })
+
+    it('creador del lead → canWrite true aunque phone_visible sea false (defensa en profundidad)', () => {
+      const vm = toLeadCardVM(
+        baseLead({ phone_visible: false, created_by: 'advisor-1' }),
+        baseCtx({ isAdmin: false, currentProfileId: 'advisor-1' }),
+      )
+      expect(vm.permissions.canWrite).toBe(true)
+    })
+
+    it('ni creador ni phone_visible → canWrite false, aunque sea admin (sin bypass de rol)', () => {
+      const vm = toLeadCardVM(
+        baseLead({ phone_visible: false, created_by: 'advisor-2' }),
+        baseCtx({ isAdmin: true, currentProfileId: 'advisor-1' }),
+      )
+      expect(vm.permissions.canWrite).toBe(false)
+    })
+  })
+
   it('owner.name solo se completa si es admin y el lead no es propio', () => {
     const asOwner = toLeadCardVM(
       baseLead({ created_by: 'advisor-1' }),

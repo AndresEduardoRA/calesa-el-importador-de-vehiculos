@@ -37,6 +37,7 @@ export function OpportunitiesPanel({
   stages,
   transitions,
   canManage,
+  canCreate,
   onCreateOpportunity,
   onChangeStage,
 }: {
@@ -45,7 +46,12 @@ export function OpportunitiesPanel({
   pipelines: Pick<Pipeline, 'id' | 'name' | 'is_default'>[]
   stages: PipelineStage[]
   transitions: PipelineTransition[]
+  /** Cambiar etapa: `opportunities: editar` — sin tocar, admin/owner o
+   * `advisor_id` de la propia oportunidad. */
   canManage?: boolean
+  /** Crear oportunidad: `can_write_lead()` — creador o asesor con acceso
+   * vigente al LEAD, sin bypass de rol (distinto de `canManage`). */
+  canCreate?: boolean
   onCreateOpportunity: (
     vehicleId: string | null,
     title: string | null,
@@ -231,7 +237,7 @@ export function OpportunitiesPanel({
         </div>
       )}
 
-      {canManage && (
+      {canCreate && (
         <button
           type="button"
           onClick={() => setCreatingOpen(true)}

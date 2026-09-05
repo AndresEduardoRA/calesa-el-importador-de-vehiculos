@@ -25,10 +25,17 @@ type VehicleInterestWithVehicle = Pick<
 
 export function VehicleInterestsPanel({
   interests: initialInterests,
+  canAdd,
   onAdd,
   onRemove,
 }: {
   interests: VehicleInterestWithVehicle[]
+  /** `vehicle_interests: insertar` ahora exige `can_write_lead()` (creador o
+   * asesor con acceso vigente al lead) — sin esto, un viewer sin escritura
+   * vería el formulario de alta y fallaría al enviarlo. Quitar un interés
+   * (`vehicle_interests: editar`) no se tocó y queda sin gate, como ya
+   * estaba. */
+  canAdd: boolean
   onAdd: (vehicleId: string, note?: string | null) => Promise<ActionResult>
   onRemove: (vehicleId: string) => Promise<ActionResult>
 }) {
@@ -162,34 +169,37 @@ export function VehicleInterestsPanel({
         </p>
       )}
 
-      <div className="space-y-2 border-t border-(--color-line) pt-3">
-        <p className="text-xs font-medium text-(--color-ink-soft)">
-          Agregar vehículo de interés
-        </p>
-        <VehicleCombobox
-          value={selectedVehicle}
-          onChange={setSelectedVehicle}
-        />
-        {selectedVehicle && (
-          <>
-            <input
-              type="text"
-              className="input text-sm"
-              placeholder="Nota (opcional)"
-              value={addNote}
-              onChange={(e) => setAddNote(e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={saving}
-              className="btn btn-copper btn-sm"
-            >
-              {saving && <Loader2 size={13} className="animate-spin" />} Agregar
-            </button>
-          </>
-        )}
-      </div>
+      {canAdd && (
+        <div className="space-y-2 border-t border-(--color-line) pt-3">
+          <p className="text-xs font-medium text-(--color-ink-soft)">
+            Agregar vehículo de interés
+          </p>
+          <VehicleCombobox
+            value={selectedVehicle}
+            onChange={setSelectedVehicle}
+          />
+          {selectedVehicle && (
+            <>
+              <input
+                type="text"
+                className="input text-sm"
+                placeholder="Nota (opcional)"
+                value={addNote}
+                onChange={(e) => setAddNote(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={saving}
+                className="btn btn-copper btn-sm"
+              >
+                {saving && <Loader2 size={13} className="animate-spin" />}{' '}
+                Agregar
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

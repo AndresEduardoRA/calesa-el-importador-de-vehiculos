@@ -11,18 +11,22 @@ import type { FollowUp } from '@/types/database'
 
 export function FollowUpsCard({
   followUps,
-  hasAccess,
+  canWriteLead,
   profileId,
   isAdvisorOwner,
-  isAdmin,
   onAddFollowUp,
   buildUpdateAction,
 }: {
   followUps: FollowUp[]
-  hasAccess: boolean
+  /** `can_write_lead()`: creador o asesor con acceso vigente. Gatea alta de
+   * seguimiento — ya no `isAdmin`: `follow_ups: insertar` no tiene bypass de
+   * rol. */
+  canWriteLead: boolean
   profileId: string
+  /** `is_lead_owner()`: acceso `owner` vigente. Gatea editar el seguimiento
+   * de OTRO asesor junto con `profileId === f.advisor_id` — mismo predicado
+   * que `follow_ups: editar`, que tampoco tiene ya bypass de rol. */
   isAdvisorOwner: boolean
-  isAdmin: boolean
   onAddFollowUp: (fd: FormData) => Promise<ActionResult>
   buildUpdateAction: (
     followUpId: string,
@@ -40,7 +44,7 @@ export function FollowUpsCard({
             </span>
           )}
         </h2>
-        {hasAccess && <AddFollowUp action={onAddFollowUp} />}
+        {canWriteLead && <AddFollowUp action={onAddFollowUp} />}
       </div>
 
       {followUps.length > 0 ? (
@@ -62,7 +66,7 @@ export function FollowUpsCard({
                     </span>
                   )}
                 </div>
-                {(profileId === f.advisor_id || isAdvisorOwner || isAdmin) && (
+                {(profileId === f.advisor_id || isAdvisorOwner) && (
                   <EditFollowUpButton
                     followUp={f}
                     onUpdate={buildUpdateAction(f.id)}
@@ -92,7 +96,7 @@ export function FollowUpsCard({
           <p className="text-sm text-(--color-ink-faint)">
             Sin contactos registrados.
           </p>
-          {hasAccess && (
+          {canWriteLead && (
             <p className="mt-1 text-xs text-(--color-ink-faint)">
               Usa el botón &ldquo;Registrar contacto&rdquo; para agregar el
               primero.
