@@ -69,7 +69,7 @@ configuracion/
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
 │   └── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
 ├── queries/
-│   ├── config-hub.ts               # getConfigHubData: settings + helpLinks para el hub (1 Promise.all)
+│   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # getCotizacionConfigData: settings + historial de fórmula de los 3 orígenes
 │   ├── flujos.ts                   # getFlujosData: vehicle_states + vehicle_state_transitions
