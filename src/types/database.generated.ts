@@ -6664,6 +6664,7 @@ export type Database = {
       is_event_creator: { Args: { p_event_id: string }; Returns: boolean }
       is_event_recipient: { Args: { p_event_id: string }; Returns: boolean }
       is_lead_owner: { Args: { p_lead_id: string }; Returns: boolean }
+      is_standalone_task: { Args: { p_task_id: string }; Returns: boolean }
       link_vehicle_to_lead: {
         Args: { p_lead_id: string; p_notes?: string; p_vehicle_id: string }
         Returns: undefined

@@ -490,8 +490,47 @@ fila) se borró por no tener consumidor — si en algún momento hace falta
 reconstruir un listado plano parecido, es la referencia en el historial de
 git.
 
+## Tareas sueltas: sólo backend, y la regla vive en SQL
+
+`agenda/actions.ts` tiene desde el 2026-09-05 dos actions de **tareas**
+(`createAgendaTask`, `reassignAgendaTask`), y la feature **todavía no las
+muestra**: el calendario posiciona por `starts_at` y `tasks.due_at` no tiene
+equivalente en la grilla. No hay query de lectura ni componente — es capa de
+datos, esperando UI.
+
+Lo que hay que saber antes de construir esa UI:
+
+- **`assignee_id` no es una columna cualquiera: OTORGA LECTURA.** Es rama de
+  `"tasks: leer"`, así que salió del `GRANT UPDATE` en `20260904090000` y un
+  `.update({ assignee_id })` directo falla siempre con `42501`. El único camino
+  es la RPC `reassign_task`, que `reassignAgendaTask` envuelve. Mismo tipo de
+  gotcha que el borrado suave de `events` de más arriba: la capa de datos no
+  perdió la capacidad, la encauzó.
+- **Quién ve una tarea suelta: su responsable y su creador. Nadie más.** No
+  hace falta una vista tipo `events_agenda` acá — `"tasks: leer"` tiene tres
+  ramas y la tercera (`can_access_task`, la del chat) es false para una tarea
+  sin ficha, así que las otras dos ya dicen exactamente eso. **No** hay rama
+  admin/owner, y es deliberado: el título de una tarea nacida en el chat puede
+  ser el texto de un mensaje directo.
+- **Quién puede reasignarla** (`20260905020000_standalone_tasks.sql`): sólo el
+  **creador** puede pasarla a un tercero, y sólo si la tarea nunca tuvo ficha
+  de chat. El responsable actual **no** puede — no escribió ese contenido. Si
+  la UI muestra un selector de responsable a quien no es el creador, va a
+  comerse un `42501`; el patrón correcto es el de `event-permissions.ts`
+  (decidir en TS lo mismo que la RLS decide en SQL, para no ofrecer un botón
+  que después falla).
+- **`due_at` es obligatorio en `createAgendaTask` pero la columna es
+  `nullable`.** No es una inconsistencia: las tareas del chat pueden no tener
+  fecha, y `due_at` no aparece en ninguna policy, así que no otorga permisos —
+  su regla es de producto y por eso vive en la action. Ver `docs/DECISIONES.md`
+  (2026-09-05).
+
 ## Puntos de extensión
 
+- **Mostrar tareas en el calendario**: la capa de datos ya existe (ver la
+  sección de arriba); falta la query de lectura (`assignee_id = uid OR
+created_by = uid`, sin inventar filtros: la RLS ya acota) y decidir cómo se
+  dibuja un `due_at` en una grilla que posiciona por `starts_at`.
 - **Nuevo campo del evento**: `queries/agenda-calendar.ts` ya trae
   `select('*')` de `events`; agregar el input a `EventFormFields` y leerlo
   en `createEvent`/`updateEvent` (`actions.ts`).

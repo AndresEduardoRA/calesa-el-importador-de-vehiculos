@@ -890,3 +890,132 @@ end;
 $$;
 
 reset role;
+
+-- ═══ CHAT-7 · una tarea sin conversacion: reasignar sigue sin regalar lectura ═══
+-- 20260905020000_standalone_tasks.sql. Una tarea puede nacer en la agenda, sin
+-- chat, y ahi la validacion de 20260904090000 no tiene contra que correr: el
+-- EXISTS sobre chat_messages da false, asi que solo calificaban el creador y
+-- el responsable actual. Se abrio UNA rama nueva y este bloque vigila sus dos
+-- bordes, que son los unicos lugares por donde podria conceder de mas:
+--   CHAT-7a  el responsable actual NO puede pasarla a un tercero (no escribio
+--            el contenido; repartirlo seria conceder lectura de lo ajeno)
+--   CHAT-7b  el creador SI puede (desclasificacion de lo propio), y el destino
+--            pasa a leerla de verdad -- la capacidad no quedo decorativa
+--   CHAT-7c  el destino tiene que ser del equipo, activo y no bloqueado
+--   CHAT-7d  EL LAVADO: borrar la ficha de una tarea nacida en el chat NO la
+--            convierte en suelta, asi que su creador tampoco puede repartirla.
+--            Es el borde que separa esta rama de una reapertura de la fuga.
+--
+-- Tarea suelta del seed 19000000-…-0001 (`supabase/seed/`): creada por Laura
+-- (002) para Miguel (003), sin ficha. Ricardo (008) es el tercero legitimo
+-- (activo, no bloqueado); Valeria (009) esta is_active = false y Pedro (006)
+-- is_blocked = true, asi que los dos sirven de destino invalido.
+
+do $$
+declare
+  v_laura   constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_miguel  constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_sofia   constant uuid := '00000000-0000-0000-0000-000000000004';
+  v_pedro   constant uuid := '00000000-0000-0000-0000-000000000006';
+  v_ricardo constant uuid := '00000000-0000-0000-0000-000000000008';
+  v_valeria constant uuid := '00000000-0000-0000-0000-000000000009';
+  v_task    constant uuid := '19000000-0000-0000-0000-000000000001';
+  v_conv uuid; v_chat_task uuid; v_msg uuid; v_count integer;
+begin
+  set local role authenticated;
+
+  -- Guarda anti-vacuidad: la fixture existe, no tiene ficha, y su creadora la ve.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  select count(*) into v_count from public.tasks where id = v_task;
+  if v_count = 1 and public.is_standalone_task(v_task) then
+    raise notice 'LEAK|PASS|CHAT-7|fixture leida: la tarea suelta del seed existe, no tiene ficha y su creadora la ve — los asserts de abajo no corren en vacio';
+  else
+    raise notice 'LEAK|FAIL|CHAT-7|la tarea suelta 19000000-…-0001 no existe, no la ve su creadora, o dejo de ser suelta: revisar el seed antes de creerle a este bloque';
+  end if;
+
+  -- Linea base: un tercero no la alcanza por ninguna de las tres ramas.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_ricardo), true);
+  select count(*) into v_count from public.tasks where id = v_task;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-7|un tercero no lee una tarea suelta ajena (linea base: can_access_task es false sin ficha)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-7|un tercero ya leia la tarea suelta ajena SIN reasignar: la linea base esta rota';
+  end if;
+
+  -- ══════════ CHAT-7a · el responsable actual no reparte lo que no escribio ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_miguel), true);
+  begin
+    perform public.reassign_task(v_task, v_ricardo);
+    raise notice 'LEAK|FAIL|CHAT-7a|el responsable actual pudo pasarle una tarea suelta a un tercero: la rama nueva concede lectura de contenido ajeno';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-7a|el responsable actual NO puede pasar una tarea suelta a un tercero (solo el creador, que la escribio)';
+  end;
+
+  -- Y alguien que no es ni creador ni responsable ni siquiera la alcanza.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_sofia), true);
+  begin
+    perform public.reassign_task(v_task, v_sofia);
+    raise notice 'LEAK|FAIL|CHAT-7a|un ajeno pudo reasignar una tarea suelta que ni siquiera puede leer';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-7a|un ajeno no puede reasignar una tarea suelta (el permiso del llamante sigue siendo el de "tasks: editar")';
+  end;
+
+  -- ══════════ CHAT-7c · el destino tiene que ser del equipo ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  begin
+    perform public.reassign_task(v_task, v_pedro);
+    raise notice 'LEAK|FAIL|CHAT-7c|se pudo asignar una tarea suelta a un perfil BLOQUEADO';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-7c|un perfil bloqueado no puede ser responsable de una tarea suelta';
+  end;
+  begin
+    perform public.reassign_task(v_task, v_valeria);
+    raise notice 'LEAK|FAIL|CHAT-7c|se pudo asignar una tarea suelta a un perfil INACTIVO';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-7c|un perfil inactivo no puede ser responsable de una tarea suelta';
+  end;
+
+  -- ══════════ CHAT-7b · el creador si puede, y el destino pasa a leerla ══════════
+  perform public.reassign_task(v_task, v_ricardo);
+  select count(*) into v_count from public.tasks where id = v_task and assignee_id = v_ricardo;
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT-7b|el creador de una tarea suelta si puede pasarla a un tercero — la capacidad existe, no quedo decorativa';
+  else
+    raise notice 'LEAK|FAIL|CHAT-7b|el creador no pudo reasignar su propia tarea suelta: se cerro de mas';
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_ricardo), true);
+  select count(*) into v_count from public.tasks where id = v_task;
+  if v_count = 1 then
+    raise notice 'LEAK|PASS|CHAT-7b|…y el nuevo responsable la lee de verdad (rama assignee_id de "tasks: leer")';
+  else
+    raise notice 'LEAK|FAIL|CHAT-7b|el nuevo responsable no lee la tarea que le acaban de asignar';
+  end if;
+
+  -- ══════════ CHAT-7d · el lavado por delete_chat_message ══════════
+  -- Una tarea nacida en el chat cuya ficha se borra NO pasa a ser suelta. Si
+  -- pasara, borrar la ficha seria el paso de lavado que le permite al creador
+  -- repartir a un tercero un titulo que el prototipo precarga con el TEXTO del
+  -- mensaje -- justo lo que "tasks: leer" evita al no tener rama admin/owner.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_miguel), true);
+  v_conv := public.create_chat_conversation('group', 'LEAK smoke: grupo del lavado', array[v_sofia], false);
+  v_chat_task := public.create_chat_task(v_conv, 'LEAK smoke tarea que cita un DM', null, now(), v_sofia);
+  select id into v_msg from public.chat_messages where task_id = v_chat_task and deleted_at is null;
+  perform public.delete_chat_message(v_msg);
+
+  if not public.is_standalone_task(v_chat_task) then
+    raise notice 'LEAK|PASS|CHAT-7d|borrar la ficha NO convierte una tarea de chat en suelta (is_standalone_task no filtra por deleted_at)';
+  else
+    raise notice 'LEAK|FAIL|CHAT-7d|delete_chat_message lavo una tarea de chat en suelta: is_standalone_task volvio a filtrar por deleted_at';
+  end if;
+
+  begin
+    perform public.reassign_task(v_chat_task, v_ricardo);
+    raise notice 'LEAK|FAIL|CHAT-7d|el creador repartio una tarea NACIDA EN EL CHAT a alguien de afuera tras borrar la ficha: la fuga de 20260904090000 esta reabierta por la puerta de al lado';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-7d|tras borrar la ficha, el creador TAMPOCO puede repartir una tarea de chat a un tercero';
+  end;
+end;
+$$;
+
+reset role;

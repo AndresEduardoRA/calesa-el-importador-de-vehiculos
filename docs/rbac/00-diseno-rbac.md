@@ -225,6 +225,38 @@ Agrupadas por módulo. `R` = `get_my_role()`; `A|O` = `('admin','owner')`;
 | `event_recipients`                   | editar, insertar, leer           | `R = A\|O OR is_event_creator(...)`                  |
 | `help_links`                         | editar, eliminar, insertar       | `(owner_id IS NULL AND R = A\|O) OR owner_id = uid`  |
 
+#### Chat y tareas — 🟠 ALTO (12 políticas) ⁽³⁾
+
+**Sin rama admin/owner en ninguna lectura, y es deliberado**: un directo es
+privado, y el prototipo precarga el título de una tarea con el TEXTO del
+mensaje, así que una rama admin en `tasks` filtraría el cuerpo de un mensaje
+directo con un `select title from tasks`. Es el único dominio del sistema donde
+`admin`/`owner` **no** ven todo, y romperlo es una fuga, no una mejora.
+
+| Tabla                       | Políticas                        | Expresión                                                                                                                              |
+| --------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat_conversations`        | editar, insertar, leer           | `is_chat_member(id) OR is_chat_conversation_creator(id)`; `is_everyone` con gate de rol                                                |
+| `chat_conversation_members` | editar, insertar, leer           | `is_chat_member(conversation_id)` (+ `member_id = uid` en editar)                                                                      |
+| `chat_messages`             | editar, eliminar, insertar, leer | `sender_id = uid` / `is_chat_member(...)`; insertar exige además `can_see_event_directly(event_id)` y `can_see_task_directly(task_id)` |
+| `tasks`                     | editar, insertar, leer           | `assignee_id = uid OR created_by = uid OR can_access_task(id)` — **sin rama de rol**                                                   |
+| `tasks`                     | eliminar                         | `created_by = uid` (+ `is_blocked`)                                                                                                    |
+
+**Columnas escribibles** (`GRANT UPDATE` por columna, no RLS —la RLS no puede
+restringir columnas): `tasks` → `title`, `description`, `due_at`, `status`.
+**`assignee_id` NO está**, y no puede volver: es rama de `"tasks: leer"`, o sea
+una columna que otorga permisos. Su único camino de escritura es
+`reassign_task()` (§2.5).
+
+⁽³⁾ Dominio agregado a este documento el **2026-09-05**, fuera de la migración
+de fases: no existía cuando se escribió el inventario. Lo crearon
+`20260904010000_chat_interno.sql` y las seis migraciones que lo siguieron
+(`…020000` a `…110000`, incluido el incidente de `…070000`), y lo extendió
+`20260905020000_standalone_tasks.sql` (ver `docs/ESTADO.md`, filas `chat` y
+`agenda`). Ninguna de esas policies pasa por el sistema de claves dinámicas que
+este documento diseña; varias no tienen gate de rol **a propósito**, así que
+Fase 7 no debe "normalizarlas" sin releer primero
+`docs/DECISIONES.md` (entradas del 2026-09-04 y 2026-09-05).
+
 #### Contactos — 🟢 BAJO (4 políticas)
 
 `contact_companies`: editar / eliminar / insertar / leer, todas
@@ -266,10 +298,11 @@ y agenda" más arriba (solo listan editar/eliminar/leer, sin tocar): la policy
 `lead_tag_assignments: insertar` (nueva: antes solo miraba la etiqueta propia,
 ahora también el lead) más `lead_tag_assignments: eliminar` (idem).
 
-### 2.5 Funciones SQL con gate de rol — 24 RPC
+### 2.5 Funciones SQL con gate de rol — 30 RPC ⁽⁴⁾⁽⁵⁾
 
-Todas `SECURITY DEFINER`, invocables directamente desde el navegador vía
-PostgREST. **Migrar la política sin migrar la función deja el gate viejo vivo.**
+Todas `SECURITY DEFINER` **salvo las marcadas ⁽⁴⁾**, invocables directamente
+desde el navegador vía PostgREST. **Migrar la política sin migrar la función
+deja el gate viejo vivo.**
 
 | Función                              | Gate                                                                                                | Clave sugerida            | Riesgo |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------- | ------ |
@@ -297,6 +330,12 @@ PostgREST. **Migrar la política sin migrar la función deja el gate viejo vivo.
 | `create_lead(...)`                   | `profiles.role not in (advisor,admin,owner)` + `is_blocked`                                         | `leads.create`            | 🟠     |
 | `check_lead_phone(text)`             | ídem `create_lead`                                                                                  | `leads.create`            | 🟠     |
 | `acquire_inactive_lead(uuid)`        | **sin gate de rol** (solo inactividad)                                                              | —                         | 🟡     |
+| `create_chat_task(...)` ⁽⁴⁾          | **sin gate de rol**: `is_chat_member` + responsable miembro de la conversación                      | —                         | 🟠     |
+| `create_chat_event(...)` ⁽⁴⁾         | **sin gate de rol**: `is_chat_member`; recalcula `visibility` en SQL, nunca la recibe               | —                         | 🟠     |
+| `create_chat_conversation(...)` ⁽⁴⁾  | sin gate salvo `is_everyone`, que exige `admin/owner`                                               | `chat.everyone.create`    | 🟡     |
+| `reassign_task(uuid, uuid)` ⁽⁵⁾      | **sin gate de rol**: alcance de `"tasks: editar"` + no-concesión (ver nota)                         | —                         | 🔴     |
+| `delete_task(uuid)`                  | `created_by = uid OR R = A\|O`                                                                      | `tasks.delete.any`        | 🟢     |
+| `delete_chat_message(uuid)`          | `sender_id = uid OR R = A\|O`                                                                       | `chat.message.moderate`   | 🟢     |
 
 ⁽¹⁾ **`20260905000000_lead_write_scope.sql` (2026-09-05) cerró estas cuatro
 fuera de esta migración de fases**, como cierre puntual de la escritura sobre
@@ -307,8 +346,24 @@ en vez de `has_permission('leads.transfer.any')`), no el sistema de claves
 dinámicas que este documento diseña. Si Fase 7 arranca, esta tabla y la
 Sesión B de la Fase 7 (`00-diseno-rbac.md` más abajo) hay que releerlas contra
 el estado real de la BD, no asumir que siguen `not in (admin,owner)` como acá
-describía antes de esa fecha. El resto de las 24 filas de esta tabla **no**
-se tocó: siguen con su gate de rol tal cual.
+describía antes de esa fecha. El resto de las filas que ya estaban en esta tabla
+el 2026-09-05 **no** se tocó: siguen con su gate de rol tal cual.
+
+⁽⁴⁾ **`SECURITY INVOKER`, no `DEFINER`** — la excepción a la primera frase de
+esta sección. Es deliberado: las tres corren bajo la RLS del llamante y no
+hacen nada que él no pudiera hacer con los mismos INSERT sueltos; existen por
+**atomicidad**, no por permisos (ver `docs/DECISIONES.md`, 2026-09-04). No
+aplicarles el criterio de `SECURITY DEFINER` de §2.5 al migrar.
+
+⁽⁵⁾ `reassign_task()` es el **único** camino de escritura de
+`tasks.assignee_id` desde `20260904090000`, y su riesgo es 🔴 porque esa
+columna otorga lectura: la función hace cumplir que **reasignar no puede
+conceder acceso** (el destino ya tiene que alcanzar la tarea). Desde
+`20260905020000` bifurca por origen — para una tarea nacida en el chat la regla
+es la de siempre; para una nacida en la agenda, sólo su creador puede pasarla a
+un tercero, y `is_standalone_task()` distingue los dos casos sin filtrar
+`deleted_at`, para que borrar la ficha no sirva de lavado. Cualquier fase que
+toque esta función tiene que releer esa entrada antes.
 
 ### 2.6 `allowed_roles` y `change_vehicle_state()` — 🟠 ALTO
 

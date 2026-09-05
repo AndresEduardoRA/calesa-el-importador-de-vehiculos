@@ -171,3 +171,105 @@ export async function deleteEvent(id: string): Promise<ActionResult> {
   revalidatePath('/agenda')
   return { ok: true }
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// Tareas sueltas — una tarea que nace acá, sin conversación de chat
+// (`20260905020000_standalone_tasks.sql`).
+//
+// Hasta esa migración toda tarea nacía en el chat, vía `create_chat_task`.
+// Estas dos actions son el otro origen. No hay RPC de alta a propósito: una
+// tarea suelta es UNA fila, así que no hay atomicidad que proteger — el
+// motivo por el que `create_chat_task` sí es RPC es que escribe `tasks` y
+// `chat_messages` juntas. Mismo criterio que `createEvent` acá arriba, que
+// también inserta directo.
+// ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Crea una tarea sin conversación, desde la agenda.
+ *
+ * El gate real es la policy `"tasks: insertar"` (`created_by = auth.uid()` y
+ * no bloqueado), no esta función: un `POST /rest/v1/tasks` no pasa por ninguna
+ * Server Action. Lo que se valida acá es de PRODUCTO, no de permisos —
+ * `due_at` es obligatorio porque el punto de entrada es un calendario y una
+ * tarea sin fecha no tiene dónde aparecer en él. La columna sigue siendo
+ * `nullable` para las tareas del chat, y `due_at` no figura en ninguna policy,
+ * así que no otorga acceso: por eso su regla puede vivir del lado del producto
+ * (ver el criterio de `20260904090000` sobre qué columnas son peligrosas).
+ *
+ * `assignee_id` vacío = "Solo yo" (el creador queda como responsable), igual
+ * que el `coalesce(p_assignee_id, v_me)` de `create_chat_task`.
+ */
+export async function createAgendaTask(
+  formData: FormData,
+): Promise<ActionResult & { taskId?: string }> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const title = s(formData.get('title'))
+  if (!title) {
+    return { error: 'La tarea necesita un título.' }
+  }
+
+  const dueAt = s(formData.get('due_at'))
+  if (!dueAt) {
+    return { error: 'La fecha de vencimiento es obligatoria.' }
+  }
+
+  const { data, error } = await supabase
+    .from('tasks')
+    .insert({
+      title,
+      description: s(formData.get('description')),
+      due_at: dueAt,
+      assignee_id: s(formData.get('assignee_id')) ?? user.id,
+      created_by: user.id,
+    })
+    .select('id')
+    .single()
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/agenda')
+  return { ok: true, taskId: data.id }
+}
+
+/**
+ * Cambia el responsable de una tarea.
+ *
+ * Pasa por `reassign_task` obligatoriamente: `tasks.assignee_id` salió del
+ * `GRANT UPDATE` en `20260904090000` porque es una columna que OTORGA LECTURA
+ * (es rama de `"tasks: leer"`), así que un `.update({ assignee_id })` directo
+ * falla con `42501`. La RPC hace cumplir la regla de no-concesión y decide por
+ * origen de la tarea; acá no se repite ninguna de sus validaciones, sólo se
+ * deja pasar `error.message` tal cual — mismo patrón que
+ * `chat/actions/task-actions.ts#createChatTask`.
+ */
+export async function reassignAgendaTask(
+  taskId: string,
+  assigneeId: string,
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const { error } = await supabase.rpc('reassign_task', {
+    p_task_id: taskId,
+    p_assignee_id: assigneeId,
+  })
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/agenda')
+  return { ok: true }
+}

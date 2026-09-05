@@ -4116,3 +4116,190 @@ selección múltiple todavía.
 
 `pnpm typecheck && pnpm run lint && pnpm test && pnpm build` en verde (546
 tests, +18 nuevos de `keyboard.test.ts`).
+
+---
+
+## 2026-09-05 — Una tarea puede nacer en la agenda, sin conversación
+
+**Migración**: `20260905020000_standalone_tasks.sql`. **No toca ninguna
+policy** — es una función nueva, un índice y un `CREATE OR REPLACE` de
+`reassign_task`.
+
+**Problema**: toda tarea nacía en el chat. `create_chat_task`
+(`20260904060000`) exige `p_conversation_id` y valida al responsable contra la
+membresía de la conversación. El `COMMENT` de la tabla bendecía el caso
+contrario desde el primer día ("una tarea sin mensaje de origen es válida y la
+ve su asignado y su creador"), pero no había forma de crearla ni regla para
+reasignarla — y la regla es lo difícil, porque `assignee_id` es una **columna
+que otorga lectura**.
+
+### 0 · Lo que se midió antes de diseñar nada
+
+Cuatro hechos contra Postgres local (`docker exec supabase_db_ip psql`, todo en
+`BEGIN … ROLLBACK`). Los cuatro cambiaron el diseño:
+
+1. **El callejón sin salida es real.** Con `reassign_task` tal cual estaba, la
+   creadora de una tarea sin ficha (`19000000-…-0001` del seed) no puede
+   pasarla a un tercero: el `EXISTS` contra `chat_messages` da false, así que
+   sólo califican el creador y el responsable actual. Y el error que recibe
+   **miente**: `El responsable tiene que ser miembro de la conversación de la
+tarea`, sobre una tarea que no tiene conversación.
+2. **`"tasks: leer"` ya dice exactamente lo que el producto quiere.** Sin
+   ficha, `can_access_task()` es false siempre, así que las otras dos ramas
+   son literalmente "responsable + creador". **No hizo falta agregar ninguna
+   rama**, y no se agregó: la tentación era justamente ésa.
+3. **`"tasks: insertar"` ya acepta cualquier responsable.** Un
+   `POST /rest/v1/tasks` con el `assignee_id` de quien sea pasa hoy (la policy
+   sólo exige `created_by = auth.uid()` y no bloqueado; los `GRANT` de INSERT
+   nunca se tocaron) y ese tercero lee la tarea. O sea: el "gate de alta" que
+   parecía faltar no existe, y una validación que viviera sólo en una RPC
+   habría sido decorativa — la crítica exacta que `20260904090000` le hace a
+   la ronda anterior.
+4. **`delete_chat_message` es borrado SUAVE**: la fila de `chat_messages`
+   sobrevive con `deleted_at` seteado. Esto es lo que hace que "nació suelta" y
+   "nació en el chat y le borraron la ficha" sean estados distinguibles, y sin
+   eso el punto 2 de más abajo no tendría cómo cerrarse.
+
+### 1 · A quién se le puede asignar una tarea suelta al crearla
+
+**A cualquiera del padrón: la misma respuesta que `events`, y a propósito NO su
+mecanismo.**
+
+El picker de destinatarios de agenda (`getAgendaCalendarData`) ofrece
+`role='advisor' + is_active + !is_blocked` — todo el padrón, sin recorte de
+equipo — y **nadie lo valida del lado del servidor**: `"event_recipients:
+insertar"` mira al creador del evento, nunca al destinatario. Esa laxitud es
+defendible y aplica igual acá, porque **al crear, asignar no concede acceso a
+un secreto**: la fila no existía un microsegundo antes y todos sus campos los
+tipeó el propio asignador. Es desclasificación de contenido propio, la figura
+que `20260904070000` ya deja fuera de alcance ("lo que se cierra es el
+BOOTSTRAP").
+
+**Por qué no se copió `visibility` + `event_recipients`**: existen porque un
+evento tiene N audiencias y un escalón `public` de toda la organización. Una
+tarea tiene **un** responsable (`assignee_id NOT NULL`; el propio `COMMENT` de
+la columna ya dice que N responsables serían otra tabla) y `"tasks: leer"`
+**rechaza a propósito** la rama admin/owner, porque el título de una tarea
+puede traer el texto de un mensaje directo. Meterle un `visibility` a `tasks`
+reintroduciría exactamente la composición que esa policy rechazó.
+
+**Consecuencia: `"tasks: insertar"` queda sin tocar, y es una decisión.** Dos
+motivos, los dos estructurales: (a) **a la hora del INSERT toda tarea es
+todavía suelta** — la ficha se inserta en la sentencia siguiente —, así que la
+policy no puede distinguir origen y cualquier predicado nuevo le pegaría igual
+a las tareas del chat; (b) uno que exigiera "no bloqueado" en el destino **sí**
+cambiaría el comportamiento del chat: `Pedro Bloqueo` es miembro de dos
+conversaciones del seed y hoy `create_chat_task` lo acepta.
+
+### 2 · Reasignar: la rama del creador, y por qué no reabre la regla
+
+La regla de `20260904090000` —**reasignar no puede conceder acceso**— queda
+intacta. Se le suma **una** rama: si el llamante es **el creador** y la tarea
+**nunca tuvo ficha**, puede pasarla a cualquiera del equipo. Tres razones, en
+orden de peso:
+
+1. El creador **redactó** el contenido de una tarea suelta. Pasarla es
+   desclasificación de lo propio, no bootstrap.
+2. **Ya podía llegar al mismo estado final** (hecho 3 de arriba): `delete_task`
+   - un INSERT nuevo con el responsable que quiera. Prohibir la reasignación no
+     protegía nada — obligaba a un camino peor, que pierde el `id`, el
+     `created_at` y el historial de la fila.
+3. Las tareas del chat quedan afuera **por construcción**: la rama sólo se
+   evalúa cuando `is_standalone_task()` da true, y para ellas nunca lo da. La
+   rama del chat quedó byte por byte la de `20260904090000`.
+
+Lo que la rama **no** permite: que el **responsable actual** reparta a un
+tercero algo que no escribió. Ése sí sería el regalo de lectura de siempre.
+
+**La puerta de al lado, cerrada antes de abrir ésta.** `is_standalone_task()`
+consulta `chat_messages` **sin filtrar `deleted_at`**, al revés que
+`can_access_task()`. Si filtrara, `delete_chat_message` sería un paso de
+**lavado**: borrás la ficha, la tarea de chat "pasa a ser suelta", y su creador
+puede repartirle a un tercero un título que el prototipo precarga con el texto
+del mensaje — justo lo que `"tasks: leer"` evita al no tener rama admin/owner.
+Es la línea más importante de la migración, y por eso tiene test en los dos
+niveles (forma y comportamiento).
+
+Por el mismo motivo `is_standalone_task()` es `SECURITY DEFINER`, y acá el
+atributo es **correctitud, no costo**: bajo RLS `authenticated` no ve las
+fichas borradas (`"chat_messages: leer"` exige `deleted_at IS NULL`), así que
+un `INVOKER` contestaría "es suelta" justo en el caso que debe dar false.
+
+El índice `idx_chat_messages_task_any` existe sólo porque
+`idx_chat_messages_task` es único **parcial** sobre `deleted_at IS NULL` y esta
+consulta a propósito no lleva ese filtro: medido con `EXPLAIN`, era `Seq Scan`.
+Misma forma que `idx_chat_messages_event`, que ya es este índice para eventos.
+
+### 3 · `due_at`: la agenda lo exige, la columna sigue `nullable`
+
+Lo exige porque el punto de entrada es un calendario, y crear algo desde el
+calendario que no aparece en el calendario es un callejón visible. La columna
+no cambia porque las tareas del chat siguen pudiendo no tener fecha y las
+existentes no se migran.
+
+**La validación vive en la Server Action, no en SQL, y acá eso es correcto**:
+`due_at` no aparece en ninguna policy, así que no otorga permisos — es el
+criterio exacto con el que `20260904090000` decidió qué columnas podían
+quedarse en el `GRANT UPDATE` ("`status/title/description/due_at` siguen
+abiertos: ninguna de las cuatro aparece en una policy"). Una regla de producto
+va donde vive el producto. La asimetría también es la barata: relajarla después
+es trivial, endurecerla después rompe llamadores.
+
+### 4 · Sin RPC de alta
+
+`createAgendaTask` inserta directo, como `createEvent` justo arriba. El
+criterio del repo para justificar una RPC —atomicidad multi-tabla, o un permiso
+que RLS no puede expresar— no aplica: una tarea suelta es **una** fila, y el
+motivo por el que `create_chat_task` sí es RPC es que escribe `tasks` y
+`chat_messages` juntas. `reassignAgendaTask` sí envuelve la RPC, porque
+`assignee_id` no está en el `GRANT UPDATE` y no hay otro camino — es además el
+wrapper que `src/features/chat/README.md` ya anotaba como faltante.
+
+### Verificación
+
+El callejón sin salida y los tres hechos que lo rodean se **reprodujeron antes**
+de escribir nada (§0). La regresión quedó automatizada en los dos niveles:
+
+- **`scripts/leak-guardrails-smoke.sql`, bloque `CHAT-7`** (`pnpm verify:leaks`),
+  10 aserciones nuevas: la línea base (un tercero no lee una tarea suelta
+  ajena); el responsable actual **no** puede pasarla a un tercero; un ajeno no
+  puede reasignar; el destino bloqueado y el inactivo rechazados; el creador
+  **sí** puede y el destino pasa a leerla de verdad; y `CHAT-7d`, el lavado —
+  borrar la ficha de una tarea de chat no la convierte en suelta ni deja que su
+  creador la reparta. Total: **65 OK · 0 FAIL** (eran 55). Las 4 aserciones de
+  `CHAT-4` siguen en verde **sin tocarlas**: ahí el llamante es Sofía
+  (responsable, no creadora) y la tarea tiene ficha viva, así que la rama nueva
+  no se activa por partida doble.
+- **`src/features/agenda/lib/standalone-task-scope.sql-parity.test.ts`**, 15
+  tests estáticos sobre el texto de las migraciones: que `is_standalone_task`
+  no mencione `deleted_at`, que sea `DEFINER`, que la rama nueva exija las
+  **dos** condiciones (tarea suelta **y** llamante = creador), que la rama del
+  chat conserve su `m.deleted_at is null`, que `assignee_id` **no** haya vuelto
+  al `GRANT UPDATE`, que `"tasks: leer"` siga con tres ramas y ninguna más, y
+  que `create_chat_task`/`can_access_task` no se hayan tocado.
+
+**Y se comprobó que no pasan por vacuidad**, con el método de las rondas
+anteriores: con `is_standalone_task` redefinida _con_ el filtro `deleted_at is
+null`, `CHAT-7d` da `FAIL` dos veces (`delete_chat_message lavo una tarea de
+chat en suelta` y `la fuga … esta reabierta por la puerta de al lado`); sin el
+guard del creador, `CHAT-7a` da `FAIL`. Los tres asserts equivalentes del
+parity test también caen en rojo al romper cada invariante a mano.
+
+`pnpm lint && pnpm typecheck && pnpm test && pnpm build` en verde (563 tests,
++15 nuevos), con la migración aplicada en local.
+
+### Fuera de alcance, anotado
+
+- **`"tasks: insertar"` sigue aceptando cualquier `assignee_id`** por
+  PostgREST. Es la misma laxitud que `"event_recipients: insertar"` ya tiene
+  para eventos, y por el mismo motivo de fondo (al crear, elegir destinatario
+  es elegir la audiencia de algo que uno acaba de escribir). Cerrarla sin tocar
+  el comportamiento del chat no es posible hoy: la policy no puede distinguir
+  origen en el momento del INSERT. Queda dicho, no arreglado.
+- **Nada de UI ni de calendario**: la agenda no muestra tareas todavía. Las
+  tres vistas posicionan por `starts_at`, y `tasks.due_at` no tiene equivalente
+  en la grilla. Tampoco se agregó la query de lectura.
+- **No se regeneró `docs/rbac/baseline.csv` ni `baseline-policies.sql`**: esta
+  migración no toca ninguna policy, y los dos artefactos ya venían
+  desactualizados de rondas anteriores — regenerarlos acá mezclaría este cambio
+  con esa deriva previa.
