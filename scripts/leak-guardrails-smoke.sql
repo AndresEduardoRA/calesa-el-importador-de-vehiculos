@@ -1019,3 +1019,56 @@ end;
 $$;
 
 reset role;
+
+-- ═══ CHAT-8 · renombrar un grupo no se cuela sobre "Equipo completo" ═══
+-- 20260905030000 agrego `AND NOT is_everyone` al WITH CHECK de
+-- "chat_conversations: editar". Antes de ese archivo, el creador de "Equipo
+-- completo" (Carlos, owner) podia renombrarla igual que cualquier otro grupo
+-- suyo -- el gate de rol de 20260904020000 protegia el SLOT unico, no el
+-- NOMBRE de la fila una vez que ya existia. Ids del seed
+-- (supabase/seed/09_chat.sql): "Equipo completo" = 17000000-...-0001
+-- (is_everyone, creada por Carlos); "Comercial" = 17000000-...-0002 (grupo
+-- normal, creada por Laura, admin).
+do $$
+declare
+  v_carlos constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_laura  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_equipo constant uuid := '17000000-0000-0000-0000-000000000001';
+  v_comercial constant uuid := '17000000-0000-0000-0000-000000000002';
+  v_name   text;
+  v_count  integer;
+begin
+  set local role authenticated;
+
+  -- ══════════ CHAT-8a · ni el creador ni el owner alcanzan si is_everyone ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_carlos), true);
+  begin
+    update public.chat_conversations set name = 'Equipo (secuestrado)' where id = v_equipo;
+    raise notice 'LEAK|FAIL|CHAT-8a|Carlos (creador Y owner de Equipo completo) pudo renombrarla: is_everyone dejo de proteger la fila';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-8a|ni ser el creador ni ser owner alcanza para renombrar Equipo completo';
+  end;
+
+  -- ══════════ CHAT-8b · el camino legitimo sigue abierto (control positivo) ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_laura), true);
+  update public.chat_conversations set name = 'Comercial (renombrado)' where id = v_comercial;
+  select name into v_name from public.chat_conversations where id = v_comercial;
+  if v_name = 'Comercial (renombrado)' then
+    raise notice 'LEAK|PASS|CHAT-8b|la creadora de un grupo normal (Laura, admin) todavia puede renombrarlo -- el cierre de CHAT-8a no se llevo puesto el caso legitimo';
+  else
+    raise notice 'LEAK|FAIL|CHAT-8b|renombrar un grupo normal desde su propia creadora dejo de funcionar: se cerro de mas';
+  end if;
+
+  -- ══════════ CHAT-8c · miembro sin ser el creador, ni siquiera el owner ══════════
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_carlos), true);
+  update public.chat_conversations set name = 'Comercial (hijack)' where id = v_comercial;
+  get diagnostics v_count = row_count;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-8c|Carlos (miembro de Comercial pero no su creador, aunque es owner) no puede renombrarlo -- USING no se aflojo';
+  else
+    raise notice 'LEAK|FAIL|CHAT-8c|un miembro que no es el creador pudo renombrar el grupo: USING dejo de exigir created_by = auth.uid()';
+  end if;
+end;
+$$;
+
+reset role;

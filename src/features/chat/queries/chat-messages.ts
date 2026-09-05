@@ -2,7 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { ChatMessage } from '@/types/database'
 import { hydrateChatMessages } from '../lib/hydrate-messages'
-import { DEFAULT_MESSAGE_LIMIT } from '../lib/constants'
+import { DEFAULT_MESSAGE_LIMIT, MAX_AGENDA_ITEMS } from '../lib/constants'
 import type { ChatMessageWithRefs } from '../types'
 
 export interface GetChatMessagesOptions {
@@ -46,4 +46,37 @@ export async function getChatMessages(
   const messages = (data ?? []).slice().reverse()
 
   return hydrateChatMessages(supabase, messages)
+}
+
+/**
+ * Eventos/tareas de una conversación, para el panel de detalle — reusa
+ * `hydrateChatMessages` (mismo helper que `getChatMessages`) en vez de
+ * reimplementar la resolución de fichas. `.eq('conversation_id', …)` ya
+ * acota a UNA conversación, así que `.limit(MAX_AGENDA_ITEMS)` es un tope
+ * defensivo, no la paginación por ids que prohíbe CLAUDE.md.
+ *
+ * Descarta las entradas donde ni `.event` ni `.task` resolvieron: eso pasa
+ * cuando `can_access_event`/`can_access_task` ya no habilita a quien mira
+ * (por ejemplo, un evento que era público y volvió a privado) — el mensaje
+ * sigue existiendo pero no hay nada que mostrar, igual que decide
+ * `MessageCard` para ese mismo caso. En el hilo tiene sentido dejar el
+ * placeholder ("ya no tenés acceso"); en un panel-resumen, omitirlo.
+ */
+export async function getChatConversationAgendaItems(
+  conversationId: string,
+): Promise<ChatMessageWithRefs[]> {
+  const supabase = await createClient()
+
+  const { data } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('conversation_id', conversationId)
+    .in('kind', ['event', 'task'])
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(MAX_AGENDA_ITEMS)
+    .returns<ChatMessage[]>()
+
+  const hydrated = await hydrateChatMessages(supabase, data ?? [])
+  return hydrated.filter((m) => m.event != null || m.task != null)
 }

@@ -1,9 +1,11 @@
 import { cn } from '@/lib/utils'
 import { ConversationList } from './conversation-list'
 import { MessageTimeline } from './message-timeline'
+import { ConversationDetailPanel } from './conversation-detail-panel'
 import type {
   ChatConversationListItem,
   ChatConversationMemberOption,
+  ChatConversationRosterMember,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
 
@@ -12,6 +14,8 @@ export function ChatScreen({
   activeConversation,
   messages,
   members,
+  roster,
+  agendaItems,
   candidates,
   canCreateEveryone,
   currentProfileId,
@@ -20,6 +24,8 @@ export function ChatScreen({
   activeConversation: ChatConversationListItem | null
   messages: ChatMessageWithRefs[]
   members: ChatConversationMemberOption[]
+  roster: ChatConversationRosterMember[]
+  agendaItems: ChatMessageWithRefs[]
   candidates: ChatConversationMemberOption[]
   canCreateEveryone: boolean
   currentProfileId: string
@@ -43,7 +49,7 @@ export function ChatScreen({
       </div>
       <div
         className={cn(
-          'flex min-w-0 flex-1 flex-col',
+          'relative flex min-w-0 flex-1 flex-col',
           !hasActive && 'hidden lg:flex',
         )}
       >
@@ -53,6 +59,15 @@ export function ChatScreen({
           members={members}
           currentProfileId={currentProfileId}
         />
+        {activeConversation && (
+          <ConversationDetailPanel
+            conversation={activeConversation}
+            roster={roster}
+            agendaItems={agendaItems}
+            otherMemberIds={members.map((m) => m.id)}
+            isCreator={activeConversation.created_by === currentProfileId}
+          />
+        )}
       </div>
     </div>
   )

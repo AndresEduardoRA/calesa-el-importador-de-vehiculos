@@ -1,0 +1,195 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Check, Pencil, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useUrlState } from '@/hooks/use-url-state'
+import { renameConversation } from '@/features/chat/actions/conversation-actions'
+import { describeConversationEventRule } from '@/features/chat/lib/conversation-rule-text'
+import type {
+  ChatConversationListItem,
+  ChatConversationRosterMember,
+  ChatMessageWithRefs,
+} from '@/features/chat/types'
+import { MemberRosterList } from './member-roster-list'
+import { ConversationAgendaList } from './conversation-agenda-list'
+
+/**
+ * Panel de detalle de la conversación (`docs/rediseno-v2/Chat
+ * Interno.dc.html:201-240`, `verPanel`). Padre dueño del estado (abierto/
+ * cerrado vía `?info=`, más la edición inline del nombre) + hijos de solo
+ * presentación (`MemberRosterList`, `ConversationAgendaList`) — mismo
+ * patrón que `pipelines-tab.tsx`/`pipeline-config.tsx` para el rename
+ * inline (pencil → input + check/x).
+ */
+export function ConversationDetailPanel({
+  conversation,
+  roster,
+  agendaItems,
+  otherMemberIds,
+  isCreator,
+}: {
+  conversation: ChatConversationListItem
+  roster: ChatConversationRosterMember[]
+  agendaItems: ChatMessageWithRefs[]
+  otherMemberIds: string[]
+  isCreator: boolean
+}) {
+  const [info, setInfo] = useUrlState('info')
+  const router = useRouter()
+  const [, startTransition] = useTransition()
+
+  const [isEditingName, setIsEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState(conversation.display_name)
+  const [busy, setBusy] = useState(false)
+
+  if (info == null) {
+    return null
+  }
+
+  const isGroup = conversation.kind === 'group'
+  const canRename = isGroup && !conversation.is_everyone && isCreator
+
+  function close() {
+    void setInfo(null)
+  }
+
+  function startEdit() {
+    setNameDraft(conversation.display_name)
+    setIsEditingName(true)
+  }
+
+  async function saveEdit() {
+    const name = nameDraft.trim()
+    if (!name) {
+      return
+    }
+    setBusy(true)
+    const res = await renameConversation(conversation.id, name)
+    setBusy(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    setIsEditingName(false)
+    toast.success('Grupo renombrado')
+    startTransition(() => router.refresh())
+  }
+
+  return (
+    <div
+      className={cn(
+        // Mobile: toma toda la pantalla del hilo (que ya ES pantalla
+        // completa en mobile en cuanto hay conversación activa — este
+        // botón solo existe dentro de MessageTimeline). Desktop: se angosta
+        // a una franja superpuesta solo sobre el hilo, no sobre la lista.
+        'absolute inset-0 z-20 flex min-h-0 flex-col border-(--color-line) bg-(--color-surface)',
+        'lg:inset-y-0 lg:left-auto lg:right-0 lg:w-72 lg:border-l',
+      )}
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex items-start gap-2 border-b border-(--color-line) px-4 py-3">
+          <div className="min-w-0 flex-1">
+            {isEditingName ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  className="input min-w-0 flex-1 py-1 text-sm"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      void saveEdit()
+                    }
+                    if (e.key === 'Escape') {
+                      setIsEditingName(false)
+                    }
+                  }}
+                  autoFocus
+                  disabled={busy}
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveEdit()}
+                  disabled={busy}
+                  className="btn btn-ghost btn-sm p-1 text-(--color-copper-dark)"
+                  aria-label="Guardar nombre"
+                >
+                  <Check size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingName(false)}
+                  disabled={busy}
+                  className="btn btn-ghost btn-sm p-1"
+                  aria-label="Cancelar"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+                  {conversation.display_name}
+                </p>
+                {canRename && (
+                  <button
+                    type="button"
+                    onClick={startEdit}
+                    className="btn btn-ghost btn-sm shrink-0 p-1"
+                    title="Renombrar"
+                    aria-label="Renombrar grupo"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-(--color-ink-soft)',
+              'hover:bg-(--color-surface-2)',
+            )}
+            aria-label="Cerrar panel"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        {isGroup && (
+          <div className="border-b border-(--color-line) px-4 py-3.5">
+            <p className="mb-2.5 text-[10.5px] font-semibold tracking-wider text-(--color-ink-faint) uppercase">
+              Miembros · {roster.length}
+            </p>
+            <MemberRosterList members={roster} />
+          </div>
+        )}
+
+        <div className="border-b border-(--color-line) px-4 py-3.5">
+          <p className="mb-2.5 text-[10.5px] font-semibold tracking-wider text-(--color-ink-faint) uppercase">
+            Eventos y tareas de este chat
+          </p>
+          {agendaItems.length > 0 ? (
+            <ConversationAgendaList items={agendaItems} />
+          ) : (
+            <p className="text-[12px] text-(--color-ink-faint)">
+              Todavía no hay eventos ni tareas en este chat.
+            </p>
+          )}
+        </div>
+
+        <div className="px-4 py-3.5">
+          <div className="rounded-lg border border-(--color-line) bg-(--color-surface-2) px-3 py-2.5">
+            <p className="text-[11.5px] leading-relaxed text-(--color-ink-soft)">
+              {describeConversationEventRule(conversation, otherMemberIds)}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

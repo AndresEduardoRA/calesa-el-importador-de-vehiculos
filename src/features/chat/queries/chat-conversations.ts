@@ -5,6 +5,7 @@ import { getConversationDisplayName } from '../lib/conversation-display'
 import type {
   ChatConversationListItem,
   ChatConversationMemberOption,
+  ChatConversationRosterMember,
 } from '../types'
 
 /**
@@ -117,4 +118,49 @@ export async function getChatConversationCandidates(
     .returns<ChatConversationMemberOption[]>()
 
   return data ?? []
+}
+
+interface ChatConversationRosterRow {
+  member_id: string
+  profiles: Pick<
+    ChatConversationRosterMember,
+    'full_name' | 'role' | 'is_blocked' | 'is_active'
+  > | null
+}
+
+/**
+ * Roster completo para el panel de detalle de la conversación — a
+ * diferencia de `getChatConversationMembers`, NO excluye a quien pide (el
+ * panel se muestra a sí mismo en la lista, igual que el prototipo) y trae
+ * rol + estado para poder mostrar a un bloqueado/dado de baja como tal.
+ * Sin filtrar `is_blocked`/`is_active`, mismo criterio ya documentado en
+ * `getChatConversationMembers` y en `createEveryoneConversation`: preservar
+ * la membresía real de "Equipo completo" (bloqueado y dado de baja
+ * incluidos a propósito), no adivinar en contra de ese precedente.
+ */
+export async function getChatConversationRoster(
+  conversationId: string,
+): Promise<ChatConversationRosterMember[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('chat_conversation_members')
+    .select('member_id, profiles(full_name, role, is_blocked, is_active)')
+    .eq('conversation_id', conversationId)
+    .returns<ChatConversationRosterRow[]>()
+
+  return (data ?? [])
+    .map((row) => {
+      // `profiles` no debería ser null (member_id es NOT NULL REFERENCES
+      // profiles), pero el tipo generado por el join lo deja abierto —
+      // mismo caso que `getConversationDisplayName` con `counterpart_name`.
+      const p = row.profiles
+      return {
+        id: row.member_id,
+        full_name: p?.full_name ?? 'Usuario eliminado',
+        role: p?.role ?? 'advisor',
+        is_blocked: p?.is_blocked ?? false,
+        is_active: p?.is_active ?? false,
+      }
+    })
+    .sort((a, b) => a.full_name.localeCompare(b.full_name))
 }

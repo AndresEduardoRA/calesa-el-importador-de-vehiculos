@@ -136,3 +136,61 @@ export async function markConversationRead(
   revalidatePath('/chat')
   return { ok: true }
 }
+
+/**
+ * Renombrar un grupo — no está en el prototipo, se agrega igual. Reglas:
+ * solo el creador (`created_by = auth.uid()`, sin rama admin/owner — mismo
+ * criterio que ya rige el resto de "chat_conversations: editar"), nunca
+ * "Equipo completo" (`is_everyone`, cerrado en `20260905030000` a nivel de
+ * policy — no solo acá) y nunca un directo (`chat_conversations_name_chk`
+ * exige `name IS NULL` para `kind = 'direct'`, así que ni siquiera hace
+ * falta chequear `kind` acá: el intento revienta con 23514 si la UI alguna
+ * vez lo permitiera).
+ *
+ * `.eq('created_by', profile.id).eq('is_everyone', false)` son cinturón y
+ * tirantes sobre lo que ya hace RLS — mismo estilo que `editMessage` filtra
+ * por `sender_id` además de que la policy también lo exija.
+ */
+export async function renameConversation(
+  conversationId: string,
+  name: string,
+): Promise<ActionResult> {
+  const profile = await getCurrentProfile()
+  if (!profile) {
+    return { error: 'No autenticado' }
+  }
+  if (profile.is_blocked) {
+    return { error: BLOCKED_MESSAGE }
+  }
+
+  const trimmed = name.trim()
+  if (!trimmed) {
+    return { error: 'El nombre no puede estar vacío.' }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('chat_conversations')
+    .update({ name: trimmed })
+    .eq('id', conversationId)
+    .eq('created_by', profile.id)
+    .eq('is_everyone', false)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    // chat_conversations_name_chk exige name NULL para kind = 'direct' —
+    // solo llega hasta acá si la UI alguna vez ofreciera renombrar un
+    // directo, lo cual no debería pasar.
+    if (error.code === '23514') {
+      return { error: 'No se puede renombrar una conversación directa.' }
+    }
+    return { error: error.message }
+  }
+  if (!data) {
+    return { error: 'No podés renombrar esta conversación.' }
+  }
+
+  revalidatePath('/chat')
+  return { ok: true }
+}

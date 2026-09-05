@@ -3,9 +3,13 @@ import { ChatScreen } from '@/features/chat/components/chat-screen'
 import {
   getChatConversationCandidates,
   getChatConversationMembers,
+  getChatConversationRoster,
   getChatConversations,
 } from '@/features/chat/queries/chat-conversations'
-import { getChatMessages } from '@/features/chat/queries/chat-messages'
+import {
+  getChatConversationAgendaItems,
+  getChatMessages,
+} from '@/features/chat/queries/chat-messages'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,12 +26,14 @@ export default async function ChatPage({
     getChatConversationCandidates(profile.id),
   ])
   const activeConversation = conversations.find((c) => c.id === sp.c) ?? null
-  const [messages, members] = activeConversation
+  const [messages, members, roster, agendaItems] = activeConversation
     ? await Promise.all([
         getChatMessages(activeConversation.id),
         getChatConversationMembers(activeConversation.id, profile.id),
+        getChatConversationRoster(activeConversation.id),
+        getChatConversationAgendaItems(activeConversation.id),
       ])
-    : [[], []]
+    : [[], [], [], []]
   const canCreateEveryone = profile.role === 'admin' || profile.role === 'owner'
 
   return (
@@ -37,6 +43,8 @@ export default async function ChatPage({
         activeConversation={activeConversation}
         messages={messages}
         members={members}
+        roster={roster}
+        agendaItems={agendaItems}
         candidates={candidates}
         canCreateEveryone={canCreateEveryone}
         currentProfileId={profile.id}

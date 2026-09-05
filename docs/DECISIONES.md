@@ -4303,3 +4303,110 @@ parity test también caen en rojo al romper cada invariante a mano.
   migración no toca ninguna policy, y los dos artefactos ya venían
   desactualizados de rondas anteriores — regenerarlos acá mezclaría este cambio
   con esa deriva previa.
+
+## 2026-09-05 — Panel de detalle de la conversación + renombrar grupo: "Equipo completo" deja de ser editable, no solo no-renombrable
+
+El prototipo (`docs/rediseno-v2/Chat Interno.dc.html:201-240`, `verPanel`)
+diseña un panel lateral con roster + "Eventos y tareas de este chat" + una
+nota de regla al pie, pero nunca contempla renombrar un grupo. Se pidió
+igual, con reglas ya decididas: solo el creador, nunca "Equipo completo",
+nunca un directo, nunca una cuenta bloqueada.
+
+**Premisa a corregir antes de tocar nada**: se asumió que
+`chat_conversations` no tenía `GRANT UPDATE` para `authenticated` y que
+habría que abrirlo siguiendo el idioma REVOKE-primero de
+`20260904090000_tasks_assignee_no_writable.sql`. Leyendo la migración
+directamente: `20260904010000` (sección 10) ya deja
+`GRANT UPDATE (name, is_everyone) ON TABLE public.chat_conversations TO
+authenticated`, y el `COMMENT` de `is_everyone` (`20260904020000`) ya razona
+por qué `name` es seguro en ese GRANT — no aparece en ninguna policy. Tocar
+el GRANT hubiera sido repetir un idioma que no hacía falta acá; el hueco
+real era otro.
+
+**El hueco real**: `"chat_conversations: editar"` (`USING created_by =
+auth.uid()`) no distinguía `is_everyone`, y el gate de rol de
+`20260904020000` solo exige que quien DEJA la fila en `is_everyone = true`
+sea admin/owner — algo que el creador de "Equipo completo" ya es por
+construcción (`"chat_conversations: insertar"` exige lo mismo). Ese gate
+protegía el slot único contra un asesor cualquiera, no protegía el NOMBRE
+contra su propio creador legítimo. "Es del sistema" (regla de negocio) no
+tenía dónde vivir todavía.
+
+**El cierre** (`20260905030000_chat_rename_conversation.sql`): agregar
+`AND NOT is_everyone` al `WITH CHECK` de `"editar"`, con `ALTER POLICY` (no
+`DROP + CREATE`, mismo motivo que ya documentó `20260904020000` — no deja la
+policy sin `WITH CHECK` ni un instante). Efecto: la fila `is_everyone = true`
+deja de aceptar cualquier UPDATE, no solo el rename — la lectura correcta de
+"es del sistema", y no pierde ningún caso legítimo porque hoy nadie tiene una
+acción que edite otra columna de esa fila. `USING` no se tocó: sigue sin
+rama admin/owner, así que "admin y dueño no renombran grupos ajenos" ya se
+cumple sin código nuevo (mismo criterio que `20260904010000` ya fijó para
+UPDATE/DELETE en general). Un directo tampoco necesitó SQL nuevo:
+`chat_conversations_name_chk` ya exige `name IS NULL` para `kind = 'direct'`,
+así que un intento revienta con `23514` — la UI simplemente no ofrece
+renombrar ahí.
+
+**Guardrail nuevo** (`CHAT-8` en `leak-guardrails-smoke.sql`, con los ids
+reales del seed): `8a` Carlos (creador Y owner de "Equipo completo") intenta
+renombrarla → `insufficient_privilege`; `8b` Laura (creadora de "Comercial",
+un grupo normal) renombra con éxito — control positivo de que el cierre no
+se llevó puesto el caso legítimo, mismo espíritu que `CHAT-2`; `8c` Carlos
+(miembro de "Comercial" pero no su creador, aunque es owner) no puede — 0
+filas afectadas, sin excepción, confirmando que `USING` no se aflojó.
+
+**Panel de detalle**: dos queries nuevas —
+`getChatConversationRoster(conversationId)` (roster completo, incluye a
+quien pide, con rol/`is_blocked`/`is_active`; deliberadamente NO reemplaza a
+`getChatConversationMembers`, que excluye al que pide y alimenta el
+checklist de `ChatCreateModal` con un contrato distinto) y
+`getChatConversationAgendaItems(conversationId)` (reusa
+`hydrateChatMessages`, no reimplementa `can_access_event`/`can_access_task`;
+descarta fichas que no hidrataron — acceso revocado — en vez de mostrar un
+placeholder, distinto de `MessageCard` porque acá es un resumen, no el
+hilo). La nota de regla al pie reusa `resolveChatEventVisibility`/
+`explainChatEventVisibility` (`chat/lib/event-visibility.ts`) alimentadas
+con "todos marcados", el mismo default que ya usa `ChatCreateModal` — no
+reimplementa la regla de visibilidad una tercera vez.
+
+Un bloqueado o dado de baja en el roster se muestra como tal (`badge
+badge-rust` + `opacity-65`, mismo tratamiento que
+`equipo-table.tsx`/`equipo-card-list.tsx`), nunca se filtra: "Equipo
+completo" los incluye a propósito (`createEveryoneConversation`, seed).
+
+El panel abre/cierra con `?info=` vía `useUrlState` (genérico,
+`src/hooks/use-url-state.ts`), no un `useState` local — a diferencia del
+widget flotante (estado local porque su conversación activa "no le
+pertenece" a la URL de `/chat`), acá sí hay una URL de la que depender.
+`shallow: true` evita repetir el fetch de servidor al togglear: los datos
+del panel ya viajaron con la página. En mobile el mismo elemento (`absolute
+inset-0`, sin breakpoint nuevo — el existente `lg:` alcanza) reemplaza la
+conversación en vez de convivir con ella, angostándose a una franja de
+288px superpuesta solo al hilo recién en `lg:`.
+
+`pnpm lint && pnpm typecheck && pnpm test (596) && pnpm build &&
+pnpm verify:leaks (68 OK · 0 FAIL) && pnpm verify:chat-visibility` en verde
+tras un `supabase db reset` limpio. Verificado además visualmente con
+Playwright contra el dev server real (login como creadora/no-creadora/owner,
+rename de punta a punta, "Equipo completo" sin lápiz, directo sin sección
+Miembros, estado vacío de fichas, viewport de 380px).
+
+### Fuera de alcance, anotado
+
+- **Agregar/quitar miembros de un grupo ya creado**: otra superficie de
+  escritura, explícitamente pedida aparte.
+- **El mismo panel en el widget flotante**: el prototipo nunca lo dibuja
+  dentro de `esWidget` (`Chat Interno.dc.html:244-339`) — no es una omisión
+  de esta pasada, es su propio diseño.
+- **Borrar o reasignar un evento/tarea desde el panel**: el panel es de
+  solo lectura para las fichas; `delete_event`/`delete_task`/`reassign_task`
+  ya existen mencionados como pendientes en el README de `chat`, sin
+  wrapper `'use server'` todavía.
+- **`"chat_conversations: eliminar"`**: no se tocó — no existe ninguna
+  acción que borre una conversación hoy, así que no había superficie que
+  cerrar.
+- **No se tocó `docs/rbac/`**: `chat_conversations` no aparece en
+  `baseline.csv`/`baseline-policies.sql` (son el snapshot pre-chat de las
+  Fases 0-3 del rediseño de roles, para revertir esa migración específica,
+  no un inventario de toda policy RLS del repo) y el cambio de policy
+  análogo anterior en chat (`20260904020000`) tampoco tocó ese directorio —
+  mismo precedente.

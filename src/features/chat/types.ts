@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   EventRow,
   Task,
+  UserRole,
 } from '@/types/database'
 
 export type ChatConversationListItem = ChatConversationSummary & {
@@ -14,6 +15,21 @@ export type ChatConversationListItem = ChatConversationSummary & {
 export interface ChatConversationMemberOption {
   id: string
   full_name: string
+}
+
+/**
+ * Roster completo de una conversación para el panel de detalle — a
+ * diferencia de `ChatConversationMemberOption` (que excluye a quien pide y
+ * no trae rol/estado, para el checklist del modal de crear evento/tarea),
+ * este incluye a TODOS los miembros (quien lo pide también) con lo
+ * necesario para mostrarlos: rol y si están bloqueados/dados de baja.
+ */
+export interface ChatConversationRosterMember {
+  id: string
+  full_name: string
+  role: UserRole
+  is_blocked: boolean
+  is_active: boolean
 }
 
 export type ChatMessageEventRef = Pick<

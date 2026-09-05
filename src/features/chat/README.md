@@ -35,16 +35,17 @@ chat/
 ├── lib/
 │   ├── conversation-display.ts       # getConversationDisplayName (puro)
 │   ├── event-visibility.ts           # resolveChatEventVisibility (puro, con .test.ts)
+│   ├── conversation-rule-text.ts     # describeConversationEventRule (puro, con .test.ts) — nota del pie del panel de detalle
 │   ├── hydrate-messages.ts           # hydrateChatMessages (puro salvo el cliente que recibe)
-│   └── constants.ts                  # DEFAULT_MESSAGE_LIMIT — compartida entre getChatMessages y su gemela client-side
+│   └── constants.ts                  # DEFAULT_MESSAGE_LIMIT, MAX_AGENDA_ITEMS
 ├── hooks/
 │   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
 ├── queries/
-│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers, getChatConversationCandidates (server-only)
-│   ├── chat-messages.ts              # getChatMessages (server-only, paginado)
+│   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers, getChatConversationCandidates, getChatConversationRoster (server-only)
+│   ├── chat-messages.ts              # getChatMessages, getChatConversationAgendaItems (server-only)
 │   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince + gemelas client-side de las 4 de arriba (para el widget)
 └── actions/
-    ├── conversation-actions.ts       # createConversation, createEveryoneConversation, markConversationRead
+    ├── conversation-actions.ts       # createConversation, createEveryoneConversation, markConversationRead, renameConversation
     ├── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
     ├── event-actions.ts              # createChatEvent
     └── task-actions.ts               # createChatTask
@@ -281,6 +282,42 @@ pregunta "¿qué conversación tiene alguien bajo la mirada ahora mismo?" es
 una sola, generalizar el primitivo compartido es más simple que mantener
 dos versiones de la misma idea.
 
+**Panel de detalle de la conversación** (`getChatConversationRoster` +
+`getChatConversationAgendaItems`): dos queries nuevas, ninguna reemplaza a
+las que ya existían. `getChatConversationRoster` trae el roster COMPLETO
+(incluye a quien pide, con `role`/`is_blocked`/`is_active`) — distinto a
+propósito de `getChatConversationMembers` (excluye al que pide, sin esas
+columnas, y sigue alimentando solo el checklist de `ChatCreateModal`; no se
+tocó su contrato). `getChatConversationAgendaItems` reusa
+`hydrateChatMessages` sobre los `chat_messages` de kind `event`/`task` de
+esa conversación (`.eq('conversation_id', …)`, ya acotado a una sola
+conversación — `.limit(MAX_AGENDA_ITEMS)` es un tope defensivo, no
+paginación) y descarta las fichas que no hidrataron: eso pasa cuando
+`can_access_event`/`can_access_task` ya no habilita a quien mira (un evento
+que era público y volvió a privado, por ejemplo), y en un panel-resumen no
+hay nada que mostrar ahí — a diferencia de `MessageCard`, que en el hilo sí
+pinta el placeholder "ya no tenés acceso". La nota de regla del pie del
+panel (`describeConversationEventRule`, `chat/lib/conversation-rule-text.ts`)
+no reimplementa la regla de visibilidad una tercera vez: para un grupo,
+arma el mismo input que usa `ChatCreateModal` por default (todos los
+miembros marcados) y se lo pasa a `resolveChatEventVisibility`/
+`explainChatEventVisibility`, ya existentes y testeadas.
+
+**Renombrar un grupo** (`renameConversation`, ausente del prototipo):
+`chat_conversations` ya tenía `GRANT UPDATE (name, is_everyone)` desde
+`20260904010000` — no hubo que abrirlo. Lo que faltaba era que
+`"chat_conversations: editar"` no distinguía `is_everyone`, así que el
+creador de "Equipo completo" (admin/owner por construcción) podía
+renombrarla igual que cualquier otro grupo suyo. `20260905030000` agrega
+`AND NOT is_everyone` al `WITH CHECK` — la fila `is_everyone = true` queda
+no-editable, no solo no-renombrable. `USING` sigue sin rama admin/owner
+(igual que el resto de la tabla), así que "admin y dueño no renombran
+grupos ajenos" ya se cumplía sin código nuevo. Un directo tampoco necesitó
+SQL nuevo: `chat_conversations_name_chk` ya exige `name IS NULL` para
+`kind = 'direct'`. Detalle completo, incluida la corrección de la premisa
+de que el GRANT no existía, en
+[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-05--panel-de-detalle-de-la-conversación--renombrar-grupo-equipo-completo-deja-de-ser-editable-no-solo-no-renombrable).
+
 ## Componentes/hooks principales
 
 `/chat` (`src/app/(dashboard)/chat/page.tsx`, gate `requireProfile()` sin rol
@@ -290,7 +327,13 @@ trazó lo más adentro posible, no se convirtió la pantalla entera:
 ```
 components/
 ├── chat-provider.tsx                  # 'use client' — contexto de useChatRealtime, montado en (dashboard)/layout.tsx
-├── chat-screen.tsx                    # servidor — 2 columnas + toggle mobile por `?c=`
+├── chat-screen.tsx                    # servidor — 2 columnas + toggle mobile por `?c=` + panel de detalle superpuesto
+├── conversation-detail-panel/
+│   ├── conversation-detail-panel.tsx  # 'use client' — padre dueño del estado: `?info=`, edición inline del nombre
+│   ├── conversation-info-button.tsx   # 'use client' — toggle de `?info=` en el header del hilo
+│   ├── member-roster-list.tsx         # presentacional — fila de miembro: avatar, rol, bloqueado/dado de baja
+│   ├── conversation-agenda-list.tsx   # presentacional — fila de ficha evento/tarea (mismo lenguaje visual que MessageCard)
+│   └── index.ts
 ├── conversation-list/
 │   ├── conversation-list.tsx          # servidor — header "Chat" + botones de crear + estado vacío
 │   ├── conversation-list-live.tsx     # 'use client' — preview/no-leídos reactivos
@@ -485,6 +528,32 @@ Detalle completo de cada regla de encaje (por qué mobile, por qué
 resolverlo por fuera) en
 [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-05--widget-de-chat-flotante-las-reglas-de-encaje).
 
+### El panel de detalle de la conversación
+
+`ConversationDetailPanel` es el padre dueño del estado (abierto/cerrado +
+edición inline del nombre) + hijos de solo presentación
+(`MemberRosterList`, `ConversationAgendaList`) — mismo patrón que
+`oportunidades/components/pipeline-config/pipelines-tab.tsx` para el rename
+inline (lápiz → input + check/x, `Enter`/`Escape`).
+
+Abre/cierra con `?info=` vía `useUrlState` (`src/hooks/use-url-state.ts`,
+genérico), no un `useState` local — a diferencia del widget flotante (que
+usa estado local porque su conversación activa "no le pertenece" a la URL
+de `/chat`, ver arriba), acá sí hay una URL de la que depender, y
+`shallow: true` evita repetir el fetch de servidor al togglear: los datos
+del panel (roster, fichas) ya viajaron con la página. El mismo elemento
+resuelve mobile y desktop sin un breakpoint nuevo: `absolute inset-0`
+reemplaza por completo la conversación en mobile (el wrapper del hilo ya es
+100% ancho en cuanto hay conversación activa, que es la única situación en
+la que el botón que abre el panel existe) y se angosta a `lg:w-72` con
+`border-l`, superpuesto solo al hilo (no a la lista), a partir de `lg:`.
+
+La sección "Miembros" se omite por completo en un directo (sería redundante
+con el header del hilo, que ya nombra a la contraparte) y el lápiz de
+renombrar solo se pinta si `kind === 'group' && !is_everyone && isCreator`
+— sobre un servidor que ya lo impediría igual (RLS), la UI ni ofrece el
+control.
+
 ## Dependencias
 
 - **`agenda`** — no importa nada de ahí directamente, pero comparte el mismo
@@ -507,6 +576,14 @@ resolverlo por fuera) en
   esta feature (primer consumidor), no exclusivo de `chat`.
 - **`src/lib/layout/chat-widget-open.ts`** — estado de abierto/cerrado del
   widget, mismo patrón que `sidebar-collapsed.ts` de `components/layout`.
+- **`src/hooks/use-url-state.ts`** — genérico, primer uso dentro de `chat`
+  (`?info=` del panel de detalle); no lo agregó esta feature.
+- **`@/components/ui/ui#RoleBadge`** y **`@/lib/utils#roleLabelOf`** — badge
+  de rol del roster del panel de detalle; no se inventó una segunda
+  etiqueta/color por rol.
+- **`@/features/agenda/lib/event-status#EVENT_STATUS_TREATMENT`** — color y
+  label de estado de cada ficha del panel de detalle, mismo tratamiento que
+  ya usa `MessageCard` en el hilo.
 
 ## Puntos de extensión
 
@@ -515,8 +592,6 @@ resolverlo por fuera) en
   default), sin botón/scroll infinito para pedir la siguiente.
 - **Buscador y tabs en el listado**: el prototipo los tiene, esta pasada no
   (ni en `/chat` ni en el widget).
-- **Panel de miembros / eventos y tareas de la conversación**: el drawer
-  lateral del prototipo (`verPanel`) no se tradujo.
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
   lo permite (`member_id = auth.uid()`, creador incluido); falta la action.
   `chat_conversation_summaries` ya exige membresía real

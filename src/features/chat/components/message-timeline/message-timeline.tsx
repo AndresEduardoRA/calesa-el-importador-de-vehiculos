@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ChevronLeft, MessageCircle } from 'lucide-react'
 import { cn, initials } from '@/lib/utils'
+import { ConversationInfoButton } from '@/features/chat/components/conversation-detail-panel'
 import { MessageList } from './message-list'
 import type {
   ChatConversationListItem,
@@ -48,9 +49,10 @@ export function MessageTimeline({
         >
           {initials(conversation.display_name)}
         </span>
-        <p className="truncate text-sm font-semibold">
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold">
           {conversation.display_name}
         </p>
+        <ConversationInfoButton className="ml-auto" />
       </div>
 
       <MessageList
