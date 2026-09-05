@@ -70,7 +70,7 @@ export function EditorCanvas({
    */
   onStageReady: (stage: Konva.Stage | null) => void
   onWheel: (e: Konva.KonvaEventObject<WheelEvent>) => void
-  onDragStart: () => void
+  onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => void
   onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => void
 }) {
   const transformerRef = useRef<Konva.Transformer>(null)

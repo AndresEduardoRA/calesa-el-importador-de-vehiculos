@@ -3985,3 +3985,134 @@ comportamiento correcto sin introducir una segunda rama de fórmula ni
 parámetros nuevos en `app_settings`/`quote_formula_versions` (fuera de
 alcance a propósito: es un cambio de estructura de la fórmula, no de sus
 parámetros).
+
+## 2026-09-05 — Editor de artes: el arrastre de un nodo paneaba la cámara, y el modelo de herramientas/teclado
+
+**El bug reportado, confirmado antes de tocar nada** (el pedido pedía
+confirmar o descartar la hipótesis, no acomodar el código a ella): en
+`editor-canvas.tsx` el `<Stage>` cuelga `onDragStart`/`onDragEnd`
+(`handlePanDragStart`/`handlePanDragEnd` de `share-editor.tsx`). Konva
+burbujea `dragstart`/`dragend` desde el nodo arrastrado hacia arriba por el
+árbol (nodo → layer → Stage) — no es un mecanismo aparte del que ya usa
+`onMouseDown`/`onTouchStart` para deseleccionar (`editor-canvas.tsx:130-139`,
+`e.target === e.target.getStage()`), es el mismo bubbling de Konva, solo que
+nadie lo estaba filtrando en los handlers de paneo. `handlePanDragEnd` leía
+`e.target.x()`/`e.target.y()` sin comprobar qué disparó el evento: cuando el
+evento burbujeaba desde un nodo, `e.target` era ese nodo, no el `Stage`, así
+que su posición en px lógicos del doc se escribía directo como `panOffset` de
+cámara — de ahí que la cámara saltara "en cualquier dirección" (no es un
+delta, es la posición absoluta del nodo sustituyendo al offset).
+`handlePanDragStart` tenía la misma exposición, más silenciosa: sacaba
+`viewMode` de `'fit'` con cualquier arrastre de nodo, no solo con un paneo
+real, perdiendo el auto-ajuste sin salto visible inmediato.
+
+**Bug bonus, mismo root cause, no reportado por el usuario**: las manijas
+internas del `Transformer` (para redimensionar) son a su vez nodos
+`draggable` dentro del mismo árbol del `Stage`, así que **redimensionar un
+nodo con las manijas también disparaba el mismo salto de cámara** antes de
+este fix. El guard es agnóstico a qué produjo el bubbling — nodo de
+contenido o manija de transformación —, así que lo resuelve igual sin código
+extra.
+
+**El fix es un guard, no dejar de escuchar**: `if (e.target !==
+e.target.getStage()) return` al principio de ambos handlers — mismo idioma
+que el archivo ya usaba para deseleccionar. Con `panMode`/`isHandActive`
+controlando `Stage.draggable` y `node.draggable` de forma mutuamente
+excluyente (nunca hay un arrastre de Stage y de nodo al mismo tiempo), el
+guard es la pieza que faltaba: un paneo real siempre tiene `e.target ===
+Stage`; un arrastre o redimensión de nodo, ahora, nunca llega a tocar la
+cámara.
+
+**Modelo de herramientas: persistente vs. transitorio, separados de
+verdad**. Antes, `panMode` (booleano) hacía dos trabajos a la vez: controlar
+el paneo del lienzo y anular `onSelect` — mezclando "qué herramienta está
+elegida" con nada de transitoriedad, porque no existía. Se sumó
+`spacePanning` (`useState`, transitorio, solo mientras se mantiene apretado
+el espacio) sin que `tool: 'mover' | 'mano'` (persistente) se entere nunca de
+él: `isHandActive = tool === 'mano' || spacePanning` es la única derivación
+nueva, y reemplaza los tres sitios que antes leían `tool === 'mano'` para
+controlar el lienzo (cursor, `panMode` de `EditorCanvas`, anulación de
+`onSelect`). El botón de mano en `zoom-controls.tsx` sigue reflejando **solo**
+`tool` (no `isHandActive`): mantener espacio no debe iluminar el ícono de la
+herramienta persistente, igual que Photoshop. Por construcción, soltar el
+espacio nunca puede pisar la herramienta persistente elegida — no hay ningún
+código que escriba `tool` desde `spacePanning`.
+
+**T no se convirtió en una tercera herramienta persistente** (decisión
+confirmada con el usuario antes de escribir código, dos opciones concretas
+sobre la mesa): la barra ya tenía Texto/Rectángulo/Elipse como accesos
+directos de un solo golpe, sin estado "apretado" — a diferencia de
+mano/mover, que sí lo tienen. `T` dispara la misma acción que clickear
+"Texto" (inserta un nodo de texto centrado y lo selecciona), sin agregar un
+tercer valor al union de `tool` ni inventar una interacción de "click para
+crear" que hoy no existe para ningún tipo de nodo — coherente con el propio
+punto de extensión que el README ya documentaba ("modo dibujo por arrastre"
+es un pedido aparte, no este). `Ctrl/Cmd+D` duplica con un offset de +16px en
+x/y (también confirmado con el usuario) — sin eso el clon queda apilado
+exacto sobre el original y parece que no pasó nada.
+
+**Todo el mapeo tecla→acción vive en un módulo puro nuevo**
+(`editor/lib/keyboard.ts`, `isEditableTarget`/`resolveKeydownAction`), mismo
+criterio que ya usaba `lib/zoom.ts` para la matemática de cámara: el repo
+corre sus tests con `environment: 'node'` (vitest, sin jsdom/RTL), así que
+cualquier lógica de decisión que necesite test tiene que poder llamarse con
+objetos planos, no con `KeyboardEvent`/DOM real — `keyboard.test.ts` (18
+casos) cubre cada atajo, `mod` con Ctrl y con Meta, y que una combinación sin
+mapeo devuelva `null`. `share-editor.tsx` solo ejecuta la acción resuelta;
+filtra cuándo NO debe correr (`isEditableTarget(e.target)` — ahora cubre
+también `SELECT`, no solo INPUT/TEXTAREA/contentEditable — o con el modal de
+guardar plantilla abierto) antes de resolver nada.
+
+**Consolidar el listener obligó a memoizar una cadena de handlers que antes
+no lo estaban** (`react-hooks/exhaustive-deps`, `0 warnings` exigido por
+CLAUDE.md): el nuevo `useEffect` depende de `handleAdd`/`handleDuplicate`/
+`handleFit`/`zoomFromCenter`, que eran funciones re-creadas en cada render
+sin problema porque solo se llamaban desde JSX. Envolverlas en `useCallback`
+para que el effect no las re-registrara en cada render arrastró a
+`handleSelect` (llamada por `handleAdd`/`handleDuplicate`) a memoizarse
+también — cadena de 5 funciones, no una lista de deps ignorada con un
+`eslint-disable`.
+
+**Verificado end-to-end con Playwright headless contra el dev server real ya
+corriendo** (login `owner@importadora.bo`/`password123` de seed, dos
+cotizaciones de seed, sin arrancar un segundo `next dev` — se reusó el que ya
+estaba en el puerto 3000 de este repo, por la regla de no pisar procesos de
+otros proyectos en esta máquina): arrastrar un nodo con "mover" lo mueve y el
+marco del doc (fondo, textos, logo) queda pixel-idéntico en pantalla antes y
+después (el bug, confirmado corregido); herramienta mano y espacio mantenido
+panean sin seleccionar ni deseleccionar nada, y soltar el espacio a mitad de
+un arrastre no lo corta ni deja `spacePanning` trabado; un nodo pegado por
+JSON con `locked: true` no se mueve un solo px con "mover" **ni** con la mano
+(la cámara sí panea, confirmando que ambos casos conviven sin pisarse);
+`Ctrl/Cmd+0` re-encuadra tras haber paneado; flechas/Shift+flechas,
+`Ctrl/Cmd+D`, `Ctrl/Cmd+Z`/`Ctrl/Cmd+Shift+Z` y `Escape` producen las
+transiciones de estado esperadas (confirmado además que deshacer la
+inserción de un duplicado seleccionado deja `selectedId` apuntando a un nodo
+que ya no existe — el inspector lo muestra como "sin selección" porque
+`selectedNode` no lo encuentra por id; comportamiento preexistente del
+diseño de historial — la selección no vive en el historial a propósito — no
+introducido por este cambio); escribir "Toyota V H t" con foco real en el
+`<textarea>` del inspector de un nodo de texto no disparó ningún atajo (ni
+`Delete`, ni cambio de herramienta, ni `Escape` deseleccionando) — quedó
+escrito literal, y `Delete` en el lienzo sin foco en un input sí sigue
+borrando el nodo seleccionado; un arrastre con eventos táctiles sintéticos
+(`TouchEvent` real, no solo `mouse.move`) sobre el mismo nodo lo selecciona y
+mueve sin tocar la cámara, mismo camino de código que mouse; exportar PNG
+justo después de panear/zoomear sigue dando exactamente 1080×1920 (medido
+desde el header `IHDR` real del archivo descargado, no asumido) — confirma
+que `renderPng` seguía reseteando el `Stage` a identidad antes de rasterizar,
+sin que este cambio lo tocara.
+
+**Fuera de alcance, anotado, no construido** (mismo criterio que el propio
+README ya usaba para el resto del prototipo): atajos `R`/`E`
+(rectángulo/elipse) — no estaban en la lista mínima pedida, se agregan
+después con el mismo patrón que `T` si hace falta; la lectura flotante de
+selección y el cartel de ayuda del prototipo — UI nueva, expresamente fuera
+de este pedido; mostrar/ocultar y bloquear una capa desde `layers-panel.tsx`
+— sigue sin control en la UI, ya documentado como punto de extensión antes de
+este cambio; el riesgo de `Transformer._proxyDrag` con selección múltiple
+(comentario existente en `editor-canvas.tsx`) — no aplica porque no existe
+selección múltiple todavía.
+
+`pnpm typecheck && pnpm run lint && pnpm test && pnpm build` en verde (546
+tests, +18 nuevos de `keyboard.test.ts`).

@@ -39,10 +39,12 @@ import {
   createTextNode,
   formatByKey,
   LOGO_SRC,
+  nodeId,
   parseDoc,
   reformatDoc,
   serializeDoc,
 } from '../lib/doc'
+import { isEditableTarget, resolveKeydownAction } from '../lib/keyboard'
 import {
   centeredPosition,
   clampZoom,
@@ -67,6 +69,7 @@ import type { QuoteExportData } from '../../quote-export'
 import type { ShareableQuote } from '../../quote-share'
 import type {
   EditorDoc,
+  EditorNode,
   EditorQuote,
   ShareTemplate,
   ShareTemplateVisibility,
@@ -150,6 +153,11 @@ export function ShareEditor({
   // comportamiento de siempre (auto-ajuste, nunca > 1x); 'manual' se activa
   // al usar la rueda, los botones ± /100% o la herramienta "mano".
   const [tool, setTool] = useState<'mover' | 'mano'>('mover')
+  // Transitorio: solo mientras se mantiene apretado el espacio. Nunca escribe
+  // `tool` — soltar el espacio no puede pisar la herramienta persistente que
+  // ya estaba elegida, sea cual sea.
+  const [spacePanning, setSpacePanning] = useState(false)
+  const isHandActive = tool === 'mano' || spacePanning
   const [viewMode, setViewMode] = useState<'fit' | 'manual'>('fit')
   const [zoom, setZoom] = useState(1)
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 })
@@ -186,11 +194,14 @@ export function ShareEditor({
   )
   const stageX = center.x + pan.x
   const stageY = center.y + pan.y
-  const zoomFromCenter = (factor: number) => {
-    const base = viewMode === 'fit' ? stage.fitScale : zoom
-    setViewMode('manual')
-    setZoom(clampZoom(base * factor, zoomFloor(stage.fitScale)))
-  }
+  const zoomFromCenter = useCallback(
+    (factor: number) => {
+      const base = viewMode === 'fit' ? stage.fitScale : zoom
+      setViewMode('manual')
+      setZoom(clampZoom(base * factor, zoomFloor(stage.fitScale)))
+    },
+    [viewMode, zoom, stage.fitScale],
+  )
 
   // Mismo orden de preferencia que el ShareModal: la URL real del lote, luego
   // la de referencia de la cotización, y como último recurso una armada del lote.
@@ -259,8 +270,22 @@ export function ShareEditor({
     setPanOffset({ x: result.x - nextCenter.x, y: result.y - nextCenter.y })
   }
 
-  /** Si todavía se estaba en modo "fit", entra a manual desde la escala visible actual — sin salto. */
-  function handlePanDragStart() {
+  /**
+   * Si todavía se estaba en modo "fit", entra a manual desde la escala
+   * visible actual — sin salto.
+   *
+   * Los eventos `dragstart`/`dragend` de Konva burbujean desde el nodo
+   * arrastrado hasta el `Stage` (nodo → layer → Stage), y las manijas del
+   * `Transformer` (redimensionar) son a su vez nodos `draggable` dentro de
+   * ese mismo árbol. El guard corta ahí: solo un arrastre que empieza en el
+   * propio `Stage` es un paneo real — si no, `e.target` termina siendo el
+   * nodo o la manija, y su posición en px del doc se escribiría como offset
+   * de cámara.
+   */
+  function handlePanDragStart(e: Konva.KonvaEventObject<DragEvent>) {
+    if (e.target !== e.target.getStage()) {
+      return
+    }
     if (viewMode === 'fit') {
       setViewMode('manual')
       setZoom(stage.fitScale)
@@ -268,6 +293,9 @@ export function ShareEditor({
   }
 
   function handlePanDragEnd(e: Konva.KonvaEventObject<DragEvent>) {
+    if (e.target !== e.target.getStage()) {
+      return
+    }
     const nextCenter = centeredPosition(
       stage.containerWidth,
       stage.containerHeight,
@@ -281,10 +309,10 @@ export function ShareEditor({
     })
   }
 
-  function handleFit() {
+  const handleFit = useCallback(() => {
     setViewMode('fit')
     setPanOffset({ x: 0, y: 0 })
-  }
+  }, [])
 
   function handle100() {
     setViewMode('manual')
@@ -299,13 +327,16 @@ export function ShareEditor({
    * Selecciona un elemento y, en móvil, lleva la hoja al inspector: ahí no hay
    * un panel siempre visible que muestre lo que acabas de tocar.
    */
-  function handleSelect(id: string | null) {
-    setSelectedId(id)
-    if (id && !isDesktop) {
-      setMobilePanel('editar')
-      setSheetOpen(true)
-    }
-  }
+  const handleSelect = useCallback(
+    (id: string | null) => {
+      setSelectedId(id)
+      if (id && !isDesktop) {
+        setMobilePanel('editar')
+        setSheetOpen(true)
+      }
+    },
+    [isDesktop],
+  )
 
   /** Regenera el texto de un nodo atado a la fecha de subasta. */
   function handleAuctionChange(zone: string, endAtOverride: string | null) {
@@ -328,57 +359,151 @@ export function ShareEditor({
     handleSelect(node.id)
   }
 
-  // Suprimir el elemento seleccionado con el teclado, salvo mientras se escribe
-  // en un campo del panel.
+  const handleAdd = useCallback(
+    (request: AddRequest) => {
+      let node
+      switch (request.kind) {
+        case 'text':
+          node = createTextNode(doc)
+          break
+        case 'auction':
+          node = createAuctionTextNode(
+            doc,
+            buildAuctionText(quote, 'bolivia', null),
+            'bolivia',
+          )
+          break
+        case 'logo':
+          node = createLogoNode(doc)
+          break
+        case 'quote-card':
+          node = createQuoteCardNode(doc, card ? card.width / card.height : 1.6)
+          break
+        case 'shape':
+          node = createShapeNode(doc, request.shape)
+          break
+        case 'photo':
+          node = createPhotoNode(doc, request.src)
+          break
+      }
+      addNode(node)
+      handleSelect(node.id)
+    },
+    [doc, quote, card, addNode, handleSelect],
+  )
+
+  /** Clona el nodo seleccionado con un offset chico, para que se note al toque. */
+  const handleDuplicate = useCallback(() => {
+    if (!selectedId || !selectedNode) {
+      return
+    }
+    const clone = {
+      ...selectedNode,
+      id: nodeId(),
+      x: selectedNode.x + 16,
+      y: selectedNode.y + 16,
+    } as EditorNode
+    addNode(clone)
+    handleSelect(clone.id)
+  }, [selectedId, selectedNode, addNode, handleSelect])
+
+  /**
+   * Atajos de teclado tipo Photoshop. Todo lo que significa qué tecla hace
+   * qué vive en `resolveKeydownAction` (puro, testeado) — acá solo se
+   * ejecutan las acciones y se filtra cuándo NO deben correr: mientras se
+   * escribe en un campo (`isEditableTarget`) o con el modal de guardar
+   * plantilla abierto, ninguna tecla puede cambiar de herramienta, borrar el
+   * nodo seleccionado ni robarle el espacio/flechas/Ctrl+Z a un input nativo.
+   */
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null
-      const typing =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable
-      if (typing || !selectedId) {
+      if (saveModalOpen || isEditableTarget(e.target as HTMLElement | null)) {
         return
       }
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault()
-        removeNode(selectedId)
-        setSelectedId(null)
+      const action = resolveKeydownAction(e)
+      if (!action) {
+        return
+      }
+      e.preventDefault()
+      switch (action.type) {
+        case 'space-down':
+          setSpacePanning(true)
+          break
+        case 'deselect':
+          setSelectedId(null)
+          break
+        case 'delete':
+          if (selectedId) {
+            removeNode(selectedId)
+            setSelectedId(null)
+          }
+          break
+        case 'tool-select':
+          setTool('mover')
+          break
+        case 'tool-hand':
+          setTool('mano')
+          break
+        case 'insert-text':
+          handleAdd({ kind: 'text' })
+          break
+        case 'undo':
+          undo()
+          break
+        case 'redo':
+          redo()
+          break
+        case 'duplicate':
+          handleDuplicate()
+          break
+        case 'nudge':
+          if (selectedId && selectedNode && !selectedNode.locked) {
+            updateNode(selectedId, {
+              x: selectedNode.x + action.dx,
+              y: selectedNode.y + action.dy,
+            })
+          }
+          break
+        case 'fit':
+          handleFit()
+          break
+        case 'zoom-in':
+          zoomFromCenter(ZOOM_STEP_FACTOR)
+          break
+        case 'zoom-out':
+          zoomFromCenter(1 / ZOOM_STEP_FACTOR)
+          break
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectedId, removeNode])
-
-  function handleAdd(request: AddRequest) {
-    let node
-    switch (request.kind) {
-      case 'text':
-        node = createTextNode(doc)
-        break
-      case 'auction':
-        node = createAuctionTextNode(
-          doc,
-          buildAuctionText(quote, 'bolivia', null),
-          'bolivia',
-        )
-        break
-      case 'logo':
-        node = createLogoNode(doc)
-        break
-      case 'quote-card':
-        node = createQuoteCardNode(doc, card ? card.width / card.height : 1.6)
-        break
-      case 'shape':
-        node = createShapeNode(doc, request.shape)
-        break
-      case 'photo':
-        node = createPhotoNode(doc, request.src)
-        break
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code === 'Space') {
+        setSpacePanning(false)
+      }
     }
-    addNode(node)
-    handleSelect(node.id)
-  }
+    function onBlur() {
+      setSpacePanning(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [
+    selectedId,
+    selectedNode,
+    saveModalOpen,
+    removeNode,
+    updateNode,
+    undo,
+    redo,
+    handleAdd,
+    handleDuplicate,
+    handleFit,
+    zoomFromCenter,
+  ])
 
   /**
    * Alinea la selección contra un borde o el centro del documento.
@@ -728,7 +853,7 @@ export function ShareEditor({
       <div
         ref={setContainer}
         className="relative min-h-0 flex-1 overflow-hidden"
-        style={{ cursor: tool === 'mano' ? 'grab' : undefined }}
+        style={{ cursor: isHandActive ? 'grab' : undefined }}
       >
         <EditorCanvas
           doc={doc}
@@ -739,8 +864,8 @@ export function ShareEditor({
           height={stage.containerHeight}
           selectedId={selectedId}
           card={cardImage}
-          panMode={tool === 'mano'}
-          onSelect={tool === 'mano' ? () => {} : handleSelect}
+          panMode={isHandActive}
+          onSelect={isHandActive ? () => {} : handleSelect}
           onChangeNode={updateNode}
           onStageReady={handleStageReady}
           onWheel={handleWheel}

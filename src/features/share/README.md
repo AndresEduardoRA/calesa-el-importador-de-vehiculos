@@ -48,7 +48,8 @@ share/
 └── editor/                         # el editor de lienzo (ver sección propia)
     ├── types.ts                    # EditorDoc, EditorNode, BackgroundSpec, EditorQuote, ShareTemplate
     ├── lib/                        # doc.ts, base-template.ts, assets.ts, canvas-src.ts,
-    │                               # fit-image.ts, auction-text.ts, zoom.ts, template-name.ts — puros, sin React ni I/O
+    │                               # fit-image.ts, auction-text.ts, zoom.ts, keyboard.ts,
+    │                               # template-name.ts — puros, sin React ni I/O
     ├── hooks/                      # use-editor-doc, use-stage-size, use-canvas-image,
     │                               # use-logo-data-url, use-share-text
     ├── queries/                    # templates.ts (server-only)
@@ -179,6 +180,64 @@ identidad (posición `0,0`, escala `1`, tamaño = doc) justo antes de
 `toDataURL()`, y lo restaura en el `finally` — mismo idioma que ya usaba para
 ocultar el `UI_LAYER_NAME`. Cualquier cambio futuro a cómo se posiciona el
 Stage tiene que revisar esta función.
+
+**Bug real: arrastrar un nodo paneaba la cámara.** Los eventos
+`dragstart`/`dragend` de Konva burbujean desde el nodo arrastrado hacia arriba
+por el árbol (nodo → layer → Stage) — el mismo mecanismo de bubbling que ya
+usa `onMouseDown`/`onTouchStart` para deseleccionar
+(`e.target === e.target.getStage()`, ver más abajo), solo que
+`handlePanDragStart`/`handlePanDragEnd` (`share-editor.tsx`) no lo filtraban:
+leían `e.target.x()`/`e.target.y()` sin comprobar que `e.target` fuera
+realmente el `Stage`, así que un arrastre de nodo llegaba con `e.target` =
+ese nodo, y su posición en px del doc se escribía directo como `panOffset`
+de cámara. Las manijas del `Transformer` (redimensionar) son también nodos
+`draggable` del mismo árbol, así que redimensionar disparaba el mismo bug.
+Fix: el mismo guard `e.target !== e.target.getStage()` al principio de
+ambos handlers — no dejar de escuchar en el `Stage`, distinguir si el evento
+originó ahí. Con `panMode`/`isHandActive` (ver abajo) manteniendo
+`Stage.draggable` y `node.draggable` mutuamente excluyentes, un paneo real
+siempre tiene `e.target === Stage`.
+
+### Modelo de herramientas y atajos de teclado
+
+`tool: 'mover' | 'mano'` (`share-editor.tsx`) es la herramienta elegida,
+persistente. Mantener apretado el espacio activa `spacePanning`
+(`useState`, transitorio) sin tocar `tool` — `isHandActive = tool === 'mano'
+|| spacePanning` es la única derivación que el resto del lienzo lee (cursor,
+`panMode` de `EditorCanvas`, anulación de `onSelect` mientras se panea). Por
+construcción, soltar el espacio nunca puede pisar la herramienta persistente
+que ya estaba elegida: no hay ningún código que escriba `tool` desde
+`spacePanning`. El botón de mano (`zoom-controls.tsx`) refleja **solo**
+`tool`, no `isHandActive` — mantener espacio no ilumina el ícono de la
+herramienta persistente, igual que Photoshop.
+
+Todo el mapeo tecla→acción vive en `editor/lib/keyboard.ts`
+(`isEditableTarget`/`resolveKeydownAction`), puro y testeado
+(`keyboard.test.ts`) — mismo criterio que `zoom.ts`: el repo corre sus tests
+con `environment: 'node'` (sin jsdom/RTL), así que la lógica de decisión
+tiene que poder llamarse con objetos planos, no con `KeyboardEvent`/DOM real.
+`share-editor.tsx` consolida un único listener de `keydown`/`keyup`/`blur`
+en `window` que solo ejecuta la acción resuelta, filtrando antes cuándo NO
+debe correr ninguna: `isEditableTarget(e.target)` (INPUT/TEXTAREA/SELECT/
+contentEditable) o el modal de guardar plantilla abierto.
+
+| Tecla                     | Acción                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `V`                       | Herramienta mover/seleccionar                                                                                     |
+| `H`                       | Herramienta mano (fija, no transitoria)                                                                           |
+| Espacio (mantenido)       | Mano transitoria — vuelve a la herramienta anterior al soltar                                                     |
+| `T`                       | Inserta un nodo de texto (acción directa, igual que el botón "Texto" de la barra — no es una tercera herramienta) |
+| `Esc`                     | Deselecciona                                                                                                      |
+| `Supr`/`Backspace`        | Borra el nodo seleccionado                                                                                        |
+| `Ctrl/Cmd+Z` / `+Shift+Z` | Deshacer/rehacer (historial de `use-editor-doc.ts`, ya existía)                                                   |
+| `Ctrl/Cmd+D`              | Duplica el nodo seleccionado, offset +16px x/y                                                                    |
+| Flechas / `+Shift`        | Mueve el nodo seleccionado 1px / 10px (no aplica a un nodo `locked`)                                              |
+| `Ctrl/Cmd+0`              | Encuadrar (fit)                                                                                                   |
+| `Ctrl/Cmd +`/`-`          | Zoom in/out                                                                                                       |
+
+`R`/`E` (rectángulo/elipse) del prototipo no se agregaron — no estaban en el
+pedido; se suman después con el mismo patrón que `T` (acción directa, sin
+nuevo estado) si hace falta.
 
 ### Alinear y snap al centro
 
@@ -371,21 +430,24 @@ miniaturas, así que solo se monta el que toca.
   Alinear y snap al centro **ya están hechos** (ver esa sección más arriba)
   — no son parte de este punto de extensión.
 - **Elementos del prototipo (`docs/rediseno-v2/Editor Artes.dc.html`) sin
-  traducir**, ninguno pedido por los 4 prompts de esta serie así que quedan
-  anotados en vez de construidos: atajos de teclado de las herramientas
-  (`V`/`H`/`T`/`R`/`E`, líneas 730-734), una lectura flotante de la
-  selección sobre el lienzo (`selInfo`, ancho×alto/x/y o el tamaño del doc
-  sin selección, línea 756), un cartel de ayuda flotante ("Rueda: zoom ·
-  mano: mover el lienzo · Supr: borrar la capa", línea 213 — las tres
-  acciones ya funcionan, falta el cartel) y, el más sustancial de los
-  cuatro, mostrar/ocultar y bloquear una capa desde `layers-panel.tsx`
-  (íconos ojo/candado por fila). Este último tiene una asimetría real que
-  vale la pena tener presente: `EditorNode.locked` ya existe en el modelo
-  de datos y el snap del lienzo ya lo respeta (`draggable: !node.locked`,
-  ver "Alinear y snap al centro") — la función está construida y
-  verificada, solo que **no hay ningún control en la UI que la encienda**.
-  "Ocultar" es más chico: ni siquiera existe el campo en `EditorNode`, haría
-  falta agregarlo antes de tener algo que mostrar/ocultar.
+  traducir**, ninguno pedido por los prompts de esta serie así que quedan
+  anotados en vez de construidos: los atajos `R`/`E` (rectángulo/elipse) —
+  `V`/`H`/`T`/`Esc`/`Supr`/`Ctrl+Z`/`Ctrl+Shift+Z`/`Ctrl+D`/flechas/`Ctrl+0`/
+  `Ctrl +`/`-` ya están (ver "Modelo de herramientas y atajos de teclado");
+  `R`/`E` se suman con el mismo patrón que `T` si hace falta —, una lectura
+  flotante de la selección sobre el lienzo (`selInfo`, ancho×alto/x/y o el
+  tamaño del doc sin selección, línea 756), un cartel de ayuda flotante
+  ("Rueda: zoom · mano: mover el lienzo · Supr: borrar la capa", línea 213 —
+  las acciones ya funcionan, falta el cartel) y, el más sustancial, mostrar/
+  ocultar y bloquear una capa desde `layers-panel.tsx` (íconos ojo/candado
+  por fila). Este último tiene una asimetría real que vale la pena tener
+  presente: `EditorNode.locked` ya existe en el modelo de datos y tanto el
+  snap como el arrastre por teclado (nudge con flechas) ya lo respetan
+  (`draggable: !node.locked`, ver "Alinear y snap al centro") — la función
+  está construida y verificada, solo que **no hay ningún control en la UI
+  que la encienda**. "Ocultar" es más chico: ni siquiera existe el campo en
+  `EditorNode`, haría falta agregarlo antes de tener algo que mostrar/
+  ocultar.
 - **Nuevo tipo de elemento en el lienzo**: añadir la variante a `EditorNode`
   (`editor/types.ts`), su `create*Node` en `editor/lib/doc.ts` (y su rama en
   `reformatDoc`), un componente en `editor/components/canvas-nodes/`, y las
