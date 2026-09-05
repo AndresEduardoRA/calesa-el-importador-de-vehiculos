@@ -12,11 +12,26 @@ const FICHA_META = {
  * Ficha de evento/tarea embebida en un mensaje. `message.event`/`.task` vienen
  * omitidos (no `null`) cuando `can_access_event`/`can_access_task` ya no
  * resuelve para el visor (evento que era `public` al postearse y después
- * pasó a `private`, por ejemplo) — el mensaje sigue existiendo, pero acá no
- * hay nada que mostrar más que el tipo. No es un error del sistema, es la
- * regla de acceso funcionando: por eso el estado vacío va neutro, no en rojo.
+ * pasó a `private`, o el evento/tarea fue borrado en soft-delete — RLS
+ * oculta los dos casos de la misma forma) — el mensaje sigue existiendo,
+ * pero acá no hay nada que mostrar más que el tipo. No es un error del
+ * sistema, es la regla de acceso funcionando: por eso el estado vacío va
+ * neutro, no en rojo, y no es clicable (no hay detalle que abrir).
+ *
+ * Cuando sí hay datos, la tarjeta entera es el trigger de `onOpen` (abre
+ * `ChatFichaDrawer` con más detalle y las acciones reales) — sin botones
+ * propios, mismo patrón que los "pills" de evento/tarea en `/agenda`
+ * (`MonthView`/`WeekView`/`DayView`: resumen clicable, las acciones viven en
+ * el drawer que abren).
  */
-export function MessageCard({ message }: { message: ChatMessageWithRefs }) {
+export function MessageCard({
+  message,
+  onOpen,
+}: {
+  message: ChatMessageWithRefs
+  /** undefined ⇒ sin acceso a los datos (ver arriba): la tarjeta queda inerte. */
+  onOpen?: () => void
+}) {
   const kind = message.kind === 'task' ? 'task' : 'event'
   const { label, Icon } = FICHA_META[kind]
   const ref = kind === 'event' ? message.event : message.task
@@ -44,7 +59,11 @@ export function MessageCard({ message }: { message: ChatMessageWithRefs }) {
   const who = kind === 'task' ? message.task?.assignee_name : null
 
   return (
-    <div className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface)">
+    <button
+      type="button"
+      onClick={onOpen}
+      className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface) text-left transition-colors hover:border-(--color-line-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-copper)"
+    >
       <div
         className="flex items-center gap-2 px-3 py-2"
         style={{ background: status.bg, color: status.fg }}
@@ -70,6 +89,6 @@ export function MessageCard({ message }: { message: ChatMessageWithRefs }) {
           )}
         </div>
       </div>
-    </div>
+    </button>
   )
 }

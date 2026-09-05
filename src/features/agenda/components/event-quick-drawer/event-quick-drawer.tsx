@@ -8,10 +8,13 @@ import { canManageEvent } from '@/features/agenda/lib/event-permissions'
 import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
 import type { ActionResult } from '@/features/agenda/types'
 import type { EventFormInitialValues } from '@/features/agenda/components/agenda-parts/event-form-fields'
-import type { EventRow, FollowUpStatus, Profile } from '@/types/database'
+import type { FollowUpStatus, Profile } from '@/types/database'
 import { EventActionsRow } from './event-actions-row'
 import { EventDrawerForm } from './event-drawer-form'
-import { EventDrawerView } from './event-drawer-view'
+import {
+  EventDrawerView,
+  type EventQuickDrawerEvent,
+} from './event-drawer-view'
 
 const CANNOT_MANAGE_REASON =
   'Solo quien creó el evento o un administrador puede modificarlo.'
@@ -44,8 +47,9 @@ export function EventQuickDrawer({
   currentProfile,
   creatorName = null,
   recipientsByEvent = {},
+  viewExtra,
 }: {
-  event: EventRow | null
+  event: EventQuickDrawerEvent | null
   createDraft?: {
     defaultDateKey: string
     initial?: EventFormInitialValues
@@ -61,6 +65,8 @@ export function EventQuickDrawer({
   currentProfile?: Pick<Profile, 'id' | 'role'>
   creatorName?: string | null
   recipientsByEvent?: Record<string, string[]>
+  /** Contenido extra tras `EventDrawerView` en modo vista (p. ej. "Ver en agenda" desde el chat). Ausente en `/agenda`. */
+  viewExtra?: React.ReactNode
 }) {
   const [editing, setEditing] = useState(false)
   const formId = useId()
@@ -215,7 +221,10 @@ export function EventQuickDrawer({
             onSaved={() => setEditing(false)}
           />
         ) : isViewing && event ? (
-          <EventDrawerView event={event} creatorName={creatorName} />
+          <>
+            <EventDrawerView event={event} creatorName={creatorName} />
+            {viewExtra}
+          </>
         ) : null}
       </Drawer>
       {dialog}

@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { parseAsString, useQueryState } from 'nuqs'
-import type { ChatMessage } from '@/types/database'
+import type { ChatMessage, FollowUpStatus } from '@/types/database'
 import { markConversationRead } from '../actions/conversation-actions'
 import {
   getChatUnreadTotalClient,
   subscribeToChatMessages,
 } from '../queries/chat-realtime.client'
+
+/** Ficha de evento/tarea que cambió de estado desde algún `ChatFichaDrawer`. */
+export interface ChatFichaStatusChange {
+  kind: 'event' | 'task'
+  id: string
+  status: FollowUpStatus
+}
 
 export interface ChatRealtimeState {
   unreadTotal: number
@@ -33,6 +40,19 @@ export interface ChatRealtimeState {
    * ya usa `notifications.client.ts`.
    */
   onMessage: (listener: (message: ChatMessage) => void) => () => void
+  /**
+   * Pub-sub chico, mismo patrón que `onMessage`: `ChatFichaDrawer` emite un
+   * cambio de estado (marcar hecho/reabrir/cancelar) y quien lo necesite
+   * (el hilo donde se tocó, y el panel de detalle de la conversación si
+   * está montado) lo escucha para parchear su propia copia local — sin
+   * pasar por el servidor de nuevo. No llega a otra sesión/pestaña con la
+   * misma conversación abierta: el canal de realtime de chat solo escucha
+   * `chat_messages`, no `events`/`tasks` (ver README de `chat`).
+   */
+  onFichaStatusChange: (
+    listener: (change: ChatFichaStatusChange) => void,
+  ) => () => void
+  emitFichaStatusChange: (change: ChatFichaStatusChange) => void
 }
 
 /**
@@ -105,6 +125,24 @@ export function useChatRealtime(
     }
   }, [])
 
+  const fichaListenersRef = useRef(
+    new Set<(change: ChatFichaStatusChange) => void>(),
+  )
+
+  const onFichaStatusChange = useCallback(
+    (listener: (change: ChatFichaStatusChange) => void) => {
+      fichaListenersRef.current.add(listener)
+      return () => {
+        fichaListenersRef.current.delete(listener)
+      }
+    },
+    [],
+  )
+
+  const emitFichaStatusChange = useCallback((change: ChatFichaStatusChange) => {
+    fichaListenersRef.current.forEach((listener) => listener(change))
+  }, [])
+
   useEffect(() => {
     const unsubscribe = subscribeToChatMessages((message) => {
       listenersRef.current.forEach((listener) => listener(message))
@@ -127,5 +165,7 @@ export function useChatRealtime(
     setWidgetConversationId,
     markRead,
     onMessage,
+    onFichaStatusChange,
+    emitFichaStatusChange,
   }
 }

@@ -21,7 +21,12 @@ function resolveView(raw: string | undefined): CalendarView {
 export default async function AgendaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string; fecha?: string }>
+  searchParams: Promise<{
+    vista?: string
+    fecha?: string
+    evento?: string
+    tarea?: string
+  }>
 }) {
   const sp = await searchParams
   const profile = await requireProfile()
@@ -98,6 +103,8 @@ export default async function AgendaPage({
         conversationIdByTask={conversationIdByTask}
         profile={profile}
         headerCounts={headerCounts}
+        initialSelectedEventId={sp.evento ?? null}
+        initialSelectedTaskId={sp.tarea ?? null}
       />
     </div>
   )

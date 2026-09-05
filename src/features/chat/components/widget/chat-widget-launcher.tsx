@@ -16,6 +16,7 @@ import type {
   ChatConversationListItem,
   ChatConversationMemberOption,
 } from '@/features/chat/types'
+import type { UserRole } from '@/types/database'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
 
@@ -61,9 +62,12 @@ function useIsDesktopViewport(): boolean {
  */
 export function ChatWidgetLauncher({
   currentProfileId,
+  currentProfileRole,
   canCreateEveryone,
 }: {
   currentProfileId: string
+  /** Para el gate de permisos de `ChatFichaDrawer`, ver `MessageTimeline`. */
+  currentProfileRole: UserRole
   canCreateEveryone: boolean
 }) {
   const pathname = usePathname()
@@ -148,6 +152,7 @@ export function ChatWidgetLauncher({
   return (
     <ChatWidgetPanel
       currentProfileId={currentProfileId}
+      currentProfileRole={currentProfileRole}
       canCreateEveryone={canCreateEveryone}
       conversations={conversations}
       candidates={candidates}

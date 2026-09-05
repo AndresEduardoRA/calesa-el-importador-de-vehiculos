@@ -60,6 +60,8 @@ export function AgendaCalendarScreen({
   conversationIdByTask,
   profile,
   headerCounts,
+  initialSelectedEventId = null,
+  initialSelectedTaskId = null,
 }: {
   vista: CalendarView
   fecha: string
@@ -77,11 +79,22 @@ export function AgendaCalendarScreen({
   profile: Pick<Profile, 'id' | 'role'>
   /** "Hoy"/"esta semana" reales, ver `getAgendaHeaderCounts` — solo eventos. */
   headerCounts: { today: number; week: number }
+  /**
+   * Deep link desde el chat (`?evento=<id>`, `ChatFichaDrawer`/"Ver en
+   * agenda"): siembra el drawer ya abierto si el evento está en `events`
+   * (ya acotado a la vista/fecha a la que ese link navegó). Si no está
+   * (visibilidad no personal, o quedó fuera del rango) simplemente no abre
+   * nada — la página igual muestra el calendario normal, nunca vacía.
+   */
+  initialSelectedEventId?: string | null
+  initialSelectedTaskId?: string | null
 }) {
   const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const nowISO = useNow()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelectedEventId,
+  )
   const [createDraft, setCreateDraft] = useState<{
     defaultDateKey: string
     initial?: EventFormInitialValues
@@ -90,7 +103,9 @@ export function AgendaCalendarScreen({
   // criterio que dos drawers independientes en vez de uno polimórfico: cada
   // uno se abre limpiando el estado del otro, mutuamente excluyentes por
   // construcción.
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(
+    initialSelectedTaskId,
+  )
   const [createTaskDraft, setCreateTaskDraft] = useState<{
     defaultDateKey: string
   } | null>(null)

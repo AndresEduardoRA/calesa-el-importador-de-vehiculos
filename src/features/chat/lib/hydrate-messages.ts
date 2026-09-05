@@ -35,7 +35,7 @@ export async function hydrateChatMessages(
         ? supabase
             .from('events')
             .select(
-              'id, title, starts_at, ends_at, location, status, visibility',
+              'id, title, description, starts_at, ends_at, location, status, visibility, created_by',
             )
             .in('id', eventIds)
             .returns<ChatMessageEventRef[]>()
@@ -43,15 +43,32 @@ export async function hydrateChatMessages(
       taskIds.length > 0
         ? supabase
             .from('tasks')
-            .select('id, title, due_at, status, assignee_id')
+            .select(
+              'id, title, description, due_at, status, assignee_id, created_by',
+            )
             .in('id', taskIds)
             .returns<
-              Pick<Task, 'id' | 'title' | 'due_at' | 'status' | 'assignee_id'>[]
+              Pick<
+                Task,
+                | 'id'
+                | 'title'
+                | 'description'
+                | 'due_at'
+                | 'status'
+                | 'assignee_id'
+                | 'created_by'
+              >[]
             >()
         : Promise.resolve({
             data: [] as Pick<
               Task,
-              'id' | 'title' | 'due_at' | 'status' | 'assignee_id'
+              | 'id'
+              | 'title'
+              | 'description'
+              | 'due_at'
+              | 'status'
+              | 'assignee_id'
+              | 'created_by'
             >[],
           }),
       senderIds.length > 0

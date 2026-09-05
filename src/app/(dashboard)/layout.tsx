@@ -99,6 +99,7 @@ export default async function AppLayout({
             </div>
             <ChatWidgetLauncher
               currentProfileId={profile.id}
+              currentProfileRole={profile.role}
               canCreateEveryone={canCreateEveryoneChat}
             />
           </ChatProvider>

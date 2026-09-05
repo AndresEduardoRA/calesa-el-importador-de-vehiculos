@@ -48,6 +48,7 @@ export default async function ChatPage({
         candidates={candidates}
         canCreateEveryone={canCreateEveryone}
         currentProfileId={profile.id}
+        currentProfileRole={profile.role}
       />
     </div>
   )

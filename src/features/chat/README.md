@@ -37,6 +37,7 @@ chat/
 │   ├── event-visibility.ts           # resolveChatEventVisibility (puro, con .test.ts)
 │   ├── conversation-rule-text.ts     # describeConversationEventRule (puro, con .test.ts) — nota del pie del panel de detalle
 │   ├── hydrate-messages.ts           # hydrateChatMessages (puro salvo el cliente que recibe)
+│   ├── apply-ficha-status-change.ts  # applyFichaStatusChange (puro) — parchea .event/.task.status tras "marcar hecho"
 │   └── constants.ts                  # DEFAULT_MESSAGE_LIMIT, MAX_AGENDA_ITEMS
 ├── hooks/
 │   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
@@ -344,10 +345,11 @@ components/
 │   └── index.ts
 ├── message-timeline/
 │   ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
-│   ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto
+│   ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto Y de la ficha abierta
 │   ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea
 │   ├── message-bubble.tsx             # presentacional — burbuja de texto (+ "convertir en tarea") o ficha
-│   ├── message-card.tsx               # presentacional — ficha evento/tarea: resuelta y "sin datos"
+│   ├── message-card.tsx               # ficha evento/tarea: resuelta (clicable, abre ChatFichaDrawer) o "sin datos" (inerte)
+│   ├── chat-ficha-drawer.tsx          # 'use client' — host de EventQuickDrawer/TaskQuickDrawer de `agenda`, ver "Fichas operables" abajo
 │   ├── chat-create-modal.tsx          # 'use client' — modal compartido evento/tarea
 │   └── index.ts
 └── widget/
@@ -367,11 +369,14 @@ coincide con lo que usó el servidor porque es la misma URL. El corte
 mobile/desktop sigue siendo CSS puro (`hidden lg:flex` según haya o no `c`).
 
 `MessageCard` distingue el mensaje con ficha resuelta del caso "sin datos"
-(evento/tarea al que el visor ya no puede acceder, ver el flujo de datos más
+(evento/tarea al que el visor ya no puede acceder, o borrado en soft-delete
+— RLS oculta los dos casos de la misma forma, ver el flujo de datos más
 arriba) por la presencia de `message.event`/`.task`, no por su valor: la
 prop viene _omitida_, nunca en `null`. El tratamiento visual del estado
 (`FollowUpStatus`) se reusa de `agenda/lib/event-status.ts#EVENT_STATUS_TREATMENT`
-en vez de reinventarlo — es el mismo enum para evento y tarea.
+en vez de reinventarlo — es el mismo enum para evento y tarea. Solo la
+tarjeta "con datos" es clicable (ver "Fichas operables" más abajo); la de
+"sin datos" se queda inerte, no hay detalle que abrir.
 
 `message-composer.tsx` replica el arreglo de React 19 de
 `agenda/components/agenda-parts/event-form-fields.tsx`: `sendTextMessage`
@@ -554,13 +559,101 @@ renombrar solo se pinta si `kind === 'group' && !is_everyone && isCreator`
 — sobre un servidor que ya lo impediría igual (RLS), la UI ni ofrece el
 control.
 
+### Fichas operables: abrir el drawer desde el chat
+
+Clickear una ficha con datos (evento o tarea) en el hilo abre
+`ChatFichaDrawer` — no una vista nueva: monta el mismo
+`EventQuickDrawer`/`TaskQuickDrawer` que `/agenda` usa para su propio
+calendario (`@/features/agenda/components/*-quick-drawer`), en modo
+"ver + cambiar estado" — sin editar/duplicar/borrar desde acá (esa
+superficie completa es justo lo que ofrece "Ver en agenda", que se queda
+como salida a la página completa en vez de duplicarla adentro del hilo).
+
+**La trampa real, y por qué las dos fichas se tratan distinto**: alcanzar
+la ficha por chat (`can_access_event`/`can_access_task`) no es lo mismo que
+poder escribirla, y de forma asimétrica entre las dos tablas:
+
+- **Tarea**: `"tasks: editar"` incluye `can_access_task(id)` a propósito
+  (mismo predicado que ya exige `"tasks: leer"` — ver `20260904010000`,
+  comentario explícito en el SQL). Consecuencia comprobada: si la ficha
+  resolvió con datos reales para un viewer, ese viewer YA puede marcarla
+  hecha, sin excepción. Por eso `ChatFichaDrawer` **no** le pasa
+  `currentProfile` a `TaskQuickDrawer` — sin ese prop, su gate interno
+  (`canManageTask`, que no conoce `can_access_task`) cae en su default
+  `true` (mismo comportamiento que ya usa `advisor-reminders.tsx` en el
+  dashboard), y acá es el valor correcto: pasarlo hubiera deshabilitado
+  "Marcar hecha" para alguien a quien la base sí se lo permite.
+- **Evento**: `"events: editar"` **nunca** ganó esa rama — sigue siendo
+  solo creador o admin/owner. `ChatFichaDrawer` sí le pasa `currentProfile`
+  a `EventQuickDrawer`, así que su gate real (`canManageEvent`, que
+  refleja esa policy 1:1) deshabilita "Marcar completado"/"Cancelar
+  evento" con motivo visible para cualquier otro miembro del grupo — nunca
+  un botón que dispara un `42501` crudo.
+
+**"Ver en agenda" no linkea a una página vacía**: un evento
+`private`/`selected` posteado en un grupo se lee por chat, pero no aparece
+en la agenda personal de quien no es destinatario (`events_agenda`, ver
+README de `agenda`). `agenda/lib/personal-agenda.ts`
+(`isEventInPersonalAgenda`/`isTaskInPersonalAgenda`) espeja esa regla en TS
+para decidir, antes de mostrar el link, si de verdad va a aparecer — si no,
+`ChatFichaDrawer` muestra un texto neutro ("No aparece en tu agenda
+personal.") en vez de un link roto. Para el caso ambiguo (evento
+`selected`, viewer no es creador/admin) se resuelve con un único RPC ya
+otorgado a `authenticated`, `is_event_recipient`
+(`agenda/queries/event-recipients.client.ts#amIEventRecipient`) — cero
+permiso nuevo. Cuando sí aparece, el link deep-linkea
+(`/agenda?vista=dia&fecha=<dateKey>&evento=<id>` o `&tarea=<id>`) al día
+exacto con el drawer ya abierto — `/agenda` (`page.tsx` +
+`AgendaCalendarScreen`) siembra `selectedId`/`selectedTaskId` desde esos
+params.
+
+**Reflejar "marcar hecho" en las tres superficies** (ficha del hilo, panel
+de detalle, `/agenda`) usa un mecanismo distinto para cada una, a
+propósito — no todas necesitan lo mismo:
+
+- La ficha del hilo (quien tocó el botón): `message-list.tsx` parchea su
+  propio estado local al recibir el resultado — instantáneo, sin red.
+- El panel de detalle, si está abierto en la misma pestaña: `ChatProvider`
+  gana un pub-sub chico (`onFichaStatusChange`/`emitFichaStatusChange` en
+  `use-chat-realtime.ts`, mismo patrón que el `onMessage` ya existente)
+  — `ChatFichaDrawer` emite, `ConversationDetailPanel` escucha y parchea
+  su copia de `agendaItems` (única razón por la que ese panel, antes
+  100% server-fetched, ahora también tiene estado local).
+- `/agenda`: nada nuevo — `setEventStatus`/`setTaskStatus` ya hacen
+  `revalidatePath('/agenda')`.
+
+**Límite conocido, no resuelto a propósito**: esto sincroniza a quien
+actuó y a quien tiene el panel/hilo abierto en su propia sesión. Otra
+sesión/pestaña con la misma conversación abierta en ese instante no ve el
+cambio hasta recargar — el canal de realtime de chat solo escucha
+`INSERT`/`UPDATE` de `chat_messages`, ni `events` ni `tasks` están ahí ni
+en la publicación de realtime. Cerrarlo necesitaría una RPC nueva o sumar
+esas tablas a la replicación; no se hizo porque el pedido fue
+explícitamente no abrir superficie nueva.
+
+**Widget flotante**: el drawer se abre igual ahí — `Drawer` hace
+`createPortal` a `document.body` con el mismo `z-[9999]` que `Modal`, así
+que se dibuja por encima de los 376px del panel, no recortado dentro. El
+único ajuste real: `chat-widget-panel.tsx` minimizaba con Escape sin
+saber que había un `Drawer` (solo se guardaba de `Modal`, vía
+`hasOpenModal()`) — un solo Escape cerraba el drawer y minimizaba el
+widget a la vez. `@/components/ui/drawer#hasOpenDrawer()` (nuevo, lee el
+mismo contador de módulo que ya usaba `lockBodyScroll`) resuelve eso sin
+tocar la lógica de Escape interna del propio `Drawer`.
+
 ## Dependencias
 
-- **`agenda`** — no importa nada de ahí directamente, pero comparte el mismo
-  `EventRow`/`FollowUpStatus` de `@/types/database` para tipar la ficha de
-  evento embebida en un mensaje, y la misma tabla `events` (un evento creado
-  desde el chat es una fila de `events` como cualquier otra; `agenda` la ve
-  en su calendario igual que a las que crea `agenda/actions.ts#createEvent`).
+- **`agenda`** — comparte el mismo `EventRow`/`FollowUpStatus` de
+  `@/types/database` para tipar la ficha de evento embebida en un mensaje, y
+  la misma tabla `events` (un evento creado desde el chat es una fila de
+  `events` como cualquier otra; `agenda` la ve en su calendario igual que a
+  las que crea `agenda/actions.ts#createEvent`). Desde "Fichas operables"
+  (ver arriba) además importa directo, en el sentido permitido por
+  `CLAUDE.md` (chat depende de agenda, nunca al revés): los componentes
+  `EventQuickDrawer`/`TaskQuickDrawer`, las actions `setEventStatus`/
+  `setTaskStatus`, el hook `useNow`, y `lib/personal-agenda.ts`/
+  `queries/event-recipients.client.ts` (expuestos por `agenda` a propósito
+  para este caso, mismo criterio que `EVENT_STATUS_TREATMENT`).
 - **`auth`** — `getCurrentProfile()` (`@/features/auth/lib/auth`) para
   resolver el usuario actual y su `is_blocked` en las actions que escriben
   directo sobre una tabla o llaman a una RPC sin ese chequeo propio (las que
@@ -611,6 +704,12 @@ control.
   Necesitaría suscribir `useChatRealtime` también a
   `chat_conversations`/`chat_conversation_members`, no solo a
   `chat_messages`. Aplica igual al widget flotante.
+- **Sincronía entre sesiones distintas al marcar hecho una ficha**: mismo
+  tipo de límite que el anterior — ver "Límite conocido" en "Fichas
+  operables" más arriba. Necesitaría suscribir `events`/`tasks` a
+  realtime, o una RPC que toque `chat_messages` al cambiar de estado
+  (bloqueada hoy: el `GRANT UPDATE` de `chat_messages` solo concede la
+  columna `body`).
 - **Roster con bloqueados marcables**: pendiente de decidir, sin código
   todavía — ver
   [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--pendiente-de-decidir-el-roster-del-modal-de-chat-muestra-a-los-bloqueados-como-marcables).

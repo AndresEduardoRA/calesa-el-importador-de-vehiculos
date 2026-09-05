@@ -9,6 +9,7 @@ export function MessageBubble({
   showMeta,
   isGroup,
   onConvertToTask,
+  onOpenFicha,
 }: {
   message: ChatMessageWithRefs
   own: boolean
@@ -18,6 +19,8 @@ export function MessageBubble({
   isGroup: boolean
   /** Abre `ChatCreateModal` en modo tarea, prellenada con este mensaje. */
   onConvertToTask: (body: string) => void
+  /** Abre `ChatFichaDrawer` para esta ficha de evento/tarea. */
+  onOpenFicha: (message: ChatMessageWithRefs) => void
 }) {
   const isFicha = message.kind === 'event' || message.kind === 'task'
 
@@ -51,7 +54,7 @@ export function MessageBubble({
           </span>
         )}
         {isFicha ? (
-          <MessageCard message={message} />
+          <MessageCard message={message} onOpen={() => onOpenFicha(message)} />
         ) : (
           <>
             <div

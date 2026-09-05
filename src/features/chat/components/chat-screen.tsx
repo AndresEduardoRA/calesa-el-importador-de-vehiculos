@@ -8,6 +8,7 @@ import type {
   ChatConversationRosterMember,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
+import type { UserRole } from '@/types/database'
 
 export function ChatScreen({
   conversations,
@@ -19,6 +20,7 @@ export function ChatScreen({
   candidates,
   canCreateEveryone,
   currentProfileId,
+  currentProfileRole,
 }: {
   conversations: ChatConversationListItem[]
   activeConversation: ChatConversationListItem | null
@@ -29,6 +31,8 @@ export function ChatScreen({
   candidates: ChatConversationMemberOption[]
   canCreateEveryone: boolean
   currentProfileId: string
+  /** Para el gate de permisos de `ChatFichaDrawer`, ver `MessageTimeline`. */
+  currentProfileRole: UserRole
 }) {
   const hasActive = activeConversation != null
 
@@ -58,6 +62,7 @@ export function ChatScreen({
           messages={messages}
           members={members}
           currentProfileId={currentProfileId}
+          currentProfileRole={currentProfileRole}
         />
         {activeConversation && (
           <ConversationDetailPanel

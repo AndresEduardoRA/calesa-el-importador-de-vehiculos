@@ -3,14 +3,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChatContext } from '../chat-provider'
 import { fetchChatMessagesSince } from '@/features/chat/queries/chat-realtime.client'
+import { applyFichaStatusChange } from '@/features/chat/lib/apply-ficha-status-change'
 import { MessageBubble } from './message-bubble'
 import { MessageComposer } from './message-composer'
 import { ChatCreateModal } from './chat-create-modal'
+import { ChatFichaDrawer } from './chat-ficha-drawer'
 import type {
   ChatConversationListItem,
   ChatConversationMemberOption,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
+import type { UserRole } from '@/types/database'
 
 /** Recorta y aplana el body de un mensaje para precargar el título del modal de "convertir en tarea" — un body largo no tiene tope en la base y `MessageCard` no trunca el título, así que quedaría como título permanente e ilegible si no se acota acá. */
 function toTitlePrefill(body: string): string {
@@ -34,18 +37,23 @@ export function MessageList({
   initialMessages,
   members,
   currentProfileId,
+  currentProfileRole,
 }: {
   conversation: ChatConversationListItem
   initialMessages: ChatMessageWithRefs[]
   members: ChatConversationMemberOption[]
   currentProfileId: string
+  /** Para el gate de permisos de `ChatFichaDrawer` (`canManageEvent`/`isEventInPersonalAgenda`). */
+  currentProfileRole: UserRole
 }) {
-  const { onMessage, markRead } = useChatContext()
+  const { onMessage, markRead, emitFichaStatusChange } = useChatContext()
   const [messages, setMessages] = useState(initialMessages)
   const [modalState, setModalState] = useState<{
     mode: 'event' | 'task'
     initialTitle: string
   } | null>(null)
+  const [openFichaId, setOpenFichaId] = useState<string | null>(null)
+  const openFicha = messages.find((m) => m.id === openFichaId) ?? null
   const isGroup = conversation.kind === 'group'
   const conversationId = conversation.id
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -121,6 +129,7 @@ export function MessageList({
                     initialTitle: toTitlePrefill(body),
                   })
                 }
+                onOpenFicha={(m) => setOpenFichaId(m.id)}
               />
             )
           })
@@ -143,6 +152,15 @@ export function MessageList({
           onClose={() => setModalState(null)}
         />
       )}
+      <ChatFichaDrawer
+        message={openFicha}
+        currentProfile={{ id: currentProfileId, role: currentProfileRole }}
+        onClose={() => setOpenFichaId(null)}
+        onChanged={(change) => {
+          setMessages((prev) => applyFichaStatusChange(prev, change))
+          emitFichaStatusChange(change)
+        }}
+      />
     </>
   )
 }

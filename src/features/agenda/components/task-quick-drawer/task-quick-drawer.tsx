@@ -10,11 +10,10 @@ import {
 } from '@/features/agenda/lib/task-status'
 import type { ActionResult } from '@/features/agenda/types'
 import type { TaskFormInitialValues } from '@/features/agenda/components/agenda-parts/task-form-fields'
-import type { AgendaTask } from '@/features/agenda/queries/agenda-tasks'
 import type { FollowUpStatus, Profile } from '@/types/database'
 import { TaskActionsRow } from './task-actions-row'
 import { TaskDrawerForm } from './task-drawer-form'
-import { TaskDrawerView } from './task-drawer-view'
+import { TaskDrawerView, type TaskQuickDrawerTask } from './task-drawer-view'
 
 const CANNOT_MANAGE_REASON =
   'Solo el responsable o quien creó la tarea puede modificarla.'
@@ -39,8 +38,9 @@ export function TaskQuickDrawer({
   creatorName = null,
   conversationId = null,
   nowISO,
+  viewExtra,
 }: {
-  task: AgendaTask | null
+  task: TaskQuickDrawerTask | null
   createDraft?: { defaultDateKey: string } | null
   onClose: () => void
   onStatus: (id: string, status: FollowUpStatus) => Promise<ActionResult>
@@ -53,6 +53,8 @@ export function TaskQuickDrawer({
   conversationId?: string | null
   /** Reloj vivo (`useNow()`) — decide si la tarea vista se muestra vencida. */
   nowISO: string
+  /** Contenido extra tras `TaskDrawerView` en modo vista (p. ej. "Ver en agenda" desde el chat). Ausente en `/agenda`. */
+  viewExtra?: React.ReactNode
 }) {
   const [editing, setEditing] = useState(false)
   const formId = useId()
@@ -178,12 +180,15 @@ export function TaskQuickDrawer({
           onSaved={() => setEditing(false)}
         />
       ) : isViewing && task ? (
-        <TaskDrawerView
-          task={task}
-          assigneeName={assigneeName}
-          creatorName={creatorName}
-          conversationId={conversationId}
-        />
+        <>
+          <TaskDrawerView
+            task={task}
+            assigneeName={assigneeName}
+            creatorName={creatorName}
+            conversationId={conversationId}
+          />
+          {viewExtra}
+        </>
       ) : null}
     </Drawer>
   )

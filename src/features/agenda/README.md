@@ -202,6 +202,17 @@ servidor.
   permisos). El nombre de carpeta/export se mantuvo (`EventQuickDrawer`) a
   propósito, aunque "Quick" ya describe menos: renombrar hubiese tocado
   `advisor-reminders.tsx` sin necesidad real.
+- **`event`/`task` tipados como `Pick<>`, no la fila completa (2026-09-05,
+  para que `chat` los reuse)** — `EventQuickDrawer` acepta
+  `EventQuickDrawerEvent` (`Pick<EventRow, ...>` con exactamente los campos
+  que `EventDrawerView`/`canManageEvent`/`eventInitialValues` tocan, no
+  `EventRow` entero) y `TaskQuickDrawer` acepta `TaskQuickDrawerTask`
+  (ídem sobre `Task`, con `due_at: string | null`, ver "Tareas en el
+  calendario"). Cambio puramente de tipos, backward-compatible: `EventRow`/
+  `AgendaTask` completos siguen siendo asignables (son un subconjunto), así
+  que `AgendaCalendarScreen` no cambió una línea. También ganaron
+  `viewExtra?: React.ReactNode` — slot opcional tras la vista, que `chat`
+  usa para "Ver en agenda" (no tendría sentido en `/agenda`, que no lo pasa).
 - **Rediseño visual del drawer (siguiendo `docs/rediseno-v2/Agenda
 Rediseño.dc.html`)** — el calendario (Mes/Semana/Día, `EventChip`,
   `DayEventRow`) ya tenía el lenguaje visual del prototipo de un trabajo
@@ -337,12 +348,16 @@ event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
 - **`@/features/auth/lib/auth`** (`requireProfile`) en la página de ruta —
   el `Profile` devuelto ahora se usa también para el gate de permisos.
 - Sin librerías nuevas.
-- No consume ni es consumida por otras features de `src/features/`, salvo
-  ser consumida por `dashboard` (`EventCard`, `EventQuickDrawer`,
-  `NewEventForm`, `createEvent`, `setEventStatus`).
+- Consumida por `dashboard` (`EventCard`, `EventQuickDrawer`, `NewEventForm`,
+  `createEvent`, `setEventStatus`) y por `chat` (ver el bullet siguiente y
+  su propio README, sección "Fichas operables") — nunca al revés, y nunca
+  contra el barrel raíz de esta feature (siempre submódulos concretos,
+  `components/event-quick-drawer`, `lib/personal-agenda`, etc., regla de
+  `CLAUDE.md`).
 - **`chat` comparte la tabla `events` y su policy de lectura**, sin que haya
-  un import entre las dos: un evento creado desde el chat es una fila normal
-  de `events` (`create_chat_event`, `20260904060000`) y el chat le agregó una
+  un import entre las dos **para eso** (la lectura de la ficha sigue siendo
+  100% RLS, no TS): un evento creado desde el chat es una fila normal de
+  `events` (`create_chat_event`, `20260904060000`) y el chat le agregó una
   quinta rama a `"events: leer"`. Es la dependencia menos visible que tiene
   esta feature y la que ya causó una fuga — ver
   [Quién ve un evento](#️-quién-ve-un-evento-la-policy-es-compartida-la-agenda-no).
@@ -350,6 +365,23 @@ event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
   (columnas `task_id`/`conversation_id`, sin importar nada de `chat/`) solo
   para saber a qué conversación volver — una lectura acotada a los ids de
   tareas ya traídas, nunca al revés.
+- **`chat` sí importa código de acá, a propósito** (agregado al abrir el
+  drawer de una ficha desde el chat, ver su README): los componentes
+  `event-quick-drawer`/`task-quick-drawer` completos (`event`/`task` ahora
+  tipados como el `Pick<>` mínimo que sus vistas tocan, no `EventRow`/
+  `AgendaTask` enteros — así una ficha más angosta como la del chat encaja
+  sin traer columnas de más; `AgendaCalendarScreen` sigue pasando la fila
+  completa sin cambios, es un superconjunto), las actions `setEventStatus`/
+  `setTaskStatus`, el hook `useNow`, y dos módulos nuevos expuestos
+  puntualmente para ese caso: `lib/personal-agenda.ts`
+  (`isEventInPersonalAgenda`/`isTaskInPersonalAgenda`, espeja en TS las
+  mismas 4 ramas no-chat de `can_see_event_directly` — para que "Ver en
+  agenda" desde el chat no linkee a un día vacío) y
+  `queries/event-recipients.client.ts` (`amIEventRecipient`, envuelve el RPC
+  `is_event_recipient` ya otorgado a `authenticated`). `/agenda` también
+  ganó `?evento=`/`?tarea=` como params opcionales (`page.tsx` +
+  `AgendaCalendarScreen`) para que ese link abra el drawer ya seleccionado,
+  no solo la fecha correcta.
 
 ## ⚠️ Quién ve un evento: la policy es compartida, la agenda no
 
@@ -548,7 +580,14 @@ Lo que hay que saber:
   pueden no tener fecha, y `due_at` no aparece en ninguna policy, así que no
   otorga permisos — su regla es de producto y por eso vive en las actions.
   `getAgendaTasksData` filtra `due_at IS NOT NULL`: una tarea sin fecha no
-  tiene dónde ir en un calendario que posiciona por instante.
+  tiene dónde ir en un calendario que posiciona por instante. Esta regla es
+  de **esta pantalla**, no del componente: `TaskQuickDrawer`/`TaskDrawerView`
+  se relajaron (2026-09-05, para que `chat` los reuse tal cual desde su
+  propio drawer de ficha) a aceptar `due_at: string | null` — allá una tarea
+  sin vencimiento es real y `TaskDrawerView` muestra "Sin vencimiento." en
+  vez de romper. `AgendaTask` (`due_at` forzado no-nulo) sigue siendo
+  asignable sin cambios: es un subconjunto del tipo más ancho que ahora
+  acepta el drawer.
 - **"Vencida" es un estado 100% visual, nunca de BD.** `tasks.status` sigue
   siendo solo pending/completed/cancelled (reusa `follow_up_status`, sin
   enum nuevo). `overdue` (`TaskVisualStatus` en `task-status.ts`) es

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ChevronLeft, Maximize2, Minus } from 'lucide-react'
 import { cn, initials } from '@/lib/utils'
 import { hasOpenModal } from '@/components/ui/modal'
+import { hasOpenDrawer } from '@/components/ui/drawer'
 import { useFocusTrap } from '@/hooks/use-focus-trap'
 import { useChatContext } from '../chat-provider'
 import { ConversationListLive } from '../conversation-list/conversation-list-live'
@@ -19,6 +20,7 @@ import type {
   ChatConversationMemberOption,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
+import type { UserRole } from '@/types/database'
 
 function MinimizeButton({ onClick }: { onClick: () => void }) {
   return (
@@ -48,12 +50,14 @@ function ChatWidgetConversation({
   conversationId,
   conversations,
   currentProfileId,
+  currentProfileRole,
   onBack,
   onMinimize,
 }: {
   conversationId: string
   conversations: ChatConversationListItem[]
   currentProfileId: string
+  currentProfileRole: UserRole
   onBack: () => void
   onMinimize: () => void
 }) {
@@ -132,6 +136,7 @@ function ChatWidgetConversation({
           initialMessages={data.messages}
           members={data.members}
           currentProfileId={currentProfileId}
+          currentProfileRole={currentProfileRole}
         />
       )}
     </div>
@@ -140,6 +145,7 @@ function ChatWidgetConversation({
 
 export function ChatWidgetPanel({
   currentProfileId,
+  currentProfileRole,
   canCreateEveryone,
   conversations,
   candidates,
@@ -149,6 +155,7 @@ export function ChatWidgetPanel({
   onMinimize,
 }: {
   currentProfileId: string
+  currentProfileRole: UserRole
   canCreateEveryone: boolean
   conversations: ChatConversationListItem[]
   candidates: ChatConversationMemberOption[]
@@ -165,10 +172,11 @@ export function ChatWidgetPanel({
       if (e.key !== 'Escape') {
         return
       }
-      // Un modal de creación/evento abierto encima se cierra con su propia
-      // pila (`Modal`) — sin esta guarda, el mismo Escape minimizaría el
-      // widget de abajo a la vez, igual que ya evita `Drawer`.
-      if (hasOpenModal()) {
+      // Un modal de creación/evento (`Modal`) o una ficha de agenda
+      // (`Drawer`, ver `ChatFichaDrawer`) abiertos encima se cierran con su
+      // propia pila — sin esta guarda, el mismo Escape minimizaría el
+      // widget de abajo a la vez.
+      if (hasOpenModal() || hasOpenDrawer()) {
         return
       }
       onMinimize()
@@ -228,6 +236,7 @@ export function ChatWidgetPanel({
           conversationId={selectedConversationId}
           conversations={conversations}
           currentProfileId={currentProfileId}
+          currentProfileRole={currentProfileRole}
           onBack={() => onSelectConversation(null)}
           onMinimize={onMinimize}
         />

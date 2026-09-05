@@ -1,13 +1,15 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Check, Pencil, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUrlState } from '@/hooks/use-url-state'
+import { useChatContext } from '../chat-provider'
 import { renameConversation } from '@/features/chat/actions/conversation-actions'
 import { describeConversationEventRule } from '@/features/chat/lib/conversation-rule-text'
+import { applyFichaStatusChange } from '@/features/chat/lib/apply-ficha-status-change'
 import type {
   ChatConversationListItem,
   ChatConversationRosterMember,
@@ -27,7 +29,7 @@ import { ConversationAgendaList } from './conversation-agenda-list'
 export function ConversationDetailPanel({
   conversation,
   roster,
-  agendaItems,
+  agendaItems: initialAgendaItems,
   otherMemberIds,
   isCreator,
 }: {
@@ -40,10 +42,22 @@ export function ConversationDetailPanel({
   const [info, setInfo] = useUrlState('info')
   const router = useRouter()
   const [, startTransition] = useTransition()
+  const { onFichaStatusChange } = useChatContext()
 
   const [isEditingName, setIsEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState(conversation.display_name)
   const [busy, setBusy] = useState(false)
+  // Server-fetched una sola vez con la página, mismo criterio que
+  // `initialMessages` en `MessageList` — se promueve a estado local solo
+  // para reflejar un "marcar hecho" tocado desde `ChatFichaDrawer` en el
+  // hilo (mismo evento, ver `use-chat-realtime.ts`), no para nada más.
+  const [agendaItems, setAgendaItems] = useState(initialAgendaItems)
+
+  useEffect(() => {
+    return onFichaStatusChange((change) => {
+      setAgendaItems((prev) => applyFichaStatusChange(prev, change))
+    })
+  }, [onFichaStatusChange])
 
   if (info == null) {
     return null

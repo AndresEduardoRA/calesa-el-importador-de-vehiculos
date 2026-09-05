@@ -11,6 +11,28 @@ const SECTION_LABEL_CLASS =
   'text-xs uppercase tracking-wide text-(--color-ink-faint)'
 
 /**
+ * Exactamente los campos que este drawer y sus hijos tocan (acá,
+ * `canManageEvent`, y `eventInitialValues` para editar/duplicar en
+ * `EventQuickDrawer`) — no la fila `EventRow` completa. Permite que un
+ * caller con una ficha más angosta (la de `chat`, hidratada sin
+ * `updated_by`/`created_at`/`updated_at`/`deleted_at`) pase su objeto tal
+ * cual. `EventRow` completo sigue siendo asignable (es un superconjunto),
+ * así que `AgendaCalendarScreen` no cambia.
+ */
+export type EventQuickDrawerEvent = Pick<
+  EventRow,
+  | 'id'
+  | 'title'
+  | 'description'
+  | 'starts_at'
+  | 'ends_at'
+  | 'location'
+  | 'status'
+  | 'visibility'
+  | 'created_by'
+>
+
+/**
  * Detalle de solo lectura de un evento. Lugar y Notas se muestran siempre
  * (con un texto de respaldo si están vacíos) — el prototipo tampoco los
  * oculta. Sin fila de vehículo/lead vinculado: no existe esa columna en
@@ -24,7 +46,7 @@ export function EventDrawerView({
   event,
   creatorName,
 }: {
-  event: EventRow
+  event: EventQuickDrawerEvent
   /** Nombre de quien creó el evento ("Responsable"). null = no se muestra la fila. */
   creatorName: string | null
 }) {

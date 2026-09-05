@@ -24,6 +24,19 @@ let scrollLockCount = 0
 let previousBodyOverflow = ''
 let previousBodyPaddingRight = ''
 
+/**
+ * ¿Hay al menos un `Drawer` abierto? Lo consulta el widget flotante de chat
+ * (`ChatWidgetPanel`), que también escucha Escape sobre `document` para
+ * minimizarse: sin esta señal, abrir una ficha desde el widget y apretar
+ * Escape cerraba el drawer Y minimizaba el widget en el mismo tick. No lo
+ * usa el propio `Drawer` (que sigue mirando solo `hasOpenModal()` para su
+ * propio Escape) — `scrollLockCount` cuenta también a quien pregunta, así
+ * que reusarlo ahí adentro se autobloquearía.
+ */
+export function hasOpenDrawer(): boolean {
+  return scrollLockCount > 0
+}
+
 function lockBodyScroll(): () => void {
   if (scrollLockCount === 0) {
     previousBodyOverflow = document.body.style.overflow

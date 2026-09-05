@@ -8,17 +8,21 @@ import type {
   ChatConversationMemberOption,
   ChatMessageWithRefs,
 } from '@/features/chat/types'
+import type { UserRole } from '@/types/database'
 
 export function MessageTimeline({
   conversation,
   messages,
   members,
   currentProfileId,
+  currentProfileRole,
 }: {
   conversation: ChatConversationListItem | null
   messages: ChatMessageWithRefs[]
   members: ChatConversationMemberOption[]
   currentProfileId: string
+  /** Para el gate de permisos de `ChatFichaDrawer` (`canManageEvent`/`isEventInPersonalAgenda`). */
+  currentProfileRole: UserRole
 }) {
   if (!conversation) {
     return (
@@ -60,6 +64,7 @@ export function MessageTimeline({
         initialMessages={messages}
         members={members}
         currentProfileId={currentProfileId}
+        currentProfileRole={currentProfileRole}
       />
     </div>
   )

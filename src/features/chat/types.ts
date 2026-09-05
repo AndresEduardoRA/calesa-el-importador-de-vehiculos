@@ -32,20 +32,35 @@ export interface ChatConversationRosterMember {
   is_active: boolean
 }
 
+/**
+ * Ensanchado (`description`, `created_by`) más allá de lo que pinta
+ * `MessageCard` para poder alimentar `EventQuickDrawer` completo (ver
+ * `ChatFichaDrawer`) sin una segunda consulta — `created_by` además hace
+ * falta para `canManageEvent`/`isEventInPersonalAgenda`.
+ */
 export type ChatMessageEventRef = Pick<
   EventRow,
   | 'id'
   | 'title'
+  | 'description'
   | 'starts_at'
   | 'ends_at'
   | 'location'
   | 'status'
   | 'visibility'
+  | 'created_by'
 >
 
+/** Ensanchado con `created_by` — hace falta para `isTaskInPersonalAgenda`. */
 export type ChatMessageTaskRef = Pick<
   Task,
-  'id' | 'title' | 'due_at' | 'status' | 'assignee_id'
+  | 'id'
+  | 'title'
+  | 'description'
+  | 'due_at'
+  | 'status'
+  | 'assignee_id'
+  | 'created_by'
 > & {
   assignee_name: string | null
 }
