@@ -53,6 +53,7 @@ import {
   ZOOM_STEP_FACTOR,
 } from '../lib/zoom'
 import { AddPanel, type AddRequest } from './add-panel'
+import { KeyboardHintBanner, SelectionInfoPill } from './canvas-overlays'
 import { CanvasToolbar, type AlignEdge } from './canvas-toolbar'
 import { DocumentPanel } from './document-panel'
 import { EditorMobileSheet, type MobilePanel } from './editor-mobile-sheet'
@@ -319,10 +320,6 @@ export function ShareEditor({
     setZoom(1)
   }
 
-  function handleToolToggle() {
-    setTool((t) => (t === 'mano' ? 'mover' : 'mano'))
-  }
-
   /**
    * Selecciona un elemento y, en móvil, lleva la hoja al inspector: ahí no hay
    * un panel siempre visible que muestre lo que acabas de tocar.
@@ -347,6 +344,20 @@ export function ShareEditor({
       text: buildAuctionText(quote, zone as ShareZoneKey, endAtOverride),
       auction: { zone, endAtOverride },
     })
+  }
+
+  function handleToggleHidden(id: string) {
+    const node = doc.nodes.find((n) => n.id === id)
+    if (node) {
+      updateNode(id, { hidden: !node.hidden })
+    }
+  }
+
+  function handleToggleLocked(id: string) {
+    const node = doc.nodes.find((n) => n.id === id)
+    if (node) {
+      updateNode(id, { locked: !node.locked })
+    }
   }
 
   function handleEffect(key: string) {
@@ -446,6 +457,12 @@ export function ShareEditor({
           break
         case 'insert-text':
           handleAdd({ kind: 'text' })
+          break
+        case 'insert-rect':
+          handleAdd({ kind: 'shape', shape: 'rect' })
+          break
+        case 'insert-ellipse':
+          handleAdd({ kind: 'shape', shape: 'ellipse' })
           break
         case 'undo':
           undo()
@@ -724,9 +741,13 @@ export function ShareEditor({
     return result
   }
 
-  /** Aplicar una plantilla es literal — mismas tres líneas que `handlePasteDoc`. */
+  /**
+   * Aplicar una plantilla reformatea al tamaño actual del documento — igual
+   * que "Diseño base"/"En blanco" — para que una plantilla guardada en otro
+   * formato no aparezca recortada o flotando fuera del lienzo.
+   */
   function handleApplyTemplate(templateDoc: EditorDoc) {
-    replaceDoc(templateDoc)
+    replaceDoc(reformatDoc(templateDoc, format))
     setSelectedId(null)
     toast.success('Plantilla aplicada')
   }
@@ -783,7 +804,9 @@ export function ShareEditor({
   // escritorio repartidos entre los dos rieles, en móvil de uno en uno dentro de
   // la hoja. Es la razón de elegir el layout en JS y no con clases: pintar los
   // dos árboles y ocultar uno duplicaría inspectores y miniaturas.
-  const addPanel = <AddPanel quote={quote} onAdd={handleAdd} />
+  const addPanel = (
+    <AddPanel quote={quote} onAdd={handleAdd} onEffect={handleEffect} />
+  )
 
   const inspectorPanel = (
     <InspectorPanel
@@ -810,7 +833,6 @@ export function ShareEditor({
       doc={doc}
       onFormat={(next) => replaceDoc(reformatDoc(doc, next))}
       onBackground={setBackground}
-      onEffect={handleEffect}
       onResetTemplate={handleResetTemplate}
       onBlank={handleBlankCanvas}
       onCopyDoc={handleCopyDoc}
@@ -826,6 +848,8 @@ export function ShareEditor({
         selectedId={selectedId}
         onSelect={handleSelect}
         onReorder={reorderNode}
+        onToggleHidden={handleToggleHidden}
+        onToggleLocked={handleToggleLocked}
       />
     </div>
   )
@@ -843,9 +867,32 @@ export function ShareEditor({
     />
   )
 
+  // Alto en vivo del nodo de texto seleccionado (Konva lo autocalcula del
+  // contenido, no se guarda en el doc). A diferencia de `handleAlign` (que
+  // lee el ref dentro de un event handler), esto se pinta en cada render del
+  // pill de selección — leer `stageRef.current` ahí violaría las reglas de
+  // React, así que se recalcula en un efecto en vez de en el cuerpo del
+  // componente.
+  const [textSelectionHeight, setTextSelectionHeight] = useState(0)
+  useEffect(() => {
+    if (selectedNode?.type === 'text') {
+      setTextSelectionHeight(
+        stageRef.current?.findOne(`#${selectedNode.id}`)?.height() ?? 0,
+      )
+    }
+  }, [selectedNode, doc])
+  const selectionHeight =
+    selectedNode == null
+      ? null
+      : selectedNode.type === 'text'
+        ? textSelectionHeight
+        : selectedNode.height
+
   const canvas = (
     <div className="flex h-full w-full flex-col">
       <CanvasToolbar
+        tool={tool}
+        onToolChange={setTool}
         onAdd={handleAdd}
         hasSelection={selectedNode != null}
         onAlign={handleAlign}
@@ -872,10 +919,19 @@ export function ShareEditor({
           onDragStart={handlePanDragStart}
           onDragEnd={handlePanDragEnd}
         />
+        <KeyboardHintBanner />
+        {selectedNode ? (
+          <SelectionInfoPill
+            width={selectedNode.width}
+            height={selectionHeight ?? 0}
+            x={selectedNode.x}
+            y={selectedNode.y}
+          />
+        ) : (
+          <SelectionInfoPill width={doc.width} height={doc.height} />
+        )}
         <ZoomControls
           zoomPercent={Math.round(effectiveScale * 100)}
-          tool={tool}
-          onToolToggle={handleToolToggle}
           onZoomIn={() => zoomFromCenter(ZOOM_STEP_FACTOR)}
           onZoomOut={() => zoomFromCenter(1 / ZOOM_STEP_FACTOR)}
           onFit={handleFit}
@@ -909,12 +965,16 @@ export function ShareEditor({
             <span className="hidden sm:inline">Volver</span>
           </Link>
 
+          <div className="hidden h-5 w-px shrink-0 bg-(--color-line) sm:block" />
+
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-(--color-ink)">
               {quote.title}
             </p>
             {/* La segunda línea es contexto, no acción: en móvil cede el sitio. */}
-            <p className="hidden text-xs text-(--color-ink-faint) sm:block">
+            <p
+              className={`hidden text-xs text-(--color-ink-faint) sm:block ${tab === 'lienzo' ? 'font-mono' : ''}`}
+            >
               {tab === 'lienzo'
                 ? `${format.label} · ${doc.width}×${doc.height} px`
                 : 'Texto para compartir'}
@@ -923,11 +983,12 @@ export function ShareEditor({
         </div>
 
         {/*
-          El aviso de imágenes rotas sí sobrevive en móvil, y como pastilla
-          aparte: es lo único del encabezado que puede explicar un PNG con un
-          hueco dentro.
+          Los avisos de fallos sí sobreviven en móvil, y como pastillas
+          aparte: son lo único del encabezado que puede explicar un PNG con un
+          hueco dentro (fotos que no cargaron) o sin la tarjeta de precio
+          (falló al generarse).
         */}
-        <div className="mx-auto">
+        <div className="mx-auto flex items-center gap-2">
           {tab === 'lienzo' && images.failed.length > 0 && (
             <span
               title={
@@ -935,10 +996,20 @@ export function ShareEditor({
                   ? 'No se pudo cargar una imagen'
                   : `No se pudieron cargar ${images.failed.length} imágenes`
               }
-              className="flex shrink-0 items-center gap-1 rounded-full bg-(--color-rust-soft) px-2 py-0.5 text-xs font-medium text-(--color-rust)"
+              className="badge badge-rust shrink-0"
             >
               <AlertTriangle size={12} />
               {images.failed.length}
+            </span>
+          )}
+
+          {tab === 'lienzo' && cardFailed && (
+            <span
+              title="No se pudo generar la tarjeta de cotización"
+              className="badge badge-rust shrink-0"
+            >
+              <AlertTriangle size={12} />
+              Tarjeta
             </span>
           )}
 
@@ -1053,10 +1124,14 @@ export function ShareEditor({
 
           <main className="min-h-0 flex-1 p-4">{canvas}</main>
 
-          <aside className="w-72 shrink-0 space-y-5 overflow-y-auto border-l border-(--color-line) bg-(--color-surface) p-4">
-            {inspectorPanel}
-            {documentPanel}
-            {layersPanel}
+          <aside className="flex min-h-0 w-72 shrink-0 flex-col border-l border-(--color-line) bg-(--color-surface)">
+            <div className="shrink-0 space-y-5 overflow-y-auto p-4">
+              {inspectorPanel}
+              {selectedNode == null && documentPanel}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto border-t border-(--color-line) p-4">
+              {layersPanel}
+            </div>
           </aside>
         </div>
       ) : (

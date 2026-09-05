@@ -86,6 +86,18 @@ describe('resolveKeydownAction', () => {
     })
   })
 
+  it('R inserta un rectángulo', () => {
+    expect(resolveKeydownAction(key({ key: 'r' }))).toEqual({
+      type: 'insert-rect',
+    })
+  })
+
+  it('E inserta una elipse', () => {
+    expect(resolveKeydownAction(key({ key: 'e' }))).toEqual({
+      type: 'insert-ellipse',
+    })
+  })
+
   it('Ctrl+Z deshace, Ctrl+Shift+Z rehace', () => {
     expect(resolveKeydownAction(key({ key: 'z', ctrlKey: true }))).toEqual({
       type: 'undo',

@@ -57,13 +57,14 @@ share/
     └── components/
         ├── share-editor.tsx        # raíz 'use client': dueño de TODO el estado del editor
         ├── editor-canvas.tsx       # Stage/Layer/Transformer (se carga con ssr:false)
-        ├── zoom-controls.tsx       # pill de cámara: mano + zoom/Ajustar/100%
-        ├── canvas-toolbar.tsx      # barra sobre el lienzo: accesos directos + alinear
+        ├── zoom-controls.tsx       # pill de cámara: zoom/Ajustar/100% (sin la mano, ver canvas-toolbar)
+        ├── canvas-toolbar.tsx      # barra sobre el lienzo: mover/mano + accesos directos + alinear
+        ├── canvas-overlays.tsx     # overlays HTML sobre el lienzo: lectura de selección + cartel de ayuda
         ├── canvas-nodes/           # un componente de Konva por tipo de nodo + barrel
-        ├── add-panel.tsx           # añadir texto/subasta/logo/tarjeta/forma/foto
-        ├── inspector-panel.tsx     # editar el nodo seleccionado
-        ├── document-panel.tsx      # formato, fondo, efectos, plantilla, JSON
-        ├── layers-panel.tsx        # orden de capas
+        ├── add-panel.tsx           # añadir texto/subasta/logo/tarjeta/forma/foto + efectos
+        ├── inspector-panel.tsx     # editar el nodo seleccionado (X/Y/W/H, swatches, campos por tipo)
+        ├── document-panel.tsx      # formato, fondo, plantilla, JSON — solo sin selección
+        ├── layers-panel.tsx        # orden de capas + ocultar/bloquear por fila
         ├── editor-mobile-sheet.tsx # hoja inferior con los paneles, en pantallas estrechas
         ├── templates-panel.tsx     # pestaña "Plantillas" del riel: guardar/listar/del sistema
         ├── template-row.tsx        # una fila de "Mis plantillas": miniatura, nombre, menú ⋮
@@ -207,9 +208,11 @@ persistente. Mantener apretado el espacio activa `spacePanning`
 `panMode` de `EditorCanvas`, anulación de `onSelect` mientras se panea). Por
 construcción, soltar el espacio nunca puede pisar la herramienta persistente
 que ya estaba elegida: no hay ningún código que escriba `tool` desde
-`spacePanning`. El botón de mano (`zoom-controls.tsx`) refleja **solo**
-`tool`, no `isHandActive` — mantener espacio no ilumina el ícono de la
-herramienta persistente, igual que Photoshop.
+`spacePanning`. Los botones Mover/Mano (`canvas-toolbar.tsx` — se movieron
+ahí desde `zoom-controls.tsx` para que el pill de cámara quede solo con
+zoom, como en el prototipo) reflejan **solo** `tool`, no `isHandActive` —
+mantener espacio no ilumina el ícono de la herramienta persistente, igual
+que Photoshop.
 
 Todo el mapeo tecla→acción vive en `editor/lib/keyboard.ts`
 (`isEditableTarget`/`resolveKeydownAction`), puro y testeado
@@ -227,6 +230,8 @@ contentEditable) o el modal de guardar plantilla abierto.
 | `H`                       | Herramienta mano (fija, no transitoria)                                                                           |
 | Espacio (mantenido)       | Mano transitoria — vuelve a la herramienta anterior al soltar                                                     |
 | `T`                       | Inserta un nodo de texto (acción directa, igual que el botón "Texto" de la barra — no es una tercera herramienta) |
+| `R`                       | Inserta un rectángulo (acción directa, mismo patrón que `T`)                                                      |
+| `E`                       | Inserta una elipse (acción directa, mismo patrón que `T`)                                                         |
 | `Esc`                     | Deselecciona                                                                                                      |
 | `Supr`/`Backspace`        | Borra el nodo seleccionado                                                                                        |
 | `Ctrl/Cmd+Z` / `+Shift+Z` | Deshacer/rehacer (historial de `use-editor-doc.ts`, ya existía)                                                   |
@@ -235,9 +240,13 @@ contentEditable) o el modal de guardar plantilla abierto.
 | `Ctrl/Cmd+0`              | Encuadrar (fit)                                                                                                   |
 | `Ctrl/Cmd +`/`-`          | Zoom in/out                                                                                                       |
 
-`R`/`E` (rectángulo/elipse) del prototipo no se agregaron — no estaban en el
-pedido; se suman después con el mismo patrón que `T` (acción directa, sin
-nuevo estado) si hace falta.
+`R`/`E` (rectángulo/elipse) del prototipo aparecían literalmente en
+`canvas-toolbar.tsx` del propio `docs/rediseno-v2/Editor Artes.dc.html` (los
+botones Rectángulo/Elipse ya muestran el hint `(R)`/`(E)`), así que se
+sumaron con el mismo patrón que `T`: una rama más en `resolveKeydownAction`
+(`lib/keyboard.ts`) y un `case` más en el switch de `share-editor.tsx` que
+llama al mismo `handleAdd` que ya usan los botones — sin tercera herramienta
+ni lógica de creación duplicada.
 
 ### Alinear y snap al centro
 
@@ -429,25 +438,36 @@ miniaturas, así que solo se monta el que toca.
   comportamiento del lienzo sin tocar los componentes de nodo individuales.
   Alinear y snap al centro **ya están hechos** (ver esa sección más arriba)
   — no son parte de este punto de extensión.
-- **Elementos del prototipo (`docs/rediseno-v2/Editor Artes.dc.html`) sin
-  traducir**, ninguno pedido por los prompts de esta serie así que quedan
-  anotados en vez de construidos: los atajos `R`/`E` (rectángulo/elipse) —
-  `V`/`H`/`T`/`Esc`/`Supr`/`Ctrl+Z`/`Ctrl+Shift+Z`/`Ctrl+D`/flechas/`Ctrl+0`/
-  `Ctrl +`/`-` ya están (ver "Modelo de herramientas y atajos de teclado");
-  `R`/`E` se suman con el mismo patrón que `T` si hace falta —, una lectura
-  flotante de la selección sobre el lienzo (`selInfo`, ancho×alto/x/y o el
-  tamaño del doc sin selección, línea 756), un cartel de ayuda flotante
-  ("Rueda: zoom · mano: mover el lienzo · Supr: borrar la capa", línea 213 —
-  las acciones ya funcionan, falta el cartel) y, el más sustancial, mostrar/
-  ocultar y bloquear una capa desde `layers-panel.tsx` (íconos ojo/candado
-  por fila). Este último tiene una asimetría real que vale la pena tener
-  presente: `EditorNode.locked` ya existe en el modelo de datos y tanto el
-  snap como el arrastre por teclado (nudge con flechas) ya lo respetan
-  (`draggable: !node.locked`, ver "Alinear y snap al centro") — la función
-  está construida y verificada, solo que **no hay ningún control en la UI
-  que la encienda**. "Ocultar" es más chico: ni siquiera existe el campo en
-  `EditorNode`, haría falta agregarlo antes de tener algo que mostrar/
-  ocultar.
+- **Fidelidad visual al prototipo (`docs/rediseno-v2/Editor Artes.dc.html`),
+  cerrada (2026-09-05)**: los tres elementos que habían quedado anotados en el
+  cierre anterior — atajos `R`/`E`, la lectura flotante de la selección
+  (`selInfo`) y el cartel de ayuda flotante, y mostrar/ocultar+bloquear una
+  capa desde `layers-panel.tsx` — aparecían los tres literalmente en el
+  prototipo, así que se construyeron. `R`/`E` siguen el mismo patrón que `T`
+  (ver la tabla de atajos más arriba). `SelectionInfoPill`/
+  `KeyboardHintBanner` (`editor/components/canvas-overlays.tsx`, nuevo) son
+  overlays HTML **hermanos** de `EditorCanvas` dentro del mismo contenedor
+  `relative` que ya usa `ZoomControls` — nunca dentro del `Stage` de Konva.
+  `EditorNode.locked` ya existía y ya lo respetaban drag/nudge desde el
+  cierre anterior; solo le faltaba el ícono de candado en `layers-panel.tsx`.
+  `EditorNode.hidden` (nuevo, `editor/types.ts`) sí exigió tocar el lienzo —
+  único punto de esta ronda donde se hizo, confirmado con el usuario antes:
+  `editor-canvas.tsx` salta el render (`if (node.hidden) return null`) del
+  nodo dentro del `.map()` que ya recorría `doc.nodes`, sin tocar
+  hit-testing/drag/transform. Una capa oculta sigue seleccionable desde el
+  panel (para editar X/Y/W/H aunque no se vea), pero no dibuja sus manijas de
+  selección. De paso se replicó la separación del prototipo entre "Efectos"
+  (se movió de `document-panel.tsx` a `add-panel.tsx`, bajo "Añadir") y
+  "Documento" (Formato/Fondo, condicionado ahora a `selectedNode == null` en
+  el riel de escritorio — en mobile la pestaña "Diseño" del sheet sigue
+  siempre alcanzable, no se le aplicó la misma condición para no regresionar
+  esa navegación por pestañas), y se corrigió `handleApplyTemplate`
+  (`share-editor.tsx`): aplicaba una plantilla con `replaceDoc(templateDoc)`
+  literal, sin reformatear — a diferencia de `handleResetTemplate`/
+  `handleBlankCanvas`, que sí pasan el formato actual —, así que una
+  plantilla guardada en otro tamaño quedaba recortada o flotando fuera del
+  lienzo nuevo; ahora usa `reformatDoc(templateDoc, format)`, la misma
+  función que ya reescala al cambiar de formato a mano.
 - **Nuevo tipo de elemento en el lienzo**: añadir la variante a `EditorNode`
   (`editor/types.ts`), su `create*Node` en `editor/lib/doc.ts` (y su rama en
   `reformatDoc`), un componente en `editor/components/canvas-nodes/`, y las

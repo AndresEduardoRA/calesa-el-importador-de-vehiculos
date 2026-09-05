@@ -8,6 +8,7 @@ import {
   Square,
   Type,
 } from 'lucide-react'
+import { EFFECT_PRESETS } from '../lib/assets'
 import type { EditorQuote } from '../types'
 
 /** Qué se puede añadir al lienzo. `photo` viene con la URL elegida. */
@@ -22,9 +23,11 @@ export type AddRequest =
 export function AddPanel({
   quote,
   onAdd,
+  onEffect,
 }: {
   quote: EditorQuote
   onAdd: (request: AddRequest) => void
+  onEffect: (key: string) => void
 }) {
   return (
     <div className="space-y-4">
@@ -107,6 +110,26 @@ export function AddPanel({
             ))}
           </div>
         )}
+      </div>
+
+      <div>
+        <p className="label mb-2">Efectos</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          {EFFECT_PRESETS.map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              onClick={() => onEffect(preset.key)}
+              className="btn btn-secondary btn-sm justify-start text-xs"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs text-(--color-ink-faint)">
+          Se añaden como una capa más: puedes moverlos, bajarles la opacidad o
+          mandarlos al fondo.
+        </p>
       </div>
     </div>
   )

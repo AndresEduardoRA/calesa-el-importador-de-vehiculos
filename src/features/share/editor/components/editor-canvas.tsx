@@ -141,6 +141,12 @@ export function EditorCanvas({
       <Layer>
         <Background doc={doc} onSelect={onSelect} />
         {doc.nodes.map((node) => {
+          // Oculta: no se dibuja (ni sus manijas de selección), pero sigue
+          // seleccionable desde `LayersPanel` para editar X/Y/W/H aunque no
+          // se vea. Único punto donde el lienzo lee `node.hidden`.
+          if (node.hidden) {
+            return null
+          }
           // `key` va suelto y no dentro del spread: React 19 avisa si se
           // esparce un objeto de props que la contiene.
           const shared = {

@@ -81,6 +81,7 @@ interface BaseNode {
   rotation: number
   opacity: number
   locked?: boolean
+  hidden?: boolean
 }
 
 export interface TextNode extends BaseNode {

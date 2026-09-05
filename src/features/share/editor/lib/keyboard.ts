@@ -30,6 +30,8 @@ export type ShortcutAction =
   | { type: 'tool-select' }
   | { type: 'tool-hand' }
   | { type: 'insert-text' }
+  | { type: 'insert-rect' }
+  | { type: 'insert-ellipse' }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'duplicate' }
@@ -95,6 +97,12 @@ export function resolveKeydownAction(e: KeydownInput): ShortcutAction | null {
   }
   if (key === 't') {
     return { type: 'insert-text' }
+  }
+  if (key === 'r') {
+    return { type: 'insert-rect' }
+  }
+  if (key === 'e') {
+    return { type: 'insert-ellipse' }
   }
 
   const step = e.shiftKey ? NUDGE_STEP_SHIFT : NUDGE_STEP

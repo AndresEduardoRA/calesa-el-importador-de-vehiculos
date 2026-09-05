@@ -16,6 +16,9 @@ const NODE_LABEL: Record<EditorNode['type'], string> = {
   shape: 'Forma',
 }
 
+/** Atajos de color rápido para texto/forma, además del `ColorPicker` de siempre. */
+const QUICK_SWATCHES = ['#ffffff', '#f79009', '#465fff', '#12b76a', '#0d1117']
+
 /** Edita el nodo seleccionado. Sin selección no pinta nada. */
 export function InspectorPanel({
   node,
@@ -54,6 +57,39 @@ export function InspectorPanel({
         >
           <Trash2 size={15} />
         </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          label="X"
+          value={Math.round(node.x)}
+          min={-100000}
+          max={100000}
+          onChange={(x) => onChange({ x })}
+        />
+        <NumberField
+          label="Y"
+          value={Math.round(node.y)}
+          min={-100000}
+          max={100000}
+          onChange={(y) => onChange({ y })}
+        />
+        <NumberField
+          label="Ancho"
+          value={Math.round(node.width)}
+          min={1}
+          max={100000}
+          onChange={(width) => onChange({ width })}
+        />
+        {'height' in node && (
+          <NumberField
+            label="Alto"
+            value={Math.round(node.height)}
+            min={1}
+            max={100000}
+            onChange={(height) => onChange({ height })}
+          />
+        )}
       </div>
 
       {node.type === 'text' && node.auction && (
@@ -117,6 +153,10 @@ export function InspectorPanel({
 
           <div>
             <span className="label">Color</span>
+            <ColorSwatches
+              value={node.fill}
+              onChange={(fill) => onChange({ fill })}
+            />
             <ColorPicker
               size="sm"
               value={node.fill}
@@ -182,6 +222,10 @@ export function InspectorPanel({
           ) : (
             <div>
               <span className="label">Color</span>
+              <ColorSwatches
+                value={node.fill}
+                onChange={(fill) => onChange({ fill })}
+              />
               <ColorPicker
                 size="sm"
                 value={node.fill}
@@ -288,6 +332,34 @@ function AuctionFields({
           }
         />
       </div>
+    </div>
+  )
+}
+
+/** Atajos de un clic sobre los 5 colores más usados, sin reemplazar el `ColorPicker` de abajo. */
+function ColorSwatches({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (color: string) => void
+}) {
+  return (
+    <div className="mb-1.5 flex gap-1.5">
+      {QUICK_SWATCHES.map((color) => (
+        <button
+          key={color}
+          type="button"
+          title={color}
+          onClick={() => onChange(color)}
+          className={`size-6 rounded-md border ${
+            value.toLowerCase() === color
+              ? 'border-(--color-copper) ring-2 ring-(--color-copper)'
+              : 'border-(--color-line-strong)'
+          }`}
+          style={{ backgroundColor: color }}
+        />
+      ))}
     </div>
   )
 }

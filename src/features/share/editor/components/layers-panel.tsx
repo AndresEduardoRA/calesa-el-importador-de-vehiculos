@@ -6,10 +6,14 @@ import {
   ChevronsDown,
   ChevronsUp,
   Circle,
+  Eye,
+  EyeOff,
   FileText,
   Image as ImageIcon,
+  Lock,
   Square,
   Type,
+  Unlock,
 } from 'lucide-react'
 import type { LayerMove } from '../lib/doc'
 import type { EditorNode } from '../types'
@@ -56,11 +60,15 @@ export function LayersPanel({
   selectedId,
   onSelect,
   onReorder,
+  onToggleHidden,
+  onToggleLocked,
 }: {
   nodes: EditorNode[]
   selectedId: string | null
   onSelect: (id: string) => void
   onReorder: (id: string, move: LayerMove) => void
+  onToggleHidden: (id: string) => void
+  onToggleLocked: (id: string) => void
 }) {
   if (nodes.length === 0) {
     return (
@@ -86,13 +94,28 @@ export function LayersPanel({
             <button
               type="button"
               onClick={() => onSelect(node.id)}
-              className="flex min-w-0 flex-1 items-center gap-2 text-left text-xs text-(--color-ink)"
+              className={`flex min-w-0 flex-1 items-center gap-2 text-left text-xs ${
+                node.hidden ? 'text-(--color-ink-faint)' : 'text-(--color-ink)'
+              }`}
             >
               <span className="shrink-0 text-(--color-ink-faint)">
                 {nodeIcon(node)}
               </span>
               <span className="truncate">{nodeLabel(node)}</span>
             </button>
+
+            <LayerButton
+              title={node.hidden ? 'Mostrar' : 'Ocultar'}
+              onClick={() => onToggleHidden(node.id)}
+            >
+              {node.hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+            </LayerButton>
+            <LayerButton
+              title={node.locked ? 'Desbloquear' : 'Bloquear'}
+              onClick={() => onToggleLocked(node.id)}
+            >
+              {node.locked ? <Lock size={13} /> : <Unlock size={13} />}
+            </LayerButton>
 
             <LayerButton
               title="Traer al frente"

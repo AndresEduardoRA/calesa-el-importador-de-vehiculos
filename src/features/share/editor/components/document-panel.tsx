@@ -3,15 +3,18 @@
 import { ClipboardPaste, Copy, LayoutTemplate, Square } from 'lucide-react'
 import { ART_FORMATS } from '../../constants'
 import type { ArtFormat } from '../../types'
-import { BACKGROUND_PRESETS, EFFECT_PRESETS } from '../lib/assets'
+import { BACKGROUND_PRESETS } from '../lib/assets'
 import type { BackgroundSpec, EditorDoc } from '../types'
 
-/** Ajustes del lienzo entero: formato, fondo, efectos y punto de partida. */
+/**
+ * Ajustes del lienzo entero: formato, fondo y punto de partida. Solo se
+ * muestra sin selección (como "Documento" en el prototipo) — con algo
+ * seleccionado, ese espacio del riel lo ocupa el inspector.
+ */
 export function DocumentPanel({
   doc,
   onFormat,
   onBackground,
-  onEffect,
   onResetTemplate,
   onBlank,
   onCopyDoc,
@@ -20,7 +23,6 @@ export function DocumentPanel({
   doc: EditorDoc
   onFormat: (format: ArtFormat) => void
   onBackground: (background: BackgroundSpec) => void
-  onEffect: (key: string) => void
   onResetTemplate: () => void
   onBlank: () => void
   /** Vuelca el documento a JSON en el portapapeles. */
@@ -69,26 +71,6 @@ export function DocumentPanel({
             />
           ))}
         </div>
-      </div>
-
-      <div>
-        <p className="label mb-2">Efectos</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {EFFECT_PRESETS.map((preset) => (
-            <button
-              key={preset.key}
-              type="button"
-              onClick={() => onEffect(preset.key)}
-              className="btn btn-secondary btn-sm justify-start text-xs"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1.5 text-xs text-(--color-ink-faint)">
-          Se añaden como una capa más: puedes moverlos, bajarles la opacidad o
-          mandarlos al fondo.
-        </p>
       </div>
 
       <div>
