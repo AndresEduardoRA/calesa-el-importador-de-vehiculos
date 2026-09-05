@@ -42,7 +42,7 @@ cotizaciones/
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   └── tax-reference.client.ts · transport-routes.client.ts
 ├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
-├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts (ver Dependencias), quotes-filters.ts (panel del listado), formula-diff.ts (diffFormulaParams), formula-cell-format.ts (formateo de celdas de la grilla de fórmula)
+├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts y quote-appraisal-amounts.ts (ver Dependencias), quotes-filters.ts (panel del listado), formula-diff.ts (diffFormulaParams), formula-cell-format.ts (formateo de celdas de la grilla de fórmula)
 │   ├── build-editor-quote.ts    #   aplana los tres orígenes al EditorQuote de share (fotos: columnas de vehicles / catalog_vehicle_images / office_vehicle_images)
 │   └── export-data.ts           #   buildAccordionExportData: elige el BUILDER de datos por origen (hermano de resolveExportTemplate)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
@@ -236,7 +236,21 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
   `cotizaciones/lib/quote-appraisal.ts` **implementa** el contrato de tipo
   `QuoteAppraisalData` **definido en** `share/lib/quote-appraisal.ts` (productor
   aquí, definidor de tipo/render en `share`) — dos archivos homónimos a
-  propósito, no duplicación.
+  propósito, no duplicación. `lib/quote-appraisal-amounts.ts` repite el reparto
+  para el **informe de avalúo**: arma la tabla única de montos (barra apilada,
+  porcentajes, subtotales y los dos totales de una sola fuente) sobre los tipos
+  de `share/lib/quote-appraisal-amounts.ts`.
+
+  Dos cosas que este armador **no** hace, y conviene no "arreglar":
+  no suma las `sections` de `QuoteAppraisalData` (mezclan componentes con su
+  propio subtotal, así que un `reduce` cuenta doble), y **no trata el CIF como
+  un tramo** — en `computeQuote` el CIF es sólo base imponible y ni él ni sus
+  componentes (flete, gastos de puerto y garaje, utilidad) entran a `totalUsd`.
+  Por eso USA tiene **cuatro** tramos y no los cinco del prototipo; el flete
+  vive en `taxBase`. China tiene tres (su snapshot fusiona impuestos y póliza en
+  `policy_usd`) y Oficina uno. Ver
+  `docs/DECISIONES.md`, entrada del 2026-09-05.
+
 - **`@/features/vehiculos`** (solo lectura): `actions/vehicle-crud`,
   `actions/search`, `actions/actions-copart` (`CopartScrapedData`) y el shim
   `subs/vehicle-form-cards` — para vincular/crear el vehículo de la cotización.

@@ -31,7 +31,8 @@ share/
 ├── quote-share.ts                  # ShareableQuote (tipo de entrada de ShareModal y del editor)
 ├── quote-export.ts                 # QuoteExportData/QuoteGroup/QuoteLineItem (tipo de export a imagen)
 ├── lib/
-│   └── quote-appraisal.ts          # QuoteAppraisalData y tipos afines (ver Dependencias)
+│   ├── quote-appraisal.ts          # QuoteAppraisalData y tipos afines (ver Dependencias)
+│   └── quote-appraisal-amounts.ts  # tabla única de montos del informe de avalúo (ver Dependencias)
 ├── hooks/
 │   └── useCopyVehicle.ts           # copiar imagen/fotos al portapapeles (html-to-image)
 ├── components/
@@ -333,6 +334,25 @@ miniaturas, así que solo se monta el que toca.
   oficial. La señal es **`totalUsdOfficial == null`** — "este origen no tiene un
   total al cambio oficial separado", cierto para China y para Oficina. Así el
   vocabulario de `cotizaciones` no se filtra dentro de `share`.
+- **`share/lib/quote-appraisal-amounts.ts`** es el mismo reparto una segunda
+  vez, para el **informe de avalúo**: define `AppraisalTramo` /
+  `AppraisalAmounts` / `AppraisalTaxBase` / `AppraisalAside` y las dos sumas
+  puras `sumTramosUsd`/`sumTramosBob`, y
+  **`cotizaciones/lib/quote-appraisal-amounts.ts`** los produce. Es la **tabla
+  única de montos**: la barra apilada, los porcentajes, los subtotales y los dos
+  totales salen todos de ahí, así el gráfico no puede contradecir a la tabla.
+  Dos cosas del contrato valen la pena acá:
+  - **La conversión mixta viaja en el dato, no en el render.** Cada tramo
+    declara su `rateBasis` (`parallel` para lo de afuera, `official` para
+    impuestos y póliza), que es la misma conversión que ya hace el motor.
+  - **La garantía de participación es imposible de sumar por accidente, por
+    tipos.** `AppraisalAside` vive fuera de `tramos` (que es `readonly`) y su
+    monto se llama **`asideUsd`, no `amountUsd`**: meterla en el arreglo deja de
+    compilar en vez de sumar de más en silencio.
+  - `usdBasis` reemplaza acá a la señal `totalUsdOfficial == null` del párrafo
+    anterior: dice lo mismo y además dice **cómo** se expresa el dólar
+    (`nominal` en USA/Oficina, `parallel-equivalent` en China, que no arma su
+    total sumando dólares sino dividiendo el boliviano por el paralelo).
 - **`@/components/ui/`**: `modal` (y `use-confirm`, que se apoya en él —
   confirmar antes de eliminar una plantilla), `date-time-picker`,
   `color-picker`, `segmented-control`.

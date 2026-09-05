@@ -130,8 +130,15 @@ none`.
 - Dos páginas carta con `<doc-page>`: página 1 resumen, página 2 desglose.
 - Un solo número manda: el total, con su equivalente en Bs al lado. La
   garantía de participación va aparte y dice que no suma.
-- "Cómo se compone" es una **barra apilada de cinco tramos** con su tabla;
-  los anchos se derivan del monto, igual que el porcentaje.
+- "Cómo se compone" es una **barra apilada** con su tabla; los anchos se
+  derivan del monto, igual que el porcentaje.
+  **Corrección (2026-09-05): son cuatro tramos, no cinco.** El tramo «Flete y
+  gastos hasta Bolivia» del prototipo son componentes del CIF, que en
+  `computeQuote` es sólo base imponible y nunca entra al total: sumarlo infla
+  el total en $1.155. Ya está resuelto en el código — el flete se muestra como
+  composición del CIF. Y cinco resultó ser el caso USA, no la forma del modelo:
+  China tiene tres tramos (su snapshot fusiona impuestos y póliza) y Oficina
+  uno. Ver `docs/DECISIONES.md`, entrada del 2026-09-05.
 - Todos los números salen de una sola tabla de montos: la barra, los
   porcentajes, los subtotales y los dos totales no pueden divergir.
 - Conversión mixta declarada al pie: lo de afuera al paralelo, impuestos y

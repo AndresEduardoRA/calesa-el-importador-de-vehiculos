@@ -3410,3 +3410,147 @@ directo ya existente lo abre sin crear fila nueva. Tema claro/oscuro
 verificado visualmente. Gate completo (`typecheck`, `lint`, `test` ×437,
 `build`, `verify:leaks` 55 OK · 0 FAIL incluyendo CHAT-6, `verify:chat-visibility`
 4/4) en verde tras un `supabase db reset` limpio.
+
+## 2026-09-05 — Informe de avalúo: una sola tabla de montos, y por qué son cuatro tramos y no cinco
+
+**Contexto**: primer prompt del frente «Informe de avalúo». Produce sólo la
+derivación de montos — ninguna barra, ningún `<doc-page>`, ni una línea tocada
+en `quote-appraisal-card.tsx`. La idea era ver los números cerrar antes de que
+exista un gráfico que los muestre, y fue la decisión correcta: cerraron mal.
+
+### 1 · El prototipo suma $1.155 que el motor no cobra
+
+`docs/rediseno-v2/Informe Avalúo.dc.html` reproduce la cadena fiscal real **al
+centavo**: su CIF da $35.108,76 y sus impuestos $12.792,58, idénticos a los de
+`computeQuote` con los mismos insumos. Pero su tercer tramo, «Flete y gastos
+hasta Bolivia» ($1.155 = `flete` + `gto_pto` + `gto_garage` + `utility`), lo
+suma al total, y el motor no:
+
+```
+motor       usdCosts + taxTotal + policy = 59.526,58
+prototipo   lo anterior + 1.155          = 60.681,58
+```
+
+(comparación hecha con los propios importes de línea del prototipo, incluidos
+sus `fees` 4.277 y `transferencia` 1.527.)
+
+En `build-quote-usa.ts` la cadena es `cif = fobBase + insurance + freight +
+fixedCosts` y `totalUsd = usdCosts + taxTotal + policy`: **el CIF es únicamente
+la base imponible**. Ni él ni sus componentes entran nunca al total; sólo
+producen los impuestos. Una barra apilada cuyos segmentos suman el total no
+puede tener un tramo de flete.
+
+**Se eligió el repo, no el prototipo.** Sumarlos cambiaría el total de toda
+cotización USA nueva y chocaría con la restricción dura de
+`docs/formulas-versionadas.md` («ninguna decisión puede obligar a recalcular
+una cotización ya emitida»). El flete pasa a `taxBase`, la composición del CIF,
+que es justo donde el prototipo ya imprime «Base imponible (CIF) $35.109»: se
+ve y se explica, sin fingir que es un costo aparte.
+
+**La alternativa descartada** era dejar la quinta fila con monto pero sin ancho
+ni porcentaje, como el prototipo trata «Valor de tabla (FOB/MSRP)». Se descartó
+porque una fila con monto en una tabla que suma invita a sumarla.
+
+### 2 · Cinco tramos es el caso USA, no la forma del modelo
+
+| origen  | tramos | por qué                                                    |
+| ------- | ------ | ---------------------------------------------------------- |
+| USA     | 4      | `usdCosts` se parte en compra + cargos                     |
+| China   | 3      | el snapshot **fusiona** impuestos y póliza en `policy_usd` |
+| Oficina | 1      | precio acordado − descuento                                |
+
+Por eso la derivación es de **N tramos con base de conversión declarada**
+(`rateBasis: 'parallel' | 'official'`) y no de cinco fijos. Esa base es la
+conversión mixta que el README pedía al pie: queda en el dato, no en el render.
+
+### 3 · De cinco totales a un par
+
+`QuoteAppraisalData` expone cinco. No son cinco totales paralelos: son **dos
+cifras USD y tres Bs**, y una está muerta.
+
+- `computed_total_unified` es **bolivianos**, no USD, pese a llamarse
+  `totalUnified` y estar entre los USD (`COMMENT ON COLUMN` en
+  `20260824040742_remote_schema.sql:6448`). **Ningún builder lo escribe** —
+  sólo el seed — y **nadie lo lee**. Muerto en los dos extremos.
+- `totalUsdOfficial` (`computed_total_usd`) es la suma nominal **sin tipo de
+  cambio**. El nombre miente: no es "al cambio oficial". Es a lo que suman los
+  tramos.
+- `totalUsdBlue` es `totalBob / paralelo` — una tercera presentación del mismo
+  dinero, no la suma de nada.
+
+**Manda el par (`computed_total_usd`, `computed_total_bob`)**, el único
+internamente consistente con la barra: los tramos suman el primero, y su
+conversión mixta tramo a tramo suma el segundo. Los campos viejos **no se
+tocaron** en esta ronda: la tarjeta y el drawer los siguen leyendo. Queda
+anotado que el rediseño mueve el titular — hoy la tarjeta muestra
+`totalUsdBlue` como total primario («Total (dólar paralelo)»).
+
+### 4 · La señal `totalUsdOfficial == null` no se pierde: se reemplaza por `usdBasis`
+
+Ese `null` es hoy el discriminador de origen — reemplazó a un `isChina:
+boolean`, y está documentado en `share/README.md` §Dependencias. En el modelo
+nuevo lo cubre `usdBasis`, que dice lo mismo y además dice **cómo** se expresa
+el dólar, sin inventar un número ni nombrar un país.
+
+Hizo falta porque **China no arma su total en dólares sumando**: calcula
+`total_bob` y después `total_usd = total_bob / paralelo`. Con montos nominales
+la columna USD no sumaría el total guardado. Con `usdBasis:
+'parallel-equivalent'` cada tramo se reexpresa al paralelo y la columna cierra
+exacto. `quote-formula-rows.ts` ya declaraba esta asimetría: el tramo `totalUsd`
+de China tiene precedentes `['totalBob','tcp']`.
+
+### 5 · Redondeo: los montos vienen cerrados, el residuo lo absorbe el tramo mayor
+
+El motor redondea cada `computed_*` a dos decimales por separado, así que
+`round(a) + round(b)` no siempre es `round(a + b)`. Reglas tomadas:
+
+- **El total es la columna guardada**, no `Σ tramos`: es lo que se le cotizó al
+  cliente y lo que muestran la lista, la tarjeta y el drawer.
+- **El residuo de centavos lo absorbe el tramo mayor** — proporcionalmente
+  invisible ahí — y se expone en `residualUsd` y `residualBob` para que no
+  quede tapado: un residuo grande sería un bug, no un redondeo. Son dos campos
+  y no uno porque la conversión mixta produce el de bolivianos por su cuenta:
+  el motor arma `computed_total_bob` desde los montos **sin** redondear, y los
+  tramos parten de los ya redondeados.
+- **Todo se suma en centavos enteros.** `0.1 + 0.2 !== 0.3`: sumar montos de dos
+  decimales en flotante da `59526.579999999994` donde la tabla dice
+  `59526,58`. Por eso `sumTramosUsd`/`sumTramosBob` viven junto a los tipos y
+  son la forma correcta de sumar un `AppraisalTramo[]`.
+- **Porcentajes por resto mayor**, el mismo algoritmo del prototipo, así suman
+  100 para cualquier reparto.
+
+### 6 · La garantía no se puede sumar por accidente, y es de tipos
+
+El requisito era que el tipo lo impidiera, no sólo los tests. `AppraisalAside`
+vive fuera de `tramos`, `tramos` es `readonly` (no admite `push`) y el monto se
+llama **`asideUsd`, no `amountUsd`**. Meter el aside en el arreglo produce una
+unión cuyo acceso a `.amountUsd` no compila, en vez de sumar de más en
+silencio. No hay ninguna propiedad `amountUsd` que un barrido accidental pueda
+levantar.
+
+### 7 · Dónde vive
+
+Se siguió el precedente del commit `525da1f` (fase D3): tipos y las dos sumas
+puras en `share/lib/quote-appraisal-amounts.ts` (sin imports de
+`cotizaciones`), dominio en `cotizaciones/lib/quote-appraisal-amounts.ts`.
+Mismo reparto que el par `quote-appraisal.ts`, y no invierte la dirección
+`cotizaciones → share`.
+
+### Verificación
+
+30 tests nuevos, todos contra el motor real y no contra números escritos a
+mano: la cotización de prueba se arma llamando a `computeQuote` y volcando su
+salida en el `QuoteDetail`, así que si cambia la fórmula el test rompe — mismo
+espíritu que `catalog-vehicle-options.sql-parity.test.ts`. Cubren que los
+tramos suman el total **exacto** en los tres orígenes (en centavos enteros, no
+`toBeCloseTo`); que los porcentajes suman 100, incluido un property test sobre
+60 repartos y el caso de un tramo que redondea a 0; que China declara
+`parallel-equivalent` y su tramo al oficial vale menos en USD que su nominal;
+que ningún tramo contiene el flete ni la utilidad y que ese bloque vale 1.155;
+que el total es idéntico con y sin garantía; que una cotización en cero no
+produce `NaN`; y que los anchos son la razón entre montos y no una lista
+aparte. Gate completo (`typecheck`, `lint`, `test` ×467, `build`,
+`verify:leaks` 55 OK · 0 FAIL, `verify:chat-visibility` 4/4) en verde.
+
+Sin cambios de comportamiento: la derivación es aditiva y nada de lo que hoy se
+renderiza la usa todavía.
