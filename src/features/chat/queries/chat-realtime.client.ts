@@ -1,7 +1,13 @@
 import { createClient } from '@/lib/supabase/client'
-import type { ChatMessage } from '@/types/database'
+import type { ChatConversationSummary, ChatMessage } from '@/types/database'
 import { hydrateChatMessages } from '../lib/hydrate-messages'
-import type { ChatMessageWithRefs } from '../types'
+import { getConversationDisplayName } from '../lib/conversation-display'
+import { DEFAULT_MESSAGE_LIMIT } from '../lib/constants'
+import type {
+  ChatConversationListItem,
+  ChatConversationMemberOption,
+  ChatMessageWithRefs,
+} from '../types'
 
 /**
  * Único canal de chat: `chat_messages` completo, sin `filter` — a
@@ -85,4 +91,91 @@ export async function fetchChatMessagesSince(
     .returns<ChatMessage[]>()
 
   return hydrateChatMessages(supabase, data ?? [])
+}
+
+/**
+ * Las cuatro que siguen son gemelas client-side de las `server-only` de
+ * `chat-conversations.ts`/`chat-messages.ts`, para el widget flotante: vive
+ * en `(dashboard)/layout.tsx`, que no se puede re-renderizar en el
+ * servidor cada vez que alguien elige una conversación desde otra página —
+ * el fetch on-demand tiene que salir del browser, con la misma RLS.
+ */
+
+/** Gemela de `getChatConversations()`. */
+export async function getChatConversationsClient(): Promise<
+  ChatConversationListItem[]
+> {
+  const supabase = createClient()
+
+  const { data } = await supabase
+    .from('chat_conversation_summaries')
+    .select('*')
+    .order('last_activity_at', { ascending: false })
+    .returns<ChatConversationSummary[]>()
+
+  return (data ?? []).map((row) => ({
+    ...row,
+    display_name: getConversationDisplayName(row),
+  }))
+}
+
+/** Gemela de `getChatConversationCandidates()`. */
+export async function getChatConversationCandidatesClient(
+  excludeProfileId: string,
+): Promise<ChatConversationMemberOption[]> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('profiles')
+    .select('id, full_name')
+    .eq('is_active', true)
+    .eq('is_blocked', false)
+    .neq('id', excludeProfileId)
+    .order('full_name')
+    .returns<ChatConversationMemberOption[]>()
+
+  return data ?? []
+}
+
+interface ChatConversationMemberRow {
+  member_id: string
+  profiles: { full_name: string } | null
+}
+
+/** Gemela de `getChatConversationMembers()` — mismo motivo para no filtrar bloqueados. */
+export async function getChatConversationMembersClient(
+  conversationId: string,
+  excludeProfileId: string,
+): Promise<ChatConversationMemberOption[]> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('chat_conversation_members')
+    .select('member_id, profiles(full_name)')
+    .eq('conversation_id', conversationId)
+    .neq('member_id', excludeProfileId)
+    .returns<ChatConversationMemberRow[]>()
+
+  return (data ?? []).map((row) => ({
+    id: row.member_id,
+    full_name: row.profiles?.full_name ?? 'Usuario eliminado',
+  }))
+}
+
+/** Gemela de `getChatMessages()` — sin `beforeCreatedAt`, el widget no pagina hacia atrás (tampoco lo hace hoy `/chat`). */
+export async function getChatMessagesClient(
+  conversationId: string,
+  limit = DEFAULT_MESSAGE_LIMIT,
+): Promise<ChatMessageWithRefs[]> {
+  const supabase = createClient()
+
+  const { data } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('conversation_id', conversationId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+    .returns<ChatMessage[]>()
+
+  const messages = (data ?? []).slice().reverse()
+  return hydrateChatMessages(supabase, messages)
 }

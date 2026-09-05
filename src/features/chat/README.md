@@ -12,8 +12,13 @@ crear un evento/tarea de agenda desde un mensaje — y `/chat` es una pantalla
 realtime, crear un evento o una tarea desde un modal (botones "Evento"/
 "Tarea" del composer, o "convertir en tarea" bajo un mensaje de texto
 existente), y crear conversaciones nuevas (directo, grupo, y "Equipo
-completo" para admin/owner). La vista `widget` del prototipo queda para más
-adelante (ver [Puntos de extensión](#puntos-de-extensión)).
+completo" para admin/owner). Además, la vista `widget` del prototipo — la
+burbuja flotante de 56px + panel compacto, disponible en cualquier ruta del
+dashboard salvo `/chat` mismo — ya está construida (ver [Componentes/hooks
+principales](#componenteshooks-principales)). Con esto, "Chat interno"
+queda cerrado como frente: lo que sigue sin construir está listado
+explícitamente en [Puntos de extensión](#puntos-de-extensión), a propósito,
+para no tener que redescubrirlo.
 
 El schema, la RLS y la RPC de creación viven en
 `supabase/migrations/20260904010000_chat_interno.sql`,
@@ -30,13 +35,14 @@ chat/
 ├── lib/
 │   ├── conversation-display.ts       # getConversationDisplayName (puro)
 │   ├── event-visibility.ts           # resolveChatEventVisibility (puro, con .test.ts)
-│   └── hydrate-messages.ts           # hydrateChatMessages (puro salvo el cliente que recibe)
+│   ├── hydrate-messages.ts           # hydrateChatMessages (puro salvo el cliente que recibe)
+│   └── constants.ts                  # DEFAULT_MESSAGE_LIMIT — compartida entre getChatMessages y su gemela client-side
 ├── hooks/
 │   └── use-chat-realtime.ts          # useChatRealtime (client) — el canal único de la sesión
 ├── queries/
 │   ├── chat-conversations.ts         # getChatConversations, getChatUnreadTotal, getChatConversationMembers, getChatConversationCandidates (server-only)
 │   ├── chat-messages.ts              # getChatMessages (server-only, paginado)
-│   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince
+│   └── chat-realtime.client.ts       # subscribeToChatMessages, getChatUnreadTotalClient, fetchChatMessagesSince + gemelas client-side de las 4 de arriba (para el widget)
 └── actions/
     ├── conversation-actions.ts       # createConversation, createEveryoneConversation, markConversationRead
     ├── message-actions.ts            # sendTextMessage, editMessage, deleteMessage
@@ -254,7 +260,26 @@ abierto no ve aparecer un grupo recién creado sin recargar. La propia
 pestaña que crea sí lo ve, porque navega (`router.push`) y eso fuerza un
 fetch fresco de `getChatConversations()`. Agregar una segunda suscripción
 sobre `chat_conversations`/`chat_conversation_members` queda para cuando
-haga falta sincronía real entre pestañas.
+haga falta sincronía real entre pestañas. La misma limitación aplica al
+widget flotante (abajo): un grupo nuevo tampoco aparece solo en el panel de
+otra pestaña.
+
+**El widget introduce un hueco real en `useChatRealtime`, cerrado
+generalizando el hook, no parchando por fuera**: `openConversationId` era
+`pathname === '/chat' ? c : null` — la única superficie que antes podía
+tener una conversación "bajo la mirada" a efectos de marcar-leído
+automático al llegar un mensaje. Con una conversación abierta en el widget,
+en cualquier ruta que no sea `/chat`, el efecto de arribo de mensaje seguía
+cayendo a `refreshUnread()` (contando el mensaje como no leído) un instante
+antes de que el `markRead` propio de `MessageList` lo corrigiera — un
+parpadeo del badge, cosmético pero real. Arreglo: nuevo
+`widgetConversationId`/`setWidgetConversationId` en `ChatRealtimeState`, y
+el ref que alimenta la suscripción pasa a rastrear `openConversationId ??
+widgetConversationId`. Se descartó que el widget duplicara la lógica de
+mark-read-al-llegar por su cuenta (vía su `onMessage` ya expuesto): la
+pregunta "¿qué conversación tiene alguien bajo la mirada ahora mismo?" es
+una sola, generalizar el primitivo compartido es más simple que mantener
+dos versiones de la misma idea.
 
 ## Componentes/hooks principales
 
@@ -274,14 +299,18 @@ components/
 │   ├── new-conversation-modal.tsx     # 'use client' — modal compartido directo/grupo
 │   ├── create-everyone-conversation-modal.tsx # 'use client' — confirmar Equipo completo, sin formulario
 │   └── index.ts
-└── message-timeline/
-    ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
-    ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto
-    ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea
-    ├── message-bubble.tsx             # presentacional — burbuja de texto (+ "convertir en tarea") o ficha
-    ├── message-card.tsx               # presentacional — ficha evento/tarea: resuelta y "sin datos"
-    ├── chat-create-modal.tsx          # 'use client' — modal compartido evento/tarea
-    └── index.ts
+├── message-timeline/
+│   ├── message-timeline.tsx           # servidor — header + estado vacío sin selección
+│   ├── message-list.tsx               # 'use client' — mensajes en vivo, marca leído, dueño del modal abierto
+│   ├── message-composer.tsx           # 'use client' — textarea + enviar + botones Evento/Tarea
+│   ├── message-bubble.tsx             # presentacional — burbuja de texto (+ "convertir en tarea") o ficha
+│   ├── message-card.tsx               # presentacional — ficha evento/tarea: resuelta y "sin datos"
+│   ├── chat-create-modal.tsx          # 'use client' — modal compartido evento/tarea
+│   └── index.ts
+└── widget/
+    ├── chat-widget-launcher.tsx       # 'use client' — montado en (dashboard)/layout.tsx; guards de /chat y mobile, estado abierto/conversación elegida, fetch perezoso
+    ├── chat-widget-bubble.tsx         # presentacional — burbuja de 56px + badge de no-leídos
+    └── chat-widget-panel.tsx          # 'use client' — panel: header, toggle lista/conversación, focus trap, Escape
 ```
 
 La conversación activa se resuelve dos veces, para dos propósitos: la página
@@ -378,6 +407,84 @@ guard `useRef` por consistencia — una doble llamada real se autocorrige sola
 vía el índice único parcial de la base, pero evita el parpadeo de un
 segundo error confuso.
 
+### El widget flotante
+
+`ChatWidgetLauncher` se monta una sola vez en `(dashboard)/layout.tsx`,
+adentro de `<ChatProvider>` (mismo nivel donde ya se inyectan los overlays
+de `Live*`) — no es una vista alternativa a `/chat` como en el prototipo
+(`Chat Interno.dc.html`, donde `pagina`/`widget` son dos renders mutuamente
+excluyentes de la misma demo): acá ambas superficies coexisten. El
+lanzador entero (burbuja y panel) devuelve `null` en dos casos, ambos
+guards de render puros que no tocan el estado persistido:
+
+- **En `/chat`** (`usePathname() === '/chat'`): la pantalla completa ya
+  cubre lo mismo, mostrar los dos a la vez sería redundante.
+- **Por debajo de `lg`**: con `matchMedia` en JS, no `hidden lg:block` —
+  la burbuja queda **ausente del DOM**, no solo oculta por CSS. No hay
+  chrome mobile fijo en este repo con el que coordinar una burbuja de
+  56px pegada abajo a la derecha, y el panel (`376px` de ancho) no entra
+  con margen en 390px.
+
+**Persistencia, dos piezas de estado con tratamiento distinto**: abierto/
+cerrado vive en `sessionStorage` (`src/lib/layout/chat-widget-open.ts`,
+mismo patrón `useSyncExternalStore` que `sidebar-collapsed.ts`) — no
+`localStorage`, mismo criterio que `use-filter-memory.ts` (que reaparezca
+solo, en una pestaña nueva, días después, es peor sorpresa que perder una
+preferencia). La conversación elegida dentro del widget es un `useState`
+simple, sin storage: en `/chat` ese dato vive en `?c=` a propósito, y el
+widget no tiene un slot de URL propio que no le pertenezca a la página en
+la que esté; como el layout no se remonta entre navegaciones internas, el
+estado ya sobrevive solo (igual que el `useState` de `NotificationsBell`).
+
+**`ChatWidgetPanel` reusa `ConversationListLive`/`MessageList`
+directamente, no `ChatScreen`/`MessageTimeline`**: estos últimos dependen
+del breakpoint `lg:` de **viewport** para decidir layout de una o dos
+columnas — en un panel angosto (~376px) sobre un viewport de escritorio
+normal, esas clases activarían el layout de dos columnas apretado en una
+caja que no entra, y `MessageTimeline` trae su propio botón de "volver" que
+navega a `/chat`. En vez de parametrizar esos dos componentes, el panel
+escribe su propio toggle lista/conversación (JS puro, sin depender de
+ningún breakpoint) y compone las piezas reactivas tal cual — cero
+duplicación de lógica de datos/realtime.
+
+**Asimetría deliberada de montaje**: el lado lista queda siempre montado
+(oculto por CSS mientras hay conversación elegida) — su `onMessage` solo
+hace `setState` local, así que mantenerlo vivo en segundo plano es gratis.
+El lado conversación se monta/desmonta de verdad, con
+`key={selectedConversationId}` forzando el remount en cada cambio: si
+quedara vivo-pero-oculto, `MessageList` seguiría marcando leída una
+conversación que el usuario ya no mira (lo hace con solo estar montado
+para ese id), y sin el `key` su efecto de "marcar leído al abrir"
+(deliberadamente `[]` como dependencias, pensado para la navegación de
+página completa que le da `/chat` gratis) no volvería a correr al elegir
+otra conversación.
+
+**Crear una conversación desde el widget, sin navegar**:
+`NewConversationModal`/`CreateEveryoneConversationModal` ganaron un
+`onCreated?` opcional — ausente (la página `/chat`), `router.push` como
+siempre; presente (el widget), refetch de la lista + selección de la
+conversación nueva, sin abandonar la página en la que el usuario estaba.
+
+**Los dos flotantes a la vez, sin código nuevo de stacking**: `<Modal>` ya
+renderiza como overlay de viewport completo (`fixed inset-0 z-[9999]`) sin
+importar qué haya detrás — el panel del widget solo necesita un z-index
+menor (`z-40`), y el apilado correcto (panel atenuado detrás, modal
+centrado adelante) sale gratis. El Escape del panel difiere a
+`hasOpenModal()` (mismo patrón que ya usa `Drawer`), para que un solo
+Escape no cierre el modal y minimice el widget a la vez.
+
+**Primer focus trap real del repo** (`src/hooks/use-focus-trap.ts`,
+genérico — ni `Modal` ni `Drawer` envuelven Tab): atrapa el ciclo dentro
+del panel mientras está montado, y devuelve el foco a la burbuja al
+minimizar (`ChatWidgetLauncher` guarda su propio ref, no el genérico
+"lo que tenía foco antes" de un trap reusable — acá el disparador y el
+panel son alternativas, no ambos presentes a la vez).
+
+Detalle completo de cada regla de encaje (por qué mobile, por qué
+`sessionStorage`, por qué generalizar `use-chat-realtime.ts` en vez de
+resolverlo por fuera) en
+[DECISIONES.md](../../../docs/DECISIONES.md#2026-09-05--widget-de-chat-flotante-las-reglas-de-encaje).
+
 ## Dependencias
 
 - **`agenda`** — no importa nada de ahí directamente, pero comparte el mismo
@@ -396,13 +503,18 @@ segundo error confuso.
   `tasks`/`events`/`event_recipients` — ninguna query/action de acá filtra a
   mano por membresía, la RLS (incluido `can_access_event`,
   `20260904060000`) ya lo hace.
+- **`src/hooks/use-focus-trap.ts`** — genérico, agregado por el widget de
+  esta feature (primer consumidor), no exclusivo de `chat`.
+- **`src/lib/layout/chat-widget-open.ts`** — estado de abierto/cerrado del
+  widget, mismo patrón que `sidebar-collapsed.ts` de `components/layout`.
 
 ## Puntos de extensión
 
 - **Cargar mensajes anteriores**: `getChatMessages` ya soporta
   `beforeCreatedAt`; la pantalla actual solo pide la página inicial (`limit`
   default), sin botón/scroll infinito para pedir la siguiente.
-- **Buscador y tabs en el listado**: el prototipo los tiene, esta pasada no.
+- **Buscador y tabs en el listado**: el prototipo los tiene, esta pasada no
+  (ni en `/chat` ni en el widget).
 - **Panel de miembros / eventos y tareas de la conversación**: el drawer
   lateral del prototipo (`verPanel`) no se tradujo.
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya
@@ -423,7 +535,23 @@ segundo error confuso.
   documentado, no arreglado — ver "Hallazgo documentado" en Flujo de datos.
   Necesitaría suscribir `useChatRealtime` también a
   `chat_conversations`/`chat_conversation_members`, no solo a
-  `chat_messages`.
+  `chat_messages`. Aplica igual al widget flotante.
 - **Roster con bloqueados marcables**: pendiente de decidir, sin código
   todavía — ver
   [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--pendiente-de-decidir-el-roster-del-modal-de-chat-muestra-a-los-bloqueados-como-marcables).
+
+Con el widget flotante construido, "Chat interno" queda cerrado como
+frente de trabajo. Lo siguiente quedó **explícitamente fuera de alcance**,
+no olvidado:
+
+- **"Unidad"/"Adjuntar" del composer**: ya son no-ops en el propio
+  prototipo (`Chat Interno.dc.html`, su mapa de acciones trae `run: () =>
+{}` para los dos) — nunca se implementaron acá tampoco, no hay capa de
+  datos detrás.
+- **Gestión de miembros de un grupo ya creado**: no existe ninguna UI de
+  agregar/quitar un miembro en toda la feature (solo se eligen miembros al
+  crear).
+- **Sincronía de "Equipo completo" con la nómina**:
+  `createEveryoneConversation` toma una foto de todos los perfiles al
+  momento de crear la conversación — un alta o baja de personal posterior
+  no actualiza su membresía sola.

@@ -2,9 +2,8 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { ChatMessage } from '@/types/database'
 import { hydrateChatMessages } from '../lib/hydrate-messages'
+import { DEFAULT_MESSAGE_LIMIT } from '../lib/constants'
 import type { ChatMessageWithRefs } from '../types'
-
-const DEFAULT_LIMIT = 30
 
 export interface GetChatMessagesOptions {
   limit?: number
@@ -29,7 +28,7 @@ export async function getChatMessages(
   opts: GetChatMessagesOptions = {},
 ): Promise<ChatMessageWithRefs[]> {
   const supabase = await createClient()
-  const limit = opts.limit ?? DEFAULT_LIMIT
+  const limit = opts.limit ?? DEFAULT_MESSAGE_LIMIT
 
   let query = supabase
     .from('chat_messages')

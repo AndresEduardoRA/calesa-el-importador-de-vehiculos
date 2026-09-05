@@ -44,9 +44,16 @@ function ConversationPreview({
 export function ConversationListItem({
   conversation,
   active,
+  onSelect,
 }: {
   conversation: ChatConversationListItem
   active: boolean
+  /**
+   * Cuando está presente (el widget flotante), reemplaza la navegación a
+   * `/chat?c=` por una selección in-place — el widget no debe abandonar la
+   * página en la que está. Ausente, se comporta igual que siempre.
+   */
+  onSelect?: (id: string) => void
 }) {
   const isGroup = conversation.kind === 'group'
   const unread = conversation.unread_count
@@ -58,6 +65,14 @@ export function ConversationListItem({
         'flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-(--color-surface-2)',
         active && 'bg-(--color-surface-2)',
       )}
+      {...(onSelect
+        ? {
+            onClick: (e: React.MouseEvent) => {
+              e.preventDefault()
+              onSelect(conversation.id)
+            },
+          }
+        : {})}
     >
       <span
         className={cn(

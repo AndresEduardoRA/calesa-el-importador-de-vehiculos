@@ -19,9 +19,12 @@ import type { ChatConversationMemberOption } from '@/features/chat/types'
 export function NewConversationActions({
   candidates,
   canCreateEveryone,
+  onCreated,
 }: {
   candidates: ChatConversationMemberOption[]
   canCreateEveryone: boolean
+  /** Ver `NewConversationModal#onCreated` — reusado tal cual por el widget. */
+  onCreated?: (conversationId: string) => void
 }) {
   const [open, setOpen] = useState<'direct' | 'group' | 'equipo' | null>(null)
 
@@ -64,10 +67,14 @@ export function NewConversationActions({
           mode={open}
           candidates={candidates}
           onClose={() => setOpen(null)}
+          {...(onCreated ? { onCreated } : {})}
         />
       )}
       {open === 'equipo' && (
-        <CreateEveryoneConversationModal onClose={() => setOpen(null)} />
+        <CreateEveryoneConversationModal
+          onClose={() => setOpen(null)}
+          {...(onCreated ? { onCreated } : {})}
+        />
       )}
     </>
   )

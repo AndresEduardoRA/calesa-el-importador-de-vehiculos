@@ -16,6 +16,7 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { TopbarApp } from '@/components/layout/topbar-app'
 import { NotificationsProvider } from '@/features/notificaciones/components/notifications-provider'
 import { ChatProvider } from '@/features/chat/components/chat-provider'
+import { ChatWidgetLauncher } from '@/features/chat/components/widget/chat-widget-launcher'
 import { ProfileProvider } from '@/features/auth/components/profile-provider'
 import { cn } from '@/lib/utils'
 
@@ -56,6 +57,8 @@ export default async function AppLayout({
   // dashboard. `ChatProvider` la usa como seed inicial y la mantiene al día
   // por realtime a partir de acá (ver `use-chat-realtime.ts`).
   const chatUnread = await getChatUnreadTotal()
+  const canCreateEveryoneChat =
+    profile.role === 'admin' || profile.role === 'owner'
 
   return (
     <ProfileProvider
@@ -94,6 +97,10 @@ export default async function AppLayout({
                 </main>
               </div>
             </div>
+            <ChatWidgetLauncher
+              currentProfileId={profile.id}
+              canCreateEveryone={canCreateEveryoneChat}
+            />
           </ChatProvider>
         </NotificationsProvider>
         {live && <LiveParticles />}

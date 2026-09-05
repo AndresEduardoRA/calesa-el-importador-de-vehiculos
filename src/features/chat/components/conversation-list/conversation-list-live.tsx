@@ -19,12 +19,28 @@ import type { ChatConversationListItem } from '@/features/chat/types'
 export function ConversationListLive({
   initialConversations,
   currentProfileId,
+  onSelectConversation,
+  activeConversationId,
 }: {
   initialConversations: ChatConversationListItem[]
   currentProfileId: string
+  /** Ver `ConversationListItem#onSelect` — reusado tal cual por el widget. */
+  onSelectConversation?: (id: string) => void
+  /**
+   * Override de `context.openConversationId` para decidir qué fila se ve
+   * "abierta" (highlight + 0 no-leídos). El widget tiene su propia noción
+   * de conversación a la vista, independiente de `/chat?c=` — `undefined`
+   * (prop ausente) preserva el comportamiento de siempre; `null` es un
+   * valor legítimo ("nada elegido en el widget todavía").
+   */
+  activeConversationId?: string | null
 }) {
   const { onMessage, openConversationId } = useChatContext()
   const [conversations, setConversations] = useState(initialConversations)
+  const effectiveActiveId =
+    activeConversationId !== undefined
+      ? activeConversationId
+      : openConversationId
 
   useEffect(() => {
     return onMessage((message) => {
@@ -63,17 +79,17 @@ export function ConversationListLive({
       {conversations.map((conversation) => (
         <ConversationListItem
           key={conversation.id}
-          // La conversación abierta siempre se ve al día: es la misma que
+          // La conversación activa siempre se ve al día: es la misma que
           // `message-list.tsx` está marcando leída en paralelo, mostrar 0
           // acá es correcto por construcción y evita un segundo mecanismo
-          // de sincronización solo para esto (las dos islas ya comparten
-          // `openConversationId` por el mismo contexto).
+          // de sincronización solo para esto.
           conversation={
-            conversation.id === openConversationId
+            conversation.id === effectiveActiveId
               ? { ...conversation, unread_count: 0 }
               : conversation
           }
-          active={conversation.id === openConversationId}
+          active={conversation.id === effectiveActiveId}
+          {...(onSelectConversation ? { onSelect: onSelectConversation } : {})}
         />
       ))}
     </>

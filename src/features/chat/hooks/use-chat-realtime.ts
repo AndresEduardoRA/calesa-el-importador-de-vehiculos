@@ -14,6 +14,14 @@ export interface ChatRealtimeState {
   unreadTotal: number
   /** Conversación que el usuario tiene abierta ahora mismo (`/chat?c=`), o `null`. */
   openConversationId: string | null
+  /**
+   * Conversación que el widget flotante tiene mostrada en este momento, o
+   * `null`. Independiente de `openConversationId` (esa es específica de la
+   * ruta `/chat`) — el widget vive en el chrome del dashboard y puede tener
+   * una conversación a la vista en cualquier otra ruta.
+   */
+  widgetConversationId: string | null
+  setWidgetConversationId: (conversationId: string | null) => void
   markRead: (conversationId: string) => Promise<void>
   /**
    * Suscribirse a cada `chat_messages` INSERT/UPDATE que llega por
@@ -46,16 +54,26 @@ export function useChatRealtime(
   const pathname = usePathname()
   const [c] = useQueryState('c', parseAsString)
   const openConversationId = pathname === '/chat' ? c : null
+  const [widgetConversationId, setWidgetConversationId] = useState<
+    string | null
+  >(null)
+  // La conversación "bajo la mirada" a efectos de marcar-leído automático al
+  // llegar un mensaje: la de `/chat?c=` si estamos ahí, si no la que el
+  // widget flotante tenga mostrada en cualquier otra ruta. Antes de que
+  // existiera el widget esto era solo `openConversationId` — generalizarlo
+  // acá evita que el widget necesite su propio mecanismo de marcar-leído en
+  // paralelo al de esta suscripción.
+  const activeConversationId = openConversationId ?? widgetConversationId
 
   // El canal se suscribe una sola vez por sesión (como notifications-bell);
-  // su callback necesita siempre la conversación abierta más reciente sin
+  // su callback necesita siempre la conversación activa más reciente sin
   // forzar una resuscripción por cada navegación entre conversaciones — de
   // ahí el ref (escrito en un efecto, nunca durante el render) en vez de
   // una dependencia del efecto de abajo.
-  const openConversationRef = useRef(openConversationId)
+  const activeConversationRef = useRef(activeConversationId)
   useEffect(() => {
-    openConversationRef.current = openConversationId
-  }, [openConversationId])
+    activeConversationRef.current = activeConversationId
+  }, [activeConversationId])
 
   const [unreadTotal, setUnreadTotal] = useState(initialUnread)
   const listenersRef = useRef(new Set<(message: ChatMessage) => void>())
@@ -93,7 +111,7 @@ export function useChatRealtime(
       if (message.sender_id === userId) {
         return
       }
-      if (message.conversation_id === openConversationRef.current) {
+      if (message.conversation_id === activeConversationRef.current) {
         void markRead(message.conversation_id)
         return
       }
@@ -102,5 +120,12 @@ export function useChatRealtime(
     return unsubscribe
   }, [userId, markRead, refreshUnread])
 
-  return { unreadTotal, openConversationId, markRead, onMessage }
+  return {
+    unreadTotal,
+    openConversationId,
+    widgetConversationId,
+    setWidgetConversationId,
+    markRead,
+    onMessage,
+  }
 }

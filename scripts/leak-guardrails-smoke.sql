@@ -854,3 +854,39 @@ end;
 $$;
 
 reset role;
+
+-- ═══ CHAT-6 · el texto de assert_not_blocked() es carga estructural, no solo el codigo ═══
+-- conversation-actions.ts#BLOCKED_MESSAGE compara este texto con === para
+-- distinguir sus dos origenes posibles de 42501 (bloqueado vs. gate de rol
+-- de is_everyone). Nada mas ataba las dos puntas -- este bloque si: si
+-- alguien reescribe el mensaje (o el COMMENT ON FUNCTION que ahora lo
+-- advierte, 20260904110000) sin tocar la constante de TS, esta asercion es
+-- la que se pone en rojo en vez de que un bloqueado vuelva a leer el error
+-- de "solo un admin" en silencio.
+
+do $$
+declare
+  v_bloqueado constant uuid := '00000000-0000-0000-0000-000000000006';
+  v_msg text;
+  -- Copia deliberada de conversation-actions.ts#BLOCKED_MESSAGE. Mantener
+  -- las dos en sincro a mano es la razon de ser de este bloque.
+  v_expected constant text := 'Tu cuenta está bloqueada. Contacta al administrador.';
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_bloqueado), true);
+  set local role authenticated;
+  begin
+    perform public.assert_not_blocked();
+    raise notice 'LEAK|FAIL|CHAT-6|assert_not_blocked() no lanzo nada para un perfil bloqueado del seed (bloqueado@importadora.bo)';
+  exception when insufficient_privilege then
+    v_msg := sqlerrm;
+    if v_msg = v_expected then
+      raise notice 'LEAK|PASS|CHAT-6|el texto de assert_not_blocked() sigue coincidiendo con conversation-actions.ts#BLOCKED_MESSAGE';
+    else
+      raise notice 'LEAK|FAIL|CHAT-6|assert_not_blocked() cambio de texto sin actualizar BLOCKED_MESSAGE: recibido "%", se esperaba "%"', v_msg, v_expected;
+    end if;
+  end;
+  reset role;
+end;
+$$;
+
+reset role;

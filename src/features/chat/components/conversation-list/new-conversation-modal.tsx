@@ -31,10 +31,17 @@ export function NewConversationModal({
   mode,
   candidates,
   onClose,
+  onCreated,
 }: {
   mode: 'direct' | 'group'
   candidates: ChatConversationMemberOption[]
   onClose: () => void
+  /**
+   * Cuando está presente (el widget flotante), reemplaza la navegación a
+   * `/chat?c=` — el widget se queda donde está y solo actualiza su propio
+   * estado. Ausente, se comporta igual que siempre (la pantalla `/chat`).
+   */
+  onCreated?: (conversationId: string) => void
 }) {
   const isGroup = mode === 'group'
   const router = useRouter()
@@ -76,7 +83,11 @@ export function NewConversationModal({
 
       toast.success(isGroup ? 'Grupo creado.' : 'Abriste la conversación.')
       onClose()
-      router.push(`/chat?c=${res.conversationId}`)
+      if (onCreated) {
+        onCreated(res.conversationId!)
+      } else {
+        router.push(`/chat?c=${res.conversationId}`)
+      }
     })
   }
 

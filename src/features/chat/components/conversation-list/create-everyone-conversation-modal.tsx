@@ -17,8 +17,11 @@ import { createEveryoneConversation } from '@/features/chat/actions/conversation
  */
 export function CreateEveryoneConversationModal({
   onClose,
+  onCreated,
 }: {
   onClose: () => void
+  /** Ver `NewConversationModal#onCreated` — mismo criterio, mismo motivo. */
+  onCreated?: (conversationId: string) => void
 }) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
@@ -39,7 +42,11 @@ export function CreateEveryoneConversationModal({
       }
       toast.success('Se creó la conversación de Equipo completo.')
       onClose()
-      router.push(`/chat?c=${res.conversationId}`)
+      if (onCreated) {
+        onCreated(res.conversationId!)
+      } else {
+        router.push(`/chat?c=${res.conversationId}`)
+      }
     })
   }
 

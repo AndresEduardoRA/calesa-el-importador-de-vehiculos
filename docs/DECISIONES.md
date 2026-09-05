@@ -3272,3 +3272,141 @@ ve el botón y, por separado, la RPC llamada directo por SQL simulando su
 creando un grupo conserva nombre y checklist. `pnpm typecheck && pnpm run
 lint && pnpm test && pnpm build && pnpm verify:leaks && pnpm
 verify:chat-visibility` en verde tras un `supabase db reset` limpio.
+
+## 2026-09-05 — Widget de chat flotante: las reglas de encaje
+
+**Contexto**: última pieza del prototipo (`Chat Interno.dc.html:244-340`)
+sin traducir a la app real — la burbuja de 56px que abre un panel compacto
+sin salir de la página en la que uno está. A diferencia del prototipo,
+donde `pagina`/`widget` son dos vistas alternativas de una misma demo (una
+sola de las dos existe a la vez), en la app real ambas superficies
+coexisten: `/chat` sigue siendo la pantalla completa, el widget es chrome
+del dashboard montado en `(dashboard)/layout.tsx`, adentro de
+`<ChatProvider>`. Ninguna de las reglas de abajo estaba especificada de
+antemano — quedaban deliberadamente para esta ronda, y acá se registra el
+porqué de cada una.
+
+**Suprimir el lanzador entero en `/chat`, no solo minimizarlo**: `usePathname()
+=== '/chat'` hace que `ChatWidgetLauncher` devuelva `null` — ni burbuja ni
+panel. Mostrar los dos a la vez es redundante (la pantalla completa ya
+cubre lo mismo) y confuso (¿cuál es la fuente de verdad?). Es un guard de
+render puro: no toca el estado persistido de abierto/cerrado ni el de la
+conversación elegida, así que al navegar fuera de `/chat` el widget
+reaparece tal cual estaba.
+
+**Sin widget en mobile, y AUSENTE del DOM, no `hidden lg:block`**: el
+corte de breakpoint se hace con `matchMedia` en JS
+(`chat-widget-launcher.tsx`), no con una clase de Tailwind. Un `hidden
+lg:block` habría dejado la burbuja en el DOM (solo `display:none`) por
+debajo de `lg`, alcanzable igual por lectores de pantalla o queries del
+DOM. No hay chrome mobile fijo en este repo con el que coordinar una
+burbuja de 56px pegada abajo a la derecha (no existe una barra inferior),
+y el propio ancho del panel del prototipo (`376px` + `24px` de margen) no
+entra con holgura en una pantalla de 390px. Debajo de `lg`, solo existe la
+ruta `/chat`.
+
+**Persistencia: dos piezas de estado, tratamiento distinto a propósito**:
+
+- **Abierto/cerrado** (`widgetOpen`): `sessionStorage`, no `localStorage`
+  (`src/lib/layout/chat-widget-open.ts`, mismo `useSyncExternalStore` que
+  `sidebar-collapsed.ts` pero sobre otra clave de storage). Mismo criterio
+  que `use-filter-memory.ts`: que el panel reaparezca solo, en una pestaña
+  nueva, días después, es peor sorpresa que perder una preferencia de
+  sidebar. Sobrevive un F5 dentro de la misma pestaña, no una sesión de
+  browser nueva.
+- **Conversación elegida dentro del widget**: `useState` común, sin
+  storage. En `/chat` ese mismo dato vive en la URL (`?c=`) a propósito —
+  el widget no tiene un slot de URL propio, y no puede robarse el de la
+  página en la que esté sin corromper sus links compartibles. Como
+  `(dashboard)/layout.tsx` no se remonta entre navegaciones internas, el
+  estado de React ya sobrevive solo (mismo comportamiento que el `useState`
+  de `NotificationsBell` hoy). Perderlo en un F5 duro es un default
+  aceptable: es lo mismo que ver el widget "recién abierto".
+
+**El hueco real que introduce tener una conversación abierta fuera de
+`/chat`, y por qué se generalizó el hook compartido en vez de parcharlo
+por fuera**: `useChatRealtime`'s `openConversationId` era `pathname ===
+'/chat' ? c : null` — la única superficie que antes podía tener una
+conversación "bajo la mirada" a efectos de marcar-leído automático al
+llegar un mensaje. Con el widget, eso deja de ser cierto: una conversación
+puede estar visible en cualquier otra ruta. Sin el arreglo, el efecto de
+arribo de mensaje seguía cayendo a `refreshUnread()` (contando el mensaje
+como no leído) un instante antes de que el `markRead` propio de
+`MessageList` lo corrigiera — un parpadeo del badge, cosmético pero real.
+Se generalizó `use-chat-realtime.ts`: nuevo `widgetConversationId`/
+`setWidgetConversationId` en `ChatRealtimeState`, y el ref que alimenta la
+suscripción pasa a rastrear `openConversationId ?? widgetConversationId`
+en vez de solo el primero. Alternativa descartada: que el propio widget
+duplicara la lógica de mark-read-al-llegar por su cuenta (vía su
+`onMessage` ya expuesto) — se prefirió generalizar el primitivo compartido
+porque la pregunta ("¿qué conversación tiene alguien bajo la mirada ahora
+mismo?") es genuinamente una sola, no dos preguntas parecidas que conviene
+mantener separadas.
+
+**Reusar `ConversationListLive`/`MessageList` directamente, no
+`ChatScreen`/`MessageTimeline`**: estos dos últimos dependen del breakpoint
+`lg:` de **viewport** para decidir layout de una o dos columnas — en un
+panel angosto (~376px) sobre un viewport de escritorio normal, esas clases
+igual activarían el layout "de escritorio" apretado en una caja que no
+entra, y `MessageTimeline` trae su propio botón de "volver" que navega a
+`/chat` (mal en un widget que debe quedarse donde está). En vez de
+parametrizar esos dos componentes con un `variant`, se escribió un
+orquestador nuevo y chico (`ChatWidgetPanel`) que posee su propio toggle
+lista/conversación (JS puro, sin depender de ningún breakpoint) y compone
+`ConversationListLive`/`MessageList` tal cual — cero componentes/lógica de
+datos duplicados, solo un header y un `if` de qué pane mostrar.
+
+**Asimetría deliberada de montaje**: el lado lista queda siempre montado
+(oculto por CSS mientras hay conversación elegida) porque su `onMessage`
+solo hace `setState` local — mantenerlo vivo en segundo plano es gratis y
+conserva previews/no-leídos al día. El lado conversación se monta/desmonta
+de verdad: si quedara vivo-pero-oculto tras volver a la lista, `MessageList`
+seguiría marcando leída una conversación que el usuario ya no mira (lo hace
+con solo estar montado para ese id). El `key={selectedConversationId}` que
+el padre le pone a `ChatWidgetConversation` fuerza ese remount en cada
+cambio — sin él, el efecto de "marcar leído al abrir" de `MessageList`
+(deliberadamente `[]` como dependencias, pensado para la navegación de
+página completa que le da `/chat` gratis) no volvería a correr al elegir
+otra conversación dentro del widget.
+
+**Los dos flotantes a la vez (widget + `ChatCreateModal`/
+`NewConversationModal`), resuelto sin código nuevo de stacking**: `<Modal>`
+ya renderiza como overlay de viewport completo (`fixed inset-0 z-[9999]`)
+sin importar qué haya detrás — el panel del widget solo necesita un
+z-index menor (`z-40`). El apilado (panel atenuado detrás, modal centrado
+adelante) sale gratis. Lo único que sí hizo falta: el Escape del panel
+difiere a `hasOpenModal()` (mismo patrón que ya usa `Drawer`), para que un
+solo Escape no cierre el modal Y minimice el widget de abajo a la vez.
+
+**Primer focus trap real del repo**: ni `Modal` (solo Escape) ni `Drawer`
+(foco inicial + restauración, sin envolver Tab) atrapaban el ciclo de Tab.
+Se agregó `src/hooks/use-focus-trap.ts`, genérico, en el mismo nivel que
+`use-click-outside.ts` — el widget es el primer consumidor, no el único
+candidato futuro.
+
+**Creación desde el widget sin navegar**: `NewConversationModal`/
+`CreateEveryoneConversationModal` ganaron un `onCreated?` opcional que,
+cuando está presente, reemplaza el `router.push('/chat?c=...')` de
+siempre — la página `/chat` sigue navegando como antes (prop ausente), el
+widget actualiza su propio estado local (refetch de la lista + selección
+de la conversación nueva) sin abandonar la página en la que el usuario
+estaba.
+
+### Verificación
+
+Playwright headless contra el dev server real, `supabase db reset` antes:
+burbuja presente en `/dashboard` y `/leads`, ausente en `/chat` y ausente
+del DOM (no solo oculta) en 390×844; mensaje llegando por realtime a una
+conversación abierta en el widget en una página no-`/chat`, confirmado
+además contra la base que esa conversación queda con `unread_count = 0`
+(no solo el badge agregado del sidebar, que suma otras conversaciones);
+foco atrapado (15 Tab sin escapar del panel), Escape minimiza y devuelve el
+foco a la burbuja; `ChatCreateModal` abierto desde el composer del widget
+se apila correctamente y un solo Escape cierra solo el modal; crear un
+grupo desde el widget no navega y deja la conversación nueva
+seleccionada en el propio panel, sobreviviendo a una navegación a `/leads`;
+un asesor común no ve "Equipo completo" en el widget y un owner sí; un
+directo ya existente lo abre sin crear fila nueva. Tema claro/oscuro
+verificado visualmente. Gate completo (`typecheck`, `lint`, `test` ×437,
+`build`, `verify:leaks` 55 OK · 0 FAIL incluyendo CHAT-6, `verify:chat-visibility`
+4/4) en verde tras un `supabase db reset` limpio.
