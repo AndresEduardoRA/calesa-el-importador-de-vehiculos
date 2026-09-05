@@ -34,6 +34,7 @@ export function TaskQuickDrawer({
   onUpdate,
   advisors = [],
   currentProfile,
+  canAccessViaChat = false,
   assigneeName = null,
   creatorName = null,
   conversationId = null,
@@ -47,7 +48,22 @@ export function TaskQuickDrawer({
   onCreate?: (fd: FormData) => Promise<ActionResult>
   onUpdate?: (id: string, fd: FormData) => Promise<ActionResult>
   advisors?: { id: string; full_name: string }[]
-  currentProfile?: Pick<Profile, 'id'>
+  /**
+   * Requerido a propósito, a diferencia de `EventQuickDrawer`: acá no hay
+   * ningún consumidor de "solo ver" que necesite el gate desactivado por
+   * completo (los dos consumidores de este componente, `/agenda` y el
+   * drawer de ficha del chat, siempre saben quién mira). Que esta prop
+   * falte no puede volver a ser la forma de pedir "no gatees" — ver
+   * `canAccessViaChat`.
+   */
+  currentProfile: Pick<Profile, 'id'>
+  /**
+   * La tercera rama de `"tasks: editar"` (`can_access_task`), que
+   * `canManageTask` no puede recalcular por sí sola — ver su JSDoc.
+   * Default `false`: si un consumidor futuro la omite, el resultado es más
+   * restrictivo que la RLS real, nunca más permisivo.
+   */
+  canAccessViaChat?: boolean
   assigneeName?: string | null
   creatorName?: string | null
   conversationId?: string | null
@@ -73,8 +89,9 @@ export function TaskQuickDrawer({
   const isEditingExisting = task != null && editing && !!onUpdate
   const isViewing = task != null && !creating && !isEditingExisting
 
-  const canManage =
-    currentProfile && task ? canManageTask(currentProfile, task) : true
+  const canManage = task
+    ? canManageTask(currentProfile, task, canAccessViaChat)
+    : true
 
   const editInitial: TaskFormInitialValues | undefined =
     isEditingExisting && task

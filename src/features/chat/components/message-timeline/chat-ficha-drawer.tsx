@@ -54,14 +54,26 @@ function ViewInAgendaLink({ href }: { href: string | null }) {
  * salvo que su mitad de `message` esté poblada; como un mensaje es de un
  * solo `kind`, nunca hay dos abiertos a la vez.
  *
- * Qué prop se pasa a cada uno decide qué puede hacer de verdad quien mira
- * (ver README de `chat`, sección "Fichas operables"): `currentProfile` va
- * a `EventQuickDrawer` (gate real de `"events: editar"`: creador o
- * admin/owner) pero NO a `TaskQuickDrawer` (`canManageTask` no conoce
- * `can_access_task`, la rama que la RLS de `"tasks: editar"` ensanchó a
- * propósito para cualquier miembro de la conversación — pasar
- * `currentProfile` ahí deshabilitaría "Marcar hecha" para alguien a quien
- * la base sí se lo permite).
+ * Los dos drawers reciben `currentProfile` siempre — exactamente igual que
+ * `AgendaCalendarScreen` — porque el gate real de cada uno vive en su
+ * propio cálculo (`canManageEvent`/`canManageTask`), no en si esta prop
+ * está o no presente. Lo que decide qué puede hacer de verdad quien mira
+ * (ver README de `chat`, sección "Fichas operables") es:
+ *
+ * - **Evento**: `canManageEvent` ya refleja 1:1 el alcance real de
+ *   `"events: editar"` (creador o admin/owner, sin rama de chat) — nada que
+ *   agregar acá.
+ * - **Tarea**: `canManageTask` necesita una tercera pieza que no puede
+ *   deducir de `task` sola — `canAccessViaChat`, la rama `can_access_task`
+ *   de `"tasks: editar"`. Se le pasa `true` sin volver a consultar nada:
+ *   `"tasks: leer"` tiene las MISMAS tres ramas que `"tasks: editar"`
+ *   (`assignee_id`/`created_by`/`can_access_task`), así que si `task`
+ *   resolvió con datos para este viewer, una de esas tres ya dio `true` —
+ *   y si no fue por ser responsable/creador (que `canManageTask` ya
+ *   comprueba con los datos que tiene), tuvo que ser por `can_access_task`.
+ *   `task-permissions.sql-parity.test.ts` fija esa equivalencia contra la
+ *   RLS real para que no se reabra en silencio si una migración futura la
+ *   toca.
  */
 export function ChatFichaDrawer({
   message,
@@ -163,6 +175,8 @@ export function ChatFichaDrawer({
         task={task}
         onClose={onClose}
         onStatus={handleTaskStatus}
+        currentProfile={currentProfile}
+        canAccessViaChat={task != null}
         nowISO={nowISO}
         assigneeName={task?.assignee_name ?? null}
         creatorName={task ? (message?.sender_name ?? null) : null}

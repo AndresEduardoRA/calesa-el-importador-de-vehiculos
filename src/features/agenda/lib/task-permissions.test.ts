@@ -31,6 +31,33 @@ describe('canManageTask', () => {
       canManageTask({ id: 'admin-1' }, { assignee_id: 'u1', created_by: 'u2' }),
     ).toBe(false)
   })
+
+  it('canAccessViaChat=true habilita a alguien que no es responsable ni creador — la tercera rama de "tasks: editar" (can_access_task)', () => {
+    expect(
+      canManageTask(
+        { id: 'u3' },
+        { assignee_id: 'u1', created_by: 'u2' },
+        true,
+      ),
+    ).toBe(true)
+  })
+
+  it('canAccessViaChat=false (el default) no cambia ningún resultado ya cubierto arriba', () => {
+    expect(
+      canManageTask(
+        { id: 'u3' },
+        { assignee_id: 'u1', created_by: 'u2' },
+        false,
+      ),
+    ).toBe(false)
+    expect(
+      canManageTask(
+        { id: 'u1' },
+        { assignee_id: 'u1', created_by: 'u2' },
+        false,
+      ),
+    ).toBe(true)
+  })
 })
 
 describe('resolveTaskStatusActions', () => {

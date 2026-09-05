@@ -577,12 +577,17 @@ poder escribirla, y de forma asimétrica entre las dos tablas:
   (mismo predicado que ya exige `"tasks: leer"` — ver `20260904010000`,
   comentario explícito en el SQL). Consecuencia comprobada: si la ficha
   resolvió con datos reales para un viewer, ese viewer YA puede marcarla
-  hecha, sin excepción. Por eso `ChatFichaDrawer` **no** le pasa
-  `currentProfile` a `TaskQuickDrawer` — sin ese prop, su gate interno
-  (`canManageTask`, que no conoce `can_access_task`) cae en su default
-  `true` (mismo comportamiento que ya usa `advisor-reminders.tsx` en el
-  dashboard), y acá es el valor correcto: pasarlo hubiera deshabilitado
-  "Marcar hecha" para alguien a quien la base sí se lo permite.
+  hecha, sin excepción. `ChatFichaDrawer` le pasa `currentProfile` a
+  `TaskQuickDrawer` igual que cualquier otro consumidor (nunca lo omite —
+  un componente cuyos permisos dependen de qué prop le faltó es frágil por
+  diseño) y suma `canAccessViaChat={true}`, el tercer parámetro explícito
+  que `canManageTask` (`agenda/lib/task-permissions.ts`) necesita para esa
+  rama — certificado, no recalculado: como `"tasks: leer"` comparte las
+  mismas tres ramas que `"tasks: editar"`, que la ficha haya resuelto ya
+  prueba que una de las tres dio `true`, y si no fue por ser
+  responsable/creador tuvo que ser ésta.
+  `agenda/lib/task-permissions.sql-parity.test.ts` fija esa equivalencia
+  contra la RLS real para que no se reabra en silencio.
 - **Evento**: `"events: editar"` **nunca** ganó esa rama — sigue siendo
   solo creador o admin/owner. `ChatFichaDrawer` sí le pasa `currentProfile`
   a `EventQuickDrawer`, así que su gate real (`canManageEvent`, que

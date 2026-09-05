@@ -37,7 +37,7 @@ agenda/
 │   ├── event-status.test.ts
 │   ├── event-visibility.ts           # EVENT_VISIBILITY_TREATMENT (label+description), EVENT_VISIBILITY_ORDER — único origen de la etiqueta de visibilidad
 │   ├── event-visibility.test.ts
-│   ├── task-permissions.ts           # canManageTask, resolveTaskStatusActions — hermano de event-permissions.ts, sin rama admin/owner
+│   ├── task-permissions.ts           # canManageTask (3 ramas de "tasks: editar", la 3ª certificada por el caller), resolveTaskStatusActions — hermano de event-permissions.ts, sin rama admin/owner
 │   ├── task-permissions.test.ts
 │   ├── task-status.ts                # TaskVisualStatus ('overdue'|FollowUpStatus), TASK_STATUS_TREATMENT, resolveTaskVisualStatus, taskChipDimOpacity — hermano de event-status.ts
 │   └── task-status.test.ts
@@ -382,6 +382,18 @@ event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
   ganó `?evento=`/`?tarea=` como params opcionales (`page.tsx` +
   `AgendaCalendarScreen`) para que ese link abra el drawer ya seleccionado,
   no solo la fecha correcta.
+- **`canManageTask` gana un tercer parámetro, `canAccessViaChat`
+  (2026-09-05)** — la tercera rama de `"tasks: editar"`
+  (`can_access_task(id)`), que la función no puede recalcular por sí sola
+  (depende de membresía de conversación, no de `task`) y que el caller
+  certifica explícitamente. Corrige un diseño previo donde `chat` evitaba
+  el gate real omitiendo `currentProfile` en vez de pasarle esta
+  información — `TaskQuickDrawer` ahora exige `currentProfile` siempre
+  (dejó de ser opcional: los dos consumidores que existen, éste y `chat`,
+  siempre lo tienen) y ambos le pasan exactamente las mismas props.
+  `lib/task-permissions.sql-parity.test.ts` fija la equivalencia entre las
+  tres ramas de `canManageTask` y las de `"tasks: editar"` contra las
+  migraciones reales.
 
 ## ⚠️ Quién ve un evento: la policy es compartida, la agenda no
 
