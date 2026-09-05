@@ -46,7 +46,7 @@ export async function ConfigHub({ role }: { role: UserRole }) {
   const cards: CardDef[] = [
     {
       title: 'Cotización',
-      sub: 'Fórmulas versionadas por origen. Los valores por defecto se editan en el cotizador, con el ⚙ de cada celda.',
+      sub: 'Fórmulas versionadas por origen. El ⚙ del cotizador publica una versión nueva al toque; el tipo de cambio y la presentación siguen aparte.',
       meta: cotizacionMeta,
       route: '/configuracion/cotizacion',
       icon: Calculator,

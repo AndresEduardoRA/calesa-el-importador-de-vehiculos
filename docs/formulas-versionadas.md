@@ -5,6 +5,15 @@
 > **Fecha de auditoría**: 2026-08-27, rama `main`, commit `b20f265`.
 > **Audiencia**: sesiones futuras sin contexto previo. Cada decisión está
 > cerrada con una recomendación y su motivo, no con un menú de opciones.
+>
+> **Actualización 2026-09-05**: lo de arriba describe el estado en el momento
+> de la auditoría. Ya está implementado por completo — migración aplicada
+> (`supabase/migrations/20260827000000_quote_formula_versions.sql`), los tres
+> motores leyendo `quote_formula_versions` en vez de `app_settings`, y el
+> editor de `/configuracion/cotizacion` traducido del prototipo Excel (ver
+> `docs/ESTADO.md`). Las decisiones y el razonamiento de todo el documento
+> siguen siendo la referencia real; sólo la frase "no se escribió código" de
+> arriba quedó vieja.
 
 ## Qué se pide
 

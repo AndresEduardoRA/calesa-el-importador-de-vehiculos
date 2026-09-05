@@ -27,46 +27,41 @@ export default async function CotizacionConfigPage() {
 
       <PageHeader
         kicker="Configuración"
-        title="Cotización"
-        subtitle="Fórmulas versionadas por origen. Los valores por defecto se editan en el cotizador, con el ⚙ de cada celda."
+        title="Fórmula de cotización"
+        subtitle="Las celdas amarillas son las que se editan. Todo lo demás se calcula, igual que en la planilla."
       />
 
-      <section className="space-y-4">
-        <Card className="p-6">
-          <p className="text-sm text-(--color-ink-soft)">
-            Los valores por defecto del cotizador (impuestos, costos, tipo de
-            cambio) y sus tablas de ayuda se editan desde el propio cotizador,
-            en la celda o el modal de ayuda de cada valor. Busca el ⚙ junto a
-            cada celda.
-          </p>
-          <Link
-            href="/cotizaciones/nuevo"
-            className="btn btn-secondary btn-sm mt-3"
-          >
-            Ir al cotizador
-          </Link>
-        </Card>
-      </section>
+      <FormulasAdmin
+        history={{
+          usa: usaHistory,
+          china: chinaHistory,
+          office: officeHistory,
+        }}
+        rates={rates}
+        onSaveDraft={saveFormulaDraft}
+        onPublish={publishFormulaDraft}
+        onRevert={revertFormulaVersion}
+      />
 
-      <section className="space-y-4">
-        <h2 className="kicker">Fórmulas de cotización</h2>
+      <Card className="p-6">
         <p className="text-sm text-(--color-ink-soft)">
-          Historial, borrador y publicación de los parámetros de cálculo
-          versionados, por origen (USA / China / Oficina). Cada versión queda
-          archivada, nunca se borra.
+          Cada ⚙ del cotizador ya publica acá: tocar una celda de impuestos,
+          costos o póliza en el wizard crea y publica al instante la versión
+          siguiente de la fórmula de ese origen (marcada &quot;⚙
+          automático&quot; en el historial de arriba). Sólo el tipo de cambio
+          (oficial y paralelo) y las dos opciones de presentación (modo de
+          cambio, mostrar bolivianos) siguen sin versionar: se editan aparte,
+          como el dólar del topbar. Las tablas de ayuda (depreciación,
+          impuestos, rutas de transporte) tienen su propio editor dentro del
+          cotizador y tampoco pasan por acá.
         </p>
-        <FormulasAdmin
-          history={{
-            usa: usaHistory,
-            china: chinaHistory,
-            office: officeHistory,
-          }}
-          rates={rates}
-          onSaveDraft={saveFormulaDraft}
-          onPublish={publishFormulaDraft}
-          onRevert={revertFormulaVersion}
-        />
-      </section>
+        <Link
+          href="/cotizaciones/nuevo"
+          className="btn btn-secondary btn-sm mt-3"
+        >
+          Ir al cotizador
+        </Link>
+      </Card>
     </div>
   )
 }
