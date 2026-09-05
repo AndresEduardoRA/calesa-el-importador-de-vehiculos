@@ -1,4 +1,5 @@
 import { requireRole } from '@/features/auth/lib/auth'
+import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { FlujosScreen } from '@/features/configuracion/components/flujos'
 import {
@@ -18,6 +19,8 @@ export default async function FlujosPage() {
 
   return (
     <div className="section space-y-8">
+      <BackLink href="/configuracion" label="Configuración" />
+
       <PageHeader
         kicker="Configuración"
         title="Flujos de estado"

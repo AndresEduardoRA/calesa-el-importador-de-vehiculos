@@ -6,13 +6,13 @@ Ajustes globales del sistema. Ya no es un panel único apilado: `/configuracion`
 es un **hub** (`ConfigHub`) con datos del negocio, controles rápidos y una
 grilla de tarjetas — cada sección grande vive en su propia ruta:
 
-| Ruta                        | Qué                                                                                                     | Gate                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", links de ayuda, y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                |
-| `/configuracion/cotizacion` | Fórmulas de cotización versionadas por origen (USA/China/Oficina)                                       | `requireRole('admin', 'owner')`                |
-| `/configuracion/flujos`     | Estados de vehículo + transiciones, grafo/lista                                                         | `requireRole('owner')`                         |
-| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                                           | `getEffectivePermissions()` → `rbac.role.read` |
-| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                                  | `requireRole('admin', 'owner')`                |
+| Ruta                        | Qué                                                                                     | Gate                                           |
+| --------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `/configuracion`            | Hub: datos del negocio, acceso, caducidad del "visto", y la grilla de tarjetas de abajo | `requireRole('admin', 'owner')`                |
+| `/configuracion/cotizacion` | Fórmulas de cotización versionadas por origen (USA/China/Oficina)                       | `requireRole('admin', 'owner')`                |
+| `/configuracion/flujos`     | Estados de vehículo + transiciones, grafo/lista                                         | `requireRole('owner')`                         |
+| `/configuracion/roles`      | CRUD de roles + matriz rol × permiso del RBAC                                           | `getEffectivePermissions()` → `rbac.role.read` |
+| `/configuracion/equipo`     | Listado del equipo, roles asignados, bloqueo, reasignación de asesores                  | `requireRole('admin', 'owner')`                |
 
 Las cuatro últimas necesitan URL y gate propios por el mismo motivo que roles
 siempre lo tuvo: son editores con estado propio (grafo interactivo, matriz
@@ -85,7 +85,6 @@ configuracion/
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
 │   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
 │   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
-│   ├── help-links-actions.ts       # CRUD de help_links (globales, owner_id NULL)
 │   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability)
 │   └── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
 └── components/
@@ -124,8 +123,7 @@ configuracion/
         └── settings/
             ├── registration-toggle.tsx     # RegistrationToggle: abre/cierra el registro de usuarios (fila compacta del hub)
             ├── visited-ttl-form.tsx        # VisitedTtlForm: caducidad del "visto" (fila compacta del hub)
-            ├── company-info-form.tsx       # CompanyInfoForm: el formulario real que CompanyInfoCard revela al editar
-            └── help-links-manager.tsx      # HelpLinksManager
+            └── company-info-form.tsx       # CompanyInfoForm: el formulario real que CompanyInfoCard revela al editar
 ```
 
 ## Flujo de datos
@@ -135,10 +133,9 @@ configuracion/
 llama `getConfigHubData()` + `getEffectivePermissions()` +
 `getConfigHubMetadata({isOwner, canReadRoles})` en paralelo. Arma tres
 bloques: la fila de datos del negocio + controles rápidos (gateada por rol,
-ver `ConfigHub` para el detalle exacto de qué ve un admin vs. un owner), la
-grilla "Secciones" (una tarjeta por ruta a la que el usuario tiene acceso),
-y "Links de ayuda" (sin cambios respecto al panel anterior). Cada control
-rápido llama su action, si hay error lo muestra inline, si no
+ver `ConfigHub` para el detalle exacto de qué ve un admin vs. un owner) y la
+grilla "Secciones" (una tarjeta por ruta a la que el usuario tiene acceso).
+Cada control rápido llama su action, si hay error lo muestra inline, si no
 `router.refresh()` — mismo patrón en las tres, sin optimismo.
 
 **`/configuracion/cotizacion`** hace su propio `requireRole('admin',

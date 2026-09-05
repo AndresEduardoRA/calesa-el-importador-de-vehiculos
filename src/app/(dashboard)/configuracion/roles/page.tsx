@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { requireProfile } from '@/features/auth/lib/auth'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
+import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { RolesAdmin } from '@/features/configuracion/components/roles'
 import { getRolesAdminData } from '@/features/configuracion/queries/roles'
@@ -46,6 +47,8 @@ export default async function RolesPage() {
 
   return (
     <div className="section space-y-8">
+      <BackLink href="/configuracion" label="Configuración" />
+
       <PageHeader
         kicker="Configuración"
         title="Roles y permisos"

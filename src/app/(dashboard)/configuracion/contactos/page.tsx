@@ -1,4 +1,5 @@
 import { requireRole } from '@/features/auth/lib/auth'
+import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { ContactosScreen } from '@/features/contactos/components'
 import { getEmpresasData } from '@/features/contactos/queries/empresas'
@@ -31,6 +32,8 @@ export default async function ContactosPage() {
 
   return (
     <div className="section space-y-8">
+      <BackLink href="/configuracion" label="Configuración" />
+
       <PageHeader
         kicker="Configuración"
         title="Contactos"

@@ -1,6 +1,7 @@
 import { requireRole } from '@/features/auth/lib/auth'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getPerspective } from '@/lib/layout/perspective'
+import { BackLink } from '@/components/ui/back-link'
 import { PageHeader } from '@/components/ui/ui'
 import { EquipoScreen } from '@/features/configuracion/components/equipo'
 import {
@@ -43,6 +44,8 @@ export default async function EquipoPage() {
 
   return (
     <div className="section space-y-8">
+      <BackLink href="/configuracion" label="Configuración" />
+
       <PageHeader
         kicker="Configuración"
         title="Equipo"

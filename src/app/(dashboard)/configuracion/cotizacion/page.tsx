@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireRole } from '@/features/auth/lib/auth'
+import { BackLink } from '@/components/ui/back-link'
 import { PageHeader, Card } from '@/components/ui/ui'
 import { FormulasAdmin } from '@/features/cotizaciones/components/formulas'
 import {
@@ -22,6 +23,8 @@ export default async function CotizacionConfigPage() {
 
   return (
     <div className="section space-y-8">
+      <BackLink href="/configuracion" label="Configuración" />
+
       <PageHeader
         kicker="Configuración"
         title="Cotización"

@@ -10,12 +10,6 @@ import { getConfigHubMetadata } from '@/features/configuracion/queries/config-hu
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { RegistrationToggle } from '@/features/configuracion/components/subs/settings/registration-toggle'
 import { VisitedTtlForm } from '@/features/configuracion/components/subs/settings/visited-ttl-form'
-import { HelpLinksManager } from '@/features/configuracion/components/subs/settings/help-links-manager'
-import {
-  createGlobalHelpLink,
-  updateGlobalHelpLink,
-  deleteGlobalHelpLink,
-} from '@/features/configuracion/actions/help-links-actions'
 import { CompanyInfoCard } from './company-info-card'
 import { ClearVisitedCard } from './clear-visited-card'
 import { SectionCard, type SectionCardTone } from './section-card'
@@ -28,7 +22,7 @@ export async function ConfigHub({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
   const isAdminOrOwner = role === 'admin' || role === 'owner'
 
-  const [{ settings, helpLinks }, can] = await Promise.all([
+  const [{ settings }, can] = await Promise.all([
     getConfigHubData(),
     getEffectivePermissions(),
   ])
@@ -151,16 +145,6 @@ export async function ConfigHub({ role }: { role: UserRole }) {
           </div>
         </div>
       )}
-
-      <section className="space-y-4">
-        <h2 className="kicker">Links de ayuda</h2>
-        <HelpLinksManager
-          rows={helpLinks}
-          onCreate={createGlobalHelpLink}
-          onUpdate={updateGlobalHelpLink}
-          onDelete={deleteGlobalHelpLink}
-        />
-      </section>
     </div>
   )
 }

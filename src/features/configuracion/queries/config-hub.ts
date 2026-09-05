@@ -1,31 +1,21 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import type { AppSettings, HelpLink } from '@/types/database'
+import type { AppSettings } from '@/types/database'
 
 export type ConfigHubData = {
   settings: AppSettings | null
-  helpLinks: HelpLink[]
 }
 
 export async function getConfigHubData(): Promise<ConfigHubData> {
   const supabase = await createClient()
 
-  const [{ data: settings }, { data: helpLinks }] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle<AppSettings>(),
-    supabase
-      .from('help_links')
-      .select('*')
-      .is('owner_id', null)
-      .order('sort_order')
-      .returns<HelpLink[]>(),
-  ])
+  const { data: settings } = await supabase
+    .from('app_settings')
+    .select('*')
+    .eq('id', 1)
+    .maybeSingle<AppSettings>()
 
   return {
     settings: settings ?? null,
-    helpLinks: helpLinks ?? [],
   }
 }
