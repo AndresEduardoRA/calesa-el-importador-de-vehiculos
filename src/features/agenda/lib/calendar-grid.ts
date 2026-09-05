@@ -335,16 +335,25 @@ function isSameDay(a: Date, b: Date): boolean {
 
 /**
  * Rango de horas del riel de la vista Semana: 07:00–20:00 (07-19 en labels)
- * como piso, estirado hacia arriba/abajo si algún evento de la semana cae
- * fuera. Un evento sin `ends_at` cuenta como una hora. El inicio siempre
- * entra al riel con su hora de pared (America/La_Paz). El fin también, salvo
- * que caiga en un día posterior al del inicio o su hora de pared no sea
- * posterior a la del inicio (mismo síntoma: cruzó medianoche) — en ese caso
- * cuenta como fin del día (24:00), nunca como el valor bajo al que "envuelve"
- * la hora de pared, así el tope jamás supera las 24 horas.
+ * como piso, estirado hacia arriba/abajo si algún evento (o tarea, ver
+ * `pointInstants`) de la semana cae fuera. Un evento sin `ends_at` cuenta
+ * como una hora. El inicio siempre entra al riel con su hora de pared
+ * (America/La_Paz). El fin también, salvo que caiga en un día posterior al
+ * del inicio o su hora de pared no sea posterior a la del inicio (mismo
+ * síntoma: cruzó medianoche) — en ese caso cuenta como fin del día (24:00),
+ * nunca como el valor bajo al que "envuelve" la hora de pared, así el tope
+ * jamás supera las 24 horas.
+ *
+ * `pointInstants` son instantes puntuales sin duración (los `due_at` de las
+ * tareas de la semana visible, ver `computeWeekPointLayout`) — cada uno solo
+ * empuja el piso/techo a incluir su propia hora, SIN el padding de +60min
+ * que sí lleva un evento sin `ends_at` (una tarea no necesita esa hora
+ * completa de aire visual, se dibuja como un punto fijo, no un bloque).
+ * Parámetro opcional y con default `[]` para no romper compatibilidad.
  */
 export function computeWeekViewHourRange(
   events: { starts_at: string; ends_at: string | null }[],
+  pointInstants: string[] = [],
 ): WeekViewHourRange {
   let coverageStart = WEEK_VIEW_START_HOUR
   let coverageEnd = WEEK_VIEW_END_HOUR + 1
@@ -374,6 +383,16 @@ export function computeWeekViewHourRange(
     coverageEnd = Math.max(coverageEnd, Math.ceil(endMinutes / 60))
   }
 
+  for (const atISO of pointInstants) {
+    const at = instantToZonedInput(atISO, 'America/La_Paz')
+    if (!at) {
+      continue
+    }
+    const minutes = minutesOfDay(at)
+    coverageStart = Math.min(coverageStart, Math.floor(minutes / 60))
+    coverageEnd = Math.max(coverageEnd, Math.floor(minutes / 60) + 1)
+  }
+
   return { startHour: coverageStart, endHour: coverageEnd - 1 }
 }
 
@@ -385,9 +404,11 @@ function formatZonedClock(d: Date): string {
 }
 
 /** "09:00", hora de pared en Bolivia — nunca la del navegador ni la del
- *  servidor. String vacío si el instante no se puede parsear. */
-export function formatEventClockTime(startsAt: string): string {
-  const d = instantToZonedInput(startsAt, 'America/La_Paz')
+ *  servidor. String vacío si el instante no se puede parsear. Sirve por
+ *  igual a eventos (`starts_at`) y tareas (`due_at`, ver `TaskRow`): es
+ *  ISO-string-in/string-out, sin ningún concepto de evento o tarea. */
+export function formatClockTime(atISO: string): string {
+  const d = instantToZonedInput(atISO, 'America/La_Paz')
   return d ? formatZonedClock(d) : ''
 }
 
@@ -433,6 +454,19 @@ export function formatEventTimeMeta(
   return `${ampm} · ${formatDurationShort(minutes)}`
 }
 
+/** `d` ya viene desplazado a hora de pared (`instantToZonedInput`). Fórmula
+ *  compartida por `computeWeekEventLayout`/`computeWeekPointLayout` — sin
+ *  extraerla, un cambio futuro a `WEEK_VIEW_ROW_HEIGHT_PX` (o al redondeo)
+ *  podría actualizar una sola copia y desalinear eventos y tareas en el
+ *  mismo riel sin que ningún error lo marque. No exportada: es un detalle
+ *  de implementación de ambas, no un cálculo que otro módulo necesite. */
+function zonedTopPx(d: Date, startHour: number): number {
+  return (
+    (d.getHours() - startHour) * WEEK_VIEW_ROW_HEIGHT_PX +
+    (d.getMinutes() / 60) * WEEK_VIEW_ROW_HEIGHT_PX
+  )
+}
+
 /**
  * Posición/alto en px (escala 56px por hora desde `startHour`, por defecto
  * las 07:00) y el rótulo de rango horario, en hora de Bolivia — nunca la del
@@ -454,9 +488,7 @@ export function computeWeekEventLayout(
     ? Math.max(0, (end.getTime() - start.getTime()) / 60_000)
     : DEFAULT_BLOCK_MINUTES
 
-  const topPx =
-    (start.getHours() - startHour) * WEEK_VIEW_ROW_HEIGHT_PX +
-    (start.getMinutes() / 60) * WEEK_VIEW_ROW_HEIGHT_PX
+  const topPx = zonedTopPx(start, startHour)
   const heightPx = Math.max(
     WEEK_VIEW_MIN_BLOCK_HEIGHT_PX,
     (durationMin / 60) * WEEK_VIEW_ROW_HEIGHT_PX - 3,
@@ -470,4 +502,34 @@ export function computeWeekEventLayout(
     heightPx,
     timeRange: `${formatZonedClock(start)}–${formatZonedClock(endForLabel)}`,
   }
+}
+
+/** Altura fija de un marcador de tarea en la vista Semana — nunca
+ *  proporcional a una duración que una tarea no tiene. */
+export const WEEK_VIEW_TASK_MARKER_HEIGHT_PX = 22
+
+export interface WeekPointLayout {
+  topPx: number
+  /** "09:00" — nunca un rango: una tarea es un punto, no fabrica un fin. */
+  timeLabel: string
+}
+
+/**
+ * Posición en px de un instante PUNTUAL (el `due_at` de una tarea) en el
+ * mismo riel que `computeWeekEventLayout`. A propósito NO calcula ninguna
+ * altura por duración (usa `zonedTopPx`, la misma fórmula, para no
+ * desalinearse del riel) — la altura de un marcador de tarea es la
+ * constante `WEEK_VIEW_TASK_MARKER_HEIGHT_PX`, decidida por quien la
+ * dibuja, no por esta función. Es la respuesta a "no estirar una tarea a
+ * una duración falsa de 30 minutos sólo para que entre en la grilla".
+ */
+export function computeWeekPointLayout(
+  atISO: string,
+  startHour: number = WEEK_VIEW_START_HOUR,
+): WeekPointLayout {
+  const at = instantToZonedInput(atISO, 'America/La_Paz')
+  if (!at) {
+    return { topPx: 0, timeLabel: '' }
+  }
+  return { topPx: zonedTopPx(at, startHour), timeLabel: formatZonedClock(at) }
 }

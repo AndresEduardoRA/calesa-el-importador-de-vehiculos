@@ -7,12 +7,17 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { boliviaDateKey, parseDateOnly } from '@/lib/dates'
 import {
   createEvent,
+  createAgendaTask,
   deleteEvent,
   setEventStatus,
+  setTaskStatus,
+  updateAgendaTask,
   updateEvent,
 } from '@/features/agenda/actions'
 import type { EventFormInitialValues } from '@/features/agenda/components/agenda-parts/event-form-fields'
 import { EventQuickDrawer } from '@/features/agenda/components/event-quick-drawer'
+import { TaskQuickDrawer } from '@/features/agenda/components/task-quick-drawer'
+import { useNow } from '@/features/agenda/hooks/use-now'
 import {
   computeMonthGrid,
   computeWeekDays,
@@ -24,6 +29,7 @@ import {
   shiftAnchor,
   type CalendarView,
 } from '@/features/agenda/lib/calendar-grid'
+import type { AgendaTask } from '@/features/agenda/queries/agenda-tasks'
 import type { EventRow, Profile } from '@/types/database'
 import { AgendaHeaderActions } from './agenda-header-actions'
 import { AgendaToolbar } from './agenda-toolbar'
@@ -46,9 +52,12 @@ export function AgendaCalendarScreen({
   fecha,
   todayKey,
   events,
+  tasks,
   advisors,
   creators,
+  people,
   recipientsByEvent,
+  conversationIdByTask,
   profile,
   headerCounts,
 }: {
@@ -57,19 +66,33 @@ export function AgendaCalendarScreen({
   todayKey: string
   /** Ya acotados por la query al rango visible de la vista activa. */
   events: EventRow[]
+  tasks: AgendaTask[]
   advisors: Pick<Profile, 'id' | 'full_name'>[]
   creators: Pick<Profile, 'id' | 'full_name'>[]
+  /** Responsable+creador de las tareas traídas, ver `getAgendaTasksData`. */
+  people: Pick<Profile, 'id' | 'full_name'>[]
   recipientsByEvent: Record<string, string[]>
+  /** task_id → conversation_id, solo tareas nacidas en un chat. */
+  conversationIdByTask: Record<string, string>
   profile: Pick<Profile, 'id' | 'role'>
-  /** "Hoy"/"esta semana" reales, ver `getAgendaHeaderCounts`. */
+  /** "Hoy"/"esta semana" reales, ver `getAgendaHeaderCounts` — solo eventos. */
   headerCounts: { today: number; week: number }
 }) {
   const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
+  const nowISO = useNow()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [createDraft, setCreateDraft] = useState<{
     defaultDateKey: string
     initial?: EventFormInitialValues
+  } | null>(null)
+  // Estado separado del de eventos (no una unión discriminada) — mismo
+  // criterio que dos drawers independientes en vez de uno polimórfico: cada
+  // uno se abre limpiando el estado del otro, mutuamente excluyentes por
+  // construcción.
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [createTaskDraft, setCreateTaskDraft] = useState<{
+    defaultDateKey: string
   } | null>(null)
 
   const anchor = useMemo(
@@ -106,9 +129,14 @@ export function AgendaCalendarScreen({
   const periodSubtitle = formatPeriodSubtitle(vista, periodEventCount)
 
   const selected = events.find((e) => e.id === selectedId) ?? null
+  const selectedTask = tasks.find((t) => t.id === selectedTaskId) ?? null
   const creatorsById = useMemo(
     () => new Map(creators.map((c) => [c.id, c.full_name])),
     [creators],
+  )
+  const peopleById = useMemo(
+    () => new Map(people.map((p) => [p.id, p.full_name])),
+    [people],
   )
   const defaultCreateDateKey = vista === 'dia' ? fecha : todayKey
 
@@ -139,6 +167,21 @@ export function AgendaCalendarScreen({
     setCreateDraft(null)
   }
 
+  function openTask(id: string) {
+    setCreateTaskDraft(null)
+    setSelectedTaskId(id)
+  }
+
+  function openCreateTask(dateKey: string) {
+    setSelectedTaskId(null)
+    setCreateTaskDraft({ defaultDateKey: dateKey })
+  }
+
+  function closeTaskDrawer() {
+    setSelectedTaskId(null)
+    setCreateTaskDraft(null)
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -149,6 +192,7 @@ export function AgendaCalendarScreen({
             todayCount={headerCounts.today}
             weekCount={headerCounts.week}
             onCreate={() => openCreate(defaultCreateDateKey)}
+            onCreateTask={() => openCreateTask(defaultCreateDateKey)}
           />
         }
       />
@@ -168,22 +212,36 @@ export function AgendaCalendarScreen({
           <MonthView
             weeks={weeks}
             events={events}
+            tasks={tasks}
             isMobile={isMobile}
+            nowISO={nowISO}
             onOpenEvent={openEvent}
+            onOpenTask={openTask}
             onPickDay={(k) => goTo('dia', k)}
             onCreateDay={openCreate}
           />
         )}
         {vista === 'semana' && (
-          <WeekView days={days} events={events} onOpenEvent={openEvent} />
+          <WeekView
+            days={days}
+            events={events}
+            tasks={tasks}
+            nowISO={nowISO}
+            onOpenEvent={openEvent}
+            onOpenTask={openTask}
+          />
         )}
         {vista === 'dia' && (
           <div className="p-4">
             <DayView
               fecha={fecha}
               events={events}
+              tasks={tasks}
               creatorsById={creatorsById}
+              peopleById={peopleById}
+              nowISO={nowISO}
               onOpenEvent={openEvent}
+              onOpenTask={openTask}
               onCreateDay={openCreate}
             />
           </div>
@@ -207,6 +265,31 @@ export function AgendaCalendarScreen({
           selected ? (creatorsById.get(selected.created_by) ?? null) : null
         }
         recipientsByEvent={recipientsByEvent}
+      />
+
+      <TaskQuickDrawer
+        task={selectedTask}
+        createDraft={createTaskDraft}
+        onClose={closeTaskDrawer}
+        onStatus={setTaskStatus}
+        onCreate={createAgendaTask}
+        onUpdate={updateAgendaTask}
+        advisors={advisors}
+        currentProfile={profile}
+        assigneeName={
+          selectedTask
+            ? (peopleById.get(selectedTask.assignee_id) ?? null)
+            : null
+        }
+        creatorName={
+          selectedTask
+            ? (peopleById.get(selectedTask.created_by) ?? null)
+            : null
+        }
+        conversationId={
+          selectedTask ? (conversationIdByTask[selectedTask.id] ?? null) : null
+        }
+        nowISO={nowISO}
       />
     </div>
   )

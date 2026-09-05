@@ -9,6 +9,7 @@ import {
   getAgendaCalendarData,
   getAgendaHeaderCounts,
 } from '@/features/agenda/queries/agenda-calendar'
+import { getAgendaTasksData } from '@/features/agenda/queries/agenda-tasks'
 import { boliviaToday, parseDateOnly, zonedInputToInstant } from '@/lib/dates'
 
 export const dynamic = 'force-dynamic'
@@ -63,19 +64,24 @@ export default async function AgendaPage({
     'America/La_Paz',
   )
 
-  const [{ advisors, events, creators, recipientsByEvent }, headerCounts] =
-    await Promise.all([
-      getAgendaCalendarData(
-        startInstant.toISOString(),
-        endInstant.toISOString(),
-      ),
-      getAgendaHeaderCounts(
-        todayStartInstant.toISOString(),
-        todayEndInstant.toISOString(),
-        weekStartInstant.toISOString(),
-        weekEndInstant.toISOString(),
-      ),
-    ])
+  const [
+    { advisors, events, creators, recipientsByEvent },
+    headerCounts,
+    { tasks, people, conversationIdByTask },
+  ] = await Promise.all([
+    getAgendaCalendarData(startInstant.toISOString(), endInstant.toISOString()),
+    getAgendaHeaderCounts(
+      todayStartInstant.toISOString(),
+      todayEndInstant.toISOString(),
+      weekStartInstant.toISOString(),
+      weekEndInstant.toISOString(),
+    ),
+    getAgendaTasksData(
+      startInstant.toISOString(),
+      endInstant.toISOString(),
+      profile.id,
+    ),
+  ])
 
   return (
     <div className="section">
@@ -84,9 +90,12 @@ export default async function AgendaPage({
         fecha={fecha}
         todayKey={todayKey}
         events={events}
+        tasks={tasks}
         advisors={advisors}
         creators={creators}
+        people={people}
         recipientsByEvent={recipientsByEvent}
+        conversationIdByTask={conversationIdByTask}
         profile={profile}
         headerCounts={headerCounts}
       />

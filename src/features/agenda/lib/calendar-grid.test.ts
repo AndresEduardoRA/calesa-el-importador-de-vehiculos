@@ -4,9 +4,10 @@ import {
   computeVisibleRange,
   computeWeekDays,
   computeWeekEventLayout,
+  computeWeekPointLayout,
   computeWeekViewHourRange,
+  formatClockTime,
   formatDayTitle,
-  formatEventClockTime,
   formatEventTimeMeta,
   formatMonthTitle,
   formatPeriodSubtitle,
@@ -15,6 +16,7 @@ import {
   inCurrentMonthDateKeys,
   isDateKey,
   shiftAnchor,
+  WEEK_VIEW_START_HOUR,
 } from './calendar-grid'
 
 const TODAY = '2026-09-02' // miércoles
@@ -359,14 +361,69 @@ describe('formatPeriodSubtitle', () => {
   })
 })
 
-describe('formatEventClockTime', () => {
+describe('formatClockTime', () => {
   // Bolivia es UTC-4 sin horario de verano: 13:00 UTC = 09:00 Bolivia.
   it('da la hora de pared en Bolivia, no la del instante UTC crudo', () => {
-    expect(formatEventClockTime('2026-09-02T13:00:00.000Z')).toBe('09:00')
+    expect(formatClockTime('2026-09-02T13:00:00.000Z')).toBe('09:00')
   })
 
   it('string vacío si el instante no se puede parsear', () => {
-    expect(formatEventClockTime('no-es-una-fecha')).toBe('')
+    expect(formatClockTime('no-es-una-fecha')).toBe('')
+  })
+})
+
+describe('computeWeekPointLayout', () => {
+  // Bolivia es UTC-4 sin horario de verano: 13:00 UTC = 09:00 Bolivia.
+  const NINE_AM_BOLIVIA = '2026-09-02T13:00:00.000Z'
+
+  it('el topPx coincide con el que calcula computeWeekEventLayout para el mismo instante — no se desalinean en el mismo riel', () => {
+    const eventLayout = computeWeekEventLayout(NINE_AM_BOLIVIA, null)
+    const pointLayout = computeWeekPointLayout(NINE_AM_BOLIVIA)
+    expect(pointLayout.topPx).toBe(eventLayout.topPx)
+  })
+
+  it('timeLabel es solo la hora, nunca un rango fabricado', () => {
+    expect(computeWeekPointLayout(NINE_AM_BOLIVIA).timeLabel).toBe('09:00')
+  })
+
+  it('con un riel estirado, el offset se calcula contra el startHour dado, no contra el fijo de 07:00', () => {
+    expect(computeWeekPointLayout(NINE_AM_BOLIVIA, 5).topPx).toBe(224) // (9 - 5) * 56
+  })
+
+  it('con el startHour por defecto explícito da lo mismo que sin pasarlo', () => {
+    expect(
+      computeWeekPointLayout(NINE_AM_BOLIVIA, WEEK_VIEW_START_HOUR),
+    ).toEqual(computeWeekPointLayout(NINE_AM_BOLIVIA))
+  })
+
+  it('instante no parseable da topPx 0 y timeLabel vacío', () => {
+    expect(computeWeekPointLayout('no-es-una-fecha')).toEqual({
+      topPx: 0,
+      timeLabel: '',
+    })
+  })
+})
+
+describe('computeWeekViewHourRange con pointInstants (tareas)', () => {
+  it('una tarea (punto) a las 20:15 estira el techo SIN el padding de +60min que sí lleva un evento sin ends_at a la misma hora', () => {
+    const withEvent = computeWeekViewHourRange([
+      { starts_at: '2026-09-03T00:15:00.000Z', ends_at: null }, // 20:15 Bolivia
+    ])
+    const withTask = computeWeekViewHourRange([], ['2026-09-03T00:15:00.000Z'])
+    expect(withEvent.endHour).toBe(21) // padding de +60min de un evento sin fin
+    expect(withTask.endHour).toBe(20) // sin padding: solo cubre su propia hora
+  })
+
+  it('una tarea fuera del piso 07:00 estira el riel igual que lo haría un evento', () => {
+    const range = computeWeekViewHourRange([], ['2026-09-02T09:33:00.000Z']) // 05:33 Bolivia
+    expect(range.startHour).toBe(5)
+  })
+
+  it('sin eventos ni tareas, el piso no cambia', () => {
+    expect(computeWeekViewHourRange([], [])).toEqual({
+      startHour: 7,
+      endHour: 19,
+    })
   })
 })
 

@@ -1,8 +1,8 @@
 import { boliviaDateKey } from '@/lib/dates'
 import {
+  formatClockTime,
   formatDayTitle,
   formatDurationShort,
-  formatEventClockTime,
 } from '@/features/agenda/lib/calendar-grid'
 import { EVENT_VISIBILITY_TREATMENT } from '@/features/agenda/lib/event-visibility'
 import type { EventRow } from '@/types/database'
@@ -29,9 +29,9 @@ export function EventDrawerView({
   creatorName: string | null
 }) {
   const dateKey = boliviaDateKey(event.starts_at)
-  const startClock = formatEventClockTime(event.starts_at)
+  const startClock = formatClockTime(event.starts_at)
   const timeRange = event.ends_at
-    ? `${startClock}–${formatEventClockTime(event.ends_at)}`
+    ? `${startClock}–${formatClockTime(event.ends_at)}`
     : startClock
   const durationText = event.ends_at
     ? formatDurationShort(

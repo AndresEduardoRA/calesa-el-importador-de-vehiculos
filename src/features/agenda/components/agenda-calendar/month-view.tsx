@@ -6,28 +6,39 @@ import {
   WEEKDAY_HEADER_LETTERS,
   type MonthGridWeek,
 } from '@/features/agenda/lib/calendar-grid'
+import type { AgendaTask } from '@/features/agenda/queries/agenda-tasks'
 import type { EventRow } from '@/types/database'
 import { MonthCell } from './month-cell'
 
 export function MonthView({
   weeks,
   events,
+  tasks,
   isMobile,
+  nowISO,
   onOpenEvent,
+  onOpenTask,
   onPickDay,
   onCreateDay,
 }: {
   weeks: MonthGridWeek[]
   /** Ya acotados por la query al rango visible de la grilla (con arrastre). */
   events: EventRow[]
+  tasks: AgendaTask[]
   isMobile: boolean
+  nowISO: string
   onOpenEvent: (id: string) => void
+  onOpenTask: (id: string) => void
   onPickDay: (dateKey: string) => void
   onCreateDay: (dateKey: string) => void
 }) {
   const eventsByDay = useMemo(
     () => groupByDateKey(events, (e) => boliviaDateKey(e.starts_at)),
     [events],
+  )
+  const tasksByDay = useMemo(
+    () => groupByDateKey(tasks, (t) => boliviaDateKey(t.due_at)),
+    [tasks],
   )
   const headerLabels = isMobile ? WEEKDAY_HEADER_LETTERS : WEEKDAY_HEADER_FULL
 
@@ -50,8 +61,11 @@ export function MonthView({
               key={cell.dateKey}
               cell={cell}
               events={eventsByDay.get(cell.dateKey) ?? []}
+              tasks={tasksByDay.get(cell.dateKey) ?? []}
               isMobile={isMobile}
+              nowISO={nowISO}
               onOpenEvent={onOpenEvent}
+              onOpenTask={onOpenTask}
               onPickDay={onPickDay}
               onCreateDay={onCreateDay}
             />

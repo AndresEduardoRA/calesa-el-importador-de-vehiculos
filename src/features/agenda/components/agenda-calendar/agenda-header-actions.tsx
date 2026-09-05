@@ -2,18 +2,22 @@ import { Plus } from 'lucide-react'
 
 /**
  * Chip de contadores ("hoy"/"esta semana", siempre reales — ver
- * `getAgendaHeaderCounts`, no acotados al rango de la vista activa) + el
- * único botón primario de la pantalla. Vive en el header de página, no en
- * la card de la grilla.
+ * `getAgendaHeaderCounts`, no acotados al rango de la vista activa; solo
+ * cuenta eventos, a propósito — límite deliberado, no suma tareas) + los dos
+ * botones de alta de la pantalla. "Nuevo evento" sigue siendo el primario;
+ * "Nueva tarea" es el único punto de entrada para crear una tarea suelta en
+ * esta pasada (sin "+" por celda de Mes ni botón en el vacío de Día).
  */
 export function AgendaHeaderActions({
   todayCount,
   weekCount,
   onCreate,
+  onCreateTask,
 }: {
   todayCount: number
   weekCount: number
   onCreate: () => void
+  onCreateTask: () => void
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -33,6 +37,13 @@ export function AgendaHeaderActions({
           esta semana
         </span>
       </div>
+      <button
+        type="button"
+        onClick={onCreateTask}
+        className="btn btn-secondary"
+      >
+        <Plus size={15} /> Nueva tarea
+      </button>
       <button type="button" onClick={onCreate} className="btn btn-copper">
         <Plus size={15} /> Nuevo evento
       </button>

@@ -25,39 +25,54 @@ lateral en tres modos (ver/editar/crear), no tres UIs distintas.
 ```
 agenda/
 ├── types.ts                          # ActionResult
-├── actions.ts                        # createEvent, updateEventRecipients, setEventStatus (sin cambios) + updateEvent, deleteEvent (nuevas)
+├── actions.ts                        # createEvent, updateEventRecipients, setEventStatus, updateEvent, deleteEvent + createAgendaTask, reassignAgendaTask, updateAgendaTask, setTaskStatus (tareas)
+├── hooks/
+│   └── use-now.ts                    # useNow(): instante ISO vivo (tick cada 60s) — decide si una tarea pendiente está vencida
 ├── lib/
-│   ├── calendar-grid.ts              # cálculo puro de la grilla: mes/semana/día, navegación, formato de títulos y de subtítulo de período
+│   ├── calendar-grid.ts              # cálculo puro de la grilla: mes/semana/día, navegación, formato de títulos y de subtítulo de período, posicionamiento en Semana (bloques de evento y puntos de tarea)
 │   ├── calendar-grid.test.ts
 │   ├── event-permissions.ts          # canManageEvent, resolveStatusActions — puro, con test
 │   ├── event-permissions.test.ts
 │   ├── event-status.ts               # EVENT_STATUS_TREATMENT (label+bg+fg+dot+dotOpacity), EVENT_STATUS_ORDER, eventChipDimOpacity — puro, único origen del tratamiento visual por estado
 │   ├── event-status.test.ts
 │   ├── event-visibility.ts           # EVENT_VISIBILITY_TREATMENT (label+description), EVENT_VISIBILITY_ORDER — único origen de la etiqueta de visibilidad
-│   └── event-visibility.test.ts
+│   ├── event-visibility.test.ts
+│   ├── task-permissions.ts           # canManageTask, resolveTaskStatusActions — hermano de event-permissions.ts, sin rama admin/owner
+│   ├── task-permissions.test.ts
+│   ├── task-status.ts                # TaskVisualStatus ('overdue'|FollowUpStatus), TASK_STATUS_TREATMENT, resolveTaskVisualStatus, taskChipDimOpacity — hermano de event-status.ts
+│   └── task-status.test.ts
 ├── queries/
-│   └── agenda-calendar.ts            # getAgendaCalendarData (rango visible) + getAgendaHeaderCounts (hoy/esta semana reales, para el chip del header)
+│   ├── agenda-calendar.ts            # getAgendaCalendarData (rango visible) + getAgendaHeaderCounts (hoy/esta semana reales, para el chip del header) — solo eventos
+│   └── agenda-tasks.ts               # getAgendaTasksData: tareas del responsable+creador en el rango visible, + conversationIdByTask
 └── components/
     ├── event-card.tsx                # EventCard: item mínimo (nombre + fecha), clickable — genérica, la usa AdvisorReminders (no DayView)
-    ├── event-quick-drawer/           # el drawer único: ve, edita, crea, borra
+    ├── event-quick-drawer/           # el drawer único de eventos: ve, edita, crea, borra
     │   ├── event-quick-drawer.tsx    # EventQuickDrawer: shell — decide view/edit/create, useConfirm() para "Eliminar"
     │   ├── event-drawer-view.tsx     # Solo lectura: estado, visibilidad, fecha, lugar, responsable, notas
     │   ├── event-drawer-form.tsx     # Alta/edición embebida — botón submit vive en el footer del Drawer (form={id})
     │   └── event-actions-row.tsx     # Footer en modo vista: primaria a ancho completo + Editar + menú "⋯" (Cancelar/Duplicar/Eliminar), gate de permisos visible
+    ├── task-quick-drawer/            # el drawer único de tareas: ve, edita, crea, marca hecha — sin duplicar/borrar/reasignar
+    │   ├── task-quick-drawer.tsx     # TaskQuickDrawer: shell, mismo patrón que EventQuickDrawer, sin useConfirm() (no hay borrar)
+    │   ├── task-drawer-view.tsx      # Solo lectura: vence, responsable, creado por (si difiere), notas, enlace "Volver a la conversación" si aplica
+    │   ├── task-drawer-form.tsx      # Alta/edición embebida — "Para quién" solo al crear (GRANT UPDATE no incluye assignee_id)
+    │   └── task-actions-row.tsx      # Footer en modo vista: una sola acción de estado + Editar, sin kebab
     ├── agenda-parts/
     │   ├── index.tsx                 # NewEventForm: modal de alta standalone (usado hoy solo por /dashboard), sin cambios de API
-    │   └── event-form-fields.tsx     # EventFormFields: campos del form, extraídos para reusar en NewEventForm y en el drawer
+    │   ├── event-form-fields.tsx     # EventFormFields: campos del form, extraídos para reusar en NewEventForm y en el drawer
+    │   └── task-form-fields.tsx      # TaskFormFields: título/vence(requerido)/notas — sin campo de responsable
     └── agenda-calendar/
-        ├── agenda-calendar-screen.tsx # AgendaCalendarScreen: único 'use client', dueño del estado — también monta PageHeader
-        ├── agenda-header-actions.tsx # AgendaHeaderActions: chip "N hoy · N esta semana" + botón "Nuevo evento" (header de página)
+        ├── agenda-calendar-screen.tsx # AgendaCalendarScreen: único 'use client', dueño del estado de AMBOS drawers (evento y tarea, independientes) — también monta PageHeader
+        ├── agenda-header-actions.tsx # AgendaHeaderActions: chip "N hoy · N esta semana" (solo eventos) + botones "Nueva tarea"/"Nuevo evento"
         ├── agenda-toolbar.tsx        # AgendaToolbar: primera fila de la card — título de período + subtítulo (conteo) + ‹/›/Hoy + selector Mes/Semana/Día
-        ├── month-view.tsx            # MonthView: grilla 7×N
-        ├── month-cell.tsx            # MonthCell: chips+"+N más" en desktop (+ botón "+" en hover), puntos en mobile
-        ├── week-view.tsx             # WeekView: gutter de horas + 7 columnas, eventos posicionados por hora
-        ├── day-view.tsx              # DayView: lista cronológica del día, filas DayEventRow
+        ├── month-view.tsx            # MonthView: grilla 7×N, agrupa eventos y tareas por día
+        ├── month-cell.tsx            # MonthCell: chips+"+N más" en desktop (+ botón "+" en hover), puntos en mobile — eventos y tareas mezclados, ordenados por hora
+        ├── week-view.tsx             # WeekView: gutter de horas + 7 columnas, eventos posicionados por hora (bloque) y tareas por instante (punto, altura fija)
+        ├── day-view.tsx              # DayView: lista cronológica del día, filas DayEventRow/TaskRow mezcladas por hora
         ├── day-event-row.tsx         # DayEventRow: fila rica (barra de estado, hora, título+badge, meta, chevron) — hermana de EventChip, no de EventCard
+        ├── task-row.tsx              # TaskRow: hermana de DayEventRow para tareas — hora+"Vence" en vez de duración, checkbox en vez de visibilidad
         ├── event-chip.tsx            # EventChip: versión compacta de EventCard para Mes/Semana, coloreada por estado
-        └── status-legend.tsx         # StatusLegend: leyenda de los 3 estados, debajo de la card
+        ├── task-chip.tsx             # TaskChip: hermana de EventChip — glifo de checkbox, borde punteado en Semana (altura fija, no proporcional a duración)
+        └── status-legend.tsx         # StatusLegend: leyenda de los 3 estados DE EVENTO, debajo de la card — sin cambios, ver "Tareas en el calendario" abajo
 ```
 
 `agenda-parts/index.tsx` (`NewEventForm`) sigue siendo un modal
@@ -331,6 +346,10 @@ event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
   quinta rama a `"events: leer"`. Es la dependencia menos visible que tiene
   esta feature y la que ya causó una fuga — ver
   [Quién ve un evento](#️-quién-ve-un-evento-la-policy-es-compartida-la-agenda-no).
+  Mismo criterio para tareas: `getAgendaTasksData` lee `chat_messages`
+  (columnas `task_id`/`conversation_id`, sin importar nada de `chat/`) solo
+  para saber a qué conversación volver — una lectura acotada a los ids de
+  tareas ya traídas, nunca al revés.
 
 ## ⚠️ Quién ve un evento: la policy es compartida, la agenda no
 
@@ -490,47 +509,103 @@ fila) se borró por no tener consumidor — si en algún momento hace falta
 reconstruir un listado plano parecido, es la referencia en el historial de
 git.
 
-## Tareas sueltas: sólo backend, y la regla vive en SQL
+## Tareas en el calendario
 
-`agenda/actions.ts` tiene desde el 2026-09-05 dos actions de **tareas**
-(`createAgendaTask`, `reassignAgendaTask`), y la feature **todavía no las
-muestra**: el calendario posiciona por `starts_at` y `tasks.due_at` no tiene
-equivalente en la grilla. No hay query de lectura ni componente — es capa de
-datos, esperando UI.
+Desde el 2026-09-05 las tareas sueltas se ven, crean, editan y completan
+desde `/agenda`, mezcladas con los eventos en las tres vistas — no en un
+carril aparte ni en un panel lateral. `lib/task-permissions.ts` y
+`lib/task-status.ts` son **hermanos** de `event-permissions.ts`/
+`event-status.ts`, no parches sobre ellos: una tarea no tiene `visibility`,
+no tiene `event_recipients`, y no tiene rama admin/owner (el título de una
+tarea nacida en el chat puede ser el texto de un mensaje directo).
 
-Lo que hay que saber antes de construir esa UI:
+Lo que hay que saber:
 
 - **`assignee_id` no es una columna cualquiera: OTORGA LECTURA.** Es rama de
   `"tasks: leer"`, así que salió del `GRANT UPDATE` en `20260904090000` y un
-  `.update({ assignee_id })` directo falla siempre con `42501`. El único camino
-  es la RPC `reassign_task`, que `reassignAgendaTask` envuelve. Mismo tipo de
-  gotcha que el borrado suave de `events` de más arriba: la capa de datos no
-  perdió la capacidad, la encauzó.
-- **Quién ve una tarea suelta: su responsable y su creador. Nadie más.** No
-  hace falta una vista tipo `events_agenda` acá — `"tasks: leer"` tiene tres
-  ramas y la tercera (`can_access_task`, la del chat) es false para una tarea
-  sin ficha, así que las otras dos ya dicen exactamente eso. **No** hay rama
-  admin/owner, y es deliberado: el título de una tarea nacida en el chat puede
-  ser el texto de un mensaje directo.
-- **Quién puede reasignarla** (`20260905020000_standalone_tasks.sql`): sólo el
-  **creador** puede pasarla a un tercero, y sólo si la tarea nunca tuvo ficha
-  de chat. El responsable actual **no** puede — no escribió ese contenido. Si
-  la UI muestra un selector de responsable a quien no es el creador, va a
-  comerse un `42501`; el patrón correcto es el de `event-permissions.ts`
-  (decidir en TS lo mismo que la RLS decide en SQL, para no ofrecer un botón
-  que después falla).
-- **`due_at` es obligatorio en `createAgendaTask` pero la columna es
-  `nullable`.** No es una inconsistencia: las tareas del chat pueden no tener
-  fecha, y `due_at` no aparece en ninguna policy, así que no otorga permisos —
-  su regla es de producto y por eso vive en la action. Ver `docs/DECISIONES.md`
-  (2026-09-05).
+  `.update({ assignee_id })` directo falla siempre con `42501`. El único
+  camino es la RPC `reassign_task`, que envuelve `reassignAgendaTask`
+  (`actions.ts`) — **fuera de alcance de esta UI**: el formulario de edición
+  de una tarea (`task-drawer-form.tsx`) no muestra ningún campo de
+  responsable, sólo al crear (`TaskDrawerForm` con `mode="create"`). Las
+  nuevas `updateAgendaTask`/`setTaskStatus` solo tocan `title`/
+  `description`/`due_at`/`status` — exactamente las columnas del GRANT.
+- **Quién ve una tarea suelta: su responsable y su creador. Nadie más.**
+  `"tasks: leer"` tiene tres ramas y la tercera (`can_access_task`, la del
+  chat) es más amplia que eso — confiarle todo el filtrado a RLS mostraría
+  acá una tarea ajena, visible solo por chat (mismo tipo de fuga que ya
+  obligó a la vista `events_agenda` para eventos, ver arriba). Por eso
+  `getAgendaTasksData` (`queries/agenda-tasks.ts`) agrega un
+  `.or('assignee_id.eq.<uid>,created_by.eq.<uid>')` explícito — a diferencia
+  de eventos, acá no hace falta una vista nueva: las dos ramas válidas son
+  columnas simples, no joins/roles.
+- **Reasignar, cancelar y eliminar quedan fuera de esta UI, a propósito.**
+  El pedido era crear/ver/editar/completar; no hay ningún selector de
+  responsable post-alta, ni un "cancelar tarea", ni un "eliminar tarea" —
+  `TaskActionsRow` no tiene kebab, solo el botón de estado y "Editar".
+- **`due_at` es obligatorio en `createAgendaTask`/`updateAgendaTask` pero la
+  columna es `nullable`.** No es una inconsistencia: las tareas del chat
+  pueden no tener fecha, y `due_at` no aparece en ninguna policy, así que no
+  otorga permisos — su regla es de producto y por eso vive en las actions.
+  `getAgendaTasksData` filtra `due_at IS NOT NULL`: una tarea sin fecha no
+  tiene dónde ir en un calendario que posiciona por instante.
+- **"Vencida" es un estado 100% visual, nunca de BD.** `tasks.status` sigue
+  siendo solo pending/completed/cancelled (reusa `follow_up_status`, sin
+  enum nuevo). `overdue` (`TaskVisualStatus` en `task-status.ts`) es
+  `resolveTaskVisualStatus(task, nowISO)`: pending + `due_at` ya pasado.
+  `nowISO` viene de `useNow()` (`hooks/use-now.ts`, tick cada 60s vía
+  `useSyncExternalStore`) para que una tarea se vea vencida apenas pasa su
+  hora, sin esperar a que el usuario navegue a otra fecha. **Gotcha real,
+  encontrado en la primera verificación en navegador**: el primer intento de
+  `useNow()` hacía `getSnapshot = () => new Date().toISOString()` — un
+  string que cambia en cada milisegundo, así que dos lecturas sucesivas casi
+  siempre difieren y `useSyncExternalStore` interpreta eso como "la store
+  cambió", forzando otro render, que vuelve a leer otro string distinto:
+  loop infinito (`Maximum update depth exceeded`). El snapshot tiene que ser
+  estable entre notificaciones de `subscribe`: se cachea en un `ref` y solo
+  se recalcula dentro del propio `setInterval`.
+- **Una tarea completada sigue visible en su fecha**, atenuada con badge
+  "Hecha" — mismo criterio que eventos completados/cancelados (`agenda-
+calendar.ts`: "el estado se comunica visualmente... no recortando filas").
+- **El problema de fondo — un evento es un rango, una tarea es un punto**:
+  Mes no posiciona por hora (agrupa por `boliviaDateKey`, sin problema). Día
+  tampoco — `day-view.tsx` ya era una lista cronológica plana, y ya toleraba
+  un "punto" (un evento sin `ends_at` se muestra como "hora puntual" en vez
+  de fabricar un rango): una tarea es ese mismo caso degenerado, sin cambio
+  estructural. **Semana es el caso real**: `computeWeekEventLayout` fabrica
+  un bloque de 30 min para un evento sin `ends_at`, y estirar así una tarea
+  la volvería indistinguible de una cita real. Se resolvió con
+  `computeWeekPointLayout` (`lib/calendar-grid.ts`): misma fórmula de
+  `topPx` que `computeWeekEventLayout` (compartida por un helper privado, no
+  duplicada — evita que las dos posiciones se desalineen si cambia
+  `WEEK_VIEW_ROW_HEIGHT_PX`), pero altura FIJA
+  (`WEEK_VIEW_TASK_MARKER_HEIGHT_PX`, no proporcional a duración) y sin
+  rango fabricado en la etiqueta. `computeWeekViewHourRange` ganó un segundo
+  parámetro opcional (`pointInstants`) para que el riel también se estire
+  por una tarea fuera de la franja 07-20, sin el padding de +60min que sí
+  lleva un evento sin fin.
+- **El enlace "Volver a la conversación"** (`task-drawer-view.tsx`) solo
+  aparece si `chat_messages.task_id` tiene una fila para esa tarea
+  (`conversationIdByTask` en `getAgendaTasksData`, sin filtrar `deleted_at`
+  — pero no por imitar `is_standalone_task()`, que es `SECURITY DEFINER` y
+  corre sin RLS: acá `"chat_messages: leer"` ya exige `deleted_at IS NULL`
+  en su propia policy, así que el filtro sería un no-op). Si la ficha ya no
+  es accesible, la query simplemente no trae esa fila — el enlace no
+  aparece, nunca queda roto ni vacío. Verificado en navegador contra el seed:
+  una tarea suelta no muestra el enlace, una tarea con ficha en "Comercial"
+  enlaza exactamente a `/chat?c=<esa conversación>`.
+- **El chip del header ("N hoy · N esta semana") sigue siendo solo de
+  eventos** — límite deliberado, no se sumaron tareas para no mezclar dos
+  conteos distintos en un mismo número.
 
 ## Puntos de extensión
 
-- **Mostrar tareas en el calendario**: la capa de datos ya existe (ver la
-  sección de arriba); falta la query de lectura (`assignee_id = uid OR
-created_by = uid`, sin inventar filtros: la RLS ya acota) y decidir cómo se
-  dibuja un `due_at` en una grilla que posiciona por `starts_at`.
+- **Reasignar/cancelar/eliminar una tarea desde la agenda**: no existe hoy,
+  a propósito (fuera del alcance pedido). El backend ya soporta reasignar
+  (`reassignAgendaTask` → RPC `reassign_task`, ver "Tareas en el
+  calendario") — si se pide una UI para eso, el punto de partida es
+  `task-drawer-form.tsx` en modo edición, que hoy no toca `assignee_id` para
+  nada.
 - **Nuevo campo del evento**: `queries/agenda-calendar.ts` ya trae
   `select('*')` de `events`; agregar el input a `EventFormFields` y leerlo
   en `createEvent`/`updateEvent` (`actions.ts`).

@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  formatEventClockTime,
+  formatClockTime,
   formatEventTimeMeta,
 } from '@/features/agenda/lib/calendar-grid'
 import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
@@ -43,7 +43,7 @@ export function DayEventRow({
 
         <div className="flex w-[86px] flex-none flex-col items-center justify-center gap-0.5 border-r border-(--color-line) bg-(--color-section-bg) px-2 py-2.5 text-center">
           <span className="font-mono text-[15px] font-medium tracking-tight text-(--color-ink)">
-            {formatEventClockTime(event.starts_at)}
+            {formatClockTime(event.starts_at)}
           </span>
           <span className="text-[10.5px] text-(--color-ink-faint)">
             {formatEventTimeMeta(event.starts_at, event.ends_at)}

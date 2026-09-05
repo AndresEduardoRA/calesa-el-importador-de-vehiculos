@@ -3,14 +3,18 @@ import { boliviaDateKey, instantToZonedInput } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import {
   computeWeekEventLayout,
+  computeWeekPointLayout,
   computeWeekViewHourRange,
   groupByDateKey,
   WEEK_VIEW_ROW_HEIGHT_PX,
+  WEEK_VIEW_TASK_MARKER_HEIGHT_PX,
   WEEKDAY_HEADER_FULL,
   type WeekGridDay,
 } from '@/features/agenda/lib/calendar-grid'
+import type { AgendaTask } from '@/features/agenda/queries/agenda-tasks'
 import type { EventRow } from '@/types/database'
 import { EventChip } from './event-chip'
+import { TaskChip } from './task-chip'
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -48,18 +52,35 @@ function useNowTopPx(startHour: number): number | null {
 export function WeekView({
   days,
   events,
+  tasks,
+  nowISO,
   onOpenEvent,
+  onOpenTask,
 }: {
   days: WeekGridDay[]
   /** Ya acotados por la query a la semana visible. */
   events: EventRow[]
+  tasks: AgendaTask[]
+  nowISO: string
   onOpenEvent: (id: string) => void
+  onOpenTask: (id: string) => void
 }) {
   const eventsByDay = useMemo(
     () => groupByDateKey(events, (e) => boliviaDateKey(e.starts_at)),
     [events],
   )
-  const hourRange = useMemo(() => computeWeekViewHourRange(events), [events])
+  const tasksByDay = useMemo(
+    () => groupByDateKey(tasks, (t) => boliviaDateKey(t.due_at)),
+    [tasks],
+  )
+  const hourRange = useMemo(
+    () =>
+      computeWeekViewHourRange(
+        events,
+        tasks.map((t) => t.due_at),
+      ),
+    [events, tasks],
+  )
   const hours = useMemo(
     () =>
       Array.from(
@@ -91,6 +112,7 @@ export function WeekView({
 
         {days.map((day) => {
           const dayEvents = eventsByDay.get(day.dateKey) ?? []
+          const dayTasks = tasksByDay.get(day.dateKey) ?? []
           return (
             <div
               key={day.dateKey}
@@ -153,6 +175,29 @@ export function WeekView({
                         right: 4,
                       }}
                       onOpen={() => onOpenEvent(e.id)}
+                    />
+                  )
+                })}
+
+                {dayTasks.map((t) => {
+                  const layout = computeWeekPointLayout(
+                    t.due_at,
+                    hourRange.startHour,
+                  )
+                  return (
+                    <TaskChip
+                      key={t.id}
+                      task={t}
+                      variant="week"
+                      nowISO={nowISO}
+                      timeLabel={layout.timeLabel}
+                      style={{
+                        top: layout.topPx,
+                        height: WEEK_VIEW_TASK_MARKER_HEIGHT_PX,
+                        left: 4,
+                        right: 4,
+                      }}
+                      onOpen={() => onOpenTask(t.id)}
                     />
                   )
                 })}

@@ -273,3 +273,60 @@ export async function reassignAgendaTask(
   revalidatePath('/agenda')
   return { ok: true }
 }
+
+/**
+ * Edita título/notas/vencimiento de una tarea. Nunca `assignee_id`: esa
+ * columna salió del `GRANT UPDATE` (`20260904090000`) por otorgar lectura —
+ * reasignar queda fuera de esta pantalla, ver `reassignAgendaTask`.
+ */
+export async function updateAgendaTask(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+
+  const title = s(formData.get('title'))
+  if (!title) {
+    return { error: 'La tarea necesita un título.' }
+  }
+
+  const dueAt = s(formData.get('due_at'))
+  if (!dueAt) {
+    return { error: 'La fecha de vencimiento es obligatoria.' }
+  }
+
+  const { error } = await supabase
+    .from('tasks')
+    .update({
+      title,
+      description: s(formData.get('description')),
+      due_at: dueAt,
+    })
+    .eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+
+  revalidatePath('/agenda')
+  return { ok: true }
+}
+
+/** Completar/reabrir una tarea — `status` está en el GRANT, a diferencia de `assignee_id`. */
+export async function setTaskStatus(
+  id: string,
+  status: 'pending' | 'completed' | 'cancelled',
+): Promise<ActionResult> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('tasks').update({ status }).eq('id', id)
+  if (error) {
+    return { error: error.message }
+  }
+  revalidatePath('/agenda')
+  return { ok: true }
+}
