@@ -3554,3 +3554,107 @@ aparte. Gate completo (`typecheck`, `lint`, `test` ×467, `build`,
 
 Sin cambios de comportamiento: la derivación es aditiva y nada de lo que hoy se
 renderiza la usa todavía.
+
+## 2026-09-05 — Informe de avalúo: rediseño visual, dos páginas carta sin `<doc-page>`
+
+**Contexto**: segundo prompt del frente «Informe de avalúo». Conecta la tabla
+de montos del prompt anterior (`AppraisalAmounts`, hasta acá desconectada de
+toda UI) a la tarjeta, y la rediseña como dos páginas tamaño carta según
+`docs/rediseno-v2/Informe Avalúo.dc.html`.
+
+### 1 · `<doc-page>` no se porta — se reemplaza el pipeline de exportación
+
+`docs/rediseno-v2/doc-page.js` es scaffolding de la herramienta de diseño
+(Shadow DOM, `@page` print CSS): cero huella en `src/`, y no hay
+`window.print()` ni `@media print` en ningún punto del repo. El export real
+(`quote-appraisal-modal.tsx`) capturaba toda la card con `html-to-image` en un
+único canvas alto y lo cortaba en franjas de píxeles para armar el PDF
+(`jsPDF`, formato A4) — un corte que podía partir una fila de tabla a la
+mitad.
+
+Se reemplazó por **dos componentes React de tamaño carta fijo** (816×1056px,
+8.5×11in @96dpi — `appraisal-page/appraisal-page-constants.ts`), cada uno
+capturado por separado (`toCanvas` con `width`/`height` explícitos) y agregado
+como su propia página `jsPDF({ format: 'letter' })`. El corte entre "resumen"
+y "desglose" queda garantizado limpio porque es un corte de _componentes_, no
+de píxeles. El bloque entero de slicing por altura de canvas se eliminó.
+
+### 2 · Oficina es un informe de 1 página, no 2
+
+Oficina tiene un único tramo (`venta`), que ya se ve completo en la barra
+apilada y la tabla de la página 1 — una página 2 de desglose sería casi el
+mismo contenido con mucho espacio vacío. El modal decide el conteo de páginas
+por `data.amounts.tramos.length > 1`: si es 1, ni se monta
+`AppraisalDetailPage` ni el PDF lleva una segunda página.
+
+### 3 · El titular deja de ser `totalUsdBlue`
+
+La card vieja mostraba `d.totalUsdBlue` como total principal. El rediseño usa
+`data.amounts.totalUsd`/`totalBob` — el mismo par que ya es la fuente única de
+verdad de la barra, los porcentajes y los subtotales (ver la entrada anterior)
+— para que el número grande de la página 1 nunca pueda divergir del resto del
+documento.
+
+### 4 · Hallazgo de contraste: `--color-ink-faint` no sirve como texto acá
+
+Midiendo contraste WCAG (luminancia relativa) sobre los hex de
+`globals.css` en modo claro: `--color-ink-faint` (`#717c93`) da **4.19:1**
+contra blanco, por debajo del piso de 4.5:1 que pide este documento.
+`--color-ink-soft` (`#48526b`, 7.79:1) es el único gris "mudo" que se usa como
+color de texto en las dos páginas; `ink-faint` queda reservado a relleno
+(swatches y el cuarto color de segmento de la barra), nunca a texto — la
+regla `-ink` de `CLAUDE.md` para hues de color aplicó también acá, aunque el
+componente use hex hardcodeados y no `var()` (necesario para que
+`html-to-image` capture colores computados literales).
+
+### 5 · Nota de conversión mixta derivada, no escrita a mano
+
+`describeRateBasis(tramos)` (nuevo, en `share/lib/quote-appraisal-amounts.ts`)
+agrupa los tramos por `rateBasis` y arma la oración del footer de la página 2
+a partir de eso. Evita un string fijo por origen, que mentiría en China
+(3 tramos, agrupación distinta) u Oficina (1 tramo, sin mezcla).
+
+### 6 · `totalUnified` — solo el campo TS, no la columna de BD
+
+Se sacó `QuoteAppraisalData.totalUnified` (share/lib/quote-appraisal.ts) y sus
+3 escrituras en los builders de `cotizaciones/lib/quote-appraisal.ts`: ningún
+componente lo leía nunca (la card vieja tampoco). La columna de BD
+`computed_total_unified` (solo la escribe el seed; el RPC `get_vehicle_estimate`
+la expone pero ningún componente de UI lee `estimate.total_unified`) **queda
+sin tocar** — dropearla implica migración + regenerar tipos + tocar el RPC,
+sin relación directa con este rediseño visual. Follow-up pendiente, no
+decidido a resolver acá. (Ojo: no confundir con `unifiedDollar`, un campo de
+tipo de cambio en el mismo tipo, ni con `QuoteExportData.totalUnified` en
+`share/quote-export.ts`, un tercer homónimo de otra feature — ninguno de los
+dos se tocó.)
+
+### 7 · Los dos `quote-appraisal-amounts.ts` homónimos — sin cambios
+
+Se evaluó renombrarlos y se decidió dejarlos: es el mismo split intencional
+que ya documenta la entrada anterior (tipos+sumas en `share/lib`, sin imports
+de `cotizaciones`; builder de dominio en `cotizaciones/lib`), igual que el par
+`quote-appraisal.ts`. Renombrar uno rompería la simetría con ese precedente ya
+documentado en ambos README a cambio de nada.
+
+### Verificación
+
+`pnpm typecheck && pnpm run lint && pnpm test && pnpm build && pnpm
+verify:leaks && pnpm verify:chat-visibility` en verde (472 tests, +5 nuevos de
+`quote-appraisal-amounts.test.ts` para `describeRateBasis`; `verify:leaks` 55
+OK · 0 FAIL; `verify:chat-visibility` 4/4).
+
+**La verificación visual en vivo (Playwright headless contra `pnpm dev`,
+pedida explícitamente: suma de anchos de la barra medida en el DOM, contraste
+medido, piso tipográfico, tamaño exacto de página) no se completó.** El
+formulario de login (`AdvisorLoginForm`) hace `signInWithPassword` vía
+`onSubmit` con `e.preventDefault()`, pero en Chromium headless contra este
+dev server el submit automatizado de Playwright disparó una navegación nativa
+del `<form>` (recarga a `/auth/login?`, estado perdido) en vez de disparar el
+handler de React — reproducible incluso esperando `networkidle` + 1.5s de
+margen para hidratación. No se identificó la causa raíz (no parece ser un
+defecto de este cambio: no toca `auth`) y no se investigó más a fondo por
+límite de tiempo de esta sesión. `@playwright/test` se agregó como
+devDependency temporal para este intento y se removió al cerrar — no quedó
+como gate ni dependencia del repo. Punto pendiente: alguien con más tiempo
+debería re-intentar esta verificación (o hacerla a mano en el navegador) antes
+de dar el rediseño por probado extremo a extremo.

@@ -19,6 +19,7 @@ import type {
   QuoteAppraisalData,
   QuoteAppraisalVehicle,
 } from '@/features/share/lib/quote-appraisal'
+import { buildAppraisalAmounts } from './quote-appraisal-amounts'
 
 // `QuoteDetail` vive en `types.ts` (junto a `QuoteWithLinks`, del que es
 // superset); se re-exporta aquí porque los builders son su consumidor principal.
@@ -191,9 +192,9 @@ export function buildAppraisalData(
     unifiedDollar: quote.unified_dollar ?? null,
     exchangeMode: opts.exchangeMode,
     sections,
+    amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
     totalUsdBlue: quote.computed_total_usd_blue ?? 0,
     totalUsdOfficial: quote.computed_total_usd ?? 0,
-    totalUnified: quote.computed_total_unified ?? null,
     totalBob: quote.computed_total_bob ?? 0,
     totalBobOfficial: null,
     showBob: opts.showBob,
@@ -276,10 +277,10 @@ export function buildChinaAppraisalData(
     unifiedDollar: null,
     exchangeMode: opts.exchangeMode,
     sections,
+    amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
     totalUsdBlue:
       snapNum(cs, 'total_usd') ?? quote.computed_total_usd_blue ?? 0,
     totalUsdOfficial: null,
-    totalUnified: null,
     totalBob: snapNum(cs, 'total_bob') ?? quote.computed_total_bob ?? 0,
     totalBobOfficial: null,
     showBob: opts.showBob,
@@ -351,9 +352,9 @@ export function buildOfficeAppraisalData(
     unifiedDollar: null,
     exchangeMode: opts.exchangeMode,
     sections,
+    amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
     totalUsdBlue: totalUsd,
     totalUsdOfficial: null,
-    totalUnified: null,
     totalBob,
     totalBobOfficial,
     showBob: opts.showBob,

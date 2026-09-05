@@ -141,3 +141,29 @@ export function sumTramosBob(tramos: readonly AppraisalTramo[]): number {
     tramos.reduce((acc, t) => acc + Math.round(t.amountBob * CENTS), 0) / CENTS
   )
 }
+
+/**
+ * La nota de conversión mixta del footer de la página 2: agrupa los tramos por
+ * `rateBasis` y arma la oración a partir de eso. Se deriva de los tramos
+ * reales, nunca se escribe a mano — China y Oficina tienen una composición
+ * distinta de USA, y un string fijo por origen mentiría en esos casos.
+ */
+export function describeRateBasis(tramos: readonly AppraisalTramo[]): string {
+  const byBasis = new Map<RateBasis, string[]>()
+  for (const t of tramos) {
+    const list = byBasis.get(t.rateBasis) ?? []
+    list.push(t.label)
+    byBasis.set(t.rateBasis, list)
+  }
+  const basisLabel = (b: RateBasis): string =>
+    b === 'official' ? 'oficial' : 'paralelo'
+  if (byBasis.size <= 1) {
+    const basis = tramos[0]?.rateBasis ?? 'parallel'
+    return `Todos los montos están expresados al tipo de cambio ${basisLabel(basis)}.`
+  }
+  const parts = [...byBasis.entries()].map(
+    ([basis, labels]) =>
+      `${labels.join(' y ')} al tipo de cambio ${basisLabel(basis)}`,
+  )
+  return `${parts.join('; ')}.`
+}

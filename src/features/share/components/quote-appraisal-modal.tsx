@@ -6,15 +6,35 @@ import { toCanvas, toPng } from 'html-to-image'
 import { jsPDF } from 'jspdf'
 import { Download, FileText, Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { QuoteAppraisalCard } from '@/features/share/components/quote-appraisal-card'
+import { AppraisalSummaryPage } from '@/features/share/components/appraisal-page/appraisal-summary-page'
+import { AppraisalDetailPage } from '@/features/share/components/appraisal-page/appraisal-detail-page'
+import {
+  PAGE_HEIGHT_PX,
+  PAGE_WIDTH_PX,
+} from '@/features/share/components/appraisal-page/appraisal-page-constants'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
+
+async function captureCanvas(node: HTMLDivElement) {
+  return toCanvas(node, {
+    cacheBust: true,
+    pixelRatio: 2,
+    width: PAGE_WIDTH_PX,
+    height: PAGE_HEIGHT_PX,
+  })
+}
 
 export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
   const [open, setOpen] = useState(false)
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
-  const [downloadingImg, setDownloadingImg] = useState(false)
-  const cardRef = useRef<HTMLDivElement>(null)
+  const [downloadingImg, setDownloadingImg] = useState<
+    'summary' | 'detail' | null
+  >(null)
+  const page1Ref = useRef<HTMLDivElement>(null)
+  const page2Ref = useRef<HTMLDivElement>(null)
+  // Oficina tiene un único tramo: ya se ve completo en la página 1, así que
+  // el informe no lleva una página 2 redundante.
+  const hasDetailPage = data.amounts.tramos.length > 1
 
   useEffect(() => {
     fetch('/img/logo-text-dark.png')
@@ -27,70 +47,29 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
       .catch(() => {})
   }, [])
 
+  const dataWithLogo = { ...data, logoUrl: logoBase64 }
+
   async function handleDownloadPdf() {
-    const node = cardRef.current
-    if (!node || downloadingPdf) {
+    const n1 = page1Ref.current
+    const n2 = hasDetailPage ? page2Ref.current : null
+    if (!n1 || (hasDetailPage && !n2) || downloadingPdf) {
       return
     }
     setDownloadingPdf(true)
     try {
-      const canvas = await toCanvas(node, {
-        cacheBust: true,
-        pixelRatio: 2,
-        width: node.scrollWidth,
-        height: node.scrollHeight,
-      })
-      const pdf = new jsPDF({ unit: 'px', format: 'a4' })
+      const pdf = new jsPDF({ unit: 'px', format: 'letter' })
       const pageW = pdf.internal.pageSize.getWidth()
       const pageH = pdf.internal.pageSize.getHeight()
-      const ratio = pageW / canvas.width
-      const scaledH = canvas.height * ratio
 
-      if (scaledH <= pageH) {
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageW, scaledH)
-      } else {
-        // Recorta el canvas en franjas de alto de página y agrega una página por franja.
-        const sliceHeightPx = Math.floor(pageH / ratio)
-        let renderedHeightPx = 0
-        let first = true
-        while (renderedHeightPx < canvas.height) {
-          const sliceHeight = Math.min(
-            sliceHeightPx,
-            canvas.height - renderedHeightPx,
-          )
-          const sliceCanvas = document.createElement('canvas')
-          sliceCanvas.width = canvas.width
-          sliceCanvas.height = sliceHeight
-          const ctx = sliceCanvas.getContext('2d')
-          if (!ctx) {
-            break
-          }
-          ctx.drawImage(
-            canvas,
-            0,
-            renderedHeightPx,
-            canvas.width,
-            sliceHeight,
-            0,
-            0,
-            canvas.width,
-            sliceHeight,
-          )
-          if (!first) {
-            pdf.addPage()
-          }
-          pdf.addImage(
-            sliceCanvas.toDataURL('image/png'),
-            'PNG',
-            0,
-            0,
-            pageW,
-            sliceHeight * ratio,
-          )
-          renderedHeightPx += sliceHeight
-          first = false
-        }
+      const c1 = await captureCanvas(n1)
+      pdf.addImage(c1.toDataURL('image/png'), 'PNG', 0, 0, pageW, pageH)
+
+      if (n2) {
+        const c2 = await captureCanvas(n2)
+        pdf.addPage()
+        pdf.addImage(c2.toDataURL('image/png'), 'PNG', 0, 0, pageW, pageH)
       }
+
       pdf.save(`avaluo-${data.quoteId.slice(0, 8)}.pdf`)
     } catch {
       toast.error('No se pudo generar el PDF')
@@ -99,27 +78,28 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
     }
   }
 
-  async function handleDownloadImage() {
-    const node = cardRef.current
+  async function handleDownloadImage(page: 'summary' | 'detail') {
+    const node = page === 'summary' ? page1Ref.current : page2Ref.current
     if (!node || downloadingImg) {
       return
     }
-    setDownloadingImg(true)
+    setDownloadingImg(page)
     try {
       const dataUrl = await toPng(node, {
         cacheBust: true,
         pixelRatio: 2,
-        width: node.scrollWidth,
-        height: node.scrollHeight,
+        width: PAGE_WIDTH_PX,
+        height: PAGE_HEIGHT_PX,
       })
       const link = document.createElement('a')
-      link.download = `avaluo-${data.quoteId.slice(0, 8)}.png`
+      const suffix = page === 'summary' ? 'p1' : 'p2'
+      link.download = `avaluo-${data.quoteId.slice(0, 8)}-${suffix}.png`
       link.href = dataUrl
       link.click()
     } catch {
       toast.error('No se pudo descargar la imagen')
     } finally {
-      setDownloadingImg(false)
+      setDownloadingImg(null)
     }
   }
 
@@ -157,21 +137,51 @@ export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
             </button>
             <button
               type="button"
-              onClick={handleDownloadImage}
-              disabled={downloadingImg}
+              onClick={() => handleDownloadImage('summary')}
+              disabled={downloadingImg != null}
               className="btn btn-ghost btn-sm"
             >
-              {downloadingImg ? (
+              {downloadingImg === 'summary' ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
                 <Download size={14} />
               )}
-              Descargar imagen
+              Descargar imagen (resumen)
             </button>
+            {hasDetailPage && (
+              <button
+                type="button"
+                onClick={() => handleDownloadImage('detail')}
+                disabled={downloadingImg != null}
+                className="btn btn-ghost btn-sm"
+              >
+                {downloadingImg === 'detail' ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Download size={14} />
+                )}
+                Descargar imagen (desglose)
+              </button>
+            )}
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-(--color-surface-2) p-4">
-            <div className="mx-auto w-fit" ref={cardRef}>
-              <QuoteAppraisalCard data={{ ...data, logoUrl: logoBase64 }} />
+            <div className="mx-auto flex w-fit flex-col gap-6">
+              <div
+                ref={page1Ref}
+                data-testid="appraisal-page-1"
+                style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}
+              >
+                <AppraisalSummaryPage data={dataWithLogo} />
+              </div>
+              {hasDetailPage && (
+                <div
+                  ref={page2Ref}
+                  data-testid="appraisal-page-2"
+                  style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}
+                >
+                  <AppraisalDetailPage data={dataWithLogo} />
+                </div>
+              )}
             </div>
           </div>
         </div>

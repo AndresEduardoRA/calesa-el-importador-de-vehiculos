@@ -1,7 +1,9 @@
 // Formas de PRESENTACIÓN del peritaje (appraisal): las produce `cotizaciones`
 // con sus builders (ver cotizaciones/lib/quote-appraisal.ts) y las renderiza
-// `share` (QuoteAppraisalCard / QuoteAppraisalButton). Sin dependencias de
-// cotizaciones.
+// `share` (components/appraisal-page/ + QuoteAppraisalButton). Sin
+// dependencias de cotizaciones.
+
+import type { AppraisalAmounts } from './quote-appraisal-amounts'
 
 export type AppraisalLineItem = {
   label: string
@@ -70,6 +72,14 @@ export type QuoteAppraisalData = {
 
   sections: AppraisalSection[]
 
+  /**
+   * La tabla única de montos (ver `quote-appraisal-amounts.ts`): la barra
+   * apilada, los porcentajes, los subtotales y los dos totales de la card
+   * nueva salen todos de acá. `sections` queda para compatibilidad — el
+   * render nuevo no la usa — candidato a limpieza futura (ver DECISIONES.md).
+   */
+  amounts: AppraisalAmounts
+
   totalUsdBlue: number
   /**
    * `null` cuando el origen NO tiene un total "oficial" separado (China y
@@ -79,7 +89,6 @@ export type QuoteAppraisalData = {
    * origen que también carece de total oficial.
    */
   totalUsdOfficial: number | null
-  totalUnified: number | null
   totalBob: number
   /**
    * Segundo boliviano, al TC oficial — solo Oficina lo produce (ver
