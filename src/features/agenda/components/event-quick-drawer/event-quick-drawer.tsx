@@ -5,6 +5,7 @@ import { Drawer } from '@/components/ui/drawer'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { instantToLocalInput } from '@/lib/dates'
 import { canManageEvent } from '@/features/agenda/lib/event-permissions'
+import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
 import type { ActionResult } from '@/features/agenda/types'
 import type { EventFormInitialValues } from '@/features/agenda/components/agenda-parts/event-form-fields'
 import type { EventRow, FollowUpStatus, Profile } from '@/types/database'
@@ -118,6 +119,34 @@ export function EventQuickDrawer({
     : undefined
   const editInitial = isEditingExisting ? eventInitialValues : undefined
 
+  const title = creating ? (
+    'Nuevo evento'
+  ) : isEditingExisting ? (
+    'Editar evento'
+  ) : (
+    <span
+      style={
+        event?.status === 'cancelled'
+          ? { textDecoration: 'line-through' }
+          : undefined
+      }
+    >
+      {event?.title ?? 'Evento'}
+    </span>
+  )
+
+  const headerExtra = isViewing && event && (
+    <span
+      className="rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-semibold"
+      style={{
+        background: EVENT_STATUS_TREATMENT[event.status].bg,
+        color: EVENT_STATUS_TREATMENT[event.status].fg,
+      }}
+    >
+      {EVENT_STATUS_TREATMENT[event.status].label}
+    </span>
+  )
+
   const footer = creating ? (
     <div className="flex gap-2">
       <button type="button" onClick={onClose} className="btn btn-ghost btn-sm">
@@ -160,7 +189,8 @@ export function EventQuickDrawer({
       <Drawer
         open={event !== null || creating}
         onClose={onClose}
-        title={creating ? 'Nuevo evento' : (event?.title ?? 'Evento')}
+        title={title}
+        headerExtra={headerExtra || undefined}
         side="right"
         size="md"
         footer={footer}

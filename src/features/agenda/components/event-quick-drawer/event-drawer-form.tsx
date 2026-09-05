@@ -61,6 +61,9 @@ export function EventDrawerForm({
 
   return (
     <form id={formId} action={submit} className="space-y-4">
+      <p className="-mt-1 text-xs text-(--color-ink-faint)">
+        Los campos con * son obligatorios.
+      </p>
       <EventFormFields
         advisors={advisors}
         {...(initial ? { initial } : {})}

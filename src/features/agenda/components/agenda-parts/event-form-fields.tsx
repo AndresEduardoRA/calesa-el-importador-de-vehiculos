@@ -1,15 +1,30 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { formatDurationShort } from '@/features/agenda/lib/calendar-grid'
 import {
   EVENT_VISIBILITY_ORDER,
   EVENT_VISIBILITY_TREATMENT,
 } from '@/features/agenda/lib/event-visibility'
 import type { EventVisibility } from '@/types/database'
+
+/** Separador de sección — mismo look que el label "Notas" del drawer de
+ * detalle, para partir un formulario largo sin agregar un componente nuevo. */
+function SectionDivider({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs font-semibold tracking-wide text-(--color-ink-faint) uppercase">
+        {label}
+      </span>
+      <span className="h-px flex-1 bg-(--color-line)" />
+    </div>
+  )
+}
 
 export interface EventFormInitialValues {
   title?: string
@@ -63,18 +78,6 @@ function toLocalInputValue(date: Date | null): string {
 
 function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60000)
-}
-
-function formatDuration(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  if (h > 0 && m > 0) {
-    return `${h} h ${m} min`
-  }
-  if (h > 0) {
-    return `${h} h`
-  }
-  return `${m} min`
 }
 
 /**
@@ -184,6 +187,8 @@ export function EventFormFields({
         />
       </Field>
 
+      <SectionDivider label="Cuándo" />
+
       <Field label="Inicio *">
         <DateTimePicker value={startsAt} onChange={setStartsAt} />
         <input
@@ -217,7 +222,7 @@ export function EventFormFields({
               label="Fin"
               hint={
                 durationMinutes != null && durationMinutes > 0
-                  ? formatDuration(durationMinutes)
+                  ? formatDurationShort(durationMinutes)
                   : undefined
               }
             >
@@ -263,6 +268,8 @@ export function EventFormFields({
         />
       </div>
 
+      <SectionDivider label="Detalles" />
+
       <Field label="Lugar">
         <input
           name="location"
@@ -271,7 +278,7 @@ export function EventFormFields({
           onChange={(e) => setLocation(e.target.value)}
         />
       </Field>
-      <Field label="Descripción">
+      <Field label="Notas">
         <textarea
           name="description"
           rows={2}
@@ -281,7 +288,9 @@ export function EventFormFields({
         />
       </Field>
 
-      <Field label="Visibilidad">
+      <SectionDivider label="Quién lo ve" />
+
+      <div>
         <div className="space-y-1.5">
           {VISIBILITY_OPTIONS.map((opt) => {
             const active = visibility === opt.value
@@ -326,7 +335,7 @@ export function EventFormFields({
             )
           })}
         </div>
-      </Field>
+      </div>
       {/*
         Puente a FormData para "visibility": un radio con `checked` no se
         re-sincroniza con el estado de React en cada render (a diferencia de
@@ -348,22 +357,40 @@ export function EventFormFields({
         onChange={() => {}}
       />
       {visibility === 'selected' && (
-        <div className="space-y-1.5 rounded-lg border border-(--color-line) p-3">
+        <div className="space-y-0.5 rounded-lg border border-(--color-line) p-1">
           {advisors.length === 0 ? (
-            <p className="text-sm text-(--color-ink-faint)">
+            <p className="p-2 text-sm text-(--color-ink-faint)">
               No hay asesores disponibles.
             </p>
           ) : (
-            advisors.map((a) => (
-              <label key={a.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={recipientIds.includes(a.id)}
-                  onChange={() => toggleRecipient(a.id)}
-                />
-                {a.full_name}
-              </label>
-            ))
+            advisors.map((a) => {
+              const checked = recipientIds.includes(a.id)
+              return (
+                <label
+                  key={a.id}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm hover:bg-(--color-surface-2)"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleRecipient(a.id)}
+                    className="sr-only"
+                  />
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                      checked
+                        ? 'border-(--color-copper) bg-(--color-copper) text-white'
+                        : 'border-(--color-line-strong)',
+                    )}
+                  >
+                    {checked && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  {a.full_name}
+                </label>
+              )
+            })
           )}
         </div>
       )}

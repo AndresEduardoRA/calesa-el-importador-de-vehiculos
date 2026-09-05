@@ -1,15 +1,24 @@
-import { CalendarClock, Eye, MapPin, User } from 'lucide-react'
-import { fmtDateTime } from '@/lib/utils'
-import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
+import { boliviaDateKey } from '@/lib/dates'
+import {
+  formatDayTitle,
+  formatDurationShort,
+  formatEventClockTime,
+} from '@/features/agenda/lib/calendar-grid'
 import { EVENT_VISIBILITY_TREATMENT } from '@/features/agenda/lib/event-visibility'
 import type { EventRow } from '@/types/database'
 
+const SECTION_LABEL_CLASS =
+  'text-xs uppercase tracking-wide text-(--color-ink-faint)'
+
 /**
  * Detalle de solo lectura de un evento. Lugar y Notas se muestran siempre
- * (con un texto de respaldo si están vacíos) — a diferencia de la versión
- * anterior, que los ocultaba; sigue al prototipo, que tampoco los oculta.
- * Sin fila de vehículo/lead vinculado: no existe esa columna en `events` ni
- * en el prototipo, así que no hay nada real que mostrar ahí.
+ * (con un texto de respaldo si están vacíos) — el prototipo tampoco los
+ * oculta. Sin fila de vehículo/lead vinculado: no existe esa columna en
+ * `events` ni en el prototipo, así que no hay nada real que mostrar ahí.
+ *
+ * El estado ya se muestra en el header del drawer (`headerExtra` en
+ * `EventQuickDrawer`); acá solo va la visibilidad, doblada en la línea de
+ * meta de "Cuándo" — dos pills en el header a la vez amontonan a 380px.
  */
 export function EventDrawerView({
   event,
@@ -19,52 +28,62 @@ export function EventDrawerView({
   /** Nombre de quien creó el evento ("Responsable"). null = no se muestra la fila. */
   creatorName: string | null
 }) {
+  const dateKey = boliviaDateKey(event.starts_at)
+  const startClock = formatEventClockTime(event.starts_at)
+  const timeRange = event.ends_at
+    ? `${startClock}–${formatEventClockTime(event.ends_at)}`
+    : startClock
+  const durationText = event.ends_at
+    ? formatDurationShort(
+        Math.max(
+          0,
+          Math.round(
+            (new Date(event.ends_at).getTime() -
+              new Date(event.starts_at).getTime()) /
+              60_000,
+          ),
+        ),
+      )
+    : 'hora puntual'
+  const meta = [
+    formatDayTitle(dateKey),
+    durationText,
+    EVENT_VISIBILITY_TREATMENT[event.visibility ?? 'private'].label,
+  ].join(' · ')
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="badge text-xs">
-          {EVENT_STATUS_TREATMENT[event.status].label}
-        </span>
-        <span className="badge flex items-center gap-1 text-xs">
-          <Eye size={11} />
-          {EVENT_VISIBILITY_TREATMENT[event.visibility ?? 'private'].label}
-        </span>
+    <div className="space-y-5">
+      <div className="overflow-hidden rounded-xl border border-(--color-line)">
+        <div className="border-b border-(--color-line) bg-(--color-paper-soft) p-3.5">
+          <p className={`mb-1.5 ${SECTION_LABEL_CLASS}`}>Cuándo</p>
+          <p className="font-mono text-lg font-medium tracking-tight text-(--color-ink)">
+            {timeRange}
+          </p>
+          <p className="mt-0.5 text-sm text-(--color-ink-faint)">{meta}</p>
+        </div>
+        <div className="divide-y divide-(--color-line)">
+          <div className="grid grid-cols-[88px_1fr] gap-2 p-3">
+            <span className="text-sm text-(--color-ink-faint)">Lugar</span>
+            <span className="text-sm">
+              {event.location ?? 'Sin lugar definido.'}
+            </span>
+          </div>
+          {creatorName && (
+            <div className="grid grid-cols-[88px_1fr] gap-2 p-3">
+              <span className="text-sm text-(--color-ink-faint)">
+                Responsable
+              </span>
+              <span className="text-sm">{creatorName}</span>
+            </div>
+          )}
+        </div>
       </div>
 
-      <p className="flex items-start gap-1.5 text-sm text-(--color-ink-soft)">
-        <CalendarClock size={14} className="mt-0.5 shrink-0" />
-        <span>
-          {fmtDateTime(event.starts_at)}
-          {event.ends_at && <> – {fmtDateTime(event.ends_at)}</>}
-        </span>
-      </p>
-
-      <p className="flex items-start gap-1.5 text-sm text-(--color-ink-soft)">
-        <MapPin size={14} className="mt-0.5 shrink-0" />
-        <span>{event.location ?? 'Sin lugar definido.'}</span>
-      </p>
-
-      {creatorName && (
-        <p className="flex items-start gap-1.5 text-sm text-(--color-ink-soft)">
-          <User size={14} className="mt-0.5 shrink-0" />
-          <span>
-            {creatorName}
-            <span className="block text-xs text-(--color-ink-faint)">
-              Responsable
-            </span>
-          </span>
-        </p>
-      )}
-
       <div>
-        <p className="mb-1.5 text-xs uppercase tracking-wide text-(--color-ink-faint)">
-          Notas
+        <p className={`mb-1.5 ${SECTION_LABEL_CLASS}`}>Notas</p>
+        <p className="text-sm whitespace-pre-wrap text-(--color-ink-soft)">
+          {event.description ?? 'Sin descripción.'}
         </p>
-        <div className="rounded border border-(--color-line) bg-(--color-surface-2) p-3">
-          <p className="text-sm whitespace-pre-wrap text-(--color-ink-soft)">
-            {event.description ?? 'Sin descripción.'}
-          </p>
-        </div>
       </div>
     </div>
   )

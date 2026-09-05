@@ -391,7 +391,10 @@ export function formatEventClockTime(startsAt: string): string {
   return d ? formatZonedClock(d) : ''
 }
 
-function formatDurationShort(totalMinutes: number): string {
+/** "45 min" / "1 h" / "1 h 30 min" — también la usa `EventFormFields` para el
+ *  atajo de duración del formulario y `EventDrawerView` para la tarjeta
+ *  "Cuándo", en vez de cada una recalculando lo mismo. */
+export function formatDurationShort(totalMinutes: number): string {
   const h = Math.floor(totalMinutes / 60)
   const m = totalMinutes % 60
   if (h && m) {

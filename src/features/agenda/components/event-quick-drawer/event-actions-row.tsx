@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { registerOpenModal, unregisterOpenModal } from '@/components/ui/modal'
+import { cn } from '@/lib/utils'
 import { resolveStatusActions } from '@/features/agenda/lib/event-permissions'
 import type { ActionResult } from '@/features/agenda/types'
 import type { FollowUpStatus } from '@/types/database'
@@ -129,7 +130,10 @@ export function EventActionsRow({
           onClick={() => run(() => onStatus(id, primary.target))}
           disabled={disabled}
           title={title}
-          className="btn btn-copper flex-1"
+          className={cn(
+            'btn flex-1',
+            primary.target === 'completed' ? 'btn-copper' : 'btn-secondary',
+          )}
         >
           <PrimaryIcon size={14} /> {primary.label}
         </button>

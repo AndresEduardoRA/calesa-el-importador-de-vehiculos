@@ -187,17 +187,36 @@ servidor.
   permisos). El nombre de carpeta/export se mantuvo (`EventQuickDrawer`) a
   propósito, aunque "Quick" ya describe menos: renombrar hubiese tocado
   `advisor-reminders.tsx` sin necesidad real.
-- **`event-quick-drawer/event-drawer-view.tsx`** — solo lectura: estado,
-  visibilidad, fecha/hora, Lugar y Notas (**siempre visibles, con texto de
-  respaldo si están vacíos** — antes el body los ocultaba), Responsable
-  (creador del evento, solo si se pasó `creatorName`). El badge de estado
-  lee la etiqueta de `EVENT_STATUS_TREATMENT[event.status].label` (antes
-  tenía su propia copia local `statusLabel`) — sigue sin color (`badge`
-  simple, sin variante), a propósito: este prompt acota la distinguibilidad
-  por color a Mes/Semana, y el drawer ya es inequívoco por sí mismo (título
-  - botones de acción). El badge de visibilidad lee
-    `EVENT_VISIBILITY_TREATMENT[...].label` (antes `visibilityLabel` local,
-    ver `lib/event-visibility.ts`).
+- **Rediseño visual del drawer (siguiendo `docs/rediseno-v2/Agenda
+Rediseño.dc.html`)** — el calendario (Mes/Semana/Día, `EventChip`,
+  `DayEventRow`) ya tenía el lenguaje visual del prototipo de un trabajo
+  previo; el drawer de detalle/edición era lo único que le faltaba. Cambios,
+  todos visuales — ninguno toca `event-permissions.ts`/`event-status.ts`/
+  `event-visibility.ts`, que se siguen consumiendo tal cual:
+  - **`Drawer` (`@/components/ui/drawer.tsx`)** — `title` pasó de `string` a
+    `React.ReactNode` (cambio de tipo aditivo, cero riesgo para sus ~20
+    consumidores) para poder tachar el título cuando el evento está
+    `cancelled`, sin agregar un slot nuevo.
+  - **La pill de estado se mudó al header del `Drawer`** (`headerExtra` de
+    `EventQuickDrawer`, mismo slot que ya usa `vehicle-quick-drawer.tsx` para
+    su `OriginTag`) — con color real (`EVENT_STATUS_TREATMENT[...].bg/fg`,
+    igual criterio que `DayEventRow`/`EventChip`), no el `badge` gris plano
+    de antes. La pill de visibilidad **no** entró al header: dos pills +
+    título + botón de cerrar amontona a 380px, así que la visibilidad se
+    dobló en la línea de meta de la tarjeta "Cuándo" (ver abajo) — sigue a
+    un vistazo, solo que no compite por espacio en la franja fija.
+  - **`event-quick-drawer/event-drawer-view.tsx`** — las filas sueltas con
+    ícono (`CalendarClock`/`MapPin`/`User`) se reemplazaron por una tarjeta
+    "Cuándo" (borde, sin sombra): rango horario grande en mono
+    (`formatEventClockTime`, `lib/calendar-grid.ts`) + una línea de meta
+    (`formatDayTitle(boliviaDateKey(...))` · duración vía
+    `formatDurationShort` · `EVENT_VISIBILITY_TREATMENT[...].label`), y
+    debajo Lugar/Responsable como filas de grilla independientes (cada una
+    su propio `grid grid-cols-[88px_1fr]`, no una grilla compartida — así
+    omitir "Responsable" cuando no hay `creatorName` no deja huecos). Lugar
+    y Notas siguen siempre visibles con texto de respaldo si están vacíos;
+    Notas perdió la caja con borde que tenía (el prototipo la muestra como
+    texto plano). Sin íconos en el cuerpo — el prototipo tampoco los usa ahí.
 - **`event-quick-drawer/event-actions-row.tsx`** — footer en modo vista, con
   jerarquía real: una sola acción primaria a ancho completo
   (`resolveStatusActions(status).primary` — "Marcar completado" en
@@ -220,7 +239,13 @@ servidor.
   acción (`primary.target`, qué ícono lleva el botón), no el estado _actual_
   del evento mostrado. Es un concepto distinto de `EVENT_STATUS_TREATMENT`
   (tratamiento visual de un estado ya asignado), así que no cuenta como una
-  copia duplicada de la etiqueta de estado.
+  copia duplicada de la etiqueta de estado. El botón primario ya no es
+  siempre `btn-copper` (azul): distingue por `primary.target` — "Marcar
+  completado" (`target: 'completed'`) sigue azul, pero "Reabrir evento"
+  (`target: 'pending'`, cuando el evento ya está `completed`/`cancelled`)
+  pasa a `btn-secondary` (neutro, la misma clase que "Editar") — reabrir no
+  es la acción más "primaria" posible sobre un evento ya cerrado, a
+  diferencia de completarlo.
 - **"Duplicar"** reabre el drawer en modo alta (`creating`, el mismo que
   "Nuevo evento") con `EventFormInitialValues` precargado desde el evento
   abierto — título tal cual (sin prefijo), lugar, notas, visibilidad,
@@ -239,13 +264,21 @@ servidor.
   mismos campos que `NewEventForm` vía `EventFormFields`, botón de submit
   en el `footer` del `Drawer` asociado por `form={id}` (atributo HTML, no
   anidamiento de React — `Drawer` renderiza `children` y `footer` como
-  hermanos).
+  hermanos). El título del `Drawer` en modo edición pasó de mostrar
+  `event.title` a decir "Editar evento" (alta ya decía "Nuevo evento"),
+  siguiendo al prototipo; y el body arranca con "Los campos con * son
+  obligatorios." — el prototipo lo pone en el header fijo del drawer, pero
+  como `Drawer` no tiene un slot de subtítulo, va como primera línea del
+  body en vez de forzar uno nuevo en un componente compartido por ~20
+  consumidores.
 - **`agenda-parts/event-form-fields.tsx` (`EventFormFields`)** — campos del
   formulario, extraídos de `NewEventForm` para reusar en el drawer.
   `starts_at`/`ends_at` se eligen con `DateTimePicker`
   (`@/components/ui/date-time-picker`, controlado); `ends_at` vive detrás de
   un `Switch` "Definir hora de fin" con 4 atajos de duración (30 min/1h/1h30/
-  2h, "activo" = coincidencia exacta de minutos). La visibilidad se elige con
+  2h, "activo" = coincidencia exacta de minutos — la cuenta la hace
+  `formatDurationShort` de `lib/calendar-grid.ts`, antes duplicada local
+  como `formatDuration`). La visibilidad se elige con
   tres tarjetas radio (Privado/Todo el equipo/Seleccionados) en vez de un
   `<select>` — `VISIBILITY_OPTIONS` se arma desde
   `EVENT_VISIBILITY_ORDER`/`EVENT_VISIBILITY_TREATMENT` (`lib/
@@ -255,7 +288,21 @@ event-visibility.ts`) en vez de tener sus propios literales; la etiqueta de
   más). Ninguno de los dos primitivos (`DateTimePicker`, `Switch`)
   emite un `<input>` nativo, así que cada campo viaja al `FormData` por un
   `<input>` puente propio (mismo string local `"YYYY-MM-DDTHH:mm"` de
-  siempre) — ver el gotcha de abajo antes de tocar esos puentes.
+  siempre) — ver el gotcha de abajo antes de tocar esos puentes. El campo
+  "Descripción" pasó a llamarse "Notas" en la UI (coincide con el heading
+  del drawer de detalle); el `name="description"` del `<input>` puente no
+  cambió. Tres separadores de sección uppercase ("Cuándo"/"Detalles"/"Quién
+  lo ve", mismo look que ya usaba el label "Notas" del drawer de detalle)
+  parten el formulario largo; el checklist de asesores (visibilidad
+  "Seleccionados") pasó de checkboxes nativos en lista a filas con checkbox
+  cuadrado propio + hover, siguiendo al prototipo — pero **sin** el rol de
+  cada asesor que sí muestra el prototipo ("Asesor"/"Logística"...): el prop
+  `advisors: {id, full_name}[]` no trae ese dato, y agregarlo es un cambio de
+  query (fuera de un rediseño solo visual del drawer).
+  Como `EventFormFields` también la usa `NewEventForm`
+  (`agenda-parts/index.tsx`, el modal de alta de `/dashboard`), estos
+  cambios visuales se ven ahí también — efecto colateral esperado
+  (consistencia), no una regresión.
 - **`event-card.tsx` (`EventCard`)** — item mínimo: nombre + fecha de
   inicio. Usada por `AdvisorReminders` (dashboard) — **ya no** por
   `DayView`, que pasó a `DayEventRow` (ver arriba). Sin cambios: sigue

@@ -59,7 +59,8 @@ export function Drawer({
 }: {
   open: boolean
   onClose: () => void
-  title: string
+  /** Casi siempre un string; acepta nodo para poder tachar el título (evento cancelado, etc.) sin otro slot. */
+  title: React.ReactNode
   /** Acciones a la derecha del título, antes del botón de cerrar. */
   headerExtra?: React.ReactNode | undefined
   children: React.ReactNode
