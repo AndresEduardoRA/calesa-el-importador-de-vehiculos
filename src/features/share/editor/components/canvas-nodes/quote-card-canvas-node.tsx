@@ -25,6 +25,18 @@ export function QuoteCardCanvasNode({
 }) {
   const { node, onChange } = props
 
+  // Transparente con la imagen ya cargada (ésta cubre el marco completo, sin
+  // recorte, así que no cambia nada visible) y con el color de placeholder de
+  // siempre mientras no hay imagen — en los tres casos el Rect es lo único
+  // que escucha: un Group no tiene forma propia, y sin este Rect
+  // incondicional (como ya hacen Photo/Logo) el hit-test cae al fondo del
+  // lienzo en cuanto `card.image` está lista.
+  const rectFill = card.image
+    ? 'rgba(0,0,0,0)'
+    : card.failed
+      ? '#3a1f22'
+      : '#f4f5f7'
+
   return (
     <Group
       {...baseNodeProps(props)}
@@ -32,6 +44,7 @@ export function QuoteCardCanvasNode({
         commitTransform(e.target, node, onChange)
       }
     >
+      <Rect width={node.width} height={node.height} fill={rectFill} />
       {card.image ? (
         <KonvaImage
           image={card.image}
@@ -40,27 +53,18 @@ export function QuoteCardCanvasNode({
           listening={false}
         />
       ) : (
-        <>
-          <Rect
-            width={node.width}
-            height={node.height}
-            fill={card.failed ? '#3a1f22' : '#f4f5f7'}
-          />
-          <Text
-            width={node.width}
-            height={node.height}
-            align="center"
-            verticalAlign="middle"
-            fontSize={Math.max(14, Math.round(node.width * 0.04))}
-            fill={card.failed ? '#f97066' : '#5c6579'}
-            text={
-              card.failed
-                ? 'No se pudo generar la tarjeta'
-                : 'Generando tarjeta…'
-            }
-            listening={false}
-          />
-        </>
+        <Text
+          width={node.width}
+          height={node.height}
+          align="center"
+          verticalAlign="middle"
+          fontSize={Math.max(14, Math.round(node.width * 0.04))}
+          fill={card.failed ? '#f97066' : '#5c6579'}
+          text={
+            card.failed ? 'No se pudo generar la tarjeta' : 'Generando tarjeta…'
+          }
+          listening={false}
+        />
       )}
     </Group>
   )
