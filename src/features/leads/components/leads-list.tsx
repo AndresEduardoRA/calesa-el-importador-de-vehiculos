@@ -225,11 +225,10 @@ export function LeadsListClient({
   const hideStruckActive = struckParam === LEAD_STRUCK_FILTER_VALUES.hide
   const onlyStruckActive = struckParam === LEAD_STRUCK_FILTER_VALUES.only
 
-  // Refleja "tachados al final" localmente, sin esperar un reload: mismo
-  // orden que aplica `getLeadsList` en el servidor. Con "ocultar tachados"
-  // activo, tachar saca la fila de la vista; con "solo tachados" activo,
-  // destachar la saca — en vez de quedar visible contradiciendo el filtro
-  // hasta el próximo reload.
+  // Tachar ya no hunde la fila al final: se queda donde está, solo cambia su
+  // estilo. Con "ocultar tachados" activo, tachar saca la fila de la vista;
+  // con "solo tachados" activo, destachar la saca — en vez de quedar visible
+  // contradiciendo el filtro hasta el próximo reload.
   const onStrikeToggled = useCallback(
     (leadId: string, struck: boolean) => {
       setAcc((prev) => {
@@ -242,13 +241,12 @@ export function LeadsListClient({
             total: Math.max(0, prev.total - 1),
           }
         }
-        const patched = prev.leads.map((l) =>
-          l.id === leadId ? { ...l, is_struck_by_me: struck } : l,
-        )
-        const sorted = [...patched].sort(
-          (a, b) => Number(a.is_struck_by_me) - Number(b.is_struck_by_me),
-        )
-        return { ...prev, leads: sorted }
+        return {
+          ...prev,
+          leads: prev.leads.map((l) =>
+            l.id === leadId ? { ...l, is_struck_by_me: struck } : l,
+          ),
+        }
       })
     },
     [hideStruckActive, onlyStruckActive],
