@@ -50,7 +50,6 @@ export default async function RolesPage() {
       <BackLink href="/configuracion" label="Configuración" />
 
       <PageHeader
-        kicker="Configuración"
         title="Roles y permisos"
         subtitle="Un rol es un conjunto de permisos. Se crean, se les marcan capacidades y se le asignan a las personas desde Usuarios — sin tocar la base de datos."
       />

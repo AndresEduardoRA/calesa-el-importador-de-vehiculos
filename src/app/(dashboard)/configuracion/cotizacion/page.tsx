@@ -26,7 +26,6 @@ export default async function CotizacionConfigPage() {
       <BackLink href="/configuracion" label="Configuración" />
 
       <PageHeader
-        kicker="Configuración"
         title="Fórmula de cotización"
         subtitle="Las celdas amarillas son las que se editan. Todo lo demás se calcula, igual que en la planilla."
       />

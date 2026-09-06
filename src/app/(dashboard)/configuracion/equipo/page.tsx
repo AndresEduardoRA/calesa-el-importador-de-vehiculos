@@ -47,7 +47,6 @@ export default async function EquipoPage() {
       <BackLink href="/configuracion" label="Configuración" />
 
       <PageHeader
-        kicker="Configuración"
         title="Equipo"
         subtitle={
           canManageRoles

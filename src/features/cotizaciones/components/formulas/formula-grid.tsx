@@ -207,7 +207,7 @@ export function FormulaGrid({
             {...(disabled != null ? { disabled } : {})}
           />
         </div>
-        <div className="w-full flex-none space-y-3 lg:w-[360px]">
+        <div className="w-full flex-none space-y-3 lg:w-[320px]">
           <FormulaTotalsPanel
             totalUsdFormatted={totalUsdFormatted}
             totalBobFormatted={totalBobFormatted}

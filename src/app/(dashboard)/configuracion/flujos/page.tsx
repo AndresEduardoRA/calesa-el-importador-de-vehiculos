@@ -22,7 +22,6 @@ export default async function FlujosPage() {
       <BackLink href="/configuracion" label="Configuración" />
 
       <PageHeader
-        kicker="Configuración"
         title="Flujos de estado"
         subtitle="El camino que recorre un vehículo, de la subasta al patio. De esto depende toda la logística."
       />

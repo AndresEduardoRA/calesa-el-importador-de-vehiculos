@@ -37,7 +37,7 @@ export default async function ChatPage({
   const canCreateEveryone = profile.role === 'admin' || profile.role === 'owner'
 
   return (
-    <div className="section flex flex-col">
+    <div className="flex flex-col">
       <ChatScreen
         conversations={conversations}
         activeConversation={activeConversation}
