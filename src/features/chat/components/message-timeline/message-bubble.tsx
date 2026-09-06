@@ -22,7 +22,7 @@ export function MessageBubble({
   /** Abre `ChatFichaDrawer` para esta ficha de evento/tarea. */
   onOpenFicha: (message: ChatMessageWithRefs) => void
 }) {
-  const isFicha = message.kind === 'event' || message.kind === 'task'
+  const isFicha = message.kind !== 'text'
 
   return (
     <div

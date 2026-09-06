@@ -320,7 +320,9 @@ normal) — sin eso, ambos casos se ven idénticos.
   declaración aduanera) y por **`cotizaciones`** (`vehicle-crud`, `search`,
   `actions-copart`, `subs/vehicle-form-cards`) — dependencias de solo lectura
   desde ellas (salvo el prop `excludeIds` que `logistica` le agregó a
-  `VehicleCombobox`, aditivo).
+  `VehicleCombobox`, aditivo). También por **`chat`** (`VehicleCombobox` +
+  `VehicleQuickDrawer`, para referenciar un vehículo desde un mensaje — ver
+  README de `chat`; solo `public.vehicles`/USA, no China/Oficina).
 - **`@/features/logistica`**: `getLogisticsPermissions()`,
   `getVehicleActiveShipment()` y `getVehicleActiveCustomsDeclaration()` — se
   movieron/agregaron ahí porque son piezas compartidas entre esta ficha, el

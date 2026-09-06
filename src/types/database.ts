@@ -140,7 +140,8 @@ export type Task = Tables<'tasks'>
 // `kind` de las dos tablas es `text` con CHECK, no un enum de Postgres —
 // mismo criterio que `ContactCompanyRelation`.
 export type ChatConversationKind = 'group' | 'direct'
-export type ChatMessageKind = 'text' | 'event' | 'task'
+export type ChatMessageKind =
+  'text' | 'event' | 'task' | 'vehicle' | 'lead' | 'quote'
 // `tasks.status` NO estrena enum: es `follow_up_status`, el mismo tipo que
 // `events.status`, así que `FollowUpStatus` (arriba) ya lo cubre.
 

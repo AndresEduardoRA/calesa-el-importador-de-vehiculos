@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { CalendarPlus, ListTodo, Send } from 'lucide-react'
+import { CalendarPlus, Link2, ListTodo, Send } from 'lucide-react'
 import { sendTextMessage } from '@/features/chat/actions/message-actions'
+import { ChatReferenceModal } from './chat-reference-modal'
 
 /**
  * `sendTextMessage` nunca tira — siempre `{ok}`/`{error}` (bloqueado,
@@ -28,6 +29,7 @@ export function MessageComposer({
   const [body, setBody] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const [referenceOpen, setReferenceOpen] = useState(false)
 
   function onSubmit(formData: FormData) {
     startTransition(async () => {
@@ -61,6 +63,14 @@ export function MessageComposer({
           <ListTodo size={13} />
           Tarea
         </button>
+        <button
+          type="button"
+          onClick={() => setReferenceOpen(true)}
+          className="flex items-center gap-1.5 rounded-lg bg-(--color-surface-2) px-2.5 py-1 text-xs font-medium text-(--color-ink-soft)"
+        >
+          <Link2 size={13} />
+          Referenciar
+        </button>
       </div>
       <div className="flex items-end gap-2">
         <textarea
@@ -86,6 +96,12 @@ export function MessageComposer({
           <Send size={16} />
         </button>
       </div>
+      {referenceOpen && (
+        <ChatReferenceModal
+          conversationId={conversationId}
+          onClose={() => setReferenceOpen(false)}
+        />
+      )}
     </form>
   )
 }

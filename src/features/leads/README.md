@@ -503,6 +503,10 @@ Reglas del flujo:
   `vehiculos`; los dos últimos son las versiones sin URL de
   `FilterBar`/`PaginationBar` para listas paginadas en estado local).
 - **`@/features/auth`** (`requireProfile`), **`@/lib`** (supabase, dates, utils).
+- Consumida por **`chat`** (`LeadCombobox` + `LeadQuickDrawer`, para
+  referenciar un lead desde un mensaje — ver README de `chat`). El alcance de
+  lectura sigue siendo el de `leads_safe`/`can_access_lead` de siempre: el
+  chat no ensancha ninguna policy, ver esa sección para el porqué.
 
 ## Puntos de extensión
 

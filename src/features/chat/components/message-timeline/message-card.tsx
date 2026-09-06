@@ -1,28 +1,44 @@
-import { CalendarDays, CheckSquare, EyeOff } from 'lucide-react'
+import {
+  Car,
+  CalendarDays,
+  CheckSquare,
+  EyeOff,
+  FileText,
+  User,
+} from 'lucide-react'
 import { fmtDateTime } from '@/lib/dates'
+import { fmtUsd } from '@/lib/utils'
+import { OriginTag } from '@/components/ui/origin-tag'
 import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
 import type { ChatMessageWithRefs } from '@/features/chat/types'
 
 const FICHA_META = {
   event: { label: 'Evento', Icon: CalendarDays },
   task: { label: 'Tarea', Icon: CheckSquare },
+  vehicle: { label: 'Vehículo', Icon: Car },
+  lead: { label: 'Lead', Icon: User },
+  quote: { label: 'Cotización', Icon: FileText },
 } as const
 
+type FichaKind = keyof typeof FICHA_META
+
 /**
- * Ficha de evento/tarea embebida en un mensaje. `message.event`/`.task` vienen
- * omitidos (no `null`) cuando `can_access_event`/`can_access_task` ya no
- * resuelve para el visor (evento que era `public` al postearse y después
- * pasó a `private`, o el evento/tarea fue borrado en soft-delete — RLS
- * oculta los dos casos de la misma forma) — el mensaje sigue existiendo,
- * pero acá no hay nada que mostrar más que el tipo. No es un error del
- * sistema, es la regla de acceso funcionando: por eso el estado vacío va
- * neutro, no en rojo, y no es clicable (no hay detalle que abrir).
+ * Ficha embebida en un mensaje — evento/tarea/vehículo/lead/cotización.
+ * `message.event`/`.task`/`.vehicle`/`.lead`/`.quote` vienen omitidos (no
+ * `null`) cuando el visor no alcanza esa fila (evento que era `public` al
+ * postearse y después pasó a `private`, un registro borrado en soft-delete,
+ * o — para vehicle/lead/quote — simplemente porque la RLS propia de ese
+ * dominio no le da acceso a QUIEN MIRA, sin importar quién posteó la ficha:
+ * ver `hydrateChatMessages` y el README de `chat`). El mensaje sigue
+ * existiendo, pero acá no hay nada que mostrar más que el tipo — no es un
+ * error del sistema, es la regla de acceso funcionando: por eso el estado
+ * vacío va neutro, no en rojo, y no es clicable (no hay detalle que abrir).
+ * Mostrar el tipo sin más datos es intencional también para lead: ni
+ * siquiera el nombre debe filtrar cuando no hay acceso.
  *
  * Cuando sí hay datos, la tarjeta entera es el trigger de `onOpen` (abre
- * `ChatFichaDrawer` con más detalle y las acciones reales) — sin botones
- * propios, mismo patrón que los "pills" de evento/tarea en `/agenda`
- * (`MonthView`/`WeekView`/`DayView`: resumen clicable, las acciones viven en
- * el drawer que abren).
+ * `ChatFichaDrawer` con más detalle) — sin botones propios, mismo patrón que
+ * los "pills" de evento/tarea en `/agenda`.
  */
 export function MessageCard({
   message,
@@ -32,31 +48,66 @@ export function MessageCard({
   /** undefined ⇒ sin acceso a los datos (ver arriba): la tarjeta queda inerte. */
   onOpen?: () => void
 }) {
-  const kind = message.kind === 'task' ? 'task' : 'event'
+  const kind = message.kind as FichaKind
   const { label, Icon } = FICHA_META[kind]
-  const ref = kind === 'event' ? message.event : message.task
 
-  if (!ref) {
+  if (kind === 'event' || kind === 'task') {
+    const ref = kind === 'event' ? message.event : message.task
+    if (!ref) {
+      return <EmptyFicha label={label} Icon={Icon} />
+    }
+    const status = EVENT_STATUS_TREATMENT[ref.status]
+    const when =
+      kind === 'event' ? message.event?.starts_at : message.task?.due_at
+    const who = kind === 'task' ? message.task?.assignee_name : null
+
     return (
-      <div className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface)">
-        <div className="flex items-center gap-2 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2">
-          <Icon size={14} className="text-(--color-ink-faint)" />
-          <span className="text-[10.5px] font-bold uppercase tracking-wider text-(--color-ink-faint)">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface) text-left transition-colors hover:border-(--color-line-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-copper)"
+      >
+        <div
+          className="flex items-center gap-2 px-3 py-2"
+          style={{ background: status.bg, color: status.fg }}
+        >
+          <Icon size={14} />
+          <span className="text-[10.5px] font-bold uppercase tracking-wider">
             {label}
           </span>
+          <span className="ml-auto text-[11px] opacity-85">{status.label}</span>
         </div>
-        <div className="flex items-center gap-2 px-3 py-3 text-sm text-(--color-ink-faint)">
-          <EyeOff size={15} className="shrink-0" />
-          Ya no tenés acceso a este contenido.
+        <div className="px-3 py-3">
+          <p className="mb-1.5 text-sm font-semibold">{ref.title}</p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-(--color-ink-soft)">
+            {when && <span className="font-mono">{fmtDateTime(when)}</span>}
+            {who && (
+              <>
+                <span
+                  className="h-0.5 w-0.5 rounded-full bg-(--color-ink-faint)"
+                  aria-hidden
+                />
+                <span>{who}</span>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      </button>
     )
   }
 
-  const status = EVENT_STATUS_TREATMENT[ref.status]
-  const when =
-    kind === 'event' ? message.event?.starts_at : message.task?.due_at
-  const who = kind === 'task' ? message.task?.assignee_name : null
+  // vehicle / lead / quote: sin "status" que colorear (no son follow-ups) —
+  // header neutro, mismo idioma visual que el estado vacío de más abajo.
+  const ref =
+    kind === 'vehicle'
+      ? message.vehicle
+      : kind === 'lead'
+        ? message.lead
+        : message.quote
+
+  if (!ref) {
+    return <EmptyFicha label={label} Icon={Icon} />
+  }
 
   return (
     <button
@@ -64,31 +115,67 @@ export function MessageCard({
       onClick={onOpen}
       className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface) text-left transition-colors hover:border-(--color-line-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-copper)"
     >
-      <div
-        className="flex items-center gap-2 px-3 py-2"
-        style={{ background: status.bg, color: status.fg }}
-      >
-        <Icon size={14} />
-        <span className="text-[10.5px] font-bold uppercase tracking-wider">
+      <div className="flex items-center gap-2 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2">
+        <Icon size={14} className="text-(--color-ink-soft)" />
+        <span className="text-[10.5px] font-bold uppercase tracking-wider text-(--color-ink-soft)">
           {label}
         </span>
-        <span className="ml-auto text-[11px] opacity-85">{status.label}</span>
+        {kind === 'quote' && message.quote && (
+          <span className="ml-auto">
+            <OriginTag source={message.quote.import_source} />
+          </span>
+        )}
       </div>
       <div className="px-3 py-3">
-        <p className="mb-1.5 text-sm font-semibold">{ref.title}</p>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-(--color-ink-soft)">
-          {when && <span className="font-mono">{fmtDateTime(when)}</span>}
-          {who && (
-            <>
-              <span
-                className="h-0.5 w-0.5 rounded-full bg-(--color-ink-faint)"
-                aria-hidden
-              />
-              <span>{who}</span>
-            </>
-          )}
-        </div>
+        {kind === 'vehicle' && message.vehicle && (
+          <>
+            <p className="mb-1 text-sm font-semibold">{message.vehicle.name}</p>
+            {message.vehicle.lot && (
+              <p className="font-mono text-xs text-(--color-ink-soft)">
+                Lote {message.vehicle.lot}
+              </p>
+            )}
+          </>
+        )}
+        {kind === 'lead' && message.lead && (
+          <p className="text-sm font-semibold">{message.lead.full_name}</p>
+        )}
+        {kind === 'quote' && message.quote && (
+          <>
+            <p className="mb-1 text-sm font-semibold">
+              {message.quote.title ?? message.quote.lead_name ?? 'Cotización'}
+            </p>
+            {message.quote.computed_total_usd != null && (
+              <p className="font-mono text-xs text-(--color-ink-soft)">
+                {fmtUsd(message.quote.computed_total_usd)}
+              </p>
+            )}
+          </>
+        )}
       </div>
     </button>
+  )
+}
+
+function EmptyFicha({
+  label,
+  Icon,
+}: {
+  label: string
+  Icon: (typeof FICHA_META)[FichaKind]['Icon']
+}) {
+  return (
+    <div className="min-w-[260px] overflow-hidden rounded-xl border border-(--color-line) bg-(--color-surface)">
+      <div className="flex items-center gap-2 border-b border-(--color-line) bg-(--color-surface-2) px-3 py-2">
+        <Icon size={14} className="text-(--color-ink-faint)" />
+        <span className="text-[10.5px] font-bold uppercase tracking-wider text-(--color-ink-faint)">
+          {label}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 px-3 py-3 text-sm text-(--color-ink-faint)">
+        <EyeOff size={15} className="shrink-0" />
+        Ya no tenés acceso a este contenido.
+      </div>
+    </div>
   )
 }

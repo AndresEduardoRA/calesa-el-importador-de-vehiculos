@@ -567,9 +567,12 @@ export type Database = {
           event_id: string | null
           id: string
           kind: string
+          lead_id: string | null
+          quote_id: string | null
           sender_id: string
           task_id: string | null
           updated_at: string
+          vehicle_id: string | null
         }
         Insert: {
           body?: string | null
@@ -579,9 +582,12 @@ export type Database = {
           event_id?: string | null
           id?: string
           kind?: string
+          lead_id?: string | null
+          quote_id?: string | null
           sender_id: string
           task_id?: string | null
           updated_at?: string
+          vehicle_id?: string | null
         }
         Update: {
           body?: string | null
@@ -591,9 +597,12 @@ export type Database = {
           event_id?: string | null
           id?: string
           kind?: string
+          lead_id?: string | null
+          quote_id?: string | null
           sender_id?: string
           task_id?: string | null
           updated_at?: string
+          vehicle_id?: string | null
         }
         Relationships: [
           {
@@ -625,6 +634,27 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
+            foreignKeyName: 'chat_messages_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_quote_id_fkey'
+            columns: ['quote_id']
+            isOneToOne: false
+            referencedRelation: 'quotes'
+            referencedColumns: ['id']
+          },
+          {
             foreignKeyName: 'chat_messages_sender_id_fkey'
             columns: ['sender_id']
             isOneToOne: false
@@ -636,6 +666,34 @@ export type Database = {
             columns: ['task_id']
             isOneToOne: false
             referencedRelation: 'tasks'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_vehicles_scoped'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'vehicles'
             referencedColumns: ['id']
           },
         ]
@@ -6518,7 +6576,13 @@ export type Database = {
         Returns: boolean
       }
       can_see_event_directly: { Args: { p_event_id: string }; Returns: boolean }
+      can_see_lead_directly: { Args: { p_lead_id: string }; Returns: boolean }
+      can_see_quote_directly: { Args: { p_quote_id: string }; Returns: boolean }
       can_see_task_directly: { Args: { p_task_id: string }; Returns: boolean }
+      can_see_vehicle_directly: {
+        Args: { p_vehicle_id: string }
+        Returns: boolean
+      }
       can_write_lead: { Args: { p_lead_id: string }; Returns: boolean }
       catalog_body_style_label: {
         Args: { p_value: Database['public']['Enums']['catalog_body_style'] }

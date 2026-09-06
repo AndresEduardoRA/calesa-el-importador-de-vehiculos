@@ -646,6 +646,82 @@ widget a la vez. `@/components/ui/drawer#hasOpenDrawer()` (nuevo, lee el
 mismo contador de módulo que ya usaba `lockBodyScroll`) resuelve eso sin
 tocar la lógica de Escape interna del propio `Drawer`.
 
+### Referenciar un vehículo/lead/cotización (20260905040000)
+
+Mismo botón-en-el-compositor que Evento/Tarea (`ChatReferenceModal`, hermano
+de `ChatCreateModal`) para apuntar a un registro **ya existente** — a
+diferencia de esos dos, acá no se crea nada. Tabs Vehículo/Lead/Cotización,
+cada uno con su combobox de búsqueda; seleccionar dispara
+`sendReferenceMessage` (INSERT de una fila, sin RPC) y el modal queda
+abierto para poder mandar varias referencias seguidas — "varias referencias
+en un mismo envío" se logra con filas consecutivas del mismo remitente
+(agrupamiento visual ya existente en `message-list.tsx`, no un payload
+nuevo), no con una sola fila multi-referencia.
+
+**La asimetría deliberada con evento/tarea, y por qué**: `chat_messages`
+suma `vehicle_id`/`lead_id`/`quote_id` con el mismo CHECK estructural que
+`event_id`/`task_id`, y el mismo gate (A) al escribir
+(`can_see_vehicle_directly`/`can_see_lead_directly`/`can_see_quote_directly`
+en el `WITH CHECK` de `"chat_messages: insertar"`) — pero **sin ninguna
+mitad (C)**. Evento/tarea agregan una rama derivada de "sos miembro de esta
+conversación" a `"events: leer"`/`"tasks: leer"` (`can_access_event`/
+`can_access_task`); acá esa rama **no se construye, a propósito**: el
+alcance de lectura de `vehicles`/`leads`/`quotes` sigue siendo
+exclusivamente el suyo, nunca el del chat. Ser miembro de una conversación
+donde alguien referenció un lead no da acceso a ese lead — punto. Esto hace
+el diseño más simple que event/task (no hace falta ningún
+`can_access_vehicle`/`can_access_lead`/`can_access_quote` nuevo) y más
+estricto:
+
+- La hidratación de la ficha (`hydrateChatMessages`) corre como una SELECT
+  normal bajo la sesión de QUIEN MIRA. Si esa sesión no tiene su propio
+  acceso, la fila no vuelve y `MessageCard` muestra el mismo placeholder
+  inerte que ya usa para un evento/tarea sin resolver ("Ya no tenés acceso a
+  este contenido.") — sin código nuevo para ese caso.
+- El lead **siempre** hidrata desde `leads_safe`, nunca `leads` cruda —
+  el teléfono llegaría pre-enmascarado si la tarjeta lo mostrara (hoy ni
+  siquiera se pide: la vista previa de un lead es solo el nombre, para no
+  ampliar innecesariamente qué datos viajan en la hidratación de la lista).
+  Si `message.lead` viene omitido, la tarjeta no tiene NINGÚN dato que
+  mostrar, ni el nombre — es lo que cierra la fuga chica de "la referencia
+  dice el nombre de un lead que no podés ver".
+- Consecuencia: revocar `lead_advisors` con la referencia ya en el
+  historial la desactiva retroactivamente sin ningún código de
+  "revocación" — el próximo fetch de la conversación ya no trae esa fila de
+  `leads_safe` para ese usuario. (Dentro de una pestaña ya abierta sin
+  recargar, el cambio no es instantáneo — mismo límite ya aceptado para
+  evento/tarea, ver "Límite conocido" arriba.)
+- `vehicles`/`quotes` son de lectura abierta a cualquier autenticado
+  (`USING (deleted_at IS NULL)` / `USING (true)`), así que referenciarlos no
+  amplía nada: el gate (A) para ellos solo verifica existencia/no-borrado,
+  no hace falta ningún scope.
+
+**Abrir la ficha**: a diferencia de `ChatFichaDrawer` para evento/tarea
+(monta `EventQuickDrawer`/`TaskQuickDrawer` siempre, cerrados por dato
+ausente), acá se monta condicionalmente `ChatVehicleView`/`ChatLeadView`/
+`ChatQuoteView` según `message.kind` — cada uno hace su propio fetch on-open
+del registro completo (`fetchVehicleFull`/`fetchLeadFull`+`fetchLeadTags`/
+`fetchQuoteDetailById`, los mismos que ya usa `logistica` para componer
+estos mismos drawers dentro del suyo — ver
+`logistica/components/vehicle-drawer/relations/`) y monta el
+`VehicleQuickDrawer`/`LeadQuickDrawer`/`QuoteQuickDrawer` **completo**
+(cascarón + footer "Ver página completa"/"Editar" incluidos) — no solo el
+`*Body`, porque a diferencia de logística acá no hay un `Drawer` externo ya
+abierto con el que evitar anidar. `quote-quick-drawer-footer.tsx` sumó un
+link "Ver ficha completa" (mismo destino que "Editar",
+`/cotizaciones/{id}/editar?returnTo=...`) para quien puede leer la
+cotización pero no editarla — antes esa combinación no tenía ninguna forma
+de llegar a la página completa desde ningún drawer, no solo desde el chat.
+
+**Límite conocido, no resuelto a propósito**: "vehículo" solo alcanza
+`public.vehicles` (USA) en esta entrega. `catalog_vehicles`/`office_vehicles`
+(China/Oficina, feature `catalogo`) no tienen hoy combobox ni quick-drawer
+ni ruta de ficha equivalentes — ampliarlo es straightforward siguiendo el
+mismo patrón (nueva columna FK, nuevo helper `can_see_*_directly`, nuevo
+`kind`), pero triplicaría el trabajo de esta parte sin que ningún caso
+obligatorio de la entrega lo pidiera (cotizaciones sí cubre los tres
+orígenes, porque ya es una sola tabla vía `import_source`).
+
 ## Dependencias
 
 - **`agenda`** — comparte el mismo `EventRow`/`FollowUpStatus` de
@@ -682,6 +758,20 @@ tocar la lógica de Escape interna del propio `Drawer`.
 - **`@/features/agenda/lib/event-status#EVENT_STATUS_TREATMENT`** — color y
   label de estado de cada ficha del panel de detalle, mismo tratamiento que
   ya usa `MessageCard` en el hilo.
+- **`vehiculos`** (desde "Referenciar…", ver arriba) — `VehicleCombobox`
+  (`components/subs/vehicle-combobox`) y `VehicleQuickDrawer`
+  (`components/vehicle-list/vehicle-quick-drawer`), nunca el barrel raíz.
+- **`leads`** — `LeadCombobox` (`components/lead-combobox`, resucitado para
+  este caso — se había borrado por "sin uso") y `LeadQuickDrawer`
+  (`components/lead-quick-drawer`), más `fetchLeadFull`/`fetchLeadTags`
+  (`queries/lead-detail.client`).
+- **`cotizaciones`** — `QuoteReferenceCombobox`
+  (`components/quote-reference-combobox`, nuevo — no había ningún selector
+  de cotización existente para reusar) y `QuoteQuickDrawer`
+  (`components/quote-quick-drawer`), más `fetchVehicleFull`/
+  `fetchQuoteDetailById`/`fetchDefaultExchangeMode`
+  (`queries/quote-detail.client`) y `searchQuotesForReference`
+  (`queries/quote-search.client`).
 
 ## Puntos de extensión
 
@@ -718,6 +808,9 @@ tocar la lógica de Escape interna del propio `Drawer`.
 - **Roster con bloqueados marcables**: pendiente de decidir, sin código
   todavía — ver
   [DECISIONES.md](../../../docs/DECISIONES.md#2026-09-04--pendiente-de-decidir-el-roster-del-modal-de-chat-muestra-a-los-bloqueados-como-marcables).
+- **Referenciar vehículos de China/Oficina**: hoy "Referenciar → Vehículo"
+  solo busca en `public.vehicles` (USA) — ver "Límite conocido" en
+  "Referenciar un vehículo/lead/cotización" más arriba.
 
 Con el widget flotante construido, "Chat interno" queda cerrado como
 frente de trabajo. Lo siguiente quedó **explícitamente fuera de alcance**,

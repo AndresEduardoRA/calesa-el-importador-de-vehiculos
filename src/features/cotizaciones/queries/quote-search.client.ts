@@ -1,0 +1,68 @@
+import { createClient } from '@/lib/supabase/client'
+import { normalizeSearch } from '@/lib/utils'
+import type { ImportSource } from '@/types/database'
+
+/**
+ * Búsqueda de cotizaciones para el picker de "referenciar" del chat — NO el
+ * buscador de `/cotizaciones` (`getQuotesList`, server-only). Mismo criterio
+ * que ese: `quotes.title` suele venir vacío, así que el campo que de verdad
+ * identifica una cotización a simple vista es el CLIENTE (`leads_safe.
+ * full_name`) — a diferencia del buscador completo, acá no se suma el
+ * vehículo (evitaría el embed de tres tablas por origen — usa/china/oficina —
+ * solo para un picker de baja frecuencia; ver README de chat, límite
+ * conocido). "quotes: leer" es `USING (true)`, así que no hace falta ningún
+ * filtro de alcance más allá del cap.
+ */
+export interface QuoteReferenceResult {
+  id: string
+  title: string | null
+  import_source: ImportSource
+  computed_total_usd: number | null
+  lead_name: string | null
+}
+
+const QUOTE_REFERENCE_CAP = 200
+
+export async function searchQuotesForReference(
+  query: string,
+): Promise<{ items: QuoteReferenceResult[]; hasMore: boolean }> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('quotes')
+    .select(
+      'id, title, import_source, computed_total_usd, lead:leads_safe(full_name)',
+    )
+    .order('created_at', { ascending: false })
+    .limit(QUOTE_REFERENCE_CAP)
+    .returns<
+      {
+        id: string
+        title: string | null
+        import_source: string
+        computed_total_usd: number | null
+        lead: { full_name: string } | null
+      }[]
+    >()
+
+  const rows = (data ?? []).map((q) => ({
+    id: q.id,
+    title: q.title,
+    import_source: q.import_source as ImportSource,
+    computed_total_usd: q.computed_total_usd,
+    lead_name: q.lead?.full_name ?? null,
+  }))
+
+  const needle = normalizeSearch(query.trim())
+  const items = needle
+    ? rows.filter(
+        (q) =>
+          normalizeSearch(q.title ?? '').includes(needle) ||
+          normalizeSearch(q.lead_name ?? '').includes(needle),
+      )
+    : rows
+
+  // Sin paginación real (mismo criterio que el modo búsqueda de
+  // `getQuotesList`): el cap ya acota el costo, y una segunda página de un
+  // picker de referencia no pagaría su complejidad.
+  return { items, hasMore: false }
+}

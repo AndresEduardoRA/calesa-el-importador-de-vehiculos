@@ -3,8 +3,12 @@ import type {
   ChatConversationSummary,
   ChatMessage,
   EventRow,
+  ImportSource,
+  LeadSafe,
+  Quote,
   Task,
   UserRole,
+  Vehicle,
 } from '@/types/database'
 
 export type ChatConversationListItem = ChatConversationSummary & {
@@ -65,10 +69,31 @@ export type ChatMessageTaskRef = Pick<
   assignee_name: string | null
 }
 
+/**
+ * Vista previa mínima para la tarjeta embebida — NO el registro completo: el
+ * detalle completo (para `ChatFichaDrawer`) se trae aparte, on-open, vía los
+ * `fetch*Full` de cada feature (mismo patrón que `LogisticsLeadView`/
+ * `LogisticsQuoteView`). Deliberadamente sin teléfono en la de lead: la
+ * tarjeta nunca necesita mostrarlo, así que ni siquiera se pide.
+ */
+export type ChatMessageVehicleRef = Pick<Vehicle, 'id' | 'name' | 'lot'>
+export type ChatMessageLeadRef = Pick<LeadSafe, 'id' | 'full_name'>
+export type ChatMessageQuoteRef = Pick<
+  Quote,
+  'id' | 'title' | 'import_source' | 'computed_total_usd'
+> & {
+  import_source: ImportSource
+  /** Resuelto aparte contra `leads_safe` — `quotes.lead_id` no lo trae. */
+  lead_name: string | null
+}
+
 export interface ChatMessageWithRefs extends ChatMessage {
   sender_name: string | null
   event?: ChatMessageEventRef
   task?: ChatMessageTaskRef
+  vehicle?: ChatMessageVehicleRef
+  lead?: ChatMessageLeadRef
+  quote?: ChatMessageQuoteRef
 }
 
 export type ActionResult = { ok?: boolean; error?: string }

@@ -1072,3 +1072,109 @@ end;
 $$;
 
 reset role;
+
+-- ═══ CHAT-9 · referenciar un lead en el chat NO da acceso derivado (20260905040000) ═══
+-- A diferencia de event/task (arriba), acá NO hay mitad (C): ningún
+-- can_access_lead deriva de "sos miembro de la conversación". El único gate
+-- es (A), al escribir (can_see_lead_directly), y la lectura de la ficha pasa
+-- entera por la RLS normal de leads_safe -- sin excepción. Ids del seed
+-- (supabase/seed/04_crm.sql): created_by cicla por índice `1 + (i % 6)` sobre
+-- [003,004,005,008,009,001], así que i=1 (creado por Sofía/004) es "ajeno"
+-- para Valeria, e i=4 (creado por Valeria/009, dueña vía
+-- trg_create_lead_owner_advisor) es su propio lead.
+reset role;
+do $$
+declare
+  v_valeria constant uuid := '00000000-0000-0000-0000-000000000009';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_conv_atacante constant uuid := 'aaaa0000-0000-0000-0000-000000000001';
+  v_lead_ajeno  constant uuid := 'c0000000-0000-0000-0000-000000000001';
+  v_lead_propio constant uuid := 'c0000000-0000-0000-0000-000000000004';
+  v_count integer;
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_valeria), true);
+
+  -- ══════════ CHAT-9a · no se puede plantar una ficha de un lead ajeno ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, lead_id)
+    values (v_conv_atacante, v_valeria, 'lead', v_lead_ajeno);
+    raise notice 'LEAK|FAIL|CHAT-9a|Valeria planto una ficha apuntando al lead de Sofia sin tener can_access_lead sobre el';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-9a|plantar una ficha de LEAD ajeno se rechaza con 42501 (can_see_lead_directly)';
+  end;
+
+  -- ══════════ CHAT-9b · control positivo: referenciar el lead PROPIO sigue andando ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, lead_id)
+    values (v_conv_atacante, v_valeria, 'lead', v_lead_propio);
+    raise notice 'LEAK|PASS|CHAT-9b|Valeria referencia su propio lead sin problema -- el gate (A) no se paso de restrictivo';
+  exception when others then
+    raise notice 'LEAK|FAIL|CHAT-9b|referenciar el lead PROPIO fallo (%): can_see_lead_directly quedo mas angosto que can_access_lead', sqlstate;
+  end;
+
+  -- ══════════ CHAT-9c · lo central: ser miembro de la conversación NO da acceso al lead ══════════
+  -- La ficha de CHAT-9b ya esta plantada, legitima, en una conversacion de la
+  -- que Diego tambien es miembro. Si existiera una mitad (C) como la de
+  -- event/task, Diego heredaria lectura del lead de Valeria por estar en el
+  -- mismo chat -- y eso es exactamente lo que este diseño decide NO hacer.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  select count(*) into v_count from public.leads_safe where id = v_lead_propio;
+  if v_count = 0 then
+    raise notice 'LEAK|PASS|CHAT-9c|Diego (mero miembro de la conversacion) NO ve el lead de Valeria referenciado ahi -- no hay acceso derivado del chat';
+  else
+    raise notice 'LEAK|FAIL|CHAT-9c|Diego lee el lead de Valeria solo por compartir una conversacion con una ficha que lo referencia -- se coló una rama derivada';
+  end if;
+end;
+$$;
+
+reset role;
+
+-- ═══ CHAT-10 · referenciar vehículo/cotización: solo existencia (no hay scope que estrechar) ═══
+-- vehicles/quotes son de lectura abierta a cualquier autenticado
+-- ("vehicles: leer todos autenticado" / "quotes: leer" USING (true)) -- acá
+-- NO hay nada que testear del estilo CHAT-9c (Diego ya podía leer cualquier
+-- vehículo/cotización sin pasar por el chat). Lo único que puede fallar es el
+-- chequeo de existencia/no-borrado. Vehículo 12 (`d0000000-...-0012`) es de
+-- los 4 con `deleted_at` seteado en el seed (03_inventario.sql).
+do $$
+declare
+  v_valeria constant uuid := '00000000-0000-0000-0000-000000000009';
+  v_conv_atacante constant uuid := 'aaaa0000-0000-0000-0000-000000000001';
+  v_vehicle_borrado constant uuid := 'd0000000-0000-0000-0000-000000000012';
+  v_vehicle_ok      constant uuid := 'd0000000-0000-0000-0000-000000000001';
+  v_quote_ok        constant uuid := 'f0000000-0000-0000-0000-000000000001';
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_valeria), true);
+
+  -- ══════════ CHAT-10a · un vehículo soft-deleted no se puede referenciar ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, vehicle_id)
+    values (v_conv_atacante, v_valeria, 'vehicle', v_vehicle_borrado);
+    raise notice 'LEAK|FAIL|CHAT-10a|se pudo plantar una ficha de un vehiculo con deleted_at seteado';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-10a|referenciar un vehiculo soft-deleted se rechaza con 42501 (can_see_vehicle_directly)';
+  end;
+
+  -- ══════════ CHAT-10b · control positivo: cualquier vehículo vivo, sin scope ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, vehicle_id)
+    values (v_conv_atacante, v_valeria, 'vehicle', v_vehicle_ok);
+    raise notice 'LEAK|PASS|CHAT-10b|Valeria referencia un vehiculo que no le pertenece sin problema -- vehicles es de lectura abierta, por diseño';
+  exception when others then
+    raise notice 'LEAK|FAIL|CHAT-10b|referenciar un vehiculo vivo cualquiera fallo (%): el gate se paso de restrictivo', sqlstate;
+  end;
+
+  -- ══════════ CHAT-10c · control positivo: cualquier cotización, sin scope ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, quote_id)
+    values (v_conv_atacante, v_valeria, 'quote', v_quote_ok);
+    raise notice 'LEAK|PASS|CHAT-10c|Valeria referencia una cotizacion que no le pertenece sin problema -- quotes es de lectura abierta, por diseño';
+  exception when others then
+    raise notice 'LEAK|FAIL|CHAT-10c|referenciar una cotizacion cualquiera fallo (%): el gate se paso de restrictivo', sqlstate;
+  end;
+end;
+$$;
+
+reset role;

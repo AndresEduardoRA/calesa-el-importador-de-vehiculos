@@ -7,6 +7,7 @@ import type { ActionResult, SendMessageResult } from '../types'
 
 const BLOCKED_MESSAGE = 'Tu cuenta está bloqueada. Contacta al administrador.'
 const NOT_MEMBER_MESSAGE = 'No sos miembro de esta conversación.'
+const NO_REFERENCE_ACCESS_MESSAGE = 'No tenés acceso para referenciar esto.'
 
 function readBody(formData: FormData): string {
   return String(formData.get('body') ?? '').trim()
@@ -49,6 +50,66 @@ export async function sendTextMessage(
     // lo sean — distinguirlos revelaría si un id existe o no.
     if (error.code === '42501') {
       return { error: NOT_MEMBER_MESSAGE }
+    }
+    return { error: error.message }
+  }
+
+  revalidatePath('/chat')
+  return { ok: true, messageId: data.id }
+}
+
+/**
+ * Referenciar un vehículo/lead/cotización EXISTENTE (no crea nada, a
+ * diferencia de `createChatEvent`/`createChatTask`) — un INSERT de una sola
+ * fila, sin RPC: el gate real es enteramente el `WITH CHECK` de
+ * "chat_messages: insertar" (`can_see_vehicle_directly`/
+ * `can_see_lead_directly`/`can_see_quote_directly`, 20260905040000).
+ *
+ * El `42501` de acá puede significar "no sos miembro de la conversación" O
+ * "no alcanzás ese lead por tus propias reglas" — a propósito no se
+ * distingue en el mensaje: hacerlo revelaría que el id existe aunque no
+ * tengas acceso (la misma fuga chica que la ficha ya evita al no mostrar el
+ * nombre — ver `message-card.tsx`).
+ *
+ * Para "varias referencias + texto en un mismo envío": el compositor llama
+ * esta función (o `sendTextMessage`) una vez por cada parte, en SECUENCIA —
+ * no hay una variante "batch" a propósito, ver README de `chat`.
+ */
+export async function sendReferenceMessage(
+  conversationId: string,
+  kind: 'vehicle' | 'lead' | 'quote',
+  refId: string,
+): Promise<SendMessageResult> {
+  const profile = await getCurrentProfile()
+  if (!profile) {
+    return { error: 'No autenticado' }
+  }
+  if (profile.is_blocked) {
+    return { error: BLOCKED_MESSAGE }
+  }
+
+  const payload =
+    kind === 'vehicle'
+      ? { vehicle_id: refId }
+      : kind === 'lead'
+        ? { lead_id: refId }
+        : { quote_id: refId }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert({
+      conversation_id: conversationId,
+      sender_id: profile.id,
+      kind,
+      ...payload,
+    })
+    .select('id')
+    .single()
+
+  if (error) {
+    if (error.code === '42501') {
+      return { error: NO_REFERENCE_ACCESS_MESSAGE }
     }
     return { error: error.message }
   }

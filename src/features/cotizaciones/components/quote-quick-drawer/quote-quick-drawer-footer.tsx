@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import {
   Copy,
+  ExternalLink,
   Flag,
   Heart,
   Loader2,
@@ -97,13 +98,27 @@ export function QuoteQuickDrawerFooter({
           </button>
         )}
 
-        {canEdit && (
+        {canEdit ? (
           <Link
             href={withReturnTo(`/cotizaciones/${quote.id}/editar`, returnTo)}
             title="Editar cotización"
             className="btn btn-secondary gap-1"
           >
             <Pencil size={16} /> Editar
+          </Link>
+        ) : (
+          // Mismo destino que "Editar" (no hay ruta de detalle de solo
+          // lectura, ver README de cotizaciones) para quien puede LEER la
+          // cotización pero no editarla — sin este link no tenía ninguna
+          // forma de llegar a la página completa desde este drawer. Nace
+          // para el botón "ver ficha completa" que pide el chat, pero
+          // beneficia a las otras cuatro superficies que montan este footer.
+          <Link
+            href={withReturnTo(`/cotizaciones/${quote.id}/editar`, returnTo)}
+            title="Ver ficha completa"
+            className="btn btn-secondary gap-1"
+          >
+            <ExternalLink size={16} /> Ver ficha completa
           </Link>
         )}
 

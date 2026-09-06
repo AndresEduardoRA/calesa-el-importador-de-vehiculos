@@ -19,6 +19,9 @@ import type {
   ChatMessageWithRefs,
 } from '@/features/chat/types'
 import type { FollowUpStatus, Profile } from '@/types/database'
+import { ChatVehicleView } from './chat-vehicle-view'
+import { ChatLeadView } from './chat-lead-view'
+import { ChatQuoteView } from './chat-quote-view'
 
 const NOT_IN_PERSONAL_AGENDA = 'No aparece en tu agenda personal.'
 
@@ -182,6 +185,43 @@ export function ChatFichaDrawer({
         creatorName={task ? (message?.sender_name ?? null) : null}
         viewExtra={<ViewInAgendaLink href={taskHref} />}
       />
+      {/*
+        vehicle/lead/quote NO siguen el molde "los dos siempre montados,
+        cerrados por dato ausente" de arriba: `VehicleQuickDrawer`/
+        `LeadQuickDrawer`/`QuoteQuickDrawer` son cascarones `Drawer`
+        completos (con su propio "ver página completa"), no cuerpos que
+        acepten `null` y degraden solos — así que se monta condicionalmente
+        SOLO el que corresponde al mensaje abierto, y cada `Chat*View` hace su
+        propio fetch on-open (ver esos archivos: la hidratación de la lista
+        solo trae lo mínimo para la tarjeta, no el registro completo).
+      */}
+      {message?.kind === 'vehicle' && message.vehicle_id && (
+        <ChatVehicleView
+          key={message.id}
+          vehicleId={message.vehicle_id}
+          currentUserId={currentProfile.id}
+          currentUserRole={currentProfile.role}
+          onClose={onClose}
+        />
+      )}
+      {message?.kind === 'lead' && message.lead_id && (
+        <ChatLeadView
+          key={message.id}
+          leadId={message.lead_id}
+          currentProfileId={currentProfile.id}
+          currentProfileRole={currentProfile.role}
+          onClose={onClose}
+        />
+      )}
+      {message?.kind === 'quote' && message.quote_id && (
+        <ChatQuoteView
+          key={message.id}
+          quoteId={message.quote_id}
+          currentUserId={currentProfile.id}
+          currentUserRole={currentProfile.role}
+          onClose={onClose}
+        />
+      )}
     </>
   )
 }

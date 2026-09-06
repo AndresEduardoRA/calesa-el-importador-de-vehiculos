@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
-import type { QuoteDetail } from '@/features/cotizaciones/types'
+import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 
 /**
@@ -39,6 +39,22 @@ export async function fetchQuoteDetailById(
     .eq('id', id)
     .maybeSingle()
   return (data as unknown as QuoteDetail) ?? null
+}
+
+/**
+ * Modo de cambio por defecto de la app, para alimentar `VehicleQuickDrawer`
+ * desde contextos que no lo tienen a mano (hoy: `chat`, que no hereda ningún
+ * listado paginado de vehículos). Versión cliente de
+ * `getDefaultExchangeMode` (`quotes-list.ts`, server-only).
+ */
+export async function fetchDefaultExchangeMode(): Promise<ExchangeMode> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('app_settings')
+    .select('quote_exchange_mode')
+    .eq('id', 1)
+    .maybeSingle()
+  return (data?.quote_exchange_mode ?? 'both') as ExchangeMode
 }
 
 /** Si el usuario actual marcó esta cotización como favorita. */

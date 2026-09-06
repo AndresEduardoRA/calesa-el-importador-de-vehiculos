@@ -278,6 +278,13 @@ que `buildOfficePrefillParams` las lee directo de la fila. La regla de `kind` e
     siempre `cotizaciones → catalogo`, la misma que ya usaba
     `office-vehicle-picker.tsx` (sección secundaria "Oficina" de USA/China, sin
     tocar) para su lectura sin paginar.
+- Consumida por **`chat`** (`QuoteReferenceCombobox` + `QuoteQuickDrawer`,
+  más `fetchVehicleFull`/`fetchQuoteDetailById`/`fetchDefaultExchangeMode` de
+  `queries/quote-detail.client`, para referenciar una cotización o un
+  vehículo USA desde un mensaje — ver README de `chat`).
+  `quote-quick-drawer-footer.tsx` sumó un link "Ver ficha completa" para
+  quien no puede editar, que las otras cuatro superficies que ya montaban
+  ese footer heredan también.
 
 ## Exportar: DOS puntos de decisión por origen, no uno
 
