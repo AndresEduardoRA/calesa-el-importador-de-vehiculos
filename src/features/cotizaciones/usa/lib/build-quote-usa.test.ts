@@ -72,6 +72,21 @@ describe('computeQuote — cuenta especial USA', () => {
     expect(c.computed_total_bob).toBe(234419.17)
     expect(c.computed_total_usd_blue).toBe(18604.7)
   })
+
+  it('habilitada con monto 0 equivale a deshabilitada (usado por la vista previa de /configuracion/cotizacion)', () => {
+    const enabledZero = computeQuote({
+      ...BASE_INPUTS,
+      special_usa_account_enabled: true,
+      special_usa_account: 0,
+    })
+    const disabled = computeQuote(BASE_INPUTS)
+
+    expect(enabledZero.computed_transfer_usa).toBe(
+      disabled.computed_transfer_usa,
+    )
+    expect(enabledZero.computed_total_usd).toBe(disabled.computed_total_usd)
+    expect(enabledZero.computed_total_bob).toBe(disabled.computed_total_bob)
+  })
 })
 
 describe('computeQuote — fees y transferencia', () => {

@@ -26,6 +26,9 @@ import {
 } from './formula-totals-panel'
 import { FormulaDetailPanel } from './formula-detail-panel'
 import { FormulaWalkthrough } from './formula-walkthrough'
+import { FormulaClientPreview } from './formula-client-preview'
+import { chinaComputedForPreview } from '@/features/cotizaciones/lib/quote-client-preview'
+import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type {
   ChinaFormulaParams,
   QuoteRates,
@@ -64,17 +67,30 @@ export function FormulaGrid({
   )
   const [sampleUnit, setSampleUnit] = useState(() => defaultSampleUnit(source))
 
+  // Sandbox de la vista previa "como la ve el cliente" (`FormulaClientPreview`):
+  // cuenta especial USA es un input real del motor, así que activarla acá
+  // re-ejecuta `computeQuote` de verdad, con el mismo `computed` que ya
+  // alimenta "Totales" — no hay un segundo cálculo.
+  const [specialAccountEnabled, setSpecialAccountEnabled] = useState(false)
+  const [specialAccountAmount, setSpecialAccountAmount] = useState(
+    () => values.quote_special_usa_account ?? 1000,
+  )
+
   const computedValues: Partial<Record<ComputedValueName, number>> = {}
   let totalUsdFormatted = '—'
   let totalBobFormatted = '—'
   let breakdown: FormulaTotalsBreakdownItem[] = []
+  let previewComputed: QuoteComputed | null = null
 
   if (rates) {
     if (source === 'usa') {
       const computed = computeQuote({
         ...defaultInputs(values as UsaFormulaParams, rates),
         ...sampleUnit,
+        special_usa_account_enabled: specialAccountEnabled,
+        special_usa_account: specialAccountAmount,
       })
+      previewComputed = computed
       const usaSideCosts =
         computed.computed_total_usd -
         computed.computed_tax_total -
@@ -126,6 +142,7 @@ export function FormulaGrid({
         ...defaultChinaInputs(values as ChinaFormulaParams, rates),
         ...sampleUnit,
       })
+      previewComputed = chinaComputedForPreview(computed)
       const { poliza } = computed
       const compra = sampleUnit.fob_or_msrp ?? 0
       const chinaSideCosts = computed.parallel_total + compra
@@ -213,6 +230,28 @@ export function FormulaGrid({
             totalBobFormatted={totalBobFormatted}
             breakdown={breakdown}
           />
+          {previewComputed && (
+            <FormulaClientPreview
+              source={source}
+              computed={previewComputed}
+              {...(source === 'usa'
+                ? {
+                    ...(values.quote_participation_guarantee_percent != null
+                      ? {
+                          participationGuaranteePercent:
+                            values.quote_participation_guarantee_percent,
+                        }
+                      : {}),
+                    specialAccount: {
+                      enabled: specialAccountEnabled,
+                      amount: specialAccountAmount,
+                      onEnabledChange: setSpecialAccountEnabled,
+                      onAmountChange: setSpecialAccountAmount,
+                    },
+                  }
+                : {})}
+            />
+          )}
           <FormulaDetailPanel source={source} row={selectedRow} />
         </div>
       </div>
