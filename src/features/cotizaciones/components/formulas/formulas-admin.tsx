@@ -72,9 +72,18 @@ export function FormulasAdmin({
     (d) => d.changed,
   )
   const changed = changedParams.length > 0
-  const dirtyByOrigin: Partial<Record<ImportSource, boolean>> = {
-    [active]: changed,
-  }
+
+  // La existencia de un borrador ya viene del servidor (`history`), así que
+  // el punto de cada tab se lee de ahí en vez de espejarlo en estado local
+  // (eso es lo que se perdía al cambiar de origen). Para el origen activo se
+  // suma `changed`: cambios locales todavía no guardados como borrador.
+  const dirtyByOrigin: Partial<Record<ImportSource, boolean>> =
+    Object.fromEntries(
+      (Object.keys(history) as ImportSource[]).map((source) => {
+        const hasDraft = history[source].some((r) => r.status === 'draft')
+        return [source, source === active ? hasDraft || changed : hasDraft]
+      }),
+    )
 
   async function run<T extends { error: string } | { ok: true }>(
     fn: () => Promise<T>,
