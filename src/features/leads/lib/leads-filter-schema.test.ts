@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildLeadFilterGroups,
   buildLeadPredicates,
   buildLeadsFilterKey,
   hasActiveLeadFilters,
+  LEAD_FILTER_PARAMS,
   matchesLeadFilters,
   parseLeadFilters,
+  scopeSearchResults,
   LEAD_SORT,
   type LeadFilters,
 } from '@/features/leads/lib/leads-filter-schema'
 
+const EMPTY_OPTIONS = { cities: [], countries: [], tags: [], origins: [] }
+
 function baseFilters(overrides: Partial<LeadFilters> = {}): LeadFilters {
   return {
     favoritesOnly: false,
+    mineOnly: false,
     struck: null,
     types: [],
     origins: [],
@@ -63,6 +69,33 @@ describe('parseLeadFilters — struck', () => {
       expect(parseLeadFilters({ ocultar_tachados: value }).struck).toBeNull()
     },
   )
+})
+
+describe('parseLeadFilters — mineOnly', () => {
+  it('sin param cae a false (todos)', () => {
+    expect(parseLeadFilters({}).mineOnly).toBe(false)
+  })
+
+  it('solo_mios=1 parsea a true', () => {
+    expect(parseLeadFilters({ solo_mios: '1' }).mineOnly).toBe(true)
+  })
+
+  it.each(['true', '0', 'x', ''])(
+    'valor viejo o inválido (%s) cae a false (todos)',
+    (value) => {
+      expect(parseLeadFilters({ solo_mios: value }).mineOnly).toBe(false)
+    },
+  )
+})
+
+describe('hasActiveLeadFilters — mineOnly', () => {
+  it('true cuenta como filtro activo', () => {
+    expect(hasActiveLeadFilters(baseFilters({ mineOnly: true }))).toBe(true)
+  })
+
+  it('false, sin otros filtros, no cuenta como activo', () => {
+    expect(hasActiveLeadFilters(baseFilters({ mineOnly: false }))).toBe(false)
+  })
 })
 
 describe('buildLeadPredicates — struck', () => {
@@ -126,6 +159,77 @@ describe('hasActiveLeadFilters — struck', () => {
 
   it('null, sin otros filtros, no cuenta como activo', () => {
     expect(hasActiveLeadFilters(baseFilters({ struck: null }))).toBe(false)
+  })
+})
+
+describe('scopeSearchResults', () => {
+  function leadWith(id: string) {
+    return { id, ...baseLead({ is_struck_by_me: null }) }
+  }
+
+  const found = [leadWith('a'), leadWith('b'), leadWith('c')]
+  const f = baseFilters()
+
+  it('sin ámbito ni favoritos, no filtra por id (solo matchesLeadFilters)', () => {
+    const result = scopeSearchResults(found, f, new Map(), null, null)
+    expect(result.map((l) => l.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('con ámbito acotado, excluye los leads fuera de ese ámbito — cubre "solo los míos" también en la búsqueda libre', () => {
+    const result = scopeSearchResults(found, f, new Map(), ['a', 'c'], null)
+    expect(result.map((l) => l.id)).toEqual(['a', 'c'])
+  })
+
+  it('combina ámbito y favoritos como una intersección', () => {
+    const result = scopeSearchResults(
+      found,
+      f,
+      new Map(),
+      ['a', 'b'],
+      ['b', 'c'],
+    )
+    expect(result.map((l) => l.id)).toEqual(['b'])
+  })
+
+  it('sigue aplicando matchesLeadFilters (ej. tachados) sobre lo que sobrevive al ámbito', () => {
+    const struck = { id: 'd', ...baseLead({ is_struck_by_me: true }) }
+    const withStruck = [...found, struck]
+    const result = scopeSearchResults(
+      withStruck,
+      baseFilters({ struck: 'hide' }),
+      new Map(),
+      null,
+      null,
+    )
+    expect(result.map((l) => l.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('buildLeadFilterGroups — showMineOnlyToggle', () => {
+  function fieldsOfVista(groups: ReturnType<typeof buildLeadFilterGroups>) {
+    return groups.find((g) => g.id === 'vista')?.fields ?? []
+  }
+
+  it('true: el grupo "vista" incluye el campo de ámbito', () => {
+    const groups = buildLeadFilterGroups(EMPTY_OPTIONS, {
+      showMineOnlyToggle: true,
+    })
+    const fields = fieldsOfVista(groups)
+    expect(
+      fields.some(
+        (f) => 'param' in f && f.param === LEAD_FILTER_PARAMS.mineOnly,
+      ),
+    ).toBe(true)
+  })
+
+  it('false (default): el grupo "vista" no lo incluye', () => {
+    const groups = buildLeadFilterGroups(EMPTY_OPTIONS)
+    const fields = fieldsOfVista(groups)
+    expect(
+      fields.some(
+        (f) => 'param' in f && f.param === LEAD_FILTER_PARAMS.mineOnly,
+      ),
+    ).toBe(false)
   })
 })
 

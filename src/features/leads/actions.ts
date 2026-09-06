@@ -719,7 +719,7 @@ export async function loadMoreLeads(
   searchParams: FilterSearchParams,
   page: number,
 ): Promise<LeadsBatch> {
-  const { isAdmin, advisorScopeId } = await getLeadsListScope()
+  const { isAdmin, advisorScopeId } = await getLeadsListScope(searchParams)
   const result = await getLeadsList({
     searchParams,
     page,
@@ -760,7 +760,7 @@ export async function loadLeadsUpToPage(
   searchParams: FilterSearchParams,
   page: number,
 ): Promise<LeadsJumpBatch> {
-  const { isAdmin, advisorScopeId } = await getLeadsListScope()
+  const { isAdmin, advisorScopeId } = await getLeadsListScope(searchParams)
   const result = await getLeadsList({
     searchParams,
     page: 1,

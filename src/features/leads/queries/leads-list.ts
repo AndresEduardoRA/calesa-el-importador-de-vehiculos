@@ -3,8 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import type { LeadSafe, Profile, LeadTag } from '@/types/database'
 import {
   buildLeadPredicates,
-  matchesLeadFilters,
   parseLeadFilters,
+  scopeSearchResults,
   LEAD_FILTER_PARAMS,
   NO_MATCH_LEAD_ID,
 } from '@/features/leads/lib/leads-filter-schema'
@@ -117,19 +117,15 @@ export async function getLeadsList({
             found.map((l) => l.id),
           )
         : new Map<string, string[]>()
-    // El ámbito del asesor se aplica acá, en el mismo `.filter()` que las
-    // etiquetas y ANTES de calcular `total`: si se contara sobre `found`, la
-    // paginación quedaría inflada y con lotes vacíos.
-    const scoped = scopedIds != null ? new Set(scopedIds) : null
-    // Los favoritos entran en el mismo `.filter()` y no en `matchesLeadFilters`
-    // por el mismo motivo que el ámbito: viven en otra tabla y ya vienen
-    // resueltos a ids, así que el matcher sigue siendo puro y sin I/O.
-    const favorites = favoriteIds != null ? new Set(favoriteIds) : null
-    const matched = found.filter(
-      (lead) =>
-        (scoped == null || scoped.has(lead.id)) &&
-        (favorites == null || favorites.has(lead.id)) &&
-        matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
+    // El ámbito del asesor (o del admin/owner con «solo los míos») y los
+    // favoritos se aplican acá, ANTES de calcular `total`: si se contara
+    // sobre `found`, la paginación quedaría inflada y con lotes vacíos.
+    const matched = scopeSearchResults(
+      found,
+      f,
+      tagIdsByLead,
+      scopedIds,
+      favoriteIds,
     )
     total = matched.length
     leads = matched.slice(from, to + 1)

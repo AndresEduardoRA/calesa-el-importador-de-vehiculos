@@ -29,7 +29,7 @@ export default async function LeadsPage({
   // La RLS acota por el rol REAL, así que la simulación de asesor no llega a
   // la BD: hay que acotar en la app. El mismo helper lo usa `loadMoreLeads`
   // para los lotes siguientes, así el ámbito no puede diverger.
-  const { profileId, isAdmin, advisorScopeId } = await getLeadsListScope()
+  const { profileId, isAdmin, advisorScopeId } = await getLeadsListScope(sp)
 
   // Las lecturas se LANZAN acá, antes de esperar ninguna, y bajan como promesas
   // ya en vuelo. El panel necesita sus opciones para renderizarse, pero el
@@ -88,6 +88,7 @@ export default async function LeadsPage({
         searchPlaceholder="Buscar por nombre, ciudad o número…"
         groups={buildLeadFilterGroups(filterOptions, {
           includeFavorites: vista === 'lista',
+          showMineOnlyToggle: isAdmin,
         })}
         {...(vista === 'lista' ? { sort: LEAD_SORT } : {})}
         toolbarExtra={<LeadsViewTabs vista={vista} />}

@@ -151,21 +151,30 @@ La policy `"leads: leer"` tiene un bypass `admin/owner`, así que un admin
 simulando asesor recibía **todos** los leads — `leads_safe` es
 `security_invoker` y hereda la policy, y `search_leads` también.
 
-El filtro se aplica entonces en la capa de datos: la página calcula
-`advisorScopeId = isAdmin ? null : profile.id` y lo pasa a `getLeadsList`, a
-`getLeadDetail` y (vía `OpportunitiesView`) a `getPipelineBoardData`. Cuando
-no es `null`, `queries/lead-scope.ts` (`getOwnedLeadIds`) devuelve los ids que
-le pertenecen al asesor —`created_by` ∪ `lead_advisors` con acceso vigente,
-el mismo predicado que la policy sin su bypass— y:
+El filtro se aplica entonces en la capa de datos: `getLeadsListScope()`
+(`queries/lead-scope.ts`) calcula `advisorScopeId` con
+`resolveAdvisorScopeId(profileId, isAdmin, mineOnly)` y la página lo pasa a
+`getLeadsList`, a `getLeadDetail` y (vía `OpportunitiesView`) a
+`getPipelineBoardData`. Para un no-admin (real o con perspectiva simulada) es
+siempre `profileId`, sin importar `mineOnly` — el param nunca puede ampliar
+su ámbito. Para admin/owner es `null` (ve todo, el default) salvo que haya
+pedido «solo los míos» (`?solo_mios=1`, toggle del grupo "Vista" del panel de
+filtros, visible solo para admin/owner reales — ver `showMineOnlyToggle` en
+`buildLeadFilterGroups`), en cuyo caso también vale `profileId`. Cuando
+`advisorScopeId` no es `null`, `queries/lead-scope.ts` (`getOwnedLeadIds`)
+devuelve los ids que le pertenecen —`created_by` ∪ `lead_advisors` con acceso
+vigente, el mismo predicado que la policy sin su bypass, sin importar si
+quien pidió el ámbito es un asesor o un admin/owner con el toggle activo— y:
 
 - **listado** → se intersecta con el filtro por etiquetas y viaja como un
   único `.in('id', …)`; el centinela de "sin coincidencias" se aplica
   **después** de intersectar. Con `?q=`, se filtra en memoria sobre el
   resultado del RPC, antes de calcular `total`.
 - **listado, lotes 2+** → `loadMoreLeads` (y `loadLeadsUpToPage`, el salto de
-  restore) vuelven a derivar el ámbito con `getLeadsListScope()` en el servidor. Si `isAdmin`/`advisorScopeId` viajaran
-  desde el browser, bastaría con editar la llamada para pedirse el listado
-  completo: la RLS no lo frenaría, porque su bypass mira el rol REAL.
+  restore) vuelven a derivar el ámbito con `getLeadsListScope(searchParams)`
+  en el servidor. Si `isAdmin`/`advisorScopeId` viajaran desde el browser,
+  bastaría con editar la llamada para pedirse el listado completo: la RLS no
+  lo frenaría, porque su bypass mira el rol REAL.
 - **detalle** → mismo helper acotado a un solo lead; si no pertenece,
   `getLeadDetail` devuelve `null` y la ruta responde `notFound()` (sin
   distinguir "ajeno" de "inexistente").

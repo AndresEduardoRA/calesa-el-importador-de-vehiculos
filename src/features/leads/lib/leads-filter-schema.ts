@@ -27,6 +27,7 @@ import type { LeadFilterOptions } from '@/features/leads/queries/lead-filter-opt
 export const LEAD_FILTER_PARAMS = {
   search: 'q',
   favorite: 'favoritos',
+  mineOnly: 'solo_mios',
   struck: 'ocultar_tachados',
   type: 'tipo',
   origin: 'origen',
@@ -93,10 +94,19 @@ export const LEAD_STRUCK_FILTER_VALUES = {
  * `is_struck_by_me` es una columna real de `leads_safe` y ya entra en
  * `buildLeadPredicates`, que las dos vistas aplican por igual — mostrar el
  * control en el tablero no es un no-op ahí.
+ *
+ * `showMineOnlyToggle` es distinto de los dos anteriores: gatea por **rol**
+ * (admin/owner reales, vía `getLeadsListScope`), no por vista — a diferencia
+ * de favoritos, `advisorScopeId` sí llega a las dos vistas (listado y
+ * `getPipelineBoardData` del tablero), así que el control tiene que verse y
+ * funcionar en ambas.
  */
 export function buildLeadFilterGroups(
   options: LeadFilterOptions,
-  { includeFavorites = false }: { includeFavorites?: boolean } = {},
+  {
+    includeFavorites = false,
+    showMineOnlyToggle = false,
+  }: { includeFavorites?: boolean; showMineOnlyToggle?: boolean } = {},
 ): FilterGroupDef[] {
   const P = LEAD_FILTER_PARAMS
 
@@ -117,6 +127,16 @@ export function buildLeadFilterGroups(
               label: 'Ver',
               param: P.favorite,
               options: [{ value: '1', label: 'Solo favoritos' }],
+            },
+          ]
+        : []),
+      ...(showMineOnlyToggle
+        ? [
+            {
+              kind: 'single' as const,
+              label: 'Ámbito',
+              param: P.mineOnly,
+              options: [{ value: '1', label: 'Solo mis leads' }],
             },
           ]
         : []),
@@ -272,6 +292,12 @@ export interface LeadFilters {
   /** «Solo mis favoritos». Se resuelve a lista de ids, no a un predicado. */
   favoritesOnly: boolean
   /**
+   * «Solo mis leads» (admin/owner). Igual que `favoritesOnly`, se resuelve a
+   * lista de ids (`getOwnedLeadIds`) vía `advisorScopeId`, no a un predicado
+   * de `buildLeadPredicates`/`matchesLeadFilters`.
+   */
+  mineOnly: boolean
+  /**
    * «Tachados»: `null` = todos, `'hide'` = ocultar tachados, `'only'` = solo
    * tachados. A diferencia de favoritos, sí es un predicado real.
    */
@@ -298,6 +324,7 @@ export function parseLeadFilters(sp: FilterSearchParams): LeadFilters {
 
   return {
     favoritesOnly: sp[P.favorite] === '1',
+    mineOnly: sp[P.mineOnly] === '1',
     struck: parseStruckFilter(sp[P.struck]),
     types: keep(parseList(sp[P.type]), Constants.public.Enums.lead_type),
     // `lead_origin` ya no es un enum — el catálogo vive en `lead_origins`
@@ -507,6 +534,33 @@ export function matchesLeadFilters(
   return true
 }
 
+/**
+ * Acota en memoria el resultado de `search_leads` (RPC sin filtros propios):
+ * ámbito del asesor (o del admin/owner con «solo los míos») ∩ favoritos ∩ el
+ * resto del panel (`matchesLeadFilters`). Mismo motivo que ese matcher: el RPC
+ * ya aplicó la RLS, así que acotar acá nunca puede ampliar lo que el usuario
+ * ve, solo acotar más — es el mismo intersect que la rama sin búsqueda de
+ * `getLeadsList` arma como `.in('id', …)`.
+ */
+export function scopeSearchResults<
+  T extends { id: string } & Parameters<typeof matchesLeadFilters>[0],
+>(
+  found: T[],
+  f: LeadFilters,
+  tagIdsByLead: Map<string, string[]>,
+  scopedIds: string[] | null,
+  favoriteIds: string[] | null,
+): T[] {
+  const scoped = scopedIds != null ? new Set(scopedIds) : null
+  const favorites = favoriteIds != null ? new Set(favoriteIds) : null
+  return found.filter(
+    (lead) =>
+      (scoped == null || scoped.has(lead.id)) &&
+      (favorites == null || favorites.has(lead.id)) &&
+      matchesLeadFilters(lead, f, tagIdsByLead.get(lead.id) ?? []),
+  )
+}
+
 function inList(values: string[], value: string | null): boolean {
   return value != null && values.includes(value)
 }
@@ -536,6 +590,7 @@ function withinRange(
 export function hasActiveLeadFilters(f: LeadFilters): boolean {
   return (
     f.favoritesOnly ||
+    f.mineOnly ||
     f.struck != null ||
     f.types.length > 0 ||
     f.origins.length > 0 ||

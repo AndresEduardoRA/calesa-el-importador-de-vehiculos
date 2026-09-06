@@ -48,7 +48,10 @@ export async function searchGlobal(
     return EMPTY_GLOBAL_SEARCH
   }
 
-  const { advisorScopeId } = await getLeadsListScope()
+  // `{}`: el buscador global no expone el toggle admin "solo los míos" de
+  // `/leads` — su propio `ownOnly` de abajo sigue derivándose solo de
+  // `advisorScopeId != null`, igual que antes.
+  const { advisorScopeId } = await getLeadsListScope({})
   return getGlobalSearchResults({
     term,
     // `advisorScopeId` es null sólo para admin/owner SIN simular; bajo
