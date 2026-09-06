@@ -439,6 +439,11 @@ function resolveImportedSituation(
     dup != null && (dup.id === existing?.id || dup.id === input.linkedVehicleId)
   const realDup = dup != null && !dupIsSelf ? dup : null
   const noPhotos = lotState.partial || lotState.imagesError
+  // A diferencia de `noPhotos`, esto NUNCA se empuja al array `notes`
+  // compartido: el aviso de año no debe taparse ni apilarse sobre el
+  // duplicado ni sobre "datos incompletos" — solo interviene más abajo, en
+  // el tier que hoy es solo de `noPhotos`.
+  const yearOld = lotState.yearWarning ?? false
 
   const notes: string[] = []
   if (noPhotos) {
@@ -485,14 +490,32 @@ function resolveImportedSituation(
     notes.push(dupNote)
   }
 
-  if (noPhotos) {
+  if (noPhotos || yearOld) {
+    const reasons: string[] = []
+    if (noPhotos) {
+      reasons.push('sin fotos')
+    }
+    if (yearOld) {
+      reasons.push(`es del ${data.year}, un año anterior al mínimo permitido`)
+    }
+    const detailParts: string[] = []
+    if (noPhotos) {
+      detailParts.push(
+        updating
+          ? 'Se va a actualizar el vehículo que ya está en la base; las fotos hay que cargarlas a mano.'
+          : 'El resto de los datos llegaron bien. Las fotos hay que cargarlas a mano.',
+      )
+    }
+    if (yearOld) {
+      detailParts.push(
+        'Se puede confirmar igual — revisá que el año sea correcto.',
+      )
+    }
     return situation({
       kind: 'imported-partial',
       tone: 'warn',
-      title: `Datos importados${from}, pero sin fotos.`,
-      detail: updating
-        ? 'Se va a actualizar el vehículo que ya está en la base; las fotos hay que cargarlas a mano.'
-        : 'El resto de los datos llegaron bien. Las fotos hay que cargarlas a mano.',
+      title: `Datos importados${from}, pero ${reasons.join(' y ')}.`,
+      detail: detailParts.join(' '),
       note: dupNote ?? undefined,
       primary: confirm,
       secondary: clear,

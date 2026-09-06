@@ -12,6 +12,7 @@ import {
 } from '@/features/vehiculos/actions/vehicle-crud'
 import { FormField } from '@/features/vehiculos/components/vehicle-form/form-field'
 import { InlineError } from '@/features/vehiculos/components/vehicle-form/inline-error'
+import { InlineWarning } from '@/features/vehiculos/components/vehicle-form/inline-warning'
 import { VehicleAuctionCard } from '@/features/vehiculos/components/vehicle-form/vehicle-auction-card'
 import { ImageGallery } from '@/features/vehiculos/components/vehicle-form/image-gallery'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
@@ -23,16 +24,19 @@ import {
   DAMAGE_FIELDS,
 } from '@/features/vehiculos/lib/form-fields'
 import {
+  MIN_VEHICLE_YEAR,
+  isYearBelowMinimum,
+} from '@/features/vehiculos/lib/vehicle-auction/parse'
+import {
   resolveVehicleModalMode,
   resolveVehicleSaveMode,
 } from '../../utils/vehicle-save-mode'
 import type { LinkedVehicle } from '../../types'
 
-const MIN_YEAR = 2025
-
 // Campos por descriptor de `form-fields.ts`, elegidos uno por uno (no
 // mapeando el array entero) porque esta agrupación reparte los campos entre
-// secciones distinto de como los agrupa `VehicleFormCards`.
+// secciones distinto de como las agrupaba el viejo formulario por tarjetas
+// (`VehicleFormCards`, eliminado — este modal ya tiene su propio formulario).
 const colorField = IDENTITY_EXTRA_FIELDS.find((f) => f.name === 'color')!
 const vehicleTypeField = IDENTITY_EXTRA_FIELDS.find(
   (f) => f.name === 'vehicle_type',
@@ -86,6 +90,18 @@ function Section({
       <div className="mt-4 space-y-4">{children}</div>
     </div>
   )
+}
+
+function parseYearInput(raw: string | undefined): number | undefined {
+  if (!raw) {
+    return undefined
+  }
+  const n = parseInt(raw, 10)
+  return isNaN(n) ? undefined : n
+}
+
+function yearWarningMessage(year: number): string {
+  return `Año ${year} anterior al mínimo permitido (${MIN_VEHICLE_YEAR}). Se puede guardar igual.`
 }
 
 function scrapedToDefaults(
@@ -177,7 +193,8 @@ export function ScrapedVehicleModal({
     source_url: sourceUrl,
   }
 
-  // ── Estado de "campo importante vacío" (antes vivía en VehicleFormCards) ──
+  // ── Estado de "campo importante vacío" (antes vivía en el viejo formulario
+  // por tarjetas, ya eliminado) ──
   const [warnedFields, setWarnedFields] = useState<Set<string>>(() => {
     const warned = new Set<string>()
     // Un scrape que llegó sin lote o sin nombre no se descarta: se abre acá
@@ -190,6 +207,11 @@ export function ScrapedVehicleModal({
         }
       }
     }
+    // Año viejo (precargado del scrape o de una edición): se avisa siempre,
+    // no solo cuando `warnEmpty` pidió avisar de campos vacíos.
+    if (isYearBelowMinimum(parseYearInput(defaults.year))) {
+      warned.add('year')
+    }
     if (!warnEmpty) {
       return warned
     }
@@ -200,7 +222,10 @@ export function ScrapedVehicleModal({
     }
     return warned
   })
-  const [localYearError, setLocalYearError] = useState<string | null>(null)
+  const [yearWarningText, setYearWarningText] = useState<string | null>(() => {
+    const y = parseYearInput(defaults.year)
+    return isYearBelowMinimum(y) ? yearWarningMessage(y!) : null
+  })
 
   const clearWarn = useCallback((key: string) => {
     setWarnedFields((prev) => {
@@ -236,8 +261,6 @@ export function ScrapedVehicleModal({
           ? 'border-orange-400 dark:border-orange-600'
           : '',
     )
-
-  const combinedYearError = fieldErrors.year || localYearError || undefined
 
   const showIncompleteBanner =
     warnEmpty && !!onIgnoreIncomplete && warnedFields.size > 0
@@ -280,7 +303,6 @@ export function ScrapedVehicleModal({
 
     const lotVal = (fd.get('lot') as string)?.trim()
     const nameVal = (fd.get('name') as string)?.trim()
-    const yearVal = (fd.get('year') as string)?.trim()
 
     const newErrors: Record<string, string> = {}
     if (!lotVal) {
@@ -288,12 +310,6 @@ export function ScrapedVehicleModal({
     }
     if (!nameVal) {
       newErrors.name = 'El nombre es obligatorio.'
-    }
-    if (yearVal) {
-      const y = parseInt(yearVal, 10)
-      if (!isNaN(y) && y < MIN_YEAR) {
-        newErrors.year = `Año ${y} no permitido. Solo vehículos del año ${MIN_YEAR} en adelante.`
-      }
     }
     if (Object.keys(newErrors).length > 0) {
       setFieldErrors(newErrors)
@@ -420,26 +436,19 @@ export function ScrapedVehicleModal({
                         name="year"
                         type="number"
                         defaultValue={defaults.year}
-                        className={cn(
-                          'input',
-                          combinedYearError
-                            ? 'border-(--color-rust)'
-                            : warnedFields.has('year')
-                              ? 'border-orange-400 dark:border-orange-600'
-                              : '',
-                        )}
+                        className={inputCls('year')}
                         onChange={(e) => {
                           clearOn('year')()
-                          setLocalYearError(null)
-                          const yr = parseInt(e.target.value, 10)
-                          if (!isNaN(yr) && yr < MIN_YEAR) {
-                            setLocalYearError(
-                              `Año ${yr} no permitido. Solo vehículos del año ${MIN_YEAR} en adelante.`,
-                            )
+                          const yr = parseYearInput(e.target.value)
+                          if (isYearBelowMinimum(yr)) {
+                            setWarnedFields((prev) => new Set(prev).add('year'))
+                            setYearWarningText(yearWarningMessage(yr!))
+                          } else {
+                            setYearWarningText(null)
                           }
                         }}
                       />
-                      <InlineError message={combinedYearError} />
+                      <InlineWarning message={yearWarningText} />
                     </Field>
                     <FormField
                       descriptor={colorField}

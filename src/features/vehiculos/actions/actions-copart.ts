@@ -4,7 +4,7 @@ import { fetchApibaraVehicle } from '@/features/vehiculos/lib/vehicle-auction/fe
 import {
   mapApibaraVehicleToScrapedData,
   validateTitleCode,
-  MIN_VEHICLE_YEAR,
+  isYearBelowMinimum,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type { ScrapeResult } from '@/features/vehiculos/lib/vehicle-auction/types'
@@ -98,13 +98,6 @@ export async function scrapeVehicle(input: {
     return { error: titleErr, errorKind: 'validation' }
   }
 
-  if (data.year != null && data.year < MIN_VEHICLE_YEAR) {
-    return {
-      error: `Vehículo del año ${data.year} no permitido. Solo se importan vehículos del año ${MIN_VEHICLE_YEAR} en adelante.`,
-      errorKind: 'validation',
-    }
-  }
-
   // Capa 2 de duplicados: por VIN, la identidad real del vehículo — agarra
   // el mismo auto pegado desde Copart y desde IAAI, que la capa 1 (por URL,
   // ver checkExisting en vehicle-quick-find.tsx) no puede cruzar. Solo
@@ -119,6 +112,7 @@ export async function scrapeVehicle(input: {
     ...(fetched.vehicle.platform ? { source: fetched.vehicle.platform } : {}),
     partial: !imagesOk,
     imagesError: !imagesOk,
+    yearWarning: isYearBelowMinimum(data.year),
     ...(duplicate.vehicle ? { possibleDuplicate: duplicate.vehicle } : {}),
   }
 }

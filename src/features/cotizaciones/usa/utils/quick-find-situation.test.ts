@@ -42,6 +42,7 @@ function loading(attempt = 1): LotScrape {
     data: null,
     partial: false,
     imagesError: false,
+    yearWarning: false,
     errorMessage: null,
     errorKind: null,
     attempt,
@@ -55,6 +56,7 @@ function waiting(attempt = 2): LotScrape {
     data: null,
     partial: false,
     imagesError: false,
+    yearWarning: false,
     errorMessage: 'Error de conexión con el servicio de importación.',
     errorKind: 'provider_error',
     attempt,
@@ -72,6 +74,7 @@ function errored(
     data: null,
     partial: false,
     imagesError: false,
+    yearWarning: false,
     errorMessage: 'mensaje del servidor',
     errorKind,
     attempt: 1,
@@ -87,6 +90,7 @@ function done(over: Partial<LotScrape> = {}): LotScrape {
     source: 'copart',
     partial: false,
     imagesError: false,
+    yearWarning: false,
     errorMessage: null,
     errorKind: null,
     cooldownUntil: 0,
@@ -232,11 +236,11 @@ describe('resolveQuickFindSituation — errores del scrape', () => {
   it('validation: es advertencia, no error, y deja seguir el flujo normal', () => {
     const s = resolve({
       lotState: errored('validation', {
-        errorMessage: 'Vehículo del año 2019 no permitido.',
+        errorMessage: 'Título rechazado: "Junk Certificate".',
       }),
     })
     expect(s.tone).toBe('warn')
-    expect(s.title).toBe('Vehículo del año 2019 no permitido.')
+    expect(s.title).toBe('Título rechazado: "Junk Certificate".')
     expect(s.primary?.action).toBe('create-manual')
   })
 
@@ -297,6 +301,55 @@ describe('resolveQuickFindSituation — datos importados', () => {
     expect(s.kind).toBe('imported-partial')
     expect(s.title).toContain('sin fotos')
     expect(s.primary?.action).toBe('confirm-import')
+  })
+
+  it('año viejo solo: advertencia que menciona el año, sin hablar de fotos', () => {
+    const s = resolve({
+      lotState: done({ data: { ...DATA, year: 2019 }, yearWarning: true }),
+    })
+    expect(s.kind).toBe('imported-partial')
+    expect(s.title).toContain('2019')
+    expect(s.title).not.toContain('sin fotos')
+    expect(s.primary?.action).toBe('confirm-import')
+  })
+
+  it('año viejo + sin fotos: una sola tarjeta con las dos razones', () => {
+    const s = resolve({
+      lotState: done({
+        data: { ...DATA, year: 2019 },
+        partial: true,
+        imagesError: true,
+        yearWarning: true,
+      }),
+    })
+    expect(s.kind).toBe('imported-partial')
+    expect(s.title).toContain('sin fotos')
+    expect(s.title).toContain('2019')
+  })
+
+  it('año viejo + duplicado real: gana el duplicado, el año no se cuela en la nota', () => {
+    const s = resolve({
+      lotState: done({
+        data: { ...DATA, year: 2019 },
+        yearWarning: true,
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '99999999',
+          name: 'Honda Civic 2025',
+          image_url: null,
+        },
+      }),
+    })
+    expect(s.kind).toBe('imported-duplicate')
+    expect(s.note ?? '').not.toMatch(/año/i)
+  })
+
+  it('año viejo + datos incompletos: gana incompleto, el año no se cuela en la nota', () => {
+    const s = resolve({
+      lotState: done({ data: { year: 2019 }, yearWarning: true }),
+    })
+    expect(s.kind).toBe('imported-incomplete')
+    expect(s.note ?? '').not.toMatch(/año/i)
   })
 
   it('posible duplicado: gana sobre "faltan fotos", que baja a nota', () => {
@@ -508,6 +561,30 @@ describe('resolveQuickFindSituation — invariantes', () => {
         },
       }),
     }),
+    input({
+      lotState: done({ data: { ...DATA, year: 2019 }, yearWarning: true }),
+    }),
+    input({
+      lotState: done({
+        data: { ...DATA, year: 2019 },
+        partial: true,
+        imagesError: true,
+        yearWarning: true,
+      }),
+    }),
+    input({
+      lotState: done({
+        data: { ...DATA, year: 2019 },
+        yearWarning: true,
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '99999999',
+          name: 'Otro',
+          image_url: null,
+        },
+      }),
+    }),
+    input({ lotState: done({ data: { year: 2019 }, yearWarning: true }) }),
     input({ lotState: done(), existing: EXISTING, forcedByUser: true }),
     input({ existing: EXISTING }),
     input({ existing: EXISTING, linkedVehicleId: EXISTING.id }),

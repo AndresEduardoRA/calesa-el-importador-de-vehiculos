@@ -10,7 +10,7 @@ import {
 import { uploadQuoteAttachment } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
 import { useReturnTo } from '@/hooks/use-return-to'
-import type { VehicleFormDefaults } from '@/features/vehiculos/components/subs/vehicle-form-cards'
+import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
 import { toQuoteInputs } from '../usa/utils'
 import type { ImportedPayload } from '../usa/components/quote/vehicle-section/vehicle-quick-find'
 import type { ExchangeMode } from '@/features/cotizaciones/types'

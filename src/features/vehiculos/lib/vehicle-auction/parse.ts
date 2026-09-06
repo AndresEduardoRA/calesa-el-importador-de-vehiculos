@@ -10,6 +10,15 @@ import type { ApibaraVehicle, CopartScrapedData } from './types'
 
 export const MIN_VEHICLE_YEAR = 2025
 
+/**
+ * true si `year` está definido y por debajo del mínimo. Única fuente de
+ * verdad de la regla — no recalcular el umbral en otro lado: es una
+ * ADVERTENCIA (naranja, no bloqueante), nunca impide importar ni guardar.
+ */
+export function isYearBelowMinimum(year: number | null | undefined): boolean {
+  return year != null && year < MIN_VEHICLE_YEAR
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // VALIDACIÓN DE TÍTULO
 //

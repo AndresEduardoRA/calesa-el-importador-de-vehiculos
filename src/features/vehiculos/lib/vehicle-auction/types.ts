@@ -167,14 +167,16 @@ export interface ScrapeResult {
     | 'bad_request'
     | 'provider_error'
     /**
-     * Título rechazado, año fuera de rango, o respuesta de apibara sin
-     * `name` (lote sin datos utilizables) — todos locales, nunca
-     * reintentables.
+     * Título rechazado, o respuesta de apibara sin `name` (lote sin datos
+     * utilizables) — ambos locales, nunca reintentables. El año fuera de
+     * rango ya NO cae acá: es `yearWarning` (abajo), viaja junto a `data`.
      */
     | 'validation'
   /** true when vehicle info loaded but images failed to fetch */
   partial?: boolean
   imagesError?: boolean
+  /** Año por debajo de MIN_VEHICLE_YEAR — aviso no bloqueante, viaja junto a `data`. */
+  yearWarning?: boolean
   source?: 'copart' | 'iaai'
   /**
    * Vehículo ya guardado con el mismo VIN (capa 2 de detección de

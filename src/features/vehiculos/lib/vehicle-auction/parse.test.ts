@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MIN_VEHICLE_YEAR,
+  isYearBelowMinimum,
   mapApibaraVehicleToScrapedData,
   validateTitleCode,
 } from './parse'
@@ -323,5 +324,23 @@ describe('validateTitleCode', () => {
 describe('MIN_VEHICLE_YEAR', () => {
   it('sigue siendo 2025 (regla de negocio, agnóstica al proveedor)', () => {
     expect(MIN_VEHICLE_YEAR).toBe(2025)
+  })
+})
+
+describe('isYearBelowMinimum', () => {
+  it('año undefined: false (no hay nada que advertir)', () => {
+    expect(isYearBelowMinimum(undefined)).toBe(false)
+  })
+
+  it('año null: false', () => {
+    expect(isYearBelowMinimum(null)).toBe(false)
+  })
+
+  it('año == MIN_VEHICLE_YEAR: false (es el mínimo permitido, no está por debajo)', () => {
+    expect(isYearBelowMinimum(MIN_VEHICLE_YEAR)).toBe(false)
+  })
+
+  it('año MIN_VEHICLE_YEAR - 1: true, pero es advertencia — nunca bloquea nada río abajo', () => {
+    expect(isYearBelowMinimum(MIN_VEHICLE_YEAR - 1)).toBe(true)
   })
 })

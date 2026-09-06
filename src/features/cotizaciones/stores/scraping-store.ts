@@ -33,6 +33,8 @@ export interface LotScrape {
   source?: 'copart' | 'iaai' | undefined
   partial: boolean
   imagesError: boolean
+  /** Año por debajo de MIN_VEHICLE_YEAR (vehiculos/lib/vehicle-auction/parse) — aviso, no bloquea. */
+  yearWarning: boolean
   errorMessage: string | null
   errorKind?: ScrapeResult['errorKind'] | null
   /** Intento actual/último (1-based). Ausente en 'idle'/'done'. */
@@ -52,6 +54,7 @@ const EMPTY_LOT: LotScrape = {
   data: null,
   partial: false,
   imagesError: false,
+  yearWarning: false,
   errorMessage: null,
   errorKind: null,
   cooldownUntil: 0,
@@ -166,6 +169,7 @@ function buildDoneEntry(result: ScrapeResult): LotScrape {
       : {}),
     partial: result.partial ?? false,
     imagesError: result.imagesError ?? false,
+    yearWarning: result.yearWarning ?? false,
     errorMessage: null,
     errorKind: null,
     cooldownUntil: 0,

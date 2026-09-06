@@ -44,12 +44,12 @@ vehiculos/
 │   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
 │   ├── vehicle-form-defaults.ts     #   vehicleToFormDefaults (Vehicle → VehicleFormDefaults, para el editDefaults del modal de edición)
 └── components/
-    ├── vehicle-form/                # form-cards, image-gallery, form-field, auction-card, advanced-section, inline-error, types — consumidos por el ScrapedVehicleModal de cotizaciones, no por un formulario propio de vehiculos
+    ├── vehicle-form/                # image-gallery, form-field, auction-card, advanced-section, inline-error, inline-warning, types — subcomponentes sueltos consumidos directamente por el ScrapedVehicleModal de cotizaciones, no por un formulario propio de vehiculos
     ├── vehicle-detail/              # 12 componentes + index.ts (add-payment, lead-linker, payments-panel, reservations, interests, add/edit follow-up, delete, documents-panel, expenses-panel, expense-form-modal, margin-card)
     ├── vehicle-detail-sections/     # 5 piezas server + index.ts (overview, follow-ups, quote-history, state-history, logistica-tab) — página completa
     ├── vehicle-list/                # vehicles-list-client + vehicle-card (altura fija, solo prioridad 1) + vehicle-quick-drawer/ (drawer con tabs) + lib/list-helpers + index.ts
     ├── state-changer.tsx · vehicle-image-gallery.tsx · VehicleImagesModal.tsx
-    └── subs/                        # SHIMS estables (API pública): vehicle-form-cards, vehicle-combobox
+    └── subs/                        # SHIM estable (API pública): vehicle-combobox
 ```
 
 ## Flujo de datos
@@ -260,12 +260,14 @@ normal) — sin eso, ambos casos se ven idénticos.
 
 ## Componentes/hooks principales
 
-- **`vehicle-form/`** — formulario por tarjetas (`vehicle-form-cards.tsx`);
-  `form-field.tsx` renderiza los descriptores de `lib/form-fields.ts`;
-  `image-gallery` y `vehicle-auction-card` a mano. No tiene formulario propio
-  de `vehiculos` alrededor: lo consume directamente `ScrapedVehicleModal` de
-  `cotizaciones/usa` (alta, con o sin scrape, y edición), y `edit-vehicle-modal.tsx`
-  monta ese mismo modal en vez de envolver estas cards. Controles: los Sí/No
+- **`vehicle-form/`** — subcomponentes sueltos del formulario (sin un
+  `VehicleFormCards` que los agrupe: se eliminó por huérfano, ver
+  `docs/ESTADO.md`); `form-field.tsx` renderiza los descriptores de
+  `lib/form-fields.ts`, `image-gallery` y `vehicle-auction-card` a mano. No
+  tiene formulario propio de `vehiculos` alrededor: los consume directamente
+  `ScrapedVehicleModal` de `cotizaciones/usa` (alta, con o sin scrape, y
+  edición), y `edit-vehicle-modal.tsx` monta ese mismo modal en vez de
+  envolver estos subcomponentes. Controles: los Sí/No
   de tres estados (`run_and_drive`, `has_key`) usan el `SegmentedControl`
   compartido (`@/components/ui`) y las modalidades de venta (`sale_flags`,
   multi) son chips toggle — ambos conservan el mismo `name=`/contrato de
@@ -294,8 +296,6 @@ normal) — sin eso, ambos casos se ven idénticos.
   vehículos a un embarque, API pública deliberada). Tiene un prop opcional
   `excludeIds` (agregado por `logistica`, aditivo) para no ofrecer vehículos
   ya asignados a otro embarque activo.
-- **`subs/vehicle-form-cards.tsx`** — shim que re-exporta `VehicleFormCards`
-  para `cotizaciones` (no mover; es contrato estable).
 
 ## Dependencias
 
@@ -318,7 +318,7 @@ normal) — sin eso, ambos casos se ven idénticos.
 - Consumida por **`leads`**, **`oportunidades`** y **`logistica`**
   (`VehicleCombobox`, esta última para asignar vehículos a un embarque o una
   declaración aduanera) y por **`cotizaciones`** (`vehicle-crud`, `search`,
-  `actions-copart`, `subs/vehicle-form-cards`) — dependencias de solo lectura
+  `actions-copart`, `vehicle-form/types`) — dependencias de solo lectura
   desde ellas (salvo el prop `excludeIds` que `logistica` le agregó a
   `VehicleCombobox`, aditivo). También por **`chat`** (`VehicleCombobox` +
   `VehicleQuickDrawer`, para referenciar un vehículo desde un mensaje — ver
