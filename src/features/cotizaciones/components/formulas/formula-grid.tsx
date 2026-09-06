@@ -1,14 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { fmtBob, fmtUsd } from '@/lib/utils'
 import {
   computeQuote,
   defaultInputs,
+  type QuoteInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import {
   computeChinaQuote,
   defaultChinaInputs,
+  type ChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
   FORMULA_BANDS_BY_SOURCE,
@@ -20,14 +21,16 @@ import {
   type SampleUnitField,
 } from '@/features/configuracion/lib/quote-formula-rows'
 import { FormulaGridTable } from './formula-grid-table'
-import {
-  FormulaTotalsPanel,
-  type FormulaTotalsBreakdownItem,
-} from './formula-totals-panel'
+import { FormulaTotalsPanel } from './formula-totals-panel'
 import { FormulaDetailPanel } from './formula-detail-panel'
-import { FormulaWalkthrough } from './formula-walkthrough'
 import { FormulaClientPreview } from './formula-client-preview'
 import { chinaComputedForPreview } from '@/features/cotizaciones/lib/quote-client-preview'
+import {
+  buildTotalsDerivation,
+  chinaSideCosts,
+  usaSideCosts,
+  type QuoteTotalsDerivation,
+} from '@/features/cotizaciones/lib/quote-total-derivation'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type {
   ChinaFormulaParams,
@@ -77,24 +80,27 @@ export function FormulaGrid({
   )
 
   const computedValues: Partial<Record<ComputedValueName, number>> = {}
-  let totalUsdFormatted = '—'
-  let totalBobFormatted = '—'
-  let breakdown: FormulaTotalsBreakdownItem[] = []
+  let derivation: QuoteTotalsDerivation | null = null
   let previewComputed: QuoteComputed | null = null
 
   if (rates) {
     if (source === 'usa') {
-      const computed = computeQuote({
+      // Los inputs se hoistean para poder pasárselos al desglose: éste narra
+      // el cálculo con los MISMOS números que recibió el motor, no con los del
+      // borrador (los `??` de `defaultInputs` pueden diferir).
+      const usaInputs: QuoteInputs = {
         ...defaultInputs(values as UsaFormulaParams, rates),
         ...sampleUnit,
         special_usa_account_enabled: specialAccountEnabled,
         special_usa_account: specialAccountAmount,
-      })
+      }
+      const computed = computeQuote(usaInputs)
       previewComputed = computed
-      const usaSideCosts =
-        computed.computed_total_usd -
-        computed.computed_tax_total -
-        computed.computed_policy
+      derivation = buildTotalsDerivation({
+        source: 'usa',
+        inputs: usaInputs,
+        computed,
+      })
       Object.assign(computedValues, {
         fob_base: computed.breakdown.fob_base,
         insurance: computed.breakdown.insurance,
@@ -110,42 +116,21 @@ export function FormulaGrid({
           computed.computed_participation_guarantee,
         computed_total_usd: computed.computed_total_usd,
         computed_total_bob: computed.computed_total_bob,
-        usa_side_costs: usaSideCosts,
+        usa_side_costs: usaSideCosts(computed),
       } satisfies Partial<Record<ComputedValueName, number>>)
-
-      totalUsdFormatted = fmtUsd(computed.computed_total_usd)
-      totalBobFormatted = fmtBob(computed.computed_total_bob)
-      breakdown = [
-        {
-          label: 'Lado Estados Unidos × paralelo',
-          formatted: fmtBob(usaSideCosts * rates.blue_dollar),
-        },
-        {
-          label: '(Impuestos + póliza) × oficial',
-          formatted: fmtBob(
-            (computed.computed_tax_total + computed.computed_policy) *
-              rates.official_dollar,
-          ),
-        },
-        {
-          label: 'Base imponible (CIF)',
-          formatted: fmtUsd(computed.computed_cif),
-        },
-        {
-          label: 'Garantía de participación (aparte)',
-          formatted: fmtUsd(computed.computed_participation_guarantee),
-          tone: 'warn',
-        },
-      ]
     } else {
-      const computed = computeChinaQuote({
+      const chinaInputs: ChinaInputs = {
         ...defaultChinaInputs(values as ChinaFormulaParams, rates),
         ...sampleUnit,
-      })
+      }
+      const computed = computeChinaQuote(chinaInputs)
       previewComputed = chinaComputedForPreview(computed)
+      derivation = buildTotalsDerivation({
+        source: 'china',
+        inputs: chinaInputs,
+        computed,
+      })
       const { poliza } = computed
-      const compra = sampleUnit.fob_or_msrp ?? 0
-      const chinaSideCosts = computed.parallel_total + compra
       Object.assign(computedValues, {
         fob_base: poliza.breakdown.fob_base,
         insurance: poliza.breakdown.insurance,
@@ -158,25 +143,8 @@ export function FormulaGrid({
         transfer: computed.transfer,
         total_usd: computed.total_usd,
         total_bob: computed.total_bob,
-        china_side_costs: chinaSideCosts,
+        china_side_costs: chinaSideCosts(computed),
       } satisfies Partial<Record<ComputedValueName, number>>)
-
-      totalUsdFormatted = fmtUsd(computed.total_usd)
-      totalBobFormatted = fmtBob(computed.total_bob)
-      breakdown = [
-        {
-          label: 'Lado China × paralelo',
-          formatted: fmtBob(chinaSideCosts * rates.blue_dollar),
-        },
-        {
-          label: '(Impuestos + póliza) × oficial',
-          formatted: fmtBob(computed.poliza_usd * rates.official_dollar),
-        },
-        {
-          label: 'Base imponible (CIF)',
-          formatted: fmtUsd(poliza.computed_cif),
-        },
-      ]
     }
   }
 
@@ -209,54 +177,46 @@ export function FormulaGrid({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-1 basis-[560px]">
-          <FormulaGridTable
-            bands={bands}
-            resolveValue={resolveValue}
-            values={values}
-            selectedId={selectedId}
-            precedentIds={precedentIds}
-            onSelect={setSelectedId}
-            onParamChange={onChange}
-            onSampleChange={onSampleChange}
-            {...(disabled != null ? { disabled } : {})}
-          />
-        </div>
-        <div className="w-full flex-none space-y-3 lg:w-[320px]">
-          <FormulaTotalsPanel
-            totalUsdFormatted={totalUsdFormatted}
-            totalBobFormatted={totalBobFormatted}
-            breakdown={breakdown}
-          />
-          {previewComputed && (
-            <FormulaClientPreview
-              source={source}
-              computed={previewComputed}
-              {...(source === 'usa'
-                ? {
-                    ...(values.quote_participation_guarantee_percent != null
-                      ? {
-                          participationGuaranteePercent:
-                            values.quote_participation_guarantee_percent,
-                        }
-                      : {}),
-                    specialAccount: {
-                      enabled: specialAccountEnabled,
-                      amount: specialAccountAmount,
-                      onEnabledChange: setSpecialAccountEnabled,
-                      onAmountChange: setSpecialAccountAmount,
-                    },
-                  }
-                : {})}
-            />
-          )}
-          <FormulaDetailPanel source={source} row={selectedRow} />
-        </div>
+    <div className="flex flex-wrap items-start gap-4">
+      <div className="min-w-0 flex-1 basis-[560px]">
+        <FormulaGridTable
+          bands={bands}
+          resolveValue={resolveValue}
+          values={values}
+          selectedId={selectedId}
+          precedentIds={precedentIds}
+          onSelect={setSelectedId}
+          onParamChange={onChange}
+          onSampleChange={onSampleChange}
+          {...(disabled != null ? { disabled } : {})}
+        />
       </div>
-
-      <FormulaWalkthrough source={source} values={values} rates={rates} />
+      <div className="w-full flex-none space-y-3 lg:w-[320px]">
+        <FormulaTotalsPanel derivation={derivation} />
+        {previewComputed && (
+          <FormulaClientPreview
+            source={source}
+            computed={previewComputed}
+            {...(source === 'usa'
+              ? {
+                  ...(values.quote_participation_guarantee_percent != null
+                    ? {
+                        participationGuaranteePercent:
+                          values.quote_participation_guarantee_percent,
+                      }
+                    : {}),
+                  specialAccount: {
+                    enabled: specialAccountEnabled,
+                    amount: specialAccountAmount,
+                    onEnabledChange: setSpecialAccountEnabled,
+                    onAmountChange: setSpecialAccountAmount,
+                  },
+                }
+              : {})}
+          />
+        )}
+        <FormulaDetailPanel source={source} row={selectedRow} />
+      </div>
     </div>
   )
 }

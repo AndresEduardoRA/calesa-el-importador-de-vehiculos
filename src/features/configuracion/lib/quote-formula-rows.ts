@@ -54,7 +54,8 @@ export type SampleUnitField = 'auction' | 'fob_or_msrp' | 'crane' | 'transport'
  * Las dos únicas excepciones son subtotales que el motor no expone como un campo
  * suyo, y van marcados como derivados:
  * - `usa_side_costs` = `computed_total_usd − computed_tax_total −
- *   computed_policy` (la misma derivación que ya hace `formula-walkthrough.tsx`).
+ *   computed_policy` (definida una sola vez en
+ *   `cotizaciones/lib/quote-total-derivation.ts#usaSideCosts`).
  * - `china_side_costs` = `parallel_total` + la compra de ejemplo (la compra
  *   también se paga al paralelo: ver `total_bob` en `build-quote-china.ts`).
  */
@@ -818,10 +819,10 @@ export function findFormulaRow(
  * Valores de arranque de la unidad de ejemplo, derivados de las propias filas
  * `kind: 'sample'` — no hay una segunda lista que mantener en sincronía.
  *
- * No persiste ni se versiona: es el sandbox del ejemplo en vivo, y reemplaza al
- * `REFERENCE_FOB_USD` fijo que hoy usa `FormulaWalkthrough`. Ese sigue intacto
- * porque es el vehículo de referencia de la vista previa de publicación, que
- * tiene que dar el mismo resultado siempre.
+ * No persiste ni se versiona: es el sandbox del ejemplo en vivo, y es hoy la
+ * única fuente de ese ejemplo. El `REFERENCE_FOB_USD` fijo de
+ * `cotizaciones/lib/formula-preview.ts` quedó acotado al antes/después de
+ * publicar, que necesita un caso idéntico entre las dos corridas.
  */
 export function defaultSampleUnit(
   source: ImportSource,

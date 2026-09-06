@@ -28,8 +28,9 @@ export function fromCellInputValue(
   return format === 'pct' ? n / 100 : n
 }
 
-/** Mismo formateo de porcentaje que ya tiene, privado, `formula-walkthrough.tsx`
- * — acá compartido porque la tabla y el panel de detalle también lo necesitan. */
+/** Porcentaje corto para la grilla y las cuentas narradas: lo comparten
+ * `formula-grid-table.tsx`, `formula-detail-panel.tsx` y
+ * `lib/quote-total-derivation.ts`. */
 export function fmtCellPercent(n: number): string {
   return `${(n * 100).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`
 }

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { fmtUsd } from '@/lib/utils'
 import {
   computeChinaQuote,
   type ChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
+  computeQuote,
+  type QuoteInputs,
+} from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import {
   chinaComputedForPreview,
+  describeExchangeModes,
   resolvePreviewControls,
 } from './quote-client-preview'
 
@@ -81,5 +87,85 @@ describe('chinaComputedForPreview', () => {
     expect(china.total_usd_blue).toBe(china.total_usd)
     const preview = chinaComputedForPreview(china)
     expect(preview.computed_participation_guarantee).toBe(0)
+  })
+})
+
+const USA_INPUTS: QuoteInputs = {
+  auction: 10000,
+  crane: 500,
+  transport: 800,
+  fob_or_msrp: 12000,
+  hybrid_export_cost: 300,
+  special_usa_account_enabled: false,
+  special_usa_account: 1000,
+  commission: 400,
+  documentation: 250,
+  blue_dollar: 12.6,
+  official_dollar: 12.26,
+  fees_percent: 0.1,
+  transfer_percent: 0.05,
+  gasoline_dp_factor: 0.8,
+  sure_percent: 0.02,
+  flete: 600,
+  gto_pto: 50,
+  gto_garage: 100,
+  utility: 20,
+  ga_percent: 0.05,
+  iva_percent: 0.13,
+  ice_percent: 0.1,
+  policy_garage_invoice: 100,
+  policy_agencia: 150,
+  policy_gas_and_sao: 70,
+  policy_sales_invoice: 300,
+  policy_storage: 160,
+  participation_guarantee_percent: 0.15,
+}
+
+describe('describeExchangeModes', () => {
+  it('devuelve los 4 modos, en el orden del selector', () => {
+    const modes = describeExchangeModes(computeQuote(USA_INPUTS))
+    expect(modes.map((m) => m.mode)).toEqual([
+      'official',
+      'blue',
+      'unified',
+      'both',
+    ])
+  })
+
+  it('unificado muestra el MISMO monto que paralelo (reutiliza blue_dollar)', () => {
+    const computed = computeQuote(USA_INPUTS)
+    const modes = describeExchangeModes(computed)
+    const blue = modes.find((m) => m.mode === 'blue')
+    const unified = modes.find((m) => m.mode === 'unified')
+
+    expect(unified?.shows).toContain(fmtUsd(computed.computed_total_usd_blue))
+    expect(blue?.shows).toContain(fmtUsd(computed.computed_total_usd_blue))
+    expect(unified?.note).toContain('No es un tipo de cambio nuevo')
+  })
+
+  it('oficial y paralelo son montos distintos (si no, no habría nada que explicar)', () => {
+    const computed = computeQuote(USA_INPUTS)
+    expect(computed.computed_total_usd).not.toBe(
+      computed.computed_total_usd_blue,
+    )
+    const modes = describeExchangeModes(computed)
+    expect(modes.find((m) => m.mode === 'official')?.shows).toContain(
+      fmtUsd(computed.computed_total_usd),
+    )
+  })
+
+  it('"ambos" nombra los dos montos', () => {
+    const computed = computeQuote(USA_INPUTS)
+    const both = describeExchangeModes(computed).find((m) => m.mode === 'both')
+
+    expect(both?.shows).toContain(fmtUsd(computed.computed_total_usd))
+    expect(both?.shows).toContain(fmtUsd(computed.computed_total_usd_blue))
+  })
+
+  it('ningún modo cita un total en bolivianos: el modo no lo mueve', () => {
+    const computed = computeQuote(USA_INPUTS)
+    for (const m of describeExchangeModes(computed)) {
+      expect(`${m.shows} ${m.note ?? ''}`).not.toContain('Bs')
+    }
   })
 })

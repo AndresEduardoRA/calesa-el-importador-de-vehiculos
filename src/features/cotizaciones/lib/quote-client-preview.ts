@@ -1,3 +1,4 @@
+import { fmtUsd } from '@/lib/utils'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type { ChinaComputed } from '@/features/cotizaciones/china/lib/build-quote-china'
@@ -28,6 +29,57 @@ export function resolvePreviewControls(source: 'usa' | 'china'): {
     exchangeMode: { default: 'both', selectable: true },
     specialAccountSupported: true,
   }
+}
+
+export interface ExchangeModeExplanation {
+  mode: ExchangeMode
+  label: string
+  /** Qué muestra en pantalla, con el número real de este ejemplo. */
+  shows: string
+  /** Lo no obvio del modo, cuando lo hay. */
+  note?: string
+}
+
+/**
+ * Los cuatro modos de tipo de cambio explicados con los números de ESTE
+ * `computed` — no se recalcula nada acá, sólo se elige qué campo muestra cada
+ * modo (la misma ruta que hace `QuoteTotalCard`).
+ *
+ * Lo que el lector se tiene que llevar: el modo es PRESENTACIÓN. Ningún motor
+ * lo mira, y `computed_total_bob` —el total que se guarda en la cotización— es
+ * el mismo en los cuatro.
+ */
+export function describeExchangeModes(
+  computed: QuoteComputed,
+): readonly ExchangeModeExplanation[] {
+  const official = fmtUsd(computed.computed_total_usd)
+  const blue = fmtUsd(computed.computed_total_usd_blue)
+
+  return [
+    {
+      mode: 'official',
+      label: 'Oficial',
+      shows: `Una sola línea: ${official}.`,
+      note: 'Es el total sumando dólares: costos + impuestos + póliza.',
+    },
+    {
+      mode: 'blue',
+      label: 'Paralelo',
+      shows: `Una sola línea: ${blue}.`,
+      note: 'Es el total en bolivianos dividido por el paralelo — el precio como si todo se hubiera pagado al paralelo.',
+    },
+    {
+      mode: 'unified',
+      label: 'Unificado',
+      shows: `Una sola línea: ${blue} — el mismo número que Paralelo.`,
+      note: 'No es un tipo de cambio nuevo: reutiliza el paralelo (`blue_dollar` / `computed_total_usd_blue`). En este modo se declara que hay un solo dólar, así que la distinción entre oficial y paralelo deja de mostrarse y los dos coinciden en pantalla. Las columnas `quote_unified_dollar` y `computed_total_unified` existen en la base, pero están marcadas como vestigiales y nadie las lee.',
+    },
+    {
+      mode: 'both',
+      label: 'Ambos',
+      shows: `Las dos líneas: ${official} (oficial) y ${blue} (paralelo).`,
+    },
+  ]
 }
 
 /**

@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { QuoteTotalCard } from '@/features/cotizaciones/usa/components/quote/quote-total-card'
 import { resolvePreviewControls } from '@/features/cotizaciones/lib/quote-client-preview'
+import { FormulaExchangeLegend } from './formula-exchange-legend'
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
@@ -86,6 +87,15 @@ export function FormulaClientPreview({
             />
           </label>
         )}
+
+        <FormulaExchangeLegend
+          source={source}
+          computed={computed}
+          exchangeMode={exchangeMode}
+          {...(specialAccount
+            ? { specialAccountEnabled: specialAccount.enabled }
+            : {})}
+        />
 
         <QuoteTotalCard
           computed={computed}

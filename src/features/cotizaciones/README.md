@@ -62,9 +62,10 @@ cotizaciones/
 │       ├── formulas-admin.tsx         #     FormulasAdmin: historial/borrador/publicar/revertir por origen — dueño del estado
 │       ├── formula-grid.tsx           #     FormulaGrid: selección + unidad de ejemplo (sandbox) + cálculo en vivo, arma el layout
 │       ├── formula-grid-table.tsx     #     la grilla: bandas/filas/celdas, trazado de precedentes
-│       ├── formula-totals-panel.tsx   #     panel «Totales» USD/BOB + desglose
+│       ├── formula-totals-panel.tsx   #     panel «Totales»: cada total con su derivación, siempre visible
 │       ├── formula-detail-panel.tsx   #     panel «De dónde sale»: fórmula/precedentes/aviso de clave compartida
-│       ├── formula-walkthrough.tsx    #     resumen narrado del cálculo, con un ejemplo fijo (REFERENCE_FOB_USD)
+│       ├── formula-client-preview.tsx #     vista previa «como la ve el cliente»: QuoteTotalCard + selector de modo + cuenta especial
+│       ├── formula-exchange-legend.tsx #    los 4 modos de tipo de cambio y la cuenta especial, al lado de sus controles
 │       ├── formula-history-list.tsx   #     historial completo: borrador/publicada/archivadas + revertir
 │       ├── origin-tabs.tsx            #     selector USA/China/Oficina, marca el tab con cambios sin guardar
 │       ├── office-empty-state.tsx     #     Oficina no tiene fórmula: por qué, explicado
@@ -531,11 +532,31 @@ comentario de `quote-formula-rows.ts`: comparar por texto rompía la mitad de
 los casos). La «unidad de ejemplo» (remate/tabla/grúa/transporte en USA,
 compra en China) es un sandbox local dentro de `FormulaGrid` — no persiste,
 no toca `values` del borrador, y por eso editarla nunca activa el badge ni el
-estado «cambios sin publicar»; reemplaza al `REFERENCE_FOB_USD` fijo que
-sigue usando `FormulaWalkthrough` (el resumen narrado, sin tocar) para su
-propio ejemplo, ahora renderizado debajo de la grilla. El panel «Totales»
-muestra USD/BOB lado a lado con el desglose de qué se convierte a qué tipo de
-cambio.
+estado «cambios sin publicar»; es hoy la única fuente del ejemplo en vivo (el
+`REFERENCE_FOB_USD` de `lib/formula-preview.ts` quedó acotado al antes/después
+de publicar).
+
+El panel «Totales» muestra **cada total con su derivación completa, siempre
+visible** —sin acordeón ni hover—: el total en dólares paso a paso (base FOB ya
+ajustada por el factor DP → seguro sobre esa base → CIF → GA sobre el CIF →
+ICE e IVA sobre CIF **más** GA → póliza → lado origen), el total en bolivianos
+con sus dos patas y el tipo de cambio de cada una, y —sólo en USA— la garantía
+de participación aparte, que se calcula sobre el remate y nunca suma (se
+muestra también cuando da cero, con el motivo). Los números los arma
+`lib/quote-total-derivation.ts` a partir del `computed` real del motor: ningún
+monto se escribe a mano ni se recalcula, así que no puede desincronizarse. Las
+patas del total en bolivianos se muestran en dólares con su tasa al lado a
+propósito: `fmtBob` redondea a enteros y una suma de dos patas redondeadas
+puede no dar el total que guarda el motor.
+
+Al lado del selector de tipo de cambio de la vista previa,
+`FormulaExchangeLegend` explica los cuatro modos (`official`/`blue`/`unified`/
+`both`) con el monto real de cada uno, que «unificado» no es una tasa nueva
+—reutiliza `blue_dollar`/`computed_total_usd_blue`, por eso oficial y paralelo
+coinciden en pantalla—, y que el total en bolivianos guardado es **el mismo en
+los cuatro**. En USA suma el efecto de la cuenta especial (entra a la base de
+la comisión por giro y a los costos al paralelo, nunca al CIF); en China
+explica por qué no hay selector.
 
 El header (arriba de la grilla) tiene el badge verde de versión publicada, un
 badge ámbar con el conteo de cambios sin publicar (sólo si hay), y

@@ -24,11 +24,13 @@ import type {
  * impuestos no triviales sin ser un caso límite, que es lo único que le pide
  * esta vista previa.
  *
- * Exportado para que `FormulaWalkthrough` (el ejemplo de principio a fin del
- * editor) use la MISMA referencia — así el ejemplo numérico y esta vista
- * previa de publicación nunca hablan de casos distintos.
+ * No se exporta: el ejemplo en vivo del editor ya no usa un FOB fijo, sino la
+ * unidad de ejemplo editable de `FormulaGrid` (ver `defaultSampleUnit` en
+ * `configuracion/lib/quote-formula-rows.ts`). Esta constante quedó acotada al
+ * antes/después de publicar, que es lo único que necesita un caso idéntico
+ * entre las dos corridas.
  */
-export const REFERENCE_FOB_USD = 20000
+const REFERENCE_FOB_USD = 20000
 
 /** Las cuatro filas que vale la pena comparar lado a lado: alcanza para ver
  * la FORMA del cambio sin reconstruir la tarjeta de resumen completa del
