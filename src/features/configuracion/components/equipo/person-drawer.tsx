@@ -8,6 +8,8 @@ import { Field } from '@/components/ui/ui'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
 import { RoleEditor } from './role-editor'
 import type { EquipoActionResult } from '@/features/configuracion/actions/equipo-actions'
+import type { RoleActionResult } from '@/features/configuracion/actions/role-actions'
+import type { RoleFormSubmit } from '@/features/configuracion/components/roles/role-form-modal'
 import type { AssignableRole } from '@/features/configuracion/queries/equipo'
 import type { Profile } from '@/types/database'
 
@@ -32,6 +34,7 @@ export function PersonDrawer({
   onClose,
   currentUserId,
   canManageRoles,
+  canCreateRoles,
   canBlock,
   canManage,
   roles,
@@ -41,6 +44,7 @@ export function PersonDrawer({
   advisors,
   onGrantRole,
   onRevokeRole,
+  onCreateRole,
   onSetBlocked,
   onReassignAdvisor,
 }: {
@@ -48,6 +52,8 @@ export function PersonDrawer({
   onClose: () => void
   currentUserId: string
   canManageRoles: boolean
+  /** El usuario posee `rbac.role.write` — puede crear un rol aditivo nuevo. */
+  canCreateRoles: boolean
   /** Puede bloquear/desbloquear a esta persona. */
   canBlock: boolean
   /** Owner-only: habilita la reasignación de leads al dar de baja. */
@@ -59,6 +65,7 @@ export function PersonDrawer({
   advisors: Pick<Profile, 'id' | 'full_name'>[]
   onGrantRole: (userId: string, roleId: string) => Promise<EquipoActionResult>
   onRevokeRole: (userId: string, roleId: string) => Promise<EquipoActionResult>
+  onCreateRole: (input: RoleFormSubmit) => Promise<RoleActionResult>
   onSetBlocked: (
     id: string,
     blocked: boolean,
@@ -144,9 +151,11 @@ export function PersonDrawer({
             assignedRoleIds={assignments[user.id] ?? []}
             isSelf={isSelf}
             canManageRoles={canManageRoles}
+            canCreateRoles={canCreateRoles}
             permissionAdminCount={permissionAdminCount}
             onGrant={onGrantRole}
             onRevoke={onRevokeRole}
+            onCreateRole={onCreateRole}
           />
 
           <div className="card p-4">

@@ -2,12 +2,20 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, X } from 'lucide-react'
+import { Loader2, Plus, X } from 'lucide-react'
 import { TagPill } from '@/components/ui/tag-pill'
 import { useConfirm } from '@/components/ui/use-confirm'
+import {
+  RoleFormModal,
+  type RoleFormSubmit,
+} from '@/features/configuracion/components/roles/role-form-modal'
 import type { EquipoActionResult } from '@/features/configuracion/actions/equipo-actions'
+import type { RoleActionResult } from '@/features/configuracion/actions/role-actions'
 import type { AssignableRole } from '@/features/configuracion/queries/equipo'
 import type { Profile } from '@/types/database'
+
+/** Sin catálogo de permisos: el alta desde acá siempre nace sin ninguno. */
+const NO_PERMISSIONS: ReadonlySet<string> = new Set()
 
 /** Color de respaldo para un rol aditivo sin color propio. */
 const NEUTRAL = '#64748b'
@@ -36,9 +44,11 @@ export function RoleEditor({
   assignedRoleIds,
   isSelf,
   canManageRoles,
+  canCreateRoles,
   permissionAdminCount,
   onGrant,
   onRevoke,
+  onCreateRole,
 }: {
   user: Profile
   roles: AssignableRole[]
@@ -46,14 +56,18 @@ export function RoleEditor({
   isSelf: boolean
   /** El usuario posee `rbac.user_role.write`. */
   canManageRoles: boolean
+  /** El usuario posee `rbac.role.write` — puede crear un rol aditivo nuevo. */
+  canCreateRoles: boolean
   permissionAdminCount: number
   onGrant: (userId: string, roleId: string) => Promise<EquipoActionResult>
   onRevoke: (userId: string, roleId: string) => Promise<EquipoActionResult>
+  onCreateRole: (input: RoleFormSubmit) => Promise<RoleActionResult>
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
 
   const systemRoles = roles
     .filter((r) => r.isSystem)
@@ -82,6 +96,13 @@ export function RoleEditor({
       : base != null && !base.isDominated
         ? `No podés cambiarle el rol base: su rol actual ("${base.name}") incluye permisos que vos no tenés.`
         : null
+
+  // Por qué "+ Rol nuevo…" está deshabilitado, o null. Solo se ofrece dentro
+  // de `canManageRoles` (sin eso ya no se ve ninguna edición de roles
+  // adicionales): lo que falta acá es la otra mitad, crear el rol en sí.
+  const createReason = !canCreateRoles
+    ? 'Necesitás el permiso "Administrar roles" (rbac.role.write).'
+    : null
 
   async function run(fn: () => Promise<EquipoActionResult>) {
     setBusy(true)
@@ -138,6 +159,36 @@ export function RoleEditor({
       return
     }
     await run(() => onRevoke(user.id, role.id))
+  }
+
+  // El `onSubmit` de RoleFormModal. No delega en `run()`: si la CREACIÓN sale
+  // bien pero el otorgamiento posterior falla, el rol ya existe en el
+  // catálogo y no hay que devolver un error que deje el formulario abierto
+  // —un reintento repetiría la `key` y chocaría con un duplicado, tapando el
+  // motivo real—. El modal cierra igual (la creación fue real) y el aviso de
+  // que no quedó asignada sale por el error de esta tarjeta, no por el del
+  // formulario.
+  async function createAndAssignRole(
+    input: RoleFormSubmit,
+  ): Promise<RoleActionResult> {
+    setBusy(true)
+    setError(null)
+    const created = await onCreateRole(input)
+    if (created.error) {
+      setBusy(false)
+      return created
+    }
+    if (created.roleId) {
+      const granted = await onGrant(user.id, created.roleId)
+      if (granted.error) {
+        setError(
+          `Se creó el rol "${input.name}", pero no se pudo asignar a ${user.full_name}: ${granted.error} Podés asignarlo manualmente con "+ Rol adicional".`,
+        )
+      }
+    }
+    setBusy(false)
+    router.refresh()
+    return created
   }
 
   return (
@@ -214,8 +265,21 @@ export function RoleEditor({
             </select>
           )}
 
+          {canManageRoles && (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              disabled={createReason != null || busy}
+              {...(createReason != null ? { title: createReason } : {})}
+              className="btn btn-ghost btn-sm disabled:opacity-40"
+            >
+              <Plus size={12} /> Rol nuevo…
+            </button>
+          )}
+
           {assigned.length === 0 &&
-            !(canManageRoles && available.length > 0) && (
+            !(canManageRoles && available.length > 0) &&
+            !(canManageRoles && createReason == null) && (
               <span className="text-xs text-(--color-ink-faint)">
                 Sin roles adicionales.
               </span>
@@ -225,6 +289,19 @@ export function RoleEditor({
           Se suman al rol base. No le quitan nada.
         </p>
       </div>
+
+      {createOpen && (
+        <RoleFormModal
+          open
+          onClose={() => setCreateOpen(false)}
+          role={null}
+          roles={[]}
+          permissions={[]}
+          myPermissionKeys={NO_PERMISSIONS}
+          canWrite={canCreateRoles}
+          onSubmit={createAndAssignRole}
+        />
+      )}
 
       <div className="flex items-center justify-end gap-2">
         {busy && (

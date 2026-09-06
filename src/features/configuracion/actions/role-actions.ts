@@ -22,6 +22,7 @@ import { createClient } from '@/lib/supabase/server'
  */
 
 const ROLES_PATH = '/configuracion/roles'
+const EQUIPO_PATH = '/configuracion/equipo'
 
 export interface RoleActionResult {
   ok?: boolean
@@ -61,6 +62,10 @@ export async function createRole(input: {
     return { error: error.message }
   }
   revalidatePath(ROLES_PATH)
+  // El drawer de /configuracion/equipo también puede crear un rol aditivo
+  // (para asignárselo a alguien sin salir del drawer): sin esto, el nuevo
+  // rol no llegaría a los props de esa pantalla hasta la próxima navegación.
+  revalidatePath(EQUIPO_PATH)
   return { ok: true, roleId: data }
 }
 

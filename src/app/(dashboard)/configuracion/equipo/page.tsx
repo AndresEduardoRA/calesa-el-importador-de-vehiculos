@@ -11,6 +11,7 @@ import {
   reassignAdvisor,
   setImporterProfile,
 } from '@/features/configuracion/actions/equipo-actions'
+import { createRole } from '@/features/configuracion/actions/role-actions'
 import { getEquipoData } from '@/features/configuracion/queries/equipo'
 
 export const dynamic = 'force-dynamic'
@@ -36,6 +37,12 @@ export default async function EquipoPage() {
   // `set_user_role()` ya habilitaba en la base.
   const canManageRoles = can.has('rbac.user_role.write')
 
+  // Crear un rol aditivo nuevo desde el drawer (sin permisos: la matriz se
+  // sigue editando en /configuracion/roles) exige la misma clave que
+  // habilita esa pantalla, `rbac.role.write` — no `canManageRoles`, que es
+  // la de ASIGNAR un rol ya existente.
+  const canCreateRoles = can.has('rbac.role.write')
+
   // Bloquear/desbloquear y reasignar asesores siguen expresados por rol: no
   // tienen clave de permiso todavía (llegan con las Fases 4-7, diferidas).
   const isOwner = role === 'owner'
@@ -58,6 +65,7 @@ export default async function EquipoPage() {
       <EquipoScreen
         currentUserId={profile.id}
         canManageRoles={canManageRoles}
+        canCreateRoles={canCreateRoles}
         // Los admins pueden bloquear/desbloquear, además del dueño.
         canBlock={canManage || isAdmin}
         canManage={canManage}
@@ -69,6 +77,7 @@ export default async function EquipoPage() {
         leadCounts={leadCounts}
         onGrantRole={grantRole}
         onRevokeRole={revokeRole}
+        onCreateRole={createRole}
         onSetBlocked={setUserBlocked}
         onReassignAdvisor={reassignAdvisor}
         onSetImporter={setImporterProfile}

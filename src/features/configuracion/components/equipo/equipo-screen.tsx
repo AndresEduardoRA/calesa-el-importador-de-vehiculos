@@ -10,6 +10,8 @@ import {
   type EquipoFilterValue,
 } from '@/features/configuracion/lib/equipo-filters'
 import type { EquipoActionResult } from '@/features/configuracion/actions/equipo-actions'
+import type { RoleActionResult } from '@/features/configuracion/actions/role-actions'
+import type { RoleFormSubmit } from '@/features/configuracion/components/roles/role-form-modal'
 import type { AssignableRole } from '@/features/configuracion/queries/equipo'
 import type { Profile } from '@/types/database'
 import { EquipoFilters } from './equipo-filters'
@@ -21,6 +23,7 @@ import { ImporterModal } from './importer-modal'
 export function EquipoScreen({
   currentUserId,
   canManageRoles,
+  canCreateRoles,
   canBlock,
   canManage,
   users,
@@ -31,12 +34,15 @@ export function EquipoScreen({
   leadCounts,
   onGrantRole,
   onRevokeRole,
+  onCreateRole,
   onSetBlocked,
   onReassignAdvisor,
   onSetImporter,
 }: {
   currentUserId: string
   canManageRoles: boolean
+  /** El usuario posee `rbac.role.write` — puede crear un rol aditivo nuevo. */
+  canCreateRoles: boolean
   /** Los admins pueden bloquear/desbloquear, además del dueño. */
   canBlock: boolean
   /** Owner-only: reasignación de leads y dar de baja. */
@@ -49,6 +55,7 @@ export function EquipoScreen({
   leadCounts: Record<string, number>
   onGrantRole: (userId: string, roleId: string) => Promise<EquipoActionResult>
   onRevokeRole: (userId: string, roleId: string) => Promise<EquipoActionResult>
+  onCreateRole: (input: RoleFormSubmit) => Promise<RoleActionResult>
   onSetBlocked: (
     id: string,
     blocked: boolean,
@@ -184,6 +191,7 @@ export function EquipoScreen({
         onClose={() => setSelectedUserId(null)}
         currentUserId={currentUserId}
         canManageRoles={canManageRoles}
+        canCreateRoles={canCreateRoles}
         canBlock={canBlock}
         canManage={canManage}
         roles={roles}
@@ -193,6 +201,7 @@ export function EquipoScreen({
         advisors={allAdvisors}
         onGrantRole={onGrantRole}
         onRevokeRole={onRevokeRole}
+        onCreateRole={onCreateRole}
         onSetBlocked={onSetBlocked}
         onReassignAdvisor={onReassignAdvisor}
       />
