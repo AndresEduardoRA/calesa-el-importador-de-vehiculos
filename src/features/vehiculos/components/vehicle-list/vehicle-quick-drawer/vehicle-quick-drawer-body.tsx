@@ -121,12 +121,11 @@ export function VehicleQuickDrawerBody({
 
   return (
     <>
-      {/* La tab de cotizaciones es la que más se consulta desde el inventario. */}
       <DetailTabs
         key={vehicle.id}
         tabs={tabs}
         ariaLabel="Detalle del vehículo"
-        defaultKey="cotizaciones"
+        defaultKey="resumen"
         {...(tabParam ? { urlParam: tabParam } : {})}
       />
 
