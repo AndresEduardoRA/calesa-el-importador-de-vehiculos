@@ -31,6 +31,7 @@ type OppRow = Opportunity & {
     creator_seq: number | null
     primary_phone: string | null
     phone_visible: boolean | null
+    created_by: string | null
     is_struck_by_me: boolean | null
     is_favorite_by_me: boolean | null
     last_follow_up_at: string | null
@@ -66,6 +67,13 @@ export async function getPipelineBoardData(
    * desincronizarse: los dos leen el mismo esquema.
    */
   searchParams: FilterSearchParams,
+  /**
+   * Id real del perfil actual (no la perspectiva simulada), para calcular
+   * `canWriteLead` por oportunidad — mismo idioma barato que ya usan las
+   * páginas que tienen la fila del lead a mano (`phone_visible || created_by
+   * === profileId`), sin una query aparte.
+   */
+  profileId: string,
 ): Promise<{
   stages: PipelineStage[]
   transitions: PipelineTransition[]
@@ -84,7 +92,7 @@ export async function getPipelineBoardData(
   let oppsQuery = supabase
     .from('opportunities')
     .select(
-      '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible, is_struck_by_me, is_favorite_by_me, last_follow_up_at, last_follow_up_summary, last_follow_up_type), vehicle:vehicles(id, name)',
+      '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible, created_by, is_struck_by_me, is_favorite_by_me, last_follow_up_at, last_follow_up_summary, last_follow_up_type), vehicle:vehicles(id, name)',
     )
     .eq('pipeline_id', pipelineId)
     .in('status', BOARD_STATUSES)
@@ -181,6 +189,10 @@ export async function getPipelineBoardData(
     leadPhone: opp.lead?.phone_visible
       ? (opp.lead.primary_phone ?? null)
       : null,
+    // Mismo predicado que `can_write_lead()` en la base, en su versión barata
+    // (la fila del lead ya está acá): gatea el drag&drop en el board.
+    canWriteLead:
+      (opp.lead?.phone_visible ?? false) || opp.lead?.created_by === profileId,
     isStruckByMe: opp.lead?.is_struck_by_me ?? false,
     isFavoriteByMe: opp.lead?.is_favorite_by_me ?? false,
     lastFollowUpAt: opp.lead?.last_follow_up_at ?? null,

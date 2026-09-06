@@ -13,7 +13,10 @@ import type {
   LeadType,
 } from '@/types/database'
 import { getLeadsList } from '@/features/leads/queries/leads-list'
-import { getLeadsListScope } from '@/features/leads/queries/lead-scope'
+import {
+  canWriteLead,
+  getLeadsListScope,
+} from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type { ActionResult } from '@/features/leads/types'
 
@@ -390,6 +393,16 @@ export async function createOpportunity(
   pipelineId?: string | null,
 ) {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
+
   const { data, error } = await supabase.rpc('create_opportunity', {
     p_lead_id: leadId,
     ...(vehicleId ? { p_vehicle_id: vehicleId } : {}),
@@ -403,20 +416,15 @@ export async function createOpportunity(
 
   // Auto-register vehicle of interest for the lead
   if (vehicleId) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (user) {
-      await supabase.from('vehicle_interests').upsert(
-        {
-          vehicle_id: vehicleId,
-          lead_id: leadId,
-          advisor_id: user.id,
-          is_active: true,
-        },
-        { onConflict: 'vehicle_id,lead_id' },
-      )
-    }
+    await supabase.from('vehicle_interests').upsert(
+      {
+        vehicle_id: vehicleId,
+        lead_id: leadId,
+        advisor_id: user.id,
+        is_active: true,
+      },
+      { onConflict: 'vehicle_id,lead_id' },
+    )
   }
 
   revalidatePath(`/leads/${leadId}`)
@@ -430,6 +438,26 @@ export async function changeOpportunityState(
   note: string | null,
 ) {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  // No se gatea con el `leadId` del parámetro: viaja independiente de
+  // `opportunityId` y confiar en él dejaría pasar un `leadId` propio junto a
+  // un `opportunityId` ajeno. Se resuelve el lead real de la oportunidad.
+  const { data: opp, error: oppError } = await supabase
+    .from('opportunities')
+    .select('lead_id')
+    .eq('id', opportunityId)
+    .single()
+  if (oppError || !opp) {
+    return { error: 'Oportunidad no encontrada' }
+  }
+  if (!(await canWriteLead(user.id, opp.lead_id))) {
+    return { error: 'Sin acceso a este lead' }
+  }
   const { error } = await supabase.rpc('change_opportunity_stage', {
     p_opportunity_id: opportunityId,
     p_to_stage_id: toStageId,
@@ -550,6 +578,19 @@ export async function transferLeadOwnership(
   toAdvisorId: string,
 ) {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  // `transfer_lead_ownership()` todavía deja pasar al rol `owner` del
+  // sistema aunque no sea dueño del lead (ver docs/DECISIONES.md,
+  // 2026-09-06) — este gate es la única defensa real para el flujo de la
+  // app.
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
   const { data, error } = await supabase.rpc('transfer_lead_ownership', {
     p_lead_id: leadId,
     p_to_advisor_id: toAdvisorId,

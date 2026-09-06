@@ -104,6 +104,7 @@ export async function OpportunitiesView({
     selectedPipelineId,
     advisorScopeId,
     searchParams,
+    profileId,
   )
 
   // Para no decir "no hay oportunidades en este embudo" cuando en realidad las

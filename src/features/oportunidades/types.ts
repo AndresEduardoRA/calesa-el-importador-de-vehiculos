@@ -14,4 +14,6 @@ export type OppForBoard = Opportunity & {
   lastFollowUpType: FollowUpType | null
   vehicleName: string | null
   vehicleId: string | null
+  /** Mismo predicado que `can_write_lead()` — gatea el drag&drop del board. */
+  canWriteLead: boolean
 }

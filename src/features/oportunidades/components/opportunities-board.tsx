@@ -253,9 +253,12 @@ export function OpportunitiesBoard({
                     // `advisor_id = auth.uid()`, pero la de lectura es más
                     // amplia: un asesor ve en el tablero oportunidades de sus
                     // leads asignadas a otro. Arrastrarlas fallaría contra la
-                    // RLS, así que no se dejan arrastrar.
+                    // RLS, así que no se dejan arrastrar. `opp.canWriteLead`
+                    // además cierra, en la app, el bypass de admin/owner
+                    // sobre un lead ajeno (ver docs/DECISIONES.md, 2026-09-06).
                     const canDrag =
-                      isAdmin || opp.advisor_id === currentProfileId
+                      opp.canWriteLead &&
+                      (isAdmin || opp.advisor_id === currentProfileId)
 
                     const visitedAt = visited.at('lead', opp.leadId)
 

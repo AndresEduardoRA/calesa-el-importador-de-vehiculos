@@ -70,11 +70,15 @@ muerto en la lista ni lo borra "Limpiar filtros".
    `"pipelines: leer autenticado"` es `USING (true)`, así que un uuid ajeno en
    la URL renderizaría el embudo de otro. Si no está entre los suyos, cae al
    embudo por defecto.
-3. `getPipelineBoardData(pipelineId, advisorScopeId, searchParams)` trae en
-   paralelo etapas, transiciones y oportunidades del embudo seleccionado (con
-   lead/vehículo embebidos vía join), ya mapeadas a `OppForBoard` (`types.ts`).
-   Recibe los `searchParams` **crudos** y parsea adentro, para que el board no
-   pueda desincronizarse del listado. El lead se embebe con `!inner` y los
+3. `getPipelineBoardData(pipelineId, advisorScopeId, searchParams, profileId)`
+   trae en paralelo etapas, transiciones y oportunidades del embudo
+   seleccionado (con lead/vehículo embebidos vía join), ya mapeadas a
+   `OppForBoard` (`types.ts`) — incluye `canWriteLead` por oportunidad
+   (`phone_visible || created_by === profileId` sobre el lead embebido, mismo
+   predicado barato que `can_write_lead()`), que gatea el drag&drop del board
+   sin una query aparte. Recibe los `searchParams` **crudos** y parsea
+   adentro, para que el board no pueda desincronizarse del listado. El lead
+   se embebe con `!inner` y los
    predicados se aplican sobre `lead.<columna>`; la etiqueta es la excepción
    (vive en `lead_tag_assignments`, se resuelve a ids con `getLeadIdsByTags`).
    El ámbito del asesor es la **unión** `advisor_id = yo OR lead_id ∈
@@ -117,8 +121,11 @@ consecutivos pueden coalescerse).
 ## Dependencias
 
 - **`@/features/leads`** — `LeadQuickDrawer` (compartido, se consume sin
-  modificarlo) y `queries/lead-detail.client` (`fetchLeadFull`/`fetchLeadTags`,
-  compartidas con `cotizaciones`).
+  modificarlo), `queries/lead-detail.client` (`fetchLeadFull`/`fetchLeadTags`,
+  compartidas con `cotizaciones`) y `queries/lead-scope#canWriteLead` (gate de
+  escritura sobre el lead en las cuatro actions de `actions/actions.ts`, mismo
+  sentido de dependencia que ya usaba `getOwnedLeadIds` en
+  `pipeline-board.ts`).
 - **`@/features/vehiculos/components/subs/vehicle-combobox`** (`VehicleCombobox`)
   — usado en `vehicle-linker.tsx` para buscar/vincular vehículos. Solo lectura,
   no se modifica desde aquí.

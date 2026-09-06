@@ -4410,3 +4410,50 @@ Miembros, estado vacío de fichas, viewport de 380px).
   no un inventario de toda policy RLS del repo) y el cambio de policy
   análogo anterior en chat (`20260904020000`) tampoco tocó ese directorio —
   mismo precedente.
+
+## 2026-09-06 — Gate de escritura de leads en la capa de app (oportunidades y transferencia)
+
+`20260905000000_lead_write_scope.sql` cerró la escritura sobre leads a nivel
+SQL con `can_write_lead()` (creador o asesor con acceso vigente en
+`lead_advisors`, sin mirar el rol), pero dejó dos caminos explícitamente
+afuera, a propósito: **cambiar etapa de una oportunidad**
+(`change_opportunity_stage`, policies `"opportunities: editar"`/`"eliminar"`
+— documentado por su propio comentario y protegido por
+`lead-write-scope.sql-parity.test.ts`, que sigue exigiendo que esas policies
+mencionen `get_my_role`) y **transferir propiedad**
+(`transfer_lead_ownership()`, que conserva bypass para el rol `owner` del
+sistema). El primero sigue siendo admin/owner OR `advisor_id = auth.uid()`
+de la oportunidad puntual — un predicado de la oportunidad, no del lead. El
+segundo sobrevive para no romper `reassign_advisor()` de
+`/configuracion/equipo`, un RPC completamente distinto.
+
+**Qué se cambió**: sin tocar ninguna migración ni policy, se agregó un gate
+en la capa de aplicación — `canWriteLead(profileId, leadId)` en
+`leads/queries/lead-scope.ts` (wrapper de una línea sobre `getOwnedLeadIds`,
+que ya implementaba exactamente el mismo predicado que `can_write_lead()`) —
+consumido por `createOpportunity`, `changeOpportunityState` y
+`transferLeadOwnership` (`leads/actions.ts`), y por
+`changeOpportunityStage`, `linkVehicleToOpportunity`,
+`unlinkVehicleFromOpportunity` y `addOpportunityFollowUp`
+(`oportunidades/actions/actions.ts`). Es **más estricto que la base**:
+bloquea a un admin/owner sin pertenencia sobre el lead aunque el RPC lo
+dejaría pasar, sin cambiar nada para quien sí es dueño/asesor vigente del
+lead. En la UI, `canManage` (cambiar etapa) y `canTransfer` (transferir) de
+`leads/[id]/page.tsx` ahora exigen además `canWriteLead`, y `canDrag` del
+board de oportunidades (`opportunities-board.tsx`) exige
+`opp.canWriteLead` — un nuevo campo resuelto en `pipeline-board.ts` con el
+mismo idioma barato que ya usan las páginas que tienen la fila del lead a
+mano (`phone_visible || created_by === profileId`), sin query adicional.
+
+Las tres actions de `leads/actions.ts` que reciben un id de oportunidad
+aparte de un `leadId` (`changeOpportunityState`) o solo un `opportunityId`
+(las cuatro de `oportunidades/actions/actions.ts`) resuelven el `lead_id`
+real desde `opportunities` antes de gatear, en vez de confiar en un `leadId`
+que mande el cliente aparte: confiar en él dejaría pasar un `leadId` propio
+junto a un `opportunityId` ajeno.
+
+**Brecha conocida, no se toca**: `transfer_lead_ownership()` sigue dejando
+pasar al rol `owner` del sistema si se lo llama directo (RPC/Studio/psql),
+sin pasar por `transferLeadOwnership()` de `leads/actions.ts`. El gate de la
+app es la única defensa para el flujo real (UI, único caller de esa action —
+confirmado por grep); no hay plan de tocar el RPC en sí.

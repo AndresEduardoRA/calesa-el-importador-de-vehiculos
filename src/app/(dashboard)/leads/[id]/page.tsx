@@ -151,7 +151,11 @@ export default async function LeadDetailPage({
   // Transferir: dueño real del lead, o el owner del sistema (rol REAL, no la
   // perspectiva) — es la única escritura de lead ajeno que sobrevive, y sigue
   // ahí a propósito para no romper `/configuracion/equipo` → reassign_advisor().
-  const canTransfer = isAdvisorOwner || isRealOwner
+  // `&& canWriteLead` cierra el bypass que todavía tiene `owner` en el RPC
+  // `transfer_lead_ownership()` sobre un lead ajeno (ver docs/DECISIONES.md,
+  // 2026-09-06): no cambia nada para `isAdvisorOwner`, que ya implica
+  // `canWriteLead`.
+  const canTransfer = (isAdvisorOwner || isRealOwner) && canWriteLead
   const canManageActions = canTransfer || canShare
 
   // Build "Nueva cotización" URL pre-selecting this lead
@@ -257,8 +261,11 @@ export default async function LeadDetailPage({
             // Cambiar etapa cuelga de "opportunities: editar", que NO se tocó
             // en el cierre de escritura (sigue admin/owner OR advisor_id de
             // la propia oportunidad) — distinto de crear, que ahora exige
-            // can_write_lead().
-            canManage={isAdvisorOwner || isAdmin}
+            // can_write_lead(). `&& canWriteLead` es un gate de app más
+            // estricto que la base: bloquea a admin/owner sobre un lead
+            // ajeno aunque el RPC los dejaría pasar (ver docs/DECISIONES.md,
+            // 2026-09-06); no cambia nada para `isAdvisorOwner`.
+            canManage={(isAdvisorOwner || isAdmin) && canWriteLead}
             canCreate={canWriteLead}
             onCreateOpportunity={createOpportunity.bind(null, id)}
             onChangeStage={changeOpportunityState.bind(null, id)}

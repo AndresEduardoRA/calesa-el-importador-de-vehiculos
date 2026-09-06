@@ -186,6 +186,16 @@ escala, el predicado tiene que moverse a un join/RPC del lado del servidor.
 Fuera de alcance a propósito: el mismo bypass existe en `/vehiculos`,
 `/cotizaciones`, `/actividad` y otros módulos, y ahí **no** se tocó nada.
 
+**`canWriteLead(profileId, leadId)`** (mismo archivo) es el espejo de
+`can_write_lead()` para las server actions, que solo reciben un id y no
+tienen la fila del lead a mano — wrapper de una línea sobre `getOwnedLeadIds`
+acotado a un solo lead. Lo consumen `createOpportunity`,
+`changeOpportunityState` y `transferLeadOwnership` de `actions.ts`, y las
+cuatro actions de `oportunidades/actions/actions.ts` (import cruzado, mismo
+sentido que ya usaba `getOwnedLeadIds` en `pipeline-board.ts`) — es el único
+punto de verdad para "es mío" a nivel de action, para no reimplementar el
+predicado en cada una (ver `docs/DECISIONES.md`, 2026-09-06).
+
 ### Adquirir un lead dormido (`acquire_inactive_lead`)
 
 Un asesor puede quedarse con un lead sin seguimiento vigente en 3 meses. Es

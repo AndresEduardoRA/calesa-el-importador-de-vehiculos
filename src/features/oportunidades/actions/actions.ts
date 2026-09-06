@@ -2,6 +2,27 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { canWriteLead } from '@/features/leads/queries/lead-scope'
+
+/**
+ * Resuelve el `lead_id` real de una oportunidad para gatear con
+ * `canWriteLead()`. No se puede confiar en un `leadId` mandado aparte por el
+ * cliente (ninguna de estas actions lo recibe) — siempre se resuelve acá.
+ */
+async function getOpportunityLeadId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  opportunityId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('opportunities')
+    .select('lead_id')
+    .eq('id', opportunityId)
+    .single()
+  if (error || !data) {
+    return null
+  }
+  return data.lead_id
+}
 
 export async function changeOpportunityStage(
   opportunityId: string,
@@ -9,6 +30,19 @@ export async function changeOpportunityStage(
   note: string | null,
 ) {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  const leadId = await getOpportunityLeadId(supabase, opportunityId)
+  if (leadId == null) {
+    return { error: 'Oportunidad no encontrada' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
   const { error } = await supabase.rpc('change_opportunity_stage', {
     p_opportunity_id: opportunityId,
     p_to_stage_id: toStageId,
@@ -26,6 +60,19 @@ export async function linkVehicleToOpportunity(
   vehicleId: string,
 ) {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  const leadId = await getOpportunityLeadId(supabase, opportunityId)
+  if (leadId == null) {
+    return { error: 'Oportunidad no encontrada' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
   const { error } = await supabase
     .from('opportunities')
     .update({ vehicle_id: vehicleId })
@@ -39,6 +86,19 @@ export async function linkVehicleToOpportunity(
 
 export async function unlinkVehicleFromOpportunity(opportunityId: string) {
   const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  const leadId = await getOpportunityLeadId(supabase, opportunityId)
+  if (leadId == null) {
+    return { error: 'Oportunidad no encontrada' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
+  }
   const { error } = await supabase
     .from('opportunities')
     .update({ vehicle_id: null })
@@ -60,6 +120,9 @@ export async function addOpportunityFollowUp(
   } = await supabase.auth.getUser()
   if (!user) {
     return { error: 'No autenticado' }
+  }
+  if (!(await canWriteLead(user.id, leadId))) {
+    return { error: 'Sin acceso a este lead' }
   }
 
   const s = (v: FormDataEntryValue | null) =>

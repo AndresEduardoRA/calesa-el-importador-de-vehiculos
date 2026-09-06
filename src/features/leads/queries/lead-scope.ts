@@ -117,6 +117,22 @@ export async function getOwnedLeadIds(
   return [...ids]
 }
 
+/**
+ * Espejo de `can_write_lead()` para las server actions: no tienen la fila del
+ * lead a mano (solo un id), así que no pueden reusar el idioma barato
+ * `phone_visible || created_by === profile.id` que usan las páginas que ya
+ * cargaron esa fila. Único punto de verdad para "es mío" a nivel de action —
+ * todo lo que gatea una escritura sobre un lead concreto lo consume acá en
+ * vez de reimplementar el predicado.
+ */
+export async function canWriteLead(
+  profileId: string,
+  leadId: string,
+): Promise<boolean> {
+  const ids = await getOwnedLeadIds(profileId, leadId)
+  return ids.length > 0
+}
+
 /** Ámbito de lectura del listado de leads, derivado siempre en el servidor. */
 export interface LeadsListScope {
   profileId: string

@@ -65,13 +65,6 @@ export function oppToLeadCardVM(
       starred: opp.isFavoriteByMe,
       struck: opp.isStruckByMe,
     },
-    // Aproximación: `OppForBoard` no trae `leads.created_by` (ver comentario
-    // de arriba, mismo motivo por el que otros campos quedan en null/[]).
-    // `leadPhone` solo llega no-nulo cuando `leads_safe.phone_visible` es
-    // real (ver pipeline-board.ts), así que es el mismo chequeo que
-    // `can_write_lead()` salvo por la pata del creador — un creador sin fila
-    // vigente en `lead_advisors` (el trigger falló) no vería el botón acá,
-    // aunque el detalle completo sí lo dejaría escribir.
-    permissions: { canWrite: opp.leadPhone != null },
+    permissions: { canWrite: opp.canWriteLead },
   }
 }
