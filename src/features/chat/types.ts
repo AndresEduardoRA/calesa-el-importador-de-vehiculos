@@ -94,6 +94,14 @@ export interface ChatMessageWithRefs extends ChatMessage {
   vehicle?: ChatMessageVehicleRef
   lead?: ChatMessageLeadRef
   quote?: ChatMessageQuoteRef
+  /**
+   * Mensaje citado por `reply_to_message_id`, resuelto un solo nivel (nunca
+   * trae su propio `reply_to` — ver `hydrateChatMessages`, "no en cascada").
+   * Omitido (no `null`) cuando ya no es visible para quien mira: borrado
+   * suave, o — igual que el resto de las fichas — cualquier otra razón por
+   * la que "chat_messages: leer" no lo devuelva.
+   */
+  reply_to?: ChatMessageWithRefs
 }
 
 export type ActionResult = { ok?: boolean; error?: string }

@@ -13,6 +13,12 @@ function readBody(formData: FormData): string {
   return String(formData.get('body') ?? '').trim()
 }
 
+/** `null` = no es una respuesta. Ver `MessageComposer` (input hidden `replyToMessageId`). */
+function readReplyToMessageId(formData: FormData): string | null {
+  const raw = formData.get('replyToMessageId')
+  return typeof raw === 'string' && raw.length > 0 ? raw : null
+}
+
 export async function sendTextMessage(
   conversationId: string,
   formData: FormData,
@@ -29,6 +35,7 @@ export async function sendTextMessage(
   if (!body) {
     return { error: 'El mensaje no puede estar vacío.' }
   }
+  const replyToMessageId = readReplyToMessageId(formData)
 
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -38,6 +45,7 @@ export async function sendTextMessage(
       sender_id: profile.id,
       kind: 'text',
       body,
+      reply_to_message_id: replyToMessageId,
     })
     .select('id')
     .single()
@@ -47,7 +55,10 @@ export async function sendTextMessage(
     // cierto acá) AND is_chat_member(conversation_id) — un 42501 solo puede
     // ser eso: no-miembro y conversación inexistente son indistinguibles
     // bajo RLS (is_chat_member da false en los dos casos), y está bien que
-    // lo sean — distinguirlos revelaría si un id existe o no.
+    // lo sean — distinguirlos revelaría si un id existe o no. Desde
+    // 20260905050000 el mismo 42501 también cubre "citaste un mensaje de
+    // otra conversación" (reply_target_in_conversation) — mismo criterio:
+    // no distinguir el motivo evita revelar que ese id existe en otro lado.
     if (error.code === '42501') {
       return { error: NOT_MEMBER_MESSAGE }
     }

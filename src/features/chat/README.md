@@ -722,6 +722,74 @@ mismo patrón (nueva columna FK, nuevo helper `can_see_*_directly`, nuevo
 obligatorio de la entrega lo pidiera (cotizaciones sí cubre los tres
 orígenes, porque ya es una sola tabla vía `import_source`).
 
+### Responder a un mensaje (20260905050000)
+
+Cualquier mensaje puede citarse — desde el link "responder" bajo cada
+burbuja/ficha — pero **esta entrega solo expone la respuesta desde el
+composer de texto** (`sendTextMessage`, con un `<input type="hidden"
+name="replyToMessageId">` cuando hay una cita activa). El esquema no lo
+restringe: `reply_to_message_id` es **ortogonal a `kind`**, no entra en
+`chat_messages_payload_chk` — un texto, una ficha o una referencia podrían
+todas ser una respuesta a nivel de columna, pero `sendReferenceMessage`/
+`createChatEvent`/`createChatTask` todavía no lo leen (ver "Puntos de
+extensión").
+
+**La trampa de seguridad, y por qué no es una guarda de la Server Action**:
+`reply_to_message_id` es una FK — no pasa por RLS — así que sin un chequeo
+estructural, cualquier miembro de SU PROPIA conversación podría insertar una
+respuesta cuyo puntero apunte a un mensaje de una conversación AJENA, y la
+cita renderizaría ese contenido a todos los miembros de la suya. El gate es
+`reply_target_in_conversation(reply_to_message_id, conversation_id)`
+(`SECURITY DEFINER`, en el `WITH CHECK` de `"chat_messages: insertar"`, 20260905050000) — más simple que el (A) de evento/tarea/vehículo/lead/
+cotización: no pregunta "¿alcanzo esta fila por mis propias reglas?", solo
+"¿esta fila vive en la MISMA conversación que la que estoy escribiendo?", un
+hecho puro sobre dos columnas. **No hace falta ninguna mitad (C)**: la
+lectura de la cita ya pasa entera por `"chat_messages: leer"`, la misma
+policy que protege cualquier lectura de `chat_messages` — no hay una tabla
+externa cuyo alcance de lectura discutir, como sí la había para
+vehicle/lead/quote. Un `chat_messages_reply_not_self_chk` (`CHECK`, no RLS)
+cierra además la autocita — aunque en la práctica una autocita **ya es
+irrepresentable antes de llegar a ese CHECK**: `reply_target_in_conversation`
+nunca puede ver una fila que todavía se está insertando en la misma
+sentencia, así que el 42501 de RLS le gana de mano (ver el guardrail
+`CHAT-11c` en `scripts/leak-guardrails-smoke.sql`, que aísla el CHECK
+insertando sin RLS de por medio para probarlo igual).
+
+**Hidratación, un solo nivel, por-viewer**: `hydrateChatMessages`
+(`lib/hydrate-messages.ts`) trae la fila citada con un SELECT normal bajo la
+sesión de QUIEN MIRA la respuesta — la misma regla que ya rige
+event/task/vehicle/lead/quote: si esa sesión no alcanza la fila (borrado
+suave, o cualquier otro motivo por el que "chat_messages: leer" la excluya),
+`reply_to` queda **omitido** (nunca `null`) y `MessageQuotePreview` muestra
+"Mensaje eliminado". Si la fila SÍ vuelve pero es a su vez una ficha/
+referencia que el lector no alcanza por sus propias reglas (evento privado,
+lead sin `can_access_lead`…), la cita reusa literalmente `NO_ACCESS_TEXT` de
+`MessageCard` — el mismo texto, no una redacción propia que pudiera
+divergir. **Sin cascada a propósito**: la fila citada se resuelve con la
+misma función interna que resuelve el batch principal, pero sin volver a
+mirar su propio `reply_to_message_id` — "responder a una respuesta" cita una
+sola vez, nunca en cadena.
+
+**Saltar al mensaje citado**: tocar la cita llama `jumpToMessage` (dueño del
+estado: `MessageList`). Si el mensaje ya está en el DOM (`document.getElementById`
+por el `id="chat-message-{id}"` de cada burbuja), solo hace `scrollIntoView`
+
+- un resalte de ~1.6s. Si no —el caso de "responder a un mensaje muy
+  viejo"—, pide `fetchChatMessagesAround` (`chat-realtime.client.ts`, nueva:
+  no existía ninguna paginación "cargar anteriores" ya construida para
+  reusar) y **reemplaza** `messages` por esa ventana acotada (15 antes + 15
+  después del ancla). Mientras se muestra esa ventana histórica
+  (`viewingHistoricalWindow`), el efecto de realtime deja de appendear
+  mensajes nuevos al final (crearía un hueco visual) y aparece un botón
+  flotante "Volver a los mensajes recientes" que vuelve a pedir la página
+  inicial — ver "Límite conocido" abajo.
+
+**Límite conocido, no resuelto a propósito**: el salto trae una ventana
+acotada (30 mensajes alrededor del ancla), no scroll infinito bidireccional
+— seguir desplazándose más allá de esos 15+15 no carga más por ahora
+(mismo criterio de alcance que "Cargar mensajes anteriores" en "Puntos de
+extensión").
+
 ## Dependencias
 
 - **`agenda`** — comparte el mismo `EventRow`/`FollowUpStatus` de
@@ -777,7 +845,16 @@ orígenes, porque ya es una sola tabla vía `import_source`).
 
 - **Cargar mensajes anteriores**: `getChatMessages` ya soporta
   `beforeCreatedAt`; la pantalla actual solo pide la página inicial (`limit`
-  default), sin botón/scroll infinito para pedir la siguiente.
+  default), sin botón/scroll infinito para pedir la siguiente. Desde
+  "Responder a un mensaje" existe `fetchChatMessagesAround` (ventana acotada
+  alrededor de un mensaje puntual, para el salto desde una cita), pero sigue
+  sin haber scroll infinito genérico hacia atrás.
+- **Responder desde una ficha/referencia, no solo desde texto**:
+  `reply_to_message_id` es ortogonal a `kind` a nivel de esquema (ver
+  "Responder a un mensaje"), pero `sendReferenceMessage`/`createChatEvent`/
+  `createChatTask` todavía no aceptan un `replyToMessageId` — falta el
+  parámetro y el hilo de UI (composer → `ChatReferenceModal`/
+  `ChatCreateModal`) para pasarlo.
 - **Buscador y tabs en el listado**: el prototipo los tiene, esta pasada no
   (ni en `/chat` ni en el widget).
 - **Salir de una conversación**: `"chat_conversation_members: eliminar"` ya

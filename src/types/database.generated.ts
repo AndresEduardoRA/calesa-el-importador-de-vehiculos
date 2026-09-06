@@ -569,6 +569,7 @@ export type Database = {
           kind: string
           lead_id: string | null
           quote_id: string | null
+          reply_to_message_id: string | null
           sender_id: string
           task_id: string | null
           updated_at: string
@@ -584,6 +585,7 @@ export type Database = {
           kind?: string
           lead_id?: string | null
           quote_id?: string | null
+          reply_to_message_id?: string | null
           sender_id: string
           task_id?: string | null
           updated_at?: string
@@ -599,6 +601,7 @@ export type Database = {
           kind?: string
           lead_id?: string | null
           quote_id?: string | null
+          reply_to_message_id?: string | null
           sender_id?: string
           task_id?: string | null
           updated_at?: string
@@ -652,6 +655,20 @@ export type Database = {
             columns: ['quote_id']
             isOneToOne: false
             referencedRelation: 'quotes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'chat_messages_reply_to_message_id_fkey'
+            columns: ['reply_to_message_id']
+            isOneToOne: false
+            referencedRelation: 'chat_conversation_summaries'
+            referencedColumns: ['last_message_id']
+          },
+          {
+            foreignKeyName: 'chat_messages_reply_to_message_id_fkey'
+            columns: ['reply_to_message_id']
+            isOneToOne: false
+            referencedRelation: 'chat_messages'
             referencedColumns: ['id']
           },
           {
@@ -6916,6 +6933,10 @@ export type Database = {
       release_reservation: {
         Args: { p_notes?: string; p_reservation_id: string }
         Returns: undefined
+      }
+      reply_target_in_conversation: {
+        Args: { p_conversation_id: string; p_reply_to_message_id: string }
+        Returns: boolean
       }
       report_quote: {
         Args: { p_quote_id: string; p_reason?: string }

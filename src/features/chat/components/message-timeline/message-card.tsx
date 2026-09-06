@@ -12,7 +12,8 @@ import { OriginTag } from '@/components/ui/origin-tag'
 import { EVENT_STATUS_TREATMENT } from '@/features/agenda/lib/event-status'
 import type { ChatMessageWithRefs } from '@/features/chat/types'
 
-const FICHA_META = {
+/** Exportado: `MessageQuotePreview` reusa el mismo mapa icono/label para la cita, en vez de duplicarlo. */
+export const FICHA_META = {
   event: { label: 'Evento', Icon: CalendarDays },
   task: { label: 'Tarea', Icon: CheckSquare },
   vehicle: { label: 'Vehículo', Icon: Car },
@@ -20,7 +21,10 @@ const FICHA_META = {
   quote: { label: 'Cotización', Icon: FileText },
 } as const
 
-type FichaKind = keyof typeof FICHA_META
+export type FichaKind = keyof typeof FICHA_META
+
+/** Exportado: `MessageQuotePreview` muestra el mismo texto cuando la ficha citada no resuelve — nunca una redacción propia que pueda divergir. */
+export const NO_ACCESS_TEXT = 'Ya no tenés acceso a este contenido.'
 
 /**
  * Ficha embebida en un mensaje — evento/tarea/vehículo/lead/cotización.
@@ -174,7 +178,7 @@ function EmptyFicha({
       </div>
       <div className="flex items-center gap-2 px-3 py-3 text-sm text-(--color-ink-faint)">
         <EyeOff size={15} className="shrink-0" />
-        Ya no tenés acceso a este contenido.
+        {NO_ACCESS_TEXT}
       </div>
     </div>
   )

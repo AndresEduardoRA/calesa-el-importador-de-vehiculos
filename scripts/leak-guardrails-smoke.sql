@@ -1178,3 +1178,75 @@ end;
 $$;
 
 reset role;
+
+-- ═══ CHAT-11 · responder a un mensaje NO puede citar otra conversación (20260905050000) ═══
+-- La trampa de este prompt: reply_to_message_id es una FK que no pasa por
+-- RLS. Sin reply_target_in_conversation() en el WITH CHECK, cualquier
+-- miembro de SU PROPIA conversación podría insertar una respuesta cuyo
+-- puntero apunte a un mensaje de una conversación AJENA -- y la cita
+-- renderizaría ese contenido a todos los miembros de la suya.
+-- Mensaje ajeno real del seed (09_chat.sql): 18000000-…-0013 (Directo
+-- admin↔bloqueado, conversación 17000000-…-0005) -- Valeria no es miembro de
+-- esa conversación. Grupo propio de Valeria: el fixture
+-- aaaa0000-…-0001 ("LEAK smoke: grupo del atacante", creado más arriba en
+-- este archivo), con el mensaje bbbb0000-…-0001 (kind = 'event') ya plantado
+-- ahí.
+do $$
+declare
+  v_valeria      constant uuid := '00000000-0000-0000-0000-000000000009';
+  v_conv_propio  constant uuid := 'aaaa0000-0000-0000-0000-000000000001';
+  v_msg_propio   constant uuid := 'bbbb0000-0000-0000-0000-000000000001';
+  v_msg_ajeno    constant uuid := '18000000-0000-0000-0000-000000000013';
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_valeria), true);
+
+  -- ══════════ CHAT-11a · citar un mensaje de OTRA conversación se rechaza ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, body, reply_to_message_id)
+    values (v_conv_propio, v_valeria, 'text', 'cita cruzada', v_msg_ajeno);
+    raise notice 'LEAK|FAIL|CHAT-11a|Valeria pudo citar un mensaje de una conversación de la que no es miembro -- la cita filtraría ese contenido a todo su grupo';
+  exception when insufficient_privilege then
+    raise notice 'LEAK|PASS|CHAT-11a|citar un mensaje de otra conversación se rechaza con 42501 (reply_target_in_conversation)';
+  end;
+
+  -- ══════════ CHAT-11b · control positivo: responder dentro de la MISMA conversación ══════════
+  begin
+    insert into public.chat_messages (conversation_id, sender_id, kind, body, reply_to_message_id)
+    values (v_conv_propio, v_valeria, 'text', 'respondiendo bien', v_msg_propio);
+    raise notice 'LEAK|PASS|CHAT-11b|responder a un mensaje de la MISMA conversación sigue funcionando -- el gate no se pasó de restrictivo';
+  exception when others then
+    raise notice 'LEAK|FAIL|CHAT-11b|responder dentro de la misma conversación falló (%): reply_target_in_conversation quedó más angosto de lo debido', sqlstate;
+  end;
+end;
+$$;
+
+reset role;
+
+-- ══════════ CHAT-11c · una respuesta no puede citarse a sí misma (CHECK, no RLS) ══════════
+-- Corre SIN `set local role authenticated` a propósito: como dueño de la
+-- tabla (sin RLS de por medio, mismo motivo que el resto del archivo cuando
+-- planta fixtures), lo único que puede rechazar esta fila es
+-- chat_messages_reply_not_self_chk. Probarlo como `authenticated` no
+-- serviría: reply_target_in_conversation() nunca puede ver una fila que
+-- todavía se está insertando, así que una autocita ya se rechazaría por RLS
+-- (42501) ANTES de llegar al CHECK -- confirmaría que la autocita falla,
+-- pero no que el CHECK específicamente esté activo. Este bloque aísla la
+-- constraint sacando esa otra causa de en medio.
+do $$
+declare
+  v_valeria     constant uuid := '00000000-0000-0000-0000-000000000009';
+  v_conv_propio constant uuid := 'aaaa0000-0000-0000-0000-000000000001';
+  v_self_id     constant uuid := 'cccc0000-0000-0000-0000-000000000001';
+begin
+  begin
+    insert into public.chat_messages (id, conversation_id, sender_id, kind, body, reply_to_message_id)
+    values (v_self_id, v_conv_propio, v_valeria, 'text', 'auto-cita', v_self_id);
+    raise notice 'LEAK|FAIL|CHAT-11c|un mensaje pudo citarse a sí mismo -- chat_messages_reply_not_self_chk no está activo';
+  exception when check_violation then
+    raise notice 'LEAK|PASS|CHAT-11c|un mensaje no puede citarse a sí mismo (chat_messages_reply_not_self_chk)';
+  end;
+end;
+$$;
+
+reset role;

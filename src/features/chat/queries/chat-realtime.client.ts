@@ -94,6 +94,62 @@ export async function fetchChatMessagesSince(
 }
 
 /**
+ * Ventana de mensajes alrededor de uno puntual — lo que resuelve "tocar una
+ * cita salta al mensaje citado" cuando ese mensaje no está en lo ya cargado.
+ * No existe hoy ninguna paginación "cargar anteriores" en la UI (`/chat` no
+ * llama nunca `getChatMessages` con `beforeCreatedAt`), así que esto no
+ * reusa un mecanismo existente, es la primera pieza de ese tipo.
+ *
+ * Mismo estilo cursor por `created_at` que el resto del archivo, sin offset:
+ * `radius` mensajes antes del ancla + el ancla y hasta `radius` después, en
+ * dos queries en paralelo acotadas a `conversationId`. `[]` si el ancla ya
+ * no es accesible (borrado suave entre que se resolvió la cita y el click) —
+ * quien llama debe tratarlo como "ese mensaje ya no está disponible", no
+ * como lista vacía de verdad.
+ */
+export async function fetchChatMessagesAround(
+  conversationId: string,
+  anchorMessageId: string,
+  radius = 15,
+): Promise<ChatMessageWithRefs[]> {
+  const supabase = createClient()
+
+  const { data: anchor } = await supabase
+    .from('chat_messages')
+    .select('created_at')
+    .eq('id', anchorMessageId)
+    .is('deleted_at', null)
+    .maybeSingle()
+  if (!anchor) {
+    return []
+  }
+
+  const [{ data: before }, { data: fromAnchor }] = await Promise.all([
+    supabase
+      .from('chat_messages')
+      .select('*')
+      .eq('conversation_id', conversationId)
+      .is('deleted_at', null)
+      .lt('created_at', anchor.created_at)
+      .order('created_at', { ascending: false })
+      .limit(radius)
+      .returns<ChatMessage[]>(),
+    supabase
+      .from('chat_messages')
+      .select('*')
+      .eq('conversation_id', conversationId)
+      .is('deleted_at', null)
+      .gte('created_at', anchor.created_at)
+      .order('created_at', { ascending: true })
+      .limit(radius + 1)
+      .returns<ChatMessage[]>(),
+  ])
+
+  const merged = [...(before ?? []).slice().reverse(), ...(fromAnchor ?? [])]
+  return hydrateChatMessages(supabase, merged)
+}
+
+/**
  * Las cuatro que siguen son gemelas client-side de las `server-only` de
  * `chat-conversations.ts`/`chat-messages.ts`, para el widget flotante: vive
  * en `(dashboard)/layout.tsx`, que no se puede re-renderizar en el

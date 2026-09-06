@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react'
 import { CalendarPlus, Link2, ListTodo, Send } from 'lucide-react'
 import { sendTextMessage } from '@/features/chat/actions/message-actions'
 import { ChatReferenceModal } from './chat-reference-modal'
+import { MessageQuotePreview } from './message-quote-preview'
+import type { ChatMessageWithRefs } from '@/features/chat/types'
 
 /**
  * `sendTextMessage` nunca tira — siempre `{ok}`/`{error}` (bloqueado,
@@ -21,10 +23,15 @@ import { ChatReferenceModal } from './chat-reference-modal'
 export function MessageComposer({
   conversationId,
   onOpenModal,
+  replyTo,
+  onCancelReply,
 }: {
   conversationId: string
   /** Abre `ChatCreateModal` (dueño del estado en `MessageList`) prellenado con el borrador actual. */
   onOpenModal: (mode: 'event' | 'task', initialTitle: string) => void
+  /** Mensaje que este envío va a citar, o `null` si no es una respuesta. Dueño del estado: `MessageList`. */
+  replyTo: ChatMessageWithRefs | null
+  onCancelReply: () => void
 }) {
   const [body, setBody] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -40,12 +47,24 @@ export function MessageComposer({
       }
       setError(null)
       setBody('')
+      onCancelReply()
     })
   }
 
   return (
     <form action={onSubmit} className="border-t border-(--color-line) p-3">
       {error && <p className="mb-2 text-xs text-(--color-rust-ink)">{error}</p>}
+      {replyTo && (
+        <div className="mb-2">
+          <MessageQuotePreview
+            target={replyTo}
+            wasDeleted={false}
+            dismissible
+            onDismiss={onCancelReply}
+          />
+          <input type="hidden" name="replyToMessageId" value={replyTo.id} />
+        </div>
+      )}
       <div className="mb-2 flex gap-1.5">
         <button
           type="button"

@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useChatContext } from '../chat-provider'
-import { fetchChatMessagesSince } from '@/features/chat/queries/chat-realtime.client'
+import {
+  fetchChatMessagesAround,
+  fetchChatMessagesSince,
+  getChatMessagesClient,
+} from '@/features/chat/queries/chat-realtime.client'
 import { applyFichaStatusChange } from '@/features/chat/lib/apply-ficha-status-change'
 import { MessageBubble } from './message-bubble'
 import { MessageComposer } from './message-composer'
@@ -60,6 +64,45 @@ export function MessageList({
   const latestCreatedAtRef = useRef(
     messages.at(-1)?.created_at ?? conversation.created_at,
   )
+  const [replyTo, setReplyTo] = useState<ChatMessageWithRefs | null>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  /** `true` mientras `messages` muestra una ventana histórica (llegó por un salto a una cita vieja), no la cola en vivo. Ver `jumpToMessage`. */
+  const [viewingHistoricalWindow, setViewingHistoricalWindow] = useState(false)
+  const [jumpError, setJumpError] = useState<string | null>(null)
+
+  function scrollAndHighlight(id: string) {
+    document
+      .getElementById(`chat-message-${id}`)
+      ?.scrollIntoView({ block: 'center' })
+    setHighlightId(id)
+    setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 1600)
+  }
+
+  function jumpToMessage(id: string) {
+    setJumpError(null)
+    if (document.getElementById(`chat-message-${id}`)) {
+      scrollAndHighlight(id)
+      return
+    }
+    fetchChatMessagesAround(conversationId, id).then((around) => {
+      if (around.length === 0) {
+        setJumpError('Ese mensaje ya no está disponible.')
+        return
+      }
+      setMessages(around)
+      setViewingHistoricalWindow(true)
+      requestAnimationFrame(() => scrollAndHighlight(id))
+    })
+  }
+
+  function returnToRecent() {
+    getChatMessagesClient(conversationId).then((recent) => {
+      setMessages(recent)
+      setViewingHistoricalWindow(false)
+      latestCreatedAtRef.current =
+        recent.at(-1)?.created_at ?? conversation.created_at
+    })
+  }
 
   useEffect(() => {
     if (conversation.unread_count > 0) {
@@ -74,6 +117,14 @@ export function MessageList({
   useEffect(() => {
     return onMessage((message) => {
       if (message.conversation_id !== conversationId) {
+        return
+      }
+      // Mientras se muestra una ventana histórica (se llegó por un salto a
+      // una cita vieja), NO appendear acá: el hueco entre esa ventana y un
+      // mensaje nuevo pegado al final sería confuso. El botón de "volver a
+      // los mensajes recientes" es el único camino de vuelta en ese caso —
+      // ver README de chat, límite conocido.
+      if (viewingHistoricalWindow) {
         return
       }
       fetchChatMessagesSince(conversationId, latestCreatedAtRef.current).then(
@@ -93,46 +144,77 @@ export function MessageList({
         },
       )
     })
-  }, [onMessage, conversationId, currentProfileId, markRead])
+  }, [
+    onMessage,
+    conversationId,
+    currentProfileId,
+    markRead,
+    viewingHistoricalWindow,
+  ])
 
   useEffect(() => {
+    // No pisar el scroll de `jumpToMessage` cuando se acaba de reemplazar
+    // `messages` por una ventana histórica -- ahí el destino lo decide el
+    // salto (`scrollAndHighlight`), no "ir al final".
+    if (viewingHistoricalWindow) {
+      return
+    }
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [messages.length])
+  }, [messages.length, viewingHistoricalWindow])
 
   return (
     <>
-      <div
-        ref={scrollRef}
-        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4"
-      >
-        {messages.length === 0 ? (
-          <p className="m-auto text-sm text-(--color-ink-faint)">
-            Todavía no hay mensajes en esta conversación.
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4"
+        >
+          {messages.length === 0 ? (
+            <p className="m-auto text-sm text-(--color-ink-faint)">
+              Todavía no hay mensajes en esta conversación.
+            </p>
+          ) : (
+            messages.map((message, index) => {
+              const previous = messages[index - 1]
+              const own = message.sender_id === currentProfileId
+              const showMeta =
+                !own &&
+                (previous == null || previous.sender_id !== message.sender_id)
+              return (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  own={own}
+                  showMeta={showMeta}
+                  isGroup={isGroup}
+                  highlighted={message.id === highlightId}
+                  onConvertToTask={(body) =>
+                    setModalState({
+                      mode: 'task',
+                      initialTitle: toTitlePrefill(body),
+                    })
+                  }
+                  onOpenFicha={(m) => setOpenFichaId(m.id)}
+                  onReply={setReplyTo}
+                  onJumpToMessage={jumpToMessage}
+                />
+              )
+            })
+          )}
+        </div>
+        {viewingHistoricalWindow && (
+          <button
+            type="button"
+            onClick={returnToRecent}
+            className="btn btn-primary absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 text-xs shadow-lg"
+          >
+            ↓ Volver a los mensajes recientes
+          </button>
+        )}
+        {jumpError && (
+          <p className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-lg bg-(--color-surface) px-3 py-1.5 text-xs text-(--color-rust-ink) shadow-lg">
+            {jumpError}
           </p>
-        ) : (
-          messages.map((message, index) => {
-            const previous = messages[index - 1]
-            const own = message.sender_id === currentProfileId
-            const showMeta =
-              !own &&
-              (previous == null || previous.sender_id !== message.sender_id)
-            return (
-              <MessageBubble
-                key={message.id}
-                message={message}
-                own={own}
-                showMeta={showMeta}
-                isGroup={isGroup}
-                onConvertToTask={(body) =>
-                  setModalState({
-                    mode: 'task',
-                    initialTitle: toTitlePrefill(body),
-                  })
-                }
-                onOpenFicha={(m) => setOpenFichaId(m.id)}
-              />
-            )
-          })
         )}
       </div>
       <MessageComposer
@@ -140,6 +222,8 @@ export function MessageList({
         onOpenModal={(mode, initialTitle) =>
           setModalState({ mode, initialTitle })
         }
+        replyTo={replyTo}
+        onCancelReply={() => setReplyTo(null)}
       />
       {modalState && (
         <ChatCreateModal

@@ -35,7 +35,7 @@ import type {
  * pre-enmascarado si algún día la vista previa lo necesitara — hoy ni
  * siquiera se pide, por eso el select de lead no lo incluye.
  */
-export async function hydrateChatMessages(
+async function resolveMessageRefs(
   supabase: SupabaseClient<Database>,
   messages: ChatMessage[],
 ): Promise<ChatMessageWithRefs[]> {
@@ -211,5 +211,60 @@ export async function hydrateChatMessages(
       ...(lead ? { lead } : {}),
       ...(quote ? { quote } : {}),
     }
+  })
+}
+
+/**
+ * `resolveMessageRefs` + la cita de `reply_to_message_id`, un solo nivel.
+ *
+ * El mensaje citado se trae con un SELECT normal bajo la sesión de QUIEN
+ * MIRA la respuesta — la RLS de lectura (`deleted_at IS NULL AND
+ * is_chat_member(conversation_id)`) hace todo el trabajo de acceso: si ya no
+ * vuelve (borrado suave, o cualquier otra razón por la que la policy lo
+ * excluya), `reply_to` queda omitido y la UI degrada a "mensaje eliminado".
+ * Por el CHECK estructural de 20260905050000 (`reply_target_in_conversation`
+ * en el WITH CHECK de "chat_messages: insertar") un mensaje citado NUNCA
+ * pertenece a otra conversación, así que en la práctica este SELECT nunca
+ * filtra por membresía ajena — pero si esa garantía cambiara algún día,
+ * `is_chat_member` lo seguiría bloqueando: no hay ningún atajo que dependa
+ * solo del CHECK de escritura.
+ *
+ * SIN CASCADA a propósito: la fila citada se resuelve con el mismo
+ * `resolveMessageRefs` de arriba, nunca con `hydrateChatMessages` — así que
+ * si esa fila es a su vez una respuesta, su propio `reply_to_message_id` se
+ * ignora. "Responder a una respuesta" cita una sola vez, no en cadena.
+ */
+export async function hydrateChatMessages(
+  supabase: SupabaseClient<Database>,
+  messages: ChatMessage[],
+): Promise<ChatMessageWithRefs[]> {
+  const resolved = await resolveMessageRefs(supabase, messages)
+
+  const replyToIds = [
+    ...new Set(
+      messages.flatMap((m) =>
+        m.reply_to_message_id ? [m.reply_to_message_id] : [],
+      ),
+    ),
+  ]
+  if (replyToIds.length === 0) {
+    return resolved
+  }
+
+  const { data: replyRows } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .in('id', replyToIds)
+    .returns<ChatMessage[]>()
+
+  const replyResolved = await resolveMessageRefs(supabase, replyRows ?? [])
+  const replyById = new Map(replyResolved.map((r) => [r.id, r]))
+
+  return resolved.map((m) => {
+    const reply_to =
+      m.reply_to_message_id != null
+        ? replyById.get(m.reply_to_message_id)
+        : undefined
+    return reply_to ? { ...m, reply_to } : m
   })
 }
