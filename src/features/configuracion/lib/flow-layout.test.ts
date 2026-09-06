@@ -175,6 +175,129 @@ describe('computeLayers', () => {
     expect(result.layerOf.has('x')).toBe(false)
     expect(result.layerOf.has('y')).toBe(false)
   })
+
+  function assertNoEmptyLayerBands(result: ReturnType<typeof computeLayers>) {
+    const countByLayer = new Map<number, number>()
+    for (const layer of result.layerOf.values()) {
+      countByLayer.set(layer, (countByLayer.get(layer) ?? 0) + 1)
+    }
+    for (const band of result.bands) {
+      if (band.layer !== null) {
+        expect(countByLayer.get(band.layer) ?? 0).toBeGreaterThan(0)
+      }
+    }
+  }
+
+  it('un self-loop de un inicial no deja bandas "Paso N" vacías', () => {
+    const a = makeState({ id: 'a', is_initial: true, sort_order: 0 })
+    const transitions = [makeTransition('a', 'a')]
+    assertNoEmptyLayerBands(computeLayers([a], transitions))
+  })
+
+  it('un ciclo que vuelve a un estado de capa 0 no deja bandas vacías', () => {
+    const states = [
+      makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+      makeState({ id: 'b', sort_order: 1 }),
+    ]
+    const transitions = [makeTransition('a', 'b'), makeTransition('b', 'a')]
+    assertNoEmptyLayerBands(computeLayers(states, transitions))
+  })
+
+  it('dos cadenas iniciales de largo distinto no dejan bandas vacías', () => {
+    const states = [
+      makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+      makeState({ id: 'b', sort_order: 1 }),
+      makeState({ id: 'c', sort_order: 2 }),
+      makeState({ id: 'z', is_initial: true, sort_order: 3 }),
+    ]
+    const transitions = [makeTransition('a', 'b'), makeTransition('b', 'c')]
+    assertNoEmptyLayerBands(computeLayers(states, transitions))
+  })
+
+  it('ningún estado inicial no genera bandas "Paso N"', () => {
+    const states = [
+      makeState({ id: 'a', sort_order: 0 }),
+      makeState({ id: 'b', sort_order: 1 }),
+    ]
+    const transitions = [makeTransition('a', 'b')]
+    const result = computeLayers(states, transitions)
+    expect(result.bands).toEqual([{ label: 'Sin conexión', layer: null }])
+    assertNoEmptyLayerBands(result)
+  })
+
+  it('todos los estados inalcanzables desde cualquier inicial no dejan bandas vacías', () => {
+    const states = [
+      makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+      makeState({ id: 'x', sort_order: 1 }),
+      makeState({ id: 'y', sort_order: 2 }),
+    ]
+    const transitions = [makeTransition('x', 'y')]
+    assertNoEmptyLayerBands(computeLayers(states, transitions))
+  })
+
+  it('invariante: ninguna banda alcanzable queda sin estados asignados, en varios grafos incluidos los cíclicos', () => {
+    const graphs: Array<{
+      states: VehicleState[]
+      transitions: VehicleStateTransition[]
+    }> = [
+      // self-loop de un inicial
+      {
+        states: [makeState({ id: 'a', is_initial: true, sort_order: 0 })],
+        transitions: [makeTransition('a', 'a')],
+      },
+      // ciclo b<->c colgando de un inicial
+      {
+        states: [
+          makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+          makeState({ id: 'b', sort_order: 1 }),
+          makeState({ id: 'c', sort_order: 2 }),
+        ],
+        transitions: [
+          makeTransition('a', 'b'),
+          makeTransition('b', 'c'),
+          makeTransition('c', 'b'),
+        ],
+      },
+      // ciclo que vuelve a un estado de capa 0
+      {
+        states: [
+          makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+          makeState({ id: 'b', sort_order: 1 }),
+        ],
+        transitions: [makeTransition('a', 'b'), makeTransition('b', 'a')],
+      },
+      // dos cadenas iniciales de largo distinto
+      {
+        states: [
+          makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+          makeState({ id: 'b', sort_order: 1 }),
+          makeState({ id: 'c', sort_order: 2 }),
+          makeState({ id: 'z', is_initial: true, sort_order: 3 }),
+        ],
+        transitions: [makeTransition('a', 'b'), makeTransition('b', 'c')],
+      },
+      // ningún estado inicial
+      {
+        states: [
+          makeState({ id: 'a', sort_order: 0 }),
+          makeState({ id: 'b', sort_order: 1 }),
+        ],
+        transitions: [makeTransition('a', 'b')],
+      },
+      // todos los estados inalcanzables desde cualquier inicial
+      {
+        states: [
+          makeState({ id: 'a', is_initial: true, sort_order: 0 }),
+          makeState({ id: 'x', sort_order: 1 }),
+          makeState({ id: 'y', sort_order: 2 }),
+        ],
+        transitions: [makeTransition('x', 'y')],
+      },
+    ]
+    for (const { states, transitions } of graphs) {
+      assertNoEmptyLayerBands(computeLayers(states, transitions))
+    }
+  })
 })
 
 describe('computeNodePositions', () => {

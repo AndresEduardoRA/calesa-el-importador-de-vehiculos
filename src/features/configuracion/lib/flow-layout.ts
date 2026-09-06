@@ -124,6 +124,19 @@ export function computeLayers(
     }
   }
 
+  // Compactar: el punto fijo acotado empuja a los miembros de un ciclo una
+  // capa por pasada (no convergen parejo), así que pueden saltar capas
+  // intermedias que ningún otro estado ocupa. Se renumeran las capas
+  // realmente ocupadas a un rango denso 0..k-1, preservando el orden
+  // relativo, para que ninguna banda "Paso N" quede sin estados. En un
+  // grafo sin ciclos la asignación por camino más largo ya es densa, así
+  // que este remapeo es la identidad.
+  const occupiedLayers = [...new Set(layerOf.values())].sort((a, b) => a - b)
+  const denseLayer = new Map(occupiedLayers.map((layer, i) => [layer, i]))
+  for (const [id, layer] of layerOf) {
+    layerOf.set(id, denseLayer.get(layer)!)
+  }
+
   const unreachable = new Set(
     ordered.filter((s) => !reachable.has(s.id)).map((s) => s.id),
   )
