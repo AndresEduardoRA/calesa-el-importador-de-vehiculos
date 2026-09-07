@@ -114,6 +114,7 @@ simulando otro rol.
 ```
 (logistica)/layout.tsx                                          gate + chrome mínimo
 (logistica)/logistica/page.tsx                                  tablero
+(logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/panel/page.tsx                             panel de métricas
 (logistica)/logistica/embarques/page.tsx                         lista de embarques
 (logistica)/logistica/nacionalizacion/page.tsx                   lista de declaraciones
@@ -126,6 +127,7 @@ simulando otro rol.
 (logistica)/logistica/archivos/tipo/[documentTypeId]/page.tsx    hoja por tipo de documento
 
 api/logistica/board-column/route.ts   GET — pagina una columna del tablero ("Cargar más")
+api/logistica/chain/route.ts          GET — pagina La cadena ("Cargar 20 más")
 api/logistica/file-url/route.ts       GET — firma un documento del explorador de archivos on-demand
 ```
 
@@ -269,6 +271,112 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder
 subir documentos igual.
+
+## La cadena (`/logistica/cadena`)
+
+Primera pantalla del rediseño v2 (`docs/logistica-redesign-v2.md` §B.2, fase
+G4). Los vehículos en importación **agrupados por la fase donde están
+parados**, con las filas ya desplegadas: es lo que reemplaza al `FolderGrid` en
+su uso «vehículos por fase» (§A.4). `FolderGrid` **no se borró** — sigue
+sirviendo al explorador de archivos, y lo retira G11.
+
+Tres piezas, y cada una contesta algo distinto:
+
+- **La cinta** (`ChainRibbon`) — las **12 fases siempre, con su cero**. Acá el
+  cero es información: dice por dónde NO está pasando el flujo.
+- **Los encabezados de grupo** (`ChainGroupHeader`) — **no se renderizan sin
+  filas**. Es la decisión opuesta a la de la cinta y no es una incoherencia: un
+  `0 veh.` encima de nada, con 12 grupos posibles, es ruido. El conteo es el
+  **total de la fase**, no el de la página; cuando la página trae menos, se
+  dice («14 de 24 veh.»), que es lo mismo que evita el tablero.
+- **Las filas** — `Vehículo · En la fase · Documentos · Pertenece a ·
+Siguiente`, 20 por página con «Cargar 20 más».
+
+### La barra de días se normaliza contra el promedio REAL de la fase
+
+Decisión 5 del rediseño. `vehicle_states.stale_after_days` está en NULL en las
+12 fases, así que un umbral compararía todo contra el mismo número; el promedio
+sale de `logistics_state_durations`, que ya lo calcula. **Una fase sin estadías
+cerradas no dibuja barra** — mismo criterio que el panel: cero afirmaría que la
+etapa es instantánea, y lo que pasa es que no se sabe.
+
+El cuello de botella se marca con la misma regla que Medición, y por eso el Δ
+contra el umbral vive ahora en `lib/phase-bottleneck.ts` y no inline en
+`panel/phase-duration-card.tsx`: con dos copias las dos pantallas podían
+señalar fases distintas sobre los mismos datos.
+
+### `Avanzar` desde la fila, y `StateChanger` para todo lo demás
+
+Desvío declarado del prototipo, que deja esta columna en solo texto. La celda
+`Siguiente` es la acción, con tres finales distintos y ninguno silencioso:
+destino disponible → botón (sin modal ni nota, §A.3); bloqueado → **qué falta**,
+con el texto de `computeTransitionBlock`; sin destino → «Fin de la cadena», que
+no es lo mismo que estar trabado.
+
+El destino lo elige `lib/next-phase.ts`: la fase de tablero alcanzable con el
+menor `sort_order` mayor al actual. Hace falta una regla porque **el grafo no es
+una línea** — «En patio» tiene 6 salidas. Todo lo que no es el camino feliz
+—retroceder, saltar, cancelar, dejar una nota— sigue siendo de `StateChanger`,
+que se alcanza desde el nombre del vehículo.
+
+⚠ **No hay clave de `has_permission()` para «transicionar de estado»**, y acá no
+se inventó una: `change_vehicle_state()` lo gobierna con `allowed_roles`, donde
+owner y admin siempre pueden. `canAdvance` espeja esa regla, igual que el
+`canDrag` del tablero, y contra el rol REAL.
+
+### Los estados jubilados aparecen, en un grupo al final
+
+`Fuera de la cadena` junta los vehículos cuyo estado actual es fase logística
+pero **no** de tablero (los tres jubilados: `En tránsito`, `En aduana`,
+`Liberado de aduana`). Sin él, un vehículo jubilado no aparecería en ninguna
+parte de una pantalla que promete mostrarlos todos, y el total del encabezado
+dejaría de cerrar. Su columna `Documentos` muestra «—» (`computeDocumentProgress`
+da `0/0` a propósito) y `Siguiente`, su transición real.
+
+Van **al final** aunque su `sort_order` sea 40/50/60 —o sea, en el medio—: por
+eso el par de vistas proyecta `state_is_active` además de `state_sort_order`, y
+el `ORDER BY` de la lista empieza por ahí.
+
+### El conteo por fase se agrega en SQL, y por qué
+
+`logistics_chain_summary()` (`20260907170000`) devuelve una fila por fase con
+`vehicle_count`, `blocked_count` y el `expected/approved` documental.
+
+**El motivo no es rendimiento, es que la alternativa no funcionaba.** El cruce
+«requisitos por etapa × documentos por vehículo» se resolvía en la app pidiendo
+los documentos con `.in('vehicle_id', <hasta 500 uuids>)`. Medido contra este
+stack, el techo está en la **línea de request**: ~8 KiB del buffer de nginx
+dentro de Kong, o sea ~220 uuids según el largo del path. 500 uuids son ~18,5 KB
+— el tope era **inalcanzable** y el aviso `scanTruncated` que lo acompañaba no
+podía dispararse nunca, porque el `414` llegaba primero. Un `.rpc()` viaja por
+**POST con los argumentos en el body**: la request pasa a ser de tamaño
+constante y el techo deja de estar en el camino.
+
+Tres consecuencias que importan más que la velocidad:
+
+- **La cifra es exacta a cualquier N.** `COVERAGE_SCAN_LIMIT` y `scanTruncated`
+  desaparecieron; el panel dejó de tener que avisar de un recorte.
+- **El alcance del asesor sale gratis y sin una segunda definición.** El RPC es
+  `SECURITY INVOKER` sobre `logistics_vehicles(_scoped)`, así que la MISMA vista
+  que recorta las filas recorta los conteos. Con `SECURITY DEFINER` pasaría lo
+  contrario: `logistics_vehicles_scoped` avisa en su propio `COMMENT` que leída
+  sin la identidad del llamante degenera en «todo vehículo con lead vivo». Y es
+  la regla del repo: DEFINER nunca para devolver un conjunto que el llamante no
+  nombró.
+- **El predicado de filtros existe ahora en los dos lados.** Es el costo real, y
+  la red no es un comentario: `pnpm verify:chain-scale` compara el conteo por
+  fase del RPC contra el `count: 'exact', head: true` de PostgREST en varias
+  combinaciones de filtros, fabricando 1.500 vehículos en una sola fase y
+  borrándolos después.
+
+⚠ **Asimetría fila↔documento, sin arreglar a propósito.** La fila la recorta
+`logistics_vehicles_scoped` (`created_by = auth.uid()` **o** lead accesible); el
+documento lo recorta la RLS de `vehicle_documents`, o sea
+`can_access_vehicle_logistics()`, que **no tiene la rama `created_by`**. Un
+vehículo en esa diferencia entraría en las filas del asesor y no en sus
+documentos, y contaría 0 aprobados sin decirlo. Hoy es inalcanzable (el layout
+no deja entrar a ningún asesor) y unificar los dos conjuntos es una decisión de
+proyecto, no un parche en una pantalla; el script lo **mide** y falla si crece.
 
 ## El tablero de operaciones
 

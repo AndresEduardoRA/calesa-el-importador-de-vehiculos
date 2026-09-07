@@ -12,9 +12,9 @@ import type { ActionResult } from '../types'
  * otra. Mismo criterio que `changeOpportunityStage`/`changeOpportunityState`
  * entre `oportunidades` y `leads` (ver README de oportunidades).
  *
- * **Revalida las tres rutas donde ese estado se ve**, no solo la que dispara
+ * **Revalida las cuatro rutas donde ese estado se ve**, no solo la que dispara
  * el cambio: `router.refresh()` del cliente solo refresca la página actual, y
- * el estado del vehículo se muestra en las tres. Sin esto, cambiar de fase
+ * el estado del vehículo se muestra en las cuatro. Sin esto, cambiar de fase
  * desde `/logistica/vehiculo/{id}` dejaba la ficha comercial mostrando el
  * estado viejo hasta la siguiente navegación dura.
  *
@@ -40,6 +40,7 @@ export async function changeVehicleStatePhase(
     return { error: error.message }
   }
   revalidatePath('/logistica')
+  revalidatePath('/logistica/cadena')
   revalidatePath(`/logistica/vehiculo/${vehicleId}`)
   revalidatePath(`/vehiculos/usa/${vehicleId}`)
   return { ok: true }

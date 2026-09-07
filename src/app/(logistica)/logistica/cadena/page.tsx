@@ -1,0 +1,108 @@
+import { Lock, Truck } from 'lucide-react'
+import { PageHeader, EmptyState } from '@/components/ui/ui'
+import { FilterShell } from '@/components/ui/filters'
+import { LogisticaSubNav } from '@/features/logistica/components'
+import { ChainList, ChainRibbon } from '@/features/logistica/components/chain'
+import { buildLogisticsFilterGroups } from '@/features/logistica/lib/logistics-filters'
+import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
+import { getChainScreenData } from '@/features/logistica/queries/chain-page'
+import { LOGISTICS_LIST_PAGE_SIZE } from '@/features/logistica/queries/logistics-vehicles-list'
+import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
+import { requireProfile } from '@/features/auth/lib/auth'
+import type { FilterSearchParams } from '@/lib/filter-params'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * **La cadena** — los vehículos en importación agrupados por la fase donde
+ * están parados (§B.2 del rediseño v2).
+ *
+ * Es lo que reemplaza al `FolderGrid` en su uso «vehículos por fase» (§A.4):
+ * la misma información —fase y conteo— pero con las filas ya desplegadas, sin
+ * un clic de por medio. `FolderGrid` sigue vivo para archivos.
+ *
+ * El gate de la sección (perspectiva admin/owner) lo hace el layout de
+ * `(logistica)`; acá solo se pide el perfil para decidir si las filas pueden
+ * avanzar de fase.
+ */
+export default async function CadenaPage({
+  searchParams,
+}: {
+  searchParams: Promise<FilterSearchParams>
+}) {
+  const sp = await searchParams
+  // Solo la primera página se renderiza en el servidor: el resto lo trae
+  // «Cargar más» contra `/api/logistica/chain`. Un `?page=` en la URL sería
+  // una segunda forma de paginar la misma pantalla.
+  const filterOptionsPromise = getLogisticsFilterOptions()
+  const dataPromise = getChainScreenData(sp, 1)
+
+  const [data, filterOptions, profile] = await Promise.all([
+    dataPromise,
+    filterOptionsPromise,
+    requireProfile(),
+  ])
+
+  // ⚠ No hay clave de `has_permission()` para «transicionar de estado», y acá
+  // no se inventa una: `change_vehicle_state()` lo gobierna con
+  // `vehicle_states.allowed_roles` / `vehicle_state_transitions.allowed_roles`,
+  // donde owner y admin siempre pueden. Este booleano espeja esa misma regla,
+  // igual que el `canDrag` del tablero (`operations-board.ts`), y contra el rol
+  // REAL — el mismo criterio con el que se elige la relación de lectura.
+  const canAdvance = profile.role === 'admin' || profile.role === 'owner'
+
+  return (
+    <section className="section space-y-6">
+      <PageHeader
+        title="La cadena"
+        subtitle={`${data.total} ${
+          data.total === 1 ? 'vehículo' : 'vehículos'
+        } en importación, agrupados por la fase donde están parados.`}
+      />
+
+      <LogisticaSubNav active="cadena" />
+
+      <ChainRibbon
+        phases={data.ribbon}
+        total={data.chainTotal}
+        blocked={data.chainBlocked}
+      />
+
+      <FilterShell
+        storageKey="logistica"
+        searchPlaceholder="Buscar por lote, nombre o VIN…"
+        groups={buildLogisticsFilterGroups(filterOptions)}
+      >
+        {data.groups.length === 0 ? (
+          // Dos vacíos distintos, y la diferencia importa: sin acceso a NINGÚN
+          // vehículo es un candado (el asesor no tiene leads propios ni
+          // vehículos registrados), y sin filas bajo este filtro es neutro.
+          // Confundirlos hace que un filtro angosto se lea como una cuenta sin
+          // permisos.
+          !data.hasAnyAccessibleVehicle ? (
+            <EmptyState
+              icon={<Lock size={32} />}
+              title="Sin acceso a la logística"
+              description="Todavía no tenés vehículos de logística asignados: solo ves el avance de vehículos vinculados a tus clientes o que registraste vos."
+            />
+          ) : (
+            <EmptyState
+              icon={<Truck size={32} />}
+              title="Sin vehículos con este filtro"
+              description="Ajustá los filtros, o esperá a que haya movimiento en la cadena logística."
+            />
+          )
+        ) : (
+          <ChainList
+            initialGroups={data.groups}
+            total={data.total}
+            pageSize={LOGISTICS_LIST_PAGE_SIZE}
+            canAdvance={canAdvance}
+            avgDaysByPhase={data.avgDaysByPhase}
+            onAdvance={changeVehicleStatePhase}
+          />
+        )}
+      </FilterShell>
+    </section>
+  )
+}

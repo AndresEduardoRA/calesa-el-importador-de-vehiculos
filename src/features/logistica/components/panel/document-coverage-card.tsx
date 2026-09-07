@@ -10,17 +10,19 @@ import type { DocumentCoverageData } from '../../queries/logistics-metrics'
  * Solo aparecen las etapas que TIENEN requisitos: un meter 0/0 no informa
  * nada. Lo esperado incluye los requisitos no bloqueantes, igual que el
  * checklist del detalle de vehículo.
+ *
+ * **Ya no hay aviso de "cifras parciales".** Lo hubo mientras la métrica se
+ * resolvía escaneando hasta 500 vehículos desde la app; desde
+ * `20260907170000` la agrega `logistics_document_coverage()` en SQL y es
+ * exacta a cualquier cantidad. El aviso, además, nunca llegaba a mostrarse:
+ * la request de 500 uuids reventaba con `414` bastante antes de alcanzar el
+ * tope que decía avisar.
  */
 export function DocumentCoverageCard({ data }: { data: DocumentCoverageData }) {
   return (
     <PanelCard
       title="Documentación por etapa"
       hint="Aprobados sobre esperados, contando los vehículos que ya llegaron a cada etapa."
-      {...(data.scanTruncated
-        ? {
-            note: 'Hay más vehículos que el tope de escaneo: estas cifras son parciales. Acotá con los filtros para leerlas completas.',
-          }
-        : {})}
     >
       {data.rows.length === 0 ? (
         <p className="py-6 text-center text-sm text-(--color-ink-faint)">

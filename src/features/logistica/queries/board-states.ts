@@ -22,3 +22,29 @@ export async function getBoardPhaseStates(): Promise<VehicleState[]> {
     .returns<VehicleState[]>()
   return (data ?? []).filter(isBoardPhaseState)
 }
+
+/**
+ * Los estados que La cadena agrupa: las fases de tablero **más las jubiladas**
+ * (`is_logistics_phase ∧ ¬is_final`, sin exigir `is_active`).
+ *
+ * Los tres jubilados —005 En tránsito, 006 En aduana, 007 Liberado de aduana—
+ * siguen siendo estado actual válido de vehículos históricos y están marcados
+ * `is_logistics_phase = true` a propósito. §E.1 del rediseño manda mostrarlos
+ * en un grupo «Fuera de la cadena» y no esconderlos: sin él, un vehículo
+ * jubilado no aparece en ninguna parte de la pantalla que promete mostrar
+ * todos los vehículos en importación, y el total del encabezado deja de
+ * cerrar. No se amplía a los estados de venta («Reservado», «Entregado»):
+ * esos nunca estuvieron en el universo de esta lista.
+ *
+ * Mismo criterio de traer las 24 filas y filtrar en JS que
+ * `getBoardPhaseStates`, por el mismo motivo.
+ */
+export async function getChainStates(): Promise<VehicleState[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('vehicle_states')
+    .select('*')
+    .order('sort_order')
+    .returns<VehicleState[]>()
+  return (data ?? []).filter((s) => s.is_logistics_phase && !s.is_final)
+}

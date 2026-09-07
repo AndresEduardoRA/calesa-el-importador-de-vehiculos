@@ -2,6 +2,7 @@ import Link from 'next/link'
 
 const TABS = [
   { key: 'tablero', href: '/logistica', label: 'Tablero' },
+  { key: 'cadena', href: '/logistica/cadena', label: 'La cadena' },
   { key: 'embarques', href: '/logistica/embarques', label: 'Embarques' },
   {
     key: 'nacionalizacion',
@@ -28,7 +29,13 @@ const TABS = [
 export function LogisticaSubNav({
   active,
 }: {
-  active: 'tablero' | 'embarques' | 'nacionalizacion' | 'archivos' | 'panel'
+  active:
+    | 'tablero'
+    | 'cadena'
+    | 'embarques'
+    | 'nacionalizacion'
+    | 'archivos'
+    | 'panel'
 }) {
   return (
     // `overflow-x-auto`: con cinco pestañas la fila no entra en un móvil

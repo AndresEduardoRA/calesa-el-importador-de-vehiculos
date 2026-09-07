@@ -5,7 +5,11 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
-import { getBoardPhaseStates } from './board-states'
+import { isBoardPhaseState } from '../lib/board-phases'
+import { nextBoardPhase } from '../lib/next-phase'
+import { computeTransitionBlock } from '../lib/state-transition'
+import { getBoardTransitionContext } from './operations-board'
+import { getBoardPhaseStates, getChainStates } from './board-states'
 import {
   computeDocumentProgress,
   type DocumentProgress,
@@ -37,6 +41,41 @@ export interface LogisticsVehicleRow {
   activeDeclarationAforo: string | null
   advisorName: string | null
   docsProgress: DocumentProgress
+  /** `sort_order` de la fase actual. `null` para una fase jubilada que ya no
+   *  está en el catálogo del tablero. Solo se usa para agrupar. */
+  stateSortOrder?: number | null
+  /** Embarque o DUI al que pertenece, ya resuelto a texto legible — la columna
+   *  «Pertenece a». Solo en modo `chain`. */
+  groupLabel?: string | null
+  /** Destino del camino feliz, ya resuelto. `null` = fin de la cadena o sin
+   *  transición hacia adelante — que NO es lo mismo que estar bloqueado. */
+  nextState?: { id: string; name: string } | null
+  /** Motivo por el que ese salto se rechazaría (`Falta: …`), o `null` si
+   *  puede darse. Sale de `computeTransitionBlock`, o sea del mismo orden de
+   *  validación que `change_vehicle_state()`. */
+  nextBlockedReason?: string | null
+}
+
+export interface LogisticsVehiclesListOptions {
+  /**
+   * `default` = la lista de siempre: las 12 fases del tablero, el orden que
+   * pida `?orden=`, y nada más.
+   *
+   * `chain` = lo que pide La cadena (§B.2), y son cuatro cosas que van juntas
+   * porque comparten la misma página ya traída:
+   *  · suma las fases JUBILADAS, para el grupo «Fuera de la cadena» (§E.1);
+   *  · ordena por fase con desempate TOTAL hasta el `id` — §E.5 avisa que sin
+   *    eso el «Cargar 20 más» duplica o saltea filas empatadas —, ignorando
+   *    `?orden=` a propósito: agrupar por fase y ordenar por lote son cosas
+   *    incompatibles;
+   *  · resuelve «Pertenece a» (embarque o DUI) con 2 queries acotadas a la
+   *    página;
+   *  · resuelve el destino siguiente y su motivo de bloqueo. Va acá y no en el
+   *    llamador porque los documentos aprobados de la página ya están traídos
+   *    unas líneas más arriba: pedirlos de nuevo sería una segunda lectura de
+   *    lo mismo, con el riesgo de que las dos no coincidan.
+   */
+  mode?: 'default' | 'chain'
 }
 
 export interface LogisticsVehiclesListData {
@@ -69,7 +108,10 @@ const EMPTY: LogisticsVehiclesListData = {
 export async function getLogisticsVehiclesList(
   searchParams: FilterSearchParams,
   page: number,
+  options: LogisticsVehiclesListOptions = {},
 ): Promise<LogisticsVehiclesListData> {
+  const { mode = 'default' } = options
+  const isChain = mode === 'chain'
   const supabase = await createClient()
   const profile = await requireProfile()
   const filters = parseLogisticsFilters(searchParams)
@@ -81,8 +123,16 @@ export async function getLogisticsVehiclesList(
   // vehículos" — un vehículo vendido y entregado no tiene lugar acá. Un
   // `?fase=` manipulado a mano que no sea una fase de logística queda vacío,
   // no cae a "todas".
-  const boardStates = await getBoardPhaseStates()
-  const stateIds = resolveBoardStates(boardStates, filters.fases).map(
+  //
+  // `universe: 'chain'` suma las fases JUBILADAS (§E.1). El `stateSortOrder`
+  // que alimenta `computeDocumentProgress` sigue saliendo solo de las fases de
+  // tablero: un vehículo jubilado tiene que dar 0/0 —que la UI pinta «—»—, y
+  // no un checklist inventado.
+  const universeStates = isChain
+    ? await getChainStates()
+    : await getBoardPhaseStates()
+  const boardStates = universeStates.filter(isBoardPhaseState)
+  const stateIds = resolveBoardStates(universeStates, filters.fases).map(
     (s) => s.id,
   )
   if (stateIds.length === 0) {
@@ -104,7 +154,7 @@ export async function getLogisticsVehiclesList(
   let query = supabase
     .from(relation)
     .select(
-      'id, lot, name, vin, current_state_id, current_lead_id, state_entered_at, pending_docs_count, active_shipment_id, active_declaration_id, active_declaration_aforo',
+      'id, lot, name, vin, current_state_id, current_lead_id, created_at, state_entered_at, state_sort_order, state_is_active, pending_docs_count, active_shipment_id, active_declaration_id, active_declaration_aforo',
       { count: 'exact' },
     )
     .is('deleted_at', null)
@@ -153,20 +203,40 @@ export async function getLogisticsVehiclesList(
     query = query.eq('pending_docs_count', 0)
   }
 
-  switch (sort) {
-    case 'lote':
-      query = query.order('lot', { ascending: true })
-      break
-    case 'nombre':
-      query = query.order('name', { ascending: true })
-      break
-    default:
-      // Default: más antiguo primero — es el orden que sirve al propósito
-      // del módulo, ver qué está más trabado.
-      query = query.order('state_entered_at', {
-        ascending: true,
-        nullsFirst: true,
-      })
+  if (isChain) {
+    // Orden TOTAL, y el desempate no es cosmético: §E.5 lo marca como la
+    // condición para que el «Cargar 20 más» no duplique ni saltee filas con el
+    // mismo `state_entered_at`. Misma lección que `fetchBoardColumn`, que ya
+    // encadena `created_at` e `id` por el mismo motivo.
+    // `state_sort_order` viene de la vista (`20260907170000`): PostgREST no
+    // ordena por una columna de otra tabla. Las fases jubiladas lo tienen
+    // igual, así que caen a su lugar por `sort_order` y no al final; el grupo
+    // «Fuera de la cadena» lo arma la UI, no el ORDER BY.
+    query = query
+      // `state_is_active` primero: §E.1 quiere el grupo «Fuera de la cadena»
+      // AL FINAL, y las tres fases jubiladas tienen sort_order 40/50/60 — o
+      // sea, en el medio. Descendente pone `true` antes que `false`.
+      .order('state_is_active', { ascending: false, nullsFirst: false })
+      .order('state_sort_order', { ascending: true, nullsFirst: false })
+      .order('state_entered_at', { ascending: true, nullsFirst: true })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+  } else {
+    switch (sort) {
+      case 'lote':
+        query = query.order('lot', { ascending: true })
+        break
+      case 'nombre':
+        query = query.order('name', { ascending: true })
+        break
+      default:
+        // Default: más antiguo primero — es el orden que sirve al propósito
+        // del módulo, ver qué está más trabado.
+        query = query.order('state_entered_at', {
+          ascending: true,
+          nullsFirst: true,
+        })
+    }
   }
   query = query.range(from, to)
 
@@ -227,12 +297,101 @@ export async function getLogisticsVehiclesList(
     ],
   )
 
+  // «Pertenece a» (La cadena): el embarque o la DUI resueltos a texto. Dos
+  // `.in()` acotados a los ids DE ESTA PÁGINA (≤20 cada uno), nunca al
+  // universo — mismo criterio que el asesor y los documentos de arriba.
+  const groupLabelById = new Map<string, string>()
+  if (isChain) {
+    const shipmentIds = [
+      ...new Set(
+        rows.flatMap((r) =>
+          r.active_shipment_id ? [r.active_shipment_id] : [],
+        ),
+      ),
+    ]
+    const declarationIds = [
+      ...new Set(
+        rows.flatMap((r) =>
+          r.active_declaration_id ? [r.active_declaration_id] : [],
+        ),
+      ),
+    ]
+    const [{ data: shipments }, { data: declarations }] = await Promise.all([
+      shipmentIds.length > 0
+        ? supabase
+            .from('shipments')
+            .select('id, reference')
+            .in('id', shipmentIds)
+        : Promise.resolve({
+            data: [] as { id: string; reference: string | null }[],
+          }),
+      declarationIds.length > 0
+        ? supabase
+            .from('customs_declarations')
+            .select('id, dui_number')
+            .in('id', declarationIds)
+        : Promise.resolve({
+            data: [] as { id: string; dui_number: string | null }[],
+          }),
+    ])
+    for (const sh of shipments ?? []) {
+      if (sh.reference) {
+        groupLabelById.set(sh.id, sh.reference)
+      }
+    }
+    for (const d of declarations ?? []) {
+      if (d.dui_number) {
+        groupLabelById.set(d.id, d.dui_number)
+      }
+    }
+  }
+
+  // Destino siguiente + motivo de bloqueo: dos queries acotadas a los ≤24 ids
+  // de fase, las mismas que usa el tablero. `computeTransitionBlock` espeja el
+  // orden de validación de `change_vehicle_state()`, así que el motivo que
+  // muestra la fila es el que devolvería el servidor si se intentara igual.
+  const transitionContext = isChain
+    ? await getBoardTransitionContext(
+        supabase,
+        boardStates.map((s) => s.id),
+      )
+    : null
+
   const stateSortOrder = new Map(boardStates.map((s) => [s.id, s.sort_order]))
   const approvedByVehicle = new Map<string, Set<string>>()
   for (const d of approvedDocs ?? []) {
     const set = approvedByVehicle.get(d.vehicle_id) ?? new Set<string>()
     set.add(d.document_type_id)
     approvedByVehicle.set(d.vehicle_id, set)
+  }
+
+  const nextFor = (
+    stateId: string,
+    approvedTypeIds: Set<string>,
+  ): Pick<LogisticsVehicleRow, 'nextState' | 'nextBlockedReason'> => {
+    if (!transitionContext) {
+      return {}
+    }
+    const target = nextBoardPhase(
+      stateId,
+      boardStates,
+      transitionContext.transitionsFrom,
+    )
+    if (!target) {
+      // Fin de la cadena, o sin transición hacia adelante configurada. No es
+      // un bloqueo: no hay a dónde ir, no falta nada.
+      return { nextState: null, nextBlockedReason: null }
+    }
+    return {
+      nextState: { id: target.id, name: target.name },
+      nextBlockedReason: computeTransitionBlock({
+        fromStateId: stateId,
+        toStateId: target.id,
+        transitionsFrom: transitionContext.transitionsFrom,
+        requirementsByState: transitionContext.requirementsByState,
+        approvedTypeIds,
+      }),
+    }
   }
 
   const now = Date.now()
@@ -258,6 +417,23 @@ export async function getLogisticsVehiclesList(
       stateSortOrder,
       currentSortOrder: stateSortOrder.get(r.current_state_id) ?? null,
     }),
+    stateSortOrder: r.state_sort_order,
+    ...nextFor(
+      r.current_state_id,
+      approvedByVehicle.get(r.id) ?? new Set<string>(),
+    ),
+    ...(isChain
+      ? {
+          groupLabel:
+            (r.active_shipment_id
+              ? groupLabelById.get(r.active_shipment_id)
+              : undefined) ??
+            (r.active_declaration_id
+              ? groupLabelById.get(r.active_declaration_id)
+              : undefined) ??
+            null,
+        }
+      : {}),
   }))
 
   return { items, total: count ?? 0, hasAnyAccessibleVehicle }

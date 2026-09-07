@@ -119,15 +119,6 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24
 const STALE_DAYS_FALLBACK = 15
 
 /**
- * Tope del universo que escanea `getDocumentCoverage`. Cota dura deliberada,
- * mismo criterio que el `VEHICLE_SCAN_LIMIT` de `admin-operations.ts`: la
- * cobertura documental es la única métrica del panel que no se puede agregar
- * en SQL sin BD nueva (cruza requisitos por etapa con documentos por vehículo),
- * así que se acota y se AVISA cuando recorta, en vez de mentir en silencio.
- */
-const COVERAGE_SCAN_LIMIT = 500
-
-/**
  * Ventana hacia atrás de los vencimientos, en días. Espeja el
  * `>= now() - interval '30 days'` de `notify_shipment_eta_due()` y
  * `notify_customs_tax_due()`: más viejo que eso ya no es "por vencer".
@@ -186,6 +177,18 @@ async function getPanelThresholds(supabase: SupabaseServerClient): Promise<{
     etaWarnDays: data?.logistics_eta_warn_days ?? 3,
     taxWarnDays: data?.logistics_tax_due_warn_days ?? 3,
   }
+}
+
+/**
+ * `app_settings.logistics_stale_days_default`, solo. Lo necesita cualquier
+ * pantalla que compare un promedio contra su umbral sin querer pagar las 12
+ * cuentas por fase de `getStalledCount` — La cadena, para elegir el cuello de
+ * botella con el mismo criterio que Medición.
+ */
+export async function getStaleDaysDefault(): Promise<number> {
+  const supabase = await createClient()
+  const { staleDefault } = await getPanelThresholds(supabase)
+  return staleDefault
 }
 
 /**
@@ -390,8 +393,6 @@ export interface DocumentCoverageRow {
 
 export interface DocumentCoverageData {
   rows: DocumentCoverageRow[]
-  /** `true` = había más vehículos que `COVERAGE_SCAN_LIMIT`; la cifra es parcial. */
-  scanTruncated: boolean
   /**
    * `true` = el filtro no dejó ningún vehículo en pie. Es distinto de "estas
    * etapas no piden documentos", y la UI tiene que decir cuál de las dos es:
@@ -413,25 +414,26 @@ export interface DocumentCoverageData {
  * cambia acá. Incluye los requisitos NO bloqueantes: lo esperado es el
  * checklist completo.
  *
- * **Por qué escanea en vez de agregar en SQL**: cruzar requisitos por etapa con
- * documentos por vehículo necesitaría una vista nueva, y esta pasada es solo
- * lectura. Se acota a `COVERAGE_SCAN_LIMIT` y se devuelve `scanTruncated` para
- * que la UI lo diga; una cifra parcial presentada como total sería peor que no
- * mostrarla.
+ * **Se agrega en SQL, y por eso la cifra es exacta.** Hasta `20260907170000`
+ * esto escaneaba hasta `COVERAGE_SCAN_LIMIT = 500` vehículos y pedía sus
+ * documentos con `.in('vehicle_id', <500 uuids>)` — ~18,5 KB de URL contra un
+ * techo medido de **208 uuids** (209 devuelven `414 Request-URI Too Large`; el
+ * límite es el buffer de ~8 KiB de la línea de request de nginx dentro de
+ * Kong, no nada de PostgREST). O sea: el tope de 500 era **inalcanzable**, y
+ * el aviso `scanTruncated` que lo acompañaba no podía dispararse nunca porque
+ * el 414 llegaba primero. Hoy el cruce lo hace `logistics_document_coverage()`
+ * y no queda ninguna cota que avisar — por eso ese campo ya no existe.
  *
- * ⚠ El bloque de predicados de abajo es la MISMA cuarta copia que documenta
- * `countPanelVehicles`; se repite acá porque el `select` es distinto (filas, no
- * `count`). Las dos tienen que moverse juntas.
+ * El predicado de los filtros pasó con él a SQL (`logistics_chain_scope()`),
+ * así que dejó de ser la quinta copia del bloque que documenta
+ * `countPanelVehicles` y pasó a ser una copia en otro lenguaje, con
+ * `scripts/verify-chain-scale.ts` comparándolas.
  */
 export async function getDocumentCoverage(
   filters: LogisticsFilters,
   q?: string,
 ): Promise<DocumentCoverageData> {
-  const empty: DocumentCoverageData = {
-    rows: [],
-    scanTruncated: false,
-    noVehiclesInScope: false,
-  }
+  const empty: DocumentCoverageData = { rows: [], noVehiclesInScope: false }
   if (!(await canReadPanel())) {
     return empty
   }
@@ -441,141 +443,55 @@ export async function getDocumentCoverage(
   if (visible.length === 0) {
     return empty
   }
-  const sortOrderByState = new Map(visible.map((s) => [s.id, s.sort_order]))
 
-  let vehiclesQuery = supabase
-    .from('logistics_vehicles')
-    .select('id, current_state_id')
-    .is('deleted_at', null)
-    .in(
-      'current_state_id',
-      visible.map((s) => s.id),
-    )
-    .limit(COVERAGE_SCAN_LIMIT)
-
-  if (q) {
-    const pattern = quoteFilterValue(
-      `%${escapeLikePattern(normalizeSearch(q))}%`,
-    )
-    vehiclesQuery = vehiclesQuery.or(
-      `name.ilike.${pattern},lot.ilike.${pattern},vin.ilike.${pattern}`,
-    )
-  }
-  if (filters.minDays != null) {
-    const cutoff = new Date(
-      Date.now() - filters.minDays * MS_PER_DAY,
-    ).toISOString()
-    vehiclesQuery = vehiclesQuery.lte('state_entered_at', cutoff)
-  }
-  if (filters.shipmentId) {
-    vehiclesQuery = vehiclesQuery.eq('active_shipment_id', filters.shipmentId)
-  }
-  if (filters.declarationId) {
-    vehiclesQuery = vehiclesQuery.eq(
-      'active_declaration_id',
-      filters.declarationId,
-    )
-  }
-  if (filters.aforo.length > 0) {
-    const colors = filters.aforo.filter((a) => a !== AFORO_NONE)
-    const wantsNone = filters.aforo.includes(AFORO_NONE)
-    if (colors.length > 0 && wantsNone) {
-      vehiclesQuery = vehiclesQuery.or(
-        `active_declaration_aforo.in.(${colors.join(',')}),active_declaration_aforo.is.null`,
-      )
-    } else if (colors.length > 0) {
-      vehiclesQuery = vehiclesQuery.in('active_declaration_aforo', colors)
-    } else {
-      vehiclesQuery = vehiclesQuery.is('active_declaration_aforo', null)
-    }
-  }
-  if (filters.pendingDocsOnly === true) {
-    vehiclesQuery = vehiclesQuery.gt('pending_docs_count', 0)
-  } else if (filters.pendingDocsOnly === false) {
-    vehiclesQuery = vehiclesQuery.eq('pending_docs_count', 0)
+  // `p_scoped: false` — el panel es admin/owner (lo gatea `canReadPanel()`),
+  // que es el mismo motivo por el que esta query siempre leyó
+  // `logistics_vehicles` y no `logisticsRelationFor`. Si alguna vez se relaja
+  // el gate de `(logistica)`, este booleano es el único lugar a tocar, y ya no
+  // hay un `.or()` ni un `.in()` que reescribir.
+  const { data, error } = await supabase.rpc('logistics_document_coverage', {
+    p_scoped: false,
+    p_state_ids: visible.map((s) => s.id),
+    ...(q ? { p_q: q } : {}),
+    ...(filters.minDays != null ? { p_min_days: filters.minDays } : {}),
+    ...(filters.shipmentId ? { p_shipment_id: filters.shipmentId } : {}),
+    ...(filters.declarationId
+      ? { p_declaration_id: filters.declarationId }
+      : {}),
+    ...(filters.aforo.length > 0 ? { p_aforo: filters.aforo } : {}),
+    ...(filters.pendingDocsOnly != null
+      ? { p_pending_docs_only: filters.pendingDocsOnly }
+      : {}),
+  })
+  if (error) {
+    return empty
   }
 
-  const [{ data: vehiclesRaw }, { data: requirementsRaw }] = await Promise.all([
-    vehiclesQuery,
-    supabase
-      .from('vehicle_state_requirements')
-      .select('state_id, document_type_id'),
-  ])
-
-  const vehicles = (vehiclesRaw ?? []).flatMap((v) =>
-    v.id != null && v.current_state_id != null
-      ? [{ id: v.id, sortOrder: sortOrderByState.get(v.current_state_id) }]
-      : [],
-  )
-  const requirements = requirementsRaw ?? []
-  if (vehicles.length === 0 || requirements.length === 0) {
-    return {
-      rows: [],
-      scanTruncated: false,
-      noVehiclesInScope: vehicles.length === 0,
-    }
-  }
-
-  const { data: approvedRaw } = await supabase
-    .from('vehicle_documents')
-    .select('vehicle_id, document_type_id')
-    .eq('status', 'approved')
-    .is('deleted_at', null)
-    .in(
-      'vehicle_id',
-      vehicles.map((v) => v.id),
-    )
-  const approvedKeys = new Set(
-    (approvedRaw ?? []).map((d) => `${d.vehicle_id}:${d.document_type_id}`),
-  )
-
-  const totals = new Map<string, { approved: number; expected: number }>()
-  const vehiclesPerState = new Map<string, number>()
-
-  for (const state of visible) {
-    const reqs = requirements.filter((r) => r.state_id === state.id)
-    if (reqs.length === 0) {
-      continue
-    }
-    // Vehículos que ya pasaron (o están en) esta etapa: los únicos a los que se
-    // les puede exigir su documentación.
-    const reached = vehicles.filter(
-      (v) => v.sortOrder != null && v.sortOrder >= state.sort_order,
-    )
-    vehiclesPerState.set(state.id, reached.length)
-
-    let approved = 0
-    for (const req of reqs) {
-      for (const v of reached) {
-        if (approvedKeys.has(`${v.id}:${req.document_type_id}`)) {
-          approved += 1
-        }
-      }
-    }
-    totals.set(state.id, { approved, expected: reqs.length * reached.length })
-  }
+  const byState = new Map((data ?? []).map((r) => [r.state_id, r]))
+  // `scope_vehicles` repite el mismo número en todas las filas: cuántos
+  // vehículos dejó el filtro en pie. Con cero filas no hay de dónde leerlo, y
+  // ese caso es justamente el que hay que distinguir — sin ninguna etapa con
+  // requisitos tampoco habría filas. Por eso el 0 se lee como "el filtro no
+  // dejó a nadie" solo cuando además no vino ninguna fila.
+  const scopeVehicles = (data ?? [])[0]?.scope_vehicles ?? 0
 
   const rows: DocumentCoverageRow[] = visible.flatMap((state) => {
-    const t = totals.get(state.id)
+    const t = byState.get(state.id)
     return t
       ? [
           {
             stateId: state.id,
             stateName: state.name,
             color: state.color,
-            approved: t.approved,
-            expected: t.expected,
-            vehicles: vehiclesPerState.get(state.id) ?? 0,
+            approved: t.approved_docs ?? 0,
+            expected: t.expected_docs ?? 0,
+            vehicles: t.vehicles ?? 0,
           },
         ]
       : []
   })
 
-  return {
-    rows,
-    scanTruncated: vehicles.length >= COVERAGE_SCAN_LIMIT,
-    noVehiclesInScope: false,
-  }
+  return { rows, noVehiclesInScope: rows.length === 0 && scopeVehicles === 0 }
 }
 
 // -----------------------------------------------------------------------------

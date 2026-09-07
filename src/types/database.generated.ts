@@ -6341,6 +6341,8 @@ export type Database = {
           name: string | null
           pending_docs_count: number | null
           state_entered_at: string | null
+          state_is_active: boolean | null
+          state_sort_order: number | null
           vin: string | null
           year: number | null
         }
@@ -6411,6 +6413,8 @@ export type Database = {
           name: string | null
           pending_docs_count: number | null
           state_entered_at: string | null
+          state_is_active: boolean | null
+          state_sort_order: number | null
           vin: string | null
           year: number | null
         }
@@ -6777,6 +6781,60 @@ export type Database = {
       link_web_contact_to_lead: {
         Args: { p_lead_id: string; p_ref_code: string }
         Returns: string
+      }
+      logistics_chain_scope: {
+        Args: {
+          p_aforo?: string[]
+          p_declaration_id?: string
+          p_min_days?: number
+          p_pending_docs_only?: boolean
+          p_q?: string
+          p_scoped?: boolean
+          p_shipment_id?: string
+          p_state_ids?: string[]
+        }
+        Returns: {
+          vehicle_id: string
+          vehicle_state_id: string
+        }[]
+      }
+      logistics_chain_summary: {
+        Args: {
+          p_aforo?: string[]
+          p_declaration_id?: string
+          p_min_days?: number
+          p_pending_docs_only?: boolean
+          p_q?: string
+          p_scoped?: boolean
+          p_shipment_id?: string
+          p_state_ids?: string[]
+        }
+        Returns: {
+          approved_docs: number
+          blocked_count: number
+          expected_docs: number
+          state_id: string
+          vehicle_count: number
+        }[]
+      }
+      logistics_document_coverage: {
+        Args: {
+          p_aforo?: string[]
+          p_declaration_id?: string
+          p_min_days?: number
+          p_pending_docs_only?: boolean
+          p_q?: string
+          p_scoped?: boolean
+          p_shipment_id?: string
+          p_state_ids?: string[]
+        }
+        Returns: {
+          approved_docs: number
+          expected_docs: number
+          scope_vehicles: number
+          state_id: string
+          vehicles: number
+        }[]
       }
       mark_all_notifications_read: { Args: never; Returns: undefined }
       mark_notification_read: {

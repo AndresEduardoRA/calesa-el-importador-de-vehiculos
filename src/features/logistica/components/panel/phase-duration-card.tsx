@@ -1,6 +1,7 @@
 import { PanelCard } from './panel-card'
 import { BarChart, type BarChartRow } from './bar-chart'
 import type { PhaseDurationRow } from '../../queries/logistics-metrics'
+import { bottleneckStateId } from '../../lib/phase-bottleneck'
 
 const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
 
@@ -33,24 +34,16 @@ export function PhaseDurationCard({
   /** Salvedad de filtros que esta tarjeta no puede honrar. */
   filterNote?: string
 }) {
-  const withData = rows.filter((r) => r.avgDays != null)
-
-  // Δ contra el objetivo: cuánto se pasa (o le falta) al promedio respecto de
-  // su umbral. Sin umbral útil, se cae a la magnitud.
-  const score = (r: PhaseDurationRow): number => {
-    const threshold = r.staleAfterDays ?? defaultThresholdDays
-    return threshold > 0 ? r.avgDays! / threshold : r.avgDays!
-  }
-  const bottleneck =
-    withData.length > 0
-      ? withData.reduce((worst, r) => (score(r) > score(worst) ? r : worst))
-      : null
+  // El Δ contra el umbral vive en `lib/phase-bottleneck.ts` desde G4: La cadena
+  // marca el mismo cuello de botella y con dos copias podían señalar fases
+  // distintas sobre los mismos datos.
+  const bottleneckId = bottleneckStateId(rows, defaultThresholdDays)
 
   const anyOwnThreshold = rows.some((r) => r.staleAfterDays != null)
 
   const chartRows: BarChartRow[] = rows.map((r) => {
     const threshold = r.staleAfterDays ?? defaultThresholdDays
-    const isBottleneck = bottleneck != null && r.stateId === bottleneck.stateId
+    const isBottleneck = bottleneckId != null && r.stateId === bottleneckId
 
     const meta =
       r.avgDays != null
