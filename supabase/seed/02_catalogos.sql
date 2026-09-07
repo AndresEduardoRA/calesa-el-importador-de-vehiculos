@@ -30,15 +30,19 @@ BEGIN;
 
 -- 1. document_types
 -- -----------------------------------------------------------------------------
--- Los 7 primeros salen de los requisitos que el diseño ya nombra. Los 3 últimos
--- se agregan porque el ciclo los necesita y no son bloqueantes de ninguna
--- transición (solo checklist y respaldo de costo):
+-- Los 7 primeros salen de los requisitos que el diseño ya nombra. Los 4
+-- siguientes se agregan porque el ciclo los necesita y no son bloqueantes de
+-- ninguna transición (solo checklist y respaldo de costo):
+--   · RUAT: empadronamiento y placa, esperado en "RUAT en trámite".
 --   · Factura de compra (subasta): sustento del costo de adquisición, la base
 --     contra la que se mide el margen real.
 --   · Póliza de seguro de transporte: cubre el tramo marítimo; sin ella un
 --     siniestro es pérdida total y no hay a quién reclamar.
 --   · Comprobante de pago de tributos aduaneros: respalda el gasto de
 --     nacionalización cargado en vehicle_expenses.
+-- Los 5 últimos cubren las 5 fases que quedaban sin ningún requisito (G3 del
+-- rediseño v2, docs/logistica-redesign-v2.md §C.3, Decisión 1, 2026-09-07).
+-- Todos is_blocking = false: ver el bloque 3.e de vehicle_state_requirements.
 INSERT INTO public.document_types (id, name, description, sort_order) VALUES
   ('e1000000-0000-0000-0000-000000000001', 'Título de propiedad',                    'Título del vehículo emitido en el país de origen. Sin él no se embarca.', 10),
   ('e1000000-0000-0000-0000-000000000002', 'Bill of Lading',                          'Conocimiento de embarque emitido por la naviera.', 20),
@@ -49,7 +53,12 @@ INSERT INTO public.document_types (id, name, description, sort_order) VALUES
   ('e1000000-0000-0000-0000-000000000007', 'RUAT',                                    'Registro Único para la Administración Tributaria Municipal: placa y empadronamiento.', 70),
   ('e1000000-0000-0000-0000-000000000008', 'Factura de compra (subasta)',             'Comprobante de compra en la subasta de origen. Sustento del costo de adquisición.', 80),
   ('e1000000-0000-0000-0000-000000000009', 'Póliza de seguro de transporte',          'Póliza que cubre el tramo marítimo y terrestre.', 90),
-  ('e1000000-0000-0000-0000-000000000010', 'Comprobante de pago de tributos aduaneros','Respalda el gasto de nacionalización imputado al vehículo.', 100)
+  ('e1000000-0000-0000-0000-000000000010', 'Comprobante de pago de tributos aduaneros','Respalda el gasto de nacionalización imputado al vehículo.', 100),
+  ('e1000000-0000-0000-0000-000000000011', 'Comprobante de retiro de subasta',        'Papel que entrega el yard al liberar la unidad hacia el patio/warehouse.', 110),
+  ('e1000000-0000-0000-0000-000000000012', 'Aviso de llegada / descarga',             'Lo emite la naviera al arribar; dispara el plazo de almacenaje en puerto.', 120),
+  ('e1000000-0000-0000-0000-000000000013', 'Carta de porte terrestre',                'Documento del tramo terrestre Chile–Bolivia, distinto del Bill of Lading marítimo.', 130),
+  ('e1000000-0000-0000-0000-000000000014', 'Acta de recepción en patio',              'Cierra la cadena de custodia: quién recibió el vehículo y en qué estado.', 140),
+  ('e1000000-0000-0000-0000-000000000015', 'Checklist de alistamiento',               'Control previo a la entrega: registro de que se hizo el alistamiento final.', 150)
 ON CONFLICT (id) DO NOTHING;
 
 
@@ -170,6 +179,28 @@ BEGIN
          color       = '#8b5cf6',
          updated_by  = v_creator
    WHERE id = 'b0000000-0000-0000-0000-000000000008';
+
+  -- 3.e Requisitos documentales esperados, NO bloqueantes, de las 5 fases que
+  -- quedaban sin ningún requisito (G3 del rediseño v2,
+  -- docs/logistica-redesign-v2.md §C.3, Decisión 1, 2026-09-07). Espejo de la
+  -- migración 20260907160000_uncovered_phase_document_requirements.sql —
+  -- mismas 5 filas. Resuelve state_id y document_type_id por nombre, no con
+  -- uuids pegados a mano: tiene que ir DESPUÉS del bloque 5 de arriba, que es
+  -- quien recién le pone a ...008 el nombre "Alistamiento / preparación
+  -- final" — antes de ese UPDATE el JOIN no lo encuentra y la fila de esa
+  -- fase queda sin insertar.
+  INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by)
+  SELECT vs.id, dt.id, false, req.notes, v_creator
+  FROM (VALUES
+      ('Grúa a patio USA',                 'Comprobante de retiro de subasta', 'Respalda el costo de grúa imputado sin evidencia hoy.'),
+      ('Arribado a puerto Chile',          'Aviso de llegada / descarga',      'Marca el inicio del plazo de almacenaje en puerto.'),
+      ('En tránsito terrestre a Bolivia',  'Carta de porte terrestre',         'El tramo terrestre tiene transportista y documento propio.'),
+      ('En patio',                         'Acta de recepción en patio',       'Cierra la cadena de custodia en el patio local.'),
+      ('Alistamiento / preparación final', 'Checklist de alistamiento',        'Registro del control previo a la entrega.')
+    ) AS req(state_name, doc_name, notes)
+    JOIN public.vehicle_states vs ON vs.name = req.state_name
+    JOIN public.document_types dt ON dt.name = req.doc_name
+  ON CONFLICT (state_id, document_type_id) DO NOTHING;
 
   -- 6. Marca las fases logísticas del tablero de operaciones. Espejo de la
   -- migración 20260801120002, y OBLIGATORIO acá: `01_base.sql` hace
