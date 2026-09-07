@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
+import { format12h } from '@/lib/dates'
 
 export interface RateCardOptions {
   oficial: number
@@ -98,7 +99,7 @@ const GAP_VALUE_SEPARATOR = 28
 const GAP_SEPARATOR_LABEL = 28
 const GAP_VALUE_PILL = 32
 const GAP_PILL_SEPARATOR = 32
-const GAP_SEPARATOR_DISCLAIMER = 20
+const GAP_SEPARATOR_DISCLAIMER = 5
 
 const PALETTES: Record<RateCardTheme, RateCardPalette> = {
   light: {
@@ -181,6 +182,13 @@ export function formatGapLabel(oficial: number, paralelo: number): string {
 /** "7 sep 2026" — día sin cero a la izquierda, mes abreviado en español. */
 export function formatRateCardDate(date: Date): string {
   return format(date, 'd MMM yyyy', { locale: es })
+}
+
+/** "7 sep 2026 · 2:30 PM" — la fecha de arriba + la hora de generación, para
+ * la esquina del header dibujado (no se usa en "copiar solo el texto",
+ * que sigue siendo solo la fecha). */
+export function formatRateCardDateTime(date: Date): string {
+  return `${formatRateCardDate(date)} · ${format12h(date)}`
 }
 
 /** Ancho proporcional del logo: alto fijo `targetHeight`, tope `maxWidth`. */
@@ -407,7 +415,7 @@ function drawHeader(
   ctx.textAlign = 'right'
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(
-    formatRateCardDate(today),
+    formatRateCardDateTime(today),
     dims.width - dims.padding,
     layout.headerTop + LOGO_HEIGHT / 2 + DATE_FONT_SIZE * 0.35,
   )

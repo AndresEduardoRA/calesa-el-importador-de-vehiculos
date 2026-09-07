@@ -8,6 +8,7 @@ import {
   formatGapPercent,
   formatRateBs,
   formatRateCardDate,
+  formatRateCardDateTime,
   resolveDimensions,
   resolvePalette,
   sanitizeRate,
@@ -100,6 +101,20 @@ describe('formatGapPercent / formatGapLabel', () => {
 describe('formatRateCardDate', () => {
   it('formatea "7 sep 2026" (sin cero a la izquierda, mes abreviado español)', () => {
     expect(formatRateCardDate(new Date(2026, 8, 7))).toBe('7 sep 2026')
+  })
+})
+
+describe('formatRateCardDateTime', () => {
+  it('agrega la hora en formato 12h junto a la fecha', () => {
+    expect(formatRateCardDateTime(new Date(2026, 8, 7, 14, 30))).toBe(
+      '7 sep 2026 · 02:30 PM',
+    )
+  })
+
+  it('rellena con cero la hora antes del mediodía', () => {
+    expect(formatRateCardDateTime(new Date(2026, 8, 7, 9, 5))).toBe(
+      '7 sep 2026 · 09:05 AM',
+    )
   })
 })
 
